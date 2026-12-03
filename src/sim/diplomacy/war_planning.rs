@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
+use std::collections::{HashMap, HashSet};
 
 const BEHAVIOR_READINESS_TIMEOUT: u16 = 4;
 
@@ -71,26 +72,12 @@ impl Simulation {
             return false;
         }
         match objective.kind {
-            WarObjectiveKind::Land => {
-                self.city_at(objective.staging.0, objective.staging.1)
-                    .is_none()
-                    && self.pf_native_tile(
-                        UnitKind::Warrior,
-                        objective.staging.0,
-                        objective.staging.1,
-                    )
-                    && self
-                        .tile(objective.staging.0, objective.staging.1)
-                        .owner
-                        .is_none_or(|controller| {
-                            controller == owner || self.allied(owner, controller)
-                        })
-            }
+            WarObjectiveKind::Land => self.land_war_staging_allowed(owner, objective.staging),
             WarObjectiveKind::Naval => {
                 self.available_naval_transport_kind(owner, home).is_some()
                     && (objective.staging == (home.x, home.y)
                         || (self
-                            .city_at(objective.staging.0, objective.staging.1)
+                            .city_at_cached(objective.staging.0, objective.staging.1)
                             .is_none()
                             && self
                                 .tile(objective.staging.0, objective.staging.1)
@@ -106,40 +93,55 @@ impl Simulation {
         }
     }
 
+    fn land_war_staging_allowed(&self, owner: usize, (x, y): (i32, i32)) -> bool {
+        self.city_at_cached(x, y).is_none()
+            && self.pf_native_tile(UnitKind::Warrior, x, y)
+            && self
+                .tile(x, y)
+                .owner
+                .is_none_or(|controller| self.allied(owner, controller))
+    }
+
     fn choose_land_war_objective(
         &self,
         owner: usize,
         target: usize,
         continents: &[usize],
     ) -> Option<WarObjective> {
+        let _profile = self.trace.profiler().scope("war_objective.land");
         let mut candidates = Vec::new();
         for city in self.cities_owned_by(target) {
             if !self.tile(city.x, city.y).known_by[owner] {
                 continue;
             }
-            for home in self.cities_owned_by(owner) {
-                if continents[self.map_wrap.index(home.x, home.y)]
-                    != continents[self.map_wrap.index(city.x, city.y)]
-                {
-                    continue;
-                }
+            let continent = continents[self.map_wrap.index(city.x, city.y)];
+            let mut homes = self
+                .cities_owned_by(owner)
+                .filter(|home| continents[self.map_wrap.index(home.x, home.y)] == continent)
+                .peekable();
+            if homes.peek().is_none() {
+                continue;
+            }
+            let staging: Vec<_> = self
+                .map_wrap
+                .tiles_within_steps(city.x, city.y, 3)
+                .into_iter()
+                .filter(|&(x, y, _)| {
+                    self.tile(x, y).known_by[owner]
+                        && continents[self.map_wrap.index(x, y)] == continent
+                        && self.land_war_staging_allowed(owner, (x, y))
+                })
+                .collect();
+            for home in homes {
                 let distance = self.map_distance(home.x, home.y, city.x, city.y);
-                for (x, y, _) in self.map_wrap.tiles_within_steps(city.x, city.y, 3) {
+                for &(x, y, remaining) in &staging {
                     let objective = WarObjective {
                         city: city.id,
                         muster_city: home.id,
                         staging: (x, y),
                         kind: WarObjectiveKind::Land,
                     };
-                    if !self.tile(x, y).known_by[owner]
-                        || continents[self.map_wrap.index(x, y)]
-                            != continents[self.map_wrap.index(city.x, city.y)]
-                        || !self.valid_war_objective(owner, target, objective)
-                    {
-                        continue;
-                    }
                     let approach = self.map_distance(home.x, home.y, x, y);
-                    let remaining = self.map_distance(x, y, city.x, city.y);
                     candidates.push((
                         (
                             distance,
@@ -156,14 +158,31 @@ impl Simulation {
             }
         }
         candidates.sort_unstable_by_key(|&(key, _)| key);
+        let mut exhausted: HashMap<u32, Vec<bool>> = HashMap::new();
+        let mut rejected_goals = HashSet::new();
         candidates
             .into_iter()
             .find_map(|((_, _, _, _, home, x, y), objective)| {
+                let goal = self.map_wrap.index(x, y);
+                if let Some(reachable) = exhausted.get(&home) {
+                    self.trace
+                        .count_operation("war_objective.land.exhausted_map_hits", 1);
+                    return reachable[goal].then_some(objective);
+                }
+                if !rejected_goals.insert((home, goal)) {
+                    return None;
+                }
                 let home = self.city_by_id(home)?;
                 let probe = self.make_unit(0, owner, UnitKind::Warrior, home.x, home.y);
-                NormalPaths::goto_map(self, &probe, GotoTask::None)
-                    .position_turn_astar(self, x, y)
-                    .map(|_| objective)
+                self.trace.count_operation("war_objective.land.searches", 1);
+                let (reached, reachable) =
+                    NormalPaths::probe_goto_reachability(self, &probe, (x, y));
+                if let Some(reachable) = reachable {
+                    self.trace
+                        .count_operation("war_objective.land.exhausted_maps", 1);
+                    exhausted.insert(home.id, reachable);
+                }
+                reached.then_some(objective)
             })
     }
 
@@ -173,6 +192,7 @@ impl Simulation {
         target: usize,
         continents: &[usize],
     ) -> Option<WarObjective> {
+        let _profile = self.trace.profiler().scope("war_objective.naval");
         type NavalObjectiveKey = (u8, i32, i32, u32, u32, i32, i32);
         let mut best: Option<(NavalObjectiveKey, WarObjective)> = None;
         for home in self.cities_owned_by(owner) {
@@ -283,9 +303,20 @@ impl Simulation {
     }
 
     fn choose_war_objective(&self, owner: usize, target: usize) -> Option<WarObjective> {
+        // No game state changes during objective selection. Share tile
+        // occupancy, action and ZOC facts across probes for this objective.
+        let owns_cache = !self.advisor_cache.active();
+        if owns_cache {
+            self.begin_ai_advisor_cache();
+        }
         let continents = self.continent_labels();
-        self.choose_land_war_objective(owner, target, &continents)
-            .or_else(|| self.choose_naval_war_objective(owner, target, &continents))
+        let objective = self
+            .choose_land_war_objective(owner, target, &continents)
+            .or_else(|| self.choose_naval_war_objective(owner, target, &continents));
+        if owns_cache {
+            self.end_ai_advisor_cache();
+        }
+        objective
     }
 
     pub(crate) fn coordinated_war_objective(&self, owner: usize) -> Option<WarObjective> {

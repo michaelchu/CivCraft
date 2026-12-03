@@ -230,14 +230,42 @@ impl NormalPaths {
     /// least one move fragment, so Civ III's exact neighbor-graph distance is
     /// an admissible and consistent lower bound.
     pub(super) fn position_turn_astar(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<i32> {
+        let goal = self.reach_astar(sim, x, y)?;
+        Some(self.nodes[goal].cost / self.rate)
+    }
+
+    /// A fresh land probe can answer every other reachability query from its
+    /// origin if it exhausts the frontier. BuildAnywhere makes city scope
+    /// independent of the predecessor, so the goal and heap order cannot
+    /// change which tiles are reachable. Use the result only for reachability;
+    /// A*'s route costs and tie-breaking still belong to its original goal.
+    pub(super) fn probe_goto_reachability(
+        sim: &Simulation,
+        unit: &Unit,
+        (x, y): (i32, i32),
+    ) -> (bool, Option<Vec<bool>>) {
+        let mut routes = Self::goto_map(sim, unit, GotoTask::None);
+        let reached = routes.reach_astar(sim, x, y).is_some();
+        let exhausted =
+            !reached && routes.expanded > 0 && routes.class_build_anywhere && routes.rate > 0;
+        let reachable = exhausted.then(|| {
+            routes
+                .nodes
+                .iter()
+                .map(|node| node.status == Status::Processed)
+                .collect()
+        });
+        (reached, reachable)
+    }
+
+    fn reach_astar(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<usize> {
         let goal = self.map_wrap.index(x, y);
         self.heuristic_goal = Some(goal);
         let reached = self.reach(sim, x, y);
         self.heuristic_goal = None;
         sim.trace
             .count_operation("normal_paths.astar_query_expansions", self.expanded);
-        let goal = reached?;
-        Some(self.nodes[goal].cost / self.rate)
+        reached
     }
     pub(super) fn ferry_search_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(
