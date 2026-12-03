@@ -45,6 +45,7 @@ struct NationMilitary {
     shields_destroyed: i64,
     shields_lost: i64,
     bombard_shots: u64,
+    bombard_shots_by_role: BTreeMap<String, u64>,
     bombard_aircraft_shots: u64,
     bombard_ground_naval_shots: u64,
     bombard_precision_shots: u64,
@@ -107,6 +108,7 @@ struct WarEpisode {
     active: bool,
     combats: u64,
     bombards: u64,
+    bombards_by_role: BTreeMap<String, u64>,
     air_strikes: u64,
     nuclear_strikes: u64,
     cities_captured_by: [u64; 2],
@@ -121,6 +123,7 @@ pub(crate) struct Military {
     active_wars: BTreeMap<(usize, usize), usize>,
     combats_total: u64,
     bombards_total: u64,
+    bombards_by_role: BTreeMap<String, u64>,
     air_missions_total: u64,
     missile_launches_total: u64,
     nuclear_strikes_total: u64,
@@ -220,7 +223,11 @@ impl Military {
                     },
                     "bombard": {
                         "shots": n.bombard_shots,
+                        "shots_by_role": n.bombard_shots_by_role,
                         "aircraft_shots": n.bombard_aircraft_shots,
+                        // Retained for report compatibility. This legacy bucket
+                        // means every role except bomber and fighter; it is not
+                        // limited to ground and naval units.
                         "ground_naval_shots": n.bombard_ground_naval_shots,
                         "precision_shots": n.bombard_precision_shots,
                         "intercepted": n.bombard_intercepted,
@@ -288,6 +295,7 @@ impl Military {
                     "active": w.active,
                     "combats": w.combats,
                     "bombards": w.bombards,
+                    "bombards_by_role": w.bombards_by_role,
                     "air_strikes": w.air_strikes,
                     "nuclear_strikes": w.nuclear_strikes,
                     "cities_captured_by": w.cities_captured_by,
@@ -303,6 +311,7 @@ impl Military {
             json!({
                 "combats": self.combats_total,
                 "bombards": self.bombards_total,
+                "bombards_by_role": self.bombards_by_role,
                 "air_missions": self.air_missions_total,
                 "missile_launches": self.missile_launches_total,
                 "nuclear_strikes": self.nuclear_strikes_total,
@@ -534,9 +543,11 @@ impl Military {
         let target_owner = p["target_owner"].as_u64().map(|v| v as usize);
 
         self.bombards_total += 1;
+        *self.bombards_by_role.entry(role.to_owned()).or_default() += 1;
         {
             let n = self.nation(owner);
             n.bombard_shots += 1;
+            *n.bombard_shots_by_role.entry(role.to_owned()).or_default() += 1;
             n.last_combat_action_turn = Some(event.turn);
             if matches!(role, "bomber" | "fighter") {
                 n.bombard_aircraft_shots += 1;
@@ -567,6 +578,7 @@ impl Military {
             && let Some((war, _)) = self.active_war_mut(owner, other)
         {
             war.bombards += 1;
+            *war.bombards_by_role.entry(role.to_owned()).or_default() += 1;
             if matches!(role, "bomber" | "fighter") {
                 war.air_strikes += 1;
             }
@@ -950,7 +962,7 @@ impl Analyzer for Military {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "military",
-            version: 1,
+            version: 2,
             events: vec![
                 "military.combat",
                 "military.leader",
@@ -1034,6 +1046,7 @@ impl Analyzer for Military {
                             active: true,
                             combats: 0,
                             bombards: 0,
+                            bombards_by_role: BTreeMap::new(),
                             air_strikes: 0,
                             nuclear_strikes: 0,
                             cities_captured_by: [0, 0],
@@ -1092,6 +1105,22 @@ mod tests {
     #[test]
     fn tracks_combat_leaders_armies_bombard_air_and_nukes() {
         let mut analyzer = Military::default();
+        analyzer.wars.push(WarEpisode {
+            players: [1, 2],
+            names: ["Attacker".to_owned(), "Defender".to_owned()],
+            start_turn: 1,
+            end_turn: None,
+            active: true,
+            combats: 0,
+            bombards: 0,
+            bombards_by_role: BTreeMap::new(),
+            air_strikes: 0,
+            nuclear_strikes: 0,
+            cities_captured_by: [0, 0],
+            shields_destroyed_by: [0, 0],
+            armies_engaged: 0,
+        });
+        analyzer.active_wars.insert((1, 2), 0);
         let mut out = AnalysisOutput::default();
         out.context("military", 10, None, Some((1, true)));
 
@@ -1175,6 +1204,21 @@ mod tests {
             &make_event(
                 10,
                 6,
+                "military.bombard",
+                json!({
+                    "attacker_id": 4, "attacker_owner": 1, "attacker_kind": "Destroyer",
+                    "attacker_role": "naval_combat", "precision": false, "tile": [5, 6],
+                    "city_id": null, "target_owner": 2, "target_kind": "field_units",
+                    "intercepted": false, "hp_damage": 1, "units_hit": 1, "units_killed": 0,
+                    "population_lost": 0, "terrain_destroyed": [], "missile_expended": false
+                }),
+            ),
+            &mut out,
+        );
+        analyzer.on_event(
+            &make_event(
+                10,
+                7,
                 "military.nuclear_strike",
                 json!({
                     "owner": 1, "weapon_id": 50, "kind": "ICBM", "action": "nuke_city",
@@ -1187,7 +1231,9 @@ mod tests {
 
         let totals = &out.metrics["military.totals"];
         assert_eq!(totals["combats"], 1);
-        assert_eq!(totals["bombards"], 1);
+        assert_eq!(totals["bombards"], 2);
+        assert_eq!(totals["bombards_by_role"]["bombard"], 1);
+        assert_eq!(totals["bombards_by_role"]["naval_combat"], 1);
         assert_eq!(totals["nuclear_strikes"], 1);
         assert_eq!(totals["eligible_leader_kills"], 1);
         assert_eq!(totals["leaders_spawned"], 1);
@@ -1200,8 +1246,21 @@ mod tests {
         assert_eq!(civ1["leaders_and_armies"]["leaders_spawned"], 1);
         assert_eq!(civ1["leaders_and_armies"]["armies_formed"], 1);
         assert_eq!(civ1["leaders_and_armies"]["army_members_loaded"], 1);
-        assert_eq!(civ1["bombard"]["hp_damage"], 2);
+        assert_eq!(civ1["bombard"]["shots"], 2);
+        assert_eq!(civ1["bombard"]["shots_by_role"]["bombard"], 1);
+        assert_eq!(civ1["bombard"]["shots_by_role"]["naval_combat"], 1);
+        assert_eq!(civ1["bombard"]["ground_naval_shots"], 2);
+        assert_eq!(civ1["bombard"]["hp_damage"], 3);
         assert_eq!(civ1["air_and_missiles"]["nuclear_units_killed"], 4);
+        assert_eq!(out.metrics["military.wars"][0]["bombards"], 2);
+        assert_eq!(
+            out.metrics["military.wars"][0]["bombards_by_role"]["bombard"],
+            1
+        );
+        assert_eq!(
+            out.metrics["military.wars"][0]["bombards_by_role"]["naval_combat"],
+            1
+        );
     }
 
     #[test]

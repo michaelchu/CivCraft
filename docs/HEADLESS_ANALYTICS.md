@@ -1196,12 +1196,19 @@ Report metrics under `analytics.metrics`:
 
 - `military.nations`: per-civilization scorecard covering unlocked vs built/fielded
   roles (`unlocked_but_never_used_in_war`), production stage wins and suppressions,
-  unit-turn dispatch shares, combat efficiency and city softening, bombardment,
+  unit-turn dispatch shares, combat efficiency and city softening, bombardment
+  action counts split by `attacker_role` (`bombard.shots_by_role`),
   air/missile/nuclear totals, Great Leader eligibility/expected-vs-actual spawns,
   and Army utilization/combat.
-- `military.wars`: per-war episode rollups (start/end turns, combats, bombards,
-  air/nuclear strikes, city captures, shield exchanges, Army engagements).
-- `military.totals`, `military.recent_combats`, `military.recent_strikes`,
+- `military.wars`: per-war episode rollups (start/end turns, combats, total
+  bombards and `bombards_by_role`, air/nuclear strikes, city captures, shield
+  exchanges, Army engagements).
+- `military.totals`: includes run-wide `bombards_by_role` alongside total bombards.
+  The older per-nation `bombard.aircraft_shots` and
+  `bombard.ground_naval_shots` fields remain for report compatibility; the latter
+  counts every role other than bomber/fighter and is not strictly a ground/naval
+  count. Prefer `bombard.shots_by_role` for unit-role analysis.
+- `military.recent_combats`, `military.recent_strikes`,
   `military.recent_leader_events`: run-wide totals and bounded recent evidence.
 
 Built-in heuristic findings (`heuristic_candidate`) flag `war_army_idle`,
