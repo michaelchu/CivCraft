@@ -514,12 +514,13 @@ impl Simulation {
         result
     }
 
+    #[cfg(test)]
     pub(in crate::sim) fn advisor_threat_vulnerability(&self, city: &City, enemy: &Unit) -> i32 {
         let defenders = self.city_threat_defender_types(city);
         self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders)
     }
 
-    fn city_threat_defender_types(&self, city: &City) -> (bool, bool) {
+    pub(in crate::sim) fn city_threat_defender_types(&self, city: &City) -> (bool, bool) {
         self.trace
             .count_operation("advisor_threat_vulnerability.defender_scans", 1);
         let mut aegis = false;
@@ -534,7 +535,7 @@ impl Simulation {
         (aegis, destroyer)
     }
 
-    fn advisor_threat_vulnerability_with_defender_types(
+    pub(in crate::sim) fn advisor_threat_vulnerability_with_defender_types(
         &self,
         city: &City,
         enemy: &Unit,

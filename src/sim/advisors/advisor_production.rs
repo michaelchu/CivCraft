@@ -416,13 +416,18 @@ impl Simulation {
         if initial == 0.0 {
             return 0.0;
         }
+        let mut city_defender_types = None;
         let reduced: i64 = self
             .city_threat_arrivals(city)
             .filter(|(enemy, _, _)| {
                 self.defense_building_provider(city, Some(enemy.kind)) == Some(building)
             })
             .map(|(enemy, _, turns)| {
-                let vulnerability = i64::from(self.advisor_threat_vulnerability(city, enemy));
+                let defenders = *city_defender_types
+                    .get_or_insert_with(|| self.city_threat_defender_types(city));
+                let vulnerability = i64::from(
+                    self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders),
+                );
                 // Native danger_reduced discounts the already time-discounted
                 // vulnerability once more, independently of total danger.
                 vulnerability * vulnerability / i64::from(turns.max(1)).pow(2)
