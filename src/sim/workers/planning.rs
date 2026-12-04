@@ -761,6 +761,7 @@ impl Simulation {
                 .iter()
                 .any(|c| c.id == request.city && c.owner == actor.owner)
                 || occupied(self, request.destination)
+                || !self.cached_worker_safe_tile(state, actor.owner, request.destination)
             {
                 continue;
             }

@@ -363,11 +363,13 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn advance_proactive_trades_for(&mut self, owner: usize) {
-        if owner >= self.civilization_count || !self.players[owner].ai || !self.player_alive(owner)
+        if !self.is_campaign_civilization(owner)
+            || !self.players[owner].ai
+            || !self.player_alive(owner)
         {
             return;
         }
-        for other in 0..self.civilization_count {
+        for other in self.campaign_civilizations() {
             if owner == other
                 || !self.player_alive(other)
                 || self.player_has_no_diplomacy(owner)

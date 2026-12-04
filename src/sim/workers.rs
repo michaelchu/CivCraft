@@ -1,10 +1,12 @@
 //! Worker automation, tile assignment, and terrain improvement planning.
 
 use super::movement::WorkerRouteZoneCache;
+use super::movement_rules::campaign_move_fragments;
 use super::pathfinding::reconstruct_path;
 use super::*;
 
 mod planning;
+mod space_resources;
 pub(super) use planning::WorkMap;
 use planning::{WORKER_FACTOR, amortize};
 #[cfg(test)]
@@ -28,6 +30,13 @@ struct WorkerRoutes {
     previous: Vec<Option<(usize, (i32, i32))>>,
     start: usize,
     expanded_nodes: u64,
+}
+
+#[derive(Clone, Copy)]
+enum WorkerRouteEntry {
+    Blocked,
+    FixedCost(i32),
+    TerrainCost,
 }
 
 impl WorkerRoutes {
@@ -106,17 +115,17 @@ impl Simulation {
             expanded_nodes: 0,
         };
         result.costs[start] = 0;
-        let mut queue = BinaryHeap::from([Reverse((0, 0, start))]);
-        let mut expanded = 0_u64;
         let movement_profile = self.worker_route_movement_profile(unit.kind);
+        let human_route = !self.players[unit.owner].ai;
         // Worker routing runs before the advisor spatial index is built.
         // Freeciv's PF queries tile-local unit lists; calling any_unit_at here
         // instead scans every unit for every neighbor examined. Build the
         // equivalent hostile occupancy view once for this route search.
-        let (allied_mask, _, _) = self.pact_masks(unit.owner);
+        let (allied_mask, war_mask, _) = self.pact_masks(unit.owner);
+        let not_allied = |owner| owner >= 64 || allied_mask & (1_u64 << owner) == 0;
         let mut hostile_units = vec![false; self.tiles.len()];
         for other in &self.units {
-            if other.owner >= 64 || ((allied_mask >> other.owner) & 1) == 0 {
+            if not_allied(other.owner) {
                 hostile_units[self.map_wrap.index(other.x, other.y)] = true;
             }
         }
@@ -124,20 +133,56 @@ impl Simulation {
             "worker.route_hostile_units_indexed",
             self.units.len().try_into().unwrap_or(u64::MAX),
         );
+        let mut route_zone_cache = WorkerRouteZoneCache::new(self);
+        let mut entries = vec![None; self.tiles.len()];
+        let mut entry = |index: usize, x, y, zone_cache: &WorkerRouteZoneCache| {
+            *entries[index].get_or_insert_with(|| {
+                let tile = &self.tiles[index];
+                // The stack and territory checks already require alliance; the
+                // city check requires military access. Together they cover the
+                // treaty check, without rescanning units or cities per edge.
+                if hostile_units[index]
+                    || tile.owner.is_some_and(not_allied)
+                    || zone_cache.foreign_city_at(self, unit.owner, index)
+                {
+                    WorkerRouteEntry::Blocked
+                } else if human_route && !tile.known_by[unit.owner] {
+                    WorkerRouteEntry::FixedCost(movement_profile.unknown_tile_cost)
+                } else if unit.kind.is_aircraft() {
+                    WorkerRouteEntry::FixedCost(campaign_move_fragments())
+                } else if self.worker_route_destination_accessible(
+                    unit,
+                    x,
+                    y,
+                    zone_cache,
+                    &movement_profile,
+                ) {
+                    WorkerRouteEntry::TerrainCost
+                } else {
+                    WorkerRouteEntry::Blocked
+                }
+            })
+        };
         let mut remaining_targets = targets;
         if let Some(targets) = &mut remaining_targets {
             targets.remove(&start);
+            // A tile that cannot be entered from any direction must not keep
+            // Dijkstra exploring the rest of the reachable map.
+            targets.retain(|&index| {
+                let (x, y) = self.map_wrap.position(index);
+                !matches!(
+                    entry(index, x, y, &route_zone_cache),
+                    WorkerRouteEntry::Blocked
+                )
+            });
             if targets.is_empty() {
-                self.trace
-                    .count_operation("worker.route_expansions", expanded);
-                result.expanded_nodes = expanded;
                 return result;
             }
         }
-        let mut route_zone_cache = WorkerRouteZoneCache::new(self);
+        let mut queue = BinaryHeap::from([Reverse((0, 0, start))]);
+        let mut expanded = 0_u64;
         let allowance = self.unit_move_rate(unit).max(1);
         let mut sequence = 0;
-        let mut actor = unit.clone();
         while let Some(Reverse((spent, _, index))) = queue.pop() {
             if result.costs[index] != spent {
                 continue;
@@ -149,16 +194,14 @@ impl Simulation {
             {
                 break;
             }
-            (actor.x, actor.y) = self.map_wrap.position(index);
+            let from = self.map_wrap.position(index);
             let remaining = if spent < unit.moves_left {
                 unit.moves_left - spent
             } else {
                 allowance - (spent - unit.moves_left.max(0)) % allowance
             };
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
-                let Some((x, y)) = self
-                    .map_wrap
-                    .eight_way_neighbor(actor.x, actor.y, direction)
+                let Some((x, y)) = self.map_wrap.eight_way_neighbor(from.0, from.1, direction)
                 else {
                     continue;
                 };
@@ -166,16 +209,11 @@ impl Simulation {
                 if result.costs[next] <= spent {
                     continue;
                 }
-                if hostile_units[next]
-                    || self
-                        .tile(x, y)
-                        .owner
-                        .is_some_and(|other| other >= 64 || ((allied_mask >> other) & 1) == 0)
-                    || route_zone_cache.foreign_city_at(self, unit.owner, x, y)
-                    || self.treaty_blocks_move(&actor, x, y)
+                let destination = entry(next, x, y, &route_zone_cache);
+                if matches!(destination, WorkerRouteEntry::Blocked)
                     || self.zone_blocks_worker_route_step_with_profile(
-                        &actor,
-                        (actor.x, actor.y),
+                        unit,
+                        from,
                         (x, y),
                         &mut route_zone_cache,
                         &movement_profile,
@@ -183,20 +221,16 @@ impl Simulation {
                 {
                     continue;
                 }
-                let cost = if !self.players[unit.owner].ai && !self.tile(x, y).known_by[unit.owner]
-                {
-                    Some(movement_profile.unknown_tile_cost)
-                } else {
-                    self.movement_cost_for_worker_route(
-                        &actor,
-                        x,
-                        y,
-                        &route_zone_cache,
+                let cost = match destination {
+                    WorkerRouteEntry::FixedCost(cost) => cost,
+                    WorkerRouteEntry::TerrainCost => self.worker_route_step_cost(
+                        index,
+                        next,
+                        direction,
+                        war_mask,
                         &movement_profile,
-                    )
-                };
-                let Some(cost) = cost else {
-                    continue;
+                    ),
+                    WorkerRouteEntry::Blocked => unreachable!("blocked entry was skipped"),
                 };
                 let candidate = spent + cost.min(remaining);
                 if candidate < result.costs[next] {
@@ -422,7 +456,8 @@ impl Simulation {
     }
 
     pub(super) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<u32> {
-        self.run_worker_phase_with_requests(owner, &mut Vec::new())
+        let mut requests = self.space_resource_road_requests(owner);
+        self.run_worker_phase_with_requests(owner, &mut requests)
     }
 
     pub(super) fn worker_improvement_want(&mut self, actor: &Unit) -> f32 {

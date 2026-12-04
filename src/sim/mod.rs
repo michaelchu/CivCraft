@@ -415,6 +415,16 @@ impl Simulation {
     pub(crate) fn players(&self) -> &[Player] {
         &self.players
     }
+
+    pub(super) fn is_campaign_civilization(&self, owner: usize) -> bool {
+        owner < self.players.len() && (owner < self.civilization_count || owner > BARBARIANS)
+    }
+
+    /// The starting roster is followed by reserved slots, barbarians, and
+    /// any civilizations created during play.
+    pub(super) fn campaign_civilizations(&self) -> impl Iterator<Item = usize> + use<> {
+        (0..self.civilization_count).chain(BARBARIANS + 1..self.players.len())
+    }
     /// Returns the current campaign turn number.
     pub(crate) fn turn(&self) -> i32 {
         self.turn
@@ -788,7 +798,9 @@ impl Simulation {
     }
 
     fn run_ai_last_activities(&mut self, owner: usize) {
-        if owner != BARBARIANS && (owner >= self.civilization_count || !self.player_alive(owner)) {
+        if owner != BARBARIANS
+            && (!self.is_campaign_civilization(owner) || !self.player_alive(owner))
+        {
             return;
         }
         // Worker movement can change threat routes between owners. Cache only

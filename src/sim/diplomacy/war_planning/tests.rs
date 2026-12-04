@@ -78,6 +78,33 @@ fn fresh_casus_belli_starts_the_short_revenge_countdown() {
 }
 
 #[test]
+fn optional_preparation_releases_units_for_an_active_war() {
+    let mut game = war_planning_game();
+    game.players[1].gold = 1_000;
+    let target = game.cities_owned_by(HUMAN).next().unwrap().id;
+    let home = game.cities_owned_by(1).next().unwrap().id;
+    let objective = WarObjective {
+        city: target,
+        muster_city: home,
+        staging: (11, 24),
+        kind: WarObjectiveKind::Land,
+    };
+    game.begin_ai_war_plan(1, HUMAN, 0, WarReason::Hatred);
+    game.ai_war_plans.get_mut(&(1, HUMAN)).unwrap().objective = Some(objective);
+    assert_eq!(game.coordinated_war_objective(1), Some(objective));
+
+    game.create_city(2, 20, 20);
+    game.make_diplomatic_contact(1, 2);
+    game.sign_pact(1, 2, Pact::War);
+    assert_eq!(game.coordinated_war_objective(1), None);
+    assert_eq!(game.ai_war_plans[&(1, HUMAN)].objective, Some(objective));
+
+    // A mandatory plan still gets a force.
+    game.ai_war_plans.get_mut(&(1, HUMAN)).unwrap().reason = WarReason::Alliance;
+    assert_eq!(game.coordinated_war_objective(1), Some(objective));
+}
+
+#[test]
 fn hatred_prepares_war_and_stubbornness_expires_separately() {
     let mut game = war_planning_game();
     for tile in &mut game.tiles {

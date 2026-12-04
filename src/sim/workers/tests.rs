@@ -280,6 +280,80 @@ fn worker_routes_do_not_cross_foreign_territory_and_clip_last_move() {
 }
 
 #[test]
+fn space_program_assigns_a_worker_to_connect_uranium_outside_city_radius() {
+    let mut game = game();
+    let owner = 1;
+    let home = (10, 20);
+    game.create_city(owner, home.0, home.1);
+    game.players[owner].known = Tech::all().collect();
+    game.apollo_completed = true;
+    game.spaceships[owner].built[0] = 1;
+    let mut deposit = home;
+    for _ in 0..3 {
+        deposit = game
+            .map_wrap
+            .eight_way_neighbor(deposit.0, deposit.1, 2)
+            .unwrap();
+        let tile = game.tile_mut(deposit.0, deposit.1);
+        tile.owner = Some(owner);
+        tile.known_by.set(owner, true);
+        tile.road = true;
+    }
+    let tile = game.tile_mut(deposit.0, deposit.1);
+    tile.terrain = Terrain::Mountains;
+    tile.resource = Some(Resource::Uranium);
+    tile.road = false;
+    let id = game.spawn_unit(owner, UnitKind::Worker, deposit.0, deposit.1);
+    let city = game.cities[0].clone();
+    assert!(
+        !game
+            .map_city_radius(&city)
+            .any(|(_, _, x, y)| (x, y) == deposit)
+    );
+    assert!(!game.resource_connected_to_city(&city, Resource::Uranium));
+
+    game.run_ai_worker_phase(owner);
+    assert_eq!(game.unit_by_id(id).unwrap().work_kind, Some(WorkKind::Road));
+}
+
+#[test]
+fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
+    let mut game = game();
+    for tile in &mut game.tiles {
+        tile.road = true;
+        tile.railroad = true;
+        tile.river = true;
+    }
+    for y in [0, 1, 20, 21] {
+        let id = game.spawn_unit(1, UnitKind::Worker, 0, y);
+        let worker = game.unit_by_id(id).unwrap().clone();
+        let from = game.map_wrap.index(worker.x, worker.y);
+        game.tiles[from].owner = Some(HUMAN);
+        let profile = game.worker_route_movement_profile(worker.kind);
+        for pact in [Pact::Armistice, Pact::War] {
+            game.sign_pact(HUMAN, worker.owner, pact);
+            assert_eq!(game.at_war(HUMAN, worker.owner), pact == Pact::War);
+            let (_, war_mask, _) = game.pact_masks(worker.owner);
+            for direction in 0..EIGHT_WAY_DIRS.len() {
+                let Some((x, y)) = game
+                    .map_wrap
+                    .eight_way_neighbor(worker.x, worker.y, direction)
+                else {
+                    continue;
+                };
+                let to = game.map_wrap.index(x, y);
+                assert_eq!(
+                    game.worker_route_step_cost(from, to, direction, war_mask, &profile),
+                    game.raw_move_cost_for(&worker, x, y),
+                    "direction {direction}, pact {pact:?}, from row {}",
+                    worker.y,
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn target_limited_worker_routes_match_full_search_for_costs_and_paths() {
     let mut game = game();
     let id = game.spawn_unit(1, UnitKind::Worker, 10, 20);
@@ -301,27 +375,30 @@ fn target_limited_worker_routes_match_full_search_for_costs_and_paths() {
 }
 
 #[test]
-fn target_limited_worker_routes_exhaust_search_for_unreachable_targets() {
+fn target_limited_worker_routes_skip_blocked_destinations() {
     let mut game = game();
     let id = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let actor = game.unit_by_id(id).unwrap().clone();
-    for tile in &mut game.tiles {
-        tile.owner = Some(HUMAN);
-    }
     let start = (10, 20);
-    game.tile_mut(start.0, start.1).owner = None;
-    let target = offset_native_by_map(start.0, start.1, 1, 0);
-    let targets = HashSet::from([game.map_wrap.index(target.0, target.1)]);
+    let blocked = offset_native_by_map(start.0, start.1, 1, 0);
+    game.tile_mut(blocked.0, blocked.1).owner = Some(HUMAN);
+    let reachable = offset_native_by_map(start.0, start.1, -1, 0);
+    let blocked_index = game.map_wrap.index(blocked.0, blocked.1);
+    let reachable_index = game.map_wrap.index(reachable.0, reachable.1);
 
     let full = game.worker_routes(&actor);
-    let limited = game.worker_routes_to(&actor, Some(targets));
-
-    assert_eq!(
-        limited.costs[game.map_wrap.index(target.0, target.1)],
-        i32::MAX
+    let limited = game.worker_routes_to(
+        &actor,
+        Some(HashSet::from([blocked_index, reachable_index])),
     );
-    assert_eq!(limited.expanded_nodes, full.expanded_nodes);
-    assert_eq!(limited.path(target), full.path(target));
+    let only_blocked = game.worker_routes_to(&actor, Some(HashSet::from([blocked_index])));
+
+    assert_eq!(limited.path(blocked), None);
+    assert_eq!(only_blocked.expanded_nodes, 0);
+    assert_eq!(limited.costs[reachable_index], full.costs[reachable_index]);
+    assert_eq!(limited.path(reachable), full.path(reachable));
+    assert!(limited.path(reachable).is_some());
+    assert!(limited.expanded_nodes < full.expanded_nodes);
 }
 
 #[test]

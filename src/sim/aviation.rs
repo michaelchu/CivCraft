@@ -116,6 +116,8 @@ fn city_object_bombard_defense(sim: &Simulation, city: &City, attacker: &Unit) -
 
 /// Actions that take precedence over a bombardment of the same tile.
 const BOMBARD_BLOCKED_BY: &[&str] = &["Capture Units"];
+const NAVAL_BOMBARD_MIN_VALUE: f64 = 4.0;
+const NAVAL_SHORE_BOMBARD_MIN_VALUE: f64 = 1.0;
 
 impl Simulation {
     /// Whether the Conquests BIQ gives this unit usable bombard strength,
@@ -1242,8 +1244,31 @@ impl Simulation {
         let hostile_city = self
             .city_at(x, y)
             .filter(|city| city.owner != attacker.owner && self.at_war(attacker.owner, city.owner));
-        let city_unit_weight = if hostile_city.is_some() { 0.5 } else { 1.0 };
         let mut attack_and_rate = None;
+        let mut land_support = None;
+        let mut supported_shore_fire = || {
+            !attacker.kind.is_naval()
+                || *land_support.get_or_insert_with(|| {
+                    let continents = self.continent_labels();
+                    let continent = continents[self.map_wrap.index(x, y)];
+                    continent != 0
+                        && self
+                            .map_wrap
+                            .tiles_within_steps(x, y, 2)
+                            .into_iter()
+                            .filter(|&(nx, ny, _)| {
+                                continents[self.map_wrap.index(nx, ny)] == continent
+                            })
+                            .any(|(nx, ny, _)| {
+                                self.tile_units_ordered(nx, ny).any(|unit| {
+                                    unit.owner == attacker.owner
+                                        && unit.transport.is_none()
+                                        && Self::can_join_ground_offensive(unit.kind)
+                                })
+                            })
+                })
+        };
+        let mut unit_targets = 0;
         let mut value = 0.0;
         for target in self.tile_units_ordered(x, y).filter(|target| {
             target.owner != attacker.owner
@@ -1252,6 +1277,12 @@ impl Simulation {
                 && self.unit_visible_to(attacker.owner, target)
                 && self.combat_target_reachable(attacker.kind, target.kind, x, y)
         }) {
+            unit_targets += 1;
+            let lethal = attacker.kind.has_lethal_bombard_against(target.kind);
+            let damage_cap = (target.hp - i32::from(!lethal)).max(0);
+            if damage_cap == 0 || (!target.kind.is_naval() && !lethal && !supported_shore_fire()) {
+                continue;
+            }
             let (attack, rate) = *attack_and_rate.get_or_insert_with(|| {
                 let attack = self.attack_power_against_with_base_for_action(
                     attacker,
@@ -1276,8 +1307,7 @@ impl Simulation {
             }
             let expected_damage = (f64::from(attack) / f64::from(attack + defense)
                 * f64::from(rate * firepower))
-            .min(f64::from(target.hp));
-            let lethal = attacker.kind.has_lethal_bombard_against(target.kind);
+            .min(f64::from(damage_cap));
             let lethal_bonus = if lethal && expected_damage >= f64::from(target.hp) {
                 f64::from(target.kind.stats().cost) * 0.5
             } else {
@@ -1288,51 +1318,39 @@ impl Simulation {
             } else {
                 1.0
             };
-            value += city_unit_weight
-                * priority_mult
+            value += priority_mult
                 * ((f64::from(target.kind.stats().cost) + 1.0) * expected_damage
                     / f64::from(target.hp.max(1))
                     + lethal_bonus);
         }
         if let Some(city) = hostile_city {
+            // Conventional city fire selects a random garrison member only
+            // half the time. Additional defenders dilute that draw.
+            value *= 0.5 / f64::from(unit_targets.max(1));
             let improvements = city
                 .buildings
                 .iter()
                 .filter(|building| building.data().genus == crate::rules::Genus::Improvement)
                 .count();
-            let mut city_value = 0.0;
-            if city.size > 1 {
-                city_value += 0.25 * f64::from(city.size - 1);
+            if supported_shore_fire() {
+                // The other two city target classes have a 25% chance each.
+                value +=
+                    0.25 * (0.25 * f64::from((city.size - 1).max(0)) + 0.5 * improvements as f64);
             }
-            city_value += 0.5 * improvements as f64;
-            let garrison_count = self
-                .tile_units_ordered(x, y)
-                .filter(|target| {
-                    target.owner != attacker.owner
-                        && self.at_war(attacker.owner, target.owner)
-                        && target.transport.is_none()
-                        && self.combat_target_reachable(attacker.kind, target.kind, x, y)
-                })
-                .count();
-            if garrison_count > 0 && value + city_value < 2.0 {
-                city_value += 4.0 * (garrison_count.min(4) as f64);
+            if self.ai_ground_targets.iter().any(|(&id, &target)| {
+                target == city.id
+                    && self
+                        .unit_by_id(id)
+                        .is_some_and(|unit| unit.owner == attacker.owner)
+            }) {
+                value *= 1.45;
             }
-            // Combined-arms coordination: prioritize softening enemy cities
-            // targeted by our active ground invasion force.
-            if city_value > 0.0
-                && self
-                    .ai_ground_targets
-                    .values()
-                    .any(|&target_city| target_city == city.id)
-            {
-                city_value *= 1.45;
-            }
-            value += city_value;
-        }
-        if self
-            .tile(x, y)
-            .owner
-            .is_some_and(|owner| owner != attacker.owner && self.at_war(attacker.owner, owner))
+        } else if unit_targets == 0
+            && supported_shore_fire()
+            && self
+                .tile(x, y)
+                .owner
+                .is_some_and(|owner| owner != attacker.owner && self.at_war(attacker.owner, owner))
         {
             value += bombardable_terrain_improvements(self, x, y).len() as f64;
         }
@@ -1373,6 +1391,19 @@ impl Simulation {
             if survival < 1.0 {
                 let expected_loss = (1.0 - survival) * f64::from(attacker.kind.stats().cost) * 1.5;
                 value = (value * survival * survival - expected_loss).max(value * 0.15);
+            }
+        }
+        // A warship can pursue a naval mission instead of spending all its
+        // movement on a speculative shot. A city whose bombardment is already
+        // gated on shore support can justify a smaller marginal gain.
+        if attacker.kind.is_naval() {
+            let minimum = if hostile_city.is_some() {
+                NAVAL_SHORE_BOMBARD_MIN_VALUE
+            } else {
+                NAVAL_BOMBARD_MIN_VALUE
+            };
+            if value < minimum {
+                return 0.0;
             }
         }
         value

@@ -100,9 +100,8 @@ impl WorkerRouteZoneCache {
         self.city_indices[sim.map_wrap.index(x, y)].and_then(|index| sim.cities.get(index))
     }
 
-    pub(super) fn foreign_city_at(&self, sim: &Simulation, owner: usize, x: i32, y: i32) -> bool {
-        self.city_owners[sim.map_wrap.index(x, y)]
-            .is_some_and(|city_owner| !sim.military_access(owner, city_owner))
+    pub(super) fn foreign_city_at(&self, sim: &Simulation, owner: usize, index: usize) -> bool {
+        self.city_owners[index].is_some_and(|city_owner| !sim.military_access(owner, city_owner))
     }
 }
 
@@ -318,7 +317,7 @@ impl Simulation {
     }
 
     pub(super) fn movement_cost_for(&self, unit: &Unit, nx: i32, ny: i32) -> Option<i32> {
-        self.movement_cost_for_with_city_cache(unit, nx, ny, None, None)
+        self.movement_cost_for_step(unit, nx, ny, None)
     }
 
     pub(super) fn step_movement_profile(&self, kind: UnitKind) -> StepMovementProfile {
@@ -333,7 +332,7 @@ impl Simulation {
         ny: i32,
         profile: &StepMovementProfile,
     ) -> Option<i32> {
-        self.movement_cost_for_with_city_cache(unit, nx, ny, None, Some(profile))
+        self.movement_cost_for_step(unit, nx, ny, Some(profile))
     }
 
     pub(super) fn raw_move_cost_with_profile(
@@ -346,23 +345,53 @@ impl Simulation {
         self.raw_move_cost_for_class(unit, nx, ny, profile.class, profile.ignores_terrain)
     }
 
-    pub(super) fn movement_cost_for_worker_route(
+    pub(super) fn worker_route_destination_accessible(
         &self,
         unit: &Unit,
         nx: i32,
         ny: i32,
         cache: &WorkerRouteZoneCache,
         profile: &WorkerRouteMovementProfile,
-    ) -> Option<i32> {
-        self.movement_cost_for_with_city_cache(unit, nx, ny, Some(cache), Some(&profile.step))
+    ) -> bool {
+        self.movement_destination_accessible(
+            unit,
+            nx,
+            ny,
+            profile.step.class,
+            Some(cache),
+            Some(&profile.step),
+        )
     }
 
-    fn movement_cost_for_with_city_cache(
+    pub(super) fn worker_route_step_cost(
+        &self,
+        from: usize,
+        to: usize,
+        direction: usize,
+        war_mask: u64,
+        profile: &WorkerRouteMovementProfile,
+    ) -> i32 {
+        let source = &self.tiles[from];
+        let destination = &self.tiles[to];
+        let restricted = [source.owner, destination.owner]
+            .into_iter()
+            .flatten()
+            .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
+        self.caches.movement().step_cost(
+            MovementTile::from(source),
+            MovementTile::from(destination),
+            profile.step.class,
+            Self::movement_direction_is_cardinal(direction),
+            restricted,
+            profile.step.ignores_terrain,
+        )
+    }
+
+    fn movement_cost_for_step(
         &self,
         unit: &Unit,
         nx: i32,
         ny: i32,
-        city_cache: Option<&WorkerRouteZoneCache>,
         profile: Option<&StepMovementProfile>,
     ) -> Option<i32> {
         if unit.kind.is_aircraft() {
@@ -379,7 +408,7 @@ impl Simulation {
             },
             |profile| profile.ignores_terrain,
         );
-        self.movement_destination_accessible(unit, nx, ny, class, city_cache, profile)
+        self.movement_destination_accessible(unit, nx, ny, class, None, profile)
             .then(|| self.raw_move_cost_for_class(unit, nx, ny, class, ignores_terrain))
     }
 
@@ -452,9 +481,13 @@ impl Simulation {
             .iter()
             .enumerate()
             .any(|(direction, _)| {
-                !matches!(direction, 2 | 6)
+                Self::movement_direction_is_cardinal(direction)
                     && self.map_wrap.eight_way_neighbor(from.0, from.1, direction) == Some(to)
             })
+    }
+
+    fn movement_direction_is_cardinal(direction: usize) -> bool {
+        !matches!(direction, 2 | 6)
     }
 
     /// Freeciv `is_safe_ocean`: an adjacent known tile must not carry the

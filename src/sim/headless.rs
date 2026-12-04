@@ -5,8 +5,8 @@ use super::*;
 impl Simulation {
     /// Treat every active civilization as computer controlled for simulation runs.
     pub(crate) fn enable_all_civilizations_as_ai(&mut self) {
-        for player in self.players.iter_mut().take(self.civilization_count) {
-            player.ai = true;
+        for owner in self.campaign_civilizations() {
+            self.players[owner].ai = true;
         }
     }
 

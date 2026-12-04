@@ -224,14 +224,16 @@ impl Simulation {
         {
             return Err(invalid("Invalid city celebration history"));
         }
+        // Older village losses left destinations for dead units. These routes
+        // are cleared on load, so accept them for previously issued unit IDs.
         if let Some((&id, &(x, y))) = game.unit_goto_tiles.iter().find(|&(&id, &(x, y))| {
-            !game.units.iter().any(|unit| unit.id == id)
+            id == 0
+                || id >= game.next_unit_id
                 || !(0..game.map_wrap.width()).contains(&x)
                 || !(0..game.map_wrap.height()).contains(&y)
         }) {
             return Err(invalid(format!(
-                "Invalid unit movement destination for {id}: ({x}, {y}); live unit: {}",
-                game.units.iter().any(|unit| unit.id == id)
+                "Invalid unit movement destination for {id}: ({x}, {y})"
             )));
         }
         game.unit_goto_tiles.clear();

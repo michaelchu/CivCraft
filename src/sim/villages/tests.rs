@@ -131,8 +131,10 @@ fn hostile_village_uses_the_reference_onset_boundary() {
         game.tile_mut(nx, ny).terrain = Terrain::Plains;
     }
 
-    assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
+    game.unit_goto_tiles.insert(id, (x, y));
+    assert_eq!(game.try_move_unit_by_offset(id, 0, -1), MoveResult::Moved);
     assert!(game.units.iter().all(|unit| unit.id != id));
+    assert!(!game.unit_goto_tiles.contains_key(&id));
     assert!(game.units.iter().all(|unit| unit.owner != BARBARIANS));
 }
 

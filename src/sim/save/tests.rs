@@ -368,6 +368,30 @@ fn invalid_campaign_state_is_rejected_on_load() {
 }
 
 #[test]
+fn older_checkpoints_discard_destinations_for_dead_units() {
+    let path = temporary_save("stale-goto");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let lost = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
+    game.remove_units_with_cargo(vec![lost]);
+
+    game.unit_goto_tiles.insert(lost, (10, 20));
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert!(loaded.unit_by_id(lost).is_none());
+    assert!(loaded.unit_goto_tiles.is_empty());
+
+    game.unit_goto_tiles.insert(lost, (-1, 20));
+    game.save_campaign(&path).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
+
+    game.unit_goto_tiles.clear();
+    game.unit_goto_tiles.insert(game.next_unit_id, (10, 20));
+    game.save_campaign(&path).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn civilization_identity_and_unit_access_survive_renaming_and_save_reload() {
     let path = temporary_save("civilization-id");
     let mut game = Simulation::new(crate::test_support::seeded_map());

@@ -59,7 +59,7 @@ impl Simulation {
             .filter(|&(&(a, b), _)| {
                 [a, b]
                     .iter()
-                    .all(|&owner| owner < self.civilization_count || owner == BARBARIANS)
+                    .all(|&owner| self.is_campaign_civilization(owner) || owner == BARBARIANS)
             })
             .collect();
         pairs.sort_by_key(|&(key, _)| *key);

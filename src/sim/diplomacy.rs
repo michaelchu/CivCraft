@@ -692,7 +692,7 @@ impl Simulation {
     pub(super) fn run_begin_phase_diplomacy(&mut self) {
         // srv_main.c:begin_phase runs each player's complete diplomacy action
         // pass after unit activities and revolutions, before unit planning.
-        for owner in 0..self.civilization_count {
+        for owner in self.campaign_civilizations() {
             self.advance_ai_war_plans_for(owner);
             self.advance_diplomatic_offers_for(owner);
         }

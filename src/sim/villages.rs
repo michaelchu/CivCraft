@@ -208,16 +208,13 @@ impl Simulation {
                 };
             }
         }
-        for unit in self
+        let losses = self
             .units
             .iter()
             .filter(|unit| (unit.x, unit.y) == (x, y) && unit.owner != BARBARIANS)
-        {
-            self.trace
-                .unit_removed(self.turn, unit, lifecycle::UnitRemoval::HutBarbarians);
-        }
-        self.units
-            .retain(|unit| (unit.x, unit.y) != (x, y) || unit.owner == BARBARIANS);
+            .map(|unit| unit.id)
+            .collect();
+        self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::HutBarbarians);
         "Barbarians killed your expedition.".into()
     }
 }

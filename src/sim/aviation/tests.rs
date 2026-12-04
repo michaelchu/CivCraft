@@ -103,6 +103,13 @@ fn ai_artillery_bombards_a_visible_enemy_stack_at_native_range() {
     let artillery = game.unit_by_id(artillery).unwrap();
     assert_eq!((artillery.x, artillery.y), (sx, sy));
     assert_eq!(artillery.moves_left, 0);
+    let artillery = artillery.clone();
+    game.units
+        .iter_mut()
+        .find(|unit| unit.id == target)
+        .unwrap()
+        .hp = 1;
+    assert_eq!(game.ai_bombard_tile_value(&artillery, tx, ty), 0.0);
 }
 
 #[test]
@@ -136,6 +143,49 @@ fn ai_bombard_scoring_prefers_a_high_value_target_over_a_cheap_casualty() {
         game.ai_bombard_tile_value(artillery, valuable_x, valuable_y)
             > game.ai_bombard_tile_value(artillery, cheap_x, cheap_y)
     );
+}
+
+#[test]
+fn naval_ai_skips_unproductive_shore_fire_and_supports_a_nearby_advance() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.known_by.fill(true);
+    }
+    let sea = (10, 20);
+    let (x, y) = game.map_wrap.eight_way_neighbor(sea.0, sea.1, 2).unwrap();
+    game.tile_mut(sea.0, sea.1).terrain = Terrain::Coast;
+    game.create_city(HUMAN, x, y);
+    game.sign_pact(1, HUMAN, Pact::War);
+    let ship = game.spawn_unit(1, UnitKind::Destroyer, sea.0, sea.1);
+    let defender = game.spawn_unit(HUMAN, UnitKind::Rifleman, x, y);
+    game.units.iter_mut().find(|u| u.id == defender).unwrap().hp = 1;
+    game.refresh_visibility();
+    let ship = game.unit_by_id(ship).unwrap().clone();
+    assert!(game.can_bombard_tile(&ship, x, y));
+    assert!(!ship.kind.has_lethal_bombard_against(UnitKind::Rifleman));
+    assert!(!game.run_ai_bombard(&ship));
+    assert_eq!(
+        game.unit_by_id(ship.id).unwrap().moves_left,
+        ship.moves_left
+    );
+
+    let (lx, ly) = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+    game.spawn_unit(1, UnitKind::Swordsman, lx, ly);
+    game.refresh_visibility();
+    assert_eq!(game.ai_bombard_tile_value(&ship, x, y), 0.0);
+    // A concealed garrison cannot be valued from its private HP. A
+    // supportable city with visible economic targets is still worth a shot.
+    game.cities[0].size = 9;
+    game.cities[0].buildings.extend([
+        Building::GRANARY,
+        Building::BARRACKS,
+        Building::TEMPLE,
+        Building::LIBRARY,
+    ]);
+    assert!(game.run_ai_bombard(&ship));
 }
 
 #[test]

@@ -320,16 +320,27 @@ impl Simulation {
     }
 
     pub(crate) fn coordinated_war_objective(&self, owner: usize) -> Option<WarObjective> {
+        let mut optional_preparation = None;
         self.ai_war_plans
             .iter()
             .filter_map(|(&(planner, target), plan)| {
+                if planner != owner {
+                    return None;
+                }
                 let objective = plan.objective?;
                 let at_war = self.at_war(owner, target);
-                (planner == owner
-                    && (at_war || plan.countdown >= 0)
-                    && self
-                        .city_by_id(objective.city)
-                        .is_some_and(|city| city.owner == target)
+                if !at_war
+                    && (plan.countdown < 0
+                        || plan.reason.requires_readiness()
+                            && !*optional_preparation.get_or_insert_with(|| {
+                                self.strategic_priorities(owner).can_start_optional_war()
+                            }))
+                {
+                    return None;
+                }
+                (self
+                    .city_by_id(objective.city)
+                    .is_some_and(|city| city.owner == target)
                     && self
                         .city_by_id(objective.muster_city)
                         .is_some_and(|city| city.owner == owner))

@@ -5,7 +5,7 @@ use crate::rules::{Genus, Requirement};
 
 /// The resource a building `Resource` requirement index names; the order is
 /// `RESOURCE_TARGETS` in `rules/native/buildings.rs`.
-fn requirement_resource(id: usize) -> Option<Resource> {
+pub(super) fn requirement_resource(id: usize) -> Option<Resource> {
     [
         Resource::Aluminum,
         Resource::Coal,

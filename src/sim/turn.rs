@@ -63,7 +63,7 @@ impl Simulation {
         drop(_profile);
         // srv_main::end_phase runs auto_workers_player before AI
         // last_activities, immediately before city activities.
-        for owner in 0..self.civilization_count {
+        for owner in self.campaign_civilizations() {
             if !self.player_alive(owner) {
                 continue;
             }
@@ -202,7 +202,7 @@ impl Simulation {
     /// Runs Freeciv's `ai_start_phase()` for the campaign civilizations after
     /// unit activities, movement-point refresh, and visibility have updated.
     fn run_civilization_begin_phase_ai(&mut self) {
-        for owner in 0..self.civilization_count {
+        for owner in self.campaign_civilizations() {
             if self.players[owner].ai && self.run_ai_player_planning(owner) {
                 self.prune_ai_player_units();
             }
@@ -326,12 +326,13 @@ impl Simulation {
             return;
         }
         self.advance_vassalage();
-        let living = (0..self.civilization_count)
+        let living = self
+            .campaign_civilizations()
             .filter(|&owner| self.player_alive(owner) && self.vassal_master(owner).is_none())
             .count();
         if (ai_only && living <= 1)
             || (!ai_only
-                && !(0..self.civilization_count).any(|owner| {
+                && !self.campaign_civilizations().any(|owner| {
                     owner != HUMAN
                         && self.player_alive(owner)
                         && self.vassal_master(owner).is_none()
@@ -353,6 +354,33 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breakaway_civilizations_get_unit_and_production_ai_turns() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for &(x, y) in &[(8, 20), (14, 20), (20, 20)] {
+            game.tile_mut(x, y).terrain = Terrain::Grassland;
+            game.create_city(1, x, y);
+        }
+        let rebel = game.players.len();
+        game.split_civil_war(1);
+        assert!(game.player_alive(rebel));
+        assert!(game.players[rebel].ai);
+        game.enable_all_civilizations_as_ai();
+        game.trace = trace::Collector::enabled(["military.*".to_owned()].into(), 1_000);
+
+        game.simulate_turn();
+        let events = game.trace.drain();
+        for kind in ["military.turn_summary", "military.production_decision"] {
+            assert!(
+                events.iter().any(|event| {
+                    event.kind == kind
+                        && event.entities.contains(&trace::Entity::Civilization(rebel))
+                }),
+                "missing breakaway {kind}"
+            );
+        }
+    }
 
     fn ruleset() -> &'static RulesetData {
         RulesetData::campaign_default()

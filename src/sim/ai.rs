@@ -118,7 +118,9 @@ impl Simulation {
     /// refresh and visibility; end phase runs worker automation before AI
     /// last activities. Tests can use `run_ai_player` as an isolated wrapper.
     pub(super) fn run_ai_player_planning(&mut self, owner: usize) -> bool {
-        if owner != BARBARIANS && (owner >= self.civilization_count || !self.player_alive(owner)) {
+        if owner != BARBARIANS
+            && (!self.is_campaign_civilization(owner) || !self.player_alive(owner))
+        {
             return false;
         }
         if owner != BARBARIANS {
