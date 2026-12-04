@@ -13,6 +13,9 @@ struct DangerRouteKey {
 
 const UNSAMPLED_STEP: i32 = -2;
 const BLOCKED_STEP: i32 = -1;
+// Small campaign maps benefit from direct indexing; keep larger/custom maps
+// sparse so each movement profile does not allocate a full tile table.
+const DENSE_DANGER_STEP_TILE_LIMIT: usize = 8_192;
 
 #[derive(Clone, Default)]
 struct DangerRouteCache {
@@ -20,7 +23,30 @@ struct DangerRouteCache {
     steps: std::collections::BTreeMap<(usize, usize), DangerStepCosts>,
 }
 
-type DangerStepCosts = std::collections::HashMap<usize, [i32; EIGHT_WAY_DIRS.len()]>;
+#[derive(Clone)]
+enum DangerStepCosts {
+    Dense(Vec<[i32; EIGHT_WAY_DIRS.len()]>),
+    Sparse(std::collections::HashMap<usize, [i32; EIGHT_WAY_DIRS.len()]>),
+}
+
+impl DangerStepCosts {
+    fn new(tile_count: usize) -> Self {
+        if tile_count <= DENSE_DANGER_STEP_TILE_LIMIT {
+            Self::Dense(vec![[UNSAMPLED_STEP; EIGHT_WAY_DIRS.len()]; tile_count])
+        } else {
+            Self::Sparse(std::collections::HashMap::new())
+        }
+    }
+
+    fn for_tile(&mut self, tile: usize) -> &mut [i32; EIGHT_WAY_DIRS.len()] {
+        match self {
+            Self::Dense(steps) => &mut steps[tile],
+            Self::Sparse(steps) => steps
+                .entry(tile)
+                .or_insert([UNSAMPLED_STEP; EIGHT_WAY_DIRS.len()]),
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 pub(super) struct ThreatCaches {
@@ -184,7 +210,11 @@ impl Simulation {
             self.trace.count_operation("ai.danger_route.maps_built", 1);
             // Step costs depend on the owner, unit type and the current map.
             // They can be shared across starting positions and allowances.
-            let steps = cache.steps.entry((key.owner, key.kind)).or_default();
+            let tile_count = self.tiles.len();
+            let steps = cache
+                .steps
+                .entry((key.owner, key.kind))
+                .or_insert_with(|| DangerStepCosts::new(tile_count));
             let costs = self.danger_route_costs(unit, key.start, allowance, limit, steps);
             let spent = costs[goal];
             cache.maps.insert(key, costs);
@@ -201,6 +231,7 @@ impl Simulation {
         limit: i32,
         steps: &mut DangerStepCosts,
     ) -> Vec<i32> {
+        let _profile = self.trace.profiler().scope("ai.danger_route.cost_map");
         use std::{cmp::Reverse, collections::BinaryHeap};
         let mut distance = vec![i32::MAX; self.tiles.len()];
         let mut queue = BinaryHeap::from([Reverse((0, start))]);
@@ -218,9 +249,7 @@ impl Simulation {
             }
             (actor.x, actor.y) = self.map_wrap.position(index);
             let remaining = allowance - spent % allowance;
-            let steps = steps
-                .entry(index)
-                .or_insert([UNSAMPLED_STEP; EIGHT_WAY_DIRS.len()]);
+            let steps = steps.for_tile(index);
             for (neighbor, (x, y)) in self
                 .map_wrap
                 .eight_way_neighbors(actor.x, actor.y)
@@ -397,6 +426,7 @@ impl Simulation {
     /// Source assess_danger and assess_defense_quadratic, with normal AI's
     /// three-turn horizon. Ratings remain integer at native assignment points.
     pub(in crate::sim) fn advisor_guard_city_assessment(&self, city: &City) -> GuardCityAssessment {
+        let _profile = self.trace.profiler().scope("advisor.guard_city_assessment");
         self.trace.count_operation("guard_assessment.calls", 1);
         let cache_enabled = self.advisor_cache.active();
         if cache_enabled
@@ -408,16 +438,32 @@ impl Simulation {
         if cache_enabled {
             self.trace.count_operation("guard_assessment.cache_miss", 1);
         }
-        let danger = self.planning.guard_danger().get_or_init(city.id, || {
+        let danger = self.advisor_guard_city_danger(city);
+        let result = self.advisor_guard_city_assessment_with_danger(city, danger);
+        if cache_enabled {
+            self.advisor_cache
+                .memos()
+                .remember_guard_assessment(city.id, result);
+        }
+        result
+    }
+
+    fn advisor_guard_city_danger(&self, city: &City) -> super::planning::GuardDanger {
+        let _profile = self.trace.profiler().scope("advisor.guard_city_danger");
+        self.planning.guard_danger().get_or_init(city.id, || {
             let mut result = super::planning::GuardDanger {
                 danger: 0,
                 urgency: 0,
                 grave: 0,
             };
+            let mut city_defenders = None;
             for (enemy, _, turns) in self.city_threat_arrivals(city) {
                 let occupies =
                     enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
-                let danger = self.advisor_threat_vulnerability(city, enemy);
+                let defenders =
+                    *city_defenders.get_or_insert_with(|| self.city_threat_defender_types(city));
+                let danger =
+                    self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders);
                 if occupies && turns <= 3 {
                     result.urgency += 1;
                     if turns <= 1 {
@@ -428,7 +474,15 @@ impl Simulation {
             }
             result.urgency += 10 * result.grave;
             result
-        });
+        })
+    }
+
+    fn advisor_guard_city_assessment_with_danger(
+        &self,
+        city: &City,
+        danger: super::planning::GuardDanger,
+    ) -> GuardCityAssessment {
+        let _profile = self.trace.profiler().scope("advisor.guard_city_defense");
         let mut result = GuardCityAssessment {
             danger: danger.danger,
             urgency: danger.urgency,
@@ -457,15 +511,35 @@ impl Simulation {
             defense += rating;
         }
         result.defense = defense.min(1 << 15).pow(2);
-        if self.advisor_cache.active() {
-            self.advisor_cache
-                .memos()
-                .remember_guard_assessment(city.id, result);
-        }
         result
     }
 
     pub(in crate::sim) fn advisor_threat_vulnerability(&self, city: &City, enemy: &Unit) -> i32 {
+        let defenders = self.city_threat_defender_types(city);
+        self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders)
+    }
+
+    fn city_threat_defender_types(&self, city: &City) -> (bool, bool) {
+        self.trace
+            .count_operation("advisor_threat_vulnerability.defender_scans", 1);
+        let mut aegis = false;
+        let mut destroyer = false;
+        for defender in self.tile_units_ordered(city.x, city.y) {
+            aegis |= defender.kind == UnitKind::AegisCruiser;
+            destroyer |= defender.kind == UnitKind::Destroyer;
+            if aegis && destroyer {
+                break;
+            }
+        }
+        (aegis, destroyer)
+    }
+
+    fn advisor_threat_vulnerability_with_defender_types(
+        &self,
+        city: &City,
+        enemy: &Unit,
+        (aegis, destroyer): (bool, bool),
+    ) -> i32 {
         let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
         let stats = enemy.kind.stats();
         let mut danger = percent_of(stats.attack * POWER_FACTOR, enemy.veteran_power())
@@ -481,16 +555,13 @@ impl Simulation {
         if occupies {
             danger = danger.max(1);
         }
-        let mut specific = 0;
-        for defender in self.tile_units_ordered(city.x, city.y) {
-            if defender.kind == UnitKind::AegisCruiser && enemy.kind.has_flag(UnitFlag::AirAttacker)
-            {
-                specific = specific.max(400);
-            }
-            if defender.kind == UnitKind::Destroyer && enemy.kind == UnitKind::Submarine {
-                specific = specific.max(100);
-            }
-        }
+        let mut specific = if aegis && enemy.kind.has_flag(UnitFlag::AirAttacker) {
+            400
+        } else if destroyer && enemy.kind == UnitKind::Submarine {
+            100
+        } else {
+            0
+        };
         if specific > 100 {
             specific = (specific + 100) / 2;
         }
@@ -568,14 +639,20 @@ impl Simulation {
         // Threat consumers aggregate values or only test whether any threat
         // exists; player-list order cannot affect the result. Scan the unit
         // vector once instead of rebuilding and sorting one owner list per
-        // player for every city assessment.
+        // player for every city assessment. Threat eligibility is player-wide,
+        // so resolve it once per owner rather than once per unit.
+        let dangerous_owners = (0..self.players.len())
+            .map(|owner| self.advisor_player_dangerous(city.owner, owner))
+            .collect::<Vec<_>>();
+        self.trace.count_operation(
+            "city_threat_arrivals.dangerous_owner_checks",
+            dangerous_owners.len() as u64,
+        );
         let mut arrivals = std::collections::HashMap::new();
         self.units.iter().filter_map(move |unit| {
             let stats = unit.kind.stats();
             let carries_occupiers = unit.kind.can_carry(UnitKind::Warrior);
-            if (!unit.kind.is_military() && !carries_occupiers)
-                || !self.advisor_player_dangerous(city.owner, unit.owner)
-            {
+            if (!unit.kind.is_military() && !carries_occupiers) || !dangerous_owners[unit.owner] {
                 return None;
             }
             let turns = if unit.transport.is_none() && !self.advisor_cache.threats().enabled() {
@@ -600,5 +677,31 @@ impl Simulation {
             // source assess_danger clamps its zero attack rating to one.
             Some((unit, rating.max(1) / turns.max(1), turns))
         })
+    }
+}
+
+#[cfg(test)]
+mod danger_step_cost_tests {
+    use super::*;
+
+    #[test]
+    fn danger_step_costs_use_dense_storage_only_for_small_maps() {
+        let mut dense = DangerStepCosts::new(64);
+        assert!(matches!(dense, DangerStepCosts::Dense(_)));
+        assert_eq!(*dense.for_tile(17), [UNSAMPLED_STEP; EIGHT_WAY_DIRS.len()]);
+        dense.for_tile(17)[3] = 9;
+        assert_eq!(dense.for_tile(17)[3], 9);
+
+        let mut sparse = DangerStepCosts::new(DENSE_DANGER_STEP_TILE_LIMIT + 1);
+        assert!(matches!(sparse, DangerStepCosts::Sparse(_)));
+        assert_eq!(
+            *sparse.for_tile(DENSE_DANGER_STEP_TILE_LIMIT),
+            [UNSAMPLED_STEP; EIGHT_WAY_DIRS.len()]
+        );
+        sparse.for_tile(DENSE_DANGER_STEP_TILE_LIMIT)[3] = BLOCKED_STEP;
+        assert_eq!(
+            sparse.for_tile(DENSE_DANGER_STEP_TILE_LIMIT)[3],
+            BLOCKED_STEP
+        );
     }
 }

@@ -341,6 +341,8 @@ impl Simulation {
     }
 
     fn guard_reachable_sites(&self, guard: &Unit, limit: i32) -> Vec<(i32, i32, i32)> {
+        let _profile = self.trace.profiler().scope("ai.guard.reachable_sites");
+        self.trace.count_operation("guard_route.searches", 1);
         let allowance = self.unit_move_rate(guard).max(1);
         let tile_count = self.tiles.len();
         let mut costs = vec![i32::MAX; tile_count];
@@ -434,10 +436,13 @@ impl Simulation {
                 queue.put(i64::from(candidate), next);
             }
         }
+        self.trace
+            .count_operation("guard_route.sites_returned", sites.len() as u64);
         sites
     }
 
     pub(super) fn look_for_ai_charge(&self, guard: &Unit) -> Option<(GuardTarget, f32)> {
+        let _profile = self.trace.profiler().scope("ai.guard.charge_selection");
         let toughness = Self::guard_basic_defense(guard).pow(2);
         if toughness == 0 {
             return None;

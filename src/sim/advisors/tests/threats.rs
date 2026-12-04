@@ -233,6 +233,49 @@ fn threat_arrival_uses_source_pf_floor_and_retains_road_turn_zero() {
 }
 
 #[test]
+fn city_threat_vulnerability_hoists_only_city_local_special_defenders() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.road = false;
+        tile.river = false;
+    }
+    game.create_city(HUMAN, 10, 24);
+    let city = game.cities[0].clone();
+    let fighter = game.make_unit(0, 1, UnitKind::Fighter, city.x, city.y);
+    let submarine = game.make_unit(0, 1, UnitKind::Submarine, city.x, city.y);
+    let swordsman = game.make_unit(0, 1, UnitKind::Swordsman, city.x, city.y);
+    let baseline = [
+        game.advisor_threat_vulnerability(&city, &fighter),
+        game.advisor_threat_vulnerability(&city, &submarine),
+        game.advisor_threat_vulnerability(&city, &swordsman),
+    ];
+
+    game.spawn_unit(HUMAN, UnitKind::AegisCruiser, city.x, city.y);
+    game.spawn_unit(HUMAN, UnitKind::Destroyer, city.x, city.y);
+    let protected = [
+        game.advisor_threat_vulnerability(&city, &fighter),
+        game.advisor_threat_vulnerability(&city, &submarine),
+        game.advisor_threat_vulnerability(&city, &swordsman),
+    ];
+
+    assert!(
+        protected[0] < baseline[0],
+        "Aegis Cruiser protects against air"
+    );
+    assert_eq!(
+        protected[1], baseline[1],
+        "the native submarine threat rating is already zero"
+    );
+    assert_eq!(
+        protected[2], baseline[2],
+        "special anti-air and anti-submarine defenses do not affect land threats"
+    );
+}
+
+#[test]
 fn scoped_threat_cache_preserves_arrivals_across_multiple_cities() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
