@@ -784,6 +784,28 @@ mod tests {
     }
 
     #[test]
+    fn trade_route_income_is_independent_of_city_worker_assignment() {
+        let mut game = route_test_game();
+        let from = game.cities[0].id;
+        let to = game.cities[1].id;
+        game.trade_routes.push(TradeRoute {
+            from_city_id: from,
+            to_city_id: to,
+            goods_rule_name: "Goods".to_owned(),
+        });
+
+        let city = game.cities[0].clone();
+        let mut candidate = city.clone();
+        candidate.worked_tiles = vec![(6, 20), (7, 20), (8, 20)];
+        candidate.specialists = [2, 1, 0];
+
+        assert_eq!(
+            game.trade_route_income(&city, None),
+            game.trade_route_income(&candidate, None)
+        );
+    }
+
+    #[test]
     fn war_cancels_international_route_before_city_output() {
         let mut game = route_test_game();
         let from = game.cities[0].id;

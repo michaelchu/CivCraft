@@ -607,6 +607,12 @@ impl Simulation {
         let center = self.city_manager_center_yields(city);
         let output_rules =
             self.city_output_rule_cache(city, self.players[city.owner].government, None);
+        // Candidate assignments only change worked tiles and specialists.
+        // Trade-route income depends on route and city state, so resolve it
+        // once rather than repeating route, city, and effect lookups per leaf.
+        self.trace
+            .count_operation("city_manager.trade_route_income_evaluations", 1);
+        let route_income = self.trade_route_income(city, None);
         loop {
             if current.idle == 0 {
                 let _leaf_profile = profiler.scope("city_manager.query.leaf_evaluation");
@@ -625,6 +631,7 @@ impl Simulation {
                         current.production[1].wrapping_add(raw_offset) + center.1,
                         current.production[2].wrapping_add(raw_offset) + center.2,
                     ),
+                    route_income,
                     &output_rules,
                     mood_cache,
                 );
