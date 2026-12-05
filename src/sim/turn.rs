@@ -96,7 +96,9 @@ impl Simulation {
             }
             let _profile = profiler.scope("turn.cities.player_processing");
             self.restore_player_units(owner);
+            self.share_ai_threat_routes();
             let income = self.process_player_cities(owner);
+            self.stop_sharing_ai_threat_routes();
             self.finish_player_national_activities(owner, income);
             let banks = self
                 .cities

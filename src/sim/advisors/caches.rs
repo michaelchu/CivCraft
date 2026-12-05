@@ -57,6 +57,14 @@ impl AdvisorCaches {
         self.threats.preserve();
     }
 
+    pub(super) fn share_threat_routes(&self) {
+        self.threats.share_routes();
+    }
+
+    pub(super) fn stop_sharing_threat_routes(&self) {
+        self.threats.stop_sharing_routes();
+    }
+
     pub(super) fn clear_threats(&self) {
         self.threats.clear();
     }
@@ -135,6 +143,15 @@ impl Simulation {
 
     pub(in crate::sim) fn end_ai_advisor_cache_preserving_threat_routes(&self) {
         self.advisor_cache.finish_preserving_threats();
+    }
+
+    /// Let previews cloned during one owner's city processing share route maps.
+    pub(in crate::sim) fn share_ai_threat_routes(&self) {
+        self.advisor_cache.share_threat_routes();
+    }
+
+    pub(in crate::sim) fn stop_sharing_ai_threat_routes(&self) {
+        self.advisor_cache.stop_sharing_threat_routes();
     }
 
     pub(in crate::sim) fn clear_ai_threat_route_cache(&self) {

@@ -693,7 +693,7 @@ impl Simulation {
             }
         };
         let severe = military.is_some_and(|old| old.want - martial >= MILITARY_EMERGENCY_WANT)
-            && self.city_grave_danger(city) > 0;
+            && self.city_has_grave_danger(city);
         if !severe {
             if let Some(counter_air) = self.air_defense_production_choice(city)
                 && military.is_none_or(|old| counter_air.want > old.want)
@@ -782,7 +782,7 @@ impl Simulation {
                         || (self.war_muster_has_garrison(city)
                             && muster_region == Some(regions[self.map_wrap.index(city.x, city.y)]))
                 }
-                && self.city_grave_danger(city) == 0
+                && !self.city_has_grave_danger(city)
                 && !self.war_force_ready(city.owner, objective)
                 && {
                     let strategy = self.strategic_priorities(city.owner);
@@ -917,7 +917,7 @@ impl Simulation {
                     && self.player_alive(other)
                     && self.diplomatic_at_war(city.owner, other)
             });
-            if at_war && self.city_grave_danger(city) == 0 && !pre_offensive_emergency {
+            if at_war && !self.city_has_grave_danger(city) && !pre_offensive_emergency {
                 let offensive_count = self
                     .units_owned_by(city.owner)
                     .filter(|unit| Self::can_join_ground_offensive(unit.kind))

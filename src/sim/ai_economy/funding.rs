@@ -90,7 +90,7 @@ impl Simulation {
         };
         for city in self.cities_owned_by(owner) {
             let assessment = self.advisor_guard_city_assessment(city);
-            let emergency = assessment.defense == 0 && self.city_grave_danger(city) > 0;
+            let emergency = assessment.defense == 0 && self.city_has_grave_danger(city);
             let mut proposed = city.clone();
             let mut urgent = false;
             if (emergency || assessment.urgency > 1)

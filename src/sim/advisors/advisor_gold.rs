@@ -442,14 +442,14 @@ impl Simulation {
             .filter_map(|&(_, city_id, _)| {
                 let city = self.city_by_id(city_id)?;
                 let assessment = self.advisor_guard_city_assessment(city);
-                (self.city_grave_danger(city) > 0 || assessment.urgency > 1).then_some(city_id)
+                (self.city_has_grave_danger(city) || assessment.urgency > 1).then_some(city_id)
             })
             .collect();
         for (want, id, target) in priorities {
             let city = self.city_by_id(id).unwrap();
             let position = (city.x, city.y);
             let urgency = self.advisor_guard_city_assessment(city).urgency;
-            let emergency_upgrade = urgency > 1 || self.city_grave_danger(city) > 0;
+            let emergency_upgrade = urgency > 1 || self.city_has_grave_danger(city);
             let upgrade_floor = if emergency_upgrade {
                 expenses
             } else {
@@ -482,7 +482,7 @@ impl Simulation {
             let remaining = self.players[owner].gold - price;
             let expensive = city.shields == 0 || remaining < limit;
             let assessment = self.advisor_guard_city_assessment(city);
-            let grave_danger = self.city_grave_danger(city) > 0;
+            let grave_danger = self.city_has_grave_danger(city);
             let emergency_override = grave_danger && assessment.defense == 0;
             let urgent_want = want > 200.0 && urgency > 1;
             if remaining >= expenses && (!expensive || emergency_override || urgent_want) {

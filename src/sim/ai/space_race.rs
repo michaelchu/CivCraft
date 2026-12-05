@@ -17,7 +17,7 @@ impl Simulation {
             .filter_map(|city| {
                 let output = self.city_forecast(city);
                 let shields = output.shield_surplus();
-                (!output.disorder && shields >= 4 && self.city_grave_danger(city) == 0).then(|| {
+                (!output.disorder && shields >= 4 && !self.city_has_grave_danger(city)).then(|| {
                     let urgent = self.advisor_guard_city_assessment(city).urgency > 1;
                     (city, shields, urgent)
                 })

@@ -53,6 +53,10 @@ pub(super) struct ThreatCaches {
     enabled: std::cell::Cell<bool>,
     arrivals: std::cell::RefCell<std::collections::HashMap<(u32, u32), Option<i32>>>,
     routes: std::cell::RefCell<DangerRouteCache>,
+    /// Route maps shared with the throwaway previews cloned from this
+    /// simulation while one owner's cities are processed. Cloning keeps the
+    /// handle, so every preview fills and reuses the same maps.
+    shared_routes: std::cell::RefCell<Option<std::sync::Arc<std::sync::Mutex<DangerRouteCache>>>>,
 }
 
 impl ThreatCaches {
@@ -63,6 +67,19 @@ impl ThreatCaches {
         self.arrivals.borrow_mut().clear();
         self.routes.borrow_mut().clear();
         self.enabled.set(true);
+    }
+    pub(super) fn share_routes(&self) {
+        *self.shared_routes.borrow_mut() = Some(Default::default());
+    }
+    pub(super) fn stop_sharing_routes(&self) {
+        *self.shared_routes.borrow_mut() = None;
+    }
+    fn with_routes<R>(&self, f: impl FnOnce(&mut DangerRouteCache) -> R) -> R {
+        let shared = self.shared_routes.borrow().clone();
+        match shared {
+            Some(shared) => f(&mut shared.lock().expect("shared danger routes")),
+            None => f(&mut self.routes.borrow_mut()),
+        }
     }
     pub(super) fn clear(&self) {
         self.enabled.set(false);
@@ -201,24 +218,25 @@ impl Simulation {
                 start: self.map_wrap.index(unit.x, unit.y),
                 allowance,
             };
-            let mut cache = self.advisor_cache.threats().routes.borrow_mut();
-            if let Some(costs) = cache.maps.get(&key) {
-                self.trace.count_operation("ai.danger_route.cache_hits", 1);
-                let spent = costs[goal];
-                return (spent != i32::MAX).then_some(spent / allowance);
-            }
-            self.trace.count_operation("ai.danger_route.maps_built", 1);
-            // Step costs depend on the owner, unit type and the current map.
-            // They can be shared across starting positions and allowances.
             let tile_count = self.tiles.len();
-            let steps = cache
-                .steps
-                .entry((key.owner, key.kind))
-                .or_insert_with(|| DangerStepCosts::new(tile_count));
-            let costs = self.danger_route_costs(unit, key.start, allowance, limit, steps);
-            let spent = costs[goal];
-            cache.maps.insert(key, costs);
-            return (spent != i32::MAX).then_some(spent / allowance);
+            return self.advisor_cache.threats().with_routes(|cache| {
+                if let Some(costs) = cache.maps.get(&key) {
+                    self.trace.count_operation("ai.danger_route.cache_hits", 1);
+                    let spent = costs[goal];
+                    return (spent != i32::MAX).then_some(spent / allowance);
+                }
+                self.trace.count_operation("ai.danger_route.maps_built", 1);
+                // Step costs depend on the owner, unit type and the current map.
+                // They can be shared across starting positions and allowances.
+                let steps = cache
+                    .steps
+                    .entry((key.owner, key.kind))
+                    .or_insert_with(|| DangerStepCosts::new(tile_count));
+                let costs = self.danger_route_costs(unit, key.start, allowance, limit, steps);
+                let spent = costs[goal];
+                cache.maps.insert(key, costs);
+                (spent != i32::MAX).then_some(spent / allowance)
+            });
         }
         self.danger_route_turns_uncached(unit, city, allowance, limit, first_bound, lower_bound)
     }
@@ -670,17 +688,30 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn city_grave_danger(&self, city: &City) -> usize {
-        self.city_threat_arrivals(city)
-            .filter(|(unit, _, turns)| {
-                *turns <= 1
-                    && (unit.kind.can_occupy_city() || unit.kind.can_carry(UnitKind::Warrior))
-            })
+        self.city_threat_arrivals_for(city, true)
+            .filter(|(_, _, turns)| *turns <= 1)
             .count()
+    }
+
+    /// Same test as `city_grave_danger(city) > 0`, stopping at the first threat.
+    pub(in crate::sim) fn city_has_grave_danger(&self, city: &City) -> bool {
+        self.city_threat_arrivals_for(city, true)
+            .any(|(_, _, turns)| turns <= 1)
     }
 
     pub(in crate::sim) fn city_threat_arrivals<'a>(
         &'a self,
         city: &'a City,
+    ) -> impl Iterator<Item = (&'a Unit, i32, i32)> + 'a {
+        self.city_threat_arrivals_for(city, false)
+    }
+
+    /// With `occupiers_only`, units that can neither occupy a city nor carry
+    /// an occupier are skipped before their arrival route is computed.
+    fn city_threat_arrivals_for<'a>(
+        &'a self,
+        city: &'a City,
+        occupiers_only: bool,
     ) -> impl Iterator<Item = (&'a Unit, i32, i32)> + 'a {
         // Threat consumers aggregate values or only test whether any threat
         // exists; player-list order cannot affect the result. Scan the unit
@@ -699,6 +730,9 @@ impl Simulation {
             let stats = unit.kind.stats();
             let carries_occupiers = unit.kind.can_carry(UnitKind::Warrior);
             if (!unit.kind.is_military() && !carries_occupiers) || !dangerous_owners[unit.owner] {
+                return None;
+            }
+            if occupiers_only && !unit.kind.can_occupy_city() && !carries_occupiers {
                 return None;
             }
             let turns = if unit.transport.is_none() && !self.advisor_cache.threats().enabled() {
