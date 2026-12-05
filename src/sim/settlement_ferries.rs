@@ -17,6 +17,14 @@ struct Rendezvous {
     land_endpoint: Option<usize>,
 }
 
+/// The ship-independent land half of a rendezvous search: one founder's
+/// walking costs and the pickup tiles it can reach, shared by every ship.
+struct FounderLandSearch {
+    previous: Vec<Option<(usize, (i32, i32))>>,
+    pickup_land_candidates: Vec<Vec<(i32, i32, usize)>>,
+    pickup_goals: Vec<usize>,
+}
+
 struct RendezvousSearch {
     points: Vec<Rendezvous>,
     previous: Vec<Option<(usize, (i32, i32))>>,
@@ -185,16 +193,14 @@ impl Simulation {
         (land > 0.0).then_some((UnitKind::Settler, land))
     }
 
-    fn settler_rendezvous_points(&self, founder: &Unit, ship: &Unit) -> RendezvousSearch {
+    fn founder_land_search(&self, founder: &Unit) -> FounderLandSearch {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.rendezvous");
         self.trace
             .count_operation("settlement.ferry.rendezvous_searches", 1);
         let start = self.map_wrap.index(founder.x, founder.y);
-        let ship_speed = self.unit_move_rate(ship).max(1);
         let land_speed = self.unit_move_rate(founder).max(1);
         let land_initial = founder.moves_left.max(0);
-        let sea_initial = ship.moves_left.max(0);
         let arrival = |cost: i32, initial: i32, speed: i32| {
             if cost <= initial {
                 0
@@ -205,7 +211,6 @@ impl Simulation {
         let mut costs = vec![i32::MAX; self.tiles.len()];
         let mut previous = vec![None; self.tiles.len()];
         let mut queue = BinaryHeap::from([Reverse((0, start))]);
-        let mut rendezvous = vec![None; self.tiles.len()];
         let mut pickup_land_candidates = vec![Vec::<(i32, i32, usize)>::new(); self.tiles.len()];
         let (blocked_units, _, blocked_land, _) =
             self.settlement_route_blocked_tiles(founder.owner);
@@ -292,6 +297,26 @@ impl Simulation {
             "settlement.ferry.pickup_duplicate_candidates",
             pickup_candidates.saturating_sub(pickup_goals.len() as u64),
         );
+        FounderLandSearch {
+            previous,
+            pickup_land_candidates,
+            pickup_goals,
+        }
+    }
+
+    fn settler_rendezvous_points(&self, land: &FounderLandSearch, ship: &Unit) -> RendezvousSearch {
+        let ship_speed = self.unit_move_rate(ship).max(1);
+        let sea_initial = ship.moves_left.max(0);
+        let arrival = |cost: i32, initial: i32, speed: i32| {
+            if cost <= initial {
+                0
+            } else {
+                (cost - initial + speed - 1) / speed
+            }
+        };
+        let pickup_goals = land.pickup_goals.clone();
+        let pickup_land_candidates = &land.pickup_land_candidates;
+        let mut rendezvous = vec![None; self.tiles.len()];
         let sea_costs = if pickup_goals.is_empty() {
             Vec::new()
         } else {
@@ -331,7 +356,10 @@ impl Simulation {
                 })
             })
             .collect();
-        RendezvousSearch { points, previous }
+        RendezvousSearch {
+            points,
+            previous: land.previous.clone(),
+        }
     }
 
     fn best_settlement_ferry(
@@ -364,6 +392,7 @@ impl Simulation {
             };
         let mut best: Option<(u32, SettlementFerry)> = None;
         let mut eligible_ships = 0_u64;
+        let mut land_search: Option<FounderLandSearch> = None;
         for ship in self.units.iter().filter(|ship| {
             ship.owner == founder.owner
                 && self.ferry_can_take_unit(ship, founder)
@@ -379,7 +408,8 @@ impl Simulation {
             let rendezvous = if founder.transport.is_some() {
                 RendezvousSearch::at((founder.x, founder.y))
             } else {
-                self.settler_rendezvous_points(founder, ship)
+                let land = land_search.get_or_insert_with(|| self.founder_land_search(founder));
+                self.settler_rendezvous_points(land, ship)
             };
             if let Some(plan) =
                 self.settlement_ferry_route(founder, ship, &labels, origin, &rendezvous)

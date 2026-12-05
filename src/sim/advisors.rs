@@ -113,11 +113,13 @@ impl Simulation {
             return None;
         }
         // advbuilding.c keeps a productive, legal wonder already under way.
+        // The cheap production test runs first so the city forecast is only
+        // built for cities that are actually building a legal wonder.
         if let Some(city) = owned.iter().find(|city| {
-            self.city_forecast(city).shield_surplus() > 0
-                && matches!(city.production, Production::Building(building)
-                    if matches!(building.data().genus, Genus::GreatWonder | Genus::SmallWonder)
-                        && self.building_blocker(city, building).is_none())
+            matches!(city.production, Production::Building(building)
+                if matches!(building.data().genus, Genus::GreatWonder | Genus::SmallWonder)
+                    && self.building_blocker(city, building).is_none())
+                && self.city_forecast(city).shield_surplus() > 0
         }) {
             return Some(city.id);
         }
