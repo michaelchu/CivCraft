@@ -26,6 +26,18 @@ impl Simulation {
     /// The recipient's own funding assessment is shared when requesting aid.
     /// Human queues and funding preferences are never inferred.
     pub(in crate::sim) fn diplomatic_aid_allowance(&self, donor: usize, recipient: usize) -> i32 {
+        self.diplomatic_aid_allowance_with_shortfall(donor, recipient, None)
+    }
+
+    /// `recipient_shortfall` lets a caller that already evaluated the
+    /// recipient's funding shortfall for this unchanged state pass it in
+    /// instead of rescanning every recipient city.
+    fn diplomatic_aid_allowance_with_shortfall(
+        &self,
+        donor: usize,
+        recipient: usize,
+        recipient_shortfall: Option<i32>,
+    ) -> i32 {
         let trust = if self.players[donor].ai {
             self.diplomatic_love(donor, recipient)
         } else {
@@ -47,20 +59,23 @@ impl Simulation {
         }
         let reserve = if self.players[donor].ai {
             let strategy = self.strategic_priorities(donor);
-            if strategy.economic_crisis
-                || strategy.preparing
-                || self.diplomatic_funding_shortfall(donor) > 0
-            {
+            if strategy.economic_crisis || strategy.preparing {
                 return 0;
             }
-            self.diplomatic_trade_reserve(donor)
-                .max(self.diplomatic_funding_target(donor))
+            // The shortfall is the target minus gold, so one target
+            // evaluation answers both the shortfall gate and the reserve.
+            let donor_target = self.diplomatic_funding_target(donor);
+            if donor_target.saturating_sub(self.players[donor].gold).max(0) > 0 {
+                return 0;
+            }
+            self.diplomatic_trade_reserve(donor).max(donor_target)
         } else {
             0
         };
         let surplus = i64::from(self.players[donor].gold.saturating_sub(reserve).max(0));
         let budget = surplus * i64::from(policy().aid_surplus_percent) / 100;
-        self.diplomatic_funding_shortfall(recipient)
+        recipient_shortfall
+            .unwrap_or_else(|| self.diplomatic_funding_shortfall(recipient))
             .min(policy().maximum_aid)
             .min(budget as i32)
     }
@@ -238,7 +253,8 @@ impl Simulation {
             }
             let donor = if recipient == owner { other } else { owner };
             let shortfall = self.diplomatic_funding_shortfall(recipient);
-            let amount = self.diplomatic_aid_allowance(donor, recipient);
+            let amount =
+                self.diplomatic_aid_allowance_with_shortfall(donor, recipient, Some(shortfall));
             decision.funding_shortfall = decision.funding_shortfall.max(shortfall);
             if amount > 0 {
                 let mut offer = TreatyOffer::default();

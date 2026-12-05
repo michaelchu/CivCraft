@@ -69,6 +69,21 @@ impl Simulation {
     }
 
     pub(crate) fn ai_military_funding_need(&self, owner: usize, preparing: bool) -> MilitaryNeed {
+        // Diplomacy asks this outside any advisor pass. Share guard
+        // assessments, threat routes and defender choices across the
+        // owner's cities the way the other advisor entry points do.
+        let owns_advisor_cache = !self.advisor_cache.active();
+        if owns_advisor_cache {
+            self.begin_ai_advisor_cache();
+        }
+        let need = self.ai_military_funding_need_in_pass(owner, preparing);
+        if owns_advisor_cache {
+            self.end_ai_advisor_cache();
+        }
+        need
+    }
+
+    fn ai_military_funding_need_in_pass(&self, owner: usize, preparing: bool) -> MilitaryNeed {
         let mut need = MilitaryNeed {
             routine_purchase: 0,
             urgent_purchase: 0,
