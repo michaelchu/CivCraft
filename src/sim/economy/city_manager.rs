@@ -130,6 +130,12 @@ impl CmTradeCache {
             })
         };
         let center_additions = additions_at((city.x, city.y));
+        // Invariant: `city_manager_apply` works the first `counts[group]`
+        // tiles of each group in lattice order, and `output_add_tile` effects
+        // here are summed per tile (center counted once). Prefix sums are only
+        // valid while both hold; if tile selection order or the per-tile
+        // summation in `city_output_additions` changes, update this too. The
+        // `trade_cache_tests` compare the result against `city_trade`.
         let group_additions = lattice
             .groups
             .iter()
@@ -1292,6 +1298,108 @@ mod trade_cache_tests {
                 ),
                 game.city_trade(&candidate, 37)
             );
+        }
+    }
+
+    #[test]
+    fn candidate_trade_cache_matches_city_trade_across_multiple_groups_and_center_effects() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        for tile in &mut game.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.resource = None;
+            tile.river = false;
+        }
+        game.create_city(HUMAN, 10, 24);
+        game.cities[0].size = 6;
+        for building in [Building::COPERNICUS_OBSERVATORY, Building::GREAT_LIBRARY] {
+            game.cities[0].buildings.push(building);
+        }
+        game.players[HUMAN].government = Government::REPUBLIC;
+        game.players[HUMAN].rates = [30, 40, 30];
+        let city = game.cities[0].clone();
+        let tiles = [
+            offset_native_by_map(city.x, city.y, 1, 0),
+            offset_native_by_map(city.x, city.y, 0, 1),
+            offset_native_by_map(city.x, city.y, -1, 0),
+            offset_native_by_map(city.x, city.y, 0, -1),
+        ];
+        let government = game.players[HUMAN].government;
+        let specialist = |output: &str, kind: &str| {
+            game.city_rule_effect(
+                &city,
+                crate::rules::engine_rules::EffectKind::SpecialistOutput,
+                None,
+                Some(output),
+                Some(kind),
+                false,
+                government,
+                None,
+            )
+        };
+        let per_specialist = [
+            specialist("Science", "Scientist"),
+            specialist("Gold", "Taxman"),
+            specialist("Luxury", "Elvis"),
+        ];
+        // Two groups, the second one non-empty only after the first fills,
+        // so counts exercise prefixes at several offsets in each group.
+        let lattice = CmLattice {
+            tiles: tiles.to_vec(),
+            groups: vec![vec![0, 1], vec![2, 3]],
+            production: vec![[0; 6]; 5],
+            capacity: vec![2, 2, CM_INFINITY, CM_INFINITY, CM_INFINITY],
+            better: vec![vec![]; 5],
+            worse: vec![vec![]; 5],
+            orders: [Vec::new(), Vec::new()],
+            by_stat: std::array::from_fn(|_| Vec::new()),
+        };
+        let output_rules = game.city_output_rule_cache(&city, government, None);
+        let cache = CmTradeCache::new(&game, &city, &lattice, &output_rules);
+
+        for first in 0..=2 {
+            for second in 0..=2 {
+                for specialists in [[0, 0, 0], [1, 0, 1], [0, 2, 1]] {
+                    let mut candidate = city.clone();
+                    candidate.worked_tiles = tiles[..first]
+                        .iter()
+                        .chain(&tiles[2..2 + second])
+                        .copied()
+                        .collect();
+                    candidate.specialists = specialists;
+                    let citizens: [i32; 3] =
+                        std::array::from_fn(|i| per_specialist[i] * specialists[i]);
+                    let mut partial = CmPartial {
+                        counts: vec![
+                            first as i32,
+                            second as i32,
+                            specialists[0],
+                            specialists[1],
+                            specialists[2],
+                        ],
+                        prerequisites_filled: vec![0; 5],
+                        production: [0; 6],
+                        idle: 0,
+                    };
+                    partial.production[5] = citizens[0];
+                    partial.production[3] = citizens[1];
+                    partial.production[4] = citizens[2];
+                    let trade = cache.candidate(&partial, 0);
+                    assert_eq!(
+                        game.split_city_trade_from_citizens_cached(
+                            &candidate,
+                            29,
+                            trade.rates,
+                            trade.citizens,
+                            &trade.rules,
+                            trade.religion_outputs,
+                        ),
+                        game.city_trade(&candidate, 29),
+                        "first={first} second={second} specialists={specialists:?}"
+                    );
+                }
+            }
         }
     }
 }
