@@ -769,27 +769,26 @@ impl Simulation {
 
     /// Checks whether a player has unlocked a unit kind.
     pub(crate) fn unit_available(&self, owner: usize, kind: UnitKind) -> bool {
-        let civilization_available = if owner >= self.civilization_count {
-            true
-        } else {
-            kind.conquests_id()
-                .and_then(unit_rules::get)
-                .is_some_and(|rule| {
-                    self.players[owner]
-                        .civilization_id
-                        .as_deref()
-                        .is_some_and(|id| rule.available_to(id))
-                })
-        };
+        // Cheap flag and technology tests run before the civilization lookup,
+        // which compares rule names.
         !kind.has_no_build()
-            && civilization_available
+            && kind
+                .required_tech()
+                .is_none_or(|tech| self.has_tech(owner, tech))
             && kind
                 .required_government()
                 .is_none_or(|government| self.players[owner].government == government)
             && (!kind.is_nuclear_weapon() || self.manhattan_project_completed())
-            && kind
-                .required_tech()
-                .is_none_or(|tech| self.has_tech(owner, tech))
+            && (owner >= self.civilization_count
+                || kind
+                    .conquests_id()
+                    .and_then(unit_rules::get)
+                    .is_some_and(|rule| {
+                        self.players[owner]
+                            .civilization_id
+                            .as_deref()
+                            .is_some_and(|id| rule.available_to(id))
+                    }))
     }
 
     /// Measures Civ III graph distance between wrapped map coordinates.

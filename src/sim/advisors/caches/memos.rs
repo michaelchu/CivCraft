@@ -3,9 +3,10 @@
 use crate::{
     rules::Tech,
     sim::{
-        Government, Unit,
+        Government, Resource, Unit,
         advisors::{AiBuildChoice, GuardCityAssessment},
         ai::SharedInvasionSupport,
+        ai_strategy::StrategicPriorities,
         normal_paths::NormalPaths,
         pf_actions::PfAction,
         settlement::CitySite,
@@ -25,6 +26,8 @@ pub(in crate::sim) type SightRevision = (u64, usize, usize);
 pub(in crate::sim) type SightLayers = (Arc<[bool]>, Arc<[bool]>);
 pub(in crate::sim) type AnticipatedDefenderKey = (u32, usize, usize, usize, bool, bool);
 pub(in crate::sim) type AnticipatedDefenderEntry = (Option<Unit>, i32);
+/// Owner, unit kind, veteran rank, hit points and staging tile.
+pub(in crate::sim) type BombardValueKey = (usize, usize, usize, i32, i32, i32);
 type VirtualCityTileYields = (Government, Vec<Option<(i32, i32, i32)>>);
 type RouteZones = [Vec<Option<bool>>; 2];
 
@@ -42,6 +45,10 @@ struct MemoData {
     invasion_support: BTreeMap<usize, SharedInvasionSupport>,
     guard_assessments: BTreeMap<u32, GuardCityAssessment>,
     counter_defenders: BTreeMap<(u32, usize), Option<(Tech, bool)>>,
+    connected_resources: HashMap<u32, Arc<[Resource]>>,
+    bombard_values: HashMap<BombardValueKey, f64>,
+    /// `Some` only inside a production preview, whose finances never change.
+    strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
     research_path_costs: HashMap<(usize, usize), i32>,
     settlement_base: Option<Vec<i32>>,
     settlement_spacing: Option<Arc<[bool]>>,
@@ -173,6 +180,46 @@ impl AdvisorMemos {
         value: Option<(Tech, bool)>,
     ) {
         self.0.borrow_mut().counter_defenders.insert(key, value);
+    }
+    pub(in crate::sim) fn remember_strategic_priorities_for_preview(&self) {
+        self.0.borrow_mut().strategic_priorities = Some(HashMap::new());
+    }
+    /// `None` when no preview memo is active; `Some(None)` on a miss.
+    pub(in crate::sim) fn strategic_priorities(
+        &self,
+        owner: usize,
+    ) -> Option<Option<StrategicPriorities>> {
+        self.0
+            .borrow()
+            .strategic_priorities
+            .as_ref()
+            .map(|memo| memo.get(&owner).copied())
+    }
+    pub(in crate::sim) fn remember_strategic_priorities(
+        &self,
+        owner: usize,
+        value: StrategicPriorities,
+    ) {
+        if let Some(memo) = self.0.borrow_mut().strategic_priorities.as_mut() {
+            memo.insert(owner, value);
+        }
+    }
+    pub(in crate::sim) fn bombard_value(&self, key: BombardValueKey) -> Option<f64> {
+        self.0.borrow().bombard_values.get(&key).copied()
+    }
+    pub(in crate::sim) fn remember_bombard_value(&self, key: BombardValueKey, value: f64) {
+        self.0.borrow_mut().bombard_values.insert(key, value);
+    }
+    pub(in crate::sim) fn connected_resources(&self, city: u32) -> Option<Arc<[Resource]>> {
+        self.0.borrow().connected_resources.get(&city).cloned()
+    }
+    pub(in crate::sim) fn remember_connected_resources(&self, city: u32, value: Arc<[Resource]>) {
+        self.0.borrow_mut().connected_resources.insert(city, value);
+    }
+    /// Harbors and airports join trade networks, so forget connectivity when
+    /// a city gains or loses a building during an advisor pass.
+    pub(in crate::sim) fn clear_connected_resources(&self) {
+        self.0.borrow_mut().connected_resources.clear();
     }
     pub(in crate::sim) fn research_path_cost(&self, key: (usize, usize)) -> Option<i32> {
         self.0.borrow().research_path_costs.get(&key).copied()

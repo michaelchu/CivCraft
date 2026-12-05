@@ -115,6 +115,7 @@ impl Simulation {
         city.buildings.retain(|&built| built != building);
         city.forget_culture_building(building);
         city.sold_building = true;
+        self.advisor_cache.memos().clear_connected_resources();
         self.players[owner].gold += price;
         let message = format!(
             "{} sold {} for {price} gold.",
@@ -199,6 +200,18 @@ impl Simulation {
         if center.active_resource() == Some(resource) {
             return true;
         }
+        if self.advisor_cache.active() {
+            // Advisors ask about many unit types per city; flood the trade
+            // network once per city and pass instead of once per question.
+            let memos = self.advisor_cache.memos();
+            let connected = memos.connected_resources(city.id).unwrap_or_else(|| {
+                let connected: std::sync::Arc<[Resource]> =
+                    self.city_connected_resources(city).into();
+                memos.remember_connected_resources(city.id, connected.clone());
+                connected
+            });
+            return connected.contains(&resource);
+        }
         let mut reached = vec![false; self.tiles.len()];
         let mut queue = std::collections::VecDeque::new();
         let start_index = self.map_wrap.index(city.x, city.y);
@@ -262,6 +275,79 @@ impl Simulation {
             }
         }
         false
+    }
+
+    /// Every resource `resource_connected_to_city` would report for `city`,
+    /// found with one flood of its trade network.
+    fn city_connected_resources(&self, city: &City) -> Vec<Resource> {
+        let mut found = Vec::new();
+        if let Some(resource) = self.tile(city.x, city.y).active_resource() {
+            found.push(resource);
+        }
+        let mut reached = vec![false; self.tiles.len()];
+        let mut queue = std::collections::VecDeque::new();
+        let start_index = self.map_wrap.index(city.x, city.y);
+        reached[start_index] = true;
+        queue.push_back((city.x, city.y));
+
+        let mut sea_network_expanded = false;
+        let mut air_network_expanded = false;
+        let has_sea_port = |candidate: &City| candidate.has_building(Building::HARBOR);
+
+        while let Some((x, y)) = queue.pop_front() {
+            let tile = self.tile(x, y);
+            // City tiles are unique, so the indexed lookup (O(1) while an
+            // advisor or planning index is active) matches the old scan.
+            let hub = self
+                .city_at_cached(x, y)
+                .filter(|candidate| candidate.owner == city.owner);
+            if tile.owner == Some(city.owner)
+                && (tile.road || hub.is_some())
+                && let Some(resource) = tile.active_resource()
+                && !found.contains(&resource)
+            {
+                found.push(resource);
+            }
+            if (!sea_network_expanded || !air_network_expanded)
+                && let Some(hub) = hub
+            {
+                if !sea_network_expanded && has_sea_port(hub) {
+                    sea_network_expanded = true;
+                    for peer in self
+                        .cities
+                        .iter()
+                        .filter(|peer| peer.owner == city.owner && has_sea_port(peer))
+                    {
+                        let idx = self.map_wrap.index(peer.x, peer.y);
+                        if !reached[idx] {
+                            reached[idx] = true;
+                            queue.push_back((peer.x, peer.y));
+                        }
+                    }
+                }
+                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
+                    air_network_expanded = true;
+                    for peer in self.cities.iter().filter(|peer| {
+                        peer.owner == city.owner && peer.has_building(Building::AIRPORT)
+                    }) {
+                        let idx = self.map_wrap.index(peer.x, peer.y);
+                        if !reached[idx] {
+                            reached[idx] = true;
+                            queue.push_back((peer.x, peer.y));
+                        }
+                    }
+                }
+            }
+            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
+                let index = self.map_wrap.index(nx, ny);
+                let next = self.tile(nx, ny);
+                if next.owner == Some(city.owner) && next.road && !reached[index] {
+                    reached[index] = true;
+                    queue.push_back((nx, ny));
+                }
+            }
+        }
+        found
     }
 
     // common/city.c:can_city_build_unit_later deliberately ignores the
@@ -441,6 +527,7 @@ impl Simulation {
             .unwrap();
         city.buildings.push(building);
         city.record_culture_building(building, owner, self.year);
+        self.advisor_cache.memos().clear_connected_resources();
         if matches!(
             building,
             Building::GREAT_LIBRARY | Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET

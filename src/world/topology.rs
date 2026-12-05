@@ -382,11 +382,16 @@ impl MapWrap {
             return self.tiles_within_steps_with_visited(x, y, max_distance, mark);
         }
 
-        let mut visited = HashSet::new();
-        visited.insert(self.index(x, y));
-        self.tiles_within_steps_with_visited(x, y, max_distance, |nx, ny| {
-            visited.insert(self.index(nx, ny))
-        })
+        // One bit per tile is cheaper than hashing every visited index.
+        let mut visited = vec![0_u64; self.tile_count().div_ceil(64)];
+        let mut mark = |index: usize| {
+            let (word, bit) = (index / 64, 1_u64 << (index % 64));
+            let first = visited[word] & bit == 0;
+            visited[word] |= bit;
+            first
+        };
+        mark(self.index(x, y));
+        self.tiles_within_steps_with_visited(x, y, max_distance, |nx, ny| mark(self.index(nx, ny)))
     }
 
     /// Radius over Civ III's eight-direction neighbor graph.

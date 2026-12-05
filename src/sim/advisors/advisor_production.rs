@@ -1191,6 +1191,10 @@ impl Simulation {
         // owner's normal last-activities pass. Give that isolated preview the
         // same read-only spatial indexes used by the regular advisor pass.
         preview.begin_ai_advisor_cache();
+        preview
+            .advisor_cache
+            .memos()
+            .remember_strategic_priorities_for_preview();
         let wonder_city = preview.ai_wonder_city(city.owner);
         let choice = preview.ai_build_choice_in_place(city, wonder_city);
         preview.end_ai_advisor_cache();

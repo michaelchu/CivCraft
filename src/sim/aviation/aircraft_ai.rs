@@ -7,15 +7,25 @@ type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
 
 impl Simulation {
     fn aircraft_production_denominator(&self, plane: &Unit) -> i32 {
-        let mut total = 0;
-        let mut count = 0;
-        for city in &self.cities {
-            if city.owner == plane.owner {
-                total += self.city_forecast(city).shield_surplus();
-                count += 1;
+        // Same owner average the offense advisor memoizes for the pass.
+        let cached = self.advisor_cache.memos().average_production(plane.owner);
+        let average = cached.unwrap_or_else(|| {
+            let mut total = 0;
+            let mut count = 0;
+            for city in &self.cities {
+                if city.owner == plane.owner {
+                    total += self.city_forecast(city).shield_surplus();
+                    count += 1;
+                }
             }
-        }
-        let average = total / count.max(1);
+            let average = total / count.max(1);
+            if self.advisor_cache.active() {
+                self.advisor_cache
+                    .memos()
+                    .remember_average_production(plane.owner, average);
+            }
+            average
+        });
         let home = plane
             .home_city
             .and_then(|id| self.city_by_id(id))
@@ -413,6 +423,30 @@ impl Simulation {
     }
 
     fn best_bombard_value_from(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
+        // Production advice scores the same hypothetical plane from the same
+        // forward bases for many cities in one advisor pass.
+        if plane.id != 0 || !self.advisor_cache.active() {
+            return self.best_bombard_value_from_uncached(plane, bx, by);
+        }
+        let key = (
+            plane.owner,
+            plane.kind.index(),
+            plane.veteran,
+            plane.hp,
+            bx,
+            by,
+        );
+        if let Some(value) = self.advisor_cache.memos().bombard_value(key) {
+            return value;
+        }
+        let value = self.best_bombard_value_from_uncached(plane, bx, by);
+        self.advisor_cache
+            .memos()
+            .remember_bombard_value(key, value);
+        value
+    }
+
+    fn best_bombard_value_from_uncached(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
         let range = Self::fixed_wing_bombard_range(plane.kind);
         if range <= 0 {
             return 0.0;

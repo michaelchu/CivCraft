@@ -78,10 +78,25 @@ impl Simulation {
     }
 
     pub(crate) fn strategic_upkeep_buffer(&self, owner: usize) -> i32 {
+        self.strategic_upkeep_buffer_with(owner, None)
+    }
+
+    fn strategic_upkeep_buffer_with(
+        &self,
+        owner: usize,
+        forecasts: Option<&std::collections::HashMap<u32, crate::sim::economy::CityForecast>>,
+    ) -> i32 {
         let (buildings, city_support): (i32, i32) = self
             .cities_owned_by(owner)
             .map(|city| {
-                let forecast = self.city_forecast(city);
+                let computed;
+                let forecast = match forecasts.and_then(|forecasts| forecasts.get(&city.id)) {
+                    Some(forecast) => forecast,
+                    None => {
+                        computed = self.city_forecast(city);
+                        &computed
+                    }
+                };
                 (forecast.building_upkeep, forecast.support.gold)
             })
             .fold((0, 0), |(buildings, units), (building, unit)| {
@@ -117,6 +132,20 @@ impl Simulation {
     }
 
     pub(crate) fn strategic_priorities(&self, owner: usize) -> StrategicPriorities {
+        match self.advisor_cache.memos().strategic_priorities(owner) {
+            Some(Some(priorities)) => priorities,
+            Some(None) => {
+                let priorities = self.strategic_priorities_uncached(owner);
+                self.advisor_cache
+                    .memos()
+                    .remember_strategic_priorities(owner, priorities);
+                priorities
+            }
+            None => self.strategic_priorities_uncached(owner),
+        }
+    }
+
+    fn strategic_priorities_uncached(&self, owner: usize) -> StrategicPriorities {
         let rules = policy();
         let mut economy = 100;
         let mut science = 100;
@@ -131,9 +160,17 @@ impl Simulation {
             }
         }
         let base_reserve = self.ai_gold_reserve(owner);
-        let projected_income = self.ai_projected_income(owner);
+        // Income and the upkeep buffer read the same per-city forecast at the
+        // player's current rates; build it once for both.
+        let forecasts: std::collections::HashMap<u32, crate::sim::economy::CityForecast> = self
+            .cities_owned_by(owner)
+            .map(|city| (city.id, self.city_forecast(city)))
+            .collect();
+        let projected_income = self
+            .ai_projected_budget_with(owner, self.players[owner].rates, Some(&forecasts))
+            .0;
         let gold_reserve = base_reserve
-            .saturating_add(self.strategic_upkeep_buffer(owner))
+            .saturating_add(self.strategic_upkeep_buffer_with(owner, Some(&forecasts)))
             .saturating_add(
                 projected_income
                     .saturating_neg()

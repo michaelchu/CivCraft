@@ -412,6 +412,7 @@ impl Simulation {
             let affected_city = city.id;
             city.buildings.retain(|&built| built != building);
             city.forget_culture_building(building);
+            self.advisor_cache.memos().clear_connected_resources();
             self.players[owner].gold += building.data().cost;
             if owner == HUMAN {
                 let message = format!(

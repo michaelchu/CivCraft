@@ -121,11 +121,29 @@ impl Simulation {
         owner: usize,
         rates: [i32; 3],
     ) -> (i32, i32) {
+        self.ai_projected_budget_with(owner, rates, None)
+    }
+
+    /// `forecasts`, when given, must hold `city_forecast_at_rates(city, rates)`
+    /// for the owner's cities; missing cities are forecast here.
+    pub(in crate::sim) fn ai_projected_budget_with(
+        &self,
+        owner: usize,
+        rates: [i32; 3],
+        forecasts: Option<&std::collections::HashMap<u32, crate::sim::economy::CityForecast>>,
+    ) -> (i32, i32) {
         let style = crate::sim::economy::ruleset::CityEconomySettings::campaign().gold_upkeep_style;
         let mut income = 0;
         let mut science = 0;
         for city in self.cities.iter().filter(|city| city.owner == owner) {
-            let forecast = self.city_forecast_at_rates(city, rates);
+            let computed;
+            let forecast = match forecasts.and_then(|forecasts| forecasts.get(&city.id)) {
+                Some(forecast) => forecast,
+                None => {
+                    computed = self.city_forecast_at_rates(city, rates);
+                    &computed
+                }
+            };
             science += forecast.science;
             income += forecast.gold - forecast.building_upkeep;
             if let Production::Building(building) = city.production {
