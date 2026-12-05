@@ -76,6 +76,7 @@ mod trade_routes;
 pub(crate) use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod economy;
 mod exploration;
+mod fast_hash;
 mod government;
 mod guards;
 mod headless;

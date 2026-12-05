@@ -652,9 +652,10 @@ impl NormalPaths {
                     } else if node.scope & (NATIVE | CITY) == 0 {
                         continue;
                     } else {
-                        sim.raw_move_cost_for_class_with_war_mask(
-                            (x, y),
-                            (nx, ny),
+                        sim.raw_move_cost_for_step_with_war_mask(
+                            current,
+                            next,
+                            direction,
                             self.war_mask,
                             self.movement_class,
                             self.ignores_terrain,
@@ -680,9 +681,10 @@ impl NormalPaths {
                 } else if dest.scope != 0 {
                     sim.trace
                         .count_operation("normal_paths.raw_move_cost_calls", 1);
-                    sim.raw_move_cost_for_class_with_war_mask(
-                        (x, y),
-                        (nx, ny),
+                    sim.raw_move_cost_for_step_with_war_mask(
+                        current,
+                        next,
+                        direction,
                         self.war_mask,
                         self.movement_class,
                         self.ignores_terrain,

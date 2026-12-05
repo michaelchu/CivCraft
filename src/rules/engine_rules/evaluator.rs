@@ -5,7 +5,8 @@
 //! and percentage-adjustment rules the same way.
 
 use super::{
-    ActionEnabler, EffectKind, EffectSet, Requirement, RequirementValue, RulesetData, identifiers,
+    ActionEnabler, EffectKind, EffectRecord, EffectSet, Requirement, RequirementKind,
+    RequirementRange, RequirementValue, RulesetData, identifiers,
 };
 
 /// The one shared logical evaluator for Freeciv requirement conjunctions.
@@ -28,6 +29,39 @@ pub(crate) enum RequirementEvaluationError {
 }
 
 pub(crate) fn requirements_met(
+    requirements: &[Requirement],
+    context: &impl RequirementContext,
+) -> Result<bool, RequirementEvaluationError> {
+    // Every requirement must hold, so the order cannot change a clean answer.
+    // Test the cheapest first: values the context already holds, then the
+    // rest, and last the building tests that scan every city. Most lists are
+    // rejected by a mismatched output type or unit class before any lookup.
+    let cost = |requirement: &Requirement| match (requirement.kind, requirement.range) {
+        (RequirementKind::Gov | RequirementKind::GovFlag, _) | (_, RequirementRange::Local) => 0,
+        (
+            RequirementKind::Building | RequirementKind::BuildingFlag,
+            RequirementRange::Player | RequirementRange::World,
+        ) => 2,
+        _ => 1,
+    };
+    for tier in 0..3 {
+        for requirement in requirements {
+            if cost(requirement) != tier {
+                continue;
+            }
+            match context.is_present(requirement) {
+                Ok(present) if present != requirement.present => return Ok(false),
+                Ok(_) => {}
+                // An unsupported requirement answers in list order, where an
+                // earlier failed requirement hides it and a later one does not.
+                Err(_) => return requirements_met_in_order(requirements, context),
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn requirements_met_in_order(
     requirements: &[Requirement],
     context: &impl RequirementContext,
 ) -> Result<bool, RequirementEvaluationError> {
@@ -117,8 +151,16 @@ pub(crate) fn effect_value(
     kind: EffectKind,
     context: &impl EffectContext,
 ) -> Result<i64, EffectEvaluationError> {
+    sum_effects(effects.of_kind(kind), context)
+}
+
+/// The summed value of the given effects whose requirements hold.
+pub(crate) fn sum_effects<'a>(
+    effects: impl IntoIterator<Item = &'a EffectRecord>,
+    context: &impl EffectContext,
+) -> Result<i64, EffectEvaluationError> {
     let mut total = 0_i64;
-    for effect in effects.of_kind(kind) {
+    for effect in effects {
         if !requirements_met(&effect.requirements, context)? {
             continue;
         }

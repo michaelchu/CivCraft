@@ -319,6 +319,7 @@ impl Simulation {
         risk as i64
     }
 
+    #[cfg(test)]
     fn explorer_step_cost(
         &self,
         unit: &Unit,
@@ -327,10 +328,26 @@ impl Simulation {
         may_visit: &mut Option<bool>,
         profile: &super::movement::StepMovementProfile,
     ) -> Option<i32> {
+        self.explorer_step_cost_with(unit, destination, known_only, may_visit, profile, || {
+            self.zone_blocks_step(unit, (unit.x, unit.y), destination)
+        })
+    }
+
+    /// `zone_blocked` answers the live zone-of-control test for this step; a
+    /// search passes one backed by its own per-tile index.
+    fn explorer_step_cost_with(
+        &self,
+        unit: &Unit,
+        destination: (i32, i32),
+        known_only: bool,
+        may_visit: &mut Option<bool>,
+        profile: &super::movement::StepMovementProfile,
+        zone_blocked: impl FnOnce() -> bool,
+    ) -> Option<i32> {
         let (x, y) = destination;
         if (known_only && !self.tile(x, y).known_by[unit.owner])
             || !*may_visit.get_or_insert_with(|| self.explorer_may_visit(unit, x, y))
-            || self.zone_blocks_step(unit, (unit.x, unit.y), (x, y))
+            || zone_blocked()
         {
             return None;
         }
@@ -362,6 +379,10 @@ impl Simulation {
             previous: vec![None; self.tiles.len()],
         };
         let movement_profile = self.step_movement_profile(unit.kind);
+        // The search asks about the same tiles from every neighbor; answer
+        // zone-of-control tests from one index of the units on each tile.
+        let route_profile = self.worker_route_movement_profile(unit.kind);
+        let mut zones = super::movement::WorkerRouteZoneCache::new(self);
         let mut may_visit = vec![None; self.tiles.len()];
         let priority =
             |spent: i32, extra: i64| i64::from(spent) * PF_TURN_FACTOR + i64::from(rate) * extra;
@@ -429,12 +450,21 @@ impl Simulation {
                 if old_priority <= combined {
                     continue;
                 }
-                let Some(cost) = self.explorer_step_cost(
+                let Some(cost) = self.explorer_step_cost_with(
                     &actor,
                     (nx, ny),
                     goal.is_none(),
                     &mut may_visit[index],
                     &movement_profile,
+                    || {
+                        self.zone_blocks_worker_route_step_with_profile(
+                            &actor,
+                            (x, y),
+                            (nx, ny),
+                            &mut zones,
+                            &route_profile,
+                        )
+                    },
                 ) else {
                     continue;
                 };

@@ -58,7 +58,7 @@ struct MemoData {
     virtual_city_sites: BTreeMap<usize, Vec<Option<Option<CitySite>>>>,
     virtual_city_tile_yields: BTreeMap<usize, VirtualCityTileYields>,
     route_zone_control: BTreeMap<usize, RouteZones>,
-    pf_actions: HashMap<ActionKey, PfAction>,
+    pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
     overlap_maps: HashMap<OverlapMapKey, NormalPaths>,
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
 }

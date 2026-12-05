@@ -13,12 +13,14 @@ use crate::rules::engine_rules::RequirementKind;
 #[cfg(test)]
 use crate::rules::engine_rules::effect_value;
 use crate::rules::engine_rules::{
-    ActionEvaluationError, EffectContext, EffectKind, ExtraRule, Requirement, RequirementContext,
-    RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
-    RulesetData, campaign_effect, campaign_extras, extra_by_any_name, requirements_met,
+    ActionEvaluationError, EffectContext, EffectKind, EffectRecord, ExtraRule, Requirement,
+    RequirementContext, RequirementEvaluationError, RequirementRange, RequirementValue,
+    ResolvedRequirementValue, RulesetData, campaign_effect, campaign_extras, extra_by_any_name,
+    requirements_met, sum_effects,
 };
 use crate::rules::{Building, Genus, Requirement as BuildingRequirement, Tech};
 use crate::world::{Resource, Terrain};
+use std::sync::OnceLock;
 
 /// A reusable view of simulation state for shared Freeciv requirement
 /// evaluation. `tile` is the position at which a prospective action or effect
@@ -1164,7 +1166,106 @@ impl SimulationRequirementContext<'_> {
     /// This is the simulation entry point for effect values; see
     /// [`campaign_effect`] for the failure contract.
     pub(crate) fn effect(&self, kind: EffectKind) -> i64 {
-        campaign_effect(kind, self)
+        match self
+            .output_type
+            .as_deref()
+            .and_then(|output| Self::effects_for_output(kind, output))
+        {
+            Some(effects) => sum_effects(effects.iter().copied(), self)
+                .unwrap_or_else(|error| panic!("could not evaluate {kind} effect: {error:?}")),
+            None => campaign_effect(kind, self),
+        }
+    }
+
+    /// The effects of one kind that an output type does not rule out.
+    ///
+    /// Most output effects name the output they apply to, so two thirds or
+    /// more of them are rejected by that test alone. The answer depends only
+    /// on the ruleset; work it out once per kind and output.
+    fn effects_for_output(
+        kind: EffectKind,
+        output: &str,
+    ) -> Option<&'static [&'static EffectRecord]> {
+        const OUTPUTS: [&str; 6] = ["Food", "Shield", "Trade", "Gold", "Luxury", "Science"];
+        type ByOutput = [Vec<&'static EffectRecord>; OUTPUTS.len()];
+        static BY_KIND: OnceLock<Vec<ByOutput>> = OnceLock::new();
+        let index = OUTPUTS
+            .iter()
+            .position(|name| name.eq_ignore_ascii_case(output))?;
+        let by_kind = BY_KIND.get_or_init(|| {
+            let effects = &RulesetData::campaign_default().effects;
+            EffectKind::ALL
+                .iter()
+                .map(|&kind| {
+                    OUTPUTS.map(|output| {
+                        effects
+                            .of_kind(kind)
+                            .filter(|effect| {
+                                effect.requirements.iter().all(|requirement| {
+                                    match (requirement.kind, requirement.range, &requirement.name) {
+                                        (
+                                            RequirementKind::OutputType,
+                                            RequirementRange::Local,
+                                            RequirementValue::String(name),
+                                        ) => {
+                                            name.eq_ignore_ascii_case(output) == requirement.present
+                                        }
+                                        _ => true,
+                                    }
+                                })
+                            })
+                            .collect()
+                    })
+                })
+                .collect()
+        });
+        // `EffectKind::ALL` lists the kinds in discriminant order.
+        debug_assert_eq!(EffectKind::ALL.get(kind as usize), Some(&kind));
+        by_kind
+            .get(kind as usize)
+            .map(|lists| lists[index].as_slice())
+    }
+
+    /// The campaign's movement bonus for this context's unit.
+    ///
+    /// Most bonus rules name a unit class, type or flag, which a unit kind
+    /// either satisfies for good or never does. Evaluate only the rules the
+    /// kind can satisfy, which for most land units is none or one.
+    pub(crate) fn move_bonus(&self, kind: UnitKind) -> i64 {
+        static BY_KIND: OnceLock<Vec<OnceLock<Vec<&'static EffectRecord>>>> = OnceLock::new();
+        let by_kind =
+            BY_KIND.get_or_init(|| (0..UnitKind::count()).map(|_| OnceLock::new()).collect());
+        let Some(candidates) = by_kind.get(kind.index()) else {
+            return self.effect(EffectKind::MoveBonus);
+        };
+        let candidates = candidates.get_or_init(|| {
+            let fixed_by_kind = |requirement: &Requirement| {
+                requirement.range == RequirementRange::Local
+                    && matches!(
+                        requirement.kind,
+                        RequirementKind::UnitClass
+                            | RequirementKind::UnitClassFlag
+                            | RequirementKind::UnitType
+                            | RequirementKind::UnitTypeFlag
+                    )
+            };
+            RulesetData::campaign_default()
+                .effects
+                .of_kind(EffectKind::MoveBonus)
+                .filter(|effect| {
+                    // Keep a rule whose test fails to resolve, so the error
+                    // still surfaces when the rule is evaluated.
+                    effect.requirements.iter().all(|requirement| {
+                        !fixed_by_kind(requirement)
+                            || self
+                                .is_present(requirement)
+                                .map_or(true, |present| present == requirement.present)
+                    })
+                })
+                .collect()
+        });
+        sum_effects(candidates.iter().copied(), self)
+            .unwrap_or_else(|error| panic!("could not evaluate Move_Bonus effect: {error:?}"))
     }
 
     /// [`Self::effect`] narrowed to the `i32` range used by most game values.

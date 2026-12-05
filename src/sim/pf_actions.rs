@@ -63,23 +63,30 @@ impl Simulation {
         self.raw_move_cost_for_tiles((unit.x, unit.y), (x, y), restricted, class, ignores)
     }
 
-    pub(super) fn raw_move_cost_for_class_with_war_mask(
+    /// The cost of a step whose tile indices and direction the caller already
+    /// has, as a path search does.
+    pub(super) fn raw_move_cost_for_step_with_war_mask(
         &self,
-        from: (i32, i32),
-        to: (i32, i32),
+        from: usize,
+        to: usize,
+        direction: usize,
         war_mask: u64,
         class: super::unit_catalog::UnitClass,
         ignores: bool,
     ) -> i32 {
-        let source = self.tile(from.0, from.1);
-        let dest = self.tile(to.0, to.1);
-        let restricted = source
-            .owner
-            .is_some_and(|owner| owner < 64 && ((war_mask >> owner) & 1) != 0)
-            || dest
-                .owner
-                .is_some_and(|owner| owner < 64 && ((war_mask >> owner) & 1) != 0);
-        self.raw_move_cost_for_tiles(from, to, restricted, class, ignores)
+        let source = &self.tiles[from];
+        let dest = &self.tiles[to];
+        let hostile = |owner: Option<usize>| {
+            owner.is_some_and(|owner| owner < 64 && (war_mask >> owner) & 1 != 0)
+        };
+        self.caches.movement().step_cost(
+            MovementTile::from(source),
+            MovementTile::from(dest),
+            class,
+            Self::movement_direction_is_cardinal(direction),
+            hostile(source.owner) || hostile(dest.owner),
+            ignores,
+        )
     }
 
     fn raw_move_cost_for_tiles(

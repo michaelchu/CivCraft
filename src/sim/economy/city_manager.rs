@@ -529,20 +529,23 @@ impl Simulation {
 
     fn city_manager_apply(&self, city: &City, lattice: &CmLattice, partial: &CmPartial) -> City {
         let mut result = city.clone();
-        result.worked_tiles = lattice
-            .groups
-            .iter()
-            .enumerate()
-            .flat_map(|(kind, group)| {
+        Self::city_manager_apply_to(&mut result, lattice, partial);
+        result
+    }
+
+    /// Give `city` the workers and specialists of `partial`, keeping its
+    /// allocations. A search scores thousands of assignments of one city.
+    fn city_manager_apply_to(city: &mut City, lattice: &CmLattice, partial: &CmPartial) {
+        city.worked_tiles.clear();
+        city.worked_tiles
+            .extend(lattice.groups.iter().enumerate().flat_map(|(kind, group)| {
                 group
                     .iter()
                     .take(partial.counts[kind] as usize)
                     .map(|&tile| lattice.tiles[tile])
-            })
-            .collect();
-        result.specialists =
+            }));
+        city.specialists =
             std::array::from_fn(|index| partial.counts[lattice.groups.len() + index]);
-        result
     }
 
     #[cfg(test)]
@@ -714,12 +717,13 @@ impl Simulation {
             .count_operation("city_manager.trade_route_income_evaluations", 1);
         let route_income = self.trade_route_income(city, None);
         let trade_cache = CmTradeCache::new(self, city, lattice, &output_rules);
+        let mut candidate = city.clone();
         loop {
             if current.idle == 0 {
                 let _leaf_profile = profiler.scope("city_manager.query.leaf_evaluation");
                 self.trace
                     .count_operation("city_manager.leaf_evaluations", 1);
-                let candidate = self.city_manager_apply(city, lattice, &current);
+                Self::city_manager_apply_to(&mut candidate, lattice, &current);
                 // Emergency searches seed each output with -CM_INFINITY so
                 // the initial synthetic incumbent cannot satisfy a minimum.
                 // Remove that search sentinel before using the partial sums
@@ -761,7 +765,7 @@ impl Simulation {
                         + i64::from(celebration_weight) * i64::from(output.happy),
                 );
                 if fitness > best_fitness {
-                    best = current.clone();
+                    best.clone_from(&current);
                     best_fitness = fitness;
                     best_is_celebrating = output.happy;
                 }

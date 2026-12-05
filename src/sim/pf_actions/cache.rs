@@ -1,15 +1,16 @@
 //! Pure movement facts keyed by complete tile, class and policy descriptors.
 //! Rule data is immutable; a changed tile or relationship produces a different key.
+use crate::sim::fast_hash::FastHashMap;
 use crate::sim::{
     movement_rules::{MovementRules, MovementTile},
     unit_catalog::UnitClass,
 };
-use std::{cell::RefCell, collections::HashMap};
+use std::cell::RefCell;
 
 /// Derived movement data lives with the code that constructs its cache keys.
 #[derive(Clone, Default)]
 pub(in crate::sim) struct MovementCache {
-    step_cost: RefCell<HashMap<u32, i32>>,
+    step_cost: RefCell<FastHashMap<u32, i32>>,
     native: RefCell<Vec<i8>>,
 }
 

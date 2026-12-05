@@ -274,8 +274,15 @@ impl Collector {
             phases: Vec::new(),
         });
     }
+    #[inline]
     pub fn count_operation(&self, operation: &'static str, count: u64) {
-        if !self.profile_details_active || !self.profile_selection.includes_name(operation) {
+        if self.profile_details_active {
+            self.count_selected_operation(operation, count);
+        }
+    }
+    #[cold]
+    fn count_selected_operation(&self, operation: &'static str, count: u64) {
+        if !self.profile_selection.includes_name(operation) {
             return;
         }
         *self.operations.borrow_mut().entry(operation).or_default() += count;

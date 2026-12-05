@@ -34,7 +34,7 @@ pub(crate) use evaluator::action_enabled;
 use evaluator::evaluate_action_enablers;
 pub(crate) use evaluator::{
     ActionEvaluationError, EffectContext, EffectEvaluationError, RequirementContext,
-    RequirementEvaluationError, campaign_effect, effect_value, requirements_met,
+    RequirementEvaluationError, campaign_effect, effect_value, requirements_met, sum_effects,
 };
 pub(crate) use extras::{
     ExtraRule, RoadRule, campaign_extras, extra_by_any_name, extra_by_name, road_by_name,

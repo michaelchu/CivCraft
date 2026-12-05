@@ -30,6 +30,18 @@ pub(super) struct WorkerRouteZoneCache {
     allied_unit: Vec<Option<bool>>,
     enemy_zoc_hits: u64,
     allied_unit_hits: u64,
+    stacks: Option<RouteStacks>,
+}
+
+/// What one owner's route search needs to know about the units on each tile,
+/// gathered in a single pass over the unit list.
+struct RouteStacks {
+    owner: usize,
+    occupied: Vec<bool>,
+    /// A unit with military access to the owner stands here.
+    friendly: Vec<bool>,
+    /// A unit that projects a zone of control against the owner stands here.
+    zoc_source: Vec<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -89,7 +101,36 @@ impl WorkerRouteZoneCache {
             allied_unit: vec![None; sim.tiles.len()],
             enemy_zoc_hits: 0,
             allied_unit_hits: 0,
+            stacks: None,
         }
+    }
+
+    /// Route searches run where no per-tile unit index exists, so asking for
+    /// the units on a tile scans the whole unit list. Index them once instead.
+    fn stacks(&mut self, sim: &Simulation, owner: usize) -> &RouteStacks {
+        if self
+            .stacks
+            .as_ref()
+            .is_none_or(|stacks| stacks.owner != owner)
+        {
+            let mut stacks = RouteStacks {
+                owner,
+                occupied: vec![false; sim.tiles.len()],
+                friendly: vec![false; sim.tiles.len()],
+                zoc_source: vec![false; sim.tiles.len()],
+            };
+            for unit in &sim.units {
+                let tile = sim.map_wrap.index(unit.x, unit.y);
+                stacks.occupied[tile] = true;
+                if sim.military_access(owner, unit.owner) {
+                    stacks.friendly[tile] = true;
+                } else if unit.transport.is_none() && Simulation::unit_projects_zoc(unit.kind) {
+                    stacks.zoc_source[tile] = true;
+                }
+            }
+            self.stacks = Some(stacks);
+        }
+        self.stacks.as_ref().expect("route stacks were just built")
     }
 
     pub(super) fn cache_hits(&self) -> (u64, u64) {
@@ -197,7 +238,7 @@ impl Simulation {
             base
         };
         let context = super::action_rules::SimulationRequirementContext::for_unit(self, unit);
-        let effect_bonus = context.effect(EffectKind::MoveBonus);
+        let effect_bonus = context.move_bonus(unit.kind);
         rate += i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32")
             * fragments;
         let minimum = (class.min_speed * fragments).min(base);
@@ -486,7 +527,7 @@ impl Simulation {
             })
     }
 
-    fn movement_direction_is_cardinal(direction: usize) -> bool {
+    pub(super) fn movement_direction_is_cardinal(direction: usize) -> bool {
         !matches!(direction, 2 | 6)
     }
 
@@ -613,11 +654,15 @@ impl Simulation {
                     (!observed || self.unit_visible_to_human(unit))
                         && !self.military_access(owner, unit.owner)
                         && unit.transport.is_none()
-                        && Self::unit_class_uses_zoc(unit.kind)
-                        && !super::action_rules::unit_type_flag(unit.kind, "HasNoZOC")
-                            .expect("campaign C2C3 unit-type HasNoZOC binding")
+                        && Self::unit_projects_zoc(unit.kind)
                 })
             })
+    }
+
+    fn unit_projects_zoc(kind: UnitKind) -> bool {
+        Self::unit_class_uses_zoc(kind)
+            && !super::action_rules::unit_type_flag(kind, "HasNoZOC")
+                .expect("campaign C2C3 unit-type HasNoZOC binding")
     }
 
     pub(super) fn terrain_has_no_zoc(terrain: Terrain) -> bool {
@@ -716,7 +761,22 @@ impl Simulation {
             cache.enemy_zoc_hits += 1;
             return controlled;
         }
-        let controlled = self.enemy_zoc_controls_tile(owner, position.0, position.1, false);
+        // The live test of `enemy_zoc_controls_tile_uncached`, answered from
+        // the search's own stack index.
+        cache.stacks(self, owner);
+        let stacks = cache.stacks.as_ref().expect("route stacks were just built");
+        let controlled = std::iter::once(position)
+            .chain(self.map_wrap.eight_way_neighbors(position.0, position.1))
+            .any(|(tx, ty)| {
+                let tile = self.map_wrap.index(tx, ty);
+                if Self::terrain_has_no_zoc(self.tiles[tile].terrain) {
+                    false
+                } else if cache.foreign_city_at(self, owner, tile) {
+                    stacks.occupied[tile]
+                } else {
+                    stacks.zoc_source[tile]
+                }
+            });
         cache.enemy_zoc[index] = Some(controlled);
         controlled
     }
@@ -751,7 +811,7 @@ impl Simulation {
                 value
             }
             None => {
-                let value = self.allied_unit_at(unit.owner, to.0, to.1, false);
+                let value = cache.stacks(self, unit.owner).friendly[destination];
                 cache.allied_unit[destination] = Some(value);
                 value
             }
