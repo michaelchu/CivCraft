@@ -211,9 +211,11 @@ impl Simulation {
 
         while let Some((x, y)) = queue.pop_front() {
             let tile = self.tile(x, y);
-            let hub = self.cities.iter().find(|candidate| {
-                candidate.owner == city.owner && (candidate.x, candidate.y) == (x, y)
-            });
+            // City tiles are unique, so the indexed lookup (O(1) while an
+            // advisor or planning index is active) matches the old scan.
+            let hub = self
+                .city_at_cached(x, y)
+                .filter(|candidate| candidate.owner == city.owner);
             if tile.owner == Some(city.owner)
                 && (tile.road || hub.is_some())
                 && tile.active_resource() == Some(resource)

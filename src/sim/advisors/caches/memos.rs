@@ -42,6 +42,7 @@ struct MemoData {
     invasion_support: BTreeMap<usize, SharedInvasionSupport>,
     guard_assessments: BTreeMap<u32, GuardCityAssessment>,
     counter_defenders: BTreeMap<(u32, usize), Option<(Tech, bool)>>,
+    research_path_costs: HashMap<(usize, usize), i32>,
     settlement_base: Option<Vec<i32>>,
     settlement_spacing: Option<Arc<[bool]>>,
     virtual_city_sites: BTreeMap<usize, Vec<Option<Option<CitySite>>>>,
@@ -172,6 +173,12 @@ impl AdvisorMemos {
         value: Option<(Tech, bool)>,
     ) {
         self.0.borrow_mut().counter_defenders.insert(key, value);
+    }
+    pub(in crate::sim) fn research_path_cost(&self, key: (usize, usize)) -> Option<i32> {
+        self.0.borrow().research_path_costs.get(&key).copied()
+    }
+    pub(in crate::sim) fn remember_research_path_cost(&self, key: (usize, usize), value: i32) {
+        self.0.borrow_mut().research_path_costs.insert(key, value);
     }
     pub(in crate::sim) fn pf_action(&self, key: ActionKey) -> Option<PfAction> {
         self.0.borrow().pf_actions.get(&key).copied()

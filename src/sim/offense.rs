@@ -275,11 +275,7 @@ impl Simulation {
                 if path.is_empty() {
                     continue;
                 }
-                let cost = path
-                    .iter()
-                    .copied()
-                    .map(|tech| self.target_cost(city.owner, tech))
-                    .sum::<i32>();
+                let cost = self.research_path_cost(city.owner, tech);
                 if cost < best_cost {
                     best_cost = cost;
                     best_tech = Some(tech);
@@ -429,10 +425,9 @@ impl Simulation {
                 let missing = tech.map_or_else(Default::default, |tech| {
                     self.shared_research_path(city.owner, tech)
                 });
-                let tech_cost = missing
-                    .iter()
-                    .map(|&tech| self.target_cost(city.owner, tech))
-                    .sum::<i32>()
+                let tech_cost = tech
+                    .filter(|_| !missing.is_empty())
+                    .map_or(0, |tech| self.research_path_cost(city.owner, tech))
                     / 4
                     / empire_city_count;
                 let power = (Self::offensive_attack_rating(&candidate) + helper).pow(2);

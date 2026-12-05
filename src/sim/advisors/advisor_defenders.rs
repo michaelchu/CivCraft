@@ -291,15 +291,8 @@ impl Simulation {
             // Supported unit requirements are a single reachable advance;
             // goal cost includes its still-unknown prerequisites. The source
             // overwrites (not sums) costs for multi-tech requirements.
-            let tech_cost = *tech_costs[index].get_or_insert_with(|| {
-                self.shared_research_path(city.owner, tech)
-                    .iter()
-                    .copied()
-                    .map(|required| self.target_cost(city.owner, required))
-                    .sum::<i32>()
-                    / 4
-                    / cities
-            });
+            let tech_cost = *tech_costs[index]
+                .get_or_insert_with(|| self.research_path_cost(city.owner, tech) / 4 / cities);
             if !kind.has_flag(UnitFlag::BadCityDefender) {
                 desire *= wallvalue;
                 desire /= POWER_FACTOR as f32;

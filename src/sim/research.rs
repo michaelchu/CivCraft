@@ -360,6 +360,33 @@ impl Simulation {
         }
     }
 
+    /// Total bulbs for every still-unknown advance on the path to `goal`.
+    ///
+    /// Advisors ask this for each city, unit kind and target in one pass, and
+    /// each `target_cost` evaluates the requirement context. Within an advisor
+    /// cache session technology, government and embassies are treated as
+    /// frozen, as `counter_defender_request` already does, so the sum is
+    /// memoized per (owner, goal).
+    pub(super) fn research_path_cost(&self, owner: usize, goal: Tech) -> i32 {
+        let key = (owner, goal.0);
+        let cache_enabled = self.advisor_cache.active();
+        if cache_enabled && let Some(cost) = self.advisor_cache.memos().research_path_cost(key) {
+            return cost;
+        }
+        let cost = self
+            .shared_research_path(owner, goal)
+            .iter()
+            .copied()
+            .map(|required| self.target_cost(owner, required))
+            .sum();
+        if cache_enabled {
+            self.advisor_cache
+                .memos()
+                .remember_research_path_cost(key, cost);
+        }
+        cost
+    }
+
     pub(crate) fn target_cost(&self, owner: usize, tech: Tech) -> i32 {
         self.technology_cost(owner, tech, false)
     }

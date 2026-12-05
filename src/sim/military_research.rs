@@ -82,15 +82,8 @@ impl Simulation {
                     .filter(|&tech| !self.has_tech(city.owner, tech))
                     .and_then(|tech| {
                         let path = self.shared_research_path(city.owner, tech);
-                        (!path.is_empty()).then(|| {
-                            (
-                                tech,
-                                path.iter()
-                                    .copied()
-                                    .map(|required| self.target_cost(city.owner, required))
-                                    .sum(),
-                            )
-                        })
+                        (!path.is_empty())
+                            .then(|| (tech, self.research_path_cost(city.owner, tech)))
                     });
                 CounterCandidate {
                     defense: kind.stats().defense * bonus * multiplier / 100,

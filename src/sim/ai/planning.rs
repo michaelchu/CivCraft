@@ -8,10 +8,16 @@ use std::{
     sync::Arc,
 };
 
+/// Water mask and the continent labels computed from it.
+type ContinentMemo = Option<(Vec<bool>, Arc<[usize]>)>;
+
 #[derive(Clone, Default)]
 pub(in crate::sim) struct PlanningCaches {
     spatial: Option<SpatialCaches>,
     guard_danger: GuardDangerCache,
+    /// Continent labels used outside a planning pass (budgets, trade routes).
+    /// Survives `finish`; reused only while the land/water mask is identical.
+    continent_memo: RefCell<ContinentMemo>,
 }
 
 #[derive(Clone, Default)]
@@ -33,7 +39,9 @@ impl PlanningCaches {
     }
 
     fn finish(&mut self) {
+        let continent_memo = std::mem::take(&mut self.continent_memo);
         *self = Self::default();
+        self.continent_memo = continent_memo;
     }
 
     pub(in crate::sim) fn airfields(
@@ -59,7 +67,24 @@ impl PlanningCaches {
         let build = || build_continent_labels(tiles, map_wrap);
         match &self.spatial {
             Some(spatial) => spatial.continents.get_or_init(build).clone(),
-            None => build(),
+            None => {
+                // Labels depend only on the land/water mask, so an equal mask
+                // yields identical labels. Comparing the mask is far cheaper
+                // than the flood fill it replaces.
+                if let Some((mask, labels)) = self.continent_memo.borrow().as_ref()
+                    && mask.len() == tiles.len()
+                    && mask
+                        .iter()
+                        .zip(tiles)
+                        .all(|(&water, tile)| water == tile.terrain.is_water())
+                {
+                    return labels.clone();
+                }
+                let labels = build();
+                let mask = tiles.iter().map(|tile| tile.terrain.is_water()).collect();
+                *self.continent_memo.borrow_mut() = Some((mask, labels.clone()));
+                labels
+            }
         }
     }
 
