@@ -1282,9 +1282,8 @@ mod trade_cache_tests {
             assert_eq!(actual, game.city_trade(&candidate, 37));
 
             let mut emergency = partial.clone();
-            for output in 3..6 {
-                emergency.production[output] =
-                    emergency.production[output].wrapping_sub(CM_INFINITY);
+            for value in emergency.production.iter_mut().skip(3) {
+                *value = value.wrapping_sub(CM_INFINITY);
             }
             let emergency_trade = cache.candidate(&emergency, CM_INFINITY);
             assert_eq!(
