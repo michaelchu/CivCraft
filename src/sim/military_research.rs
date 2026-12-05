@@ -63,8 +63,39 @@ impl Simulation {
         // The native function queries Defend_Bonus using ATTACKER type as
         // the primary type context, deliberately not a virtual defender.
         let bonus = 100 + self.advisor_city_defend_bonus(city, attacker);
+        // Buildability and the research goal depend on the city and unit
+        // type only; the attacker changes just the defense rating.
+        let facts = (cache_enabled)
+            .then(|| self.advisor_cache.memos().counter_candidates(city.id))
+            .flatten()
+            .unwrap_or_else(|| {
+                let facts: std::sync::Arc<[_]> = UnitKind::all()
+                    .map(|kind| {
+                        let goal = kind
+                            .required_tech()
+                            .filter(|&tech| !self.has_tech(city.owner, tech))
+                            .and_then(|tech| {
+                                let path = self.shared_research_path(city.owner, tech);
+                                (!path.is_empty())
+                                    .then(|| (tech, self.research_path_cost(city.owner, tech)))
+                            });
+                        (
+                            self.unit_buildable(city, kind),
+                            self.unit_buildable_later(city, kind),
+                            goal,
+                        )
+                    })
+                    .collect();
+                if cache_enabled {
+                    self.advisor_cache
+                        .memos()
+                        .remember_counter_candidates(city.id, facts.clone());
+                }
+                facts
+            });
         let candidates: Vec<_> = UnitKind::all()
-            .map(|kind| {
+            .zip(facts.iter())
+            .map(|(kind, &(available, later, goal))| {
                 // These are ALL combat-bonus rows in the bundled ruleset. There
                 // are no ScramblesPct/DefenseDivider rows, so their coefficients
                 // are respectively zero and100 in the native cache expression.
@@ -77,18 +108,10 @@ impl Simulation {
                 } else {
                     100
                 };
-                let goal = kind
-                    .required_tech()
-                    .filter(|&tech| !self.has_tech(city.owner, tech))
-                    .and_then(|tech| {
-                        let path = self.shared_research_path(city.owner, tech);
-                        (!path.is_empty())
-                            .then(|| (tech, self.research_path_cost(city.owner, tech)))
-                    });
                 CounterCandidate {
                     defense: kind.stats().defense * bonus * multiplier / 100,
-                    available: self.unit_buildable(city, kind),
-                    later: self.unit_buildable_later(city, kind),
+                    available,
+                    later,
                     goal,
                 }
             })

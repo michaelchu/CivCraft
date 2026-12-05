@@ -47,6 +47,10 @@ impl Simulation {
         if self.game_over.is_some() {
             return;
         }
+        // Danger route maps depend only on the map, cities and diplomacy.
+        // Share them across this turn's advisor passes and previews; each
+        // pass drops them if that state has changed since they were built.
+        self.share_ai_threat_routes();
         // srv_main:end_phase also enacts changes made during this phase.
         self.trace.phase(trace::Phase::EndActivities);
         let profiler = self.trace.profiler();
@@ -96,9 +100,7 @@ impl Simulation {
             }
             let _profile = profiler.scope("turn.cities.player_processing");
             self.restore_player_units(owner);
-            self.share_ai_threat_routes();
             let income = self.process_player_cities(owner);
-            self.stop_sharing_ai_threat_routes();
             self.finish_player_national_activities(owner, income);
             let banks = self
                 .cities

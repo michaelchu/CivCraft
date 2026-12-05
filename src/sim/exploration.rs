@@ -202,12 +202,57 @@ impl Simulation {
     }
 
     // The search scores only tiles that passed its entry checks.
+    #[cfg(test)]
     fn explorer_desirable(&self, unit: &Unit, x: i32, y: i32) -> i32 {
+        self.explorer_desirable_with(unit, x, y, None)
+    }
+
+    /// Steps from every tile to the nearest tile `owner` has not seen, over
+    /// the same eight-way graph `tiles_within_steps` walks.
+    fn explorer_unknown_distances(&self, owner: usize) -> Vec<i32> {
+        let mut distance = vec![i32::MAX; self.tiles.len()];
+        let mut queue = std::collections::VecDeque::new();
+        for (index, tile) in self.tiles.iter().enumerate() {
+            if !tile.known_by[owner] {
+                distance[index] = 0;
+                queue.push_back(index);
+            }
+        }
+        while let Some(index) = queue.pop_front() {
+            let (x, y) = self.map_wrap.position(index);
+            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
+                let next = self.map_wrap.index(nx, ny);
+                if distance[next] == i32::MAX {
+                    distance[next] = distance[index] + 1;
+                    queue.push_back(next);
+                }
+            }
+        }
+        distance
+    }
+
+    fn explorer_desirable_with(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+        unknown_distance: Option<&[i32]>,
+    ) -> i32 {
         if unit.owner == BARBARIANS && self.tile(x, y).hut {
             return 0;
         }
         let radius_sq = self.unit_vision_radius_sq_for(unit.owner, unit.kind, x, y);
         let radius = radius_sq.max(0).isqrt();
+        // No unknown tile within sight means the scan below would count none
+        // and zero the score; only the hut bonus can remain.
+        if unknown_distance.is_some_and(|distance| distance[self.map_wrap.index(x, y)] > radius) {
+            let tile = self.tile(x, y);
+            return if tile.known_by[unit.owner] && tile.hut && !unit.kind.is_aircraft() {
+                HUT_SCORE
+            } else {
+                0
+            };
+        }
         let mut unknown = 0;
         let mut score = 0;
         for (nx, ny, distance) in self.map_wrap.tiles_within_steps(x, y, radius) {
@@ -327,6 +372,9 @@ impl Simulation {
         let mut best_log = f64::NEG_INFINITY;
         let mut max_dist = i32::MAX;
         let log_df = 0.6_f64.ln();
+        let unknown_distance = goal
+            .is_none()
+            .then(|| self.explorer_unknown_distances(unit.owner));
         let mut actor = unit.clone();
         while let Some((combined, current)) = queue.pop() {
             let (spent, extra) = routes.costs[current];
@@ -344,7 +392,7 @@ impl Simulation {
                 // pf_map_move_costs_iterate(..., FALSE) excludes the start.
                 self.trace
                     .count_operation("exploration.desirability_evaluations", 1);
-                let score = self.explorer_desirable(unit, x, y);
+                let score = self.explorer_desirable_with(unit, x, y, unknown_distance.as_deref());
                 if score > 0 {
                     let log_score = f64::from(score).ln() + f64::from(spent) * log_df;
                     if log_score > best_log {

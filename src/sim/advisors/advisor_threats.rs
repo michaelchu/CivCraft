@@ -11,6 +11,8 @@ struct DangerRouteKey {
     allowance: i32,
 }
 
+/// About 64 MiB of four-byte route costs.
+const DANGER_ROUTE_MAP_CELL_LIMIT: usize = 16 << 20;
 const UNSAMPLED_STEP: i32 = -2;
 const BLOCKED_STEP: i32 = -1;
 // Small campaign maps benefit from direct indexing; keep larger/custom maps
@@ -21,6 +23,8 @@ const DENSE_DANGER_STEP_TILE_LIMIT: usize = 8_192;
 struct DangerRouteCache {
     maps: std::collections::HashMap<DangerRouteKey, Vec<i32>>,
     steps: std::collections::HashMap<(usize, usize), DangerStepCosts>,
+    /// World state the shared maps were built for; see `danger_route_signature`.
+    signature: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -68,11 +72,28 @@ impl ThreatCaches {
         self.routes.borrow_mut().clear();
         self.enabled.set(true);
     }
-    pub(super) fn share_routes(&self) {
-        *self.shared_routes.borrow_mut() = Some(Default::default());
+    /// Returns whether this call started the sharing (and so should end it).
+    pub(super) fn share_routes(&self) -> bool {
+        let mut shared = self.shared_routes.borrow_mut();
+        if shared.is_some() {
+            return false;
+        }
+        *shared = Some(Default::default());
+        true
     }
     pub(super) fn stop_sharing_routes(&self) {
         *self.shared_routes.borrow_mut() = None;
+    }
+    /// Drop shared maps built for a different map, city set or diplomacy.
+    pub(super) fn sync_shared_routes(&self, signature: impl FnOnce() -> u64) {
+        if let Some(shared) = self.shared_routes.borrow().as_ref() {
+            let signature = Some(signature());
+            let mut routes = shared.lock().expect("shared danger routes");
+            if routes.signature != signature {
+                routes.clear();
+                routes.signature = signature;
+            }
+        }
     }
     fn with_routes<R>(&self, f: impl FnOnce(&mut DangerRouteCache) -> R) -> R {
         let shared = self.shared_routes.borrow().clone();
@@ -234,6 +255,10 @@ impl Simulation {
                     .or_insert_with(|| DangerStepCosts::new(tile_count));
                 let costs = self.danger_route_costs(unit, key.start, allowance, limit, steps);
                 let spent = costs[goal];
+                // Shared maps can outlive one pass; bound what they hold.
+                if cache.maps.len() * tile_count >= DANGER_ROUTE_MAP_CELL_LIMIT {
+                    cache.maps.clear();
+                }
                 cache.maps.insert(key, costs);
                 (spent != i32::MAX).then_some(spent / allowance)
             });
@@ -466,6 +491,30 @@ impl Simulation {
         result
     }
 
+    /// Everything a danger route step cost reads: terrain and infrastructure,
+    /// tile and city ownership, and who is at war or shares military access.
+    pub(in crate::sim) fn danger_route_signature(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for tile in &self.tiles {
+            std::mem::discriminant(&tile.terrain).hash(&mut hasher);
+            (tile.river, tile.road, tile.railroad, tile.owner).hash(&mut hasher);
+            tile.base
+                .as_ref()
+                .map(std::mem::discriminant)
+                .hash(&mut hasher);
+        }
+        for city in &self.cities {
+            (city.id, city.owner, city.x, city.y).hash(&mut hasher);
+        }
+        for a in 0..self.players.len() {
+            for b in 0..self.players.len() {
+                (self.at_war(a, b), self.military_access(a, b)).hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
     /// Fill the frozen guard danger for every city of `owner` before its units
     /// move, as native assess_danger does in its first activities. One set of
     /// route maps is shared across the cities instead of a goal-directed
@@ -475,6 +524,9 @@ impl Simulation {
             return;
         }
         self.advisor_cache.threats().begin();
+        self.advisor_cache
+            .threats()
+            .sync_shared_routes(|| self.danger_route_signature());
         for city in self.cities.iter().filter(|city| city.owner == owner) {
             self.advisor_guard_city_danger(city);
         }

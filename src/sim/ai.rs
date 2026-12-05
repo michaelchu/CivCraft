@@ -118,6 +118,17 @@ impl Simulation {
     /// refresh and visibility; end phase runs worker automation before AI
     /// last activities. Tests can use `run_ai_player` as an isolated wrapper.
     pub(super) fn run_ai_player_planning(&mut self, owner: usize) -> bool {
+        // The first-activity, reinforcement and guard-danger passes of one
+        // planning phase route the same enemy units over the same map.
+        let shared = self.share_ai_threat_routes();
+        let planned = self.run_ai_player_planning_inner(owner);
+        if shared {
+            self.stop_sharing_ai_threat_routes();
+        }
+        planned
+    }
+
+    fn run_ai_player_planning_inner(&mut self, owner: usize) -> bool {
         if owner != BARBARIANS
             && (!self.is_campaign_civilization(owner) || !self.player_alive(owner))
         {

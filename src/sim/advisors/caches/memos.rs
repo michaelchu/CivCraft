@@ -28,6 +28,8 @@ pub(in crate::sim) type AnticipatedDefenderKey = (u32, usize, usize, usize, bool
 pub(in crate::sim) type AnticipatedDefenderEntry = (Option<Unit>, i32);
 /// Owner, unit kind, veteran rank, hit points and staging tile.
 pub(in crate::sim) type BombardValueKey = (usize, usize, usize, i32, i32, i32);
+/// Per unit kind for one city: buildable now, buildable later, research goal.
+pub(in crate::sim) type CounterCandidateFacts = Arc<[(bool, bool, Option<(Tech, i32)>)]>;
 type VirtualCityTileYields = (Government, Vec<Option<(i32, i32, i32)>>);
 type RouteZones = [Vec<Option<bool>>; 2];
 
@@ -46,6 +48,7 @@ struct MemoData {
     guard_assessments: BTreeMap<u32, GuardCityAssessment>,
     counter_defenders: BTreeMap<(u32, usize), Option<(Tech, bool)>>,
     connected_resources: HashMap<u32, Arc<[Resource]>>,
+    counter_candidates: HashMap<u32, CounterCandidateFacts>,
     bombard_values: HashMap<BombardValueKey, f64>,
     /// `Some` only inside a production preview, whose finances never change.
     strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
@@ -209,6 +212,16 @@ impl AdvisorMemos {
     }
     pub(in crate::sim) fn remember_bombard_value(&self, key: BombardValueKey, value: f64) {
         self.0.borrow_mut().bombard_values.insert(key, value);
+    }
+    pub(in crate::sim) fn counter_candidates(&self, city: u32) -> Option<CounterCandidateFacts> {
+        self.0.borrow().counter_candidates.get(&city).cloned()
+    }
+    pub(in crate::sim) fn remember_counter_candidates(
+        &self,
+        city: u32,
+        value: CounterCandidateFacts,
+    ) {
+        self.0.borrow_mut().counter_candidates.insert(city, value);
     }
     pub(in crate::sim) fn connected_resources(&self, city: u32) -> Option<Arc<[Resource]>> {
         self.0.borrow().connected_resources.get(&city).cloned()
