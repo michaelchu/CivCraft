@@ -45,6 +45,14 @@ pub(super) struct CityManagerCandidateOutputs {
     pub(super) happy: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct CityManagerCandidateTrade {
+    pub(super) rates: [i32; 3],
+    pub(super) citizens: [i32; 3],
+    pub(super) rules: ruleset::CityTradeRuleCache,
+    pub(super) religion_outputs: [i32; 2],
+}
+
 pub(super) type CityManagerMoodCache = std::collections::BTreeMap<([i32; 3], i32), (bool, bool)>;
 
 impl CityForecast {
@@ -108,6 +116,7 @@ impl Simulation {
         city: &City,
         raw: (i32, i32, i32),
         route_income: i32,
+        trade: CityManagerCandidateTrade,
         output_rules: &ruleset::CityOutputRuleCache,
         mood_cache: &mut CityManagerMoodCache,
     ) -> CityManagerCandidateOutputs {
@@ -123,7 +132,14 @@ impl Simulation {
                 .trace
                 .profiler()
                 .scope("city_manager.query.leaf_trade_split");
-            self.city_trade(city, yields.2)
+            self.split_city_trade_from_citizens_cached(
+                city,
+                yields.2,
+                trade.rates,
+                trade.citizens,
+                &trade.rules,
+                trade.religion_outputs,
+            )
         };
         let mood_key = (city.specialists, luxury);
         let (disorder, happy) = if let Some(&mood) = mood_cache.get(&mood_key) {
@@ -332,6 +348,7 @@ impl Simulation {
         mut rates: [i32; 3],
         citizens: [i32; 3],
         cache: &ruleset::CityTradeRuleCache,
+        religion_outputs: [i32; 2],
     ) -> [i32; 3] {
         let government = self.players[city.owner].government;
         if government == Government::during_revolution() {
@@ -347,8 +364,8 @@ impl Simulation {
             *value = (i64::from(*value) * i64::from(cache.output_bonuses[index]) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         }
-        output[0] += self.religion_output(city, "Science");
-        output[1] += self.religion_output(city, "Gold");
+        output[0] += religion_outputs[0];
+        output[1] += religion_outputs[1];
         output
     }
 

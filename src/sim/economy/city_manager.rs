@@ -1,6 +1,8 @@
 //! Automated city worker assignment and production management.
 
-use super::ruleset::{CityEconomySettings, CityOutputRuleCache, GoldUpkeepStyle};
+use super::ruleset::{
+    CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache, GoldUpkeepStyle,
+};
 use super::*;
 use crate::sim::upkeep::UnitUpkeep;
 
@@ -94,6 +96,94 @@ pub(super) struct CmQueryResult {
     pub(super) aborted: bool,
     #[cfg(test)]
     pub(super) disorder_prunes: usize,
+}
+
+struct CmTradeCache {
+    rates: [i32; 3],
+    rules: CityTradeRuleCache,
+    religion_outputs: [i32; 2],
+    center_additions: [i32; 3],
+    group_additions: Vec<Vec<[i32; 3]>>,
+}
+
+impl CmTradeCache {
+    fn new(
+        simulation: &Simulation,
+        city: &City,
+        lattice: &CmLattice,
+        output_rules: &CityOutputRuleCache,
+    ) -> Self {
+        let government = simulation.players[city.owner].government;
+        let output_types = ["Science", "Gold", "Luxury"];
+        let additions_at = |(x, y)| {
+            output_types.map(|output_type| {
+                simulation.city_rule_effect(
+                    city,
+                    crate::rules::engine_rules::EffectKind::OutputAddTile,
+                    Some((x, y)),
+                    Some(output_type),
+                    None,
+                    false,
+                    government,
+                    None,
+                )
+            })
+        };
+        let center_additions = additions_at((city.x, city.y));
+        let group_additions = lattice
+            .groups
+            .iter()
+            .map(|group| {
+                let mut prefix = Vec::with_capacity(group.len() + 1);
+                prefix.push([0; 3]);
+                for &tile in group {
+                    let position = lattice.tiles[tile];
+                    let tile_additions = if position == (city.x, city.y) {
+                        [0; 3]
+                    } else {
+                        additions_at(position)
+                    };
+                    let previous = *prefix.last().unwrap();
+                    prefix.push(std::array::from_fn(|output| {
+                        previous[output] + tile_additions[output]
+                    }));
+                }
+                prefix
+            })
+            .collect();
+        Self {
+            rates: simulation.players[city.owner].rates,
+            rules: output_rules.trade,
+            religion_outputs: [
+                simulation.religion_output(city, "Science"),
+                simulation.religion_output(city, "Gold"),
+            ],
+            center_additions,
+            group_additions,
+        }
+    }
+
+    fn candidate(&self, partial: &CmPartial, raw_offset: i32) -> super::CityManagerCandidateTrade {
+        let mut rules = self.rules;
+        rules.output_additions = self.center_additions;
+        for (group, prefix) in self.group_additions.iter().enumerate() {
+            let count =
+                partial.counts[group].clamp(0, prefix.len().saturating_sub(1) as i32) as usize;
+            for (addition, tile_output) in rules.output_additions.iter_mut().zip(prefix[count]) {
+                *addition += tile_output;
+            }
+        }
+        super::CityManagerCandidateTrade {
+            rates: self.rates,
+            citizens: [
+                partial.production[5].wrapping_add(raw_offset),
+                partial.production[3].wrapping_add(raw_offset),
+                partial.production[4].wrapping_add(raw_offset),
+            ],
+            rules,
+            religion_outputs: self.religion_outputs,
+        }
+    }
 }
 
 impl Simulation {
@@ -486,6 +576,10 @@ impl Simulation {
             self.players[city.owner].rates,
             [raw[5], raw[3], raw[4]],
             &output_rules.trade,
+            [
+                self.religion_output(city, "Science"),
+                self.religion_output(city, "Gold"),
+            ],
         );
         [
             food,
@@ -613,6 +707,7 @@ impl Simulation {
         self.trace
             .count_operation("city_manager.trade_route_income_evaluations", 1);
         let route_income = self.trade_route_income(city, None);
+        let trade_cache = CmTradeCache::new(self, city, lattice, &output_rules);
         loop {
             if current.idle == 0 {
                 let _leaf_profile = profiler.scope("city_manager.query.leaf_evaluation");
@@ -624,6 +719,7 @@ impl Simulation {
                 // Remove that search sentinel before using the partial sums
                 // as real gross tile output.
                 let raw_offset = if emergency { CM_INFINITY } else { 0 };
+                let trade = trade_cache.candidate(&current, raw_offset);
                 let output = self.city_manager_candidate_outputs(
                     &candidate,
                     (
@@ -632,6 +728,7 @@ impl Simulation {
                         current.production[2].wrapping_add(raw_offset) + center.2,
                     ),
                     route_income,
+                    trade,
                     &output_rules,
                     mood_cache,
                 );
@@ -1071,6 +1168,130 @@ impl Simulation {
                 occupied.insert(pos);
             }
             city.specialists[2] += city.tile_workers() - city.worked_tiles.len() as i32;
+        }
+    }
+}
+
+#[cfg(test)]
+mod trade_cache_tests {
+    use super::*;
+
+    #[test]
+    fn candidate_trade_cache_matches_city_trade_across_worker_and_specialist_assignments() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        for tile in &mut game.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.resource = None;
+            tile.river = false;
+        }
+        game.create_city(HUMAN, 10, 24);
+        game.cities[0].size = 5;
+        game.cities[0]
+            .buildings
+            .push(Building::COPERNICUS_OBSERVATORY);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        game.players[HUMAN].rates = [40, 30, 30];
+        let city = game.cities[0].clone();
+        let tiles = [
+            offset_native_by_map(city.x, city.y, 1, 0),
+            offset_native_by_map(city.x, city.y, 0, 1),
+        ];
+        let government = game.players[HUMAN].government;
+        let scientist = game.city_rule_effect(
+            &city,
+            crate::rules::engine_rules::EffectKind::SpecialistOutput,
+            None,
+            Some("Science"),
+            Some("Scientist"),
+            false,
+            government,
+            None,
+        );
+        let taxman = game.city_rule_effect(
+            &city,
+            crate::rules::engine_rules::EffectKind::SpecialistOutput,
+            None,
+            Some("Gold"),
+            Some("Taxman"),
+            false,
+            government,
+            None,
+        );
+        let elvis = game.city_rule_effect(
+            &city,
+            crate::rules::engine_rules::EffectKind::SpecialistOutput,
+            None,
+            Some("Luxury"),
+            Some("Elvis"),
+            false,
+            government,
+            None,
+        );
+        let lattice = CmLattice {
+            tiles: tiles.to_vec(),
+            groups: vec![vec![0, 1]],
+            production: vec![[0; 6]; 4],
+            capacity: vec![2, CM_INFINITY, CM_INFINITY, CM_INFINITY],
+            better: vec![vec![]; 4],
+            worse: vec![vec![]; 4],
+            orders: [Vec::new(), Vec::new()],
+            by_stat: std::array::from_fn(|_| Vec::new()),
+        };
+        let output_rules = game.city_output_rule_cache(&city, government, None);
+        let cache = CmTradeCache::new(&game, &city, &lattice, &output_rules);
+
+        for (worked, specialists) in [(2, [1, 1, 1]), (1, [2, 1, 1]), (0, [3, 1, 1])] {
+            let mut candidate = city.clone();
+            candidate.worked_tiles = tiles[..worked].to_vec();
+            candidate.specialists = specialists;
+            let mut counts = vec![0; 4];
+            counts[0] = worked as i32;
+            counts[1..].copy_from_slice(&specialists);
+            let citizens = [
+                scientist * specialists[0],
+                taxman * specialists[1],
+                elvis * specialists[2],
+            ];
+            let mut partial = CmPartial {
+                counts,
+                prerequisites_filled: vec![0; 4],
+                production: [0; 6],
+                idle: 0,
+            };
+            partial.production[5] = citizens[0];
+            partial.production[3] = citizens[1];
+            partial.production[4] = citizens[2];
+
+            let optimized = cache.candidate(&partial, 0);
+            let actual = game.split_city_trade_from_citizens_cached(
+                &candidate,
+                37,
+                optimized.rates,
+                optimized.citizens,
+                &optimized.rules,
+                optimized.religion_outputs,
+            );
+            assert_eq!(actual, game.city_trade(&candidate, 37));
+
+            let mut emergency = partial.clone();
+            for output in 3..6 {
+                emergency.production[output] =
+                    emergency.production[output].wrapping_sub(CM_INFINITY);
+            }
+            let emergency_trade = cache.candidate(&emergency, CM_INFINITY);
+            assert_eq!(
+                game.split_city_trade_from_citizens_cached(
+                    &candidate,
+                    37,
+                    emergency_trade.rates,
+                    emergency_trade.citizens,
+                    &emergency_trade.rules,
+                    emergency_trade.religion_outputs,
+                ),
+                game.city_trade(&candidate, 37)
+            );
         }
     }
 }

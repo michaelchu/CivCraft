@@ -3,7 +3,7 @@
 use super::*;
 use crate::sim::movement_rules::MovementRules;
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct DangerRouteKey {
     owner: usize,
     kind: usize,
@@ -19,8 +19,8 @@ const DENSE_DANGER_STEP_TILE_LIMIT: usize = 8_192;
 
 #[derive(Clone, Default)]
 struct DangerRouteCache {
-    maps: std::collections::BTreeMap<DangerRouteKey, Vec<i32>>,
-    steps: std::collections::BTreeMap<(usize, usize), DangerStepCosts>,
+    maps: std::collections::HashMap<DangerRouteKey, Vec<i32>>,
+    steps: std::collections::HashMap<(usize, usize), DangerStepCosts>,
 }
 
 #[derive(Clone)]
@@ -51,7 +51,7 @@ impl DangerStepCosts {
 #[derive(Clone, Default)]
 pub(super) struct ThreatCaches {
     enabled: std::cell::Cell<bool>,
-    arrivals: std::cell::RefCell<std::collections::BTreeMap<(u32, u32), Option<i32>>>,
+    arrivals: std::cell::RefCell<std::collections::HashMap<(u32, u32), Option<i32>>>,
     routes: std::cell::RefCell<DangerRouteCache>,
 }
 
@@ -457,13 +457,29 @@ impl Simulation {
                 grave: 0,
             };
             let mut city_defenders = None;
+            let mut city_defend_bonuses = vec![None; UnitKind::count()];
             for (enemy, _, turns) in self.city_threat_arrivals(city) {
                 let occupies =
                     enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
                 let defenders =
                     *city_defenders.get_or_insert_with(|| self.city_threat_defender_types(city));
-                let danger =
-                    self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders);
+                let kind = enemy.kind.index();
+                let city_defend_bonus = if let Some(bonus) = city_defend_bonuses[kind] {
+                    self.trace
+                        .count_operation("city_danger.city_defend_bonus_cache_hits", 1);
+                    bonus
+                } else {
+                    self.trace
+                        .count_operation("city_danger.city_defend_bonus_cache_misses", 1);
+                    let bonus = self.advisor_city_defend_bonus(city, enemy.kind);
+                    city_defend_bonuses[kind] = Some(bonus);
+                    bonus
+                };
+                let danger = self.advisor_threat_vulnerability_with_defender_types_and_city_bonus(
+                    enemy,
+                    defenders,
+                    city_defend_bonus,
+                );
                 if occupies && turns <= 3 {
                     result.urgency += 1;
                     if turns <= 1 {
@@ -539,7 +555,21 @@ impl Simulation {
         &self,
         city: &City,
         enemy: &Unit,
+        defenders: (bool, bool),
+    ) -> i32 {
+        let city_defend_bonus = self.advisor_city_defend_bonus(city, enemy.kind);
+        self.advisor_threat_vulnerability_with_defender_types_and_city_bonus(
+            enemy,
+            defenders,
+            city_defend_bonus,
+        )
+    }
+
+    pub(in crate::sim) fn advisor_threat_vulnerability_with_defender_types_and_city_bonus(
+        &self,
+        enemy: &Unit,
         (aegis, destroyer): (bool, bool),
+        city_defend_bonus: i32,
     ) -> i32 {
         let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
         let stats = enemy.kind.stats();
@@ -552,7 +582,7 @@ impl Simulation {
         if enemy.kind == UnitKind::Submarine {
             danger = 0;
         }
-        danger = danger * 100 / (100 + self.advisor_city_defend_bonus(city, enemy.kind)).max(1);
+        danger = danger * 100 / (100 + city_defend_bonus).max(1);
         if occupies {
             danger = danger.max(1);
         }

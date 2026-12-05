@@ -114,12 +114,18 @@ impl Simulation {
     pub(super) fn counter_defender_tech_feedback(&self, city: &City) -> Vec<(Tech, f32)> {
         let mut feedback = Vec::new();
         let mut city_defender_types = None;
+        let mut city_defend_bonuses = vec![None; UnitKind::count()];
         for (enemy, _, turns) in self.city_threat_arrivals(city) {
             let defenders =
                 *city_defender_types.get_or_insert_with(|| self.city_threat_defender_types(city));
-            let want = self
-                .advisor_threat_vulnerability_with_defender_types(city, enemy, defenders)
-                / turns.max(1);
+            let kind = enemy.kind.index();
+            let city_defend_bonus = *city_defend_bonuses[kind]
+                .get_or_insert_with(|| self.advisor_city_defend_bonus(city, enemy.kind));
+            let want = self.advisor_threat_vulnerability_with_defender_types_and_city_bonus(
+                enemy,
+                defenders,
+                city_defend_bonus,
+            ) / turns.max(1);
             if let Some((tech, delta)) = self.counter_defender_request(city, enemy.kind, want) {
                 feedback.push((tech, delta as f32));
             }
