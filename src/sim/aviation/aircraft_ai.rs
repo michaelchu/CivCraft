@@ -1189,6 +1189,9 @@ impl Simulation {
             })
             .map(|c| (c.x, c.y))
             .collect();
+        // Nothing moves while candidates are scored, so build the observer's
+        // sight map once instead of scanning every unit and city per tile.
+        let main_sight = self.observer_sight_layers(aircraft.owner).0;
         let mut best: Option<(i32, i32, (i32, i32))> = None;
         for (x, y, dist) in self
             .map_wrap
@@ -1202,7 +1205,7 @@ impl Simulation {
                 let tile = self.tile(tx, ty);
                 if !tile.known_by[aircraft.owner] {
                     score += 3;
-                } else if !self.has_main_sight_at(aircraft.owner, tx, ty) {
+                } else if !main_sight[self.map_wrap.index(tx, ty)] {
                     let enemy_owned = tile.owner.is_some_and(|owner| {
                         owner != aircraft.owner && self.at_war(aircraft.owner, owner)
                     });
