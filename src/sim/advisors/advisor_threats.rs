@@ -448,6 +448,21 @@ impl Simulation {
         result
     }
 
+    /// Fill the frozen guard danger for every city of `owner` before its units
+    /// move, as native assess_danger does in its first activities. One set of
+    /// route maps is shared across the cities instead of a goal-directed
+    /// search per enemy unit and city.
+    pub(in crate::sim) fn prefill_guard_dangers(&self, owner: usize) {
+        if self.advisor_cache.threats().enabled() {
+            return;
+        }
+        self.advisor_cache.threats().begin();
+        for city in self.cities.iter().filter(|city| city.owner == owner) {
+            self.advisor_guard_city_danger(city);
+        }
+        self.advisor_cache.threats().clear();
+    }
+
     fn advisor_guard_city_danger(&self, city: &City) -> super::planning::GuardDanger {
         let _profile = self.trace.profiler().scope("advisor.guard_city_danger");
         self.planning.guard_danger().get_or_init(city.id, || {

@@ -302,6 +302,7 @@ impl Simulation {
         drop(_profile);
         let _profile = profiler.scope("ai.units");
         self.planning.begin_units();
+        self.prefill_guard_dangers(owner);
         let want_turn_summary = owner != BARBARIANS
             && self
                 .trace
