@@ -238,15 +238,17 @@ impl Simulation {
             if viewer.owner >= 64 || ((givers_mask >> viewer.owner) & 1) == 0 {
                 continue;
             }
+            // Most viewers are far out of sight: rule them out on the largest
+            // radius the ruleset could grant before evaluating its effects.
+            let distance = self.map_distance(viewer.x, viewer.y, target.x, target.y);
+            let widest = native_unit_vision_radius_sq(viewer.kind) + max_unit_vision_bonus_sq();
+            if !self.within_vision_distance_sq(distance, widest) {
+                continue;
+            }
             let radius_sq =
                 self.unit_vision_radius_sq_for(viewer.owner, viewer.kind, viewer.x, viewer.y);
-            visible |=
-                self.within_vision_radius_sq((viewer.x, viewer.y), (target.x, target.y), radius_sq);
-            stealth_visible |= self.within_vision_radius_sq(
-                (viewer.x, viewer.y),
-                (target.x, target.y),
-                radius_sq.clamp(0, 2),
-            );
+            visible |= self.within_vision_distance_sq(distance, radius_sq);
+            stealth_visible |= self.within_vision_distance_sq(distance, radius_sq.clamp(0, 2));
             if visible
                 && (self.allied(observer, target.owner) || !requires_detection || stealth_visible)
             {
@@ -1060,6 +1062,25 @@ impl EffectContext for VisionRequirementContext<'_> {
     fn multiplier_percent(&self, _multiplier: &str) -> Option<i64> {
         None
     }
+}
+
+/// Upper bound on what `UnitVisionRadiusSq` effects can add to any unit.
+fn max_unit_vision_bonus_sq() -> i32 {
+    static BOUND: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    *BOUND.get_or_init(|| {
+        let effects = || {
+            crate::rules::engine_rules::RulesetData::campaign_default()
+                .effects
+                .iter()
+                .filter(|effect| effect.kind == EffectKind::UnitVisionRadiusSq)
+        };
+        // A scaled effect has no fixed ceiling, so it disables the shortcut.
+        if effects().any(|effect| effect.multiplier.is_some()) {
+            return i32::MAX / 2;
+        }
+        let total: i64 = effects().map(|effect| effect.value.max(0)).sum();
+        i32::try_from(total).map_or(i32::MAX / 2, |total| total.min(i32::MAX / 2))
+    })
 }
 
 fn native_unit_vision_radius_sq(kind: UnitKind) -> i32 {

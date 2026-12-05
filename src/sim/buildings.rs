@@ -163,11 +163,25 @@ impl Simulation {
     /// if a successor in its upgrade chain is both unlocked for the player
     /// and has its required strategic resources connected to `city`.
     fn buildable_unit_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
+        self.buildable_unit_successor_with(city, kind, &mut |resource| {
+            self.resource_connected_to_city(city, resource)
+        })
+    }
+
+    fn buildable_unit_successor_with(
+        &self,
+        city: &City,
+        kind: UnitKind,
+        connected: &mut impl FnMut(Resource) -> bool,
+    ) -> Option<UnitKind> {
         let mut next = kind.obsolete_by();
         let mut best = None;
         while let Some(candidate) = next {
             if self.unit_available(city.owner, candidate)
-                && self.unit_resources_available(city, candidate)
+                && candidate
+                    .required_resources()
+                    .iter()
+                    .all(|&resource| connected(resource))
             {
                 best = Some(candidate);
             }
@@ -183,6 +197,41 @@ impl Simulation {
             && (kind.unit_class().buildable_in_any_city()
                 || kind.is_aircraft()
                 || self.naval_city_access(city, kind))
+    }
+
+    /// The subset of `kinds` the city can build, in order. Outside an advisor
+    /// pass this floods the city's trade network once for all of them rather
+    /// than once per unit type and resource.
+    pub(super) fn buildable_units(
+        &self,
+        city: &City,
+        kinds: impl IntoIterator<Item = UnitKind>,
+    ) -> Vec<UnitKind> {
+        if self.advisor_cache.active() {
+            return kinds
+                .into_iter()
+                .filter(|&kind| self.unit_buildable(city, kind))
+                .collect();
+        }
+        let mut connected: Option<Vec<Resource>> = None;
+        let mut has = |resource: Resource| {
+            connected
+                .get_or_insert_with(|| self.city_connected_resources(city))
+                .contains(&resource)
+        };
+        kinds
+            .into_iter()
+            .filter(|&kind| {
+                self.unit_available(city.owner, kind)
+                    && kind.required_resources().iter().all(|&r| has(r))
+                    && self
+                        .buildable_unit_successor_with(city, kind, &mut has)
+                        .is_none()
+                    && (kind.unit_class().buildable_in_any_city()
+                        || kind.is_aircraft()
+                        || self.naval_city_access(city, kind))
+            })
+            .collect()
     }
 
     fn unit_resources_available(&self, city: &City, kind: UnitKind) -> bool {

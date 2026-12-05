@@ -12,11 +12,12 @@ impl Simulation {
         // Only units that can answer aircraft and missiles counter them;
         // a ground defender is never the answer to an air attacker.
         let versus_air = attacker.kind.is_air_threat();
-        let candidates: Vec<UnitKind> = UnitKind::simple_military()
-            .into_iter()
-            .filter(|&kind| self.unit_buildable(city, kind))
-            .filter(|kind| !versus_air || kind.can_counter_air())
-            .collect();
+        let candidates = self.buildable_units(
+            city,
+            UnitKind::simple_military()
+                .into_iter()
+                .filter(|kind| !versus_air || kind.can_counter_air()),
+        );
         // Never counter with a unit from an earlier era than the city's newest
         // dedicated defender (Spearman, Pikeman, Musketman, ...), however cheap
         // it is per shield. Newer offensive units do not raise the floor, so an
