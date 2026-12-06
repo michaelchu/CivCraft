@@ -395,6 +395,33 @@ impl MapWrap {
     }
 
     /// Radius over Civ III's eight-direction neighbor graph.
+    /// `tiles_within_steps` for callers that only read the result. Sight
+    /// footprints are asked for again and again from the same few thousand
+    /// tiles, and depend only on the map's shape, so small ones are kept.
+    pub(crate) fn tiles_within_steps_shared(
+        self,
+        x: i32,
+        y: i32,
+        max_distance: i32,
+    ) -> std::rc::Rc<[(i32, i32, i32)]> {
+        type Footprints =
+            std::collections::HashMap<(i32, i32, i32, i32, i32), std::rc::Rc<[(i32, i32, i32)]>>;
+        thread_local! {
+            static FOOTPRINTS: std::cell::RefCell<Footprints> = Default::default();
+        }
+        if !(0..=3).contains(&max_distance) {
+            return self.tiles_within_steps(x, y, max_distance).into();
+        }
+        let key = (self.width, self.height, x, y, max_distance);
+        FOOTPRINTS.with(|footprints| {
+            footprints
+                .borrow_mut()
+                .entry(key)
+                .or_insert_with(|| self.tiles_within_steps(x, y, max_distance).into())
+                .clone()
+        })
+    }
+
     fn tiles_within_steps_with_visited(
         self,
         x: i32,

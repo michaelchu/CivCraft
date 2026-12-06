@@ -395,6 +395,12 @@ impl Simulation {
             .collect();
         let production = std::cell::OnceCell::new();
 
+        // Only target bookkeeping changes while the attackers are scored, so
+        // they can share tile occupancy, trade networks and ferry maps.
+        let owns_advisor_cache = !self.advisor_cache.active();
+        if owns_advisor_cache {
+            self.begin_ai_advisor_cache();
+        }
         for unit in actors {
             if reserved.contains(&unit.id) {
                 self.ai_ground_targets.remove(&unit.id);
@@ -428,6 +434,9 @@ impl Simulation {
             if let Some(target) = target {
                 missions.insert(unit.id, target);
             }
+        }
+        if owns_advisor_cache {
+            self.end_ai_advisor_cache();
         }
         missions
     }

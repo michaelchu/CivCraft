@@ -349,7 +349,9 @@ impl Simulation {
         let _profile = profiler.scope("visibility.refresh.revealers");
         for (owner, x, y, radius_sq, stealth_sq) in revealers {
             let radius = radius_sq.max(0).isqrt();
-            for (visible_x, visible_y, distance) in self.map_wrap.tiles_within_steps(x, y, radius) {
+            for &(visible_x, visible_y, distance) in
+                self.map_wrap.tiles_within_steps_shared(x, y, radius).iter()
+            {
                 if !self.within_vision_distance_sq(distance, radius_sq) {
                     continue;
                 }
@@ -414,7 +416,8 @@ impl Simulation {
         for (x, y) in [from, to] {
             let radius_sq = self.unit_vision_radius_sq_for(unit.owner, unit.kind, x, y);
             let radius = radius_sq.max(0).isqrt();
-            for (tx, ty, distance) in self.map_wrap.tiles_within_steps(x, y, radius) {
+            for &(tx, ty, distance) in self.map_wrap.tiles_within_steps_shared(x, y, radius).iter()
+            {
                 if self.within_vision_distance_sq(distance, radius_sq) {
                     let index = self.map_wrap.index(tx, ty);
                     self.visibility_refresh.mark_render_tile(index);
