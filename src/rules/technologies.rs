@@ -158,6 +158,7 @@ mod tests {
             display_name: None,
             cost: base.cost,
             era: base.era,
+            position: None,
             prerequisites,
             flags: Vec::new(),
             required_for_era: true,

@@ -2,9 +2,17 @@
 
 use crate::rules::{Tech, TechEra};
 use macroquad::prelude::*;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 
-pub(crate) const NODE_SIZE: Vec2 = vec2(205.0, 56.0);
-const COLUMN_STEP: f32 = 285.0;
+pub(crate) const NODE_SIZE: Vec2 = vec2(190.0, 52.0);
+/// Stretches Civ III science-screen coordinates so cards never overlap.
+const POSITION_SCALE: Vec2 = vec2(1.8, 1.15);
+const ERA_GAP: f32 = 285.0;
+/// Civ III positions this close vertically are drawn on one level.
+const ROW_SNAP: f32 = 12.0;
+/// Clearance between a connection and a card it passes.
+const CLEARANCE: f32 = 9.0;
 
 pub(crate) const RESEARCH_AGES: [(&str, TechEra); 4] = [
     ("Ancient Times", TechEra::Ancient),
@@ -29,153 +37,73 @@ impl ResearchTree {
     pub(crate) fn new() -> Self {
         let advances: Vec<_> = Tech::all()
             .filter(|tech| tech.is_researchable_advance())
-            .chain([Tech::FUTURE])
             .collect();
-        let index = |tech| advances.iter().position(|&entry| entry == tech).unwrap();
         let mut links = Vec::new();
         for &tech in &advances {
             links.extend(tech.prerequisites().iter().map(|&req| (req, tech)));
         }
         // Future Tech requires the whole catalog. Connecting the terminal
         // advances expresses that requirement without duplicating their links.
-        for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
+        for &tech in &advances {
             if !links.iter().any(|&(from, _)| from == tech) {
                 links.push((tech, Tech::FUTURE));
             }
         }
 
-        let mut depths = vec![0; advances.len()];
-        for _ in 0..advances.len() {
-            let mut changed = false;
-            for &(from, to) in &links {
-                let next = depths[index(from)] + 1;
-                let depth = &mut depths[index(to)];
-                if *depth < next {
-                    *depth = next;
-                    changed = true;
-                }
+        // Each era keeps the arrangement of its Civ III science screen, placed
+        // side by side. Future Tech follows the last one.
+        let mut nodes = Vec::with_capacity(advances.len() + 1);
+        let mut era_left = 0.0;
+        for era in TechEra::ALL {
+            let mut placed: Vec<_> = advances
+                .iter()
+                .filter(|tech| tech.era() == era)
+                .map(|&tech| (tech, catalog_position(tech) * POSITION_SCALE))
+                .collect();
+            level_rows(&mut placed);
+            let min = placed
+                .iter()
+                .fold(Vec2::INFINITY, |min, &(_, at)| min.min(at));
+            let mut right = era_left;
+            for (tech, at) in placed {
+                let center = at - min + NODE_SIZE * 0.5 + vec2(era_left, 0.0);
+                right = f32::max(right, center.x + NODE_SIZE.x * 0.5);
+                nodes.push((tech, center));
             }
-            if !changed {
-                break;
-            }
+            era_left = right + ERA_GAP;
         }
-
-        let mut columns = vec![Vec::new(); depths.iter().max().unwrap() + 1];
-        for (node, &depth) in depths.iter().enumerate() {
-            columns[depth].push(node);
-        }
-
-        // Give long links a routing slot in each intermediate column so they
-        // can cross that column without passing through a technology card.
-        let mut vertex_count = advances.len();
-        let routes: Vec<_> = links
+        let height = nodes
             .iter()
-            .map(|&(from, to)| {
-                let from = index(from);
-                let to = index(to);
-                let mut route = vec![from];
-                for column in &mut columns[depths[from] + 1..depths[to]] {
-                    let waypoint = vertex_count;
-                    column.push(waypoint);
-                    vertex_count += 1;
-                    route.push(waypoint);
-                }
-                route.push(to);
-                route
+            .fold(0.0, |height, &(_, c)| f32::max(height, c.y))
+            + NODE_SIZE.y * 0.5;
+        let future_x = era_left - ERA_GAP + NODE_SIZE.x;
+        nodes.push((Tech::FUTURE, vec2(future_x, height * 0.5)));
+        let size = vec2(future_x + NODE_SIZE.x * 0.5, height);
+
+        let center = |tech| nodes.iter().find(|(node, _)| *node == tech).unwrap().1;
+        let mut routers: Vec<_> = TechEra::ALL
+            .into_iter()
+            .map(|era| {
+                let cards = nodes
+                    .iter()
+                    .filter(|(tech, _)| tech.era() == era)
+                    .map(|&(_, c)| c)
+                    .collect();
+                Router::new(cards)
             })
-            .collect();
-
-        let mut gaps = vec![Vec::new(); columns.len() - 1];
-        for ((from, _), route) in links.iter().zip(&routes) {
-            for (offset, pair) in route.windows(2).enumerate() {
-                gaps[depths[index(*from)] + offset].push((pair[0], pair[1]));
-            }
-        }
-        order_columns(&mut columns, &gaps, vertex_count);
-
-        let slot_height = |node| {
-            if node < advances.len() {
-                NODE_SIZE.y + 20.0
-            } else {
-                12.0
-            }
-        };
-        let heights: Vec<f32> = columns
-            .iter()
-            .map(|col| col.iter().map(|&n| slot_height(n)).sum())
-            .collect();
-        let height = heights.iter().copied().fold(0.0, f32::max);
-        let mut centers = vec![Vec2::ZERO; vertex_count];
-        for (depth, column) in columns.iter().enumerate() {
-            let mut y = (height - heights[depth]) * 0.5;
-            for &node in column.iter() {
-                let slot = slot_height(node);
-                centers[node] = vec2(
-                    depth as f32 * COLUMN_STEP + NODE_SIZE.x * 0.5,
-                    y + slot * 0.5,
-                );
-                y += slot;
-            }
-        }
-        let original_centers = centers.clone();
-        let channels: Vec<_> = gaps
-            .iter()
-            .enumerate()
-            .map(|(depth, gap)| route_channel(depth, gap, &original_centers, advances.len()))
-            .collect();
-
-        let mut era_ranges = [(f32::INFINITY, f32::NEG_INFINITY); 4];
-        for (index, &tech) in advances.iter().enumerate() {
-            let range = &mut era_ranges[tech.era().index()];
-            range.0 = range.0.min(centers[index].x);
-            range.1 = range.1.max(centers[index].x);
-        }
-        let mut era_offsets = [0.0; 4];
-        let mut era_right = 0.0;
-        for (era, &(left, right)) in era_ranges.iter().enumerate() {
-            era_offsets[era] = era_right - left;
-            era_right += (right - left).max(COLUMN_STEP) + COLUMN_STEP;
-        }
-        for (index, &tech) in advances.iter().enumerate() {
-            centers[index].x += era_offsets[tech.era().index()];
-        }
-        centers[index(Tech::FUTURE)].x = era_right - COLUMN_STEP * 0.5;
-        centers[index(Tech::FUTURE)].y = height * 0.5;
-
-        let nodes = advances
-            .iter()
-            .enumerate()
-            .map(|(i, &tech)| (tech, centers[i]))
             .collect();
         let edges = links
             .into_iter()
-            .zip(routes)
-            .map(|((from, to), route)| {
-                if from.era() != to.era() {
-                    return TreeEdge {
-                        from,
-                        to,
-                        points: vec![centers[index(from)], centers[index(to)]],
-                    };
-                }
-                let mut points = Vec::new();
-                for (offset, pair) in route.windows(2).enumerate() {
-                    let channel = &channels[depths[index(from)] + offset];
-                    let segment = channel
-                        .iter()
-                        .find(|(key, _)| *key == (pair[0], pair[1]))
-                        .unwrap()
-                        .1;
-                    points.extend(segment);
-                }
-                let offset = era_offsets[from.era().index()];
-                for point in &mut points {
-                    point.x += offset;
-                }
+            .map(|(from, to)| {
+                // Links between eras are never drawn: each tab shows one era.
+                let points = if from.era() == to.era() {
+                    routers[to.era().index()].route(from, to, center(from), center(to))
+                } else {
+                    vec![center(from), center(to)]
+                };
                 TreeEdge { from, to, points }
             })
             .collect();
-        let size = vec2(era_right - COLUMN_STEP * 0.5, height);
         Self { nodes, edges, size }
     }
 
@@ -229,169 +157,217 @@ impl ResearchTree {
     }
 }
 
-// Keep the best ordering seen during alternating sweeps, then try adjacent
-// swaps. Counting inversions across each gap penalizes crossing links.
-fn order_columns(columns: &mut [Vec<usize>], gaps: &[Vec<(usize, usize)>], count: usize) {
-    let mut rank = vec![0; count];
-    let update = |column: &[usize], rank: &mut [usize]| {
-        for (row, &node) in column.iter().enumerate() {
-            rank[node] = row;
+fn level_rows(placed: &mut [(Tech, Vec2)]) {
+    let mut order: Vec<_> = (0..placed.len()).collect();
+    order.sort_by(|&a, &b| placed[a].1.y.total_cmp(&placed[b].1.y));
+    let mut row = f32::NEG_INFINITY;
+    for i in order {
+        if placed[i].1.y - row > ROW_SNAP {
+            row = placed[i].1.y;
         }
-    };
-    for column in columns.iter() {
-        update(column, &mut rank);
-    }
-    let crossings = |gap: &[(usize, usize)], rank: &[usize]| {
-        gap.iter()
-            .enumerate()
-            .map(|(i, &(a, b))| {
-                gap[i + 1..]
-                    .iter()
-                    .filter(|&&(c, d)| {
-                        (rank[a] < rank[c] && rank[b] > rank[d])
-                            || (rank[a] > rank[c] && rank[b] < rank[d])
-                    })
-                    .count()
-            })
-            .sum::<usize>()
-    };
-    let score = |rank: &[usize]| gaps.iter().map(|gap| crossings(gap, rank)).sum::<usize>();
-    let mut best = columns.to_vec();
-    let mut best_score = score(&rank);
-    for sweep in 0..12 {
-        let forward = sweep % 2 == 0;
-        for step in 1..columns.len() {
-            let col = if forward {
-                step
-            } else {
-                columns.len() - 1 - step
-            };
-            let gap = &gaps[if forward { col - 1 } else { col }];
-            columns[col].sort_by_cached_key(|&node| {
-                let (sum, count) = gap
-                    .iter()
-                    .filter_map(|&(from, to)| {
-                        if forward && to == node {
-                            Some(rank[from])
-                        } else if !forward && from == node {
-                            Some(rank[to])
-                        } else {
-                            None
-                        }
-                    })
-                    .fold((0, 0), |(sum, count), row| (sum + row, count + 1));
-                (sum * 1024).checked_div(count).unwrap_or(rank[node] * 1024)
-            });
-            update(&columns[col], &mut rank);
-        }
-        let current = score(&rank);
-        if current < best_score {
-            best_score = current;
-            best.clone_from_slice(columns);
-        }
-    }
-    columns.clone_from_slice(&best);
-    for column in columns.iter() {
-        update(column, &mut rank);
-    }
-    for _ in 0..8 {
-        let mut improved = false;
-        for (col, column) in columns.iter_mut().enumerate() {
-            let local_score = |rank: &[usize]| {
-                gaps.get(col.wrapping_sub(1))
-                    .map_or(0, |gap| crossings(gap, rank))
-                    + gaps.get(col).map_or(0, |gap| crossings(gap, rank))
-            };
-            for row in 1..column.len() {
-                let before = local_score(&rank);
-                let (a, b) = (column[row - 1], column[row]);
-                rank.swap(a, b);
-                if local_score(&rank) < before {
-                    column.swap(row - 1, row);
-                    improved = true;
-                } else {
-                    rank.swap(a, b);
-                }
-            }
-        }
-        if !improved {
-            break;
-        }
+        placed[i].1.y = row;
     }
 }
 
-fn route_channel(
-    depth: usize,
-    gap: &[(usize, usize)],
-    centers: &[Vec2],
-    advance_count: usize,
-) -> Vec<((usize, usize), [Vec2; 4])> {
-    // Give each link its own port on a shared card and its own bend lane.
-    let port = |node: usize, other: usize, outgoing: bool| {
-        if node >= advance_count {
-            return centers[node].y;
-        }
-        let mut neighbors: Vec<_> = gap
+fn catalog_position(tech: Tech) -> Vec2 {
+    let [x, y] = crate::rules::technologies::catalog()
+        .technologies
+        .iter()
+        .find(|definition| definition.runtime_index == tech.0)
+        .and_then(|definition| definition.position)
+        .unwrap_or_else(|| panic!("{} has no research screen position", tech.name()));
+    vec2(x as f32, y as f32)
+}
+
+/// Orthogonal connection routing on the grid of lines that run beside cards.
+struct Router {
+    xs: Vec<f32>,
+    ys: Vec<f32>,
+    cards: Vec<Rect>,
+    /// The link last drawn along each grid segment, keyed by its two points.
+    used: HashMap<(usize, usize), (Tech, Tech)>,
+}
+
+impl Router {
+    fn new(centers: Vec<Vec2>) -> Self {
+        let cards: Vec<_> = centers
             .iter()
-            .filter_map(|&(from, to)| {
-                if outgoing && from == node {
-                    Some(to)
-                } else if !outgoing && to == node {
-                    Some(from)
-                } else {
-                    None
-                }
+            .map(|&c| {
+                let corner = c - NODE_SIZE * 0.5;
+                Rect::new(corner.x, corner.y, NODE_SIZE.x, NODE_SIZE.y)
             })
             .collect();
-        neighbors.sort_by(|&a, &b| centers[a].y.total_cmp(&centers[b].y));
-        let position = neighbors.iter().position(|&n| n == other).unwrap() as f32;
-        let span = (neighbors.len() - 1) as f32;
-        centers[node].y + (position - span / 2.0) * (32.0 / span.max(1.0)).min(9.0)
-    };
-    let mut bends: Vec<_> = gap
-        .iter()
-        .map(|&(from, to)| ((from, to), port(from, to, true), port(to, from, false)))
-        .collect();
-    bends.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let between = |y: f32, a: f32, b: f32| y > a.min(b) && y < a.max(b);
-    let crossings = |a: &(_, f32, f32), b: &(_, f32, f32)| {
-        usize::from(between(b.1, a.1, a.2)) + usize::from(between(a.2, b.1, b.2))
-    };
-    for _ in 0..bends.len() {
-        let mut changed = false;
-        for i in 1..bends.len() {
-            let (a, b) = (&bends[i - 1], &bends[i]);
-            if crossings(b, a) < crossings(a, b) {
-                bends.swap(i - 1, i);
-                changed = true;
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        for card in &cards {
+            for step in [1.0, 2.0] {
+                let margin = CLEARANCE * step;
+                xs.extend([card.x - margin, card.right() + margin]);
+                ys.extend([card.y - margin, card.bottom() + margin]);
             }
+            xs.extend([card.x, card.right()]);
+            ys.push(card.y + card.h * 0.5);
         }
-        if !changed {
-            break;
+        for lines in [&mut xs, &mut ys] {
+            lines.sort_by(f32::total_cmp);
+            lines.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        }
+        Self {
+            xs,
+            ys,
+            cards,
+            used: HashMap::new(),
         }
     }
-    let left = depth as f32 * COLUMN_STEP + NODE_SIZE.x;
-    let right = (depth + 1) as f32 * COLUMN_STEP;
-    let spacing = (right - left) / (bends.len() + 1) as f32;
-    bends
-        .into_iter()
-        .enumerate()
-        .map(|(i, (key, y1, y2))| {
-            let bend = left + (i + 1) as f32 * spacing;
-            (
-                key,
-                [
-                    vec2(left, y1),
-                    vec2(bend, y1),
-                    vec2(bend, y2),
-                    vec2(right, y2),
-                ],
-            )
-        })
-        .collect()
+
+    /// Cheapest path from the right edge of one card to the left edge of
+    /// another. Turns cost extra, as does running along an unrelated link;
+    /// links sharing an end may share a trunk.
+    fn route(&mut self, from: Tech, to: Tech, start: Vec2, end: Vec2) -> Vec<Vec2> {
+        const TURN: u32 = 60;
+        const SHARED_PENALTY: u32 = 6;
+        let columns = self.xs.len();
+        let nearest = |lines: &[f32], value: f32| {
+            (0..lines.len())
+                .min_by(|&a, &b| {
+                    (lines[a] - value)
+                        .abs()
+                        .total_cmp(&(lines[b] - value).abs())
+                })
+                .unwrap()
+        };
+        let index = |p: Vec2| nearest(&self.ys, p.y) * columns + nearest(&self.xs, p.x);
+        let half = vec2(NODE_SIZE.x * 0.5, 0.0);
+        let source = index(start + half);
+        let target = index(end - half);
+        let point = |i: usize| vec2(self.xs[i % columns], self.ys[i / columns]);
+
+        // A state is a grid point plus whether it was entered horizontally.
+        let first = source * 2;
+        let mut cost = vec![u32::MAX; columns * self.ys.len() * 2];
+        let mut previous = vec![usize::MAX; cost.len()];
+        let mut queue = BinaryHeap::from([Reverse((0, first))]);
+        cost[first] = 0;
+        let mut found = None;
+        while let Some(Reverse((spent, state))) = queue.pop() {
+            let (here, horizontal) = (state / 2, state % 2 == 0);
+            if here == target && horizontal {
+                found = Some(state);
+                break;
+            }
+            if spent > cost[state] {
+                continue;
+            }
+            let (column, row) = (here % columns, here / columns);
+            let neighbors = [
+                (column > 0).then(|| (here - 1, true)),
+                (column + 1 < columns).then(|| (here + 1, true)),
+                (row > 0).then(|| (here - columns, false)),
+                (row + 1 < self.ys.len()).then(|| (here + columns, false)),
+            ];
+            for (next, sideways) in neighbors.into_iter().flatten() {
+                let (a, b) = (point(here), point(next));
+                let middle = (a + b) * 0.5;
+                // Leave the source and enter the target rightwards.
+                if (here == source && next != here + 1)
+                    || (next == target && here + 1 != target)
+                    || self.cards.iter().any(|card| {
+                        middle.x > card.x
+                            && middle.x < card.right()
+                            && middle.y > card.y
+                            && middle.y < card.bottom()
+                    })
+                {
+                    continue;
+                }
+                let mut step = a.distance(b).round() as u32;
+                if self
+                    .used
+                    .get(&(here.min(next), here.max(next)))
+                    .is_some_and(|&(f, t)| f != from && t != to)
+                {
+                    step *= SHARED_PENALTY;
+                }
+                if horizontal != sideways {
+                    step += TURN;
+                }
+                let state_next = next * 2 + usize::from(!sideways);
+                if spent + step < cost[state_next] {
+                    cost[state_next] = spent + step;
+                    previous[state_next] = state;
+                    queue.push(Reverse((spent + step, state_next)));
+                }
+            }
+        }
+
+        let mut state = found.unwrap_or_else(|| panic!("no route from {from:?} to {to:?}"));
+        let mut path = vec![state / 2];
+        while previous[state] != usize::MAX {
+            state = previous[state];
+            path.push(state / 2);
+        }
+        path.reverse();
+        for pair in path.windows(2) {
+            let key = (pair[0].min(pair[1]), pair[0].max(pair[1]));
+            self.used.insert(key, (from, to));
+        }
+        let mut points: Vec<Vec2> = Vec::new();
+        for next in path.into_iter().map(point) {
+            if let [.., a, b] = points[..]
+                && ((a.x == b.x && b.x == next.x) || (a.y == b.y && b.y == next.y))
+            {
+                points.pop();
+            }
+            points.push(next);
+        }
+        points
+    }
 }
 
 pub(super) fn shared_tree() -> &'static ResearchTree {
     static TREE: std::sync::OnceLock<ResearchTree> = std::sync::OnceLock::new();
     TREE.get_or_init(ResearchTree::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(center: Vec2) -> Rect {
+        let corner = center - NODE_SIZE * 0.5;
+        Rect::new(corner.x, corner.y, NODE_SIZE.x, NODE_SIZE.y)
+    }
+
+    #[test]
+    fn cards_never_overlap() {
+        let tree = ResearchTree::new();
+        for (i, &(a, at)) in tree.nodes.iter().enumerate() {
+            for &(b, other) in &tree.nodes[i + 1..] {
+                assert!(!card(at).overlaps(&card(other)), "{a:?} overlaps {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn links_within_an_era_are_orthogonal_and_avoid_cards() {
+        let tree = ResearchTree::new();
+        for edge in tree.edges.iter().filter(|e| e.from.era() == e.to.era()) {
+            for pair in edge.points.windows(2) {
+                let (min, max) = (pair[0].min(pair[1]), pair[0].max(pair[1]));
+                assert!(min.x == max.x || min.y == max.y);
+                for &(tech, center) in tree.nodes.iter().filter(|n| n.0.era() == edge.to.era()) {
+                    let rect = card(center);
+                    assert!(
+                        max.x <= rect.x + 0.5
+                            || min.x >= rect.right() - 0.5
+                            || max.y <= rect.y + 0.5
+                            || min.y >= rect.bottom() - 0.5,
+                        "{:?} to {:?} crosses {tech:?}",
+                        edge.from,
+                        edge.to
+                    );
+                }
+            }
+        }
+    }
 }

@@ -128,6 +128,15 @@ impl Game {
                     let b = project(pair[1]);
                     draw_line(a.x, a.y, b.x, b.y, thickness, color);
                 }
+                if let Some(&end) = edge.points.last() {
+                    let tip = project(end);
+                    draw_triangle(
+                        tip,
+                        tip + vec2(-8.0, -5.0) * zoom,
+                        tip + vec2(-8.0, 5.0) * zoom,
+                        color,
+                    );
+                }
             }
         }
 
