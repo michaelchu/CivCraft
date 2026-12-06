@@ -3,8 +3,7 @@ schema_version = 1
 source = "Civilization III: Conquests"
 # position and card: top-left and size of each card on the Conquests science
 # screen for its era (1024x768). Positions are read from conquests.biq and must
-# stay there: the arrows are painted on the background art. Meditation and
-# Divine Right have no arrows, so their cards name what they need.
+# stay there: the arrows are painted on the background art.
 
 [[technologies]]
 id = "TECH_Bronze_Working"
@@ -768,24 +767,4 @@ era = 2
 position = [497, 115]
 card = "a"
 prerequisites = ["TECH_Nationalism"]
-required_for_era = false
-
-[[technologies]]
-id = "TECH_Meditation"
-name = "Meditation"
-cost = 6
-era = 0
-position = [860, 636]
-card = "a"
-prerequisites = ["TECH_Mysticism"]
-required_for_era = false
-
-[[technologies]]
-id = "TECH_Divine_Right"
-name = "Divine Right"
-cost = 48
-era = 1
-position = [240, 83]
-card = "a"
-prerequisites = ["TECH_Theology", "TECH_Monarchy"]
 required_for_era = false

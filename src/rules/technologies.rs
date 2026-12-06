@@ -247,30 +247,3 @@ mod tests {
         assert_eq!(serde_json::json!(actual), expected);
     }
 }
-
-#[cfg(test)]
-mod religion_tech_tests {
-    use super::*;
-    #[test]
-    fn religious_extensions_preserve_sentinels_and_are_optional_branches() {
-        use crate::rules::Tech;
-        assert_eq!(Tech::MEDITATION.prerequisites(), &[Tech::MYSTICISM]);
-        assert_eq!(
-            Tech::DIVINE_RIGHT.prerequisites(),
-            &[Tech::THEOLOGY, Tech::MONARCHY]
-        );
-        for t in [Tech::MEDITATION, Tech::DIVINE_RIGHT] {
-            assert!(t.is_researchable_advance());
-            assert!(t.optional_for_era());
-            assert!(![Tech::FUTURE.0, Tech::UNSET.0].contains(&t.0));
-            assert_eq!(
-                runtime_index(if t == Tech::MEDITATION {
-                    "TECH_Meditation"
-                } else {
-                    "TECH_Divine_Right"
-                }),
-                Some(t.0)
-            );
-        }
-    }
-}

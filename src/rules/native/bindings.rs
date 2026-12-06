@@ -143,8 +143,6 @@ pub(super) fn technology_save_index(id: &str) -> Option<usize> {
         "TECH_Integrated_Defense" => 89,
         "TECH_Ironclads" => 100,
         "TECH_Fascism" => 99,
-        "TECH_Meditation" => 103,
-        "TECH_Divine_Right" => 104,
         _ => return None,
     })
 }

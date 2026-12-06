@@ -529,7 +529,7 @@ mod religion_tests {
         let a = w.founding_city(HUMAN, (10, 24));
         let b = w.founding_city(1, (20, 24));
         w.finish();
-        g.players[HUMAN].known.push(Tech::MEDITATION);
+        g.players[HUMAN].known.push(Tech::MYSTICISM);
         assert!(g.found_religion(HUMAN, a, 1));
         WorldBuilder::new(&mut g).city_religion(b, &[(1, 100)], Some(1));
         g.sign_pact(HUMAN, 1, Pact::Peace);

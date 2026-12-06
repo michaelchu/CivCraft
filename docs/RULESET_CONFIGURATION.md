@@ -175,6 +175,5 @@ policy fragments, these values are embedded at build time; rebuild after editing
 It controls influence bounds/decay, city thresholds, local and trade pressure,
 policy benefits, diplomatic modifiers and change cooldowns. The typed loader
 rejects unknown fields and invalid ranges. Each fixed faith entry specifies its stable ID, name, technology prerequisite
-and bonus. Government does not restrict policy choices. Meditation and Divine
-Right are owner-authorized custom additions in `src/rules/technologies.rs`;
-their persistent IDs are appended after the existing Future/Unset sentinels.
+and bonus. Government does not restrict policy choices. Faiths are founded through
+standard catalog technologies; religion adds none of its own.

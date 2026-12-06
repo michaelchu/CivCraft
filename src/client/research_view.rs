@@ -95,12 +95,6 @@ impl Game {
                 rect.w - 48.0,
                 INK,
             );
-            // These two advances have no painted arrows.
-            if tech == Tech::MEDITATION || tech == Tech::DIVINE_RIGHT {
-                let names: Vec<_> = tech.prerequisites().iter().map(|r| r.name()).collect();
-                let needs = format!("Needs {}", names.join(" + "));
-                text_in(&needs, rect.x, rect.bottom() + 12.0, 13.0, 180.0, INK);
-            }
             if rect.contains(mouse) {
                 hovered = Some(tech);
             }

@@ -31,13 +31,13 @@ pub(super) const COALITION: Scenario = Scenario::new(
 );
 pub(super) fn base(map: GeneratedMap) -> (Simulation, Vec<u32>) {
     let techs = [
-        Tech::MEDITATION,
+        Tech::MYSTICISM,
         Tech::POLYTHEISM,
         Tech::MONOTHEISM,
         Tech(12),
         Tech(58),
         Tech::THEOLOGY,
-        Tech::DIVINE_RIGHT,
+        Tech::EDUCATION,
     ];
     let mut g = WorldBuilder::ocean_campaign(
         map,

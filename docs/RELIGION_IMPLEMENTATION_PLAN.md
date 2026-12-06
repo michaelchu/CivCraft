@@ -40,13 +40,13 @@ owned city and a catalog entry; free names and emblems are not accepted.
 
 | Religion | Required technology | Bonus where dominant |
 | --- | --- | --- |
-| Buddhism | Meditation | +1 content citizen |
+| Buddhism | Mysticism | +1 content citizen |
 | Hinduism | Polytheism | +1 culture per turn |
 | Judaism | Monotheism | +1 gold per turn |
 | Confucianism | Code of Laws | +1 science per turn |
 | Taoism | Philosophy | +1 local religious influence per turn |
 | Christianity | Theology | +1 outgoing spread pressure per eligible edge |
-| Islam | Divine Right | +2 outgoing trade-route pressure |
+| Islam | Education | +2 outgoing trade-route pressure |
 
 These are CivCraft gameplay bonuses, not historical/religious claims or Civ IV
 parity. Benefits follow the dominant faith in each city, regardless of its
@@ -54,12 +54,8 @@ owner's declared faith. They stack with the separate national policy. Gold and
 science are flat additions after building output multipliers and remain subject
 to the normal city processing/disorder rules. Spread still obeys the shared cap.
 
-Meditation has base cost 6, requires Mysticism, and is an optional Ancient branch beside
-Polytheism. Divine Right has base cost 48, requires Theology and Monarchy, and is an
-optional Medieval branch beside Education and Printing Press. Neither is
-required for advancing eras. Their appended persistent IDs are 103 and 104;
-Future Tech (101), Unset (102), and all existing technology IDs remain unchanged.
-The tree reuses existing Mysticism/Theology artwork for these custom advances.
+Every faith is founded through a standard Civ III technology. The former custom
+advances Meditation and Divine Right were removed; their IDs 103 and 104 are retired.
 
 The founding city gains 300 influence and remains its historical holy city.
 Founding does not automatically declare a faith; the UI offers that separately.
@@ -291,7 +287,7 @@ in `content/religion.toml`; changing them requires rebuilding.
 The final release build also passes `religion-tech-unlocks` (2 turns),
 `religion-spread` (12 turns), `religion-competition` (2 turns), and `religion-ai`
 (2 turns), seed 42. Each reports 1/1 required checks passing and zero collector
-drops. The unlock scenario completes Meditation and Divine Right through normal
+drops. The unlock scenario completes Mysticism and Education through normal
 research processing before founding Buddhism and Islam on the following turn.
 
 ## AI strategic use

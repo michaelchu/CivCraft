@@ -8,7 +8,7 @@ fn campaign() -> (Simulation, u32, u32) {
     let a = w.founding_city(HUMAN, (10, 24));
     let b = w.founding_city(HUMAN, (12, 24));
     w.finish();
-    g.players[HUMAN].known.push(Tech::MEDITATION);
+    g.players[HUMAN].known.push(Tech::MYSTICISM);
     (g, a, b)
 }
 #[test]
@@ -299,7 +299,7 @@ fn predefined_bonuses_match_city_output_and_spread() {
 #[test]
 fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     let (mut g, a, _) = campaign();
-    g.players[HUMAN].known.push(Tech::DIVINE_RIGHT);
+    g.players[HUMAN].known.push(Tech::EDUCATION);
     let b = WorldBuilder::new(&mut g).founding_city(1, (28, 24));
     g.sign_pact(HUMAN, 1, Pact::Peace);
     assert!(g.found_religion(HUMAN, a, 7));
@@ -318,8 +318,8 @@ fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     g.save_campaign(&path).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();
     std::fs::remove_file(path).unwrap();
-    assert!(loaded.has_tech(HUMAN, Tech::DIVINE_RIGHT));
-    assert!(loaded.has_tech(HUMAN, Tech::MEDITATION));
+    assert!(loaded.has_tech(HUMAN, Tech::EDUCATION));
+    assert!(loaded.has_tech(HUMAN, Tech::MYSTICISM));
     assert_eq!(loaded.religion_name(7), "Islam");
     assert_eq!(
         g.encode_campaign().unwrap(),

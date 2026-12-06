@@ -87,8 +87,8 @@ impl ReviewFixture<'_> {
     }
 
     pub(crate) fn religion(&mut self, city: u32) {
-        if !self.0.has_tech(HUMAN, Tech::MEDITATION) {
-            self.0.players[HUMAN].known.push(Tech::MEDITATION);
+        if !self.0.has_tech(HUMAN, Tech::MYSTICISM) {
+            self.0.players[HUMAN].known.push(Tech::MYSTICISM);
         }
         assert!(self.0.found_religion(HUMAN, city, 1));
     }

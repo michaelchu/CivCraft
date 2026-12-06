@@ -504,7 +504,7 @@ mod tests {
             1,
             &[Tech::MYSTICISM, Tech::CEREMONIAL_BURIAL, Tech::POLYTHEISM],
         );
-        w.known_technologies(HUMAN, &[Tech::MEDITATION]);
+        w.known_technologies(HUMAN, &[Tech::MYSTICISM]);
         w.treasury(1, 5000);
         w.ai_control(1, true);
         w.finish();
@@ -513,16 +513,18 @@ mod tests {
     #[test]
     fn research_interest_respects_claims_war_recovery_and_negative_advice() {
         let (mut g, a, b) = pair();
+        // The rival still has Buddhism's founding technology to research.
+        WorldBuilder::new(&mut g).known_technologies(1, &[Tech::CEREMONIAL_BURIAL]);
         let p = g.strategic_priorities(1);
         assert!(!p.economic_crisis);
-        assert!(g.religion_research_interest(1, Tech::MEDITATION, &p) > 0.0);
+        assert!(g.religion_research_interest(1, Tech::MYSTICISM, &p) > 0.0);
         assert_eq!(g.religion_research_interest(1, Tech::POTTERY, &p), 0.0);
-        let negative = g.strategic_research_want(1, Tech::MEDITATION, -100.0, &p, 1);
+        let negative = g.strategic_research_want(1, Tech::MYSTICISM, -100.0, &p, 1);
         assert!(negative < 0.0);
         g.sign_pact(1, HUMAN, Pact::War);
         let war = g.strategic_priorities(1);
         assert_eq!(war.wars, 1);
-        assert_eq!(g.religion_research_interest(1, Tech::MEDITATION, &war), 0.0);
+        assert_eq!(g.religion_research_interest(1, Tech::MYSTICISM, &war), 0.0);
         g.sign_pact(1, HUMAN, Pact::Peace);
         let mut w = WorldBuilder::new(&mut g);
         w.city_buildings(a, &[Building::LIBRARY; 20]);
@@ -530,11 +532,11 @@ mod tests {
         let recovery = g.strategic_priorities(1);
         assert!(recovery.economic_crisis);
         assert_eq!(
-            g.religion_research_interest(1, Tech::MEDITATION, &recovery),
+            g.religion_research_interest(1, Tech::MYSTICISM, &recovery),
             0.0
         );
         assert!(g.found_religion(HUMAN, b, 1));
-        assert_eq!(g.religion_research_interest(1, Tech::MEDITATION, &p), 0.0);
+        assert_eq!(g.religion_research_interest(1, Tech::MYSTICISM, &p), 0.0);
     }
     #[test]
     fn missionary_policy_is_chosen_for_useful_domestic_spread() {
@@ -632,7 +634,7 @@ mod tests {
         assert_eq!(g.missionary_opportunity(1, 2, &goals), known);
         let before = g.encode_campaign().unwrap();
         let random = g.native_random.clone();
-        g.religion_research_interest(1, Tech::MEDITATION, &goals.shared);
+        g.religion_research_interest(1, Tech::MYSTICISM, &goals.shared);
         assert_eq!(g.encode_campaign().unwrap(), before);
         assert_eq!(g.native_random, random);
         // An unseen transfer must not reveal a new trading partner's identity.
