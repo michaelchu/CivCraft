@@ -177,9 +177,4 @@ impl Simulation {
             target_cost: self.target_cost(owner, tech),
         })
     }
-
-    pub(crate) fn research_technology_known(&self, owner: usize, tech: Tech) -> Option<bool> {
-        self.players.get(owner)?;
-        Some(self.has_tech(owner, tech))
-    }
 }

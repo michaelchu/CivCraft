@@ -1,17 +1,17 @@
 //! Research selection and progress display.
 
+use super::research_art::ResearchArt;
+use super::research_tree::SCREEN_SIZE;
 use super::*;
 
-impl Game {
-    fn research_viewport() -> Rect {
-        Rect::new(
-            0.0,
-            141.0,
-            screen_width(),
-            (screen_height() - 232.0).max(1.0),
-        )
-    }
+/// Top-left of the science screen, which never scales with the window.
+fn screen_origin() -> Vec2 {
+    ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor()
+}
 
+const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
+
+impl Game {
     pub(super) fn center_research(&mut self) {
         self.research_inspected = None;
         if let Some(progress) = self.sim.research_progress_view(HUMAN) {
@@ -24,246 +24,115 @@ impl Game {
             .sim
             .research_progress_view(HUMAN)
             .map_or(tech, |progress| progress.researching);
-        let tech = focused_research_tech(tech, current);
-        self.research_center = self.research_tree.center(tech);
-        self.research_age = self.research_tree.age(tech);
-        self.research_zoom = 1.0;
-        self.clamp_research_center();
-    }
-
-    pub(super) fn fit_research(&mut self) {
-        let viewport = Self::research_viewport();
-        let bounds = self.research_tree.bounds(self.research_age);
-        self.research_center = bounds.center();
-        self.research_zoom = (viewport.w / (bounds.w + 40.0))
-            .min(viewport.h / (bounds.h + 40.0))
-            .min(1.0);
-    }
-
-    fn clamp_research_center(&mut self) {
-        let viewport = Self::research_viewport();
-        let bounds = self.research_tree.bounds(self.research_age);
-        let padding = vec2(20.0, 20.0);
-        let size = vec2(bounds.w, bounds.h) + padding * 2.0;
-        let margin = (vec2(viewport.w, viewport.h) / (2.0 * self.research_zoom)).min(size * 0.5);
-        let start = vec2(bounds.x, bounds.y) - padding;
-        self.research_center = self
-            .research_center
-            .clamp(start + margin, start + size - margin);
+        self.research_age = self.research_tree.age(focused_research_tech(tech, current));
     }
 
     pub(super) fn handle_research_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
-        let (x, y) = mouse_position();
-        let mouse = vec2(x, y);
-        let viewport = Self::research_viewport();
-        let panning =
-            is_mouse_button_down(MouseButton::Middle) || is_mouse_button_down(MouseButton::Right);
-        if panning {
-            if let Some(previous) = self.research_drag {
-                self.research_center -= (mouse - previous) / self.research_zoom;
-            } else if !viewport.contains(mouse) {
-                return;
-            }
-            self.research_drag = Some(mouse);
-        } else {
-            self.research_drag = None;
-            let (_, wheel) = mouse_wheel();
-            if viewport.contains(mouse) && wheel != 0.0 {
-                let old_zoom = self.research_zoom;
-                self.research_zoom = (old_zoom * 1.15_f32.powf(wheel)).clamp(0.02, 1.7);
-                self.research_center +=
-                    (mouse - viewport.center()) * (1.0 / old_zoom - 1.0 / self.research_zoom);
-            } else if is_mouse_button_pressed(MouseButton::Left)
-                && let Some((_, action)) = buttons.iter().find(|(rect, _)| rect.contains(mouse))
-            {
+        if is_mouse_button_pressed(MouseButton::Left) {
+            let (x, y) = mouse_position();
+            if let Some((_, action)) = buttons.iter().find(|(r, _)| r.contains(vec2(x, y))) {
                 self.perform_action(action.clone());
             }
         }
-        self.clamp_research_center();
     }
 
-    pub(super) fn draw_research(&self) -> Vec<(Rect, UiAction)> {
+    pub(super) fn draw_research(&self, art: &ResearchArt) -> Vec<(Rect, UiAction)> {
         let Some(progress) = self.sim.research_progress_view(HUMAN) else {
             return Vec::new();
         };
         let goal = progress.goal;
         let current = progress.researching;
         let ancestors = self.research_tree.ancestors(goal);
-        let viewport = Self::research_viewport();
-        let in_age = |tech: Tech| self.research_tree.age(tech) == self.research_age;
-        let zoom = self.research_zoom;
-        let project = |point: Vec2| viewport.center() + (point - self.research_center) * zoom;
+        let origin = screen_origin();
         let (mx, my) = mouse_position();
         let mouse = vec2(mx, my);
-        let background = Color::from_rgba(7, 20, 31, 255);
-        let gold = Color::from_rgba(245, 193, 87, 255);
-        let muted_gold = Color::from_rgba(152, 124, 71, 255);
+        let age = self.research_age.min(RESEARCH_AGES.len() - 1);
         let mut actions = Vec::new();
         let mut hovered = None;
 
-        // Draw the selected branch over unrelated links so it stays visible
-        // wherever the routes cross.
-        for highlighted in [false, true] {
-            for edge in &self.research_tree.edges {
-                if ancestors.contains(&edge.to) != highlighted
-                    || !in_age(edge.from)
-                    || !in_age(edge.to)
-                {
-                    continue;
-                }
-                let color = if !highlighted {
-                    Color::from_rgba(61, 84, 99, 255)
-                } else if self
-                    .sim
-                    .research_technology_known(HUMAN, edge.from)
-                    .unwrap_or(false)
-                {
-                    muted_gold
-                } else {
-                    gold
-                };
-                let thickness = if highlighted { 2.5 } else { 1.0 };
-                for pair in edge.points.windows(2) {
-                    let a = project(pair[0]);
-                    let b = project(pair[1]);
-                    draw_line(a.x, a.y, b.x, b.y, thickness, color);
-                }
-                if let Some(&end) = edge.points.last() {
-                    let tip = project(end);
-                    draw_triangle(
-                        tip,
-                        tip + vec2(-8.0, -5.0) * zoom,
-                        tip + vec2(-8.0, 5.0) * zoom,
-                        color,
-                    );
-                }
-            }
-        }
+        clear_background(Color::from_rgba(23, 19, 13, 255));
+        draw_texture(&art.screens[age], origin.x, origin.y, WHITE);
 
-        for &(tech, position) in &self.research_tree.nodes {
-            if !in_age(tech) {
+        for card in &self.research_tree.cards {
+            let tech = card.tech;
+            if self.research_tree.age(tech) != age {
                 continue;
             }
-            let center = project(position);
-            let size = NODE_SIZE * zoom;
-            let card = Rect::new(
-                center.x - size.x / 2.0,
-                center.y - size.y / 2.0,
-                size.x,
-                size.y,
-            );
-            let Some(hitbox) = card.intersect(viewport) else {
-                continue;
-            };
             let Some(technology) = self.sim.technology_research_view(HUMAN, tech) else {
                 continue;
             };
-            let known = technology.known;
-            let available = technology.available;
-            let on_path = ancestors.contains(&tech);
-            let hover = hitbox.contains(mouse);
-            let status = if known {
-                "Known"
+            let rect = card.rect.offset(origin);
+            // Sprite columns: researched, researching, available, unavailable.
+            let state = if technology.known {
+                0
             } else if tech == current {
-                "Researching"
-            } else if available {
-                "Available"
+                1
+            } else if technology.available {
+                2
             } else {
-                "Locked"
+                3
             };
-            let fill = if tech == goal {
-                Color::from_rgba(91, 66, 28, 255)
-            } else if hover {
-                Color::from_rgba(57, 78, 92, 255)
-            } else if known {
-                Color::from_rgba(32, 61, 48, 255)
-            } else if tech == current {
-                Color::from_rgba(28, 66, 84, 255)
-            } else if available {
-                Color::from_rgba(31, 51, 66, 255)
-            } else {
-                Color::from_rgba(21, 35, 46, 255)
-            };
-            let outline = if on_path {
-                gold
-            } else if tech == current {
-                SKYBLUE
-            } else {
-                fill
-            };
-            draw_rectangle(card.x, card.y, card.w, card.h, fill);
-            if on_path || tech == current {
-                draw_rectangle_lines(card.x, card.y, card.w, card.h, 2.0 * zoom, outline);
+            draw_card_frame(&art.boxes, age, card.size, state, rect);
+            if ancestors.contains(&tech) {
+                let thickness = if tech == goal { 4.0 } else { 2.0 };
+                let color = Color::from_rgba(179, 38, 30, 255);
+                draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, thickness, color);
             }
-            if zoom >= 0.5 {
-                draw_text(
-                    tech.name(),
-                    card.x + 8.0 * zoom,
-                    card.y + 22.0 * zoom,
-                    17.0 * zoom,
-                    WHITE,
-                );
-                draw_text(
-                    format!("{status} · {} bulbs", technology.target_cost),
-                    card.x + 8.0 * zoom,
-                    card.y + 43.0 * zoom,
-                    15.0 * zoom,
-                    LIGHTGRAY,
-                );
+            let mut y = rect.y + 18.0;
+            for line in wrap(tech.name(), 15.0, rect.w - 14.0) {
+                text_in(&line, rect.x + 8.0, y, 15.0, rect.w - 14.0, INK);
+                y += 13.0;
             }
-            if hover {
+            if let Some(icon) = art.icons.get(&tech.0) {
+                draw_texture(icon, rect.x + 8.0, rect.bottom() - 37.0, WHITE);
+            }
+            let cost = format!("{} bulbs", technology.target_cost);
+            text_in(
+                &cost,
+                rect.x + 43.0,
+                rect.bottom() - 10.0,
+                13.0,
+                rect.w - 48.0,
+                INK,
+            );
+            // These two advances have no painted arrows.
+            if tech == Tech::MEDITATION || tech == Tech::DIVINE_RIGHT {
+                let names: Vec<_> = tech.prerequisites().iter().map(|r| r.name()).collect();
+                let needs = format!("Needs {}", names.join(" + "));
+                text_in(&needs, rect.x, rect.bottom() + 12.0, 13.0, 180.0, INK);
+            }
+            if rect.contains(mouse) {
                 hovered = Some(tech);
             }
-            actions.push((hitbox, UiAction::ResearchGoal(tech)));
+            actions.push((rect, UiAction::ResearchGoal(tech)));
         }
 
-        // Paint the fixed controls over the graph and keep hitboxes within the viewport.
-        draw_rectangle(0.0, 0.0, screen_width(), viewport.y, background);
-        draw_rectangle(0.0, viewport.bottom(), screen_width(), 91.0, background);
-        let draw_text = |text: &str, x: f32, y: f32, size: f32, color: Color| {
-            text_in(text, x, y, size, screen_width() - 24.0 - x, color);
-        };
-        draw_text("Research tree", 24.0, 38.0, 32.0, WHITE);
-        for (offset, width, label, action) in [
-            (308.0, 84.0, "Fit tree", UiAction::FitResearch),
-            (214.0, 86.0, "Find goal", UiAction::CenterResearch),
-            (120.0, 100.0, "Close [Esc]", UiAction::CloseResearch),
-        ] {
-            let button = Rect::new(screen_width() - offset, 15.0, width, 30.0);
-            draw_ui_button(button, label, true, false);
-            actions.push((button, action));
-        }
-        draw_text(
-            &format!(
-                "Researching {}  {}/{}   |   Goal: {}",
-                current.name(),
-                progress.points,
-                progress.target_cost,
-                goal.name()
-            ),
-            24.0,
-            68.0,
-            19.0,
-            SKYBLUE,
+        let title = format!(
+            "{}  ·  {} {}/{}  ·  Goal: {}",
+            RESEARCH_AGES[age].0,
+            current.name(),
+            progress.points,
+            progress.target_cost,
+            goal.name()
         );
+        let title = fit_text(&title, 20.0, 520.0);
+        let width = measure_cached(&title, 20).width;
         draw_text(
-            "Click a goal · Right or middle drag to pan · Scroll to zoom · Gold shows the goal branch",
-            24.0,
-            93.0,
-            16.0,
-            LIGHTGRAY,
+            &title,
+            origin.x + 514.0 - width * 0.5,
+            origin.y + 40.0,
+            20.0,
+            INK,
         );
 
-        let tab_width = ((screen_width() - 48.0) / RESEARCH_AGES.len() as f32).min(190.0);
-        for (age, &(name, _)) in RESEARCH_AGES.iter().enumerate() {
-            let button = Rect::new(
-                24.0 + age as f32 * tab_width,
-                105.0,
-                tab_width - UI_GAP,
-                29.0,
-            );
-            draw_ui_button(button, name, true, self.research_age == age);
-            actions.push((button, UiAction::ResearchAge(age)));
+        // Era and close buttons fill the notch in the top-right of the art.
+        let mut button = Rect::new(origin.x + 842.0, origin.y + 14.0, 166.0, 27.0);
+        draw_ui_button(button, "Close [Esc]", true, false);
+        actions.push((button, UiAction::CloseResearch));
+        for (index, &(name, _)) in RESEARCH_AGES.iter().enumerate() {
+            button.y += 31.0;
+            draw_ui_button(button, name, true, age == index);
+            actions.push((button, UiAction::ResearchAge(index)));
         }
 
         let inspected = self
@@ -280,32 +149,81 @@ impl Game {
             let names: Vec<_> = tech.prerequisites().iter().map(|req| req.name()).collect();
             format!("Requires {}", names.join(" + "))
         };
-        let y = viewport.bottom();
-        draw_text(
-            &format!("{}  ·  {requirements}", tech.name()),
-            24.0,
-            y + 23.0,
-            18.0,
-            WHITE,
+        let heading = format!("{}  ·  {requirements}", tech.name());
+        text_in(
+            &heading,
+            origin.x + 70.0,
+            origin.y + 735.0,
+            17.0,
+            900.0,
+            INK,
         );
         let detail = research_unlock_detail(tech);
-        draw_text(&detail, 24.0, y + 45.0, 16.0, SKYBLUE);
-        let mut x = 24.0;
-        for &req in inspected.prerequisites() {
-            if in_age(req) {
-                continue;
-            }
-            let age = self.research_tree.age(req);
-            let age_name = RESEARCH_AGES[age].0;
-            let label = format!("{} ({})", req.name(), age_name);
-            let width = measure_cached(&label, 15).width + 22.0;
-            let button = Rect::new(x, y + 53.0, width, 29.0);
-            draw_ui_button(button, &label, true, false);
-            actions.push((button, UiAction::InspectResearch(req)));
-            x += width + 8.0;
-        }
+        text_in(&detail, origin.x + 70.0, origin.y + 755.0, 15.0, 900.0, INK);
         actions
     }
+}
+
+/// Left, top, width and height of each size's art within its cell, per era.
+const CARD_SPRITES: [[[f32; 4]; 4]; 4] = [
+    [
+        [2.0, 8.0, 98.0, 64.0],
+        [0.0, 4.0, 159.0, 70.0],
+        [0.0, 3.0, 161.0, 101.0],
+        [0.0, 4.0, 187.0, 70.0],
+    ],
+    [
+        [2.0, 8.0, 98.0, 64.0],
+        [0.0, 5.0, 159.0, 70.0],
+        [0.0, 6.0, 160.0, 100.0],
+        [0.0, 6.0, 187.0, 70.0],
+    ],
+    [
+        [2.0, 6.0, 104.0, 67.0],
+        [2.0, 2.0, 158.0, 75.0],
+        [1.0, 4.0, 159.0, 101.0],
+        [0.0, 3.0, 187.0, 72.0],
+    ],
+    [
+        [0.0, 6.0, 106.0, 69.0],
+        [0.0, 4.0, 163.0, 75.0],
+        [0.0, 3.0, 163.0, 103.0],
+        [0.0, 4.0, 187.0, 72.0],
+    ],
+];
+
+/// One frame from `techboxes.pcx`: eras are stacked, sizes are rows within an
+/// era and research states are columns.
+fn draw_card_frame(boxes: &Texture2D, era: usize, size: usize, state: usize, rect: Rect) {
+    let [left, top, width, height] = CARD_SPRITES[era][size];
+    let row = [1.0, 84.0, 167.0, 274.0][size];
+    let source = Rect::new(
+        state as f32 * 189.0 + 1.0 + left,
+        era as f32 * 356.0 + row + top,
+        width,
+        height,
+    );
+    let corner = (rect.center() - source.size() * 0.5).floor();
+    draw_texture_ex(
+        boxes,
+        corner.x,
+        corner.y,
+        WHITE,
+        DrawTextureParams {
+            source: Some(source),
+            ..Default::default()
+        },
+    );
+}
+
+/// Splits a name over two lines when one will not fit.
+fn wrap(name: &str, size: f32, width: f32) -> Vec<String> {
+    if measure_cached(name, size as u16).width > width
+        && let Some((first, rest)) = name.split_once(' ')
+    {
+        return vec![first.to_owned(), rest.to_owned()];
+    }
+    vec![name.to_owned()]
 }
 
 fn focused_research_tech(goal: Tech, current: Tech) -> Tech {
@@ -369,9 +287,9 @@ mod tests {
         let tree = ResearchTree::new();
         let focus = focused_research_tech(Tech::UNSET, Tech::BRONZE_WORKING);
         assert_eq!(focus, Tech::BRONZE_WORKING);
-        assert_eq!(tree.center(focus), tree.center(Tech::BRONZE_WORKING));
+        assert!(tree.card(focus).is_some());
         assert!(tree.ancestors(Tech::UNSET).is_empty());
-        assert!(tree.nodes.iter().all(|(tech, _)| *tech != Tech::UNSET));
+        assert!(tree.card(Tech::UNSET).is_none());
         assert_eq!(
             focused_research_tech(Tech::FUTURE, Tech::BRONZE_WORKING),
             Tech::FUTURE

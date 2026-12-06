@@ -55,6 +55,7 @@ mod map_overlays;
 mod map_view;
 mod modes;
 mod presentation;
+mod research_art;
 mod research_tree;
 mod research_view;
 mod rivers;
@@ -90,7 +91,7 @@ use crate::sim::{CombatVisual, VisualEvent};
 use crate::world::topology::*;
 use font::draw_text;
 use macroquad::prelude::*;
-use research_tree::{NODE_SIZE, RESEARCH_AGES, ResearchTree};
+use research_tree::{RESEARCH_AGES, ResearchTree};
 
 const TILE_W: f32 = 96.0;
 const TILE_H: f32 = 48.0;
@@ -232,10 +233,7 @@ pub(crate) enum UiAction {
     EditWorklist(u32, WorklistEdit),
     OpenResearch,
     CloseResearch,
-    CenterResearch,
-    FitResearch,
     ResearchAge(usize),
-    InspectResearch(Tech),
     ResearchGoal(Tech),
     SelectUnitStack(Vec<u32>),
     SelectSameUnitType(Vec<u32>),
@@ -322,9 +320,6 @@ pub(crate) struct Game {
     research_age: usize,
     research_inspected: Option<Tech>,
     research_tree: &'static ResearchTree,
-    research_center: Vec2,
-    research_zoom: f32,
-    research_drag: Option<Vec2>,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     unit_sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
@@ -427,9 +422,6 @@ impl Game {
             research_age: 0,
             research_inspected: None,
             research_tree: research_tree::shared_tree(),
-            research_center: Vec2::ZERO,
-            research_zoom: 1.0,
-            research_drag: None,
             hud_elements_drawn: 0,
             playback: Default::default(),
             unit_sound_requests: Default::default(),
@@ -646,7 +638,7 @@ impl Game {
         clear_background(Color::from_rgba(7, 20, 31, 255));
         self.hud_elements_drawn = 0;
         match self.overlay {
-            Overlay::Research => return self.draw_research(),
+            Overlay::Research => return self.draw_research(&assets.research),
             Overlay::Spaceship => return self.draw_spaceship(),
             _ => {}
         }

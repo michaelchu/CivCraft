@@ -426,10 +426,6 @@ impl ClientSimulation {
         self.simulation.technology_research_view(owner, tech)
     }
 
-    pub(crate) fn research_technology_known(&self, owner: usize, tech: Tech) -> Option<bool> {
-        self.simulation.research_technology_known(owner, tech)
-    }
-
     pub(crate) fn pact(&self, first: usize, second: usize) -> Pact {
         self.simulation.pact(first, second)
     }

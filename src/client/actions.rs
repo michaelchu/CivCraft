@@ -608,21 +608,13 @@ impl Game {
             }
             UiAction::OpenResearch => {
                 self.overlay = Overlay::Research;
-                self.research_drag = None;
                 self.dragging = false;
                 self.center_research();
             }
             UiAction::CloseResearch => self.overlay.close(Overlay::Research),
-            UiAction::CenterResearch => self.center_research(),
-            UiAction::FitResearch => self.fit_research(),
             UiAction::ResearchAge(age) => {
                 self.research_age = age;
                 self.research_inspected = None;
-                self.fit_research();
-            }
-            UiAction::InspectResearch(tech) => {
-                self.research_inspected = Some(tech);
-                self.focus_research(tech);
             }
             UiAction::ResearchGoal(goal) => {
                 self.research_inspected = Some(goal);

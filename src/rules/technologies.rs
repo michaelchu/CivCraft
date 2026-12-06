@@ -159,6 +159,7 @@ mod tests {
             cost: base.cost,
             era: base.era,
             position: None,
+            card: None,
             prerequisites,
             flags: Vec::new(),
             required_for_era: true,

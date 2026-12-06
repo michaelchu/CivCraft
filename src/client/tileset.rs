@@ -917,7 +917,7 @@ fn decode_pcx_indexed(bytes: &[u8]) -> AssetResult<DecodedPcx> {
     })
 }
 
-fn decode_pcx(bytes: &[u8], transparent_indices: &[u8]) -> AssetResult<Image> {
+pub(super) fn decode_pcx(bytes: &[u8], transparent_indices: &[u8]) -> AssetResult<Image> {
     let pcx = decode_pcx_indexed(bytes)?;
     let mut rgba = Vec::with_capacity(pcx.indices.len() * 4);
     for &index in &pcx.indices {

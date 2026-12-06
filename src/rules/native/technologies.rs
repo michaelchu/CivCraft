@@ -29,6 +29,9 @@ pub(crate) struct NativeTechnology {
     /// Card placement on the era's research screen; see `research_tree.rs`.
     #[serde(default)]
     pub(crate) position: Option<[i32; 2]>,
+    /// Card size on that screen, `a` to `d`.
+    #[serde(default)]
+    pub(crate) card: Option<char>,
     #[serde(default)]
     pub(crate) prerequisites: Vec<String>,
     #[serde(default)]
