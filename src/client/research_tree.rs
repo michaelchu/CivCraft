@@ -14,7 +14,7 @@ pub(crate) const RESEARCH_AGES: [(&str, TechEra); 4] = [
 ];
 
 /// Where Future Tech sits on the modern screen, which has no slot for it.
-const FUTURE_POSITION: Vec2 = vec2(858.0, 236.0);
+const FUTURE_POSITION: Vec2 = vec2(858.0, 270.0);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TechCard {
@@ -32,6 +32,34 @@ const CARD_SIZES: [Vec2; 4] = [
     vec2(160.0, 101.0),
     vec2(187.0, 70.0),
 ];
+
+/// The most unlock icons any card shows, including the advance's own.
+pub(crate) const MAX_CARD_ICONS: usize = 8;
+
+impl TechCard {
+    /// The card widened to hold `icons`, never below its painted footprint.
+    /// Returns the size and its bounds in screen coordinates.
+    pub(crate) fn fitted(&self, icons: usize) -> (usize, Rect) {
+        let needed = match icons {
+            0..=2 => 0,
+            3..=4 => 1,
+            5 => 3,
+            _ => 2,
+        };
+        // Sizes by how much they hold: a, b, d, then the two-row c.
+        let rank = |size: usize| [0, 1, 3, 2][size];
+        let size = if rank(needed) > rank(self.size) {
+            needed
+        } else {
+            self.size
+        };
+        let extent = CARD_SIZES[size];
+        (
+            size,
+            Rect::new(self.rect.x, self.rect.y, extent.x, extent.y),
+        )
+    }
+}
 
 pub(crate) struct ResearchTree {
     pub(crate) cards: Vec<TechCard>,
@@ -95,13 +123,18 @@ fn catalog_card(tech: Tech) -> TechCard {
         .technologies
         .iter()
         .find(|definition| definition.runtime_index == tech.0);
-    let (Some([x, y]), Some(size @ 'a'..='d')) = (
-        definition.and_then(|d| d.position),
-        definition.and_then(|d| d.card),
-    ) else {
+    let Some([x, y]) = definition.and_then(|d| d.position) else {
         panic!("{} has no research screen card", tech.name());
     };
-    card(tech, size as usize - 'a' as usize, vec2(x as f32, y as f32))
+    // `card` is only given where the painted arrows need a minimum size.
+    let size = match definition.and_then(|d| d.card) {
+        None | Some('a') => 0,
+        Some('b') => 1,
+        Some('c') => 2,
+        Some('d') => 3,
+        Some(other) => panic!("{} has unknown card size {other}", tech.name()),
+    };
+    card(tech, size, vec2(x as f32, y as f32))
 }
 
 pub(super) fn shared_tree() -> &'static ResearchTree {

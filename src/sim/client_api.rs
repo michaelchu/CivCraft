@@ -418,6 +418,18 @@ impl ClientSimulation {
         self.simulation.research_progress_view(owner)
     }
 
+    pub(crate) fn research_rate_view(&self, owner: usize) -> i32 {
+        self.simulation.research_rate_view(owner)
+    }
+
+    pub(crate) fn civilization_unit_unlocks_view(
+        &self,
+        owner: usize,
+        tech: Tech,
+    ) -> Vec<&'static str> {
+        self.simulation.civilization_unit_unlocks_view(owner, tech)
+    }
+
     pub(crate) fn technology_research_view(
         &self,
         owner: usize,
