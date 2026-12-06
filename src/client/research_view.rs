@@ -168,19 +168,31 @@ impl Game {
             }
         }
 
-        // Era navigation along the bottom, as on the Civ III screen.
-        let previous = age.checked_sub(1).map(|index| (index, 150.0));
-        let next = (age + 1 < RESEARCH_AGES.len()).then_some((age + 1, 730.0));
-        for (index, x) in previous.into_iter().chain(next) {
-            let button = Rect::new(origin.x + x, origin.y + 730.0, 145.0, 25.0);
-            let row = if button.contains(mouse) { 27.0 } else { 1.0 };
+        // Era navigation along the bottom, as on the Civ III screen. Each
+        // button has an arrow on its outer side.
+        let previous = age.checked_sub(1).map(|index| (index, 224.0, 170.0, 1.0));
+        let next = (age + 1 < RESEARCH_AGES.len()).then_some((age + 1, 673.0, 812.0, 46.0));
+        for (index, x, arrow_x, arrow_column) in previous.into_iter().chain(next) {
+            let button = Rect::new(origin.x + x, origin.y + 727.0, 128.0, 33.0);
+            let row = if !button.contains(mouse) {
+                1.0
+            } else if is_mouse_button_down(MouseButton::Left) {
+                69.0
+            } else {
+                35.0
+            };
             draw_sprite(
                 &art.button,
-                Rect::new(1.0, row, 145.0, 25.0),
+                Rect::new(1.0, row, 128.0, 33.0),
                 button.point(),
             );
+            draw_sprite(
+                &art.button,
+                Rect::new(arrow_column, 103.0, 44.0, 9.0),
+                origin + vec2(arrow_x, 739.0),
+            );
             let label = format!("To {}", RESEARCH_AGES[index].0);
-            centred(&label, button.center() + vec2(0.0, 5.0), 16);
+            centred(&label, button.center() + vec2(0.0, 5.0), 15);
             actions.push((button, UiAction::ResearchAge(index)));
         }
         let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);

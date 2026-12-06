@@ -18,6 +18,7 @@ pub(crate) struct ResearchArt {
     /// Science advisor portraits: eras are rows, moods are columns.
     pub(super) advisor: Texture2D,
     pub(super) speech: Texture2D,
+    /// `scienceNAV.pcx`: era buttons in three states, then the two arrows.
     pub(super) button: Texture2D,
     pub(super) exit: Texture2D,
     pub(super) optional: Texture2D,
@@ -142,7 +143,7 @@ impl ResearchArt {
             unlocks,
             advisor: keyed(&media.resolve("Art/SmallHeads/popupSCIENCE.pcx")?)?,
             speech: keyed(&media.resolve("Art/Advisors/dialogbox.pcx")?)?,
-            button: keyed(&media.resolve("Art/Advisors/domesticBUTTON.pcx")?)?,
+            button: keyed(&media.resolve("Art/Tech Chooser/scienceNAV.pcx")?)?,
             exit: keyed(&media.resolve("Art/Advisors/advisor_EXIT.pcx")?)?,
             optional: keyed(&media.resolve("Art/Advisors/non_required.pcx")?)?,
         })
