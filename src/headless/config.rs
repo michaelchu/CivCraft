@@ -204,7 +204,7 @@ impl Config {
             Ok(values.get(flag).map(|&value| value.to_owned()))
         })?;
         if load_campaign.is_some() && world.specified {
-            return Err("world setup options require a newly generated world".into());
+            return Err("--map-size and other world setup options (--map-generator, --ocean-coverage, --climate, --world-age, --landform, --temperature) cannot be combined with --load-campaign; the saved world is used as-is".into());
         }
         let report_detail = value("--report-detail", "lean");
         if !["lean", "verbose"].contains(&report_detail) {

@@ -4,6 +4,7 @@ mod freeciv;
 #[cfg(feature = "desktop")]
 mod minimap;
 mod observation_changes;
+mod profile_summary;
 pub(crate) mod read_report;
 mod report;
 pub(crate) mod scenario;
@@ -196,6 +197,9 @@ pub(crate) fn run(config: Config) -> Result<(), String> {
         scenario.game.game_over(),
         scenario.game.trace.dropped(),
     )?;
+    if let Some(table) = report.profile_table() {
+        eprintln!("{table}");
+    }
     if let Some(path) = &config.save_campaign {
         scenario
             .game

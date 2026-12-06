@@ -162,6 +162,11 @@ impl Report {
     pub fn scenario(&mut self, scenario: Provenance) {
         self.scenario = scenario;
     }
+    /// Top spans and operation counts across the profiled turns, for stderr.
+    pub fn profile_table(&self) -> Option<String> {
+        super::profile_summary::table(&self.turn_profiles, 25)
+    }
+
     pub fn turn_profiles(&mut self, profiles: Vec<TurnProfile>) {
         self.turn_profiles.extend(profiles);
     }
@@ -281,7 +286,7 @@ impl Report {
                 "open_findings":registry.output.findings.iter().filter(|f|f.status=="open").count(),
                 "scenario_checks_passed":scenario_checks_passed,"scenario_checks_total":self.scenario.checks.len(),
                 "final_city_count":last.city_count,"civilizations":civilizations,"city_growth_status_counts":growth_counts},
-            "findings":registry.output.findings,"timeline":self.timeline,"turn_profiles":self.turn_profiles,
+            "findings":registry.output.findings,"timeline":self.timeline,"profile_summary":super::profile_summary::summarize(&self.turn_profiles),"turn_profiles":self.turn_profiles,
             "evidence":{
                 "changes":{"format":"jsonl","path":self.changes_path.file_name().unwrap().to_string_lossy(),"records":self.change_records,
                     "note":"Lean inspection projections with before/after entity rows and boundary-local lifecycle/research changes. Not a replay or full state history. Verbose mode leaves this stream empty."},

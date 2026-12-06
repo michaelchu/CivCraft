@@ -448,9 +448,14 @@ impl Drop for ProfileSpan {
             "profiling scopes must drop in stack order"
         );
         let elapsed = now.duration_since(active.started);
+        let outermost = !recorder.active.iter().any(|open| open.name == active.name);
         let aggregate = recorder.completed.entry(active.name).or_default();
         aggregate.calls += 1;
-        aggregate.inclusive_seconds += elapsed.as_secs_f64();
+        // A recursive call sits inside its outer span, which already covers its
+        // time. Count inclusive time only for the outermost open span of a name.
+        if outermost {
+            aggregate.inclusive_seconds += elapsed.as_secs_f64();
+        }
         aggregate.exclusive_seconds += elapsed.saturating_sub(active.child_elapsed).as_secs_f64();
         if let Some(parent) = recorder.active.last_mut() {
             parent.child_elapsed += elapsed;
