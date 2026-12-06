@@ -4,8 +4,8 @@
 
 The supported map path is the Civ III renderer with horizontal wrap and bounded
 north/south edges. Use `--ui-review` to capture the north-pole, south-pole,
-terrain, river, and wrap-seam scenes at 1280×720, with 1600×900 for wide
-layouts. The game window cannot be smaller than 1280×720 or leave 16:9, so
+terrain, river, and wrap-seam scenes at 1376×774, with 1600×900 for wide
+layouts. The game window cannot be smaller than 1376×774 or leave 16:9, so
 there is no compact size to review. Inspect the
 actual PNGs for continuous ocean backing at both poles, connected terrain and
 river art, and clean horizontal viewport seams. WrapXY scenes and prior
@@ -14,7 +14,7 @@ Amplio2-atlas checks are retired.
 The detailed notes below record historical implementation and review work.
 Their Amplio2 atlas claims, old save compatibility checks, and former WrapXY
 comparisons are not current behavior or validation requirements. Entries that
-mention compact or 800×600 captures predate the 1280×720 window minimum and are
+mention compact or 800×600 captures predate the current window minimum and are
 kept as records only.
 
 The client uses Macroquad's immediate-mode renderer. View files own their screen-specific content; `src/client/ui.rs` owns shared pixel-measured text fitting, panel framing, dialog text bounds, gutters, grid sizing and pagination. Buttons and meters remain shared primitives in `src/client/mod.rs`.
@@ -122,7 +122,7 @@ From the app directory:
 export CIVCRAFT_SOURCE_DIR="$HOME/Documents/projects/CivCraft/source"
 test -d "$CIVCRAFT_SOURCE_DIR/Conquests/Art/Terrain"
 cargo build --offline --release
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-ui-review --window-size 1280x720
+./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-ui-review --window-size 1376x774
 ```
 
 Compare a run against an explicit baseline gallery with the perceptual hybrid
@@ -132,7 +132,7 @@ metric from `image-compare`:
 ./target/release/civcraft --seed 42 \
   --ui-review /tmp/civcraft-ui-review-current \
   --ui-baseline /tmp/civcraft-ui-review-baseline \
-  --ui-min-similarity 0.99 --window-size 1280x720
+  --ui-min-similarity 0.99 --window-size 1376x774
 ```
 
 Baseline files are never updated automatically. Every captured filename must
@@ -167,8 +167,8 @@ mutations independent. Missing automation-flag arguments fail
 rather than starting interactive play.
 
 Repeat at 1600x900 to inspect the wide layout. `--window-size` accepts only
-16:9 sizes of at least 1280x720; any other value silently falls back to
-1280x720, so check the PNG dimensions when a run must use a specific size. Run the Rust test suite separately:
+16:9 sizes of at least 1376x774; any other value silently falls back to
+1376x774, so check the PNG dimensions when a run must use a specific size. Run the Rust test suite separately:
 
 ```sh
 cargo test --offline
@@ -192,7 +192,7 @@ For the original 15 scenarios at 1280x720, two local profiling runs reduced setu
 - The campaign turn flow also passed with seed 1337 using single-scene capture.
 - Formatting and whitespace checks passed.
 
-Screenshots still need visual inspection: bounds and pixel fingerprints alone cannot prove every UI behavior. The window cannot be dragged below 1280x720 or off 16:9; maximized or snapped windows can have other sizes and are outside the tested range. Parity implementation remains paused during this UI work.
+Screenshots still need visual inspection: bounds and pixel fingerprints alone cannot prove every UI behavior. The window cannot be dragged below 1376x774 or off 16:9; maximized or snapped windows can have other sizes and are outside the tested range. Parity implementation remains paused during this UI work.
 
 ### Isometric worked-tile view
 
@@ -338,7 +338,7 @@ show all terrain types in adjacent patches at 0.625×, 0.82×, and 1.35× zoom.
 Each captures a fractional camera position and a second position after panning.
 Inspect uniform water interiors, coastlines, lake/ice corners, and connected
 forest/jungle and hill/mountain edges for straight grid lines or gaps. Run at
-1280×720 and 1600×900 when changing terrain sampling. The gallery
+1376×774 and 1600×900 when changing terrain sampling. The gallery
 assertions check execution and bounds; screenshots still require visual
 inspection.
 
@@ -350,7 +350,7 @@ This replaces the flat water backing, which could show dark lake diagonals.
 
 The older terrain seam capture counts describe a superseded renderer and should
 not be used as current validation evidence. Capture the current Civ III scenes
-at 1280×720 and 1600×900.
+at 1376×774 and 1600×900.
 
 ### Ice transitions
 
