@@ -879,6 +879,16 @@ cargo run --offline --release --bin headless_sim -- \
   --report /tmp/civcraft-ramp80.json
 ```
 
+Every profiled run prints a span and operation table to stderr and stores the
+same totals as `profile_summary` in the report. To compare two profiled reports
+span by span and operation by operation (reads `turn_profiles`, so it also works
+on older reports):
+
+```sh
+cargo run --offline --release --bin profile_diff -- \
+  /tmp/civcraft-ramp80-before.json /tmp/civcraft-ramp80-after.json 25
+```
+
 Summarize one run, or emit an array of summaries for directly comparable runs:
 
 ```sh

@@ -19,6 +19,10 @@ name = "ramp_report"
 path = "src/ramp_report.rs"
 
 [[bin]]
+name = "profile_diff"
+path = "src/profile_diff.rs"
+
+[[bin]]
 name = "report_read"
 path = "src/report_read.rs"
 test = false

@@ -522,6 +522,20 @@ cargo run --offline --release --bin headless_sim -- \
   --profile-turns true --report /tmp/civcraft-late-check.json
 ```
 
+Every profiled run (`--profile-turns true` or `timing`) prints a ranked table of
+spans by self time and the top operation counts to stderr, and stores the same
+totals as `profile_summary` in the report. To compare two profiled reports
+(for example before and after a change), use:
+
+```sh
+cargo run --offline --release --bin profile_diff -- /tmp/before.json /tmp/after.json 25
+```
+
+Spans shown by `profile_diff` are only the ones wrapped in `profiler.scope(...)`.
+Differences under about 10% on small spans are host noise; compare operation
+counts for exact evidence. Use `ramp_report` for turn-ramp summaries across
+the whole run.
+
 For late-game performance profiling or AI unit/economy iteration, create a
 campaign checkpoint once (unprofiled `--release`, up to the era of interest)
 with `--save-campaign` and replay focused 20–50 turn windows with
