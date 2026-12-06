@@ -197,7 +197,6 @@ fn setup_unlocks(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut ancient: Vec<_> = Tech::all()
         .filter(|t| t.is_researchable_advance() && t.era() == crate::rules::TechEra::Ancient)
         .collect();
-    ancient.retain(|t| *t != Tech::MYSTICISM);
     ancient.extend([Tech::THEOLOGY, Tech::MONOTHEISM]);
     let mut w = WorldBuilder::new(&mut game);
     w.ai_control(HUMAN, false);
@@ -205,6 +204,9 @@ fn setup_unlocks(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     w.known_technologies(HUMAN, &ancient);
     w.known_technologies(1, &[Tech::CEREMONIAL_BURIAL]);
     w.finish();
+    // Setting a project directly skips legality, so record it for the check.
+    let legal =
+        game.tech_available(HUMAN, Tech::EDUCATION) && game.tech_available(1, Tech::MYSTICISM);
     let education = game.target_cost(HUMAN, Tech::EDUCATION);
     let mysticism = game.target_cost(1, Tech::MYSTICISM);
     let mut w = WorldBuilder::new(&mut game);
@@ -216,6 +218,7 @@ fn setup_unlocks(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         Box::new(UnlockAudit {
             a,
             b,
+            legal,
             researched: false,
             founded: false,
         }),
@@ -224,6 +227,7 @@ fn setup_unlocks(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct UnlockAudit {
     a: u32,
     b: u32,
+    legal: bool,
     researched: bool,
     founded: bool,
 }
@@ -243,10 +247,10 @@ impl ScenarioRun for UnlockAudit {
     fn finish(self: Box<Self>, completed: u32) -> Vec<Check> {
         vec![Check {
             name: "religion_technology_unlocks",
-            passed: completed >= 2 && self.researched && self.founded,
+            passed: completed >= 2 && self.legal && self.researched && self.founded,
             detail: format!(
-                "turns={completed}, researched={}, founded={}",
-                self.researched, self.founded
+                "turns={completed}, legal={}, researched={}, founded={}",
+                self.legal, self.researched, self.founded
             ),
         }]
     }
