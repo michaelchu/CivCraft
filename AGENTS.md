@@ -567,7 +567,7 @@ comparison, supply both the current output and an explicit baseline:
 ./target/release/civcraft --seed 42 \
   --ui-review /tmp/civcraft-ui-current \
   --ui-baseline /path/to/civcraft-ui-baseline \
-  --ui-min-similarity 0.99 --window-size 1280x720
+  --ui-min-similarity 0.99 --window-size 1376x774
 ```
 
 Treat a missing baseline, dimension mismatch, similarity below the threshold,

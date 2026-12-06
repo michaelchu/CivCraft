@@ -49,8 +49,9 @@ impl AssetContext {
 }
 
 /// Smallest window size, and the width-to-height ratio that every window size
-/// keeps, in both the launch size and the user's resizes.
-const WINDOW_MIN_SIZE: (i32, i32) = (1280, 720);
+/// keeps, in both the launch size and the user's resizes. This is the smallest
+/// 16:9 size that shows Civ III's 1024x768 screens unscaled.
+const WINDOW_MIN_SIZE: (i32, i32) = (1376, 774);
 const WINDOW_ASPECT_RATIO: (i32, i32) = (16, 9);
 
 pub(crate) fn window_conf() -> Conf {
@@ -222,5 +223,20 @@ mod tests {
             assert_eq!(loader.library.cue("click").unwrap().path, "click.wav");
         }
         fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn smallest_window_is_exactly_wide_and_fits_a_civ3_screen() {
+        let (width, height) = WINDOW_MIN_SIZE;
+        assert_eq!(
+            width * WINDOW_ASPECT_RATIO.1,
+            height * WINDOW_ASPECT_RATIO.0
+        );
+        assert!(width >= 1024 && height >= 768);
     }
 }
