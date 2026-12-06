@@ -6,6 +6,18 @@ use super::*;
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
 
+    /// Score multiplier protecting the item in production from a class switch.
+    /// A switch keeps only half of the unprotected shields, so the item is
+    /// favored by the fraction of its cost already invested (at most 2x).
+    fn switch_commitment(city: &City) -> f64 {
+        let cost = city.production.cost();
+        if cost <= 0 {
+            return 1.0;
+        }
+        let unprotected = (city.shields - city.protected_shields).max(0);
+        (1.0 + f64::from(unprotected) / f64::from(cost)).min(2.0)
+    }
+
     pub(super) fn stable_advice_interval(&self, city_id: u32, salt: u64) -> i32 {
         // Freeciv uses fc_rand(5) + 5. Use a separate deterministic mix so
         // scheduling does not perturb CivCraft's gameplay RNG stream.
@@ -1099,10 +1111,30 @@ impl Simulation {
                 suppressed_reason = Some("wonder_city");
             }
 
+            // A switch between classes (unit, wonder, building) halves the
+            // unprotected shields, so a city whose wants hover near a tie
+            // would otherwise alternate items and never finish either. Weight
+            // the item in production by the progress a class switch would
+            // forfeit; same-class switches and cities with nothing invested
+            // switch freely.
+            let current = city.production;
+            let commitment = Self::switch_commitment(city);
+            let score = |production: Production, want: f64, rival: Production| {
+                if commitment > 1.0 && production == current && rival.class() != current.class() {
+                    want * commitment
+                } else {
+                    want
+                }
+            };
             let mut best = military;
-            let mut consider = |production, want: f64| {
+            let mut consider = |production: Production, want: f64| {
                 let want = want.min(DOMESTIC_WANT_MAX);
-                if want > 0.0 && best.is_none_or(|choice| want > choice.want) {
+                if want > 0.0
+                    && best.is_none_or(|choice| {
+                        score(production, want, choice.production)
+                            > score(choice.production, choice.want, production)
+                    })
+                {
                     best = Some(AiBuildChoice { production, want });
                 }
             };

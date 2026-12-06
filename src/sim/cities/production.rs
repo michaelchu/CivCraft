@@ -155,8 +155,23 @@ impl Simulation {
         } else {
             penalized += regular - protected;
         }
+        let before = city.shields;
         city.shields = unpenalized + penalized / 2;
         city.production = target;
+        // Waste accounting: a class switch forfeits shields and switching back
+        // within the turn restores them, so net loss is lost - restored.
+        if city.shields < before {
+            self.trace.count_operation(
+                "production.shields_lost_to_switch",
+                (before - city.shields) as u64,
+            );
+            self.trace.count_operation("production.class_switches", 1);
+        } else if city.shields > before {
+            self.trace.count_operation(
+                "production.shields_restored_by_switch",
+                (city.shields - before) as u64,
+            );
+        }
         true
     }
 
