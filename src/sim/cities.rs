@@ -495,6 +495,10 @@ impl Simulation {
         // citytools.c checks and rolls for a capital-triggered civil war
         // before size-one destruction, loot, and conquest-technology RNG.
         let civil_war = had_palace && self.capital_loss_triggers_civil_war(old_owner);
+        // As in Civ III, the ship under construction is lost with the capital.
+        if had_palace {
+            self.destroy_spaceship(old_owner);
+        }
 
         // citytools.c destroys a size-one city before transferring it or
         // awarding its gold. The same path also clears its supported units.

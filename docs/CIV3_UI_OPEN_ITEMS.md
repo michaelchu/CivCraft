@@ -53,8 +53,6 @@ The screen cannot match until the simulation has these.
 
 ## Spaceship screen
 
-- Capturing a capital does not destroy the ship being built there, as it does
-  in Civ III.
 - An advance named after "Needs" opens the research screen; Civ III opens the
   Civilopedia.
 - View Space Race is laid out from Civ III's words, with no screenshot of the

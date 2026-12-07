@@ -84,6 +84,14 @@ impl Simulation {
         }
     }
 
+    /// Scraps every part built so far.
+    pub(super) fn destroy_spaceship(&mut self, owner: usize) {
+        if self.spaceships[owner].started() && owner == HUMAN {
+            self.add_event("Our spaceship was destroyed with our capital.".to_owned());
+        }
+        self.spaceships[owner] = Spaceship::default();
+    }
+
     /// Sends a finished ship on its way, which wins the space race.
     pub(super) fn launch_spaceship(&mut self, owner: usize) -> bool {
         let launches = self.spaceships[owner].complete()
@@ -141,6 +149,29 @@ mod tests {
             game.complete_space_part(1, part);
         }
         assert!(game.game_over.is_some());
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+    use crate::sim::diplomacy::war_planning_game;
+
+    #[test]
+    fn capturing_a_capital_destroys_the_ship_being_built() {
+        for size in [1, 3] {
+            let mut game = war_planning_game();
+            game.sign_pact(HUMAN, 1, Pact::War);
+            game.complete_space_part(HUMAN, 0);
+            let ours = game.cities.iter().position(|c| c.owner == HUMAN).unwrap();
+            game.cities[ours].size = size;
+            let (x, y) = (game.cities[ours].x, game.cities[ours].y);
+            let attacker = game.spawn_unit(1, UnitKind::Warrior, x, y);
+
+            game.capture_city_if_needed(attacker, x, y);
+
+            assert_eq!(game.spaceships[HUMAN].parts_built(), 0, "size {size}");
+        }
     }
 }
 
