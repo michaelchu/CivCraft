@@ -1,5 +1,5 @@
 //! Opt-in visual QA through the actual renderer, using isolated fixture games.
-use super::diplomacy_screen::DiplomacyPage;
+use super::diplomacy_screen::{DiplomacyPage, Said};
 use super::*;
 #[cfg(test)]
 use crate::sim::Simulation;
@@ -606,7 +606,7 @@ impl Game {
                             .diplomacy
                             .feedback
                             .as_ref()
-                            .is_some_and(|(_, message)| message.contains("requires at least 62")),
+                            .is_some_and(|(_, said)| *said == Said::Short),
                 )?;
                 sequence.click(self, buttons, "open_our_gold", |action| {
                     matches!(action, UiAction::DiplomacyGroup(HUMAN, 3))

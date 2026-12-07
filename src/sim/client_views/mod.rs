@@ -123,6 +123,22 @@ pub(crate) struct DiplomacyMeetingView {
     /// Every leader the arrows step through, in order.
     pub(crate) others: Vec<usize>,
     pub(crate) deals: Vec<DealView>,
+    pub(crate) them: Nation,
+    pub(crate) us: Nation,
+    /// Their army against ours: 0 weaker, 1 a match, 2 stronger.
+    pub(crate) power: usize,
+    /// A broken deal makes them refuse to rely on our promises.
+    pub(crate) distrusts_us: bool,
+    pub(crate) turn: i32,
+}
+
+/// How a civilization and its leader are named in speech.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Nation {
+    pub(crate) leader: String,
+    pub(crate) name: String,
+    pub(crate) noun: String,
+    pub(crate) adjective: String,
 }
 
 pub(crate) struct DealView {

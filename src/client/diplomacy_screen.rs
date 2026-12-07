@@ -2,6 +2,7 @@
 //! the standing agreements.
 
 mod items;
+mod speech;
 
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite, wrap};
@@ -11,6 +12,7 @@ use super::research_tree::SCREEN_SIZE;
 use super::*;
 use crate::sim::{DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
 use items::{Group, clamp_amount, groups};
+use speech::{Speaker, Speeches};
 use std::collections::HashMap;
 
 use items::Pick;
@@ -21,6 +23,51 @@ pub(crate) enum DiplomacyPage {
     Talk,
     Table,
     Active,
+}
+
+/// What the leader has just answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Said {
+    Accepted {
+        war: bool,
+    },
+    Gift,
+    Short,
+    Never,
+    BrokenWord,
+    Price {
+        war: bool,
+    },
+    NoPrice {
+        war: bool,
+    },
+    Thanks,
+    Declined,
+    /// Our own words, where Civ III has none.
+    Words(String),
+}
+
+impl Said {
+    /// Civ III's tag for the answer, and our line if it has none.
+    fn line(&self) -> (&'static str, &str) {
+        match self {
+            Self::Accepted { war: true } => ("AIACCEPTWAR", "We agree. Let there be peace."),
+            Self::Accepted { war: false } => ("AIACCEPTPEACE", "We have a deal."),
+            Self::Gift => ("AIRECEIVEGIFT", "We thank you for the gift."),
+            Self::Short => ("AIWEAKREJECT", "That is not quite enough."),
+            Self::Never => ("AITOTALREJECT", "We cannot accept that."),
+            Self::BrokenWord => ("AIREJECTBROKENDEAL", "You did not keep your last deal."),
+            Self::Price { war: true } => ("AICOUNTERWAR", "That is what it would take."),
+            Self::Price { war: false } => ("AICOUNTERPEACE", "That is what it would take."),
+            Self::NoPrice { war: true } => ("AINOCOUNTERWAR", "Nothing would persuade us."),
+            Self::NoPrice { war: false } => {
+                ("AINOCOUNTERPEACE", "Nothing you have would persuade us.")
+            }
+            Self::Thanks => ("AITHANKS", "It is agreed."),
+            Self::Declined => ("AIREJECTRESPONSE", "As you wish."),
+            Self::Words(words) => ("", words),
+        }
+    }
 }
 
 /// An amount of gold being chosen.
@@ -39,7 +86,7 @@ pub(super) struct DiplomacyState {
     pub(super) page: DiplomacyPage,
     pub(super) draft: Option<(usize, TreatyOffer)>,
     /// The leader's answer to the last thing we said.
-    pub(super) feedback: Option<(usize, String)>,
+    pub(super) feedback: Option<(usize, Said)>,
     /// The open group in each column, ours first.
     pub(super) open: [Option<usize>; 2],
     /// First row shown in our column, theirs, our table side and theirs.
@@ -58,8 +105,8 @@ impl DiplomacyState {
         }
     }
 
-    pub(super) fn say(&mut self, owner: usize, words: impl Into<String>) {
-        self.feedback = Some((owner, words.into()));
+    pub(super) fn say(&mut self, owner: usize, said: Said) {
+        self.feedback = Some((owner, said));
     }
 }
 
@@ -71,6 +118,7 @@ pub(super) struct DiplomacyArt {
     up: Texture2D,
     down: Texture2D,
     portraits: HashMap<&'static str, Texture2D>,
+    speeches: Speeches,
 }
 
 impl DiplomacyArt {
@@ -85,7 +133,15 @@ impl DiplomacyArt {
             texture.set_filter(FilterMode::Nearest);
             Ok(texture)
         };
+        let text = match media.lookup("Conquests/Text/diplomacy.txt")? {
+            Some(found) => found.path,
+            None => media.resolve("Text/diplomacy.txt")?,
+        };
+        let speeches = Speeches::parse(
+            &std::fs::read(&text).map_err(|error| AssetError::io("read asset", &text, error))?,
+        );
         Ok(Self {
+            speeches,
             talk: art("talk_offer")?,
             counter: art("counter")?,
             consider: art("consider")?,
@@ -110,6 +166,35 @@ const COLUMN_TOP: f32 = 230.0;
 const COLUMN_WIDTH: f32 = 194.0;
 const COLUMN_ROWS: usize = 17;
 const TABLE_ROWS: usize = 4;
+
+fn speaker(owner: usize, view: &DiplomacyMeetingView) -> Speaker {
+    Speaker {
+        civilization: view.civilization_id.clone(),
+        them: view.them.clone(),
+        us: view.us.clone(),
+        power: view.power,
+        mood: match view.attitude {
+            "Furious" => 2,
+            "Annoyed" => 1,
+            _ => 0,
+        },
+        // Steady through a turn, different from one turn or leader to the next.
+        pick: view.turn.unsigned_abs() as usize * 7 + owner,
+        give: String::new(),
+    }
+}
+
+/// One of our own lines, quoted.
+fn ours(
+    art: &DiplomacyArt,
+    owner: usize,
+    view: &DiplomacyMeetingView,
+    tag: &str,
+    fallback: &str,
+) -> String {
+    let words = art.speeches.say(tag, &speaker(owner, view));
+    format!("\"{}\"", words.as_deref().unwrap_or(fallback))
+}
 
 /// One frame of the screen: where it sits and what can be clicked.
 struct Frame {
@@ -142,14 +227,20 @@ impl Frame {
     }
 
     fn lines(&self, text: &str, y: f32, color: Color, rows: usize) {
-        for (row, line) in wrap(text, TEXT, 410.0).iter().take(rows).enumerate() {
-            let at = self.at(516.0, y + row as f32 * 19.0);
-            centred(line, at, TEXT, color);
+        // Long speeches are set smaller so that they are not cut off.
+        let (size, step) = if wrap(text, TEXT, 410.0).len() > rows {
+            (14, 15.0)
+        } else {
+            (TEXT, 19.0)
+        };
+        for (row, line) in wrap(text, size, 420.0).iter().take(rows + 1).enumerate() {
+            let at = self.at(516.0, y + row as f32 * step);
+            centred(line, at, size, color);
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     /// Up and down arrows for a list of `count` rows shown `shown` at a time.
+    #[allow(clippy::too_many_arguments)]
     fn scroller(
         &mut self,
         art: &DiplomacyArt,
@@ -210,7 +301,7 @@ impl Game {
         draw_texture(background, at.x, at.y, WHITE);
         self.draw_leader(art, &mut frame, owner, &view);
         match page {
-            DiplomacyPage::Talk => self.draw_talk(&mut frame, owner, &view),
+            DiplomacyPage::Talk => self.draw_talk(art, &mut frame, owner, &view),
             DiplomacyPage::Table => self.draw_table(assets, &mut frame, owner, &view),
             DiplomacyPage::Active => self.draw_agreements(&mut frame, owner, &view),
         }
@@ -281,32 +372,56 @@ impl Game {
         );
     }
 
-    fn leader_words(&self, owner: usize, view: &DiplomacyMeetingView) -> String {
-        if let Some((_, words)) = self
+    /// The leader's side of the talk, in Civ III's words where it has them.
+    fn leader_words(
+        &self,
+        art: &DiplomacyArt,
+        owner: usize,
+        view: &DiplomacyMeetingView,
+    ) -> String {
+        let speaker = speaker(owner, view);
+        if let Some((_, said)) = self
             .diplomacy
             .feedback
             .as_ref()
             .filter(|(to, _)| *to == owner)
         {
-            return words.clone();
+            let (tag, ours) = said.line();
+            return art
+                .speeches
+                .say(tag, &speaker)
+                .unwrap_or_else(|| ours.to_owned());
         }
         if !view.can_negotiate && view.ai_offer.is_none() {
             return "Our envoys have lost touch. Meet us again to negotiate.".to_owned();
         }
-        if view.ai_offer.is_some() {
-            return "We have a proposal for you.".to_owned();
-        }
-        match view.pact {
-            Pact::War => "Our nations are at war. Have you come to talk peace?",
-            Pact::Ceasefire | Pact::Armistice => "Our armies hold their ground. What do you want?",
-            Pact::Peace => "Our diplomats are ready to discuss our relations.",
-            Pact::Alliance => "Our alliance joins our fortunes. What shall we discuss?",
-        }
-        .to_owned()
+        let war = view.pact == Pact::War;
+        let (tag, ours) = match &view.ai_offer {
+            Some(offer) if war && offer.pact.is_some() => ("AIPEACETREATY", "Let us end this war."),
+            Some(_) if war => ("AICOUNTERWAR", "We have a proposal for you."),
+            Some(_) => ("AICOUNTERPEACE", "We have a proposal for you."),
+            None if self.diplomacy.page == DiplomacyPage::Table => {
+                ("AIPROPOSALRESPONSE", "What do you propose?")
+            }
+            None if war => ("AIWARGREETINGS", "Have you come to talk peace?"),
+            None if view.pact == Pact::Alliance => {
+                ("AIALLIANCEGREETINGS", "What shall we discuss, friend?")
+            }
+            None => ("AIPEACEGREETINGS", "What shall we discuss?"),
+        };
+        art.speeches
+            .say(tag, &speaker)
+            .unwrap_or_else(|| ours.to_owned())
     }
 
-    fn draw_talk(&self, frame: &mut Frame, owner: usize, view: &DiplomacyMeetingView) {
-        let words = format!("\"{}\"", self.leader_words(owner, view));
+    fn draw_talk(
+        &self,
+        art: &DiplomacyArt,
+        frame: &mut Frame,
+        owner: usize,
+        view: &DiplomacyMeetingView,
+    ) {
+        let words = format!("\"{}\"", self.leader_words(art, owner, view));
         frame.lines(&words, 370.0, TEAL, 4);
         if view.ai_offer.is_some() {
             frame.reply(
@@ -315,18 +430,22 @@ impl Game {
                 UiAction::DiplomacyPage(DiplomacyPage::Table),
             );
         } else if view.can_negotiate {
-            frame.reply(
-                "\"We'd like to propose a deal.\"",
-                470.0,
-                UiAction::ClearTable(owner),
+            let propose = ours(
+                art,
+                owner,
+                view,
+                "USERPROPOSAL",
+                "We'd like to propose a deal.",
             );
+            frame.reply(&propose, 470.0, UiAction::ClearTable(owner));
         }
         frame.reply(
             "\"What agreements stand between us?\"",
             493.0,
             UiAction::DiplomacyPage(DiplomacyPage::Active),
         );
-        frame.reply("\"Goodbye.\"", 516.0, UiAction::ToggleDiplomacy);
+        let goodbye = ours(art, owner, view, "USEREXIT", "Goodbye.");
+        frame.reply(&goodbye, 516.0, UiAction::ToggleDiplomacy);
     }
 
     fn draw_table(
@@ -340,8 +459,8 @@ impl Game {
         let offer = &view.offer;
         let theirs = view.ai_offer.as_ref() == Some(offer);
         let editable = view.can_negotiate;
-        let words = format!("\"{}\"", self.leader_words(owner, view));
-        frame.lines(&words, 366.0, TEAL, 3);
+        let words = format!("\"{}\"", self.leader_words(art, owner, view));
+        frame.lines(&words, 366.0, TEAL, 4);
         for side in 0..2 {
             self.draw_column(art, frame, owner, view, side, editable);
         }
@@ -377,34 +496,42 @@ impl Game {
         }
 
         let empty = offer.pact.is_none() && !offer.bundled();
+        let reply = |tag, fallback| ours(art, owner, view, tag, fallback);
         if theirs {
-            frame.reply(
-                "\"Very well, we accept.\"",
-                646.0,
-                UiAction::AcceptOffer(owner, offer.clone()),
-            );
-            frame.reply("\"No, we decline.\"", 668.0, UiAction::DeclineOffer(owner));
+            let accept = reply("USERACCEPT", "Very well, we accept.");
+            let accepting = UiAction::AcceptOffer(owner, offer.clone());
+            frame.reply(&accept, 646.0, accepting);
+            let decline = reply("USERREJECT", "No, we decline.");
+            frame.reply(&decline, 668.0, UiAction::DeclineOffer(owner));
         } else if editable && !empty {
-            frame.reply(
-                "\"Will you accept this deal?\"",
-                646.0,
-                UiAction::ProposeTreaty(owner, offer.clone()),
-            );
+            let propose = reply("USEROFFER", "Will you accept this deal?");
+            let proposing = UiAction::ProposeTreaty(owner, offer.clone());
+            frame.reply(&propose, 646.0, proposing);
             if offer.vassalage.is_none()
                 && (offer.pact.is_some() || offer.terms[1] != Default::default())
             {
-                frame.reply(
-                    "\"What would you need for this?\"",
-                    668.0,
-                    UiAction::AskPrice(owner, offer.clone()),
-                );
+                let wanted: Vec<_> = self
+                    .term_rows(offer, 1)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect();
+                // A pact alone is asked for as a treaty, anything else by name.
+                let tag = if offer.terms[1] == Default::default() {
+                    "USERASKFORTREATY"
+                } else {
+                    "USERASKFORCOUNTER"
+                };
+                let mut speaker = speaker(owner, view);
+                speaker.give = wanted.join(", ");
+                let ask = art.speeches.say(tag, &speaker);
+                let ask = ask.as_deref().unwrap_or("What would you need for this?");
+                let asking = UiAction::AskPrice(owner, offer.clone());
+                frame.reply(&format!("\"{ask}\""), 668.0, asking);
             }
         }
-        frame.reply(
-            "\"Forget it.\"",
-            690.0,
-            UiAction::DiplomacyPage(DiplomacyPage::Talk),
-        );
+        let forget = reply("USERNEVERMIND", "Forget it.");
+        let back = UiAction::DiplomacyPage(DiplomacyPage::Talk);
+        frame.reply(&forget, 690.0, back);
 
         if editable {
             let clear = frame.at(404.0, 741.0);
@@ -511,26 +638,8 @@ impl Game {
 
     /// One side of the table. A click takes a line back off it.
     #[allow(clippy::too_many_arguments)]
-    fn draw_terms(
-        &self,
-        art: &DiplomacyArt,
-        frame: &mut Frame,
-        owner: usize,
-        offer: &TreatyOffer,
-        side: usize,
-        heading: &str,
-        editable: bool,
-    ) {
-        // Ours reads on the right, theirs on the left, as in Civ III.
-        let right = side == 0;
-        let place = |text: &str, y: f32| {
-            let width = measure_cached(text, TEXT).width.min(196.0);
-            vec2(if right { 718.0 - width } else { 316.0 }, y)
-        };
-        let head = place(heading, 457.0);
-        let at = frame.at(head.x, head.y);
-        text_in(heading, at.x, at.y, f32::from(TEXT), 196.0, BLUE);
-
+    /// One side of the table, each line with the offer that is left without it.
+    fn term_rows(&self, offer: &TreatyOffer, side: usize) -> Vec<(String, TreatyOffer)> {
         let terms = &offer.terms[side];
         let mut rows: Vec<(String, TreatyOffer)> = Vec::new();
         let without = |change: &dyn Fn(&mut TreatyOffer)| {
@@ -575,6 +684,31 @@ impl Game {
             let changed = without(&|o| o.terms[side] = terms.remove_city(city));
             rows.push((name, changed));
         }
+        rows
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_terms(
+        &self,
+        art: &DiplomacyArt,
+        frame: &mut Frame,
+        owner: usize,
+        offer: &TreatyOffer,
+        side: usize,
+        heading: &str,
+        editable: bool,
+    ) {
+        // Ours reads on the right, theirs on the left, as in Civ III.
+        let right = side == 0;
+        let place = |text: &str, y: f32| {
+            let width = measure_cached(text, TEXT).width.min(196.0);
+            vec2(if right { 718.0 - width } else { 316.0 }, y)
+        };
+        let head = place(heading, 457.0);
+        let at = frame.at(head.x, head.y);
+        text_in(heading, at.x, at.y, f32::from(TEXT), 196.0, BLUE);
+
+        let rows = self.term_rows(offer, side);
 
         let first = self.diplomacy.scroll[2 + side].min(rows.len().saturating_sub(TABLE_ROWS));
         let count = rows.len();

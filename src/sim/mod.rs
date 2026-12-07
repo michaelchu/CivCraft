@@ -59,7 +59,7 @@ pub(crate) use client_views::{
 pub(crate) use client_views::{
     Citizen, CityContextView, CityListRow, CityManagerView, DiplomacyMeetingView,
     DiplomacyRivalView, DomesticView, GameOverView, GovernmentView, MinimapCityView,
-    MinimapTileView, MusicCueView, RenderTileView, RenderedCityView, RenderedUnitView,
+    MinimapTileView, MusicCueView, Nation, RenderTileView, RenderedCityView, RenderedUnitView,
     ResearchProgressView, SelectableUnitView, SpaceshipAssemblyView, TechnologyResearchView,
     TopBarView, UnitActionView, UnitContextView, UnitFidgetView,
 };

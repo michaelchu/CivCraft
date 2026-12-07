@@ -1,6 +1,8 @@
 //! Dispatch of UI actions into simulation commands and client state changes.
 
+use super::diplomacy_screen::Said;
 use super::*;
+use crate::sim::DealVerdict;
 
 impl Game {
     /// The screen as it opens on `target`: at the table if they have an offer.
@@ -475,31 +477,52 @@ impl Game {
                 self.diplomacy.page = diplomacy_screen::DiplomacyPage::Table;
                 self.set_table(owner, TreatyOffer::default());
             }
-            UiAction::AskPrice(owner, wanted) => match self.sim.asking_price_view(owner, &wanted) {
-                Some(price) => {
-                    self.set_table(owner, price);
-                    self.diplomacy.say(owner, "That is what it would take.");
+            UiAction::AskPrice(owner, wanted) => {
+                let war = self.sim.pact(HUMAN, owner) == Pact::War;
+                match self.sim.asking_price_view(owner, &wanted) {
+                    Some(price) => {
+                        self.set_table(owner, price);
+                        self.diplomacy.say(owner, Said::Price { war });
+                    }
+                    None => self.diplomacy.say(owner, Said::NoPrice { war }),
                 }
-                None => self
-                    .diplomacy
-                    .say(owner, "Nothing you have would persuade us."),
-            },
+            }
             UiAction::CancelDeal(id) => {
                 self.sim.apply(Command::CancelDeal(id));
                 self.diplomacy.scroll = [0; 4];
             }
             UiAction::ProposeTreaty(owner, offer) => {
+                let war = self.sim.pact(HUMAN, owner) == Pact::War;
+                let view = self.sim.diplomacy_meeting_view(owner, None);
+                let distrusted =
+                    view.is_some_and(|view| view.distrusts_us) && offer.terms[HUMAN].has_per_turn();
+                let verdict = self.sim.deal_verdict_view(owner, &offer);
+                let vassalage = offer.vassalage.is_some();
+                let gift = offer.pact.is_none() && offer.terms[1] == Default::default();
                 let accepted = self.sim.apply(Command::ProposeTreaty(owner, offer));
-                let message = self
-                    .sim
-                    .campaign_messages_view()
-                    .last()
-                    .cloned()
-                    .unwrap_or_else(|| "The treaty proposal could not be delivered.".to_owned());
+                let said = if vassalage {
+                    Said::Words(
+                        self.sim
+                            .campaign_messages_view()
+                            .last()
+                            .cloned()
+                            .unwrap_or_else(|| "The proposal could not be delivered.".to_owned()),
+                    )
+                } else if accepted && gift {
+                    Said::Gift
+                } else if accepted {
+                    Said::Accepted { war }
+                } else if distrusted {
+                    Said::BrokenWord
+                } else if verdict == DealVerdict::Never {
+                    Said::Never
+                } else {
+                    Said::Short
+                };
                 if accepted {
                     self.set_table(owner, TreatyOffer::default());
                 }
-                self.diplomacy.say(owner, message);
+                self.diplomacy.say(owner, said);
             }
             UiAction::ReleaseVassal(other) => {
                 self.sim.apply(Command::ReleaseVassal(other));
@@ -512,20 +535,14 @@ impl Game {
                 self.diplomacy.draft = None;
                 self.diplomacy.page = diplomacy_screen::DiplomacyPage::Talk;
                 if accepted {
-                    let message = self
-                        .sim
-                        .campaign_messages_view()
-                        .last()
-                        .cloned()
-                        .unwrap_or_else(|| "Treaty terms agreed.".to_owned());
-                    self.diplomacy.say(other, message);
+                    self.diplomacy.say(other, Said::Thanks);
                 }
             }
             UiAction::DeclineOffer(other) => {
                 self.sim.apply(Command::DeclineOffer(other));
                 self.diplomacy.draft = None;
                 self.diplomacy.page = diplomacy_screen::DiplomacyPage::Talk;
-                self.diplomacy.say(other, "As you wish.");
+                self.diplomacy.say(other, Said::Declined);
             }
             UiAction::ToggleReligion => {
                 self.overlay.toggle(Overlay::Religion);

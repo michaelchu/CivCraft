@@ -168,6 +168,11 @@ mod tests {
             can_release: false,
             others: vec![1],
             deals: Vec::new(),
+            them: Default::default(),
+            us: Default::default(),
+            power: 1,
+            distrusts_us: false,
+            turn: 0,
         }
     }
 

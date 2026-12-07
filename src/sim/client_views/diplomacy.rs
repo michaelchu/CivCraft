@@ -69,7 +69,47 @@ impl Simulation {
                 .map(|rival| rival.owner)
                 .collect(),
             deals: self.deal_views(owner),
+            them: self.nation(owner),
+            us: self.nation(HUMAN),
+            power: self.relative_power(owner),
+            distrusts_us: self.promise_distrusted(owner, HUMAN),
+            turn: self.turn,
         })
+    }
+
+    fn nation(&self, owner: usize) -> Nation {
+        let player = &self.players[owner];
+        let rules = player
+            .civilization_id
+            .as_deref()
+            .and_then(crate::rules::civilizations::by_id);
+        Nation {
+            leader: player.leader_name(),
+            name: player.name.clone(),
+            noun: rules.map_or_else(|| player.name.clone(), |rules| rules.noun.clone()),
+            adjective: rules.map_or_else(|| player.name.clone(), |rules| rules.adjective.clone()),
+        }
+    }
+
+    fn relative_power(&self, owner: usize) -> usize {
+        let army = |side: usize| -> i32 {
+            self.units
+                .iter()
+                .filter(|unit| unit.owner == side)
+                .map(|unit| {
+                    let stats = unit.kind.stats();
+                    stats.attack + stats.defense
+                })
+                .sum()
+        };
+        let (theirs, ours) = (army(owner), army(HUMAN));
+        if theirs * 3 < ours * 2 {
+            0
+        } else if theirs * 2 > ours * 3 {
+            2
+        } else {
+            1
+        }
     }
 
     fn attitude_word(&self, owner: usize) -> &'static str {
