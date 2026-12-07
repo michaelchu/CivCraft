@@ -57,19 +57,3 @@ jobs:
         run: |
           cargo build --locked --no-default-features --features scenarios --bin headless_sim
           ./target/debug/headless_sim --scenario city-healing --turns 1 --report "$RUNNER_TEMP/healing.json"
-
-  # Re-runs the whole suite instrumented (the slowest job), so it only runs on
-  # main and the PR gate is not held up by it.
-  coverage:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: llvm-tools-preview
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@cargo-llvm-cov
-      - name: Run tests and print coverage summary
-        run: cargo llvm-cov --all-targets
