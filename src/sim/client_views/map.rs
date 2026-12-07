@@ -215,7 +215,6 @@ impl Simulation {
             civilization_id: self.players[city.owner].civilization_id.clone(),
             art_style: observed.art_style,
             art_era: observed.art_era,
-            occupied: observed.occupied,
             disorder: observed.disorder,
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),

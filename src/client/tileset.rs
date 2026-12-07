@@ -1296,6 +1296,7 @@ pub(super) struct ArtTileset {
     bomb_effect: Option<EffectAnimation>,
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
+    disorder_effect: Option<EffectAnimation>,
     unit_animation_sources: HashMap<String, UnitAnimationSource>,
     unit_sound_sources: HashMap<String, HashMap<String, UnitSoundSource>>,
     animation_pacing: super::unit_animation_pacing::UnitAnimationPacing,
@@ -1497,6 +1498,13 @@ struct EffectAnimation {
     frame_columns: usize,
     frame_rows: usize,
     duration_seconds: f64,
+    /// The FLC's own delay between frames, for effects that loop.
+    frame_seconds: f64,
+}
+
+/// Which frame of a looping animation shows `elapsed` seconds into play.
+fn looping_frame(elapsed: f64, frame_seconds: f64, frame_count: usize) -> usize {
+    (elapsed.max(0.0) / frame_seconds.max(0.001)) as usize % frame_count.max(1)
 }
 
 fn load_optional_effect_animation(
@@ -1543,6 +1551,7 @@ fn load_optional_effect_animation(
         frame_columns,
         frame_rows,
         duration_seconds,
+        frame_seconds: flic.animation_speed as f64 / 1000.0,
     }))
 }
 
@@ -2001,6 +2010,11 @@ impl ArtTileset {
             "Art/Animations/SDI/Laser.flc",
             default_team_palette,
         )?;
+        let disorder_effect = load_optional_effect_animation(
+            &theme.media,
+            "Art/Animations/Disorder/CivilDisorder.flc",
+            None,
+        )?;
         Ok(Self {
             art,
             atlas: RefCell::default(),
@@ -2019,6 +2033,7 @@ impl ArtTileset {
             bomb_effect,
             sam_effect,
             sdi_effect,
+            disorder_effect,
             unit_animation_sources: resolved_unit_paths,
             unit_sound_sources,
             animation_pacing,
@@ -2071,6 +2086,17 @@ impl ArtTileset {
                 ..Default::default()
             },
         );
+    }
+
+    /// Civ III's smoke and fire over a city in civil disorder.
+    pub(super) fn draw_disorder_smoke(&self, elapsed: f64, center: Vec2, zoom: f32) {
+        let Some(effect) = self.disorder_effect.as_ref() else {
+            return;
+        };
+        let frame = looping_frame(elapsed, effect.frame_seconds, effect.frame_count);
+        // Aim at the middle of the frame's slot: draw_effect_animation floors.
+        let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
+        Self::draw_effect_animation(effect, 0, progress, center, zoom);
     }
 
     pub(super) fn draw_bomb_effect(
@@ -3030,6 +3056,14 @@ fn draw_sprite(texture: &Texture2D, center: Vec2, size: Vec2, source: Rect) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_looping_effect_steps_through_its_frames_and_starts_over() {
+        assert_eq!(super::looping_frame(0.0, 0.1, 20), 0);
+        assert_eq!(super::looping_frame(0.25, 0.1, 20), 2);
+        assert_eq!(super::looping_frame(2.05, 0.1, 20), 0);
+        assert_eq!(super::looping_frame(1.0, 0.0, 0), 0);
+    }
+
     #[test]
     fn tundra_transition_uses_only_the_biomes_that_are_present() {
         // Green is a sentinel for the old grass proxy. Only native pure-biome

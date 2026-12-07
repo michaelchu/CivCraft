@@ -1,36 +1,7 @@
-//! Native vector overlays for cities on the world map.
+//! Native vector overlays for units on the world map.
 use super::*;
 
 impl Game {
-    pub(super) fn draw_city_overlay(&self, _assets: &Assets, center: Vec2, zoom: f32, col: i32) {
-        let color = if col == 2 {
-            Color::from_rgba(230, 198, 95, 235)
-        } else {
-            Color::from_rgba(210, 76, 67, 235)
-        };
-        let radius = 8.0 * zoom;
-        draw_circle(
-            center.x + 27.0 * zoom,
-            center.y - 18.0 * zoom,
-            radius,
-            color,
-        );
-        draw_circle_lines(
-            center.x + 27.0 * zoom,
-            center.y - 18.0 * zoom,
-            radius,
-            1.5 * zoom,
-            BLACK,
-        );
-        draw_text(
-            if col == 2 { "O" } else { "!" },
-            center.x + 24.0 * zoom,
-            center.y - 14.5 * zoom,
-            13.0 * zoom,
-            BLACK,
-        );
-    }
-
     pub(super) fn unit_has_health_bar(unit: &RenderedUnitView) -> bool {
         unit.attack > 0 || unit.defense > 0
     }

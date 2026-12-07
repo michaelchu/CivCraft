@@ -482,7 +482,6 @@ pub(crate) struct RenderedCityView {
     pub(crate) civilization_id: Option<String>,
     pub(crate) art_style: u8,
     pub(crate) art_era: u8,
-    pub(crate) occupied: bool,
     pub(crate) disorder: bool,
     pub(crate) capital: bool,
     pub(crate) growth_label: Option<String>,

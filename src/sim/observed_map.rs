@@ -34,7 +34,6 @@ pub(crate) struct ObservedCity {
     pub(crate) art_style: u8,
     #[serde(alias = "civ3_era")]
     pub(crate) art_era: u8,
-    pub(crate) occupied: bool,
     pub(crate) disorder: bool,
     pub(crate) remembered: bool,
 }
@@ -399,7 +398,7 @@ impl Simulation {
             },
             1,
         );
-        self.remember_render_positions_with_sight(&render_seen, render_scope.as_deref(), true);
+        self.remember_render_positions(&render_seen, render_scope.as_deref());
         drop(_profile);
         let _profile = profiler.scope("visibility.refresh.share_render_memory");
         self.share_render_memory(render_scope.as_deref());
@@ -502,13 +501,6 @@ impl Simulation {
     }
 
     pub(crate) fn observed_city(&self, city: &City) -> ObservedCity {
-        self.observed_city_with_occupancy(
-            city,
-            self.units.iter().any(|u| (u.x, u.y) == (city.x, city.y)),
-        )
-    }
-
-    fn observed_city_with_occupancy(&self, city: &City, occupied: bool) -> ObservedCity {
         // Appearance needs luxury and mood, but not the forecast's upkeep scans/sorts.
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("observed_city.yields");
@@ -548,7 +540,6 @@ impl Simulation {
                 .map(|civilization| civilization.city_art_style)
                 .unwrap_or(2),
             art_era,
-            occupied,
             disorder,
             remembered: false,
         }
@@ -592,15 +583,13 @@ impl Simulation {
     }
 
     pub(crate) fn render_cities_where(&self, include: impl Fn(&City) -> bool) -> Vec<ObservedCity> {
-        let occupied: std::collections::HashSet<_> =
-            self.units.iter().map(|u| (u.x, u.y)).collect();
         self.render_city_sources()
             .into_values()
             .filter(|(city, _)| include(city))
             .map(|(city, remembered)| {
-                remembered.cloned().unwrap_or_else(|| {
-                    self.observed_city_with_occupancy(city, occupied.contains(&(city.x, city.y)))
-                })
+                remembered
+                    .cloned()
+                    .unwrap_or_else(|| self.observed_city(city))
             })
             .collect()
     }
@@ -610,21 +599,8 @@ impl Simulation {
     }
 
     fn remember_render_positions(&mut self, visible: &[Vec<bool>], scope: Option<&[usize]>) {
-        self.remember_render_positions_with_sight(visible, scope, false);
-    }
-
-    fn remember_render_positions_with_sight(
-        &mut self,
-        visible: &[Vec<bool>],
-        scope: Option<&[usize]>,
-        visible_is_current_sight: bool,
-    ) {
         self.observed_map.revision = self.observed_map.revision.saturating_add(1);
         let revision = self.observed_map.revision;
-        let mut occupied = vec![false; self.tiles.len()];
-        for unit in &self.units {
-            occupied[self.map_wrap.index(unit.x, unit.y)] = true;
-        }
         let mut city_snapshots = vec![None; self.cities.len()];
         let mut index_dirty = false;
         for (owner, visible) in visible.iter().enumerate() {
@@ -693,23 +669,14 @@ impl Simulation {
                 if scope.is_none_or(|indices| indices.binary_search(&index).is_ok())
                     && (visible[index] || self.reveals_cities(owner))
                 {
-                    // City visibility and unit visibility are independent.
-                    // A map-show operation can reveal a city site while its
-                    // garrison remains hidden.
-                    let has_sight = if visible_is_current_sight {
-                        visible[index]
-                    } else {
-                        self.has_main_sight_at(owner, city.x, city.y)
-                    };
                     let _appearance_profile = self
                         .trace
                         .profiler()
                         .scope("visibility.render_memory.city_appearance");
-                    let base = city_snapshots[city_index]
-                        .get_or_insert_with(|| self.observed_city_with_occupancy(city, false));
+                    let base =
+                        city_snapshots[city_index].get_or_insert_with(|| self.observed_city(city));
                     drop(_appearance_profile);
                     let mut observed = base.clone();
-                    observed.occupied = has_sight && occupied[index];
                     observed.remembered = true;
                     let _store_profile = self
                         .trace
@@ -764,7 +731,7 @@ impl Simulation {
             .filter(|(_, _, distance)| distance * distance <= radius_sq.max(0))
             .map(|(tx, ty, _)| self.map_wrap.index(tx, ty))
             .collect::<Vec<_>>();
-        // remember_render_positions_with_sight uses binary_search on scoped
+        // remember_render_positions uses binary_search on scoped
         // indices when storing and pruning city memories. tiles_within_steps returns
         // breadth-first order, not index order.
         indices.sort_unstable();

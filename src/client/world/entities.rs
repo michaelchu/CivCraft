@@ -32,7 +32,6 @@ impl Game {
             city.art_style,
             city.art_era,
             city.civilization_id.as_deref(),
-            city.occupied,
             city.disorder,
             center,
             zoom,
@@ -50,11 +49,11 @@ impl Game {
         style: u8,
         era: u8,
         civilization_id: Option<&str>,
-        occupied: bool,
         disorder: bool,
         center: Vec2,
         zoom: f32,
     ) {
+        let world_zoom = zoom;
         let zoom = zoom * WORLD_ART_SCALE;
         // Civ III sheets are four eras by three population bands.
         let col = match size {
@@ -79,11 +78,10 @@ impl Game {
                 ..Default::default()
             },
         );
-        if occupied {
-            self.draw_city_overlay(assets, center, zoom, 2);
-        }
         if disorder {
-            self.draw_city_overlay(assets, center, zoom, 5);
+            assets
+                .art_tileset
+                .draw_disorder_smoke(get_time(), center, world_zoom);
         }
     }
 

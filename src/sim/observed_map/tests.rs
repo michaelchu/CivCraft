@@ -247,23 +247,8 @@ fn improvements_and_occupancy_are_frozen_outside_sight() {
     assert!(!tile.pollution && !tile.fallout && !tile.hut && !tile.mine);
     assert!(tile.irrigation);
     assert!(tile.resource.is_none());
-    assert!(
-        game.render_cities()
-            .iter()
-            .find(|c| c.city.x == 20 && c.city.y == 24)
-            .unwrap()
-            .occupied
-    );
     crate::sim::ui_review::ui_review_reobserve_map(&mut game);
     assert!(game.render_tile(20, 24).pollution);
-    assert!(
-        !game
-            .render_cities()
-            .iter()
-            .find(|c| c.city.x == 20 && c.city.y == 24)
-            .unwrap()
-            .occupied
-    );
 }
 
 #[test]
