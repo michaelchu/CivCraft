@@ -710,3 +710,30 @@ fn the_city_list_shows_every_citizen_and_the_treasury() {
     );
     assert_eq!(view.treasury, game.players[HUMAN].gold);
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn the_city_list_keeps_specialists_and_counts_coinage() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.create_city(HUMAN, 10, 24);
+    game.cities[0].size = 4;
+    game.cities[0].specialists = [1, 0, 0];
+    game.cities[0].confused_citizens = 4;
+    let coinage = Building::all()
+        .find(|building| building.data().genus == crate::rules::Genus::Convert)
+        .unwrap();
+    game.cities[0].production = Production::Building(coinage);
+    game.cities[0].shields = 9;
+
+    let view = game.domestic_view(HUMAN);
+    let row = &view.cities[0];
+    assert_eq!(row.citizens.len(), 4);
+    assert!(row.citizens.contains(&crate::sim::Citizen::Scientist));
+    let forecast = game.city_forecast(&game.cities[0]);
+    assert_eq!(
+        view.city_income,
+        forecast.gold + (9 + forecast.shield_surplus()).max(0)
+    );
+}

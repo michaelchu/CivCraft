@@ -65,6 +65,9 @@ const SLIDER_STEP: f32 = 17.0;
 impl Game {
     pub(super) fn scroll_city_list(&mut self) {
         let (_, wheel) = mouse_wheel();
+        if wheel == 0.0 {
+            return;
+        }
         let cities = self.sim.domestic_view(HUMAN).cities.len();
         if wheel < 0.0 {
             self.city_list_scroll += 1;

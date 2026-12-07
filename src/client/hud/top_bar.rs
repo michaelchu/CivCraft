@@ -69,10 +69,13 @@ fn draw_volume_slider(
     draw_rectangle(handle_x - 5.0, row_y + 3.0, 10.0, 20.0, color);
 }
 
-/// Left edge of the floating button row: six buttons, plus one while a
+/// Buttons always in the row; the spaceship button comes on top of these.
+const BUTTON_COUNT: usize = 7;
+
+/// Left edge of the floating button row: seven buttons, plus one while a
 /// spaceship status is shown, right-aligned to the HUD margin.
 pub(super) fn controls_start_x(screen_width: f32, has_spaceship: bool) -> f32 {
-    let count = 6 + usize::from(has_spaceship);
+    let count = BUTTON_COUNT + usize::from(has_spaceship);
     screen_width - HUD_MARGIN - count as f32 * 42.0 + 4.0
 }
 
@@ -91,7 +94,7 @@ impl Game {
             return;
         };
         let status = view.spaceship_status;
-        let button_count = 6 + usize::from(status.is_some());
+        let button_count = BUTTON_COUNT + usize::from(status.is_some());
         let button_width = 38.0;
         let step = button_width + 4.0;
         let button_start = controls_start_x(width, status.is_some());
@@ -263,7 +266,7 @@ mod tests {
     fn controls_start_x_ends_at_the_margin_and_a_spaceship_button_widens_the_row() {
         let step = 42.0;
         let plain = controls_start_x(1280.0, false);
-        assert_eq!(plain + 6.0 * step - 4.0, 1280.0 - HUD_MARGIN);
+        assert_eq!(plain + 7.0 * step - 4.0, 1280.0 - HUD_MARGIN);
         assert_eq!(controls_start_x(1280.0, true), plain - step);
     }
 

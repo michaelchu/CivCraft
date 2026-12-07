@@ -56,8 +56,13 @@ impl Simulation {
                 city_income += forecast.gold;
                 maintenance += forecast.building_upkeep;
                 let (happy, unhappy, angry) = self.city_feelings(city, forecast.luxury);
-                let working = city.size - city.specialists.iter().sum::<i32>();
-                let content = (working - happy - unhappy - angry).max(0);
+                // Confused citizens add unhappiness without leaving their old
+                // mood, so fit the moods into the workers there are.
+                let working = (city.size - city.specialists.iter().sum::<i32>()).max(0);
+                let angry = angry.clamp(0, working);
+                let unhappy = unhappy.clamp(0, working - angry);
+                let happy = happy.clamp(0, working - angry - unhappy);
+                let content = working - happy - unhappy - angry;
                 let [scientists, taxmen, entertainers] = city.specialists;
                 let citizens = [
                     (Citizen::Happy, happy),
@@ -70,12 +75,23 @@ impl Simulation {
                 ]
                 .into_iter()
                 .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize))
-                .take(city.size.max(0) as usize)
                 .collect();
                 let shields = forecast.shield_surplus();
                 let missing = self.production_cost(owner, city.production) - city.shields;
                 let converts = matches!(city.production, Production::Building(building)
                     if building.data().genus == crate::rules::Genus::Convert);
+                // Coinage turns the stock and this turn's shields into gold.
+                if converts && self.can_produce(city, city.production) {
+                    city_income += (city.shields + shields).max(0);
+                }
+                // Stored shields can finish a project with no new income.
+                let turns = if converts {
+                    None
+                } else if missing <= shields.max(0) {
+                    Some(1)
+                } else {
+                    (shields > 0).then(|| (missing + shields - 1) / shields)
+                };
                 CityListRow {
                     id: city.id,
                     name: city.name.clone(),
@@ -88,8 +104,7 @@ impl Simulation {
                     citizens,
                     disorder: forecast.disorder,
                     producing: city.production.name(),
-                    turns: (!converts && shields > 0)
-                        .then(|| ((missing.max(1) + shields - 1) / shields).max(1)),
+                    turns,
                 }
             })
             .collect();
@@ -102,17 +117,20 @@ impl Simulation {
             && self
                 .cities_owned_by(owner)
                 .any(|city| city.has_building(Building::WALL_STREET));
+        let unit_costs: i32 = self
+            .national_unit_gold_upkeep(owner)
+            .paid
+            .iter()
+            .map(|&(_, cost)| cost)
+            .sum();
+        // Wall Street pays on the balance left after income and upkeep.
+        let balance = treasury + city_income - maintenance - unit_costs;
         DomesticView {
             cities,
             city_income,
-            interest: if wall_street { treasury.max(0) / 20 } else { 0 },
+            interest: if wall_street { balance.max(0) / 20 } else { 0 },
             maintenance,
-            unit_costs: self
-                .national_unit_gold_upkeep(owner)
-                .paid
-                .iter()
-                .map(|&(_, cost)| cost)
-                .sum(),
+            unit_costs,
             treasury,
             era,
         }
