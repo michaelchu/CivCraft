@@ -65,12 +65,6 @@ mod tests {
         // The score snapshot is refreshed at the next begin-turn boundary,
         // after city growth and end-of-turn world events have resolved.
         assert_eq!(connected.turn, connected_start_turn + 1);
-        assert_eq!(
-            connected.nation_scores[HUMAN].score_population,
-            connected
-                .cities_owned_by(HUMAN)
-                .map(|city| city.size)
-                .sum::<i32>()
-        );
+        assert_eq!(connected.nation_scores[HUMAN].history.len(), 1);
     }
 }

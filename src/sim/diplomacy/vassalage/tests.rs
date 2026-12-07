@@ -268,12 +268,11 @@ fn vassal_military_can_cross_protected_borders_without_transport_rights() {
 }
 
 #[test]
-fn conquest_includes_surviving_subjects_but_does_not_award_allied_victory() {
+fn conquest_includes_surviving_subjects() {
     let mut game = fixture();
     bind(&mut game, 0, 1, VassalKind::Capitulation);
     game.cities.retain(|c| c.owner != 2);
     game.units.retain(|u| u.owner != 2);
-    assert!(!game.check_allied_victory());
     game.check_game_over();
     assert!(game.game_over.is_some());
     assert!(game.player_alive(1));

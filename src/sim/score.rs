@@ -1,9 +1,10 @@
 //! Civilization score and ranking calculations.
 
 use super::*;
-use crate::rules::Genus;
 
 pub(super) const TURN_LIMIT: i32 = 540;
+/// Percent of the world's land and of its people that dominates it.
+pub(super) const DOMINATION_PERCENT: i64 = 66;
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct NationScore {
@@ -17,56 +18,29 @@ pub(super) struct NationScore {
     /// boundary values across saves made mid-turn.
     pub(super) score_culture: i64,
     pub(super) score_literacy: i32,
-    /// Remaining cached inputs used by get_civ_score() at the turn boundary.
-    pub(super) score_population: i32,
-    pub(super) score_technologies: i32,
-    pub(super) score_wonders: i32,
-    pub(super) score_spaceship: i32,
+    /// Points scored on every turn so far, summed by `ScorePart`.
+    pub(super) totals: [i64; 4],
+    /// One record for each turn scored, oldest first.
+    pub(crate) history: Vec<HistoryRecord>,
+}
+
+/// A nation's standing on one turn, for the histograph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct HistoryRecord {
+    pub(crate) year: i32,
+    pub(crate) score: i32,
+    pub(crate) power: i32,
 }
 
 impl Simulation {
     /// Rebuild the subset of Freeciv's begin-turn score cache consumed by
     /// culture victory and the Literate achievement.
     pub(super) fn refresh_score_snapshot(&mut self) {
-        let snapshots: Vec<_> = (0..self.players.len())
-            .map(|owner| {
-                let (population, technologies, wonders, spaceship) = if owner == BARBARIANS {
-                    (0, 0, 0, 0)
-                } else {
-                    let population = self.cities_owned_by(owner).map(|city| city.size).sum();
-                    let technologies = self.players[owner].known.len() as i32
-                        + self.players[owner].future_techs * 5 / 2;
-                    let wonders = self
-                        .cities_owned_by(owner)
-                        .flat_map(|city| city.buildings.iter())
-                        .filter(|building| building.data().genus == Genus::GreatWonder)
-                        .count() as i32;
-                    (
-                        population,
-                        technologies,
-                        wonders,
-                        self.spaceships[owner].score(),
-                    )
-                };
-                (
-                    self.civilization_culture(owner),
-                    self.literacy_score(owner),
-                    population,
-                    technologies,
-                    wonders,
-                    spaceship,
-                )
-            })
-            .collect();
-        for (score, (culture, literacy, population, technologies, wonders, spaceship)) in
-            self.nation_scores.iter_mut().zip(snapshots)
-        {
-            score.score_culture = culture;
-            score.score_literacy = literacy;
-            score.score_population = population;
-            score.score_technologies = technologies;
-            score.score_wonders = wonders;
-            score.score_spaceship = spaceship;
+        for owner in 0..self.players.len() {
+            let culture = self.civilization_culture(owner);
+            let literacy = self.literacy_score(owner);
+            self.nation_scores[owner].score_culture = culture;
+            self.nation_scores[owner].score_literacy = literacy;
         }
     }
 
@@ -93,20 +67,81 @@ impl Simulation {
         }
     }
 
+    /// What `owner` scores this turn, as Civ III counts it: happy citizens
+    /// twice, other citizens once, territory and future technology, all
+    /// multiplied by the difficulty level.
+    pub(super) fn turn_score_parts(&self, owner: usize) -> [i64; 4] {
+        let (mut happy, mut others) = (0, 0);
+        for city in self.cities_owned_by(owner) {
+            let luxury = self.city_forecast(city).luxury;
+            let pleased = self.city_feelings(city, luxury).0.clamp(0, city.size);
+            happy += i64::from(pleased) * 2;
+            others += i64::from(city.size - pleased);
+        }
+        let territory = self
+            .tiles
+            .iter()
+            .filter(|tile| tile.owner == Some(owner))
+            .count() as i64;
+        let future = i64::from(self.players[owner].future_techs);
+        let level = self.game_rules.difficulty as i64 + 1;
+        [happy, others, territory, future].map(|part| part * level)
+    }
+
+    /// Soldiers, people and land, as one number.
+    fn nation_power(&self, owner: usize) -> i32 {
+        let army: i32 = self
+            .units
+            .iter()
+            .filter(|unit| unit.owner == owner)
+            .map(|unit| {
+                let stats = unit.kind.stats();
+                stats.attack + stats.defense
+            })
+            .sum();
+        let people: i32 = self.cities_owned_by(owner).map(|city| city.size).sum();
+        let land = self
+            .tiles
+            .iter()
+            .filter(|tile| tile.owner == Some(owner))
+            .count() as i32;
+        army + people + land
+    }
+
+    /// Adds this turn to every nation's running score and history.
+    pub(super) fn record_turn_score(&mut self) {
+        let year = self.year;
+        for owner in 0..self.players.len() {
+            if owner == BARBARIANS {
+                continue;
+            }
+            let alive = self.player_alive(owner);
+            let parts = self.turn_score_parts(owner);
+            let power = if alive { self.nation_power(owner) } else { 0 };
+            let record = HistoryRecord {
+                year,
+                score: i32::try_from(parts.iter().sum::<i64>()).unwrap_or(i32::MAX),
+                power,
+            };
+            let nation = &mut self.nation_scores[owner];
+            for (total, part) in nation.totals.iter_mut().zip(parts) {
+                *total += part;
+            }
+            nation.history.push(record);
+        }
+    }
+
+    /// The average of each part over the turns scored so far.
+    pub(crate) fn score_parts(&self, owner: usize) -> [f64; 4] {
+        let nation = &self.nation_scores[owner];
+        match nation.history.len() {
+            0 => self.turn_score_parts(owner).map(|part| part as f64),
+            turns => nation.totals.map(|total| total as f64 / turns as f64),
+        }
+    }
+
     pub(crate) fn civilization_score(&self, owner: usize) -> i32 {
-        // Freeciv's total_player_citizens() reads the mood/specialist counts
-        // cached by calc_civ_score(), so population shares the begin-turn
-        // snapshot boundary with technology, wonders, spaceship, and culture.
-        let units = &self.nation_scores[owner];
-        // get_civ_score() uses the culture value cached by calc_civ_score.
-        let snapshot = &self.nation_scores[owner];
-        snapshot.score_population
-            + snapshot.score_technologies * 2
-            + snapshot.score_wonders * 5
-            + snapshot.score_spaceship
-            + units.units_built / 10
-            + units.units_killed / 3
-            + i32::try_from(snapshot.score_culture / 50).unwrap_or(i32::MAX)
+        self.score_parts(owner).iter().sum::<f64>() as i32
     }
 
     pub(crate) fn score_standings(&self) -> Vec<(usize, i32)> {
@@ -120,21 +155,42 @@ impl Simulation {
         scores
     }
 
-    pub(super) fn check_allied_victory(&mut self) -> bool {
-        let living: Vec<_> = (0..self.players.len())
-            .filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
-            .collect();
-        if living.len() > 1
-            && self.victory_enabled(crate::rules::engine_rules::VictoryCondition::Allied)
-            && living
+    /// Each nation's percent of the world's land and of its people.
+    pub(crate) fn world_shares(&self, owner: usize) -> (i64, i64) {
+        let land = self.tiles.iter().filter(|tile| !tile.terrain.is_water());
+        let (held, total) = land.fold((0, 0), |(held, total), tile| {
+            (held + i64::from(tile.owner == Some(owner)), total + 1)
+        });
+        let people = |owned: Option<usize>| -> i64 {
+            self.cities
                 .iter()
-                .enumerate()
-                .all(|(i, &owner)| living[..i].iter().all(|&other| self.allied(owner, other)))
-        {
-            self.game_over = Some("The surviving civilizations won an allied victory.".to_owned());
-            return true;
+                .filter(|city| owned.is_none_or(|owner| city.owner == owner))
+                .map(|city| i64::from(city.size))
+                .sum()
+        };
+        (
+            held * 100 / total.max(1),
+            people(Some(owner)) * 100 / people(None).max(1),
+        )
+    }
+
+    pub(super) fn check_domination_victory(&mut self) -> bool {
+        if !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::Domination) {
+            return false;
         }
-        false
+        let winner = (0..self.players.len())
+            .filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
+            .find(|&owner| {
+                let (land, people) = self.world_shares(owner);
+                land >= DOMINATION_PERCENT && people >= DOMINATION_PERCENT
+            });
+        if let Some(winner) = winner {
+            self.game_over = Some(format!(
+                "{} wins a domination victory.",
+                self.players[winner].name
+            ));
+        }
+        winner.is_some()
     }
 
     pub(super) fn check_turn_limit(&mut self) -> bool {
@@ -157,23 +213,48 @@ impl Simulation {
 mod tests {
     use super::*;
 
-    /// Mirrors Freeciv behavior.
     #[test]
-    fn score_counts_history_and_reference_integer_weights() {
+    fn score_is_the_average_of_every_turns_points() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
         game.create_city(HUMAN, 10, 20);
-        let city = &mut game.cities[0];
-        city.size = 7;
-        city.buildings
-            .extend([Building::LIBRARY, Building::APOLLO_PROGRAM]);
-        city.history = 45;
-        game.players[HUMAN].known = vec![Tech::ALPHABET];
-        game.players[HUMAN].future_techs = 1;
-        game.nation_scores[HUMAN].units_built = 19;
-        game.nation_scores[HUMAN].units_killed = 7;
-        game.refresh_score_snapshot();
-        // City history is retained as the Freeciv culture score input.
-        assert_eq!(game.civilization_score(HUMAN), 7 + 6 + 1 + 2);
+        game.cities[0].size = 3;
+        let first: i64 = game.turn_score_parts(HUMAN).iter().sum();
+        // Regent counts three times over.
+        assert_eq!(first % 3, 0);
+        game.record_turn_score();
+        game.cities[0].size = 5;
+        game.players[HUMAN].future_techs = 2;
+        let second: i64 = game.turn_score_parts(HUMAN).iter().sum();
+        assert!(second > first);
+        game.record_turn_score();
+        assert_eq!(
+            i64::from(game.civilization_score(HUMAN)),
+            (first + second) / 2
+        );
+        assert_eq!(game.score_parts(HUMAN)[3], 3.0);
+        assert_eq!(game.nation_scores[HUMAN].history.len(), 2);
+    }
+
+    #[test]
+    fn domination_needs_both_the_land_and_the_people() {
+        let mut game = Simulation::new(crate::mapgen::generate(42));
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        game.create_city(1, 30, 20);
+        game.cities[0].size = 9;
+        game.cities[1].size = 1;
+        for tile in &mut game.tiles {
+            tile.owner = None;
+        }
+        assert!(!game.check_domination_victory(), "people alone");
+        for tile in &mut game.tiles {
+            tile.owner = Some(HUMAN);
+        }
+        game.cities[1].size = 9;
+        assert!(!game.check_domination_victory(), "land alone");
+        game.cities[1].size = 1;
+        assert!(game.check_domination_victory());
+        assert!(game.game_over().unwrap().contains("domination"));
     }
 
     #[test]
@@ -208,23 +289,6 @@ mod tests {
     }
 
     #[test]
-    fn endgame_score_uses_cached_technology_and_wonder_counts() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.create_city(HUMAN, 10, 20);
-        game.cities[0].size = 7;
-        game.refresh_score_snapshot();
-        let score = game.civilization_score(HUMAN);
-
-        game.players[HUMAN].known.push(Tech::ALPHABET);
-        game.cities[0].buildings.push(Building::PYRAMIDS);
-        game.cities[0].size += 3;
-        assert_eq!(game.civilization_score(HUMAN), score);
-
-        game.refresh_score_snapshot();
-        assert_eq!(game.civilization_score(HUMAN), score + 10);
-    }
-
-    #[test]
     fn score_ending_follows_the_540th_completed_turn() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
         game.turn = 539;
@@ -235,25 +299,5 @@ mod tests {
 
         game.simulate_turn();
         assert!(game.game_over().unwrap().starts_with("Turn limit reached."));
-    }
-
-    #[test]
-    fn allied_victory_requires_every_surviving_pair_to_be_allied() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        let owners: Vec<_> = (0..game.players.len())
-            .filter(|&owner| owner != BARBARIANS && game.player_alive(owner))
-            .collect();
-        assert!(owners.len() > 2);
-        for (index, &owner) in owners.iter().enumerate() {
-            for &other in &owners[..index] {
-                if (owner, other) != (owners[1], owners[0]) {
-                    game.sign_pact(owner, other, Pact::Alliance);
-                }
-            }
-        }
-        assert!(!game.check_allied_victory());
-        game.sign_pact(owners[1], owners[0], Pact::Alliance);
-        assert!(game.check_allied_victory());
-        assert!(game.game_over().unwrap().contains("allied victory"));
     }
 }

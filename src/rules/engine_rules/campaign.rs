@@ -10,7 +10,7 @@ use super::{
     GoodsSelection, ResearchCostStyle, ResearchRulesetSettings, RevolutionType,
     TechnologyLeakageStyle, TechnologyUpkeepStyle, TradeGoodRulesetRecord, TradeRevenueStyle,
     TradeRouteBonus, TradeRouteCancellation, TradeRouteRulesetSettings, TradeRouteType,
-    TradeRouteTypeSettings, VictoryCondition,
+    TradeRouteTypeSettings,
 };
 use std::sync::OnceLock;
 
@@ -25,16 +25,6 @@ pub(crate) const INITIAL_CITY_RADIUS_SQ: i64 = 5;
 /// `game.ruleset [culture] migration_pml`: the per-mille migration weight
 /// given to a city's culture.
 pub(crate) const MIGRATION_PML: i32 = 50;
-
-impl VictoryCondition {
-    /// The `victories` server setting is `SPACERACE|ALLIED|CULTURE`.
-    pub(crate) const fn enabled_in_campaign(self) -> bool {
-        match self {
-            Self::SpaceRace | Self::Allied | Self::Culture => true,
-            Self::WorldPeace => false,
-        }
-    }
-}
 
 impl CalendarSettings {
     /// `game.ruleset [calendar]`.
@@ -265,13 +255,5 @@ mod tests {
         assert_eq!(settings.minimum_city_distance, 9);
         assert_eq!(settings.goods.len(), 1);
         assert!(settings.good("goods").is_some());
-    }
-
-    #[test]
-    fn victories_are_space_race_allied_and_culture() {
-        assert!(VictoryCondition::SpaceRace.enabled_in_campaign());
-        assert!(VictoryCondition::Allied.enabled_in_campaign());
-        assert!(VictoryCondition::Culture.enabled_in_campaign());
-        assert!(!VictoryCondition::WorldPeace.enabled_in_campaign());
     }
 }

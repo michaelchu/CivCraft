@@ -186,9 +186,8 @@ pub(crate) struct ResearchRulesetSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum VictoryCondition {
     SpaceRace,
-    Allied,
+    Domination,
     Culture,
-    WorldPeace,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

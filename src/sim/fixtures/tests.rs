@@ -33,7 +33,10 @@ fn presets_initialize_roster_knowledge_calendar_entities_and_diplomacy() {
     assert_ne!(game.players[0].researching, Tech::COMBUSTION);
     assert_eq!((game.turn, game.year), (120, 1900));
     assert_eq!(game.city_by_id(city).unwrap().founded_turn, 120);
-    assert_eq!(game.nation_scores[0].score_population, 3);
+    assert_eq!(
+        game.nation_scores[0].score_culture,
+        game.civilization_culture(0)
+    );
     assert_eq!(game.unit_by_id(ship).unwrap().owner, 1);
     assert_eq!(game.pact(0, 1), Pact::Peace);
     assert_eq!(game.diplomacy[&(0, 1)].trust, [5000, 3000]);

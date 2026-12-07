@@ -31,6 +31,8 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     for location in [(width / 4, height * 7 / 8), (width * 3 / 4, height * 7 / 8)] {
         let city_id = world.founding_city(HUMAN, location);
         world.city_history(city_id, 9_000);
+        // Enough people that the leader's culture, not domination, decides.
+        world.city_population(city_id, 8, None);
     }
 
     let map_area = i64::from(game.map_wrap.width()) * i64::from(game.map_wrap.height());

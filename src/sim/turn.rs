@@ -25,8 +25,7 @@ impl Simulation {
         match condition {
             VictoryCondition::Culture => victories.culture,
             VictoryCondition::SpaceRace => victories.space_race,
-            VictoryCondition::Allied => victories.allied,
-            VictoryCondition::WorldPeace => condition.enabled_in_campaign(),
+            VictoryCondition::Domination => victories.domination,
         }
     }
 
@@ -150,12 +149,12 @@ impl Simulation {
         self.advance_turn_clock();
         // srv_main.c::check_for_game_over runs after end_turn() but before the
         // next begin_turn() refreshes score. Preserve its precedence: game
-        // state, allied victory, culture victory, turn limit, spaceship.
+        // state, domination, culture victory, turn limit, spaceship.
         self.check_game_over();
         if self.game_over.is_some() {
             return;
         }
-        if self.check_allied_victory() {
+        if self.check_domination_victory() {
             return;
         }
         self.check_cultural_victory();
@@ -171,6 +170,7 @@ impl Simulation {
         drop(_profile);
         // begin_turn() calculates score before begin-phase activities and AI.
         self.refresh_score_snapshot();
+        self.record_turn_score();
         self.trace.phase(trace::Phase::AiPlanning);
         self.begin_diplomatic_phase();
         // srv_main:begin_phase progresses activities with the previous
@@ -457,9 +457,8 @@ mod tests {
     fn campaign_victory_flags_match_the_selected_ruleset() {
         let game = Simulation::new(crate::mapgen::generate(42));
         assert!(game.victory_enabled(VictoryCondition::SpaceRace));
-        assert!(game.victory_enabled(VictoryCondition::Allied));
+        assert!(game.victory_enabled(VictoryCondition::Domination));
         assert!(game.victory_enabled(VictoryCondition::Culture));
-        assert!(!game.victory_enabled(VictoryCondition::WorldPeace));
     }
 
     #[test]

@@ -42,11 +42,6 @@ impl Spaceship {
     pub(super) fn parts_built(&self) -> usize {
         self.built.iter().filter(|&&n| n > 0).count()
     }
-
-    /// Score awarded for a finished ship (none until all ten parts exist).
-    pub(super) fn score(&self) -> i32 {
-        0
-    }
 }
 
 impl Simulation {

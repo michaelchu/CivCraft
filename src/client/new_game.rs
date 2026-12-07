@@ -90,7 +90,7 @@ const VICTORIES: [&str; 4] = [
     "Allow Space Race Victory",
     "Allow Cultural Victory",
     "Allow Conquest Victory",
-    "Allow Allied Victory",
+    "Allow Domination Victory",
 ];
 const SETTING_TITLES: [&str; 3] = ["Climate", "Temperature", "Age"];
 
@@ -218,7 +218,7 @@ impl Setup {
             0 => &mut victories.space_race,
             1 => &mut victories.culture,
             2 => &mut victories.conquest,
-            _ => &mut victories.allied,
+            _ => &mut victories.domination,
         }
     }
 
@@ -712,7 +712,7 @@ fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
         victories.space_race,
         victories.culture,
         victories.conquest,
-        victories.allied,
+        victories.domination,
     ];
     for (index, (label, on)) in VICTORIES.into_iter().zip(allowed).enumerate() {
         let y = 512.0 + 24.0 * index as f32;

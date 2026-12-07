@@ -173,7 +173,7 @@ pub(crate) struct Victories {
     pub(crate) space_race: bool,
     pub(crate) culture: bool,
     pub(crate) conquest: bool,
-    pub(crate) allied: bool,
+    pub(crate) domination: bool,
 }
 
 impl Default for Victories {
@@ -182,7 +182,7 @@ impl Default for Victories {
             space_race: true,
             culture: true,
             conquest: true,
-            allied: true,
+            domination: true,
         }
     }
 }
