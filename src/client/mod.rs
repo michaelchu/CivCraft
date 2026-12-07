@@ -174,6 +174,7 @@ pub(crate) enum UiAction {
     EndTurn,
     ToggleSpaceship,
     ToggleSpaceRace,
+    LaunchSpaceship,
     /// Sets the science, tax and luxury split from a rate slider.
     SetRates([i32; 3]),
     Specialist(u32, usize, i32),

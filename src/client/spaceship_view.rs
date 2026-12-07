@@ -295,14 +295,19 @@ impl Game {
         write(art.word(20, "View Space Race"), 833.0, 391.0, HEADING);
         actions.push((eye, UiAction::ToggleSpaceRace));
 
-        // The tenth component wins by itself, so this only shows how near it is.
+        // Lit, and it launches, once all ten components are in place.
         let complete = built.iter().all(|&built| built);
+        let launch = Rect::new(origin.x + 798.0, origin.y + 484.0, 120.0, 35.0);
         let column = if complete { 1.0 } else { 153.0 };
+        let row = if launch.contains(mouse) { 69.0 } else { 1.0 };
         sprite(
             &art.button,
-            Rect::new(column, 1.0, 151.0, 67.0),
+            Rect::new(column, row, 151.0, 67.0),
             at(782.0, 468.0),
         );
+        if complete {
+            actions.push((launch, UiAction::LaunchSpaceship));
+        }
         centred(
             art.word(4, "LAUNCH"),
             at(857.0, 508.0),

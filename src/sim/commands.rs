@@ -25,6 +25,8 @@ pub(crate) enum Command {
     Rebase(u32, i32, i32),
     Recon(u32, i32, i32),
     CancelOrder(u32),
+    /// Sends this side's finished spaceship, winning the space race.
+    LaunchSpaceship(usize),
     GoTo(u32, i32, i32),
     GoToGroup(Vec<u32>, i32, i32),
     Connect(u32, i32, i32),
@@ -173,6 +175,7 @@ impl Simulation {
             return false;
         }
         let applied = match command {
+            LaunchSpaceship(owner) => self.launch_spaceship(owner),
             MoveByDirection(id, direction) => {
                 self.try_move_unit(id, direction) != MoveResult::Blocked
             }

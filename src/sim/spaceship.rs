@@ -1,9 +1,10 @@
 //! Civ III spaceship: ten distinct components, each built once.
 //!
 //! The Conquests Civilopedia lists ten components that "may be built in any
-//! order" and "must be built prior to launch". The owner confirmed on
-//! 2026-11-22 that the space race is won as soon as the tenth part is built:
-//! there is no assembly, launch step, flight time or success roll.
+//! order" and "must be built prior to launch". The owner decided on
+//! 2026-12-07 that the player presses LAUNCH to win, and computer players
+//! launch as soon as the tenth part is built. There is no flight time or
+//! success roll.
 
 use super::*;
 
@@ -75,19 +76,27 @@ impl Simulation {
         self.spaceships[owner].built
     }
 
-    /// Records a finished part and ends the game when it is the tenth.
+    /// Records a finished part. A computer player launches with its tenth.
     pub(super) fn complete_space_part(&mut self, owner: usize, part: usize) {
         self.spaceships[owner].add_part(part);
-        if self.spaceships[owner].complete()
+        if self.players[owner].ai {
+            self.launch_spaceship(owner);
+        }
+    }
+
+    /// Sends a finished ship on its way, which wins the space race.
+    pub(super) fn launch_spaceship(&mut self, owner: usize) -> bool {
+        let launches = self.spaceships[owner].complete()
             && self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
             && self.player_alive(owner)
-            && self.game_over.is_none()
-        {
+            && self.game_over.is_none();
+        if launches {
             self.game_over = Some(format!(
-                "{} completed the spaceship and won the space race.",
+                "{} launched the spaceship and won the space race.",
                 self.players[owner].name
             ));
         }
+        launches
     }
 }
 
@@ -109,18 +118,29 @@ mod tests {
     }
 
     #[test]
-    fn tenth_part_wins_the_space_race_immediately() {
+    fn a_players_finished_ship_wins_when_launched() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
         for part in 0..9 {
             game.complete_space_part(HUMAN, part);
         }
-        assert!(game.game_over.is_none());
+        assert!(!game.apply(Command::LaunchSpaceship(HUMAN)), "one short");
         game.complete_space_part(HUMAN, 9);
+        assert!(game.game_over.is_none());
+        assert!(game.apply(Command::LaunchSpaceship(HUMAN)));
         assert!(
             game.game_over
                 .as_deref()
                 .is_some_and(|text| text.contains("space race"))
         );
+    }
+
+    #[test]
+    fn computer_players_launch_with_their_tenth_part() {
+        let mut game = Simulation::new(crate::mapgen::generate(42));
+        for part in 0..10 {
+            game.complete_space_part(1, part);
+        }
+        assert!(game.game_over.is_some());
     }
 }
 

@@ -329,6 +329,11 @@ impl Game {
                 self.overlay.toggle(Overlay::Spaceship);
             }
             UiAction::ToggleSpaceRace => self.space_race_shown = !self.space_race_shown,
+            UiAction::LaunchSpaceship => {
+                if self.sim.apply(Command::LaunchSpaceship(HUMAN)) {
+                    self.overlay = Overlay::None;
+                }
+            }
             UiAction::EndTurn => self.start_background_turn(),
             UiAction::CloseCity => {
                 self.selected_city = None;

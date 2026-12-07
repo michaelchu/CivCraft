@@ -53,8 +53,6 @@ The screen cannot match until the simulation has these.
 
 ## Spaceship screen
 
-- Launch: the tenth component wins at once, so LAUNCH never needs pressing.
-  Civ III's manual and screen have a launch step.
 - Capturing a capital does not destroy the ship being built there, as it does
   in Civ III.
 - An advance named after "Needs" opens the research screen; Civ III opens the
