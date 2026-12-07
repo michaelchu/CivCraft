@@ -15,14 +15,26 @@ impl Simulation {
         let pact = self.pact(HUMAN, owner);
         let ai_offer = self.treaty_offer(owner);
         let next_pact = self.next_pact(HUMAN, owner);
-        let offer = draft.or_else(|| ai_offer.clone()).unwrap_or(TreatyOffer {
-            pact: next_pact,
-            ..TreatyOffer::default()
-        });
+        let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
+        let connected = self.capitals_connected(HUMAN, owner);
         let sides = [HUMAN, owner].map(|side| {
             let other = if side == HUMAN { owner } else { HUMAN };
+            let spares = self
+                .capital_of(side)
+                .filter(|_| connected)
+                .map(|capital| self.connected_resources(capital).to_vec())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&resource| self.spare_copies(side, resource) > 0);
+            let (mut luxuries, mut strategics): (Vec<_>, Vec<_>) = spares
+                .filter(|resource| resource.is_luxury() || resource.is_strategic())
+                .partition(|resource| resource.is_luxury());
+            luxuries.sort_by_key(|resource| format!("{resource:?}"));
+            strategics.sort_by_key(|resource| format!("{resource:?}"));
             TreatySideView {
-                name: self.players[side].name.clone(),
+                spare_income: self.spare_income(side),
+                luxuries,
+                strategics,
                 gold: self.players[side].gold,
                 technologies: self
                     .treaty_trade_technologies(side, other)
@@ -37,7 +49,6 @@ impl Simulation {
             }
         });
         Some(DiplomacyMeetingView {
-            leader_line: format!("{} · {}", leader.name, leader.leader_name()),
             can_negotiate: self.can_negotiate(owner),
             ai_offer,
             pact,
@@ -45,11 +56,60 @@ impl Simulation {
             offer,
             sides,
             vassal_offer: self.vassal_offer_view(owner),
+            civilization_id: leader.civilization_id.clone(),
+            leader_name: leader.leader_name(),
+            civ_name: leader.name.clone(),
+            attitude: self.attitude_word(owner),
+            pact_turns: self.pact_turns(HUMAN, owner),
+            can_cancel_pact: pact != Pact::War && !self.same_vassal_group(HUMAN, owner),
+            can_release: self.vassal_master(owner) == Some(HUMAN),
+            others: self
+                .diplomacy_overview_view()
+                .iter()
+                .map(|rival| rival.owner)
+                .collect(),
+            deals: self.deal_views(owner),
         })
     }
 
-    pub(crate) fn treaty_offer_current_view(&self, owner: usize, offer: &TreatyOffer) -> bool {
-        self.treaty_offer(owner).as_ref() == Some(offer)
+    fn attitude_word(&self, owner: usize) -> &'static str {
+        // Their side of the relationship, in tenths of attitude points.
+        let love = self
+            .diplomacy
+            .get(&Self::relation_key(HUMAN, owner))
+            .map_or(0, |relation| relation.trust[1] / 10);
+        match love {
+            ..-500 => "Furious",
+            -500..-100 => "Annoyed",
+            -100..=100 => "Cautious",
+            101..=500 => "Polite",
+            _ => "Gracious",
+        }
+    }
+
+    fn deal_views(&self, owner: usize) -> Vec<DealView> {
+        self.deals_between(HUMAN, owner)
+            .map(|deal| {
+                let [ours, theirs] = [0, 1].map(|side| {
+                    let mut items: Vec<String> = deal.resources[side]
+                        .iter()
+                        .map(|resource| format!("{resource:?}"))
+                        .collect();
+                    if deal.gold_per_turn[side] > 0 {
+                        items.push(format!("{} gold per turn", deal.gold_per_turn[side]));
+                    }
+                    items
+                });
+                DealView {
+                    id: deal.id,
+                    ours,
+                    theirs,
+                    turns_left: (deal.started + crate::sim::diplomacy::deals::DEAL_TURNS
+                        - self.turn)
+                        .max(0),
+                }
+            })
+            .collect()
     }
 
     pub(crate) fn diplomacy_overview_view(&self) -> Vec<DiplomacyRivalView> {
@@ -61,20 +121,11 @@ impl Simulation {
                     return None;
                 }
                 let pact = self.pact(HUMAN, owner);
-                let player = &self.players[owner];
                 Some(DiplomacyRivalView {
                     owner,
-                    name: player.name.clone(),
-                    leader_name: player.leader_name().to_owned(),
-                    pact,
-                    pact_turns: self.pact_turns(HUMAN, owner),
                     has_embassy: self.has_embassy(HUMAN, owner),
                     senate_veto: pact != Pact::War && self.senate_blocks_cancellation(HUMAN, owner),
                     vassal_status: self.vassal_status(owner),
-                    can_cancel_pact: !self.same_vassal_group(HUMAN, owner),
-                    can_release: self.vassal_master(owner) == Some(HUMAN),
-                    pact_offer: self.pact_offer(owner),
-                    can_negotiate,
                     treaty_offer,
                 })
             })
@@ -83,10 +134,6 @@ impl Simulation {
 
     pub(crate) fn treasury_view(&self, owner: usize) -> Option<i32> {
         self.players.get(owner).map(|player| player.gold)
-    }
-
-    pub(crate) fn player_name_view(&self, owner: usize) -> Option<String> {
-        self.players.get(owner).map(|player| player.name.clone())
     }
 
     pub(crate) fn city_name_view(&self, city_id: u32) -> Option<String> {

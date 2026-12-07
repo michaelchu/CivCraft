@@ -321,10 +321,7 @@ impl Simulation {
 
     /// A swap of spare resources, or one sold for gold per turn.
     fn resource_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
-        // The current screen cannot show or cancel per-turn terms, so only
-        // computer players are offered them.
         if !self.players[owner].ai
-            || !self.players[other].ai
             || self.ai_war_countdown(owner, other) >= 0
             || self.ai_war_countdown(other, owner) >= 0
             || !self.capitals_connected(owner, other)

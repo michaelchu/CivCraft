@@ -116,41 +116,6 @@ pub(super) fn panel_text(panel: Rect) -> impl Fn(&str, f32, f32, f32, Color) {
     }
 }
 
-pub(super) fn pager(
-    panel: Rect,
-    page: usize,
-    last: usize,
-    action: impl Fn(usize) -> UiAction,
-) -> Vec<(Rect, UiAction)> {
-    let mut actions = Vec::new();
-    for (enabled, x, label, target) in [
-        (
-            page > 0,
-            panel.x + UI_PAD,
-            "Previous",
-            page.saturating_sub(1),
-        ),
-        (page < last, panel.right() - UI_PAD - 88.0, "Next", page + 1),
-    ] {
-        let button = Rect::new(x, panel.bottom() - 42.0, 88.0, 28.0);
-        draw_ui_button(button, label, enabled, false);
-        if enabled {
-            actions.push((button, action(target)));
-        }
-    }
-    let label = format!("{} / {}", page + 1, last + 1);
-    let text_w = measure_cached(&label, 14).width;
-    text_in(
-        &label,
-        panel.x + (panel.w - text_w) * 0.5,
-        panel.bottom() - 23.0,
-        14.0,
-        text_w,
-        LIGHTGRAY,
-    );
-    actions
-}
-
 thread_local! {
     static REVIEW_POINTER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
 }

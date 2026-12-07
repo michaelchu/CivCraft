@@ -11,9 +11,9 @@ The screen cannot match until the simulation has these.
 - Right of Passage, Mutual Protection and Military Alliance treaties. The
   Foreign Advisor shows only war, peace (including ceasefire and armistice) and
   alliance, and one line for each pair.
-- The Civ III negotiation screen. Per-turn deals (gold and resources over time)
-  work in the rules and between computer players, but no screen offers or
-  cancels them yet, and the AI does not offer them to the player until one does.
+- Diplomacy screen: the advisor's other news pop-ups; Military Alliance and
+  Trade Embargo columns, until those treaties exist; leader animations (a still
+  portrait is shown).
 - Tradeable items: contact, workers and a territory map (we trade a sea map
   instead).
 - Trade Embargo.
@@ -38,14 +38,14 @@ The screen cannot match until the simulation has these.
   ability icons.
 - Domestic Advisor: one number in each column where the original shows some
   pairs; no Mobilization box.
-- Foreign Advisor: Negotiate, Espionage and All civilizations buttons that the
+- Foreign Advisor: Negotiate, Espionage and Diplomacy buttons that the
   original does not have; no small markers beside portraits (meaning unknown);
   the advisor's only intelligence is a rival's best unit.
 - Cultural Advisor: a Faith column, from CivCraft's religion rules.
 
 ## Still reached through older panels
 
-Diplomacy talks, espionage, government, religion and the spaceship.
+Espionage, government, religion and the spaceship.
 
 ## Choices to confirm
 

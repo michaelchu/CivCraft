@@ -1,0 +1,228 @@
+//! What each column of the diplomacy screen offers to put on the table.
+
+use crate::sim::{
+    Concessions, DiplomacyMeetingView, Resource, TreatyMap, TreatyOffer, VassalTerms,
+};
+
+/// Rows of `diplo_icons.pcx`.
+const AGREEMENTS: usize = 0;
+const MAPS: usize = 3;
+const RESOURCES: usize = 5;
+const LUXURIES: usize = 6;
+const GOLD: usize = 7;
+const TECHNOLOGY: usize = 8;
+const CITIES: usize = 9;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Pick {
+    /// The table as it would be with the item on it.
+    Put(Box<TreatyOffer>),
+    /// Asks how much, up to `max`.
+    Amount { per_turn: bool, max: i32 },
+}
+
+pub(super) struct Group {
+    pub(super) name: String,
+    pub(super) icon: usize,
+    pub(super) items: Vec<(String, Pick)>,
+}
+
+impl Group {
+    pub(super) fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+/// An amount kept between nothing and what can be given.
+pub(super) fn clamp_amount(amount: i32, max: i32) -> i32 {
+    amount.clamp(0, max.max(0))
+}
+
+/// The groups for `side`: 0 is ours, 1 theirs.
+pub(super) fn groups(
+    view: &DiplomacyMeetingView,
+    side: usize,
+    offer: &TreatyOffer,
+    vassal_label: impl Fn(VassalTerms) -> String,
+) -> Vec<Group> {
+    let own = &view.sides[side];
+    let terms = &offer.terms[side];
+    let put = |change: Concessions| {
+        let mut offer = offer.clone();
+        offer.terms[side] = change;
+        Pick::Put(Box::new(offer))
+    };
+    let group = |name: &str, icon: usize, items: Vec<(String, Pick)>| Group {
+        name: name.to_owned(),
+        icon,
+        items,
+    };
+
+    let mut agreements = Vec::new();
+    if offer.vassalage.is_none() {
+        if let Some(pact) = view.next_pact.filter(|_| offer.pact.is_none()) {
+            let mut changed = offer.clone();
+            changed.pact = Some(pact);
+            agreements.push((pact.name().to_owned(), Pick::Put(Box::new(changed))));
+        }
+        // Vassalage is a whole offer of its own, made from their column.
+        if side == 1
+            && let Ok(vassal) = &view.vassal_offer
+            && let Some(terms) = vassal.vassalage
+        {
+            agreements.push((vassal_label(terms), Pick::Put(Box::new(vassal.clone()))));
+        }
+    }
+    if offer.vassalage.is_some() {
+        return vec![group("Diplomatic Agreements", AGREEMENTS, agreements)];
+    }
+
+    let resources = |all: &[Resource]| {
+        all.iter()
+            .filter(|resource| !terms.resources().contains(resource))
+            .map(|&resource| (format!("{resource:?}"), put(terms.add_resource(resource))))
+            .collect()
+    };
+    let mut gold = Vec::new();
+    if own.gold > 0 && terms.gold == 0 {
+        let max = own.gold;
+        gold.push((
+            "Lump sum".to_owned(),
+            Pick::Amount {
+                per_turn: false,
+                max,
+            },
+        ));
+    }
+    if own.spare_income > 0 && terms.gold_per_turn == 0 {
+        let max = own.spare_income;
+        gold.push((
+            format!("Per turn ({max})"),
+            Pick::Amount {
+                per_turn: true,
+                max,
+            },
+        ));
+    }
+    let maps = [(TreatyMap::World, "World map"), (TreatyMap::Sea, "Sea map")]
+        .into_iter()
+        .filter(|(map, _)| !terms.maps().any(|on| on == *map))
+        .map(|(map, name)| (name.to_owned(), put(terms.set_map(Some(map)))))
+        .collect();
+    let technology = own
+        .technologies
+        .iter()
+        .filter(|(tech, _)| !terms.technologies().any(|on| on == *tech))
+        .map(|(tech, name)| (name.clone(), put(terms.add_technology(*tech))))
+        .collect();
+    let cities = own
+        .cities
+        .iter()
+        .filter(|(city, _)| !terms.cities().contains(city))
+        .map(|(city, name)| (name.clone(), put(terms.set_city(Some(*city)))))
+        .collect();
+
+    vec![
+        group("Diplomatic Agreements", AGREEMENTS, agreements),
+        group("Luxuries", LUXURIES, resources(&own.luxuries)),
+        group("Resources", RESOURCES, resources(&own.strategics)),
+        group(&format!("Gold ({} in treasury)", own.gold), GOLD, gold),
+        group("Maps", MAPS, maps),
+        group("Technology", TECHNOLOGY, technology),
+        group("Cities", CITIES, cities),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::Tech;
+    use crate::sim::{Pact, TreatySideView};
+
+    fn side(gold: i32, spare_income: i32) -> TreatySideView {
+        TreatySideView {
+            gold,
+            technologies: vec![(Tech::all().next().unwrap(), "Alphabet".to_owned())],
+            cities: Vec::new(),
+            spare_income,
+            luxuries: vec![Resource::Wine],
+            strategics: Vec::new(),
+        }
+    }
+
+    fn view() -> DiplomacyMeetingView {
+        DiplomacyMeetingView {
+            can_negotiate: true,
+            ai_offer: None,
+            pact: Pact::War,
+            next_pact: Some(Pact::Ceasefire),
+            offer: TreatyOffer::default(),
+            sides: [side(40, 0), side(0, 5)],
+            vassal_offer: Err(String::new()),
+            civilization_id: None,
+            leader_name: "Leader".to_owned(),
+            civ_name: "Them".to_owned(),
+            attitude: "Cautious",
+            pact_turns: 0,
+            can_cancel_pact: false,
+            can_release: false,
+            others: vec![1],
+            deals: Vec::new(),
+        }
+    }
+
+    fn named<'a>(groups: &'a [Group], name: &str) -> &'a Group {
+        groups.iter().find(|g| g.name.starts_with(name)).unwrap()
+    }
+
+    fn labels(group: &Group) -> Vec<&str> {
+        group
+            .items
+            .iter()
+            .map(|(label, _)| label.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn gold_lists_only_what_a_side_can_give() {
+        let view = view();
+        let ours = groups(&view, 0, &view.offer, |_| String::new());
+        assert_eq!(named(&ours, "Gold").name, "Gold (40 in treasury)");
+        assert_eq!(labels(named(&ours, "Gold")), ["Lump sum"]);
+        let theirs = groups(&view, 1, &view.offer, |_| String::new());
+        assert_eq!(labels(named(&theirs, "Gold")), ["Per turn (5)"]);
+        assert!(named(&theirs, "Cities").is_empty());
+        assert!(named(&theirs, "Resources").is_empty());
+    }
+
+    #[test]
+    fn items_on_the_table_leave_the_column() {
+        let view = view();
+        let mut offer = TreatyOffer::default();
+        offer.terms[0] = offer.terms[0].add_resource(Resource::Wine);
+        offer.pact = Some(Pact::Ceasefire);
+        let ours = groups(&view, 0, &offer, |_| String::new());
+        assert!(named(&ours, "Luxuries").is_empty());
+        assert!(named(&ours, "Diplomatic").is_empty());
+        let theirs = groups(&view, 1, &offer, |_| String::new());
+        assert_eq!(labels(named(&theirs, "Luxuries")), ["Wine"]);
+    }
+
+    #[test]
+    fn picking_adds_to_that_sides_terms() {
+        let view = view();
+        let theirs = groups(&view, 1, &view.offer, |_| String::new());
+        let Pick::Put(offer) = &named(&theirs, "Luxuries").items[0].1 else {
+            panic!("a resource goes straight on the table");
+        };
+        assert_eq!(offer.terms[1].resources(), [Resource::Wine]);
+        assert!(offer.terms[0].resources().is_empty());
+    }
+
+    #[test]
+    fn amounts_stay_within_what_can_be_given() {
+        assert_eq!(clamp_amount(-5, 40), 0);
+        assert_eq!(clamp_amount(90, 40), 40);
+        assert_eq!(clamp_amount(3, -1), 0);
+    }
+}

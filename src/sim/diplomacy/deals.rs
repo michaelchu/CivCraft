@@ -471,8 +471,6 @@ impl Simulation {
 }
 
 /// The advisor's view of an offer on the table.
-// Shown by the diplomacy screen from stage 2.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DealVerdict {
     Acceptable,
@@ -480,7 +478,6 @@ pub(crate) enum DealVerdict {
     Never,
 }
 
-#[allow(dead_code)]
 impl Simulation {
     fn would_accept(&self, other: usize, offer: &TreatyOffer) -> bool {
         other != HUMAN

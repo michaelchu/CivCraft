@@ -293,8 +293,6 @@ impl ClientSimulation {
         self.simulation.vassal_war_preview(a, b, terms)
     }
 
-    // Both asked by the diplomacy screen from stage 2.
-    #[allow(dead_code)]
     pub(crate) fn asking_price_view(
         &self,
         other: usize,
@@ -303,7 +301,6 @@ impl ClientSimulation {
         self.simulation.asking_price(other, wanted)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn deal_verdict_view(
         &self,
         other: usize,
@@ -312,16 +309,8 @@ impl ClientSimulation {
         self.simulation.deal_verdict(other, offer)
     }
 
-    pub(crate) fn treaty_offer_current_view(&self, owner: usize, offer: &TreatyOffer) -> bool {
-        self.simulation.treaty_offer_current_view(owner, offer)
-    }
-
     pub(crate) fn treasury_view(&self, owner: usize) -> Option<i32> {
         self.simulation.treasury_view(owner)
-    }
-
-    pub(crate) fn player_name_view(&self, owner: usize) -> Option<String> {
-        self.simulation.player_name_view(owner)
     }
 
     pub(crate) fn city_name_view(&self, city_id: u32) -> Option<String> {

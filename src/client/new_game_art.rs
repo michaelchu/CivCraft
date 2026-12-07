@@ -72,27 +72,6 @@ impl NewGameArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[]);
         let sprite = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255]);
-        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
-            Some(found) => found.path,
-            None => media.resolve("Text/PediaIcons.txt")?,
-        };
-        let bytes =
-            std::fs::read(&index).map_err(|error| AssetError::io("read asset", &index, error))?;
-        let text = String::from_utf8_lossy(&bytes);
-        let lines: Vec<_> = text.lines().map(str::trim).collect();
-        let mut leaders = HashMap::new();
-        for (id, race) in RACES {
-            let key = format!("#RACE_{race}");
-            // A missing portrait leaves the random-leader picture in its place.
-            if let Some(at) = lines
-                .iter()
-                .position(|line| line.eq_ignore_ascii_case(&key))
-                && let Some(path) = lines.get(at + 1)
-                && let Some(found) = media.lookup(&path.replace('\\', "/"))?
-            {
-                leaders.insert(id, texture(&found.path, &[])?);
-            }
-        }
         Ok(Self {
             world_screen: art("WorldSetup/background")?,
             player_screen: sprite("PlayerSetup/playerSetup")?,
@@ -109,13 +88,40 @@ impl NewGameArt {
             ],
             setting_hover: art("WorldSetup/CLIMTEMPAGERollovers")?,
             setting_chosen: art("WorldSetup/CLIMTEMPAGEDepress")?,
-            leaders,
+            leaders: leader_portraits(media)?,
             random_leader: art("PlayerSetup/WhoLeader")?,
             radios: sprite("buttonsFINAL")?,
             checks: sprite("3checkboxes-USE")?,
             ok_cancel: sprite("X-o_ALLstates-sprite")?,
         })
     }
+}
+
+/// Leader portraits by civilization id. A missing one is left out.
+pub(super) fn leader_portraits(
+    media: &MediaResolver,
+) -> AssetResult<HashMap<&'static str, Texture2D>> {
+    let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
+        Some(found) => found.path,
+        None => media.resolve("Text/PediaIcons.txt")?,
+    };
+    let bytes =
+        std::fs::read(&index).map_err(|error| AssetError::io("read asset", &index, error))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<_> = text.lines().map(str::trim).collect();
+    let mut leaders = HashMap::new();
+    for (id, race) in RACES {
+        let key = format!("#RACE_{race}");
+        if let Some(at) = lines
+            .iter()
+            .position(|line| line.eq_ignore_ascii_case(&key))
+            && let Some(path) = lines.get(at + 1)
+            && let Some(found) = media.lookup(&path.replace('\\', "/"))?
+        {
+            leaders.insert(id, texture(&found.path, &[])?);
+        }
+    }
+    Ok(leaders)
 }
 
 fn texture(path: &std::path::Path, transparent: &[u8]) -> AssetResult<Texture2D> {

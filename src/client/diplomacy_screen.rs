@@ -1,0 +1,767 @@
+//! Civ III's diplomacy screen: talking with a leader, the negotiating table and
+//! the standing agreements.
+
+mod items;
+
+use super::asset_error::{AssetError, AssetResult};
+use super::city_list::{centred, sprite, wrap};
+use super::media::MediaResolver;
+use super::new_game_art::leader_portraits;
+use super::research_tree::SCREEN_SIZE;
+use super::*;
+use crate::sim::{DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
+use items::{Group, clamp_amount, groups};
+use std::collections::HashMap;
+
+use items::Pick;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum DiplomacyPage {
+    #[default]
+    Talk,
+    Table,
+    Active,
+}
+
+/// An amount of gold being chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Amount {
+    /// 0 is ours, 1 theirs.
+    pub(super) side: usize,
+    pub(super) per_turn: bool,
+    pub(super) amount: i32,
+    pub(super) max: i32,
+}
+
+#[derive(Default)]
+pub(super) struct DiplomacyState {
+    pub(super) target: Option<usize>,
+    pub(super) page: DiplomacyPage,
+    pub(super) draft: Option<(usize, TreatyOffer)>,
+    /// The leader's answer to the last thing we said.
+    pub(super) feedback: Option<(usize, String)>,
+    /// The open group in each column, ours first.
+    pub(super) open: [Option<usize>; 2],
+    /// First row shown in our column, theirs, our table side and theirs.
+    pub(super) scroll: [usize; 4],
+    pub(super) amount: Option<Amount>,
+    /// The advisor's view of the draft.
+    pub(super) verdict: Option<DealVerdict>,
+}
+
+impl DiplomacyState {
+    pub(super) fn opened(target: Option<usize>, page: DiplomacyPage) -> Self {
+        Self {
+            target,
+            page,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn say(&mut self, owner: usize, words: impl Into<String>) {
+        self.feedback = Some((owner, words.into()));
+    }
+}
+
+pub(super) struct DiplomacyArt {
+    talk: Texture2D,
+    counter: Texture2D,
+    consider: Texture2D,
+    icons: Texture2D,
+    up: Texture2D,
+    down: Texture2D,
+    portraits: HashMap<&'static str, Texture2D>,
+}
+
+impl DiplomacyArt {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let art = |name: &str| -> AssetResult<Texture2D> {
+            let path = media.resolve(&format!("Art/Diplomacy/{name}.pcx"))?;
+            let bytes =
+                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
+            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
+                .map_err(|error| AssetError::decode(&path, error))?;
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest);
+            Ok(texture)
+        };
+        Ok(Self {
+            talk: art("talk_offer")?,
+            counter: art("counter")?,
+            consider: art("consider")?,
+            icons: art("diplo_icons")?,
+            up: art("uparrow")?,
+            down: art("downarrow")?,
+            portraits: leader_portraits(media)?,
+        })
+    }
+}
+
+const INK: Color = Color::new(0.12, 0.08, 0.04, 1.0);
+const FADED: Color = Color::new(0.55, 0.5, 0.42, 1.0);
+const BLUE: Color = Color::new(0.08, 0.1, 0.75, 1.0);
+const TEAL: Color = Color::new(0.02, 0.35, 0.35, 1.0);
+const RED: Color = Color::new(0.75, 0.06, 0.04, 1.0);
+const TEXT: u16 = 17;
+const ROW: f32 = 21.0;
+/// The columns' parchment: theirs on the left, ours on the right.
+const COLUMNS: [f32; 2] = [791.0, 42.0];
+const COLUMN_TOP: f32 = 230.0;
+const COLUMN_WIDTH: f32 = 194.0;
+const COLUMN_ROWS: usize = 17;
+const TABLE_ROWS: usize = 4;
+
+/// One frame of the screen: where it sits and what can be clicked.
+struct Frame {
+    origin: Vec2,
+    mouse: Vec2,
+    actions: Vec<(Rect, UiAction)>,
+}
+
+impl Frame {
+    fn at(&self, x: f32, y: f32) -> Vec2 {
+        self.origin + vec2(x, y)
+    }
+
+    /// A line the player can say.
+    fn reply(&mut self, text: &str, y: f32, action: UiAction) {
+        let at = self.at(316.0, y);
+        let width = measure_cached(text, TEXT).width.min(400.0);
+        let hit = Rect::new(at.x, at.y - 15.0, width, 20.0);
+        let color = if hit.contains(self.mouse) { BLUE } else { INK };
+        text_in(text, at.x, at.y, f32::from(TEXT), 400.0, color);
+        self.actions.push((hit, action));
+    }
+
+    fn button(&mut self, text: &str, centre: Vec2, action: UiAction) {
+        let width = measure_cached(text, TEXT).width + 16.0;
+        let hit = Rect::new(centre.x - width * 0.5, centre.y - 16.0, width, 22.0);
+        let color = if hit.contains(self.mouse) { BLUE } else { INK };
+        centred(text, centre, TEXT, color);
+        self.actions.push((hit, action));
+    }
+
+    fn lines(&self, text: &str, y: f32, color: Color, rows: usize) {
+        for (row, line) in wrap(text, TEXT, 410.0).iter().take(rows).enumerate() {
+            let at = self.at(516.0, y + row as f32 * 19.0);
+            centred(line, at, TEXT, color);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    /// Up and down arrows for a list of `count` rows shown `shown` at a time.
+    fn scroller(
+        &mut self,
+        art: &DiplomacyArt,
+        list: usize,
+        first: usize,
+        count: usize,
+        shown: usize,
+        x: f32,
+        ends: [f32; 2],
+    ) {
+        for (texture, y, to, show) in [
+            (&art.up, ends[0], first.saturating_sub(shown), first > 0),
+            (&art.down, ends[1], first + shown, first + shown < count),
+        ] {
+            if show {
+                let at = self.at(x, y);
+                draw_texture(texture, at.x, at.y, WHITE);
+                self.actions.push((
+                    Rect::new(at.x, at.y, 26.0, 24.0),
+                    UiAction::DiplomacyScroll(list, to),
+                ));
+            }
+        }
+    }
+}
+
+impl Game {
+    pub(super) fn draw_diplomacy(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+        let art = &assets.diplomacy;
+        let mut frame = Frame {
+            origin: ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor(),
+            mouse: ui_pointer(),
+            actions: Vec::new(),
+        };
+        let target = self.diplomacy.target.or_else(|| self.first_leader());
+        let draft = self
+            .diplomacy
+            .draft
+            .as_ref()
+            .filter(|(owner, _)| Some(*owner) == target)
+            .map(|(_, offer)| offer.clone());
+        let Some((owner, view)) =
+            target.and_then(|owner| Some((owner, self.sim.diplomacy_meeting_view(owner, draft)?)))
+        else {
+            let at = frame.at(0.0, 0.0);
+            draw_texture(&art.talk, at.x, at.y, WHITE);
+            frame.lines("We have not met anyone to talk to.", 400.0, INK, 2);
+            frame.reply("\"Very well.\"", 540.0, UiAction::ToggleDiplomacy);
+            return frame.actions;
+        };
+        let page = self.diplomacy.page;
+        let at = frame.at(0.0, 0.0);
+        let background = match page {
+            DiplomacyPage::Talk => &art.talk,
+            DiplomacyPage::Table => &art.counter,
+            DiplomacyPage::Active => &art.consider,
+        };
+        draw_texture(background, at.x, at.y, WHITE);
+        self.draw_leader(art, &mut frame, owner, &view);
+        match page {
+            DiplomacyPage::Talk => self.draw_talk(&mut frame, owner, &view),
+            DiplomacyPage::Table => self.draw_table(assets, &mut frame, owner, &view),
+            DiplomacyPage::Active => self.draw_agreements(&mut frame, owner, &view),
+        }
+        frame.actions
+    }
+
+    /// The leader a bare "diplomacy" opens: one with an offer waiting, if any.
+    pub(super) fn first_leader(&self) -> Option<usize> {
+        let rivals = self.sim.diplomacy_overview_view();
+        rivals
+            .iter()
+            .find(|rival| rival.treaty_offer.is_some())
+            .or_else(|| rivals.first())
+            .map(|rival| rival.owner)
+    }
+
+    fn draw_leader(
+        &self,
+        art: &DiplomacyArt,
+        frame: &mut Frame,
+        owner: usize,
+        view: &DiplomacyMeetingView,
+    ) {
+        let at = frame.at(412.0, 60.0);
+        match view
+            .civilization_id
+            .as_deref()
+            .and_then(|id| art.portraits.get(id))
+        {
+            Some(portrait) => draw_texture(portrait, at.x, at.y, WHITE),
+            None => {
+                draw_rectangle(at.x, at.y, 200.0, 240.0, Color::from_rgba(90, 76, 56, 255));
+                centred(&view.leader_name, at + vec2(100.0, 125.0), 20, WHITE);
+            }
+        }
+        // Arrows either side of the portrait step through the leaders.
+        let place = view.others.iter().position(|&other| other == owner);
+        if let Some(place) = place
+            && view.others.len() > 1
+        {
+            let count = view.others.len();
+            for (x, turn, to) in [
+                (368.0, -std::f32::consts::FRAC_PI_2, place + count - 1),
+                (630.0, std::f32::consts::FRAC_PI_2, place + 1),
+            ] {
+                let at = frame.at(x, 168.0);
+                draw_texture_ex(
+                    &art.up,
+                    at.x,
+                    at.y,
+                    WHITE,
+                    DrawTextureParams {
+                        rotation: turn,
+                        ..Default::default()
+                    },
+                );
+                frame.actions.push((
+                    Rect::new(at.x, at.y, 26.0, 24.0),
+                    UiAction::OpenDiplomacyWith(view.others[to % count]),
+                ));
+            }
+        }
+        frame.lines(
+            &format!("{} ({})", view.civ_name, view.attitude),
+            345.0,
+            INK,
+            1,
+        );
+    }
+
+    fn leader_words(&self, owner: usize, view: &DiplomacyMeetingView) -> String {
+        if let Some((_, words)) = self
+            .diplomacy
+            .feedback
+            .as_ref()
+            .filter(|(to, _)| *to == owner)
+        {
+            return words.clone();
+        }
+        if !view.can_negotiate && view.ai_offer.is_none() {
+            return "Our envoys have lost touch. Meet us again to negotiate.".to_owned();
+        }
+        if view.ai_offer.is_some() {
+            return "We have a proposal for you.".to_owned();
+        }
+        match view.pact {
+            Pact::War => "Our nations are at war. Have you come to talk peace?",
+            Pact::Ceasefire | Pact::Armistice => "Our armies hold their ground. What do you want?",
+            Pact::Peace => "Our diplomats are ready to discuss our relations.",
+            Pact::Alliance => "Our alliance joins our fortunes. What shall we discuss?",
+        }
+        .to_owned()
+    }
+
+    fn draw_talk(&self, frame: &mut Frame, owner: usize, view: &DiplomacyMeetingView) {
+        let words = format!("\"{}\"", self.leader_words(owner, view));
+        frame.lines(&words, 370.0, TEAL, 4);
+        if view.ai_offer.is_some() {
+            frame.reply(
+                "\"Let us hear your proposal.\"",
+                470.0,
+                UiAction::DiplomacyPage(DiplomacyPage::Table),
+            );
+        } else if view.can_negotiate {
+            frame.reply(
+                "\"We'd like to propose a deal.\"",
+                470.0,
+                UiAction::ClearTable(owner),
+            );
+        }
+        frame.reply(
+            "\"What agreements stand between us?\"",
+            493.0,
+            UiAction::DiplomacyPage(DiplomacyPage::Active),
+        );
+        frame.reply("\"Goodbye.\"", 516.0, UiAction::ToggleDiplomacy);
+    }
+
+    fn draw_table(
+        &self,
+        assets: &Assets,
+        frame: &mut Frame,
+        owner: usize,
+        view: &DiplomacyMeetingView,
+    ) {
+        let art = &assets.diplomacy;
+        let offer = &view.offer;
+        let theirs = view.ai_offer.as_ref() == Some(offer);
+        let editable = view.can_negotiate;
+        let words = format!("\"{}\"", self.leader_words(owner, view));
+        frame.lines(&words, 366.0, TEAL, 3);
+        for side in 0..2 {
+            self.draw_column(art, frame, owner, view, side, editable);
+        }
+
+        match self.diplomacy.amount {
+            Some(amount) => self.draw_amount(frame, owner, offer, amount),
+            None => {
+                let headings = if theirs {
+                    [
+                        format!("{} Wants", view.civ_name),
+                        format!("{} Offers", view.civ_name),
+                    ]
+                } else {
+                    ["We Offer".to_owned(), "We Want".to_owned()]
+                };
+                for (side, heading) in headings.iter().enumerate() {
+                    self.draw_terms(art, frame, owner, offer, side, heading, editable);
+                }
+            }
+        }
+
+        let notice = if let Some(terms) = offer.vassalage {
+            Some(self.sim.vassal_war_preview(HUMAN, owner, terms))
+        } else if offer.terms.iter().any(|terms| terms.has_per_turn()) {
+            Some("This deal may be canceled peacefully after 20 turns.".to_owned())
+        } else if offer.pact.is_some() {
+            Some("This deal will last until war is redeclared.".to_owned())
+        } else {
+            None
+        };
+        if let Some(notice) = notice {
+            frame.lines(&notice, 576.0, RED, 3);
+        }
+
+        let empty = offer.pact.is_none() && !offer.bundled();
+        if theirs {
+            frame.reply(
+                "\"Very well, we accept.\"",
+                646.0,
+                UiAction::AcceptOffer(owner, offer.clone()),
+            );
+            frame.reply("\"No, we decline.\"", 668.0, UiAction::DeclineOffer(owner));
+        } else if editable && !empty {
+            frame.reply(
+                "\"Will you accept this deal?\"",
+                646.0,
+                UiAction::ProposeTreaty(owner, offer.clone()),
+            );
+            if offer.vassalage.is_none()
+                && (offer.pact.is_some() || offer.terms[1] != Default::default())
+            {
+                frame.reply(
+                    "\"What would you need for this?\"",
+                    668.0,
+                    UiAction::AskPrice(owner, offer.clone()),
+                );
+            }
+        }
+        frame.reply(
+            "\"Forget it.\"",
+            690.0,
+            UiAction::DiplomacyPage(DiplomacyPage::Talk),
+        );
+
+        if editable {
+            let clear = frame.at(404.0, 741.0);
+            frame.button("Clear Table", clear, UiAction::ClearTable(owner));
+            let new = frame.at(512.0, 741.0);
+            frame.button("New", new, UiAction::ClearTable(owner));
+        }
+        let active = frame.at(620.0, 741.0);
+        frame.button(
+            "Active",
+            active,
+            UiAction::DiplomacyPage(DiplomacyPage::Active),
+        );
+
+        if !theirs
+            && !empty
+            && let Some(verdict) = self.diplomacy.verdict
+        {
+            self.draw_verdict(assets, frame, verdict);
+        }
+    }
+
+    /// One side's tradeable groups, with the open group's items indented.
+    fn draw_column(
+        &self,
+        art: &DiplomacyArt,
+        frame: &mut Frame,
+        owner: usize,
+        view: &DiplomacyMeetingView,
+        side: usize,
+        editable: bool,
+    ) {
+        let list: Vec<Group> = groups(view, side, &view.offer, |terms| {
+            self.sim.vassal_offer_label(terms)
+        });
+        let open = self.diplomacy.open[side];
+        // (label, indent, icon, what a click does)
+        let mut rows: Vec<(&str, f32, Option<usize>, Option<UiAction>)> = Vec::new();
+        for (index, group) in list.iter().enumerate() {
+            let click = (!group.is_empty()).then_some(UiAction::DiplomacyGroup(side, index));
+            rows.push((&group.name, 0.0, Some(group.icon), click));
+            if open == Some(index) {
+                for (label, pick) in &group.items {
+                    let action = match pick {
+                        Pick::Put(changed) => UiAction::EditTreatyDraft(owner, (**changed).clone()),
+                        &Pick::Amount { per_turn, max } => {
+                            UiAction::DiplomacyAmount(Some(Amount {
+                                side,
+                                per_turn,
+                                amount: if per_turn { 1 } else { max.min(50) },
+                                max,
+                            }))
+                        }
+                    };
+                    rows.push((label, 14.0, None, Some(action)));
+                }
+            }
+        }
+        let first = self.diplomacy.scroll[side].min(rows.len().saturating_sub(COLUMN_ROWS));
+        let x = COLUMNS[side];
+        let count = rows.len();
+        for (row, (label, indent, icon, action)) in
+            rows.into_iter().skip(first).take(COLUMN_ROWS).enumerate()
+        {
+            let at = frame.at(x, COLUMN_TOP + row as f32 * ROW);
+            let hit = Rect::new(at.x, at.y, COLUMN_WIDTH, ROW);
+            let action = action.filter(|_| editable);
+            let color = if action.is_none() {
+                FADED
+            } else if hit.contains(frame.mouse) {
+                BLUE
+            } else {
+                INK
+            };
+            text_in(
+                label,
+                at.x + indent,
+                at.y + 16.0,
+                f32::from(TEXT),
+                COLUMN_WIDTH - indent - 24.0,
+                color,
+            );
+            if let Some(icon) = icon {
+                sprite(
+                    &art.icons,
+                    Rect::new(231.0, 1.0 + icon as f32 * 19.0, 20.0, 18.0),
+                    at + vec2(COLUMN_WIDTH - 20.0, 1.0),
+                );
+            }
+            if let Some(action) = action {
+                frame.actions.push((hit, action));
+            }
+        }
+        frame.scroller(
+            art,
+            side,
+            first,
+            count,
+            COLUMN_ROWS,
+            x + COLUMN_WIDTH * 0.5 - 13.0,
+            [200.0, 592.0],
+        );
+    }
+
+    /// One side of the table. A click takes a line back off it.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_terms(
+        &self,
+        art: &DiplomacyArt,
+        frame: &mut Frame,
+        owner: usize,
+        offer: &TreatyOffer,
+        side: usize,
+        heading: &str,
+        editable: bool,
+    ) {
+        // Ours reads on the right, theirs on the left, as in Civ III.
+        let right = side == 0;
+        let place = |text: &str, y: f32| {
+            let width = measure_cached(text, TEXT).width.min(196.0);
+            vec2(if right { 718.0 - width } else { 316.0 }, y)
+        };
+        let head = place(heading, 457.0);
+        let at = frame.at(head.x, head.y);
+        text_in(heading, at.x, at.y, f32::from(TEXT), 196.0, BLUE);
+
+        let terms = &offer.terms[side];
+        let mut rows: Vec<(String, TreatyOffer)> = Vec::new();
+        let without = |change: &dyn Fn(&mut TreatyOffer)| {
+            let mut changed = offer.clone();
+            change(&mut changed);
+            changed
+        };
+        if let Some(pact) = offer.pact {
+            rows.push((pact.name().to_owned(), without(&|o| o.pact = None)));
+        }
+        if let Some(vassal) = offer.vassalage
+            && side == 1
+        {
+            let label = self.sim.vassal_offer_label(vassal);
+            rows.push((label, without(&|o| o.vassalage = None)));
+        }
+        if terms.gold > 0 {
+            let changed = without(&|o| o.terms[side] = terms.set_gold(0));
+            rows.push((format!("{} gold", terms.gold), changed));
+        }
+        if terms.gold_per_turn > 0 {
+            let changed = without(&|o| o.terms[side] = terms.set_gold_per_turn(0));
+            rows.push((format!("{} gold per turn", terms.gold_per_turn), changed));
+        }
+        for &resource in terms.resources() {
+            let changed = without(&|o| o.terms[side] = terms.remove_resource(resource));
+            rows.push((format!("{resource:?}"), changed));
+        }
+        for tech in terms.technologies() {
+            let changed = without(&|o| o.terms[side] = terms.remove_technology(tech));
+            rows.push((tech.name().to_owned(), changed));
+        }
+        for map in terms.maps() {
+            let changed = without(&|o| o.terms[side] = terms.remove_map(map));
+            rows.push((format!("{map:?} map"), changed));
+        }
+        for &city in terms.cities() {
+            let name = self
+                .sim
+                .city_name_view(city)
+                .unwrap_or_else(|| "Unavailable city".to_owned());
+            let changed = without(&|o| o.terms[side] = terms.remove_city(city));
+            rows.push((name, changed));
+        }
+
+        let first = self.diplomacy.scroll[2 + side].min(rows.len().saturating_sub(TABLE_ROWS));
+        let count = rows.len();
+        for (row, (label, changed)) in rows.into_iter().skip(first).take(TABLE_ROWS).enumerate() {
+            let line = place(&label, 477.0 + row as f32 * 18.0);
+            let at = frame.at(line.x, line.y);
+            let width = measure_cached(&label, TEXT).width.min(196.0);
+            let hit = Rect::new(at.x, at.y - 14.0, width, 18.0);
+            let color = if editable && hit.contains(frame.mouse) {
+                BLUE
+            } else {
+                INK
+            };
+            text_in(&label, at.x, at.y, f32::from(TEXT), 196.0, color);
+            if editable {
+                frame
+                    .actions
+                    .push((hit, UiAction::EditTreatyDraft(owner, changed)));
+            }
+        }
+        frame.scroller(
+            art,
+            2 + side,
+            first,
+            count,
+            TABLE_ROWS,
+            if right { 520.0 } else { 478.0 },
+            [458.0, 512.0],
+        );
+    }
+
+    fn draw_amount(&self, frame: &mut Frame, owner: usize, offer: &TreatyOffer, amount: Amount) {
+        let giver = if amount.side == 0 {
+            "We give"
+        } else {
+            "They give"
+        };
+        let unit = if amount.per_turn {
+            "gold per turn"
+        } else {
+            "gold"
+        };
+        frame.lines(
+            &format!("{giver} {} {unit} (at most {})", amount.amount, amount.max),
+            465.0,
+            INK,
+            1,
+        );
+        let steps: [i32; 4] = if amount.per_turn {
+            [-5, -1, 1, 5]
+        } else {
+            [-100, -10, 10, 100]
+        };
+        for (index, step) in steps.into_iter().enumerate() {
+            let changed = Amount {
+                amount: clamp_amount(amount.amount.saturating_add(step), amount.max),
+                ..amount
+            };
+            let at = frame.at(428.0 + index as f32 * 58.0, 495.0);
+            frame.button(
+                &format!("{step:+}"),
+                at,
+                UiAction::DiplomacyAmount(Some(changed)),
+            );
+        }
+        let mut changed = offer.clone();
+        let terms = &offer.terms[amount.side];
+        changed.terms[amount.side] = if amount.per_turn {
+            terms.set_gold_per_turn(amount.amount)
+        } else {
+            terms.set_gold(amount.amount)
+        };
+        let put = frame.at(462.0, 527.0);
+        frame.button(
+            "Put it on the table",
+            put,
+            UiAction::EditTreatyDraft(owner, changed),
+        );
+        let never = frame.at(600.0, 527.0);
+        frame.button("Cancel", never, UiAction::DiplomacyAmount(None));
+    }
+
+    /// The foreign advisor's word on the table, top right.
+    fn draw_verdict(&self, assets: &Assets, frame: &Frame, verdict: DealVerdict) {
+        let words = match verdict {
+            DealVerdict::Acceptable => "This deal will probably be acceptable.",
+            DealVerdict::Insufficient => "I doubt they will accept this.",
+            DealVerdict::Never => "They would never accept such a deal.",
+        };
+        let mood = if verdict == DealVerdict::Acceptable {
+            0
+        } else {
+            1
+        };
+        let era = self.sim.foreign_view(HUMAN).era;
+        assets.foreign.draw_advice(words, mood, era, frame.origin);
+    }
+
+    /// The standing treaty and deals, and what can be ended.
+    fn draw_agreements(&self, frame: &mut Frame, owner: usize, view: &DiplomacyMeetingView) {
+        let rival = self
+            .sim
+            .diplomacy_overview_view()
+            .into_iter()
+            .find(|rival| rival.owner == owner);
+        let mut status = view.pact.name().to_owned();
+        if view.pact_turns > 0 {
+            status.push_str(&format!(" ({} turns)", view.pact_turns));
+        }
+        if let Some(rival) = &rival {
+            if let Some(vassal) = &rival.vassal_status {
+                status = vassal.clone();
+            }
+            if rival.has_embassy {
+                status.push_str(" · Embassy");
+            }
+            if rival.senate_veto {
+                status.push_str(" · Our Senate forbids breaking it");
+            }
+        }
+        frame.lines(&status, 368.0, TEAL, 1);
+        frame.lines(&self.sim.public_faith_summary(owner), 388.0, FADED, 2);
+
+        let first = self.diplomacy.scroll[0].min(view.deals.len().saturating_sub(1));
+        let mut y = 458.0;
+        if view.deals.is_empty() {
+            frame.lines("No deals are running between us.", y + 30.0, INK, 1);
+        }
+        for deal in view.deals.iter().skip(first).take(3) {
+            let side = |items: &[String]| {
+                if items.is_empty() {
+                    "nothing".to_owned()
+                } else {
+                    items.join(", ")
+                }
+            };
+            frame.lines(
+                &format!(
+                    "We give {} · they give {}",
+                    side(&deal.ours),
+                    side(&deal.theirs)
+                ),
+                y,
+                INK,
+                1,
+            );
+            let at = frame.at(516.0, y + 17.0);
+            if deal.turns_left > 0 {
+                centred(&format!("{} turns left", deal.turns_left), at, TEXT, FADED);
+            } else {
+                frame.button("Cancel this deal", at, UiAction::CancelDeal(deal.id));
+            }
+            y += 40.0;
+        }
+        if view.deals.len() > 3 {
+            let next = (first + 3) % view.deals.len();
+            let at = frame.at(690.0, 538.0);
+            frame.button("More", at, UiAction::DiplomacyScroll(0, next));
+        }
+
+        let mut y = 590.0;
+        if view.can_cancel_pact {
+            frame.reply(
+                &format!("\"We are ending our {}.\"", view.pact.name()),
+                y,
+                UiAction::CancelPact(owner),
+            );
+            y += 23.0;
+        }
+        if view.can_release {
+            frame.reply(
+                "\"We grant you your independence.\"",
+                y,
+                UiAction::ReleaseVassal(owner),
+            );
+        }
+        if rival.is_some_and(|rival| rival.treaty_offer.is_some()) {
+            frame.reply(
+                "\"Let us see your proposal.\"",
+                660.0,
+                UiAction::DiplomacyPage(DiplomacyPage::Table),
+            );
+        }
+        frame.reply(
+            "\"Back.\"",
+            683.0,
+            UiAction::DiplomacyPage(DiplomacyPage::Talk),
+        );
+    }
+}

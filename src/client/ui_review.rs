@@ -1,4 +1,5 @@
 //! Opt-in visual QA through the actual renderer, using isolated fixture games.
+use super::diplomacy_screen::DiplomacyPage;
 use super::*;
 #[cfg(test)]
 use crate::sim::Simulation;
@@ -224,7 +225,16 @@ impl Game {
             41 => {
                 self.sim.review_fixture().compensation_negotiation(1);
                 self.overlay = Overlay::Diplomacy;
-                self.diplomacy_target = Some(1);
+                let pact = self
+                    .sim
+                    .diplomacy_meeting_view(1, None)
+                    .and_then(|view| view.next_pact);
+                let offer = TreatyOffer {
+                    pact,
+                    ..Default::default()
+                };
+                self.diplomacy.page = DiplomacyPage::Table;
+                self.set_table(1, offer);
             }
             42 => {
                 self.sim.review_fixture().resource_shadows();
@@ -232,12 +242,15 @@ impl Game {
             }
             7 => {
                 self.overlay = Overlay::Diplomacy;
-                self.diplomacy_target = Some(1);
-                self.treaty_draft = Some((1, TreatyOffer::default()));
+                self.diplomacy.page = DiplomacyPage::Table;
+                self.set_table(1, TreatyOffer::default());
+                self.diplomacy.open = [Some(5), Some(3)];
             }
             8 => {
                 self.overlay = Overlay::Diplomacy;
-                self.reviewed_offer = Some((1, self.sim.review_fixture().offer()));
+                let offer = self.sim.review_fixture().offer();
+                self.diplomacy.page = DiplomacyPage::Table;
+                self.set_table(1, offer);
             }
             9 => {
                 self.overlay = Overlay::Research;
@@ -590,31 +603,37 @@ impl Game {
                     self.sim.pact(HUMAN, 1) == Pact::Ceasefire
                         && self.sim.treasury_view(HUMAN).unwrap() == 250
                         && self
-                            .treaty_feedback
+                            .diplomacy
+                            .feedback
                             .as_ref()
                             .is_some_and(|(_, message)| message.contains("requires at least 62")),
                 )?;
-                sequence.click(self, buttons, "increase_compensation_amount", |action| {
-                    matches!(action, UiAction::AdjustTreatyGold(HUMAN, 25))
+                sequence.click(self, buttons, "open_our_gold", |action| {
+                    matches!(action, UiAction::DiplomacyGroup(HUMAN, 3))
                 })?;
-                sequence.check(
-                    "gold_amount_increased",
-                    self.treaty_gold_amount[HUMAN] == 75,
-                )?;
             } else if phase == 3 {
+                sequence.click(self, buttons, "choose_lump_sum", |action| {
+                    matches!(action, UiAction::DiplomacyAmount(Some(amount)) if !amount.per_turn)
+                })?;
+            } else if phase == 4 {
+                sequence.click(self, buttons, "increase_compensation_amount", |action| {
+                    matches!(action, UiAction::DiplomacyAmount(Some(amount)) if amount.amount == 150)
+                })?;
+            } else if phase == 5 {
                 sequence.click(self, buttons, "add_gold_to_treaty_table", |action| {
-                    matches!(action, UiAction::AddTreatyGold(1, HUMAN, _))
+                    matches!(action, UiAction::EditTreatyDraft(1, offer)
+                        if offer.terms[HUMAN].gold == 150)
                 })?;
                 sequence.check(
                     "compensation_added_to_rome_offer",
-                    self.treaty_draft
-                        .as_ref()
-                        .is_some_and(|(owner, offer)| *owner == 1 && offer.terms[HUMAN].gold == 75),
+                    self.diplomacy.draft.as_ref().is_some_and(|(owner, offer)| {
+                        *owner == 1 && offer.terms[HUMAN].gold == 150
+                    }),
                 )?;
             } else if phase == 6 {
                 sequence.click(self, buttons, "propose_compensated_peace", |action| {
                     matches!(action, UiAction::ProposeTreaty(1, offer)
-                        if offer.pact == Some(Pact::Peace) && offer.terms[HUMAN].gold == 75)
+                        if offer.pact == Some(Pact::Peace) && offer.terms[HUMAN].gold == 150)
                 })?;
                 sequence.check(
                     "ai_accepts_compensated_peace",
@@ -622,7 +641,7 @@ impl Game {
                 )?;
                 sequence.check(
                     "compensation_paid_once",
-                    self.sim.treasury_view(HUMAN).unwrap() == 175,
+                    self.sim.treasury_view(HUMAN).unwrap() == 100,
                 )?;
                 return Ok(true);
             }
@@ -1153,8 +1172,6 @@ impl Game {
             .find(|(_, action)| match (scene, action) {
                 (1, UiAction::UnitProductionPage(page)) => *page > 0,
                 (2, UiAction::ProductionPage(page)) => *page > 1,
-                (6, UiAction::DiplomacyPage(page)) => *page > 0,
-                (7, UiAction::TreatyItemsPage(_, page)) => *page > 0,
                 (11, UiAction::ActionPage(page)) => *page > 0,
                 _ => false,
             })
@@ -1165,8 +1182,6 @@ impl Game {
         let before = (
             self.unit_production_page,
             self.production_page,
-            self.diplomacy_page,
-            self.treaty_item_page,
             self.action_page,
         );
         let point = vec2(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
@@ -1176,8 +1191,6 @@ impl Game {
         let after = (
             self.unit_production_page,
             self.production_page,
-            self.diplomacy_page,
-            self.treaty_item_page,
             self.action_page,
         );
         sequence.check("page_changed_through_ui", before != after)?;

@@ -371,11 +371,7 @@ fn subjects_remain_available_for_diplomacy_after_physical_contact_lapses() {
     game.diplomatic_contact_until.clear();
     game.diplomacy.get_mut(&(0, 1)).unwrap().embassy = [false, false];
     assert!(game.can_negotiate(1));
-    assert!(
-        game.diplomacy_overview_view()
-            .iter()
-            .any(|r| r.owner == 1 && r.can_release)
-    );
+    assert!(game.diplomacy_meeting_view(1, None).unwrap().can_release);
 }
 
 #[test]

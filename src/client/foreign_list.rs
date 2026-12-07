@@ -68,6 +68,29 @@ impl ForeignArt {
     }
 }
 
+impl ForeignArt {
+    /// The advisor in the top right with something to say. `mood` is 0 when
+    /// content and 1 when not.
+    pub(super) fn draw_advice(&self, advice: &str, mood: usize, era: usize, origin: Vec2) {
+        sprite(
+            &self.advisor,
+            Rect::new(
+                1.0 + mood as f32 * 150.0,
+                era as f32 * 150.0 + 40.0,
+                149.0,
+                110.0,
+            ),
+            origin + vec2(860.0, 0.0),
+        );
+        let speech = origin + vec2(808.0, 103.0);
+        sprite(&self.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
+        for (line, text) in wrap(advice, 15, 185.0).iter().enumerate() {
+            let y = speech.y + 22.0 + line as f32 * 16.0;
+            draw_text(text, speech.x + 11.0, y, 15.0, INK);
+        }
+    }
+}
+
 const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 /// Portrait centres, clockwise from the top, where the human sits.
 const RING: [(f32, f32); 8] = [
@@ -173,15 +196,19 @@ impl Game {
 
         let mut buttons = Vec::new();
         let leader = &view.leaders[chosen];
-        if leader.can_negotiate {
+        let offering = self
+            .sim
+            .diplomacy_overview_view()
+            .iter()
+            .any(|rival| rival.owner == leader.owner && rival.treaty_offer.is_some());
+        if leader.can_negotiate || offering {
             buttons.push(("Negotiate", UiAction::OpenDiplomacyWith(leader.owner)));
         }
         let spying = self.sim.espionage_rivals_view();
         if !spying.is_empty() {
             buttons.push(("Espionage", UiAction::ToggleEspionage));
         }
-        // Offers are still listed on the older panel.
-        buttons.push(("All civilizations", UiAction::OpenDiplomacyOverview));
+        buttons.push(("Diplomacy", UiAction::ToggleDiplomacy));
         if pages > 1 {
             let next = (page + 1) % pages;
             buttons.push(("More leaders", UiAction::ForeignPage(next)));
@@ -219,9 +246,9 @@ impl Game {
     ) {
         let enemy = view.leaders.iter().find(|leader| leader.pact == Pact::War);
         let (mood, advice) = match enemy {
-            Some(enemy) => (1.0, format!("We are at war with {}.", enemy.nation)),
-            None if view.leaders.len() == 1 => (0.0, "We have not met anyone else yet.".to_owned()),
-            None => (0.0, "We are not at war with anyone.".to_owned()),
+            Some(enemy) => (1, format!("We are at war with {}.", enemy.nation)),
+            None if view.leaders.len() == 1 => (0, "We have not met anyone else yet.".to_owned()),
+            None => (0, "We are not at war with anyone.".to_owned()),
         };
         // Report on the chosen rival, or else on any an embassy covers.
         let report = std::iter::once(&view.leaders[chosen])
@@ -237,22 +264,7 @@ impl Game {
             Some(report) if enemy.is_none() || view.leaders[chosen].best_unit.is_some() => report,
             _ => advice,
         };
-        sprite(
-            &art.advisor,
-            Rect::new(
-                1.0 + mood * 150.0,
-                view.era as f32 * 150.0 + 40.0,
-                149.0,
-                110.0,
-            ),
-            origin + vec2(860.0, 0.0),
-        );
-        let speech = origin + vec2(808.0, 103.0);
-        sprite(&art.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
-        for (line, text) in wrap(&advice, 15, 185.0).iter().enumerate() {
-            let y = speech.y + 22.0 + line as f32 * 16.0;
-            draw_text(text, speech.x + 11.0, y, 15.0, INK);
-        }
+        art.draw_advice(&advice, mood, view.era, origin);
     }
 
     /// The Treaties box: a switch for each kind of line.

@@ -9,6 +9,7 @@ impl Simulation {
             .and_then(|relation| relation.offer.clone())
     }
 
+    #[cfg(test)]
     pub(crate) fn pact_offer(&self, other: usize) -> Option<Pact> {
         self.treaty_offer(other).and_then(|offer| offer.pact)
     }

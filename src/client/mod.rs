@@ -45,6 +45,7 @@ mod culture_list;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
 mod diamond_projection;
+mod diplomacy_screen;
 mod espionage_view;
 mod flc;
 mod fog;
@@ -89,9 +90,9 @@ pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
 use crate::rules::{Building, Requirement, Tech};
 use crate::sim::{
     Base, CityManagerView, ClientSimulation, Command, EspionageMission, EspionageRisk, GotoPoint,
-    GotoPreview, Government, HUMAN, MAX_CIVILIZATIONS, Pact, PresentationEventView, Production,
-    RenderedCityView, RenderedUnitView, Resource, Terrain, TreatyMap, TreatyOffer, UnitKind,
-    UnitState, WORKLIST_LIMIT, WorkKind, WorklistEdit, year_label,
+    GotoPreview, Government, HUMAN, Pact, PresentationEventView, Production, RenderedCityView,
+    RenderedUnitView, Resource, Terrain, TreatyOffer, UnitKind, UnitState, WORKLIST_LIMIT,
+    WorkKind, WorklistEdit, year_label,
 };
 #[cfg(test)]
 use crate::sim::{CombatVisual, VisualEvent};
@@ -214,20 +215,18 @@ pub(crate) enum UiAction {
     EspionageRisk(EspionageRisk),
     PerformEspionage(usize, EspionageMission, Option<u32>, EspionageRisk),
     OpenDiplomacyWith(usize),
-    OpenDiplomacyOverview,
-    DiplomacyPage(usize),
+    DiplomacyPage(diplomacy_screen::DiplomacyPage),
+    DiplomacyGroup(usize, usize),
+    DiplomacyScroll(usize, usize),
+    DiplomacyAmount(Option<diplomacy_screen::Amount>),
     EditTreatyDraft(usize, TreatyOffer),
-    TreatyItemsPage(usize, usize),
-    TreatyClausesPage(usize, usize),
-    TreatyItemGroup(usize, usize),
-    AdjustTreatyGold(usize, i32),
-    AddTreatyGold(usize, usize, TreatyOffer),
+    ClearTable(usize),
+    AskPrice(usize, TreatyOffer),
+    CancelDeal(u32),
     ProposeTreaty(usize, TreatyOffer),
     CancelPact(usize),
     ReleaseVassal(usize),
     DeclineOffer(usize),
-    ReviewOffer(usize, TreatyOffer),
-    CloseOffer,
     AcceptOffer(usize, TreatyOffer),
     ChangeGovernment(Government),
     Mobilize,
@@ -326,15 +325,7 @@ pub(crate) struct Game {
     espionage_city_page: usize,
     espionage_military_page: usize,
     espionage_risk: EspionageRisk,
-    diplomacy_target: Option<usize>,
-    reviewed_offer: Option<(usize, TreatyOffer)>,
-    treaty_draft: Option<(usize, TreatyOffer)>,
-    treaty_gold_amount: [i32; MAX_CIVILIZATIONS],
-    treaty_item_page: [usize; MAX_CIVILIZATIONS],
-    treaty_clause_page: [usize; 2],
-    treaty_item_group: [usize; MAX_CIVILIZATIONS],
-    treaty_feedback: Option<(usize, String)>,
-    diplomacy_page: usize,
+    diplomacy: diplomacy_screen::DiplomacyState,
     research_age: usize,
     research_inspected: Option<Tech>,
     research_tree: &'static ResearchTree,
@@ -448,15 +439,7 @@ impl Game {
             espionage_city_page: 0,
             espionage_military_page: 0,
             espionage_risk: EspionageRisk::Immediate,
-            diplomacy_target: None,
-            reviewed_offer: None,
-            treaty_draft: None,
-            treaty_gold_amount: [50; MAX_CIVILIZATIONS],
-            treaty_item_page: [0; MAX_CIVILIZATIONS],
-            treaty_clause_page: [0; 2],
-            treaty_item_group: [0; MAX_CIVILIZATIONS],
-            treaty_feedback: None,
-            diplomacy_page: 0,
+            diplomacy: Default::default(),
             research_age: 0,
             research_inspected: None,
             research_tree: research_tree::shared_tree(),
@@ -703,7 +686,7 @@ impl Game {
         match self.overlay {
             Overlay::Religion => return self.draw_religion(),
             Overlay::Government => return self.draw_government(),
-            Overlay::Diplomacy => return self.draw_diplomacy(),
+            Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(),
             _ => {}
         }

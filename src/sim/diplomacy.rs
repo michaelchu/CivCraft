@@ -6,7 +6,7 @@ pub(in crate::sim) use deals::DealState;
 pub(crate) use deals::DealVerdict;
 mod attitude;
 mod contact;
-mod deals;
+pub(in crate::sim) mod deals;
 mod espionage;
 mod needs;
 pub(crate) mod observation;

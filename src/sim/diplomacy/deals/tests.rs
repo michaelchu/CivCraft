@@ -494,19 +494,55 @@ fn ai_swaps_spare_luxuries() {
     assert_eq!(deal.gold_per_turn, [0, 0]);
 }
 
-// Until the diplomacy screen can show per-turn terms and cancel them.
 #[test]
-fn ai_does_not_offer_the_human_per_turn_terms() {
+fn ai_offers_the_human_per_turn_terms_to_accept() {
     let mut game = market(2);
     game.players[HUMAN].ai = false;
     // Nothing else to offer first.
     game.players[1].known = game.players[HUMAN].known.clone();
     game.advance_proactive_trades_for(1);
+    let offer = game.treaty_offer(1).expect("an offer waits for the human");
+    assert!(offer.terms.iter().any(Concessions::has_per_turn));
     assert!(game.deals_between(HUMAN, 1).next().is_none());
-    assert!(
-        game.treaty_offer(1)
-            .is_none_or(|offer| !offer.terms.iter().any(Concessions::has_per_turn))
-    );
+    assert!(game.apply(Command::AcceptOffer(1, offer)));
+    assert!(game.deals_between(HUMAN, 1).next().is_some());
+}
+
+#[test]
+fn meeting_lists_spare_resources_only_between_connected_capitals() {
+    let mut game = trading_game(2);
+    game.players[1].ai = true;
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    let view = game.diplomacy_meeting_view(1, None).unwrap();
+    assert_eq!(view.sides[0].luxuries, [Resource::Wine]);
+    assert!(view.sides[0].strategics.is_empty());
+    assert!(view.sides[1].luxuries.is_empty());
+    assert_eq!(view.attitude, "Gracious");
+    assert_eq!(view.others, [1]);
+
+    for (x, y) in route_between_capitals(&game) {
+        game.tile_mut(x, y).road = false;
+    }
+    game.advisor_cache.memos().clear_connected_resources();
+    let view = game.diplomacy_meeting_view(1, None).unwrap();
+    assert!(view.sides[0].luxuries.is_empty());
+}
+
+#[test]
+fn meeting_lists_running_deals_with_turns_left() {
+    let mut game = trading_game(2);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [0; 2]);
+    game.deals.income.insert(1, 5);
+    let mut offer = selling_wine();
+    offer.terms[1] = Concessions::default().set_gold_per_turn(5);
+    assert!(game.execute_offer(HUMAN, 1, &offer));
+    let view = game.diplomacy_meeting_view(1, None).unwrap();
+    assert_eq!(view.deals[0].ours, ["Wine"]);
+    assert_eq!(view.deals[0].theirs, ["5 gold per turn"]);
+    assert_eq!(view.deals[0].turns_left, DEAL_TURNS);
+    game.turn += DEAL_TURNS + 3;
+    let view = game.diplomacy_meeting_view(1, None).unwrap();
+    assert_eq!(view.deals[0].turns_left, 0);
 }
 
 /// We want 100 of their gold and hold less than that.

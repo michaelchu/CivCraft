@@ -3,6 +3,31 @@
 use super::*;
 
 impl Game {
+    /// The screen as it opens on `target`: at the table if they have an offer.
+    fn meeting_with(&self, target: Option<usize>) -> diplomacy_screen::DiplomacyState {
+        let offering = target.is_some_and(|owner| {
+            self.sim
+                .diplomacy_meeting_view(owner, None)
+                .is_some_and(|view| view.ai_offer.is_some())
+        });
+        let page = if offering {
+            diplomacy_screen::DiplomacyPage::Table
+        } else {
+            Default::default()
+        };
+        diplomacy_screen::DiplomacyState::opened(target, page)
+    }
+
+    /// Puts `offer` on the table and asks the advisor about it.
+    pub(super) fn set_table(&mut self, owner: usize, offer: TreatyOffer) {
+        self.diplomacy.target = Some(owner);
+        self.diplomacy.amount = None;
+        self.diplomacy.feedback = None;
+        self.diplomacy.verdict = (offer.pact.is_some() || offer.bundled())
+            .then(|| self.sim.deal_verdict_view(owner, &offer));
+        self.diplomacy.draft = Some((owner, offer));
+    }
+
     /// Enters `mode` when the selected unit offers it, replacing any other
     /// targeting mode; an unavailable action leaves plain tile selection.
     fn begin_targeting(
@@ -374,11 +399,8 @@ impl Game {
             }
             UiAction::ToggleDiplomacy => {
                 self.overlay.toggle(Overlay::Diplomacy);
-                self.diplomacy_target = None;
-                self.treaty_draft = None;
-                self.treaty_feedback = None;
-                self.diplomacy_page = 0;
-                self.reviewed_offer = None;
+                let target = self.first_leader();
+                self.diplomacy = self.meeting_with(target);
             }
             UiAction::ToggleEspionage => {
                 self.overlay.toggle(Overlay::Espionage);
@@ -412,27 +434,24 @@ impl Game {
             }
             UiAction::OpenDiplomacyWith(owner) => {
                 self.overlay = Overlay::Diplomacy;
-                self.diplomacy_target = Some(owner);
-                self.treaty_draft = None;
-                self.treaty_feedback = None;
-                self.treaty_item_page = [0; MAX_CIVILIZATIONS];
-                self.treaty_clause_page = [0; 2];
-                self.treaty_item_group = [0; MAX_CIVILIZATIONS];
-                self.diplomacy_page = 0;
-                self.reviewed_offer = None;
+                self.diplomacy = self.meeting_with(Some(owner));
             }
-            UiAction::OpenDiplomacyOverview => {
-                self.overlay = Overlay::Diplomacy;
-                self.diplomacy_target = None;
-                self.treaty_draft = None;
-                self.treaty_feedback = None;
-                self.diplomacy_page = 0;
-                self.reviewed_offer = None;
+            UiAction::DiplomacyPage(page) => {
+                self.diplomacy.page = page;
+                self.diplomacy.amount = None;
+                self.diplomacy.scroll = [0; 4];
             }
-            UiAction::DiplomacyPage(page) => self.diplomacy_page = page,
+            UiAction::DiplomacyGroup(side, group) => {
+                let open = &mut self.diplomacy.open[side];
+                *open = (*open != Some(group)).then_some(group);
+                self.diplomacy.scroll[side] = 0;
+            }
+            UiAction::DiplomacyScroll(list, first) => self.diplomacy.scroll[list] = first,
+            UiAction::DiplomacyAmount(amount) => self.diplomacy.amount = amount,
             UiAction::EditTreatyDraft(owner, offer) => {
                 let previous = self
-                    .treaty_draft
+                    .diplomacy
+                    .draft
                     .as_ref()
                     .filter(|(target, _)| *target == owner)
                     .map(|(_, draft)| draft.clone())
@@ -450,57 +469,37 @@ impl Game {
                         }
                     }
                 }
-                self.treaty_draft = Some((owner, offer));
-                self.treaty_feedback = None;
+                self.set_table(owner, offer);
             }
-            UiAction::TreatyItemsPage(owner, page) => {
-                if owner < self.treaty_item_page.len() {
-                    self.treaty_item_page[owner] = page;
-                }
+            UiAction::ClearTable(owner) => {
+                self.diplomacy.page = diplomacy_screen::DiplomacyPage::Table;
+                self.set_table(owner, TreatyOffer::default());
             }
-            UiAction::TreatyClausesPage(side, page) => {
-                if let Some(current) = self.treaty_clause_page.get_mut(side) {
-                    *current = page;
+            UiAction::AskPrice(owner, wanted) => match self.sim.asking_price_view(owner, &wanted) {
+                Some(price) => {
+                    self.set_table(owner, price);
+                    self.diplomacy.say(owner, "That is what it would take.");
                 }
-            }
-            UiAction::TreatyItemGroup(side, group) => {
-                if side < self.treaty_item_group.len() {
-                    self.treaty_item_group[side] = group;
-                    self.treaty_item_page[side] = 0;
-                }
-            }
-            UiAction::AdjustTreatyGold(owner, delta) => {
-                if let Some(gold) = self.sim.treasury_view(owner) {
-                    let treasury = gold.max(0);
-                    self.treaty_gold_amount[owner] = self.treaty_gold_amount[owner]
-                        .saturating_add(delta)
-                        .clamp(0, treasury);
-                    self.treaty_feedback = None;
-                }
-            }
-            UiAction::AddTreatyGold(target, side, mut offer) => {
-                let term_side = usize::from(side != HUMAN);
-                if let Some(gold) = self.sim.treasury_view(side)
-                    && term_side < offer.terms.len()
-                {
-                    let amount = self.treaty_gold_amount[side].min(gold.max(0));
-                    offer.terms[term_side] = offer.terms[term_side].set_gold(amount);
-                    self.treaty_draft = Some((target, offer));
-                    self.treaty_feedback = None;
-                }
+                None => self
+                    .diplomacy
+                    .say(owner, "Nothing you have would persuade us."),
+            },
+            UiAction::CancelDeal(id) => {
+                self.sim.apply(Command::CancelDeal(id));
+                self.diplomacy.scroll = [0; 4];
             }
             UiAction::ProposeTreaty(owner, offer) => {
-                let accepted = self.sim.apply(Command::ProposeTreaty(owner, offer.clone()));
+                let accepted = self.sim.apply(Command::ProposeTreaty(owner, offer));
                 let message = self
                     .sim
                     .campaign_messages_view()
                     .last()
                     .cloned()
                     .unwrap_or_else(|| "The treaty proposal could not be delivered.".to_owned());
-                self.treaty_feedback = Some((owner, message));
                 if accepted {
-                    self.treaty_draft = Some((owner, offer));
+                    self.set_table(owner, TreatyOffer::default());
                 }
+                self.diplomacy.say(owner, message);
             }
             UiAction::ReleaseVassal(other) => {
                 self.sim.apply(Command::ReleaseVassal(other));
@@ -508,33 +507,25 @@ impl Game {
             UiAction::CancelPact(other) => {
                 self.sim.apply(Command::CancelPact(other));
             }
-            UiAction::ReviewOffer(other, offer) => {
-                self.treaty_clause_page = [0; 2];
-                self.overlay = Overlay::Diplomacy;
-                self.diplomacy_target = Some(other);
-                self.treaty_draft = Some((other, offer));
-                self.treaty_feedback = None;
-                self.reviewed_offer = None;
-            }
-            UiAction::CloseOffer => self.reviewed_offer = None,
             UiAction::AcceptOffer(other, offer) => {
                 let accepted = self.sim.apply(Command::AcceptOffer(other, offer));
-                self.reviewed_offer = None;
-                self.treaty_draft = None;
-                self.treaty_feedback = accepted.then(|| {
-                    (
-                        other,
-                        self.sim
-                            .campaign_messages_view()
-                            .last()
-                            .cloned()
-                            .unwrap_or_else(|| "Treaty terms agreed.".to_owned()),
-                    )
-                });
+                self.diplomacy.draft = None;
+                self.diplomacy.page = diplomacy_screen::DiplomacyPage::Talk;
+                if accepted {
+                    let message = self
+                        .sim
+                        .campaign_messages_view()
+                        .last()
+                        .cloned()
+                        .unwrap_or_else(|| "Treaty terms agreed.".to_owned());
+                    self.diplomacy.say(other, message);
+                }
             }
             UiAction::DeclineOffer(other) => {
-                self.reviewed_offer = None;
                 self.sim.apply(Command::DeclineOffer(other));
+                self.diplomacy.draft = None;
+                self.diplomacy.page = diplomacy_screen::DiplomacyPage::Talk;
+                self.diplomacy.say(other, "As you wish.");
             }
             UiAction::ToggleReligion => {
                 self.overlay.toggle(Overlay::Religion);

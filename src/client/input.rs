@@ -73,7 +73,7 @@ impl Game {
         }
         if self.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
-                if self.reviewed_offer.take().is_some() {
+                if self.diplomacy.amount.take().is_some() {
                     return;
                 }
                 self.overlay = Overlay::None;

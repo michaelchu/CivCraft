@@ -98,22 +98,13 @@ pub(crate) struct GovernmentOptionView {
 
 pub(crate) struct DiplomacyRivalView {
     pub(crate) owner: usize,
-    pub(crate) name: String,
-    pub(crate) leader_name: String,
-    pub(crate) pact: Pact,
-    pub(crate) pact_turns: i32,
     pub(crate) has_embassy: bool,
     pub(crate) senate_veto: bool,
     pub(crate) vassal_status: Option<String>,
-    pub(crate) can_cancel_pact: bool,
-    pub(crate) can_release: bool,
-    pub(crate) pact_offer: Option<Pact>,
-    pub(crate) can_negotiate: bool,
     pub(crate) treaty_offer: Option<TreatyOffer>,
 }
 
 pub(crate) struct DiplomacyMeetingView {
-    pub(crate) leader_line: String,
     pub(crate) can_negotiate: bool,
     pub(crate) ai_offer: Option<TreatyOffer>,
     pub(crate) pact: Pact,
@@ -121,13 +112,36 @@ pub(crate) struct DiplomacyMeetingView {
     pub(crate) offer: TreatyOffer,
     pub(crate) sides: [TreatySideView; 2],
     pub(crate) vassal_offer: Result<TreatyOffer, String>,
+    pub(crate) civilization_id: Option<String>,
+    pub(crate) leader_name: String,
+    pub(crate) civ_name: String,
+    /// How they feel about us, in Civ III's words.
+    pub(crate) attitude: &'static str,
+    pub(crate) pact_turns: i32,
+    pub(crate) can_cancel_pact: bool,
+    pub(crate) can_release: bool,
+    /// Every leader the arrows step through, in order.
+    pub(crate) others: Vec<usize>,
+    pub(crate) deals: Vec<DealView>,
+}
+
+pub(crate) struct DealView {
+    pub(crate) id: u32,
+    pub(crate) ours: Vec<String>,
+    pub(crate) theirs: Vec<String>,
+    /// Turns until either side may cancel; 0 once it may.
+    pub(crate) turns_left: i32,
 }
 
 pub(crate) struct TreatySideView {
-    pub(crate) name: String,
     pub(crate) gold: i32,
     pub(crate) technologies: Vec<(Tech, String)>,
     pub(crate) cities: Vec<(u32, String)>,
+    /// Gold per turn this side can still promise.
+    pub(crate) spare_income: i32,
+    /// Spare copies it could send; empty unless the capitals are connected.
+    pub(crate) luxuries: Vec<Resource>,
+    pub(crate) strategics: Vec<Resource>,
 }
 
 pub(crate) struct SpaceshipAssemblyView {
