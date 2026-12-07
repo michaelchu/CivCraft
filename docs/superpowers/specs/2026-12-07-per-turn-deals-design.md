@@ -34,8 +34,13 @@ treaties. The automatic city-to-city trade routes stay as they are.
   cancels. During the first 20 turns neither side can cancel it.
 - **War** ends every deal between the two sides at once.
 - **Breaking.** A side that ends a deal inside its first 20 turns, by declaring
-  war or by failing to pay, is recorded as having broken it, using the AI's
-  existing memory of breaches. Cancelling after the term is free.
+  war or by failing to pay, has broken it. Cancelling after the term is free.
+- **Reputation** follows the breaker, as in Civ III. Every civilization that has
+  met them records the breach in the AI's existing memory, and while it lasts
+  refuses deals that rely on the breaker keeping a promise over time (their gold
+  per turn or resources). One-off swaps still work. It fades as that memory does.
+- **Asking the price.** For something we want, or a pact, we can ask what they
+  would need, and they fill our side of the table or say that nothing would do.
 - **Losing the means.** If the seller loses the resource, or the two capitals are
   no longer connected, the deal ends with no blame.
 - **One-off items** in the same deal are never returned.
@@ -100,12 +105,17 @@ Fixed 1024x768 over the map, laid out as in Civ III
   running deals with turns left; a deal past its term is cancelled there.
 
 Everything the old panel can do stays reachable, including vassal offers, in
-groups of the same style. A message announces each deal that ends and why. The
-advisor's comment in the top right is left for later.
+groups of the same style. A message announces each deal that ends and why.
+
+The advisor in the top right gives a verdict on the table, such as "This deal
+will probably be acceptable" or "They would never accept such a deal". The
+advisor's other news pop-ups are left for later. Asking the price is one of our
+replies ("What would you need for a Peace Treaty?").
 
 ## Order of work
 
-1. Deal rules and the AI, with no screen changes.
+1. Deal rules and the AI, including reputation and asking the price, with no
+   screen changes.
 2. The Civ III negotiation screen, with the new items on it.
 
 ## Testing
