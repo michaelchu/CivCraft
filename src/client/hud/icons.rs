@@ -6,9 +6,6 @@ use std::{cell::RefCell, collections::HashMap};
 #[derive(Clone, Copy)]
 pub(in crate::client) enum HudIcon {
     Research,
-    Science,
-    Tax,
-    Luxury,
     City,
     Road,
     Water,
@@ -48,9 +45,6 @@ macro_rules! lucide {
 fn icon_png(icon: HudIcon) -> &'static [u8] {
     match icon {
         HudIcon::Research => lucide!("book-open"),
-        HudIcon::Science => lucide!("flask-conical"),
-        HudIcon::Tax => lucide!("coins"),
-        HudIcon::Luxury => lucide!("gem"),
         HudIcon::City => lucide!("building"),
         HudIcon::Road => lucide!("route"),
         HudIcon::Water => lucide!("droplet"),
@@ -117,11 +111,8 @@ mod tests {
     use super::*;
 
     /// Every variant; the exhaustive match in `icon_png` keeps this honest.
-    const ALL: [HudIcon; 25] = [
+    const ALL: [HudIcon; 22] = [
         HudIcon::Research,
-        HudIcon::Science,
-        HudIcon::Tax,
-        HudIcon::Luxury,
         HudIcon::City,
         HudIcon::Road,
         HudIcon::Water,

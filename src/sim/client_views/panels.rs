@@ -83,61 +83,28 @@ impl Simulation {
 
     pub(crate) fn government_view(&self, owner: usize) -> Option<GovernmentView> {
         let player = self.players.get(owner)?;
-        let status_line = if let (Some(target), Some(turn)) =
-            (player.revolution_target, player.revolution_turn)
-        {
-            format!(
-                "Anarchy  |  {} in {} turns",
-                target.name(),
-                turn - self.turn
-            )
-        } else {
-            format!(
-                "{}  |  Rate limit {}%",
-                player.government.name(),
-                player.government.max_rate()
-            )
-        };
         let options = Government::targets()
             .iter()
             .copied()
-            .map(|government| {
-                let support_description =
-                    "Unit upkeep: C2C3 per-unit costs and city allowances".to_owned();
-                let requirement_description = government.requirement().and_then(|tech| {
-                    (!player.known.contains(&tech)).then(|| format!("Requires {}", tech.name()))
-                });
-                GovernmentOptionView {
-                    government,
-                    name: government.name(),
-                    enabled: self.can_change_government(owner, government),
-                    current: player.government == government,
-                    support_description,
-                    requirement_description,
-                }
+            .map(|government| GovernmentOptionView {
+                government,
+                name: government.name(),
+                enabled: self.can_change_government(owner, government),
             })
             .collect();
         let in_anarchy = player.government == Government::during_revolution();
-        let max_rate = player.government.max_rate();
         Some(GovernmentView {
+            era: self.research_era(owner).index(),
             rates: if in_anarchy {
                 [0, 0, 100]
             } else {
                 player.rates
             },
-            max_rate,
+            max_rate: player.government.max_rate(),
             rates_locked: in_anarchy,
-            leader_line: format!("{} · {}", player.name, player.leader_name()),
-            status_line,
             options,
             can_mobilize: self.can_mobilize(owner),
-            mobilization_label: if player.mobilized {
-                "Mobilized · peace treaty required"
-            } else if self.can_mobilize(owner) {
-                "Mobilize for war"
-            } else {
-                "Mobilization requires Nationalism"
-            },
+            mobilized: player.mobilized,
         })
     }
 

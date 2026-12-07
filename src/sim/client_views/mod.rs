@@ -67,8 +67,7 @@ pub(crate) struct TopBarView {
 }
 
 pub(crate) struct GovernmentView {
-    pub(crate) leader_line: String,
-    pub(crate) status_line: String,
+    pub(crate) era: usize,
     pub(crate) options: Vec<GovernmentOptionView>,
     /// Science, tax and luxury percentages as shown; anarchy forces all to luxury.
     pub(crate) rates: [i32; 3],
@@ -77,16 +76,13 @@ pub(crate) struct GovernmentView {
     /// True during anarchy, when the rates cannot be changed.
     pub(crate) rates_locked: bool,
     pub(crate) can_mobilize: bool,
-    pub(crate) mobilization_label: &'static str,
+    pub(crate) mobilized: bool,
 }
 
 pub(crate) struct GovernmentOptionView {
     pub(crate) government: Government,
     pub(crate) name: &'static str,
     pub(crate) enabled: bool,
-    pub(crate) current: bool,
-    pub(crate) support_description: String,
-    pub(crate) requirement_description: Option<String>,
 }
 
 pub(crate) struct DiplomacyRivalView {

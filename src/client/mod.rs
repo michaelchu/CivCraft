@@ -840,7 +840,7 @@ impl Game {
         }
         match self.overlay {
             Overlay::Religion => return self.draw_religion(),
-            Overlay::Government => return self.draw_government(),
+            Overlay::Government => return self.draw_government(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),

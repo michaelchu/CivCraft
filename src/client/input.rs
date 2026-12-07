@@ -75,6 +75,10 @@ impl Game {
             self.handle_menu_keys();
             return;
         }
+        if shift && is_key_pressed(KeyCode::G) {
+            self.perform_action(UiAction::ToggleGovernment);
+            return;
+        }
         if shift && is_key_pressed(KeyCode::E) {
             if !self.sim.espionage_rivals_view().is_empty() {
                 self.perform_action(UiAction::ToggleEspionage);

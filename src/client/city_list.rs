@@ -6,8 +6,10 @@ use super::government_view::rates::rebalanced_rates;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
+use super::script_text;
 use super::*;
 use crate::sim::{Citizen, CityListRow, DomesticView};
+use std::collections::HashMap;
 
 pub(super) struct DomesticArt {
     screen: Texture2D,
@@ -16,6 +18,7 @@ pub(super) struct DomesticArt {
     advisor: Texture2D,
     speech: Texture2D,
     exit: Texture2D,
+    lines: HashMap<String, script_text::Line>,
 }
 
 impl DomesticArt {
@@ -38,7 +41,21 @@ impl DomesticArt {
             advisor: keyed("SmallHeads/popupDOMESTIC")?,
             speech: keyed("Advisors/dialogbox")?,
             exit: keyed("Advisors/advisor_EXIT")?,
+            lines: script_text::advice(&script_text::read(media, "script.txt")?),
         })
+    }
+
+    pub(super) fn line(&self, tag: &str) -> &str {
+        self.lines.get(tag).map_or("", |line| &line.words)
+    }
+
+    /// The advisor's head in the era's dress.
+    pub(super) fn draw_head(&self, era: usize, at: Vec2) {
+        sprite(
+            &self.advisor,
+            Rect::new(1.0, era as f32 * 150.0 + 40.0, 149.0, 110.0),
+            at,
+        );
     }
 }
 
@@ -286,6 +303,33 @@ impl Game {
             .map_or("", |bar| bar.government_name);
         draw_text(name, government.x + 8.0, government.y + 17.0, 16.0, INK);
         actions.push((government, UiAction::ToggleGovernment));
+
+        let mobilize = Rect::new(origin.x + 655.0, origin.y + 201.0, 140.0, 24.0);
+        draw_text(
+            "Mobilization",
+            origin.x + 560.0,
+            mobilize.y + 17.0,
+            16.0,
+            INK,
+        );
+        let state = if view.mobilized {
+            "War footing"
+        } else if view.can_mobilize {
+            "Mobilize"
+        } else {
+            "Peacetime"
+        };
+        if view.can_mobilize {
+            draw_rectangle(
+                mobilize.x,
+                mobilize.y,
+                mobilize.w,
+                mobilize.h,
+                Color::from_rgba(222, 232, 160, 255),
+            );
+            actions.push((mobilize, UiAction::Mobilize));
+        }
+        draw_text(state, mobilize.x + 8.0, mobilize.y + 17.0, 16.0, INK);
     }
 }
 

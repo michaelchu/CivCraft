@@ -1139,13 +1139,13 @@ impl Game {
                 return Ok(true);
             }
             if phase == 8 && scene == 15 && self.selected_city.is_none() {
-                // The rate sliders live in the Government panel: open it, raise
+                // The rate sliders live on the Domestic Advisor: open it, raise
                 // tax, and close it again, each through real hit testing.
-                sequence.click(self, buttons, "government_control", |action| {
-                    matches!(action, UiAction::ToggleGovernment)
+                sequence.click(self, buttons, "domestic_control", |action| {
+                    matches!(action, UiAction::ToggleCityList)
                 })?;
-                sequence.check("government_panel_open", self.overlay == Overlay::Government)?;
-                let panel = self.draw_government();
+                sequence.check("domestic_advisor_open", self.overlay == Overlay::Cities)?;
+                let panel = self.draw_city_list(assets);
                 let rates = self.sim.review_state().human_rates();
                 sequence.click(
                     self,
@@ -1157,13 +1157,10 @@ impl Game {
                     "rates_changed_through_ui",
                     self.sim.review_state().human_rates() != rates,
                 )?;
-                sequence.click(self, &panel, "close_government_control", |action| {
-                    matches!(action, UiAction::ToggleGovernment)
+                sequence.click(self, &panel, "close_domestic_control", |action| {
+                    matches!(action, UiAction::ToggleCityList)
                 })?;
-                sequence.check(
-                    "government_panel_closed",
-                    self.overlay != Overlay::Government,
-                )?;
+                sequence.check("domestic_advisor_closed", self.overlay != Overlay::Cities)?;
             }
             if phase == 8 && scene == 14 && sequence.worker.is_none() {
                 let target = buttons.iter().find_map(|(_, action)| {
