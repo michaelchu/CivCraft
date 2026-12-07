@@ -261,6 +261,9 @@ pub(crate) struct City {
     pub(in crate::sim) ai_domestic_tech_rates: [i32; 3],
     #[serde(default)]
     pub(in crate::sim) ai_domestic_tech_next: i32,
+    /// Turns on which citizens were drafted, while still resented.
+    #[serde(default)]
+    pub(in crate::sim) drafts: Vec<i32>,
 }
 
 impl City {
@@ -284,6 +287,7 @@ impl City {
             was_happy: false,
             anarchy: 0,
             confused_citizens: 0,
+            drafts: Vec::new(),
             last_plague: None,
             history: 0,
             culture_buildings: Vec::new(),

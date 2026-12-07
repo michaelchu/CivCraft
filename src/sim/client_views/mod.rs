@@ -462,6 +462,7 @@ pub(crate) struct CityManagerView {
     pub(crate) growth_box: i32,
     pub(crate) growth_limited: bool,
     pub(crate) rush_cost: Option<i32>,
+    pub(crate) can_draft: bool,
     pub(crate) treasury: i32,
     pub(crate) luxuries: Vec<(Resource, &'static str)>,
     pub(crate) buildings: Vec<BuildingProductionView>,

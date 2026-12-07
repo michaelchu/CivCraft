@@ -44,11 +44,7 @@ impl Simulation {
             .city_feelings_stages(city, luxury, true)
             .final_stage
             .tuple();
-        (
-            happy,
-            unhappy + city.confused_citizens.clamp(0, city.size),
-            angry,
-        )
+        (happy, unhappy + self.temporarily_unhappy(city), angry)
     }
 
     pub(in crate::sim) fn city_feelings_after_effects(
@@ -119,8 +115,7 @@ impl Simulation {
         let feelings = self
             .city_feelings_with_content(city, luxury, true, content)
             .final_stage;
-        let unrest =
-            feelings.unhappy + 2 * feelings.angry + city.confused_citizens.clamp(0, city.size);
+        let unrest = feelings.unhappy + 2 * feelings.angry + self.temporarily_unhappy(city);
         (unrest, feelings.happy < unrest)
     }
 

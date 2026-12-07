@@ -39,6 +39,8 @@ pub(crate) enum Command {
     Automate(u32),
     Produce(u32, Production),
     RushProduction(u32),
+    /// Calls up one citizen of this city.
+    Draft(u32),
     EditWorklist {
         city_id: u32,
         edit: WorklistEdit,
@@ -234,6 +236,7 @@ impl Simulation {
             }
             EditWorklist { city_id, edit } => self.edit_worklist(city_id, edit),
             RushProduction(id) => self.rush_production(HUMAN, id),
+            Draft(id) => self.draft(HUMAN, id),
             SellBuilding(id, building) => self.sell_building(HUMAN, id, building),
             Produce(id, kind) => {
                 let Some(city) = self

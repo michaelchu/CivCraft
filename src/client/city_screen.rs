@@ -505,8 +505,13 @@ impl Game {
         if rush.is_some() && !city.bought_production {
             actions.push((hurry, UiAction::RushProduction(city.id)));
         }
-        // There is no draft rule, so the third button does nothing.
-        cell(&art.draft, 887.0, 19.0, 22.0, 20.0, false);
+        let draft = cell(&art.draft, 887.0, 19.0, 22.0, 20.0, city.can_draft);
+        if city.can_draft {
+            actions.push((draft, UiAction::DraftCitizen(city.id)));
+        }
+        if draft.contains(ui_pointer()) {
+            draw_city_tip("Draft a citizen", draft);
+        }
         if hurry.contains(ui_pointer()) {
             let tip = city.rush_cost.map_or_else(
                 || "Cannot hurry".to_owned(),

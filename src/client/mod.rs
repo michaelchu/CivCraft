@@ -294,6 +294,7 @@ pub(crate) enum UiAction {
     Automate,
     Produce(Production),
     RushProduction(u32),
+    DraftCitizen(u32),
     SellBuilding(u32, Building),
     CityBuildingsPage(usize),
     WorklistPage(Option<usize>),

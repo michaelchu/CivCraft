@@ -409,6 +409,9 @@ impl Game {
                     self.sim.apply(Command::Automate(id));
                 }
             }
+            UiAction::DraftCitizen(id) => {
+                self.sim.apply(Command::Draft(id));
+            }
             UiAction::RushProduction(id) => {
                 self.sim.apply(Command::RushProduction(id));
             }

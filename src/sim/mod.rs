@@ -98,6 +98,7 @@ mod citizens;
 mod climate;
 mod culture;
 mod disasters;
+mod draft;
 mod ferries;
 mod fuel_paths;
 mod great_leader;
@@ -875,6 +876,7 @@ impl Simulation {
         self.clear_ai_tech_wants(owner);
         let _profile = profiler.scope("ai.last.government");
         self.choose_ai_government(owner);
+        self.draft_ai_defenders(owner);
         if let Some((tech, want)) = self.government_research_want(owner) {
             self.add_ai_tech_want(owner, tech, want as f32);
         }

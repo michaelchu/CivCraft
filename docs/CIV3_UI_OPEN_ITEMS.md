@@ -30,8 +30,7 @@ The screen cannot match until the simulation has these.
 
 ## Differences from Civ III
 
-- City screen: the draft button does nothing (no draft rule) and the eye button
-  is not drawn; no founding date, corruption or waste icons, strategic resource
+- City screen: the eye button is not drawn; no founding date, corruption or waste icons, strategic resource
   counts, or upkeep and culture per improvement; shows size, not population; the
   pollution box shows plague risk; religion sits under the luxuries; the
   governor opens the old panel.
