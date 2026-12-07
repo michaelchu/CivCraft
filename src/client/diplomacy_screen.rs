@@ -522,7 +522,12 @@ impl Game {
                     "USERASKFORCOUNTER"
                 };
                 let mut speaker = speaker(owner, view);
-                speaker.give = wanted.join(", ");
+                speaker.give = match offer.pact {
+                    // Civ III's line reads "for a ...", so name the treaty.
+                    Some(Pact::Peace) if wanted.len() == 1 => "Peace Treaty".to_owned(),
+                    Some(Pact::Alliance) if wanted.len() == 1 => "Military Alliance".to_owned(),
+                    _ => wanted.join(", "),
+                };
                 let ask = art.speeches.say(tag, &speaker);
                 let ask = ask.as_deref().unwrap_or("What would you need for this?");
                 let asking = UiAction::AskPrice(owner, offer.clone());
