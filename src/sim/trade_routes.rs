@@ -202,7 +202,7 @@ impl Simulation {
         }
     }
 
-    fn connected_trade_city_components(&self) -> BTreeMap<u32, usize> {
+    pub(in crate::sim) fn connected_trade_city_components(&self) -> BTreeMap<u32, usize> {
         let tile_count = self.tiles.len();
         let city_offset = tile_count * 2;
         let mut components = TradeNetworkComponents::new(city_offset + self.cities.len());

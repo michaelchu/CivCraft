@@ -335,10 +335,15 @@ impl Simulation {
     /// Every resource `resource_connected_to_city` would report for `city`,
     /// found with one flood of its trade network.
     fn city_connected_resources(&self, city: &City) -> Vec<Resource> {
-        let mut found = Vec::new();
-        if let Some(resource) = self.tile(city.x, city.y).active_resource() {
-            found.push(resource);
-        }
+        self.city_resource_flood(city)
+            .into_iter()
+            .map(|(resource, _)| resource)
+            .collect()
+    }
+
+    /// The resources on the city's trade network, with how many tiles of each.
+    pub(in crate::sim) fn city_resource_flood(&self, city: &City) -> Vec<(Resource, i32)> {
+        let mut found: Vec<(Resource, i32)> = Vec::new();
         let mut reached = vec![false; self.tiles.len()];
         let mut queue = std::collections::VecDeque::new();
         let start_index = self.map_wrap.index(city.x, city.y);
@@ -356,12 +361,14 @@ impl Simulation {
             let hub = self
                 .city_at_cached(x, y)
                 .filter(|candidate| candidate.owner == city.owner);
-            if tile.owner == Some(city.owner)
-                && (tile.road || hub.is_some())
+            if ((x, y) == (city.x, city.y)
+                || tile.owner == Some(city.owner) && (tile.road || hub.is_some()))
                 && let Some(resource) = tile.active_resource()
-                && !found.contains(&resource)
             {
-                found.push(resource);
+                match found.iter_mut().find(|(known, _)| *known == resource) {
+                    Some((_, copies)) => *copies += 1,
+                    None => found.push((resource, 1)),
+                }
             }
             if (!sea_network_expanded || !air_network_expanded)
                 && let Some(hub) = hub

@@ -4,6 +4,7 @@ use super::*;
 
 mod attitude;
 mod contact;
+mod deals;
 mod espionage;
 mod needs;
 pub(crate) mod observation;
