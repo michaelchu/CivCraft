@@ -86,7 +86,13 @@ Fixed 1024x768 over the map, laid out as in Civ III
 - The table in the middle: "We Want" and "We Offer" when we propose, and "(Leader)
   Offers" and "(Leader) Wants" when they do. Under it, when the deal has a
   per-turn item, "This deal may be canceled peacefully after 20 turns."
-- A group with nothing to trade is greyed out.
+- A group with nothing to trade is greyed out. Clicking a group lists its items
+  indented under it, and a long column scrolls with an arrow. Resources (the
+  strategic ones) and Luxuries are separate groups.
+- Arrows either side of the portrait move to the next leader.
+- A pact alone reads "This deal will last until war is redeclared." under the
+  table.
+- The 1024x768 screenshot supplied for this design gives the positions.
 - Diplomatic Agreements and Military Alliances head the columns in Civ III. They
   arrive with the missing treaties; today's pacts take that place until then.
 - Our replies as quoted lines under the table.
