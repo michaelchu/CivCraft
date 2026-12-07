@@ -26,7 +26,8 @@ pub(super) struct NewGameArt {
     /// Leader portraits by civilization id.
     pub(super) leaders: HashMap<&'static str, Texture2D>,
     pub(super) random_leader: Texture2D,
-    pub(super) checks: Texture2D,
+    /// `buttonsFINAL.pcx`: the round buttons.
+    pub(super) radios: Texture2D,
     pub(super) ok_cancel: Texture2D,
 }
 
@@ -105,7 +106,7 @@ impl NewGameArt {
             setting_chosen: art("WorldSetup/CLIMTEMPAGEDepress")?,
             leaders,
             random_leader: art("PlayerSetup/WhoLeader")?,
-            checks: sprite("3checkboxes-USE")?,
+            radios: sprite("buttonsFINAL")?,
             ok_cancel: sprite("X-o_ALLstates-sprite")?,
         })
     }

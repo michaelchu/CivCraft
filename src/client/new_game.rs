@@ -7,7 +7,7 @@ use super::font::draw_text;
 use super::new_game_art::NewGameArt;
 use super::ui::measure_cached;
 use crate::mapgen::{Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge};
-use crate::rules::civilizations::{self, Civilization, RosterChoice};
+use crate::rules::civilizations::{self, RosterChoice};
 use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;
 
@@ -48,6 +48,41 @@ const AGES: [(WorldAge, &str); 3] = [
     (WorldAge::Billion4, "4 Billion Years"),
     (WorldAge::Billion5, "5 Billion Years"),
 ];
+/// Civilizations as Civ III lists them: two columns, read down each.
+const CIVS: [(&str, &str); 31] = [
+    ("rome", "Rome"),
+    ("greece", "Greece"),
+    ("germany", "Germany"),
+    ("china", "China"),
+    ("japan", "Japan"),
+    ("india", "India"),
+    ("aztecs", "Aztecs"),
+    ("iroquois", "Iroquois"),
+    ("mongols", "Mongols"),
+    ("scandinavia", "Scandinavia"),
+    ("celts", "Celts"),
+    ("carthage", "Carthage"),
+    ("sumeria", "Sumeria"),
+    ("netherlands", "Netherlands"),
+    ("byzantines", "Byzantines"),
+    ("maya", "Maya"),
+    ("egypt", "Egypt"),
+    ("babylon", "Babylon"),
+    ("russia", "Russia"),
+    ("america", "America"),
+    ("france", "France"),
+    ("persia", "Persia"),
+    ("zululand", "Zululand"),
+    ("england", "England"),
+    ("spain", "Spain"),
+    ("ottomans", "Ottomans"),
+    ("arabia", "Arabia"),
+    ("korea", "Korea"),
+    ("hittites", "Hittites"),
+    ("portugal", "Portugal"),
+    ("inca", "Inca"),
+];
+const CHOSEN_INK: Color = Color::new(0.07, 0.42, 0.62, 1.0);
 const SETTING_TITLES: [&str; 3] = ["Climate", "Temperature", "Age"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +101,7 @@ enum Action {
     Civ(Option<&'static str>),
     OpenRival(usize),
     PickRival(Option<&'static str>),
+    AllRandom,
     CloseList,
     Accept,
     Cancel,
@@ -159,6 +195,7 @@ impl Setup {
                 }
             }
             Action::CloseList => self.open_rival = None,
+            Action::AllRandom => self.rivals = [None; 15],
             Action::Accept => match self.page {
                 Page::World => self.page = Page::Player,
                 Page::Player => return Outcome::Start,
@@ -198,11 +235,9 @@ pub(crate) async fn choose_new_game(
     seed: u64,
 ) -> AssetResult<Option<NewGame>> {
     let art = NewGameArt::load(&context.media)?;
-    let mut civs: Vec<_> = civilizations::all().iter().collect();
-    civs.sort_by_key(|civ| civ.name.as_str());
     let mut setup = Setup::new(seed);
     loop {
-        let controls = draw(&setup, &art, &civs);
+        let controls = draw(&setup, &art);
         let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {
             let mouse = Vec2::from(mouse_position());
@@ -276,19 +311,41 @@ impl Canvas<'_> {
         rect.contains(self.mouse)
     }
 
-    /// A Civ III check box with its label.
-    fn radio(&mut self, label: &str, x: f32, y: f32, w: f32, chosen: bool, action: Action) {
-        let hover = self.control(x, y, w, 20.0, action);
+    /// A round Civ III button, centred on `at`.
+    fn button(&self, at: Vec2, chosen: bool, hover: bool) {
         let column = if chosen {
-            1.0
-        } else if hover {
             2.0
+        } else if hover {
+            1.0
         } else {
             0.0
         };
-        let source = Rect::new(1.0 + 16.0 * column, 1.0, 15.0, 15.0);
-        self.image(&self.art.checks, source, x, y + 2.0);
-        self.text(label, x + 21.0, y + 15.0, 15, INK);
+        let source = Rect::new(1.0 + 21.0 * column, 1.0, 20.0, 20.0);
+        self.image(&self.art.radios, source, at.x - 10.0, at.y - 10.0);
+    }
+
+    /// A round button with its label after it.
+    fn radio(&mut self, label: &str, x: f32, y: f32, w: f32, chosen: bool, action: Action) {
+        let hover = self.control(x, y, w, 20.0, action);
+        self.button(vec2(x + 10.0, y + 10.0), chosen, hover);
+        let color = if chosen { CHOSEN_INK } else { INK };
+        self.text(label, x + 24.0, y + 15.0, 15, color);
+    }
+
+    /// The civilization lists put each label before its button.
+    fn civ_choice(&mut self, index: usize, label: &str, chosen: bool, action: Option<Action>) {
+        let right = [220.0, 356.0][index / 16];
+        let y = 128.0 + 20.0 * (index % 16) as f32;
+        let hover =
+            action.is_some_and(|action| self.control(right - 125.0, y - 10.0, 135.0, 20.0, action));
+        let color = match action {
+            None => FADED,
+            Some(_) if chosen => CHOSEN_INK,
+            Some(_) => INK,
+        };
+        let width = measure_cached(label, 15).width;
+        self.text(label, (right - 14.0 - width).round(), y + 5.0, 15, color);
+        self.button(vec2(right, y), chosen, hover);
     }
 
     /// The round O and X buttons in the bottom right corner.
@@ -311,7 +368,7 @@ impl Canvas<'_> {
     }
 }
 
-fn draw(setup: &Setup, art: &NewGameArt, civs: &[&'static Civilization]) -> Controls {
+fn draw(setup: &Setup, art: &NewGameArt) -> Controls {
     let mut canvas = Canvas {
         origin: ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor(),
         mouse: Vec2::from(mouse_position()),
@@ -321,7 +378,7 @@ fn draw(setup: &Setup, art: &NewGameArt, civs: &[&'static Civilization]) -> Cont
     clear_background(Color::from_rgba(23, 19, 13, 255));
     match setup.page {
         Page::World => draw_world(&mut canvas, setup),
-        Page::Player => draw_player(&mut canvas, setup, civs),
+        Page::Player => draw_player(&mut canvas, setup),
     }
     canvas.controls
 }
@@ -420,7 +477,19 @@ fn draw_world(canvas: &mut Canvas, setup: &Setup) {
     canvas.ok_cancel(vec2(959.0, 728.0), vec2(990.0, 728.0));
 }
 
-fn draw_player(canvas: &mut Canvas, setup: &Setup, civs: &[&'static Civilization]) {
+/// The civilization on one line of the lists; the last line is "random".
+fn listed(index: usize) -> (Option<&'static str>, &'static str) {
+    CIVS.get(index)
+        .map_or((None, "Random"), |&(id, label)| (Some(id), label))
+}
+
+fn short_name(id: Option<&str>) -> &'static str {
+    CIVS.iter()
+        .find(|(civ, _)| Some(*civ) == id)
+        .map_or("Random", |&(_, label)| label)
+}
+
+fn draw_player(canvas: &mut Canvas, setup: &Setup) {
     let art = canvas.art;
     let chosen = setup.human.and_then(civilizations::by_id);
     // The portrait sits behind the see-through window in the background.
@@ -429,93 +498,68 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup, civs: &[&'static Civilization
         .unwrap_or(&art.random_leader);
     canvas.full(portrait, 414.0, 25.0);
     canvas.full(&art.player_screen, 0.0, 0.0);
-    canvas.centred("PLAYER SETUP", 190.0, 50.0, 24);
-    canvas.centred("YOUR CIV", 195.0, 95.0, 16);
+    canvas.centred("PLAYER SETUP", 214.0, 50.0, 24);
+    canvas.centred("YOUR CIVILIZATION", 210.0, 95.0, 16);
 
-    for index in 0..=civs.len() {
-        let civ = index.checked_sub(1).map(|at| civs[at]);
-        let id = civ.map(|civ| civ.id.as_str());
-        let x = 82.0 + 156.0 * (index / 16) as f32;
-        let y = 116.0 + 21.0 * (index % 16) as f32;
-        let label = civ.map_or("Random", |civ| civ.name.as_str());
-        let action = Action::Civ(id);
-        canvas.radio(label, x, y, 150.0, setup.human == id, action);
+    for index in 0..=CIVS.len() {
+        let (id, label) = listed(index);
+        canvas.civ_choice(index, label, setup.human == id, Some(Action::Civ(id)));
     }
 
-    match chosen {
-        Some(civ) => {
-            canvas.centred(&format!("{} of the", civ.leader), 514.0, 303.0, 17);
-            canvas.centred(&civ.noun, 514.0, 322.0, 17);
-            canvas.centred(&civ.traits.join(", "), 514.0, 344.0, 14);
-            let [first, second] = civ.starting_techs;
-            let techs = format!("{}, {}", first.name(), second.name());
-            let size = if measure_cached(&techs, 13).width > 190.0 {
-                11
-            } else {
-                13
-            };
-            canvas.centred(&techs, 514.0, 364.0, size);
-        }
-        None => canvas.centred("A random leader", 514.0, 332.0, 17),
-    }
-
-    canvas.centred("YOUR OPPONENTS", 830.0, 95.0, 16);
-    let arrow_x = 902.0;
-    for (seat, rival) in setup.rivals.iter().enumerate().take(setup.rival_count()) {
-        let y = 115.0 + 22.5 * seat as f32;
-        let hover = canvas.control(658.0, y, 270.0, 21.0, Action::OpenRival(seat));
-        let at = canvas.origin + vec2(658.0, y);
-        let fill = if hover {
-            Color::from_rgba(255, 250, 232, 255)
-        } else {
-            Color::from_rgba(250, 238, 207, 255)
-        };
-        draw_rectangle(at.x, at.y, 270.0, 21.0, fill);
-        draw_rectangle_lines(at.x, at.y, 270.0, 21.0, 1.0, FADED);
-        let name = rival
-            .and_then(civilizations::by_id)
-            .map_or("Random", |civ| civ.name.as_str());
-        canvas.text(name, 666.0, y + 16.0, 15, INK);
-        let tip = canvas.origin + vec2(arrow_x + 12.0, y + 15.0);
-        draw_triangle(tip + vec2(-6.0, -8.0), tip + vec2(6.0, -8.0), tip, INK);
-    }
-
-    canvas.centred("WORLD", 118.0, 488.0, 15);
-    let world = setup.world();
-    let settings = world.settings;
-    let lines = [
-        format!(
-            "{} world, {}, {}",
-            name_of(&SIZES, world.size),
-            name_of(&LANDFORMS, settings.landform),
-            name_of(&WATER, settings.ocean_coverage),
+    let description = match chosen {
+        Some(civ) => format!(
+            "{} of the {} ({})",
+            civ.leader,
+            civ.noun,
+            civ.traits.join(", ")
         ),
-        format!(
-            "{} climate, {}, {}",
-            name_of(&CLIMATES, settings.climate),
-            name_of(&TEMPERATURES, settings.temperature),
-            name_of(&AGES, settings.age),
-        ),
-        format!("{} civilizations", world.size.civilization_count()),
-    ];
+        None => "A random leader".to_owned(),
+    };
+    let lines = wrap(&description, 16, 180.0);
+    let top = 332.0 - 10.0 * lines.len().saturating_sub(1) as f32;
     for (row, line) in lines.iter().enumerate() {
-        canvas.text(line, 88.0, 535.0 + 28.0 * row as f32, 17, INK);
+        canvas.centred(line, 512.0, top + 20.0 * row as f32, 16);
     }
+
+    canvas.centred("YOUR RIVALS", 792.0, 95.0, 16);
+    let count = setup.rival_count();
+    // Civ III spaces seven drop-downs widely; larger worlds pack them closer.
+    let pitch = (308.0 / count as f32).floor().min(45.0);
+    let height = (pitch - 1.0).min(21.0);
+    for (seat, rival) in setup.rivals.iter().enumerate().take(count) {
+        let y = 120.0 + pitch * seat as f32;
+        let hover = canvas.control(662.0, y, 272.0, height, Action::OpenRival(seat));
+        let at = canvas.origin + vec2(662.0, y);
+        let fill = if hover {
+            Color::from_rgba(222, 212, 180, 255)
+        } else {
+            Color::from_rgba(202, 193, 164, 255)
+        };
+        draw_rectangle(at.x, at.y, 272.0, height, fill);
+        draw_rectangle_lines(at.x, at.y, 272.0, height, 2.0, FADED);
+        let middle = y + height * 0.5;
+        canvas.centred(short_name(*rival), 788.0, middle + 5.0, 15);
+        // Civ III's arrow: a pale triangle in a dark box.
+        draw_rectangle(at.x + 252.0, at.y + 1.0, 19.0, height - 2.0, INK);
+        let tip = canvas.origin + vec2(923.5, middle + 4.0);
+        let pale = Color::from_rgba(244, 236, 212, 255);
+        draw_triangle(tip + vec2(-6.0, -8.0), tip + vec2(6.0, -8.0), tip, pale);
+    }
+    let all_random = setup.rivals[..count].iter().all(Option::is_none);
+    let hover = canvas.control(737.0, 435.0, 130.0, 20.0, Action::AllRandom);
+    canvas.button(vec2(747.0, 445.0), all_random, hover);
+    let color = if all_random { CHOSEN_INK } else { INK };
+    canvas.text("All Random", 773.0, 450.0, 15, color);
 
     canvas.ok_cancel(vec2(958.0, 724.0), vec2(989.0, 724.0));
 
     if let Some(seat) = setup.open_rival {
-        draw_rival_list(canvas, setup, civs, seat);
+        draw_rival_list(canvas, setup, seat);
     }
 }
 
 /// The open drop-down, laid over the civilization list.
-fn draw_rival_list(
-    canvas: &mut Canvas,
-    setup: &Setup,
-    civs: &[&'static Civilization],
-    seat: usize,
-) {
+fn draw_rival_list(canvas: &mut Canvas, setup: &Setup, seat: usize) {
     // Nothing underneath can be clicked while the list is open.
     canvas.controls.clear();
     canvas.control(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y, Action::CloseList);
@@ -528,27 +572,28 @@ fn draw_rival_list(
         Color::from_rgba(250, 238, 207, 255),
     );
     draw_rectangle_lines(at.x, at.y, 322.0, 378.0, 2.0, INK);
-    canvas.centred(&format!("OPPONENT {}", seat + 1), 231.0, 102.0, 16);
-    for index in 0..=civs.len() {
-        let civ = index.checked_sub(1).map(|at| civs[at]);
-        let id = civ.map(|civ| civ.id.as_str());
-        let x = 82.0 + 156.0 * (index / 16) as f32;
-        let y = 116.0 + 21.0 * (index % 16) as f32;
-        let label = civ.map_or("Random", |civ| civ.name.as_str());
-        if id.is_some_and(|id| setup.taken(id, seat)) {
-            canvas.text(label, x + 21.0, y + 15.0, 15, FADED);
-        } else {
-            let chosen = setup.rivals[seat] == id;
-            canvas.radio(label, x, y, 150.0, chosen, Action::PickRival(id));
-        }
+    canvas.centred(&format!("RIVAL {}", seat + 1), 231.0, 104.0, 16);
+    for index in 0..=CIVS.len() {
+        let (id, label) = listed(index);
+        let free = id.is_none_or(|id| !setup.taken(id, seat));
+        let action = free.then_some(Action::PickRival(id));
+        canvas.civ_choice(index, label, setup.rivals[seat] == id, action);
     }
 }
 
-fn name_of<T: PartialEq + Copy>(options: &[(T, &'static str)], value: T) -> &'static str {
-    options
-        .iter()
-        .find(|(option, _)| *option == value)
-        .map_or("", |&(_, name)| name)
+/// Greedy line breaking.
+fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if measure_cached(&format!("{line} {word}"), size).width <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -573,6 +618,13 @@ mod tests {
         // Taking a rival's civilization frees the rival's seat.
         setup.apply(Action::Civ(Some("japan")));
         assert_eq!(setup.roster().rivals, [None; 3]);
+    }
+
+    #[test]
+    fn the_list_names_every_civilization_once() {
+        let listed: std::collections::HashSet<_> = CIVS.iter().map(|&(id, _)| id).collect();
+        assert_eq!(listed.len(), civilizations::all().len());
+        assert!(listed.iter().all(|id| civilizations::by_id(id).is_some()));
     }
 
     #[test]
