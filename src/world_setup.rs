@@ -100,6 +100,11 @@ impl WorldSetup {
         })
     }
 
+    /// The setup used when nothing is chosen, at the given size.
+    pub(crate) fn default_for(size: MapSize) -> Self {
+        Self::parse(size, |_| Ok(None)).expect("no options to reject")
+    }
+
     pub(crate) fn generate(self, seed: u64) -> GeneratedMap {
         match self.generator {
             Generator::Fractal => mapgen::generate_for_map_size_with(

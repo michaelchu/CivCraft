@@ -25,8 +25,8 @@ repository.
 | Panel | Art under `Art/` | Reference |
 | --- | --- | --- |
 | Science advisor (done) | `Advisors/science_*`, `Advisors/techboxes`, `Tech Chooser/scienceNAV`, `SmallHeads/popupSCIENCE`, `Advisors/dialogbox`, `Advisors/non_required`, `Advisors/advisor_EXIT` | [CivFanatics](https://civfanatics.com/images/civ3/tech%20tree/c3c_ancient.jpg) |
-| New game: players | `PlayerSetup/playerSetup`, `leaderheads/`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/playersetup_img6.jpg) |
-| New game: world | `WorldSetup/*`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/worldsetup_img7.jpg) |
+| New game: players (done) | `PlayerSetup/playerSetup`, `PlayerSetup/WhoLeader`, `leaderheads/`, `3checkboxes-USE`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/playersetup_img6.jpg) |
+| New game: world (done) | `WorldSetup/*`, `3checkboxes-USE`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/worldsetup_img7.jpg) |
 | City list | `Advisors/domestic*`, `SmallHeads/popupDOMESTIC` | [CivFanatics](https://civfanatics.com/images/civ3/domesticadvisor.jpg) |
 | Unit list | `Advisors/military*`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) (image not yet viewed) |
 | Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |
@@ -34,3 +34,18 @@ repository.
 | Game over | `VictoryScreen/` | [CivFanatics defeat](https://civfanatics.com/images/civ3/defeat_screen.jpg) (no victory shot) |
 | Message history | none of its own; `Advisors/hall_o_fame_background` proposed | none: Civ III has no matching screen that we know of |
 | Save and load | `PopUpandMenuBackground`, `popupborders` | none found |
+
+## Measured sprite offsets
+
+Screen positions are in the 1024x768 screen; sheet positions are source pixels.
+
+| Sprite | Layout |
+| --- | --- |
+| `WorldSetup/landmassWaterlarge` | 300x200 at `1+301c, 1+275r`; rows 80/70/60% water, columns pangaea/continents/archipelago |
+| `WorldSetup/landmassWaterSMALL*` | 75x50 at `1+76i, 1`; same order, row by row |
+| `WorldSetup/climate`, `temperature`, `age` | large 300x200 at `1+301i, 1`; thumbnails 75x50 at `1+76i, 339`; arid/normal/wet, warm/temperate/cool, 3/4/5 billion |
+| `WorldSetup/CLIMTEMPAGEDepress`, `Rollovers` | thumbnails at `x = 1+76i`; rows `y` = 1, 124, 281 |
+| World screen slots | large landform `361,84`; thumbnails `150+81i, 290`; setting previews `55+306s, 390`; their thumbnails `+30+81i, 596` |
+| Player screen slots | portrait `414,25` (200x240), drawn behind the background's keyed window |
+| `3checkboxes-USE` | 15x15 at `x` = 1 (off), 17 (on), 33 (hover) |
+| `X-o_ALLstates-sprite` | O 19x19 at `x = 1+36n`, X 15x19 at `x = 21+36n`; `n` = normal, hover, pressed |

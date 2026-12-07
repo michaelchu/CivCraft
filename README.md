@@ -57,7 +57,7 @@ Point `CIVCRAFT_SOURCE_DIR` to your Civilization III install and run:
 CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --release --features desktop-audio
 ```
 
-That's it—CivCraft will generate a fresh world and drop you straight into your first turn.
+That's it. Choose your world, your civilization and your opponents, then play your first turn. Passing `--seed`, `--load` or a world option below skips those screens.
 
 ### Verify Your Setup (Optional)
 

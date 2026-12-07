@@ -16,6 +16,8 @@ pub(crate) struct Civilization {
     pub(crate) cities: Vec<String>,
     pub(crate) city_art_style: u8,
     pub(crate) starting_techs: [Tech; 2],
+    /// Conquests trait names, for the setup screen.
+    pub(crate) traits: Vec<&'static str>,
     pub(crate) primary_color_index: u8,
     pub(crate) secondary_color_index: u8,
     /// Raw Conquests RACE CultureGroup index; separate from culture points.
@@ -50,6 +52,19 @@ fn parse_catalog() -> Vec<Civilization> {
                 parse_tech(&native.starting_techs[1], index + 1),
             ],
             culture_group_index: native.culture_group_index,
+            traits: [
+                (native.agricultural, "Agricultural"),
+                (native.commercial, "Commercial"),
+                (native.expansionist, "Expansionist"),
+                (native.industrious, "Industrious"),
+                (native.militaristic, "Militaristic"),
+                (native.religious, "Religious"),
+                (native.scientific, "Scientific"),
+                (native.seafaring, "Seafaring"),
+            ]
+            .into_iter()
+            .filter_map(|(has, name)| has.then_some(name))
+            .collect(),
             cities: native.cities.clone(),
         });
     }
@@ -70,18 +85,52 @@ pub(crate) fn by_id(id: &str) -> Option<&'static Civilization> {
     all().iter().find(|civilization| civilization.id == id)
 }
 
-/// Keep Rome as the human civilization and vary the AI roster by world seed.
+/// The civilizations a player asked for; `None` leaves a seat to the seed.
+#[derive(Clone, Debug)]
+pub(crate) struct RosterChoice {
+    pub(crate) human: Option<&'static str>,
+    /// Rival seats in turn order.
+    pub(crate) rivals: Vec<Option<&'static str>>,
+}
+
+impl Default for RosterChoice {
+    fn default() -> Self {
+        Self {
+            human: Some("rome"),
+            rivals: Vec::new(),
+        }
+    }
+}
+
+/// Rome as the human civilization, with an AI roster that varies by world seed.
+#[cfg(test)]
+pub(crate) fn select_roster(seed: u64, slot_count: usize) -> Vec<&'static Civilization> {
+    choose_roster(seed, slot_count, &RosterChoice::default())
+}
+
+/// Seats the chosen civilizations and fills the rest by world seed.
 /// This uses a local SplitMix stream, so roster selection does not consume any
 /// map-generation or gameplay random draws.
-pub(crate) fn select_roster(seed: u64, slot_count: usize) -> Vec<&'static Civilization> {
-    let catalog = all();
+pub(crate) fn choose_roster(
+    seed: u64,
+    slot_count: usize,
+    choice: &RosterChoice,
+) -> Vec<&'static Civilization> {
     assert!((1..=16).contains(&slot_count));
-    let roman = catalog
+    let named = |id: &str| by_id(id).expect("chosen civilization is in the catalog");
+    let mut seats = vec![None; slot_count];
+    let wanted = std::iter::once(choice.human).chain(choice.rivals.iter().copied());
+    let mut taken: Vec<&str> = Vec::new();
+    for (seat, id) in seats.iter_mut().zip(wanted) {
+        // A civilization asked for twice keeps only its first seat.
+        if let Some(id) = id.filter(|id| !taken.contains(id)) {
+            taken.push(id);
+            *seat = Some(named(id));
+        }
+    }
+    let mut candidates = all()
         .iter()
-        .position(|civilization| civilization.id == "rome")
-        .expect("Conquests roster contains Rome");
-    let mut candidates = (0..catalog.len())
-        .filter(|&index| index != roman)
+        .filter(|civilization| !taken.contains(&civilization.id.as_str()))
         .collect::<Vec<_>>();
     let mut state = seed ^ 0x4356_3343_4956_5331;
     for index in (1..candidates.len()).rev() {
@@ -92,9 +141,10 @@ pub(crate) fn select_roster(seed: u64, slot_count: usize) -> Vec<&'static Civili
         value ^= value >> 31;
         candidates.swap(index, (value as usize) % (index + 1));
     }
-    std::iter::once(&catalog[roman])
-        .chain(candidates.into_iter().map(|index| &catalog[index]))
-        .take(slot_count)
+    let mut rest = candidates.into_iter();
+    seats
+        .into_iter()
+        .map(|seat| seat.or_else(|| rest.next()).expect("31 civilizations"))
         .collect()
 }
 
@@ -126,6 +176,22 @@ pub(crate) fn next_city_name(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chosen_civilizations_take_their_seats_and_the_rest_are_filled() {
+        let roster = choose_roster(
+            7,
+            16,
+            &RosterChoice {
+                human: Some("japan"),
+                rivals: vec![None, Some("rome"), Some("japan")],
+            },
+        );
+        assert_eq!(roster[0].id, "japan");
+        assert_eq!(roster[2].id, "rome");
+        let unique: std::collections::HashSet<_> = roster.iter().map(|civ| &civ.id).collect();
+        assert_eq!(unique.len(), 16);
+    }
 
     #[test]
     fn conquests_civilization_catalog_covers_31_unique_source_races() {

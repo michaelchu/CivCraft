@@ -437,7 +437,16 @@ impl Simulation {
 
     /// Builds a new campaign from a generated map and initializes player state.
     pub(crate) fn new(map: crate::world::GeneratedMap) -> Self {
-        let roster = crate::rules::civilizations::select_roster(map.seed, MAX_CIVILIZATIONS);
+        Self::new_chosen(map, &Default::default())
+    }
+
+    /// Builds a new campaign with the civilizations the player asked for.
+    pub(crate) fn new_chosen(
+        map: crate::world::GeneratedMap,
+        choice: &crate::rules::civilizations::RosterChoice,
+    ) -> Self {
+        let roster =
+            crate::rules::civilizations::choose_roster(map.seed, MAX_CIVILIZATIONS, choice);
         Self::new_with_roster(
             map,
             roster
