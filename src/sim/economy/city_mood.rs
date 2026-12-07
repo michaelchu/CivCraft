@@ -297,7 +297,8 @@ impl Simulation {
         // city.c:citizen_luxury_happy converts angry, content, unhappy->happy,
         // then one remaining luxury can make an unhappy citizen content.
         let happy_cost = ruleset::CityEconomySettings::campaign().happy_cost.max(1);
-        let mut remaining_luxury = luxury.max(0);
+        // Civ III: connected luxuries work like free luxury spending.
+        let mut remaining_luxury = luxury.max(0) + self.city_luxury_faces(city) * happy_cost;
         while remaining_luxury >= happy_cost && angry > 0 {
             angry -= 1;
             unhappy += 1;
@@ -340,6 +341,16 @@ impl Simulation {
         }
     }
 
+    /// Citizens lifted by the different luxuries on the city's trade network.
+    fn city_luxury_faces(&self, city: &City) -> i32 {
+        let luxuries = self
+            .connected_resources(city)
+            .iter()
+            .filter(|resource| resource.is_luxury())
+            .count();
+        luxury_faces(luxuries as i32, city.has_building(Building::MARKETPLACE))
+    }
+
     pub(super) fn city_base_content(&self, city: &City, government: Government) -> i32 {
         let difficulty = if self.players[city.owner].ai {
             0
@@ -372,3 +383,17 @@ impl Simulation {
             }
     }
 }
+
+/// A Marketplace raises the worth of every second further luxury by one, giving
+/// 1, 2, 4, 6, 9, 12, 16 and 20 citizens for one through eight.
+fn luxury_faces(luxuries: i32, marketplace: bool) -> i32 {
+    if marketplace {
+        (1..=luxuries).map(|nth| (nth + 1) / 2).sum()
+    } else {
+        luxuries
+    }
+}
+
+#[cfg(test)]
+#[path = "luxury_tests.rs"]
+mod luxury_tests;

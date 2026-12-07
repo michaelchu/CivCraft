@@ -251,16 +251,7 @@ impl Simulation {
             return true;
         }
         if self.advisor_cache.active() {
-            // Advisors ask about many unit types per city; flood the trade
-            // network once per city and pass instead of once per question.
-            let memos = self.advisor_cache.memos();
-            let connected = memos.connected_resources(city.id).unwrap_or_else(|| {
-                let connected: std::sync::Arc<[Resource]> =
-                    self.city_connected_resources(city).into();
-                memos.remember_connected_resources(city.id, connected.clone());
-                connected
-            });
-            return connected.contains(&resource);
+            return self.connected_resources(city).contains(&resource);
         }
         let mut reached = vec![false; self.tiles.len()];
         let mut queue = std::collections::VecDeque::new();
@@ -325,6 +316,20 @@ impl Simulation {
             }
         }
         false
+    }
+
+    /// Every resource on the city's trade network. While advisors run, the
+    /// network is flooded once per city and pass instead of once per question.
+    pub(in crate::sim) fn connected_resources(&self, city: &City) -> std::sync::Arc<[Resource]> {
+        if !self.advisor_cache.active() {
+            return self.city_connected_resources(city).into();
+        }
+        let memos = self.advisor_cache.memos();
+        memos.connected_resources(city.id).unwrap_or_else(|| {
+            let connected: std::sync::Arc<[Resource]> = self.city_connected_resources(city).into();
+            memos.remember_connected_resources(city.id, connected.clone());
+            connected
+        })
     }
 
     /// Every resource `resource_connected_to_city` would report for `city`,

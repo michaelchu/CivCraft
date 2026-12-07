@@ -12,6 +12,11 @@ The screen cannot match until the simulation has these.
   Foreign Advisor shows only war, peace (including ceasefire and armistice) and
   alliance, and one line for each pair.
 - Per-turn deals between civilizations (gold or resources over time).
+- Tradeable items: gold per turn, strategic and luxury resources, contact,
+  workers and a territory map (we trade a sea map instead).
+- Trade Embargo.
+- Embassy trading, shared vision and vassalage are not in Civ III; whether to
+  remove them is undecided.
 - Culture recorded per building. The Cultural Advisor shows each building's
   culture per turn where Civ III shows its accumulated value.
 

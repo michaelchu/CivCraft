@@ -242,8 +242,8 @@ impl Terrain {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Resource {
-    // Civilization III: Conquests catalog; luxury happiness and strategic
-    // supply effects are not implemented yet.
+    // Civilization III: Conquests catalog. Strategic resources gate what can
+    // be built; luxuries raise city mood.
     Aluminum,
     Coal,
     Horses,
@@ -270,6 +270,22 @@ pub(crate) enum Resource {
     TropicalFruit,
     Whales,
     Wheat,
+}
+
+impl Resource {
+    pub(crate) fn is_luxury(self) -> bool {
+        matches!(
+            self,
+            Self::Dyes
+                | Self::Furs
+                | Self::Gems
+                | Self::Incense
+                | Self::Ivory
+                | Self::Silk
+                | Self::Spice
+                | Self::Wine
+        )
+    }
 }
 
 impl Resource {
