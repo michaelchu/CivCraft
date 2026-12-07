@@ -8,7 +8,7 @@ use super::*;
 
 pub(super) const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const INK: Color = Color::new(0.05, 0.05, 0.04, 1.0);
-const GREYED: Color = Color::new(0.2, 0.19, 0.16, 0.7);
+const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
 
 /// What the screen sets. It lasts as long as the program runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
