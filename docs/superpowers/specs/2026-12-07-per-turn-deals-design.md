@@ -83,8 +83,12 @@ Fixed 1024x768 over the map, laid out as in Civ III
 - Their tradeable items in the left column and ours in the right, grouped (maps,
   luxuries, gold with treasury, per turn and lump sum, technology, cities), each
   group with its icon.
-- The table in the middle: what they offer and what they want, with "This deal
-  will last for 20 turns" below when it has a per-turn item.
+- The table in the middle: "We Want" and "We Offer" when we propose, and "(Leader)
+  Offers" and "(Leader) Wants" when they do. Under it, when the deal has a
+  per-turn item, "This deal may be canceled peacefully after 20 turns."
+- A group with nothing to trade is greyed out.
+- Diplomatic Agreements and Military Alliances head the columns in Civ III. They
+  arrive with the missing treaties; today's pacts take that place until then.
 - Our replies as quoted lines under the table.
 - **Clear Table**, **New** and **Active** along the bottom. **Active** shows the
   running deals with turns left; a deal past its term is cancelled there.
