@@ -264,6 +264,7 @@ impl Simulation {
             relation.war_since = None;
             relation.war_aggressor = None;
         }
+        let made_peace = relation.pact == Pact::War && proposed != Pact::War;
         relation.pact = proposed;
         relation.until = until;
         relation.offer = None;
@@ -284,6 +285,10 @@ impl Simulation {
             }
         }
         self.trace_diplomacy(a, b, "pact_changed", "treaty_signed", previous, None);
+        // The default state of strangers is War, so only a real war counts.
+        if made_peace && previous.is_some() {
+            self.break_alliances_by_peace(a, b);
+        }
         self.ai_war_plans.remove(&(a, b));
         self.ai_war_plans.remove(&(b, a));
         if matches!(proposed, Pact::Peace | Pact::Armistice) {

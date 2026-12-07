@@ -149,6 +149,15 @@ impl Simulation {
                 if self.passage_granted(first, second) || self.passage_granted(second, first) {
                     found.push(link(TreatyKind::Passage, None));
                 }
+                let allied_against: Vec<usize> = self
+                    .deals_between(first, second)
+                    .flat_map(|deal| deal.alliance.iter().copied())
+                    .collect();
+                for target in allied_against {
+                    if let Some(index) = leaders.iter().position(|l| l.owner == target) {
+                        found.push(link(TreatyKind::Alliance, Some(index)));
+                    }
+                }
                 let mut targets: Vec<usize> = self
                     .deals_between(first, second)
                     .flat_map(|deal| deal.embargo.iter().flatten().copied())
@@ -241,6 +250,7 @@ mod tests {
             passage: [true, true],
             protection: true,
             embargo: [Vec::new(), vec![2]],
+            alliance: vec![2],
             started: game.turn,
             ..Default::default()
         });
@@ -257,6 +267,7 @@ mod tests {
                 (TreatyKind::Peace, None),
                 (TreatyKind::Protection, None),
                 (TreatyKind::Passage, None),
+                (TreatyKind::Alliance, Some(2)),
                 (TreatyKind::Embargo, Some(2)),
             ]
         );

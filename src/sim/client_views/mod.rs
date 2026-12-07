@@ -114,6 +114,8 @@ pub(crate) struct DiplomacyMeetingView {
     pub(crate) can_release: bool,
     /// Whether a Mutual Protection pact could be signed now.
     pub(crate) can_protect: bool,
+    /// Whom the two could go to war with together.
+    pub(crate) alliance_targets: Vec<(usize, String)>,
     /// Every leader the arrows step through, in order.
     pub(crate) others: Vec<usize>,
     pub(crate) deals: Vec<DealView>,

@@ -87,6 +87,15 @@ impl Simulation {
             can_cancel_pact: pact != Pact::War && !self.same_vassal_group(HUMAN, owner),
             can_release: self.vassal_master(owner) == Some(HUMAN),
             can_protect: pact == Pact::Peace && !self.protection_between(HUMAN, owner),
+            alliance_targets: (0..self.players.len())
+                .filter(|&target| {
+                    let terms = Concessions::default().add_alliance(target);
+                    [(HUMAN, owner), (owner, HUMAN)]
+                        .iter()
+                        .all(|&(a, b)| self.relational_terms_valid(a, b, &terms, pact))
+                })
+                .map(|target| (target, self.players[target].name.clone()))
+                .collect(),
             others: self
                 .diplomacy_overview_view()
                 .iter()
@@ -169,6 +178,9 @@ impl Simulation {
                         if deal.protection {
                             items.push("Mutual Protection".to_owned());
                         }
+                        items.extend(deal.alliance.iter().map(|&target| {
+                            format!("Military Alliance against {}", self.players[target].name)
+                        }));
                         items.extend(deal.embargo[side].iter().map(|&target| {
                             format!("Embargo against {}", self.players[target].name)
                         }));

@@ -115,6 +115,10 @@ pub(crate) struct Concessions {
     /// Trade Embargo: the giver stops trading with these civilizations.
     #[serde(default)]
     embargo: Vec<usize>,
+    /// Military Alliance: the giver goes to war with these civilizations.
+    /// Treaties require the same ones on both sides.
+    #[serde(default)]
+    alliances: Vec<usize>,
     /// Civilizations the giver introduces to the receiver.
     #[serde(default)]
     contacts: Vec<usize>,
@@ -265,6 +269,24 @@ impl Concessions {
         }
     }
 
+    pub(crate) fn alliances(&self) -> &[usize] {
+        &self.alliances
+    }
+
+    pub(crate) fn add_alliance(&self, target: usize) -> Self {
+        let mut changed = self.clone();
+        if !changed.alliances.contains(&target) {
+            changed.alliances.push(target);
+        }
+        changed
+    }
+
+    pub(crate) fn remove_alliance(&self, target: usize) -> Self {
+        let mut changed = self.clone();
+        changed.alliances.retain(|&known| known != target);
+        changed
+    }
+
     pub(crate) fn embargoes(&self) -> &[usize] {
         &self.embargo
     }
@@ -324,7 +346,10 @@ impl Concessions {
             let mut seen = std::collections::BTreeSet::new();
             items.iter().all(|&item| seen.insert(item))
         }
-        unique(&self.embargo) && unique(&self.contacts) && unique(&self.workers)
+        unique(&self.embargo)
+            && unique(&self.alliances)
+            && unique(&self.contacts)
+            && unique(&self.workers)
     }
 }
 

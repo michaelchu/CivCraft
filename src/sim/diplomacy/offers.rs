@@ -279,6 +279,7 @@ impl Simulation {
             }
         }
         self.start_deal(a, b, offer);
+        self.join_wars(key.0, key.1, offer.terms[0].alliances());
         self.remember_completed_trade(a, b, offer);
         for (owner, balance) in gifts {
             let cities = self
@@ -317,6 +318,15 @@ impl Simulation {
         let after = offer.pact.unwrap_or_else(|| self.pact(a, b));
         if offer.terms[0].protection() != offer.terms[1].protection() {
             // A protection pact binds both sides or neither.
+            return None;
+        }
+        let targets = |side: usize| {
+            let mut targets = offer.terms[side].alliances().to_vec();
+            targets.sort_unstable();
+            targets
+        };
+        if targets(0) != targets(1) {
+            // An alliance takes both nations to war.
             return None;
         }
         for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {

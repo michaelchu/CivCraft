@@ -14,6 +14,11 @@ const PASSAGE_COST: i64 = 60;
 const PASSAGE_VALUE: i64 = 30;
 /// Love at which an exchange of passage costs a nation nothing.
 const PASSAGE_FRIEND_LOVE: i64 = 100;
+/// What going to war for an ally is worth: to one already fighting, to one
+/// who dislikes the target anyway, and to anyone else.
+const ALLY_GAINED_VALUE: i64 = 120;
+const WILLING_WAR_COST: i64 = 60;
+const WAR_COST: i64 = 600;
 /// Turns before a computer player raises these pacts with someone again.
 const CLAUSE_ASK_TURNS: i32 = 30;
 /// What an introduction is worth to either side.
@@ -193,6 +198,20 @@ impl Simulation {
             }
             values.push(PROTECTION_LOVE_WEIGHT * (love - PROTECTION_BREAK_EVEN_LOVE));
         }
+        for &target in give.alliances() {
+            if hostile {
+                return None;
+            }
+            values.push(if self.at_war(owner, target) {
+                ALLY_GAINED_VALUE
+            } else if self.diplomatic_love(owner, target) < 0
+                && self.diplomatic_love(owner, other) > 0
+            {
+                -WILLING_WAR_COST
+            } else {
+                -WAR_COST
+            });
+        }
         for &target in give.embargoes() {
             // Cutting trade with someone it is fighting costs nothing.
             values.push(if self.at_war(owner, target) {
@@ -236,27 +255,53 @@ impl Simulation {
             offer
         };
         let none = Concessions::default();
-        let embargoes = self.treaty_embargo_targets(other, owner);
-        let mut candidates: Vec<TreatyOffer> = embargoes
-            .into_iter()
-            .filter(|&target| self.at_war(owner, target))
-            .filter_map(|target| {
+        let enemies: Vec<usize> = (0..self.players.len())
+            .filter(|&target| target != owner && target != other && target != BARBARIANS)
+            .filter(|&target| self.player_alive(target) && self.at_war(owner, target))
+            .filter(|&target| self.contacted_pact(owner, target).is_some())
+            .collect();
+        // An ally first, paying what their going to war is worth to them.
+        let mut candidates: Vec<TreatyOffer> = enemies
+            .iter()
+            .filter_map(|&target| {
                 let price = if self.at_war(other, target) {
                     0
                 } else {
-                    EMBARGO_BASE_COST
-                        + EMBARGO_ROUTE_COST * self.trade_routes_between(other, target)
+                    WILLING_WAR_COST
                 };
                 let gold = i32::try_from(price).ok()?;
                 (gold <= self.players[owner].gold).then(|| {
+                    let ally = none.add_alliance(target);
                     let pay = Concessions {
                         gold,
-                        ..Concessions::default()
+                        ..ally.clone()
                     };
-                    clause(pay, none.add_embargo(target))
+                    clause(pay, ally)
                 })
             })
             .collect();
+        let embargoes = self.treaty_embargo_targets(other, owner);
+        candidates.extend(
+            embargoes
+                .into_iter()
+                .filter(|&target| self.at_war(owner, target))
+                .filter_map(|target| {
+                    let price = if self.at_war(other, target) {
+                        0
+                    } else {
+                        EMBARGO_BASE_COST
+                            + EMBARGO_ROUTE_COST * self.trade_routes_between(other, target)
+                    };
+                    let gold = i32::try_from(price).ok()?;
+                    (gold <= self.players[owner].gold).then(|| {
+                        let pay = Concessions {
+                            gold,
+                            ..Concessions::default()
+                        };
+                        clause(pay, none.add_embargo(target))
+                    })
+                }),
+        );
         candidates.push(clause(none.set_protection(true), none.set_protection(true)));
         candidates.push(clause(none.set_passage(true), none.set_passage(true)));
         let Some(offer) = candidates
@@ -270,6 +315,32 @@ impl Simulation {
         }
         self.send_ai_negotiated_offer(owner, other, &offer, "treaty_clause");
         true
+    }
+
+    /// Signing a Military Alliance takes whoever is not yet fighting its
+    /// targets into the war.
+    pub(super) fn join_wars(&mut self, a: usize, b: usize, targets: &[usize]) {
+        for &target in targets {
+            for (joiner, partner) in [(a, b), (b, a)] {
+                if self.at_war(joiner, target) {
+                    continue;
+                }
+                self.record_provocation(joiner, target);
+                while !self.at_war(joiner, target) {
+                    if !self.cancel_pact_inner(joiner, target, true) {
+                        break;
+                    }
+                }
+                if joiner == HUMAN || partner == HUMAN || target == HUMAN {
+                    self.add_event(format!(
+                        "{} joins {} in war against {}.",
+                        self.players[joiner].name,
+                        self.players[partner].name,
+                        self.players[target].name
+                    ));
+                }
+            }
+        }
     }
 
     /// A nation that is attacked calls on its protectors, who declare war on

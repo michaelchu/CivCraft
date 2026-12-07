@@ -8,9 +8,10 @@ this file in the pull request that opens or closes an item.
 
 The screen cannot match until the simulation has these.
 
-- The simulation has no Civ III Military Alliance: its alliance has no target,
-  so the Foreign Advisor joins allies with a plain line. The line colours for
-  Mutual Protection and Trade Embargo are not checked against the original.
+- The line colours for Mutual Protection and Trade Embargo on the Foreign
+  Advisor are not checked against the original.
+- Military Alliance terms beyond declaring war (the 20 turns, a separate peace
+  breaking it) follow players' knowledge, not Civ III's text.
 - Diplomacy screen: the advisor's other news pop-ups; leader animations (a still
   portrait is shown). The new groups' icons are guessed rows of
   `diplo_icons.pcx` (1 alliances, 2 embargoes, 4 contacts) and unchecked.

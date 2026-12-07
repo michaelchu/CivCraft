@@ -92,6 +92,17 @@ pub(super) fn groups(
             Pick::Put(Box::new(changed)),
         ));
     }
+    for (target, name) in &view.alliance_targets {
+        if !terms.alliances().contains(target) {
+            // An alliance binds both nations, so it goes on both sides.
+            let mut changed = offer.clone();
+            changed.terms = changed.terms.map(|side| side.add_alliance(*target));
+            treaties.push((
+                format!("Military Alliance against {name}"),
+                Pick::Put(Box::new(changed)),
+            ));
+        }
+    }
     let embargoes = own
         .embargo_targets
         .iter()
@@ -208,6 +219,7 @@ mod tests {
             pact_turns: 0,
             can_cancel_pact: false,
             can_release: false,
+            alliance_targets: Vec::new(),
             can_protect: false,
             others: vec![1],
             deals: Vec::new(),

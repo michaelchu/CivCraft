@@ -412,3 +412,73 @@ fn an_unfriendly_computer_player_proposes_nothing() {
     game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust = [-5_000; 2];
     assert_eq!(proposed(&mut game), None);
 }
+
+/// Players 0 and 1 at peace with player 2, all three able to write.
+fn alliance_game() -> Simulation {
+    let mut game = game();
+    introduce(&mut game, 1, 2, Pact::Peace);
+    introduce(&mut game, HUMAN, 2, Pact::Peace);
+    for owner in [HUMAN, 1] {
+        game.players[owner].known.push(Tech::WRITING);
+    }
+    game
+}
+
+fn against(target: usize) -> TreatyOffer {
+    let terms = Concessions::default().add_alliance(target);
+    offer(terms.clone(), terms)
+}
+
+#[test]
+fn a_military_alliance_takes_both_partners_to_war_with_its_target() {
+    let mut game = alliance_game();
+    game.sign_pact(HUMAN, 2, Pact::War);
+    let mut deal = against(2);
+    deal.terms[0].gold = 600;
+    assert!(run(&mut game, &deal));
+    assert!(game.at_war(HUMAN, 2) && game.at_war(1, 2));
+    assert!(game.allied_against(HUMAN, 1, 2));
+    assert!(!run(&mut game, &against(2)), "already signed");
+}
+
+#[test]
+fn a_military_alliance_binds_both_sides_and_needs_writing() {
+    let mut game = alliance_game();
+    game.sign_pact(HUMAN, 2, Pact::War);
+    game.sign_pact(1, 2, Pact::War);
+    let mut one_sided = against(2);
+    one_sided.terms[0] = Concessions::default();
+    assert!(!run(&mut game, &one_sided));
+    game.players[HUMAN].known.clear();
+    assert!(!run(&mut game, &against(2)));
+    game.players[HUMAN].known.push(Tech::WRITING);
+    assert!(
+        run(&mut game, &against(2)),
+        "an ally already fighting is glad"
+    );
+}
+
+#[test]
+fn a_separate_peace_breaks_the_alliance_and_is_remembered() {
+    let mut game = alliance_game();
+    game.sign_pact(HUMAN, 2, Pact::War);
+    game.sign_pact(1, 2, Pact::War);
+    assert!(run(&mut game, &against(2)));
+    let grievance = game.observe_relationship(1, HUMAN).grievance;
+
+    game.sign_pact(HUMAN, 2, Pact::Ceasefire);
+
+    assert!(!game.allied_against(HUMAN, 1, 2));
+    assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
+}
+
+#[test]
+fn a_computer_player_at_war_recruits_an_ally() {
+    let mut game = alliance_game();
+    game.sign_pact(1, 2, Pact::War);
+    game.diplomacy.get_mut(&(HUMAN, 2)).unwrap().trust = [-5_000; 2];
+    game.players[1].gold = 5_000;
+    game.advance_clause_negotiation(1, HUMAN);
+    let offer = game.diplomacy[&(HUMAN, 1)].offer.clone().expect("asked");
+    assert!(offer.terms.iter().all(|terms| terms.alliances() == [2]));
+}

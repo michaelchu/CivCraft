@@ -22,6 +22,9 @@ pub(crate) struct Deal {
     /// Civilizations each side has promised not to trade with.
     #[serde(default)]
     pub(crate) embargo: [Vec<usize>; 2],
+    /// Civilizations the two have agreed to fight together.
+    #[serde(default)]
+    pub(crate) alliance: Vec<usize>,
 }
 
 impl Deal {
@@ -94,6 +97,7 @@ impl Concessions {
             || self.passage()
             || self.protection()
             || !self.embargoes().is_empty()
+            || !self.alliances().is_empty()
     }
 }
 
@@ -315,7 +319,7 @@ impl Simulation {
 
     /// Whether the passage, protection and embargo clauses `giver` makes are
     /// ones the two sides can keep.
-    pub(super) fn relational_terms_valid(
+    pub(in crate::sim) fn relational_terms_valid(
         &self,
         giver: usize,
         receiver: usize,
@@ -334,18 +338,34 @@ impl Simulation {
         {
             return false;
         }
-        terms.embargoes().iter().all(|&target| {
-            target != giver
+        let may_ally = terms.alliances().iter().all(|&target| {
+            after != Pact::War
+                && self.has_tech(giver, Tech::WRITING)
+                && target != giver
                 && target != receiver
                 && target < self.players.len()
                 && target != BARBARIANS
                 && self.player_alive(target)
                 && self.contacted_pact(giver, target).is_some()
                 && !self.player_has_no_diplomacy(target)
-                && !self.allied(giver, target)
                 && !self.same_vassal_group(giver, target)
-                && !self.embargoes_target(giver, target)
-        })
+                && (self.at_war(giver, target)
+                    || !self.allied(giver, target) && self.pact_transition_allowed(giver, target))
+                && !self.allied_against(giver, receiver, target)
+        });
+        may_ally
+            && terms.embargoes().iter().all(|&target| {
+                target != giver
+                    && target != receiver
+                    && target < self.players.len()
+                    && target != BARBARIANS
+                    && self.player_alive(target)
+                    && self.contacted_pact(giver, target).is_some()
+                    && !self.player_has_no_diplomacy(target)
+                    && !self.allied(giver, target)
+                    && !self.same_vassal_group(giver, target)
+                    && !self.embargoes_target(giver, target)
+            })
     }
 
     /// Whether `giver` lets `mover`'s military enter its borders by treaty.
@@ -365,6 +385,42 @@ impl Simulation {
             .deals
             .iter()
             .any(|deal| deal.parties == key && deal.protection)
+    }
+
+    /// Whether the two are bound to fight `target` together.
+    pub(crate) fn allied_against(&self, a: usize, b: usize, target: usize) -> bool {
+        self.deals_between(a, b)
+            .any(|deal| deal.alliance.contains(&target))
+    }
+
+    /// Peace between `a` and `b` ends the alliances either holds against the
+    /// other. Whoever makes it early is remembered for it by the partner.
+    pub(super) fn break_alliances_by_peace(&mut self, a: usize, b: usize) {
+        let mut betrayals = Vec::new();
+        for deal in &mut self.deals.deals {
+            for (peacemaker, target) in [(a, b), (b, a)] {
+                let partner = match deal.parties {
+                    (first, second) if first == peacemaker => second,
+                    (first, second) if second == peacemaker => first,
+                    _ => continue,
+                };
+                if deal.alliance.contains(&target) {
+                    deal.alliance.retain(|&known| known != target);
+                    if self.turn - deal.started < DEAL_TURNS {
+                        betrayals.push((partner, peacemaker));
+                    }
+                }
+            }
+        }
+        for (partner, peacemaker) in betrayals {
+            self.remember_relationship(partner, peacemaker, "deal_broken");
+            if partner == HUMAN || peacemaker == HUMAN {
+                self.add_event(format!(
+                    "{} made peace and broke its alliance with {}.",
+                    self.players[peacemaker].name, self.players[partner].name
+                ));
+            }
+        }
     }
 
     /// Whether `embargoer` has promised to stop trading with `target`.
@@ -487,6 +543,7 @@ impl Simulation {
                 passage: std::array::from_fn(|side| offer.terms[side].passage()),
                 protection: offer.terms.iter().all(Concessions::protection),
                 embargo: std::array::from_fn(|side| offer.terms[side].embargoes().to_vec()),
+                alliance: offer.terms[0].alliances().to_vec(),
             });
             let previous = self.contacted_pact(a, b);
             self.trace_diplomacy(a, b, "deal_started", "per_turn", previous, Some(offer));
