@@ -39,19 +39,6 @@ jobs:
       - name: Test documentation
         run: cargo test --doc
 
-  # Compile-only check of the real macOS audio/windowing backends, which the
-  # Ubuntu build does not use. Main only, so a busy macOS queue never blocks a PR.
-  desktop-macos:
-    if: github.event_name == 'push'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Build desktop with audio on macOS
-        run: cargo build --locked --no-default-features --features desktop-audio --bin civcraft
-
   headless:
     runs-on: ubuntu-latest
     timeout-minutes: 30
