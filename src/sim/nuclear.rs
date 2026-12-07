@@ -780,12 +780,13 @@ mod tests {
         let mut icbm_intercepts = 0;
         let mut tact_intercepts = 0;
         let trials = 400;
+        let base = nuclear_game();
         for seed in 0..trials {
             for (kind, counter) in [
                 (UnitKind::ICBM, &mut icbm_intercepts),
                 (UnitKind::TacticalNuke, &mut tact_intercepts),
             ] {
-                let mut game = nuclear_game();
+                let mut game = base.clone();
                 let target = (10, 20);
                 let distant_sdi = (25, 20);
                 game.sign_pact(HUMAN, 1, Pact::War);

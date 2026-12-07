@@ -419,8 +419,9 @@ mod tests {
     /// Fresh games over many seeds: how many first discoveries yield a Leader.
     fn scientific_leaders_in(trials: u32, civilization: Option<&str>) -> u32 {
         let mut created = 0;
+        let base = game();
         for seed in 0..trials {
-            let mut game = game();
+            let mut game = base.clone();
             game.set_random_seed(seed);
             game.players[HUMAN].civilization_id = civilization.map(str::to_owned);
             game.create_city(HUMAN, 20, 24);
@@ -664,8 +665,9 @@ mod tests {
 
     #[test]
     fn promotion_in_the_same_fight_does_not_make_the_winner_eligible() {
+        let base = game();
         for seed in 0..4000u32 {
-            let mut game = game();
+            let mut game = base.clone();
             game.set_random_seed(seed);
             let (nx, ny) = game.map_wrap.offset(10, 24, 1, 0).unwrap();
             for (x, y) in [(10, 24), (nx, ny)] {
@@ -694,8 +696,9 @@ mod tests {
     }
 
     fn attack_until_leader(attacker_is_elite: bool) -> bool {
+        let base = game();
         for seed in 0..3000u32 {
-            let mut game = game();
+            let mut game = base.clone();
             game.set_random_seed(seed);
             let (nx, ny) = game.map_wrap.offset(10, 24, 1, 0).unwrap();
             for (x, y) in [(10, 24), (nx, ny)] {

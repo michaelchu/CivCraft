@@ -416,8 +416,11 @@ fn only_the_first_researcher_can_earn_a_scientific_leader() {
             .filter(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Leader && unit.scientific)
             .count()
     };
+    let mut base = Simulation::new(crate::test_support::seeded_map());
+    base.units.clear();
+    base.cities.clear();
     let research = |seed: u32, rival_knows: bool, forgotten: bool| {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        let mut sim = base.clone();
         sim.units.clear();
         sim.cities.clear();
         sim.create_city(HUMAN, 20, 24);
