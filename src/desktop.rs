@@ -120,7 +120,10 @@ pub async fn run_desktop() {
         eprintln!("--ui-baseline and --ui-min-similarity require --ui-review");
         std::process::exit(2);
     }
-    let review_scenes: Vec<usize> = if let Some(name) = single_scene {
+    let title_review = single_scene.as_deref() == Some("title-screen");
+    let review_scenes: Vec<usize> = if title_review {
+        Vec::new()
+    } else if let Some(name) = single_scene {
         match client::UI_REVIEW_SCENES
             .iter()
             .position(|scene| *scene == name)
@@ -143,6 +146,13 @@ pub async fn run_desktop() {
         eprintln!("Could not configure assets: {error}");
         std::process::exit(2);
     });
+    if title_review && let Some(dir) = &ui_review {
+        if let Err(error) = client::capture_title_screen(&asset_context, dir).await {
+            eprintln!("Could not capture the title screen. {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let tileset = asset_context
         .select_tileset(&tileset_name)
         .unwrap_or_else(|error| {
@@ -166,6 +176,9 @@ pub async fn run_desktop() {
     // Naming a world on the command line skips the setup screens.
     let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
     let mut world = world;
+    let mut preferences = client::Preferences::default();
+    preferences.autosave = autosave && !automated;
+    let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation = sim::Simulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
             eprintln!("Could not load campaign. {error}");
@@ -175,50 +188,50 @@ pub async fn run_desktop() {
     } else if automated || named_world {
         Game::from_simulation(sim::Simulation::new(world.generate(seed)))
     } else {
-        let chosen = client::choose_new_game(&asset_context, seed)
+        let choice = client::title_screen(&asset_context, seed, &mut preferences)
             .await
             .unwrap_or_else(|error| {
-                eprintln!("Could not load the setup screens. {error}");
+                eprintln!("Could not load the title screen. {error}");
                 std::process::exit(2);
             });
-        let Some(chosen) = chosen else {
-            return;
-        };
-        world = chosen.world;
-        let map = world.generate(chosen.seed);
-        Game::from_simulation(sim::Simulation::new_chosen(
-            map,
-            &chosen.roster,
-            chosen.rules,
-        ))
+        match choice {
+            client::TitleChoice::Exit => return,
+            client::TitleChoice::Load(simulation) => {
+                loaded = true;
+                Game::from_simulation(*simulation)
+            }
+            client::TitleChoice::New(chosen) => {
+                world = chosen.world;
+                let map = world.generate(chosen.seed);
+                Game::from_simulation(sim::Simulation::new_chosen(
+                    map,
+                    &chosen.roster,
+                    chosen.rules,
+                ))
+            }
+        }
     };
+    game.preferences = preferences;
     println!(
         "World seed: {} · map size: {} ({}×{}) · generator: {} · wrap: {} · renderer: Civ III · tileset: {}",
         game.world_seed(),
-        if load.is_some() {
+        if loaded {
             format!("{}x{}", game.map_wrap().width(), game.map_wrap().height())
         } else {
             world.size.to_string()
         },
         game.map_wrap().width(),
         game.map_wrap().height(),
-        load.as_ref()
-            .map_or(world.generator.name(), |_| "saved campaign"),
+        if loaded {
+            "saved campaign"
+        } else {
+            world.generator.name()
+        },
         game.map_wrap(),
         tileset.name()
     );
-    game.autosave_enabled = autosave && !automated;
-    let mut autosaves = if game.autosave_enabled {
-        match client::AutosaveWriter::new() {
-            Ok(writer) => Some(writer),
-            Err(error) => {
-                game.notify_important(format!("Could not start autosave writer. {error}"));
-                None
-            }
-        }
-    } else {
-        None
-    };
+    // Started at the first save, since Preferences can turn auto-save on.
+    let mut autosaves: Option<client::AutosaveWriter> = None;
     let mut music = MusicPlayer::new(&asset_context);
     let mut unit_sounds = UnitSoundPlayer::new(&asset_context);
     if ui_review.is_some() {
@@ -293,6 +306,14 @@ pub async fn run_desktop() {
             }
         }
         if let Some(payload) = game.take_autosave_payload() {
+            if autosaves.is_none() {
+                match client::AutosaveWriter::new() {
+                    Ok(writer) => autosaves = Some(writer),
+                    Err(error) => {
+                        game.notify_important(format!("Could not start autosave writer. {error}"));
+                    }
+                }
+            }
             let result = match autosaves.as_mut() {
                 Some(writer) => writer.enqueue(crate::AUTOSAVE_PATH.into(), payload),
                 None => Err("autosave writer is unavailable".to_owned()),
@@ -346,8 +367,8 @@ pub async fn run_desktop() {
             .update(
                 music_cue.era,
                 music_cue.culture_group,
-                game.music_muted,
-                game.music_volume,
+                game.preferences.music().0,
+                game.preferences.music().1,
             )
             .await;
 
@@ -418,7 +439,11 @@ pub async fn run_desktop() {
             })
             .collect::<Vec<_>>();
         unit_sounds
-            .update(sound_requests, game.sfx_muted, game.sfx_volume)
+            .update(
+                sound_requests,
+                game.preferences.effects().0,
+                game.preferences.effects().1,
+            )
             .await;
         if let (Some(scene), Some(started)) = (scene, draw_started) {
             let profile = ui_profile.as_mut().unwrap();
