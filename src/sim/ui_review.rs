@@ -151,6 +151,13 @@ impl ReviewFixture<'_> {
         }
         sim.make_diplomatic_contact(HUMAN, 1);
         sim.sign_pact(HUMAN, 1, Pact::Peace);
+        // In the long lists, the first cut-off city has two kinds of goods and
+        // the third has one.
+        let stranded = [
+            (HUMAN, 3, 40, Resource::Wine),
+            (HUMAN, 5, 40, Resource::Spice),
+            (HUMAN, 9, 40, Resource::Furs),
+        ];
         for (owner, x, y, resource) in [
             (HUMAN, 7, 20, Resource::Wine),
             (HUMAN, 6, 20, Resource::Wine),
@@ -158,7 +165,10 @@ impl ReviewFixture<'_> {
             (HUMAN, 29, 20, Resource::Wine),
             (1, 13, 24, Resource::Furs),
             (1, 14, 24, Resource::Furs),
-        ] {
+        ]
+        .into_iter()
+        .chain(stranded.into_iter().filter(|_| long_lists))
+        {
             let terrain = [
                 Terrain::Grassland,
                 Terrain::Forest,
