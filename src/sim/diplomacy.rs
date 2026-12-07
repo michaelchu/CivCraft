@@ -3,6 +3,7 @@
 use super::*;
 
 pub(in crate::sim) use deals::DealState;
+pub(crate) use deals::DealVerdict;
 mod attitude;
 mod contact;
 mod deals;

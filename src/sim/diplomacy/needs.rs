@@ -300,7 +300,7 @@ impl Simulation {
     }
 
     /// Luxuries and strategic resources `giver` can spare that `receiver` wants.
-    fn wanted_spares(&self, giver: usize, receiver: usize) -> Vec<Resource> {
+    pub(super) fn wanted_spares(&self, giver: usize, receiver: usize) -> Vec<Resource> {
         let Some(capital) = self.capital_of(giver) else {
             return Vec::new();
         };

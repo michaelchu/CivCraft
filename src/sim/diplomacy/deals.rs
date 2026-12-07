@@ -1,6 +1,4 @@
 //! Civ III deals that keep flowing: gold and resources per turn.
-// Callers arrive task by task; removed once the stage is wired up.
-#![allow(dead_code)]
 use super::*;
 
 /// A deal cannot be cancelled before it has run this long.
@@ -62,6 +60,8 @@ impl Concessions {
         changed
     }
 
+    // Used by the diplomacy screen from stage 2.
+    #[allow(dead_code)]
     pub(crate) fn remove_resource(&self, resource: Resource) -> Self {
         let mut changed = self.clone();
         changed.resources.retain(|&known| known != resource);
@@ -404,6 +404,109 @@ impl Simulation {
                 .find(|&(known, _)| known == resource)
                 .map_or(0, |(_, copies)| copies)
         })
+    }
+}
+
+/// The advisor's view of an offer on the table.
+// Shown by the diplomacy screen from stage 2.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DealVerdict {
+    Acceptable,
+    Insufficient,
+    Never,
+}
+
+#[allow(dead_code)]
+impl Simulation {
+    fn would_accept(&self, other: usize, offer: &TreatyOffer) -> bool {
+        other != HUMAN
+            && other < self.players.len()
+            && self.can_negotiate(other)
+            && match offer.vassalage {
+                Some(terms) => {
+                    offer.pact.is_none()
+                        && offer.terms == [Concessions::default(), Concessions::default()]
+                        && self.plan_vassalage(HUMAN, other, terms).is_ok()
+                        && self.ai_accepts_vassalage(HUMAN, other, terms)
+                }
+                None => self.accepted_gifts(HUMAN, other, offer).is_some(),
+            }
+    }
+
+    pub(crate) fn deal_verdict(&self, other: usize, offer: &TreatyOffer) -> DealVerdict {
+        if self.would_accept(other, offer) {
+            DealVerdict::Acceptable
+        } else if self.asking_price(other, offer).is_some() {
+            DealVerdict::Insufficient
+        } else {
+            DealVerdict::Never
+        }
+    }
+
+    /// `wanted` with our side filled until they accept, or `None` if nothing
+    /// we have would do.
+    pub(crate) fn asking_price(&self, other: usize, wanted: &TreatyOffer) -> Option<TreatyOffer> {
+        let mut offer = wanted.clone();
+        if self.would_accept(other, &offer) {
+            return Some(offer);
+        }
+        if offer.vassalage.is_some() || other == HUMAN || other >= self.players.len() {
+            return None;
+        }
+        offer.terms[0].gold = self.players[HUMAN].gold.max(0);
+        let mut accepted = self.would_accept(other, &offer);
+        // Someone who broke a deal can only pay once.
+        if !accepted && !self.promise_distrusted(other, HUMAN) {
+            let income = self.spare_income(HUMAN);
+            if income > offer.terms[0].gold_per_turn && self.capital_of(other).is_some() {
+                offer.terms[0].gold_per_turn = income;
+                accepted = self.would_accept(other, &offer);
+            }
+            if self.capitals_connected(HUMAN, other) {
+                for resource in self.wanted_spares(HUMAN, other) {
+                    if accepted {
+                        break;
+                    }
+                    offer.terms[0] = offer.terms[0].add_resource(resource);
+                    accepted = self.would_accept(other, &offer);
+                }
+            }
+        }
+        for tech in self.treaty_trade_technologies(HUMAN, other) {
+            if accepted {
+                break;
+            }
+            offer.terms[0] = offer.terms[0].add_technology(tech);
+            accepted = self.would_accept(other, &offer);
+        }
+        if !accepted {
+            return None;
+        }
+        offer.terms[0].gold = self.least(other, &offer, |terms| &mut terms.gold);
+        offer.terms[0].gold_per_turn = self.least(other, &offer, |terms| &mut terms.gold_per_turn);
+        Some(offer)
+    }
+
+    /// The smallest value of one of our amounts that is still accepted.
+    fn least(
+        &self,
+        other: usize,
+        accepted: &TreatyOffer,
+        amount: fn(&mut Concessions) -> &mut i32,
+    ) -> i32 {
+        let mut trial = accepted.clone();
+        let (mut low, mut high) = (0, *amount(&mut trial.terms[0]));
+        while low < high {
+            let middle = low + (high - low) / 2;
+            *amount(&mut trial.terms[0]) = middle;
+            if self.would_accept(other, &trial) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        high
     }
 }
 

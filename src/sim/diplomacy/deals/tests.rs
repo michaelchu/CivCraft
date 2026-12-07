@@ -500,3 +500,63 @@ fn ai_offers_the_human_rather_than_imposing() {
     assert!(game.deals_between(HUMAN, 1).next().is_none());
     assert!(game.diplomacy[&(HUMAN, 1)].offer.is_some());
 }
+
+/// We want 100 of their gold and hold less than that.
+fn asking_for_gold() -> (Simulation, TreatyOffer) {
+    let mut game = trading_game(1);
+    game.players[1].ai = true;
+    game.players[HUMAN].gold = 40;
+    game.players[1].gold = 500;
+    game.deals.income.insert(HUMAN, 20);
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[1].gold = 100;
+    (game, wanted)
+}
+
+#[test]
+fn price_is_enough_to_be_accepted() {
+    let (mut game, wanted) = asking_for_gold();
+    assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Insufficient);
+    let price = game.asking_price(1, &wanted).unwrap();
+    assert_eq!(game.deal_verdict(1, &price), DealVerdict::Acceptable);
+    assert!(game.execute_offer(HUMAN, 1, &price));
+}
+
+#[test]
+fn price_asks_for_no_more_than_we_have() {
+    let (game, wanted) = asking_for_gold();
+    let price = game.asking_price(1, &wanted).unwrap();
+    assert!(price.terms[0].gold <= 40);
+    assert!(price.terms[0].gold_per_turn <= 20);
+    assert_eq!(price.terms[1], wanted.terms[1]);
+}
+
+#[test]
+fn price_trims_what_it_does_not_need() {
+    let (mut game, wanted) = asking_for_gold();
+    game.players[HUMAN].gold = 1000;
+    let price = game.asking_price(1, &wanted).unwrap();
+    assert_eq!(price.terms[0].gold, 100);
+    assert_eq!(price.terms[0].gold_per_turn, 0);
+}
+
+#[test]
+fn refused_pact_has_no_price() {
+    let (game, _) = asking_for_gold();
+    assert!(game.pact_refusal(1, HUMAN, Pact::Alliance).is_some());
+    let wanted = TreatyOffer {
+        pact: Some(Pact::Alliance),
+        ..TreatyOffer::default()
+    };
+    assert_eq!(game.asking_price(1, &wanted), None);
+    assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Never);
+}
+
+#[test]
+fn asking_changes_nothing() {
+    let (game, wanted) = asking_for_gold();
+    let before = game.encode_campaign().unwrap();
+    game.asking_price(1, &wanted);
+    game.deal_verdict(1, &wanted);
+    assert_eq!(game.encode_campaign().unwrap(), before);
+}

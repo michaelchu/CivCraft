@@ -78,6 +78,8 @@ pub(crate) use diplomacy::VassalTerms;
 pub(crate) use diplomacy::{VassalKind, WarObjectiveKind};
 mod tech_trade;
 mod trade_routes;
+#[allow(unused_imports)]
+pub(crate) use diplomacy::DealVerdict;
 pub(crate) use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod economy;
 mod exploration;

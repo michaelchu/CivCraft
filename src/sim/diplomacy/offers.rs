@@ -243,71 +243,10 @@ impl Simulation {
             self.establish_vassalage(a, b, terms, changes);
             return true;
         }
-        if offer.pact.is_some()
-            && (!self.pact_transition_allowed(a, b) || self.vassal_master(b).is_some())
-        {
+        let Some(gifts) = self.accepted_gifts(a, b, offer) else {
             return false;
-        }
-        if offer
-            .pact
-            .is_some_and(|pact| self.pact_refusal(b, a, pact).is_some())
-        {
-            return false;
-        }
+        };
         let key = Self::relation_key(a, b);
-        let after = offer.pact.unwrap_or_else(|| self.pact(a, b));
-        for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
-            let terms = &offer.terms[index];
-            if !terms.valid_access()
-                || !terms.cities_are_unique()
-                || !terms.technologies_are_unique()
-                || terms.cities().iter().any(|&id| {
-                    self.cities.iter().all(|city| {
-                        city.id != id
-                            || city.owner != giver
-                            || city.has_building(Building::PALACE)
-                            || city.has_building(Building::FORBIDDEN_PALACE)
-                    })
-                })
-                || !self.per_turn_terms_valid(giver, receiver, terms, after)
-                || terms.gold < 0
-                || self.players[giver].gold < terms.gold
-                || terms
-                    .technologies()
-                    .any(|tech| self.tech_trade_quote(giver, receiver, tech, true).is_none())
-            {
-                return false;
-            }
-        }
-        let mut gifts = Vec::new();
-        for (side, (owner, other)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
-            if !self.players[owner].ai {
-                continue;
-            }
-            let Some((mut balance, mut gift)) = self.ai_treaty_clause_balance(
-                owner,
-                other,
-                &offer.terms[side],
-                &offer.terms[1 - side],
-                after,
-            ) else {
-                return false;
-            };
-            if let Some(pact) = offer.pact {
-                if self.pact_refusal(owner, other, pact).is_some() {
-                    return false;
-                }
-                let value = self.pact_clause_value(owner, other, pact);
-                balance += value;
-                gift &= value >= 0;
-            }
-            if balance < 0 {
-                return false;
-            }
-            if gift && balance > 0 {
-                gifts.push((owner, balance));
-            }
-        }
         if let Some(pact) = offer.pact {
             self.sign_pact(a, b, pact);
         }
@@ -348,6 +287,80 @@ impl Simulation {
             *love = (i64::from(*love) + gain).min(i64::from(i32::MAX)) as i32;
         }
         true
+    }
+
+    /// Checks a pact and concessions without changing anything: `None` if they
+    /// are invalid or an AI side refuses, else what each AI gains from a gift.
+    pub(super) fn accepted_gifts(
+        &self,
+        a: usize,
+        b: usize,
+        offer: &TreatyOffer,
+    ) -> Option<Vec<(usize, i64)>> {
+        if offer.pact.is_some()
+            && (!self.pact_transition_allowed(a, b) || self.vassal_master(b).is_some())
+        {
+            return None;
+        }
+        if offer
+            .pact
+            .is_some_and(|pact| self.pact_refusal(b, a, pact).is_some())
+        {
+            return None;
+        }
+        let key = Self::relation_key(a, b);
+        let after = offer.pact.unwrap_or_else(|| self.pact(a, b));
+        for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
+            let terms = &offer.terms[index];
+            if !terms.valid_access()
+                || !terms.cities_are_unique()
+                || !terms.technologies_are_unique()
+                || terms.cities().iter().any(|&id| {
+                    self.cities.iter().all(|city| {
+                        city.id != id
+                            || city.owner != giver
+                            || city.has_building(Building::PALACE)
+                            || city.has_building(Building::FORBIDDEN_PALACE)
+                    })
+                })
+                || !self.per_turn_terms_valid(giver, receiver, terms, after)
+                || terms.gold < 0
+                || self.players[giver].gold < terms.gold
+                || terms
+                    .technologies()
+                    .any(|tech| self.tech_trade_quote(giver, receiver, tech, true).is_none())
+            {
+                return None;
+            }
+        }
+        let mut gifts = Vec::new();
+        for (side, (owner, other)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
+            if !self.players[owner].ai {
+                continue;
+            }
+            let (mut balance, mut gift) = self.ai_treaty_clause_balance(
+                owner,
+                other,
+                &offer.terms[side],
+                &offer.terms[1 - side],
+                after,
+            )?;
+            if let Some(pact) = offer.pact {
+                if self.pact_refusal(owner, other, pact).is_some() {
+                    return None;
+                }
+                let value = self.pact_clause_value(owner, other, pact);
+                balance += value;
+                gift &= value >= 0;
+            }
+            if balance < 0 {
+                return None;
+            }
+            if gift && balance > 0 {
+                gifts.push((owner, balance));
+            }
+        }
+        Some(gifts)
     }
 
     pub(in crate::sim) fn tech_trade_partner_is_dangerous(
