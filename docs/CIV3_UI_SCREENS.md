@@ -1,0 +1,36 @@
+# Civilization III screen map
+
+Which art and reference to use when porting each panel. File sizes and layers
+are in [CIV3_UI_ART_INDEX.md](CIV3_UI_ART_INDEX.md). To browse the art locally:
+
+```sh
+scripts/index-civ3-ui-art.py "$CIVCRAFT_SOURCE_DIR" --gallery /tmp/civ3-ui-art
+```
+
+Sprite offsets are measured when a screen is built and recorded here then.
+Reference links are third-party screenshots of the original game. The owner
+confirmed the ones that had been viewed on 2026-12-06; none is copied into this
+repository.
+
+## Rules that apply to every screen
+
+- Resolve `Conquests/`, then `civ3PTW/`, then the base game.
+- Full screens are 1024x768 and do not scale.
+- Names map to icons through `Conquests/Text/PediaIcons.txt`.
+- Art may live outside the obvious folder: the science screen's buttons are in
+  `Art/Tech Chooser/`, its portraits in `Art/SmallHeads/`.
+
+## Panels
+
+| Panel | Art under `Art/` | Reference |
+| --- | --- | --- |
+| Science advisor (done) | `Advisors/science_*`, `Advisors/techboxes`, `Tech Chooser/scienceNAV`, `SmallHeads/popupSCIENCE`, `Advisors/dialogbox`, `Advisors/non_required`, `Advisors/advisor_EXIT` | [CivFanatics](https://civfanatics.com/images/civ3/tech%20tree/c3c_ancient.jpg) |
+| New game: players | `PlayerSetup/playerSetup`, `leaderheads/`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/playersetup_img6.jpg) |
+| New game: world | `WorldSetup/*`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/worldsetup_img7.jpg) |
+| City list | `Advisors/domestic*`, `SmallHeads/popupDOMESTIC` | [CivFanatics](https://civfanatics.com/images/civ3/domesticadvisor.jpg) |
+| Unit list | `Advisors/military*`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) (image not yet viewed) |
+| Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |
+| Standings | `Advisors/demographics`, histograph art | [CivFanatics histograph](https://civfanatics.com/images/civ3/civ3_histo_1.jpg) (no demographics shot) |
+| Game over | `VictoryScreen/` | [CivFanatics defeat](https://civfanatics.com/images/civ3/defeat_screen.jpg) (no victory shot) |
+| Message history | none of its own; `Advisors/hall_o_fame_background` proposed | none: Civ III has no matching screen that we know of |
+| Save and load | `PopUpandMenuBackground`, `popupborders` | none found |
