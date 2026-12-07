@@ -191,6 +191,12 @@ impl Setup {
             Action::OpenRival(seat) => self.open_rival = Some(seat),
             Action::PickRival(id) => {
                 if let Some(seat) = self.open_rival.take() {
+                    // A seat hidden by a smaller world may still hold it.
+                    for rival in &mut self.rivals {
+                        if id.is_some() && *rival == id {
+                            *rival = None;
+                        }
+                    }
                     self.rivals[seat] = id;
                 }
             }
@@ -255,6 +261,8 @@ pub(crate) async fn choose_new_game(
         }
         match action.map(|action| setup.apply(action)) {
             Some(Outcome::Start) => {
+                // Ends the frame, so the confirming input does not reach the game.
+                next_frame().await;
                 return Ok(Some(NewGame {
                     world: setup.world(),
                     roster: setup.roster(),
@@ -637,5 +645,15 @@ mod tests {
         setup.apply(Action::Cancel);
         assert_eq!(setup.page, Page::World);
         assert!(matches!(setup.apply(Action::Cancel), Outcome::Quit));
+    }
+
+    #[test]
+    fn picking_a_rival_clears_it_from_hidden_seats() {
+        let mut setup = Setup::new(1);
+        setup.rivals[10] = Some("japan");
+        setup.apply(Action::OpenRival(0));
+        setup.apply(Action::PickRival(Some("japan")));
+        assert_eq!(setup.rivals[0], Some("japan"));
+        assert_eq!(setup.rivals[10], None);
     }
 }

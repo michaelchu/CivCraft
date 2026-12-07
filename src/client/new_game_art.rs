@@ -70,7 +70,10 @@ impl NewGameArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[]);
         let sprite = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255]);
-        let index = media.resolve("Conquests/Text/PediaIcons.txt")?;
+        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
+            Some(found) => found.path,
+            None => media.resolve("Text/PediaIcons.txt")?,
+        };
         let bytes =
             std::fs::read(&index).map_err(|error| AssetError::io("read asset", &index, error))?;
         let text = String::from_utf8_lossy(&bytes);

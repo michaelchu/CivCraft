@@ -23,13 +23,18 @@ SKIPPED = {"terrain", "units", "animations", "cities", "flics", "movies"}
 COUNTED = ("civilopedia/icons", "leaderheads", "wonder splash", "tech chooser/icons")
 
 
+def child(folder, name):
+    """The entry of `folder` called `name` in any case, as the game finds it."""
+    if folder is None or not name:
+        return folder
+    return next((p for p in folder.iterdir() if p.name.lower() == name.lower()), None)
+
+
 def scan(source):
     """Maps each relative path under Art/ to its copies, winner first."""
     found = {}
     for label, folder in LAYERS:
-        art = next(
-            (p for p in (source / folder).iterdir() if p.name.lower() == "art"), None
-        )
+        art = child(child(source, folder), "art")
         if art is None:
             continue
         for path in sorted(art.rglob("*")):
