@@ -45,7 +45,7 @@ pub(super) const AI: Scenario = Scenario::new(
     },
 );
 fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
-    let techs = [Tech::MEDITATION, Tech::POLYTHEISM, Tech::CEREMONIAL_BURIAL];
+    let techs = [Tech::MYSTICISM, Tech::POLYTHEISM, Tech::CEREMONIAL_BURIAL];
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
@@ -197,25 +197,28 @@ fn setup_unlocks(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut ancient: Vec<_> = Tech::all()
         .filter(|t| t.is_researchable_advance() && t.era() == crate::rules::TechEra::Ancient)
         .collect();
-    ancient.retain(|t| *t != Tech::MEDITATION);
     ancient.extend([Tech::THEOLOGY, Tech::MONOTHEISM]);
     let mut w = WorldBuilder::new(&mut game);
     w.ai_control(HUMAN, false);
     w.ai_control(1, false);
     w.known_technologies(HUMAN, &ancient);
-    w.known_technologies(1, &[Tech::CEREMONIAL_BURIAL, Tech::MYSTICISM]);
+    w.known_technologies(1, &[Tech::CEREMONIAL_BURIAL]);
     w.finish();
-    let divine = game.target_cost(HUMAN, Tech::DIVINE_RIGHT);
-    let meditation = game.target_cost(1, Tech::MEDITATION);
+    // Setting a project directly skips legality, so record it for the check.
+    let legal =
+        game.tech_available(HUMAN, Tech::EDUCATION) && game.tech_available(1, Tech::MYSTICISM);
+    let education = game.target_cost(HUMAN, Tech::EDUCATION);
+    let mysticism = game.target_cost(1, Tech::MYSTICISM);
     let mut w = WorldBuilder::new(&mut game);
-    w.research_project(HUMAN, Tech::DIVINE_RIGHT, divine - 1);
-    w.research_project(1, Tech::MEDITATION, meditation - 1);
+    w.research_project(HUMAN, Tech::EDUCATION, education - 1);
+    w.research_project(1, Tech::MYSTICISM, mysticism - 1);
     w.finish();
     (
         game,
         Box::new(UnlockAudit {
             a,
             b,
+            legal,
             researched: false,
             founded: false,
         }),
@@ -224,6 +227,7 @@ fn setup_unlocks(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct UnlockAudit {
     a: u32,
     b: u32,
+    legal: bool,
     researched: bool,
     founded: bool,
 }
@@ -237,16 +241,16 @@ impl ScenarioRun for UnlockAudit {
         }
     }
     fn observe_turn(&mut self, g: &Simulation, _completed: u32) -> Value {
-        self.researched = g.has_tech(HUMAN, Tech::DIVINE_RIGHT) && g.has_tech(1, Tech::MEDITATION);
+        self.researched = g.has_tech(HUMAN, Tech::EDUCATION) && g.has_tech(1, Tech::MYSTICISM);
         json!({"researched":self.researched,"founded":self.founded,"religion":g.observe_religion()})
     }
     fn finish(self: Box<Self>, completed: u32) -> Vec<Check> {
         vec![Check {
             name: "religion_technology_unlocks",
-            passed: completed >= 2 && self.researched && self.founded,
+            passed: completed >= 2 && self.legal && self.researched && self.founded,
             detail: format!(
-                "turns={completed}, researched={}, founded={}",
-                self.researched, self.founded
+                "turns={completed}, legal={}, researched={}, founded={}",
+                self.legal, self.researched, self.founded
             ),
         }]
     }

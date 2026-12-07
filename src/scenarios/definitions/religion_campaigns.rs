@@ -9,13 +9,13 @@ use crate::{
 use serde_json::{Value, json};
 
 const FAITH_TECHS: [Tech; 7] = [
-    Tech::MEDITATION,
+    Tech::MYSTICISM,
     Tech::POLYTHEISM,
     Tech::MONOTHEISM,
     Tech(12),
     Tech(58),
     Tech::THEOLOGY,
-    Tech::DIVINE_RIGHT,
+    Tech::EDUCATION,
 ];
 #[derive(Clone, Copy, Debug)]
 enum ResearchCase {

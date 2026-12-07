@@ -224,7 +224,7 @@ The custom religion extension has sixteen normal-turn scenarios:
 | `religion-ai-missionary` | 5 | AI chooses Missionary and converts two tracked cities before a parallel Tolerant control |
 | `religion-ai-goals` | 1 | Science, culture and economic priorities lead three AI nations to different appropriate religions |
 | `religion-ai-coalition` | 1 | An AI adopts an ally's present minority faith while preserving the alliance |
-| `religion-tech-unlocks` | 2 | Normal research completes Meditation and Divine Right; Buddhism and Islam can then be founded |
+| `religion-tech-unlocks` | 2 | Normal research completes Mysticism and Education; Buddhism and Islam can then be founded |
 | `religion-spread` | 12 | A prepared domestic minority becomes dominant and a foreign trading partner gains presence |
 | `religion-competition` | 2 | Competing minorities stay mixed; different declared faiths produce directional hostility while Peace remains intact |
 | `religion-ai` | 2 | An AI founds a faith and chooses a beneficial declaration/policy through normal turn processing |

@@ -209,10 +209,9 @@ Religion is a custom extension: automatic city influence and trade spread,
 founding, declared faith and Tolerant/Devout/Missionary policies, independent of
 government and future civics. Keep religious units out of this system.
 The owner subsequently chose the seven fixed Civ IV religion names, each
-claimed once globally and unlocked by its catalog technology. Meditation
-(Mysticism prerequisite, optional Ancient) and Divine Right (Theology plus
-Monarchy, optional Medieval) are authorized custom technologies. Preserve
-legacy technology IDs and the Future/Unset sentinels; new advances use 103/104.
+claimed once globally and unlocked by its catalog technology. Religion adds no
+technologies of its own (Buddhism uses Mysticism, Islam uses Education).
+Technology IDs 103/104 are retired; never reuse them.
 Parameters and faith bonuses live in `content/religion.toml`. Preserve deterministic snapshot
 resolution, visibility-safe notifications, shared human/AI command legality,
 and existing treaty/war obligations. Validate with the `religion-spread` (12

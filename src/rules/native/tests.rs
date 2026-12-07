@@ -78,7 +78,7 @@ fn native_catalogs_have_expected_schema_and_campaign_coverage() {
     assert_eq!(buildings().rules.len(), 83);
     assert_eq!(technologies().schema_version, 1);
     assert_eq!(technologies().source, "Civilization III: Conquests");
-    assert_eq!(technologies().technologies.len(), 85);
+    assert_eq!(technologies().technologies.len(), 83);
     assert_eq!(governments().governments.len(), 8);
     assert!(
         governments()

@@ -27,7 +27,7 @@ ai_minimum_improvement = 2
 [[faiths]]
 id = 1
 name = "Buddhism"
-tech = "TECH_Meditation"
+tech = "TECH_Mysticism"
 content = 1
 [[faiths]]
 id = 2
@@ -57,7 +57,7 @@ outgoing_pressure = 1
 [[faiths]]
 id = 7
 name = "Islam"
-tech = "TECH_Divine_Right"
+tech = "TECH_Education"
 trade_pressure = 2
 
 [ai]

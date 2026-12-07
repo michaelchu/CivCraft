@@ -26,6 +26,12 @@ pub(crate) struct NativeTechnology {
     pub(crate) display_name: Option<String>,
     pub(crate) cost: i32,
     pub(crate) era: i32,
+    /// Card placement on the era's research screen; see `research_tree.rs`.
+    #[serde(default)]
+    pub(crate) position: Option<[i32; 2]>,
+    /// Card size on that screen, `a` to `d`.
+    #[serde(default)]
+    pub(crate) card: Option<char>,
     #[serde(default)]
     pub(crate) prerequisites: Vec<String>,
     #[serde(default)]

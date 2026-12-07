@@ -165,6 +165,37 @@ impl Simulation {
         })
     }
 
+    /// Bulbs the civilization's cities currently add each turn.
+    pub(crate) fn research_rate_view(&self, owner: usize) -> i32 {
+        self.cities_owned_by(owner)
+            .map(|city| self.city_forecast(city).science)
+            .sum()
+    }
+
+    /// Units this advance gives the owner's civilization, by display name.
+    pub(crate) fn civilization_unit_unlocks_view(
+        &self,
+        owner: usize,
+        tech: Tech,
+    ) -> Vec<&'static str> {
+        let Some(civilization) = self
+            .players
+            .get(owner)
+            .and_then(|player| player.civilization_id.as_deref())
+        else {
+            return Vec::new();
+        };
+        UnitKind::all()
+            .filter(|kind| !kind.has_no_build() && kind.required_tech() == Some(tech))
+            .filter(|kind| {
+                kind.conquests_id()
+                    .and_then(unit_rules::get)
+                    .is_some_and(|rule| rule.available_to(civilization))
+            })
+            .map(UnitKind::name)
+            .collect()
+    }
+
     pub(crate) fn technology_research_view(
         &self,
         owner: usize,
@@ -176,10 +207,5 @@ impl Simulation {
             available: self.tech_available(owner, tech),
             target_cost: self.target_cost(owner, tech),
         })
-    }
-
-    pub(crate) fn research_technology_known(&self, owner: usize, tech: Tech) -> Option<bool> {
-        self.players.get(owner)?;
-        Some(self.has_tech(owner, tech))
     }
 }

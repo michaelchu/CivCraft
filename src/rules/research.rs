@@ -93,8 +93,6 @@ impl TechCatalog {
 impl Tech {
     pub(crate) const POLYTHEISM: Self = Self(61);
     pub(crate) const MONOTHEISM: Self = Self(53);
-    pub(crate) const MEDITATION: Self = Self(103);
-    pub(crate) const DIVINE_RIGHT: Self = Self(104);
     pub(crate) const FREE_ARTISTRY: Self = Self(87);
     pub(crate) const GENETICS: Self = Self(88);
     pub(crate) const INTEGRATED_DEFENSE: Self = Self(89);
@@ -410,9 +408,9 @@ mod sentinel_tests {
 
     #[test]
     fn adding_unset_preserves_every_existing_persisted_advance_index() {
-        // Only the 85 Civ III advances are enumerated; retired Freeciv-only
+        // Only the 83 Civ III advances are enumerated; retired Freeciv-only
         // indices stay reserved so persisted indices never change meaning.
-        assert_eq!(Tech::all().count(), 85);
+        assert_eq!(Tech::all().count(), 83);
         assert!(Tech::all().all(|tech| tech.is_researchable_advance()));
         assert!(Tech::from_index(5).is_none());
         assert_eq!(Tech::IRONCLADS.0, 100);
@@ -453,7 +451,7 @@ mod sentinel_tests {
                 .iter()
                 .filter(|advance| advance.is_some())
                 .count(),
-            85
+            83
         );
         assert_eq!(Tech::from_name("Radio"), None);
         assert!(Tech::IRONCLADS.is_researchable_advance());

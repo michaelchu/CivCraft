@@ -1,54 +1,65 @@
 # Native CivCraft technology tree.
 schema_version = 1
 source = "Civilization III: Conquests"
+# position and card: top-left and size of each card on the Conquests science
+# screen for its era (1024x768). Positions are read from conquests.biq and must
+# stay there: the arrows are painted on the background art.
 
 [[technologies]]
 id = "TECH_Bronze_Working"
 name = "Bronze Working"
 cost = 3
 era = 0
+position = [82, 72]
 
 [[technologies]]
 id = "TECH_Masonry"
 name = "Masonry"
 cost = 4
 era = 0
+position = [85, 182]
 
 [[technologies]]
 id = "TECH_Alphabet"
 name = "Alphabet"
 cost = 5
 era = 0
+position = [85, 290]
 
 [[technologies]]
 id = "TECH_Pottery"
 name = "Pottery"
 cost = 2
 era = 0
+position = [85, 391]
 
 [[technologies]]
 id = "TECH_The_Wheel"
 name = "The Wheel"
 cost = 4
 era = 0
+position = [85, 473]
 
 [[technologies]]
 id = "TECH_Warrior_Code"
 name = "Warrior Code"
 cost = 3
 era = 0
+position = [85, 554]
 
 [[technologies]]
 id = "TECH_Ceremonial_Burial"
 name = "Ceremonial Burial"
 cost = 2
 era = 0
+position = [85, 638]
 
 [[technologies]]
 id = "TECH_Iron_Working"
 name = "Iron Working"
 cost = 6
 era = 0
+position = [279, 76]
 prerequisites = ["TECH_Bronze_Working"]
 
 [[technologies]]
@@ -56,6 +67,7 @@ id = "TECH_Writing"
 name = "Writing"
 cost = 8
 era = 0
+position = [257, 332]
 prerequisites = ["TECH_Alphabet"]
 
 [[technologies]]
@@ -63,6 +75,7 @@ id = "TECH_Mysticism"
 name = "Mysticism"
 cost = 4
 era = 0
+position = [275, 632]
 prerequisites = ["TECH_Ceremonial_Burial"]
 
 [[technologies]]
@@ -70,6 +83,7 @@ id = "TECH_Mathematics"
 name = "Mathematics"
 cost = 8
 era = 0
+position = [327, 182]
 prerequisites = ["TECH_Masonry", "TECH_Alphabet"]
 
 [[technologies]]
@@ -77,6 +91,7 @@ id = "TECH_Philosophy"
 name = "Philosophy"
 cost = 6
 era = 0
+position = [499, 216]
 prerequisites = ["TECH_Writing"]
 flags = ["Bonus_Tech"]
 
@@ -85,6 +100,7 @@ id = "TECH_Code_of_Laws"
 name = "Code of Laws"
 cost = 10
 era = 0
+position = [469, 298]
 prerequisites = ["TECH_Writing"]
 
 [[technologies]]
@@ -92,6 +108,7 @@ id = "TECH_Literature"
 name = "Literature"
 cost = 10
 era = 0
+position = [469, 379]
 prerequisites = ["TECH_Writing"]
 required_for_era = false
 
@@ -100,6 +117,7 @@ id = "TECH_Map_Making"
 name = "Map Making"
 cost = 12
 era = 0
+position = [469, 459]
 prerequisites = ["TECH_Writing", "TECH_Pottery"]
 
 [[technologies]]
@@ -107,6 +125,7 @@ id = "TECH_Horseback_Riding"
 name = "Horseback Riding"
 cost = 5
 era = 0
+position = [469, 544]
 prerequisites = ["TECH_The_Wheel", "TECH_Warrior_Code"]
 required_for_era = false
 
@@ -115,6 +134,7 @@ id = "TECH_Polytheism"
 name = "Polytheism"
 cost = 12
 era = 0
+position = [467, 635]
 prerequisites = ["TECH_Mysticism"]
 
 [[technologies]]
@@ -122,6 +142,7 @@ id = "TECH_Currency"
 name = "Currency"
 cost = 16
 era = 0
+position = [636, 175]
 prerequisites = ["TECH_Mathematics"]
 
 [[technologies]]
@@ -129,6 +150,7 @@ id = "TECH_The_Republic"
 name = "The Republic"
 cost = 28
 era = 0
+position = [680, 278]
 prerequisites = ["TECH_Philosophy", "TECH_Code_of_Laws"]
 required_for_era = false
 
@@ -137,6 +159,7 @@ id = "TECH_Monarchy"
 name = "Monarchy"
 cost = 24
 era = 0
+position = [680, 591]
 prerequisites = ["TECH_Warrior_Code", "TECH_Polytheism"]
 required_for_era = false
 
@@ -145,6 +168,7 @@ id = "TECH_Construction"
 name = "Construction"
 cost = 20
 era = 0
+position = [611, 70]
 prerequisites = ["TECH_Iron_Working", "TECH_Mathematics"]
 
 [[technologies]]
@@ -152,6 +176,7 @@ id = "TECH_Monotheism"
 name = "Monotheism"
 cost = 36
 era = 1
+position = [75, 180]
 era_gate = 0
 
 [[technologies]]
@@ -159,6 +184,8 @@ id = "TECH_Feudalism"
 name = "Feudalism"
 cost = 32
 era = 1
+position = [73, 398]
+card = "b"
 required_for_era = false
 era_gate = 0
 
@@ -167,6 +194,7 @@ id = "TECH_Engineering"
 name = "Engineering"
 cost = 36
 era = 1
+position = [73, 610]
 flags = ["Bridge"]
 era_gate = 0
 
@@ -175,6 +203,8 @@ id = "TECH_Theology"
 name = "Theology"
 cost = 40
 era = 1
+position = [241, 180]
+card = "b"
 prerequisites = ["TECH_Monotheism"]
 
 [[technologies]]
@@ -182,6 +212,7 @@ id = "TECH_Chivalry"
 name = "Chivalry"
 cost = 32
 era = 1
+position = [210, 295]
 prerequisites = ["TECH_Monotheism", "TECH_Feudalism"]
 required_for_era = false
 
@@ -190,6 +221,8 @@ id = "TECH_Invention"
 name = "Invention"
 cost = 44
 era = 1
+position = [209, 531]
+card = "b"
 prerequisites = ["TECH_Feudalism", "TECH_Engineering"]
 
 [[technologies]]
@@ -197,6 +230,7 @@ id = "TECH_Printing_Press"
 name = "Printing Press"
 cost = 36
 era = 1
+position = [432, 180]
 prerequisites = ["TECH_Theology"]
 required_for_era = false
 
@@ -205,6 +239,7 @@ id = "TECH_Music_Theory"
 name = "Music Theory"
 cost = 40
 era = 1
+position = [430, 287]
 prerequisites = ["TECH_Education"]
 required_for_era = false
 
@@ -213,6 +248,8 @@ id = "TECH_Education"
 name = "Education"
 cost = 44
 era = 1
+position = [331, 374]
+card = "b"
 prerequisites = ["TECH_Theology"]
 
 [[technologies]]
@@ -220,6 +257,7 @@ id = "TECH_Gunpowder"
 name = "Gunpowder"
 cost = 48
 era = 1
+position = [388, 531]
 prerequisites = ["TECH_Invention"]
 
 [[technologies]]
@@ -227,6 +265,7 @@ id = "TECH_Banking"
 name = "Banking"
 cost = 52
 era = 1
+position = [561, 338]
 prerequisites = ["TECH_Education"]
 
 [[technologies]]
@@ -234,6 +273,8 @@ id = "TECH_Astronomy"
 name = "Astronomy"
 cost = 56
 era = 1
+position = [526, 429]
+card = "b"
 prerequisites = ["TECH_Education"]
 
 [[technologies]]
@@ -241,6 +282,7 @@ id = "TECH_Chemistry"
 name = "Chemistry"
 cost = 60
 era = 1
+position = [562, 531]
 prerequisites = ["TECH_Gunpowder"]
 
 [[technologies]]
@@ -248,6 +290,7 @@ id = "TECH_Democracy"
 name = "Democracy"
 cost = 68
 era = 1
+position = [606, 180]
 prerequisites = ["TECH_Printing_Press", "TECH_Banking"]
 required_for_era = false
 
@@ -256,6 +299,7 @@ id = "TECH_Economics"
 name = "Economics"
 cost = 56
 era = 1
+position = [735, 276]
 prerequisites = ["TECH_Banking"]
 required_for_era = false
 
@@ -264,6 +308,7 @@ id = "TECH_Navigation"
 name = "Navigation"
 cost = 56
 era = 1
+position = [766, 361]
 prerequisites = ["TECH_Astronomy"]
 required_for_era = false
 
@@ -272,6 +317,7 @@ id = "TECH_Physics"
 name = "Physics"
 cost = 64
 era = 1
+position = [703, 458]
 prerequisites = ["TECH_Astronomy", "TECH_Chemistry"]
 
 [[technologies]]
@@ -279,6 +325,8 @@ id = "TECH_Metallurgy"
 name = "Metallurgy"
 cost = 64
 era = 1
+position = [590, 629]
+card = "b"
 prerequisites = ["TECH_Chemistry"]
 
 [[technologies]]
@@ -286,6 +334,7 @@ id = "TECH_Free_Artistry"
 name = "Free Artistry"
 cost = 52
 era = 1
+position = [686, 83]
 prerequisites = ["TECH_Democracy"]
 required_for_era = false
 
@@ -294,6 +343,7 @@ id = "TECH_Theory_of_Gravity"
 name = "Theory of Gravity"
 cost = 68
 era = 1
+position = [850, 440]
 prerequisites = ["TECH_Physics"]
 
 [[technologies]]
@@ -301,6 +351,7 @@ id = "TECH_Magnetism"
 name = "Magnetism"
 cost = 68
 era = 1
+position = [786, 533]
 prerequisites = ["TECH_Physics"]
 
 [[technologies]]
@@ -308,6 +359,7 @@ id = "TECH_Military_Tradition"
 name = "Military Tradition"
 cost = 64
 era = 1
+position = [807, 633]
 prerequisites = ["TECH_Metallurgy"]
 required_for_era = false
 
@@ -316,6 +368,7 @@ id = "TECH_Nationalism"
 name = "Nationalism"
 cost = 120
 era = 2
+position = [75, 116]
 required_for_era = false
 era_gate = 1
 
@@ -324,6 +377,8 @@ id = "TECH_Steam_Power"
 name = "Steam Power"
 cost = 120
 era = 2
+position = [73, 369]
+card = "b"
 era_gate = 1
 
 [[technologies]]
@@ -331,6 +386,7 @@ id = "TECH_Medicine"
 name = "Medicine"
 cost = 100
 era = 2
+position = [76, 548]
 era_gate = 1
 
 [[technologies]]
@@ -338,6 +394,7 @@ id = "TECH_Communism"
 name = "Communism"
 cost = 120
 era = 2
+position = [325, 77]
 prerequisites = ["TECH_Nationalism"]
 required_for_era = false
 
@@ -346,6 +403,7 @@ id = "TECH_Industrialization"
 name = "Industrialization"
 cost = 120
 era = 2
+position = [225, 255]
 prerequisites = ["TECH_Steam_Power"]
 
 [[technologies]]
@@ -353,6 +411,7 @@ id = "TECH_Electricity"
 name = "Electricity"
 cost = 140
 era = 2
+position = [204, 464]
 prerequisites = ["TECH_Steam_Power"]
 
 [[technologies]]
@@ -360,6 +419,7 @@ id = "TECH_Scientific_Method"
 name = "Scientific Method"
 cost = 100
 era = 2
+position = [315, 549]
 prerequisites = ["TECH_Medicine", "TECH_Electricity"]
 
 [[technologies]]
@@ -367,6 +427,7 @@ id = "TECH_Sanitation"
 name = "Sanitation"
 cost = 90
 era = 2
+position = [202, 632]
 prerequisites = ["TECH_Medicine"]
 required_for_era = false
 
@@ -375,6 +436,7 @@ id = "TECH_Espionage"
 name = "Espionage"
 cost = 90
 era = 2
+position = [325, 169]
 prerequisites = ["TECH_Nationalism", "TECH_Industrialization"]
 required_for_era = false
 
@@ -383,6 +445,7 @@ id = "TECH_The_Corporation"
 name = "The Corporation"
 cost = 100
 era = 2
+position = [304, 345]
 prerequisites = ["TECH_Industrialization"]
 
 [[technologies]]
@@ -390,6 +453,7 @@ id = "TECH_Refining"
 name = "Refining"
 cost = 160
 era = 2
+position = [433, 245]
 prerequisites = ["TECH_The_Corporation"]
 
 [[technologies]]
@@ -397,6 +461,7 @@ id = "TECH_Steel"
 name = "Steel"
 cost = 140
 era = 2
+position = [409, 427]
 prerequisites = ["TECH_The_Corporation"]
 
 [[technologies]]
@@ -404,6 +469,7 @@ id = "TECH_Atomic_Theory"
 name = "Atomic Theory"
 cost = 200
 era = 2
+position = [466, 598]
 prerequisites = ["TECH_Scientific_Method"]
 
 [[technologies]]
@@ -411,6 +477,7 @@ id = "TECH_Combustion"
 name = "Combustion"
 cost = 160
 era = 2
+position = [518, 335]
 prerequisites = ["TECH_Refining", "TECH_Steel"]
 
 [[technologies]]
@@ -418,6 +485,7 @@ id = "TECH_Replaceable_Parts"
 name = "Replaceable Parts"
 cost = 140
 era = 2
+position = [513, 509]
 prerequisites = ["TECH_Electricity"]
 
 [[technologies]]
@@ -425,6 +493,8 @@ id = "TECH_Flight"
 name = "Flight"
 cost = 180
 era = 2
+position = [607, 179]
+card = "c"
 prerequisites = ["TECH_Combustion"]
 flags = ["Build_Airborne"]
 
@@ -434,6 +504,7 @@ name = "Amphibious War"
 display_name = "Amphibious Warfare"
 cost = 120
 era = 2
+position = [689, 296]
 prerequisites = ["TECH_Mass_Production"]
 required_for_era = false
 
@@ -442,6 +513,7 @@ id = "TECH_Mass_Production"
 name = "Mass Production"
 cost = 140
 era = 2
+position = [654, 421]
 prerequisites = ["TECH_Combustion", "TECH_Replaceable_Parts"]
 
 [[technologies]]
@@ -449,6 +521,8 @@ id = "TECH_Electronics"
 name = "Electronics"
 cost = 180
 era = 2
+position = [621, 604]
+card = "b"
 prerequisites = ["TECH_Atomic_Theory"]
 
 [[technologies]]
@@ -456,6 +530,7 @@ id = "TECH_Motorized_Transportation"
 name = "Motorized Transportation"
 cost = 140
 era = 2
+position = [741, 509]
 prerequisites = ["TECH_Mass_Production"]
 
 [[technologies]]
@@ -463,6 +538,7 @@ id = "TECH_Advanced_Flight"
 name = "Advanced Flight"
 cost = 180
 era = 2
+position = [812, 319]
 prerequisites = [ "TECH_Flight", "TECH_Electronics", "TECH_Motorized_Transportation"]
 required_for_era = false
 
@@ -471,6 +547,7 @@ id = "TECH_Rocketry"
 name = "Rocketry"
 cost = 240
 era = 3
+position = [72, 239]
 era_gate = 2
 
 [[technologies]]
@@ -478,6 +555,7 @@ id = "TECH_Fission"
 name = "Fission"
 cost = 280
 era = 3
+position = [72, 398]
 era_gate = 2
 
 [[technologies]]
@@ -485,6 +563,7 @@ id = "TECH_Computers"
 name = "Computers"
 cost = 260
 era = 3
+position = [72, 567]
 era_gate = 2
 
 [[technologies]]
@@ -492,6 +571,8 @@ id = "TECH_Recycling"
 name = "Recycling"
 cost = 240
 era = 3
+position = [239, 153]
+card = "b"
 prerequisites = ["TECH_Ecology"]
 
 [[technologies]]
@@ -499,6 +580,7 @@ id = "TECH_Space_Flight"
 name = "Space Flight"
 cost = 300
 era = 3
+position = [254, 239]
 prerequisites = ["TECH_Rocketry"]
 
 [[technologies]]
@@ -506,6 +588,8 @@ id = "TECH_Nuclear_Power"
 name = "Nuclear Power"
 cost = 280
 era = 3
+position = [266, 443]
+card = "b"
 prerequisites = ["TECH_Fission"]
 
 [[technologies]]
@@ -513,6 +597,7 @@ id = "TECH_Superconductor"
 name = "Superconductor"
 cost = 300
 era = 3
+position = [533, 274]
 prerequisites = ["TECH_Fission", "TECH_Space_Flight"]
 
 [[technologies]]
@@ -520,6 +605,8 @@ id = "TECH_Miniaturization"
 name = "Miniaturization"
 cost = 320
 era = 3
+position = [271, 570]
+card = "b"
 prerequisites = ["TECH_Computers"]
 
 [[technologies]]
@@ -527,6 +614,7 @@ id = "TECH_Ecology"
 name = "Ecology"
 cost = 260
 era = 3
+position = [72, 91]
 era_gate = 2
 
 [[technologies]]
@@ -534,6 +622,8 @@ id = "TECH_Synthetic_Fibers"
 name = "Synthetic Fibers"
 cost = 280
 era = 3
+position = [415, 88]
+card = "d"
 prerequisites = ["TECH_Ecology"]
 
 [[technologies]]
@@ -541,6 +631,8 @@ id = "TECH_Satellites"
 name = "Satellites"
 cost = 260
 era = 3
+position = [537, 382]
+card = "b"
 prerequisites = ["TECH_Space_Flight"]
 
 [[technologies]]
@@ -548,6 +640,8 @@ id = "TECH_The_Laser"
 name = "The Laser"
 cost = 280
 era = 3
+position = [464, 505]
+card = "b"
 prerequisites = ["TECH_Nuclear_Power", "TECH_Computers"]
 
 [[technologies]]
@@ -555,6 +649,8 @@ id = "TECH_Genetics"
 name = "Genetics"
 cost = 320
 era = 3
+position = [437, 625]
+card = "b"
 prerequisites = ["TECH_Miniaturization"]
 
 [[technologies]]
@@ -562,6 +658,7 @@ id = "TECH_Stealth"
 name = "Stealth"
 cost = 300
 era = 3
+position = [630, 87]
 prerequisites = ["TECH_Synthetic_Fibers"]
 
 [[technologies]]
@@ -569,6 +666,7 @@ id = "TECH_Smart_Weapons"
 name = "Smart Weapons"
 cost = 280
 era = 3
+position = [682, 479]
 prerequisites = ["TECH_Satellites", "TECH_The_Laser"]
 
 [[technologies]]
@@ -576,6 +674,7 @@ id = "TECH_Robotics"
 name = "Robotics"
 cost = 320
 era = 3
+position = [663, 573]
 prerequisites = ["TECH_The_Laser", "TECH_Miniaturization"]
 
 [[technologies]]
@@ -583,6 +682,7 @@ id = "TECH_Integrated_Defense"
 name = "Integrated Defense"
 cost = 360
 era = 3
+position = [816, 376]
 prerequisites = [ "TECH_Superconductor", "TECH_Satellites", "TECH_Smart_Weapons"]
 
 [[technologies]]
@@ -590,6 +690,7 @@ id = "TECH_Ironclads"
 name = "Ironclads"
 cost = 100
 era = 2
+position = [105, 215]
 prerequisites = ["TECH_Steam_Power"]
 
 [[technologies]]
@@ -597,21 +698,6 @@ id = "TECH_Fascism"
 name = "Fascism"
 cost = 130
 era = 2
+position = [497, 115]
 prerequisites = ["TECH_Nationalism"]
-required_for_era = false
-
-[[technologies]]
-id = "TECH_Meditation"
-name = "Meditation"
-cost = 6
-era = 0
-prerequisites = ["TECH_Mysticism"]
-required_for_era = false
-
-[[technologies]]
-id = "TECH_Divine_Right"
-name = "Divine Right"
-cost = 48
-era = 1
-prerequisites = ["TECH_Theology", "TECH_Monarchy"]
 required_for_era = false

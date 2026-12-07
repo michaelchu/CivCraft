@@ -99,6 +99,7 @@ pub(crate) fn window_conf() -> Conf {
 
 pub(crate) struct Assets {
     pub(super) art_tileset: super::tileset::ArtTileset,
+    pub(super) research: super::research_art::ResearchArt,
     pub(super) source_fog: Texture2D,
     pub(super) hut_sound: Option<std::path::PathBuf>,
     pub(super) bomb_sound: Option<std::path::PathBuf>,
@@ -166,8 +167,10 @@ impl Assets {
             .base_policy()
             .lookup("Art/Animations/SDI/Laser.wav")?
             .map(|found| found.path);
+        let research = super::research_art::ResearchArt::load(&context.media)?;
         Ok(Self {
             art_tileset,
+            research,
             source_fog,
             hut_sound,
             bomb_sound,

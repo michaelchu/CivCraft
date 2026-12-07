@@ -193,7 +193,7 @@ mod tests {
         let mut world = crate::sim::fixtures::WorldBuilder::new(&mut sim);
         world.clear_units_and_cities();
         let city = world.founding_city(HUMAN, (10, 24));
-        world.known_technologies(HUMAN, &[crate::rules::Tech::MEDITATION]);
+        world.known_technologies(HUMAN, &[crate::rules::Tech::MYSTICISM]);
         world.finish();
         let mut game = Game::new(sim);
         game.perform_action(UiAction::ToggleReligion);
