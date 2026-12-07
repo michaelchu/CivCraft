@@ -282,6 +282,10 @@ pub(crate) enum UiAction {
     Mine,
     Fortify,
     Wait,
+    /// Dismiss the unit for the rest of the turn without giving it an order.
+    /// Not yet bound to a button or key; remove the allow once it is.
+    #[allow(dead_code)]
+    Skip,
     Automate,
     Produce(Production),
     RushProduction(u32),
@@ -353,6 +357,8 @@ pub(crate) struct Game {
     /// The city the arrows above the info box last showed.
     viewed_city: Option<u32>,
     waiting_units: std::collections::BTreeSet<u32>,
+    /// Units dismissed with Skip Turn; they are not offered again until the next turn.
+    skipped_units: std::collections::BTreeSet<u32>,
     pending_city_view: Option<u32>,
     action_page: usize,
     city_buildings_page: usize,
@@ -464,6 +470,7 @@ impl Game {
             selected_city: None,
             viewed_city: None,
             waiting_units: Default::default(),
+            skipped_units: Default::default(),
             pending_city_view: None,
             action_page: 0,
             city_buildings_page: 0,
@@ -598,6 +605,7 @@ impl Game {
         self.set_unit_selection(ids, active);
         for id in &self.selected_units {
             self.waiting_units.remove(id);
+            self.skipped_units.remove(id);
         }
         self.action_page = 0;
         self.selected_city = None;
@@ -642,7 +650,9 @@ impl Game {
     fn select_next_unit(&mut self) {
         let current = self.selected_unit.unwrap_or(0);
         let (next, reset_waiting) = next_unit_id(
-            self.sim.selectable_unit_ids_view(),
+            self.sim
+                .selectable_unit_ids_view()
+                .filter(|id| !self.skipped_units.contains(id)),
             current,
             &self.waiting_units,
         );
@@ -740,7 +750,11 @@ impl Game {
     }
 
     fn cycle_unit(&mut self, step: i32) {
-        let ids: Vec<u32> = self.sim.selectable_unit_ids_view().collect();
+        let ids: Vec<u32> = self
+            .sim
+            .selectable_unit_ids_view()
+            .filter(|id| !self.skipped_units.contains(id))
+            .collect();
         let current = self
             .selected_unit
             .and_then(|id| ids.iter().position(|&other| other == id));
@@ -755,6 +769,14 @@ impl Game {
         self.set_unit_selection(vec![next], Some(next));
         if let Some((x, y)) = self.sim.unit_position_view(next) {
             self.focus_camera_on(x, y);
+        }
+    }
+
+    fn skip_selected_unit(&mut self) {
+        if let Some(id) = self.selected_unit {
+            self.skipped_units.insert(id);
+            self.waiting_units.remove(&id);
+            self.select_next_unit();
         }
     }
 
@@ -1225,5 +1247,33 @@ mod tests {
         game.wait_selected_unit();
         assert_eq!(game.selected_unit, Some(units[0]));
         assert!(game.waiting_units.is_empty());
+    }
+
+    #[test]
+    fn skipping_dismisses_a_unit_until_the_next_turn() {
+        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
+        units.sort_unstable();
+        assert!(units.len() >= 2);
+        game.selected_unit = Some(units[0]);
+
+        game.skip_selected_unit();
+        assert!(game.skipped_units.contains(&units[0]));
+        assert_eq!(game.selected_unit, Some(units[1]));
+
+        // Cycling never brings the skipped unit back, even when it is the only
+        // one left that Wait would have offered again.
+        for unit in &units[1..] {
+            game.selected_unit = Some(*unit);
+            game.skip_selected_unit();
+        }
+        assert_eq!(game.selected_unit, None);
+        game.cycle_unit(1);
+        assert_eq!(game.selected_unit, None);
+
+        // Choosing a skipped unit by hand takes it back.
+        game.select_unit_group(vec![units[0]], Some(units[0]));
+        assert!(!game.skipped_units.contains(&units[0]));
+        assert_eq!(game.selected_unit, Some(units[0]));
     }
 }

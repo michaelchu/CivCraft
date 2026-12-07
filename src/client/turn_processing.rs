@@ -89,6 +89,7 @@ impl Game {
         self.flush_pending_notices();
         self.prepared_events.extend(prepared.ready);
         self.waiting_units.clear();
+        self.skipped_units.clear();
         self.select_next_unit();
         match autosave {
             Some(Ok(payload)) => self.pending_autosave = Some(payload),

@@ -628,6 +628,7 @@ impl Game {
             .or_else(|| stack.first());
         if let Some(unit_id) = next {
             self.waiting_units.remove(unit_id);
+            self.skipped_units.remove(unit_id);
             self.action_page = 0;
             self.set_unit_selection(vec![*unit_id], Some(*unit_id));
             self.selected_city = None;

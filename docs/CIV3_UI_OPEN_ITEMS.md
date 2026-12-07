@@ -66,5 +66,5 @@ Religion and the spaceship.
   keyboard.
 - The city list was not re-rendered after unit icons moved to `units_32.pcx`.
 - Info box: P (palace) and V (victory status) are drawn but inert, and Civ III's H (histograph) is missing, since those screens do not exist.
-- Order buttons: there is no Skip Turn order, and orders without a confirmed picture on Civ III's sheet show our icon on a plain button.
+- Order buttons: Skip Turn (`UiAction::Skip`) works but has no button or key yet, and orders without a confirmed picture on Civ III's sheet show our icon on a plain button.
 - Stack buttons are always shown; Civ III has a preference to hide them.

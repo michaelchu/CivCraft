@@ -394,6 +394,7 @@ impl Game {
             UiAction::Wait => {
                 self.wait_selected_unit();
             }
+            UiAction::Skip => self.skip_selected_unit(),
             UiAction::Automate => {
                 if let Some(id) = self.selected_unit {
                     self.sim.apply(Command::Automate(id));
