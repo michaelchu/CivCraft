@@ -11,9 +11,12 @@ The screen cannot match until the simulation has these.
 - Right of Passage, Mutual Protection and Military Alliance treaties. The
   Foreign Advisor shows only war, peace (including ceasefire and armistice) and
   alliance, and one line for each pair.
-- Per-turn deals between civilizations (gold or resources over time).
-- Tradeable items: gold per turn, strategic and luxury resources, contact,
-  workers and a territory map (we trade a sea map instead).
+- The Civ III negotiation screen. Per-turn deals (gold and resources over time)
+  work in the rules and the AI, but no screen offers or cancels them yet.
+- AI workers rarely road their cities together, so AI capitals almost never
+  connect and the AI seldom has resources it can trade.
+- Tradeable items: contact, workers and a territory map (we trade a sea map
+  instead).
 - Trade Embargo.
 - Vassalage is not in Civ III; kept for now.
 - Culture recorded per building. The Cultural Advisor shows each building's

@@ -114,6 +114,13 @@ extension separately from the frozen core; legacy saves initialize it empty.
 Military access and compulsory one-way sight are derived from the agreements,
 with remembered knowledge retaining its own lifetime. See [vassal states](VASSAL_STATES.md).
 
+## Per-turn deals
+
+`diplomacy/deals::DealState` is saved with the campaign. It holds the running
+deals and each civilization's net income last turn, which caps the gold per turn
+it can promise. Adding or ending a deal clears the advisor's memo of connected
+resources, since imports count there.
+
 ## Religion extension
 
 `Simulation::religion` owns stable religion definitions (founder, historical holy
