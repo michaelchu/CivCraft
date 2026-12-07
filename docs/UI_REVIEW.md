@@ -148,6 +148,7 @@ The `world` scene reveals every generated tile and centers the map at the minimu
 For a quick on-demand check, select a scene by name:
 
 ```sh
+./target/release/civcraft --ui-review /tmp/civcraft-title --ui-scene title-screen
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-borders --ui-scene touching-borders
 ./target/release/civcraft --seed 1337 --ui-review /tmp/civcraft-campaign --ui-scene campaign-after-turn
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-first-contact --ui-scene first-contact

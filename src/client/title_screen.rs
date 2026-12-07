@@ -116,20 +116,15 @@ fn draw(art: &TitleArt, origin: Vec2, mouse: Vec2, has_save: bool) -> Vec<(Rect,
             true => 1.0,
             false => 0.0,
         };
-        draw_texture_ex(
+        sprite(
             &art.buttons,
-            centre.x - 19.0,
-            centre.y - 19.0,
-            if enabled {
-                WHITE
-            } else {
-                Color::new(0.55, 0.55, 0.55, 1.0)
-            },
-            DrawTextureParams {
-                source: Some(Rect::new(BUTTON * state, 0.0, BUTTON, BUTTON)),
-                ..Default::default()
-            },
+            Rect::new(BUTTON * state, 0.0, BUTTON, BUTTON),
+            centre - vec2(19.0, 19.0),
         );
+        if !enabled {
+            // Shade the button alone; the picture around it matches the column.
+            draw_circle(centre.x, centre.y, 14.0, Color::new(0.2, 0.22, 0.22, 0.6));
+        }
         let color = match (enabled, lit) {
             (false, _) => Color::from_rgba(135, 140, 138, 255),
             (true, true) => WHITE,
@@ -141,6 +136,22 @@ fn draw(art: &TitleArt, origin: Vec2, mouse: Vec2, has_save: bool) -> Vec<(Rect,
         }
     }
     controls
+}
+
+/// Writes the screen to `dir/title-screen.png`, for `--ui-review`. It comes
+/// before any game, so it is not one of the scenes a game steps through.
+pub(crate) async fn capture_title_screen(context: &AssetContext, dir: &str) -> Result<(), String> {
+    let art = TitleArt::load(context).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    for _ in 0..10 {
+        next_frame().await;
+        clear_background(BLACK);
+        let origin = ((vec2(screen_width(), screen_height()) - SIZE) * 0.5).floor();
+        draw(&art, origin, vec2(-1.0, -1.0), false);
+    }
+    let path = std::path::Path::new(dir).join("title-screen.png");
+    crate::visual_test::capture_screen()?.export_png(path.to_str().ok_or("path is not UTF-8")?);
+    Ok(())
 }
 
 /// Runs the main screen until the player starts or loads a game, or leaves.

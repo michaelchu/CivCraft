@@ -120,7 +120,10 @@ pub async fn run_desktop() {
         eprintln!("--ui-baseline and --ui-min-similarity require --ui-review");
         std::process::exit(2);
     }
-    let review_scenes: Vec<usize> = if let Some(name) = single_scene {
+    let title_review = single_scene.as_deref() == Some("title-screen");
+    let review_scenes: Vec<usize> = if title_review {
+        Vec::new()
+    } else if let Some(name) = single_scene {
         match client::UI_REVIEW_SCENES
             .iter()
             .position(|scene| *scene == name)
@@ -143,6 +146,13 @@ pub async fn run_desktop() {
         eprintln!("Could not configure assets: {error}");
         std::process::exit(2);
     });
+    if title_review && let Some(dir) = &ui_review {
+        if let Err(error) = client::capture_title_screen(&asset_context, dir).await {
+            eprintln!("Could not capture the title screen. {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let tileset = asset_context
         .select_tileset(&tileset_name)
         .unwrap_or_else(|error| {
