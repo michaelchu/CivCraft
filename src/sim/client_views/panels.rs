@@ -75,10 +75,66 @@ impl Simulation {
     }
 
     pub(crate) fn spaceship_assembly_view(&self, owner: usize) -> SpaceshipAssemblyView {
-        SpaceshipAssemblyView {
-            status: self.spaceship_status(owner).unwrap_or_default(),
-            parts: self.spaceship_parts(owner),
-        }
+        let parts = self
+            .spaceship_parts(owner)
+            .into_iter()
+            .enumerate()
+            .map(|(part, (name, built))| {
+                let project = crate::sim::spaceship::SPACE_PART_PROJECTS[part].0;
+                let needs = project
+                    .data()
+                    .requirements
+                    .iter()
+                    .find_map(|&(requirement, _)| match requirement {
+                        crate::rules::Requirement::Tech(id)
+                            if !built && !self.has_tech(owner, Tech(id)) =>
+                        {
+                            Some(Tech(id).name())
+                        }
+                        _ => None,
+                    });
+                let building = self
+                    .cities_owned_by(owner)
+                    .filter(|city| !built && city.production == Production::Building(project))
+                    .map(|city| {
+                        let shields = self.city_forecast(city).shield_surplus();
+                        (city.name.clone(), self.production_turns(city, shields))
+                    })
+                    .min_by_key(|(_, turns)| turns.unwrap_or(i32::MAX));
+                SpaceshipPartView {
+                    name: name.strip_prefix("SS ").unwrap_or(name),
+                    built,
+                    needs,
+                    building,
+                }
+            })
+            .collect();
+        let known = self
+            .espionage_rivals_view()
+            .into_iter()
+            .filter(|rival| owner == HUMAN && (rival.embassy || rival.spy))
+            .map(|rival| rival.owner);
+        let race = std::iter::once(owner)
+            .chain(known)
+            .map(|side| {
+                let building = |(project, _): &(Building, usize)| {
+                    self.cities_owned_by(side)
+                        .any(|city| city.production == Production::Building(*project))
+                };
+                SpaceRaceRowView {
+                    name: self.players[side].name.clone(),
+                    complete: self.spaceships[side].parts_built(),
+                    in_progress: crate::sim::spaceship::SPACE_PART_PROJECTS
+                        .iter()
+                        .enumerate()
+                        .filter(|(part, project)| {
+                            self.spaceships[side].built[*part] == 0 && building(project)
+                        })
+                        .count(),
+                }
+            })
+            .collect();
+        SpaceshipAssemblyView { parts, race }
     }
 
     pub(crate) fn government_view(&self, owner: usize) -> Option<GovernmentView> {

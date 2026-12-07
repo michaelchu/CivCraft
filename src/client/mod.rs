@@ -173,6 +173,7 @@ pub(crate) enum UiAction {
     CycleUnit(i32),
     EndTurn,
     ToggleSpaceship,
+    ToggleSpaceRace,
     /// Sets the science, tax and luxury split from a rate slider.
     SetRates([i32; 3]),
     Specialist(u32, usize, i32),
@@ -393,6 +394,10 @@ pub(crate) struct Game {
     targeting: TargetingMode,
     overlay: Overlay,
     espionage: espionage_view::Choices,
+    /// Whether the spaceship screen is listing the space race.
+    space_race_shown: bool,
+    /// Components built when last looked, to show each new one.
+    spaceship_parts_seen: Option<usize>,
     diplomacy: diplomacy_screen::DiplomacyState,
     research_age: usize,
     research_inspected: Option<Tech>,
@@ -515,6 +520,8 @@ impl Game {
             foreign_deal_lines: true,
             unit_list_rival: 0,
             espionage: Default::default(),
+            space_race_shown: false,
+            spaceship_parts_seen: None,
             diplomacy: Default::default(),
             research_age: 0,
             research_inspected: None,
@@ -883,10 +890,11 @@ impl Game {
         {
             self.selected_city = Some(city);
         }
+        self.show_new_spaceship_parts();
         clear_background(Color::from_rgba(7, 20, 31, 255));
         self.hud_elements_drawn = 0;
         match self.overlay {
-            Overlay::Spaceship => return self.draw_spaceship(),
+            Overlay::Spaceship => return self.draw_spaceship(assets),
             Overlay::Research => {
                 return self.with_advisor_tabs(assets, self.draw_research(&assets.research));
             }

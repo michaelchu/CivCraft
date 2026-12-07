@@ -51,6 +51,22 @@ impl Simulation {
         }
     }
 
+    /// Turns until `city` finishes what it is making at `shields` a turn.
+    pub(in crate::sim) fn production_turns(&self, city: &City, shields: i32) -> Option<i32> {
+        if matches!(city.production, Production::Building(building)
+            if building.data().genus == crate::rules::Genus::Convert)
+        {
+            return None;
+        }
+        // Stored shields can finish a project with no new income.
+        let missing = self.production_cost(city.owner, city.production) - city.shields;
+        if missing <= shields.max(0) {
+            Some(1)
+        } else {
+            (shields > 0).then(|| (missing + shields - 1) / shields)
+        }
+    }
+
     pub(crate) fn domestic_view(&self, owner: usize) -> DomesticView {
         let era = self.advisor_era(owner);
         let (mut city_income, mut maintenance) = (0, 0);
@@ -82,21 +98,13 @@ impl Simulation {
                 .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize))
                 .collect();
                 let shields = forecast.shield_surplus();
-                let missing = self.production_cost(owner, city.production) - city.shields;
                 let converts = matches!(city.production, Production::Building(building)
                     if building.data().genus == crate::rules::Genus::Convert);
                 // Coinage turns the stock and this turn's shields into gold.
                 if converts && self.can_produce(city, city.production) {
                     city_income += (city.shields + shields).max(0);
                 }
-                // Stored shields can finish a project with no new income.
-                let turns = if converts {
-                    None
-                } else if missing <= shields.max(0) {
-                    Some(1)
-                } else {
-                    (shields > 0).then(|| (missing + shields - 1) / shields)
-                };
+                let turns = self.production_turns(city, shields);
                 CityListRow {
                     id: city.id,
                     name: city.name.clone(),

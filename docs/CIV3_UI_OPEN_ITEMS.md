@@ -51,9 +51,21 @@ The screen cannot match until the simulation has these.
   rival's best unit.
 - Cultural Advisor: a Faith column, from CivCraft's religion rules.
 
+## Spaceship screen
+
+- Launch: the tenth component wins at once, so LAUNCH never needs pressing.
+  Civ III's manual and screen have a launch step.
+- Capturing a capital does not destroy the ship being built there, as it does
+  in Civ III.
+- An advance named after "Needs" opens the research screen; Civ III opens the
+  Civilopedia.
+- View Space Race is laid out from Civ III's words, with no screenshot of the
+  original. It lists rivals you have an embassy or a spy with.
+- No launch or component sounds.
+
 ## Still reached through older panels
 
-Religion and the spaceship.
+Religion.
 
 ## Choices to confirm
 

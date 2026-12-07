@@ -324,7 +324,11 @@ impl Game {
                     self.sim.apply(Command::HomeCity(id));
                 }
             }
-            UiAction::ToggleSpaceship => self.overlay.toggle(Overlay::Spaceship),
+            UiAction::ToggleSpaceship => {
+                self.space_race_shown = false;
+                self.overlay.toggle(Overlay::Spaceship);
+            }
+            UiAction::ToggleSpaceRace => self.space_race_shown = !self.space_race_shown,
             UiAction::EndTurn => self.start_background_turn(),
             UiAction::CloseCity => {
                 self.selected_city = None;

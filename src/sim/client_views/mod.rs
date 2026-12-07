@@ -162,9 +162,25 @@ pub(crate) struct TreatySideView {
 }
 
 pub(crate) struct SpaceshipAssemblyView {
-    pub(crate) status: String,
-    /// The ten Civ III components and whether each has been built.
-    pub(crate) parts: Vec<(&'static str, bool)>,
+    /// The ten Civ III components: modules, components, then structural.
+    pub(crate) parts: Vec<SpaceshipPartView>,
+    /// This side first, then each rival it has an embassy or a spy with.
+    pub(crate) race: Vec<SpaceRaceRowView>,
+}
+
+pub(crate) struct SpaceshipPartView {
+    pub(crate) name: &'static str,
+    pub(crate) built: bool,
+    /// The advance still to be researched before it can be built.
+    pub(crate) needs: Option<&'static str>,
+    /// The city building it and how many turns are left, if any are known.
+    pub(crate) building: Option<(String, Option<i32>)>,
+}
+
+pub(crate) struct SpaceRaceRowView {
+    pub(crate) name: String,
+    pub(crate) complete: usize,
+    pub(crate) in_progress: usize,
 }
 
 #[derive(Clone)]

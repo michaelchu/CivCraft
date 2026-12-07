@@ -60,8 +60,8 @@ pub(crate) use client_views::{
     Citizen, CityListRow, CityManagerView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView,
     GameOverView, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Nation,
     RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
-    SpaceshipAssemblyView, TechnologyResearchView, TopBarView, UnitActionView, UnitContextView,
-    UnitFidgetView,
+    SpaceshipAssemblyView, SpaceshipPartView, TechnologyResearchView, TopBarView, UnitActionView,
+    UnitContextView, UnitFidgetView,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use diplomacy::{EspionageAssets, EspionageRivalView};

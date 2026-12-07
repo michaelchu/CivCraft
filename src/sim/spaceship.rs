@@ -123,3 +123,37 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod view_tests {
+    use super::*;
+
+    fn game() -> Simulation {
+        let mut game = Simulation::new(crate::mapgen::generate(42));
+        game.create_city(HUMAN, 18, 24);
+        game
+    }
+
+    #[test]
+    fn view_lists_modules_first_and_names_the_missing_advance() {
+        let view = game().spaceship_assembly_view(HUMAN);
+        let names: Vec<_> = view.parts.iter().map(|part| part.name).collect();
+        assert_eq!(names[..2], ["Thrusters", "Engine"]);
+        assert_eq!(names[9], "Exterior Casing");
+        assert!(view.parts.iter().all(|part| part.needs.is_some()));
+        assert!(view.parts.iter().all(|part| part.building.is_none()));
+    }
+
+    #[test]
+    fn view_shows_the_city_building_a_part_and_what_is_finished() {
+        let mut game = game();
+        game.cities[0].production = Production::Building(Building::SS_ENGINE);
+        game.complete_space_part(HUMAN, 0);
+        let view = game.spaceship_assembly_view(HUMAN);
+        assert!(view.parts[0].built);
+        let (city, _) = view.parts[1].building.clone().expect("being built");
+        assert_eq!(city, game.cities[0].name);
+        assert_eq!((view.race[0].complete, view.race[0].in_progress), (1, 1));
+        assert_eq!(view.race.len(), 1, "no embassy or spy, no rivals");
+    }
+}

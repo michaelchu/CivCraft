@@ -107,6 +107,7 @@ pub(crate) struct Assets {
     pub(super) advisor_tabs: super::advisor_tabs::AdvisorTabs,
     pub(super) foreign: super::foreign_list::ForeignArt,
     pub(super) espionage: super::espionage_view::EspionageArt,
+    pub(super) spaceship: super::spaceship_view::SpaceshipArt,
     pub(super) menu: super::main_menu::MenuArt,
     pub(super) console: super::hud::ConsoleArt,
     pub(super) city_screen: super::city_screen::CityScreenArt,
@@ -190,6 +191,7 @@ impl Assets {
         let city_screen = super::city_screen::CityScreenArt::load(&context.media)?;
         let diplomacy = super::diplomacy_screen::DiplomacyArt::load(&context.media)?;
         let espionage = super::espionage_view::EspionageArt::load(&context.media)?;
+        let spaceship = super::spaceship_view::SpaceshipArt::load(&context.media)?;
         Ok(Self {
             art_tileset,
             domestic,
@@ -203,6 +205,7 @@ impl Assets {
             advisor_tabs,
             diplomacy,
             espionage,
+            spaceship,
             research,
             source_fog,
             hut_sound,

@@ -67,6 +67,14 @@ impl Game {
                 return;
             }
         }
+        if is_key_pressed(KeyCode::F10)
+            && self
+                .sim
+                .top_bar_view(HUMAN)
+                .is_some_and(|view| view.spaceship_status.is_some())
+        {
+            self.perform_action(UiAction::ToggleSpaceship);
+        }
         if is_key_pressed(KeyCode::F9) {
             self.perform_action(UiAction::LoadGame);
             return;

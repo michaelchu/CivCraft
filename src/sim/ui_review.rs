@@ -1214,13 +1214,34 @@ pub(crate) fn ui_review_wrap_seam(sim: &mut Simulation) -> u32 {
 
 /// Prepares the spaceship review scene without adding setup to campaign APIs.
 pub(crate) fn manual_spaceship_fixture(sim: &mut Simulation) {
-    let city = sim
+    let city_id = sim
         .cities
         .iter()
         .find(|city| city.owner == HUMAN)
         .unwrap()
         .id;
-    sim.finish_building(city, HUMAN, Building::APOLLO_PROGRAM, 600);
+    sim.finish_building(city_id, HUMAN, Building::APOLLO_PROGRAM, 600);
+    // A ship part-built: some done, one on the way, the rest not researched.
+    for (project, _) in &crate::sim::spaceship::SPACE_PART_PROJECTS[..9] {
+        for &(requirement, _) in project.data().requirements {
+            if let crate::rules::Requirement::Tech(id) = requirement
+                && *project != Building::SS_STASIS_CHAMBER
+            {
+                sim.discover_with_source(
+                    HUMAN,
+                    Tech(id),
+                    crate::sim::research_observation::TechnologySource::FreeAdvance,
+                    None,
+                );
+            }
+        }
+    }
+    for part in [1, 2, 3, 4, 5, 7, 8] {
+        sim.complete_space_part(HUMAN, part);
+    }
+    if let Some(city) = sim.cities.iter_mut().find(|city| city.id == city_id) {
+        city.production = Production::Building(Building::SS_THRUSTERS);
+    }
 }
 
 /// Three city knowledge states and two territories crossing the fog fringe.
