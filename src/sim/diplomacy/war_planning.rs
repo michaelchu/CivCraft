@@ -606,10 +606,16 @@ impl Simulation {
         }
     }
 
-    pub(super) fn ai_space_race_leader(&self) -> Option<usize> {
+    /// A ship that can still win the game; none while the space race is off.
+    pub(super) fn ai_space_threat(&self, owner: usize) -> bool {
+        self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
+            && self.spaceships[owner].started()
+    }
+
+    pub(in crate::sim) fn ai_space_race_leader(&self) -> Option<usize> {
         (0..self.players.len())
             .filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
-            .filter(|&owner| self.spaceships[owner].started())
+            .filter(|&owner| self.ai_space_threat(owner))
             .max_by_key(|&owner| {
                 (
                     self.spaceships[owner].parts_built(),
@@ -667,7 +673,7 @@ impl Simulation {
             for &target in &contacts {
                 if self.at_war(owner, target)
                     || self.ai_war_countdown(owner, target) != -1
-                    || !self.spaceships[target].started()
+                    || !self.ai_space_threat(target)
                 {
                     continue;
                 }

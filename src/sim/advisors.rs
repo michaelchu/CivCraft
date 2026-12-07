@@ -187,7 +187,7 @@ impl Simulation {
             .max_by(|a, b| a.want.total_cmp(&b.want))
     }
 
-    fn space_production_want(&self, city: &City, building: Building) -> f64 {
+    pub(in crate::sim) fn space_production_want(&self, city: &City, building: Building) -> f64 {
         self.space_production_want_with_wonder_city(city, building, self.ai_wonder_city(city.owner))
     }
 
@@ -197,6 +197,9 @@ impl Simulation {
         building: Building,
         wonder_city: Option<u32>,
     ) -> f64 {
+        if !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace) {
+            return 0.0;
+        }
         // advdata.c chooses the first player on tied manufacturing/tech scores.
         let leader = |score: &dyn Fn(usize) -> i32| {
             (0..self.players.len())

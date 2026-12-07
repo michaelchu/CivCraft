@@ -666,3 +666,26 @@ fn the_chosen_rules_survive_a_save() {
     assert_eq!(loaded.game_rules, rules);
     assert!(!loaded.victory_enabled(crate::rules::engine_rules::VictoryCondition::Culture));
 }
+
+#[test]
+fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
+    use crate::rules::game_rules::{GameRules, Victories};
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let rules = GameRules {
+        victories: Victories {
+            space_race: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut game = Simulation::new_chosen(map, &Default::default(), rules);
+    game.spaceships[HUMAN].add_part(0);
+    assert_eq!(game.ai_space_race_leader(), None);
+    game.create_city(1, 10, 24);
+    let city = game.cities.last().unwrap();
+    assert_eq!(
+        game.space_production_want(city, Building::APOLLO_PROGRAM),
+        0.0
+    );
+}

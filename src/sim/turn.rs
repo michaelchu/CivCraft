@@ -32,9 +32,14 @@ impl Simulation {
 
     fn advance_calendar(&mut self) {
         let ruleset = RulesetData::campaign_default();
-        let (year, year_0_hack) =
-            next_calendar_state(self.year, self.year_0_hack, &self.global_advances, ruleset)
-                .unwrap_or_else(|error| panic!("campaign calendar evaluation failed: {error:?}"));
+        let (year, year_0_hack) = next_calendar_state(
+            self.year,
+            self.year_0_hack,
+            &self.global_advances,
+            self.victory_enabled(VictoryCondition::SpaceRace),
+            ruleset,
+        )
+        .unwrap_or_else(|error| panic!("campaign calendar evaluation failed: {error:?}"));
         self.year = year;
         self.year_0_hack = year_0_hack;
     }
@@ -276,6 +281,7 @@ fn next_calendar_state(
     current_year: i32,
     mut year_0_hack: bool,
     global_advances: &[Tech],
+    space_race: bool,
     ruleset: &RulesetData,
 ) -> Result<(i32, bool), EffectEvaluationError> {
     let settings = crate::rules::engine_rules::CalendarSettings::campaign();
@@ -294,7 +300,7 @@ fn next_calendar_state(
     )?)
     .map_err(|_| EffectEvaluationError::Overflow)?;
 
-    if VictoryCondition::SpaceRace.enabled_in_campaign() {
+    if space_race {
         let slowdown = effect_value(&ruleset.effects, EffectKind::SlowDownTimeline, &context)?;
         if slowdown >= 3 {
             increase = increase.min(1);
@@ -397,7 +403,7 @@ mod tests {
     }
 
     fn transition(year: i32, global_advances: &[Tech]) -> (i32, bool) {
-        next_calendar_state(year, false, global_advances, ruleset()).unwrap()
+        next_calendar_state(year, false, global_advances, true, ruleset()).unwrap()
     }
 
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
@@ -436,10 +442,10 @@ mod tests {
     /// Mirrors Freeciv behavior.
     #[test]
     fn calendar_skip_year_zero_carries_reference_hack_state() {
-        let (year, year_0_hack) = next_calendar_state(-25, false, &[], ruleset()).unwrap();
+        let (year, year_0_hack) = next_calendar_state(-25, false, &[], true, ruleset()).unwrap();
         assert_eq!((year, year_0_hack), (1, true));
         assert_eq!(
-            next_calendar_state(year, year_0_hack, &[], ruleset()).unwrap(),
+            next_calendar_state(year, year_0_hack, &[], true, ruleset()).unwrap(),
             (20, false)
         );
     }
