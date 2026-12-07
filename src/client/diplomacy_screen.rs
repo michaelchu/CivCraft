@@ -3,6 +3,7 @@
 
 mod items;
 mod speech;
+pub(super) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite, wrap};
@@ -798,11 +799,21 @@ impl Game {
 
     /// The foreign advisor's word on the table, top right.
     fn draw_verdict(&self, assets: &Assets, frame: &Frame, verdict: DealVerdict) {
-        let words = match verdict {
-            DealVerdict::Acceptable => "This deal will probably be acceptable.",
-            DealVerdict::Insufficient => "I doubt they will accept this.",
-            DealVerdict::Never => "They would never accept such a deal.",
+        let (tag, ours) = match verdict {
+            DealVerdict::Acceptable => (
+                "DIPLOADVICETRADE_DEAL_ACCEPT",
+                "This deal will probably be acceptable.",
+            ),
+            DealVerdict::Insufficient => (
+                "DIPLOADVICETRADE_DEAL_WEAKREJECT",
+                "I doubt they will accept this.",
+            ),
+            DealVerdict::Never => (
+                "DIPLOADVICETRADE_DEAL_TOTALREJECT",
+                "They would never accept such a deal.",
+            ),
         };
+        let words = assets.trade.advisor_line(tag).unwrap_or(ours);
         let mood = if verdict == DealVerdict::Acceptable {
             0
         } else {

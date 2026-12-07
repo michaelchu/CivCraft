@@ -26,7 +26,7 @@ mod war_planning;
 pub(crate) use espionage::EspionageRivalView;
 pub(crate) use espionage::{EspionageMission, EspionageRisk};
 #[cfg(test)]
-use war_planning::war_planning_game;
+pub(in crate::sim) use war_planning::war_planning_game;
 #[cfg(test)]
 #[path = "diplomacy/contact_tests.rs"]
 mod contact_tests;

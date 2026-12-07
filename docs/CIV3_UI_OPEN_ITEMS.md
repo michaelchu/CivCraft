@@ -16,7 +16,8 @@ The screen cannot match until the simulation has these.
   portrait is shown).
 - Tradeable items: contact, workers and a territory map (we trade a sea map
   instead).
-- Trade Embargo.
+- Trade Embargo, wanted later. The Trade Advisor then also gets Civ III's advice
+  to sign one (`TRADEADVICEEMBARGO` in `script.txt`).
 - Vassalage is not in Civ III; kept for now.
 - Culture recorded per building. The Cultural Advisor shows each building's
   culture per turn where Civ III shows its accumulated value.
@@ -25,7 +26,6 @@ The screen cannot match until the simulation has these.
 
 - Foreign Advisor Trades tab. The game does have trade routes between the cities
   of different civilizations, so the tab could show those.
-- Trade Advisor.
 - Advisor switcher: the portrait column (`SmallHeads/advisor_tab`).
 - Navigation: replace the floating top bar buttons with Civ III's three top-left
   buttons (`interface/menuButtons`).
@@ -34,6 +34,8 @@ The screen cannot match until the simulation has these.
 
 ## Differences from Civ III
 
+- Trade Advisor: no "More" link or land and sea route notes, and no top bar
+  button (F2 opens it).
 - Research: no italic names for optional advances, no government or worker
   ability icons.
 - Domestic Advisor: one number in each column where the original shows some

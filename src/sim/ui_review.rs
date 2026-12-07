@@ -122,6 +122,51 @@ impl ReviewFixture<'_> {
         self::diplomacy::ui_review_offer(self.0)
     }
 
+    /// Goods at home, a running swap, a cut-off city and a rival with spares.
+    pub(crate) fn trade(&mut self) {
+        let sim = &mut self.0;
+        sim.cities.clear();
+        for tile in &mut sim.tiles {
+            tile.resource = None;
+            tile.road = false;
+        }
+        for (owner, x, y) in [(HUMAN, 8, 20), (HUMAN, 30, 20), (1, 12, 24)] {
+            sim.tile_mut(x, y).terrain = Terrain::Grassland;
+            sim.create_city(owner, x, y);
+        }
+        sim.make_diplomatic_contact(HUMAN, 1);
+        sim.sign_pact(HUMAN, 1, Pact::Peace);
+        for (owner, x, y, resource) in [
+            (HUMAN, 7, 20, Resource::Wine),
+            (HUMAN, 6, 20, Resource::Wine),
+            (HUMAN, 5, 20, Resource::Spice),
+            (1, 13, 24, Resource::Furs),
+            (1, 14, 24, Resource::Furs),
+        ] {
+            let terrain = [
+                Terrain::Grassland,
+                Terrain::Forest,
+                Terrain::Tundra,
+                Terrain::Jungle,
+            ]
+            .into_iter()
+            .find(|terrain| terrain.resource_options().contains(&resource))
+            .unwrap_or(Terrain::Grassland);
+            let tile = sim.tile_mut(x, y);
+            tile.terrain = terrain;
+            tile.resource = Some(resource);
+            tile.road = true;
+            tile.owner = Some(owner);
+        }
+        sim.add_deal(crate::sim::diplomacy::deals::Deal {
+            id: 0,
+            parties: (HUMAN, 1),
+            gold_per_turn: [0, 0],
+            resources: [vec![Resource::Wine], vec![Resource::Silk]],
+            started: sim.turn,
+        });
+    }
+
     pub(crate) fn spaceship(&mut self) {
         manual_spaceship_fixture(self.0)
     }

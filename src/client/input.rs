@@ -17,6 +17,10 @@ impl Game {
             self.perform_action(UiAction::ToggleCityList);
             return;
         }
+        if is_key_pressed(KeyCode::F2) {
+            self.perform_action(UiAction::ToggleTradeList);
+            return;
+        }
         if is_key_pressed(KeyCode::F3) {
             self.perform_action(UiAction::ToggleUnitList);
             return;
@@ -435,6 +439,9 @@ impl Game {
             }
             if self.overlay == Overlay::Culture {
                 self.scroll_culture_list();
+            }
+            if self.overlay == Overlay::Trade {
+                self.scroll_trade_list();
             }
             if self.overlay == Overlay::Units {
                 self.scroll_unit_list();

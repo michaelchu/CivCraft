@@ -203,7 +203,7 @@ fn trailing_number(name: &str) -> Option<u32> {
     name[digits..].parse().ok()
 }
 
-fn windows_1252(byte: u8) -> char {
+pub(crate) fn windows_1252(byte: u8) -> char {
     match byte {
         0x85 => '…',
         0x91 | 0x92 => '\'',

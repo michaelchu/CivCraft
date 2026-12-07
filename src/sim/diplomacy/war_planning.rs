@@ -981,7 +981,7 @@ impl Simulation {
 }
 
 #[cfg(test)]
-pub(super) fn war_planning_game() -> Simulation {
+pub(in crate::sim) fn war_planning_game() -> Simulation {
     let mut game = Simulation::new(crate::mapgen::generate(42));
     game.units.clear();
     for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {

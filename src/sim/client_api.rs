@@ -388,6 +388,10 @@ impl ClientSimulation {
         self.simulation.foreign_view(owner)
     }
 
+    pub(crate) fn trade_view(&self, owner: usize) -> super::TradeView {
+        self.simulation.trade_view(owner)
+    }
+
     pub(crate) fn culture_view(&self, owner: usize) -> super::CultureView {
         self.simulation.culture_view(owner)
     }

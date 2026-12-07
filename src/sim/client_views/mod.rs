@@ -6,6 +6,7 @@ mod culture;
 mod domestic;
 mod foreign;
 mod military;
+mod trade;
 #[cfg(feature = "desktop")]
 pub(crate) use culture::{CultureCity, CultureView};
 #[cfg(feature = "desktop")]
@@ -14,6 +15,7 @@ pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
 pub(crate) use foreign::{ForeignLeader, ForeignView};
 #[cfg(feature = "desktop")]
 pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
+pub(crate) use trade::{TradeAdvice, TradeView};
 
 /// The values needed to draw the selected unit's context card, without
 /// exposing player, tile, transport, or movement-rule lookups to that view.

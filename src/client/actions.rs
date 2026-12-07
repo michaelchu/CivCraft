@@ -620,6 +620,11 @@ impl Game {
                 self.dragging = false;
                 self.culture_scroll = [0; 2];
             }
+            UiAction::ToggleTradeList => {
+                self.overlay.toggle(Overlay::Trade);
+                self.dragging = false;
+                self.trade_scroll = [0; 3];
+            }
             UiAction::ToggleForeignList => {
                 self.overlay.toggle(Overlay::Foreign);
                 self.dragging = false;

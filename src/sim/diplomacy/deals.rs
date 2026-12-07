@@ -38,7 +38,7 @@ impl DealEnd {
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct DealState {
-    deals: Vec<Deal>,
+    pub(in crate::sim) deals: Vec<Deal>,
     next_id: u32,
     /// Treasury change over each player's own processing last turn.
     income: std::collections::BTreeMap<usize, i32>,

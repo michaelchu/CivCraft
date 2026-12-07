@@ -68,6 +68,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "nuke-detonation",
     "nuke-sdi-intercept",
     "nuke-fallout",
+    "trade-advisor",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -251,6 +252,10 @@ impl Game {
                 let offer = self.sim.review_fixture().offer();
                 self.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, offer);
+            }
+            62 => {
+                self.sim.review_fixture().trade();
+                self.overlay = Overlay::Trade;
             }
             9 => {
                 self.overlay = Overlay::Research;

@@ -77,7 +77,7 @@ impl Simulation {
         })
     }
 
-    fn nation(&self, owner: usize) -> Nation {
+    pub(super) fn nation(&self, owner: usize) -> Nation {
         let player = &self.players[owner];
         let rules = player
             .civilization_id

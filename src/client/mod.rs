@@ -42,6 +42,9 @@ mod city_list;
 mod city_manager;
 mod city_map;
 mod culture_list;
+mod script_text;
+mod trade_list;
+use diplomacy_screen::windows_1252;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
 mod diamond_projection;
@@ -191,6 +194,7 @@ pub(crate) enum UiAction {
     ToggleCultureList,
     ShowCityCulture(u32),
     ToggleForeignList,
+    ToggleTradeList,
     ShowForeignLeader(usize),
     ForeignPage(usize),
     ToggleForeignFilter(usize),
@@ -335,6 +339,7 @@ pub(crate) struct Game {
     unit_list_scroll: [usize; 2],
     /// Rows scrolled past in the city list and the building panel.
     culture_scroll: [usize; 2],
+    trade_scroll: [usize; 3],
     culture_city: Option<u32>,
     foreign_leader: Option<usize>,
     foreign_page: usize,
@@ -428,6 +433,7 @@ impl Game {
             city_list_scroll: 0,
             unit_list_scroll: [0; 2],
             culture_scroll: [0; 2],
+            trade_scroll: [0; 3],
             culture_city: None,
             foreign_leader: None,
             foreign_page: 0,
@@ -664,6 +670,7 @@ impl Game {
             Overlay::Cities => return self.draw_city_list(assets),
             Overlay::Units => return self.draw_unit_list(assets),
             Overlay::Culture => return self.draw_culture_list(assets),
+            Overlay::Trade => return self.draw_trade_list(assets),
             Overlay::Foreign => return self.draw_foreign_list(assets),
             _ => {}
         }

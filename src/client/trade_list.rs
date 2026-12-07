@@ -1,0 +1,226 @@
+//! The Trade Advisor: the goods we have and move, our cities' links to the
+//! capital, and what each known civilization could sell us.
+
+use super::asset_error::{AssetError, AssetResult};
+use super::city_list::{centred, sprite, wrap};
+use super::media::MediaResolver;
+use super::research_tree::SCREEN_SIZE;
+use super::script_text::{self, Line};
+use super::*;
+use crate::sim::{TradeAdvice, TradeView};
+use crate::world::Resource;
+use std::collections::HashMap;
+
+const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
+const GREEN_INK: Color = Color::new(0.07, 0.45, 0.1, 1.0);
+const RED_INK: Color = Color::new(0.75, 0.08, 0.05, 1.0);
+const CITY_ROWS: usize = 21;
+const PARTNER_ROWS: usize = 8;
+/// The left edges of the two city columns and of the partners.
+const COLUMNS: [f32; 3] = [96.0, 295.0, 588.0];
+
+pub(super) struct TradeArt {
+    screen: Texture2D,
+    advisor: Texture2D,
+    speech: Texture2D,
+    exit: Texture2D,
+    labels: Vec<String>,
+    advice: HashMap<String, Line>,
+}
+
+impl TradeArt {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let art = |name: &str| -> AssetResult<Texture2D> {
+            let path = media.resolve(&format!("Art/{name}.pcx"))?;
+            let bytes =
+                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
+            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
+                .map_err(|error| AssetError::decode(&path, error))?;
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest);
+            Ok(texture)
+        };
+        let labels = script_text::read(media, "labels.txt")?;
+        Ok(Self {
+            screen: art("Advisors/trade")?,
+            advisor: art("SmallHeads/popupTRADE")?,
+            speech: art("Advisors/dialogbox")?,
+            exit: art("Advisors/advisor_EXIT")?,
+            labels: script_text::labels(&labels, "TRADE_ADVISOR"),
+            advice: script_text::advice(&script_text::read(media, "script.txt")?),
+        })
+    }
+
+    /// Any advisor's line from the script, if the file has it.
+    pub(super) fn advisor_line(&self, tag: &str) -> Option<&str> {
+        self.advice.get(tag).map(|line| line.words.as_str())
+    }
+
+    /// A heading as Civ III names it, or `ours` if its file lacks it.
+    fn label<'a>(&'a self, index: usize, ours: &'a str) -> &'a str {
+        self.labels.get(index).map_or(ours, String::as_str)
+    }
+
+    /// The advisor's remark and the mood to say it in.
+    fn remark(&self, advice: &TradeAdvice) -> (String, usize) {
+        let (tag, ours) = match advice {
+            TradeAdvice::NothingToTrade => {
+                ("TRADEADVICEWEHAVENOTHING", "We have nothing to trade.")
+            }
+            TradeAdvice::OneSource(_) => {
+                ("TRADEADVICEMORE", "We have only one source of $RESOURCE0.")
+            }
+            TradeAdvice::NeedRoute(_) => (
+                "TRADEADVICEROUTE",
+                "We need a trade route to the $CIVNOUN0.",
+            ),
+            TradeAdvice::AcquireMore => ("TRADEADVICEACQUIREMORE", "We should find more goods."),
+            TradeAdvice::TradeMore => ("TRADEADVICERANK", "We should trade more."),
+        };
+        let line = self.advice.get(tag);
+        let words = line.map_or(ours, |line| line.words.as_str());
+        let words = match advice {
+            TradeAdvice::OneSource(resource) => {
+                words.replace("$RESOURCE0", &format!("{resource:?}"))
+            }
+            TradeAdvice::NeedRoute(noun) => words.replace("$CIVNOUN0", noun),
+            _ => words.to_owned(),
+        };
+        (words, line.map_or(script_text::SAD, |line| line.mood))
+    }
+}
+
+/// Icons in a row from `start`, closing up when there are too many to fit.
+fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32, faded: bool) {
+    let step = (width / resources.len().max(1) as f32).min(36.0);
+    for (index, &resource) in resources.iter().enumerate() {
+        let at = start + vec2(index as f32 * step + 14.0, 0.0);
+        if !assets
+            .art_tileset
+            .draw_resource(resource, at, vec2(70.0, 70.0))
+        {
+            draw_text(format!("{resource:?}"), at.x - 14.0, at.y, 13.0, INK);
+        }
+        if faded {
+            draw_rectangle(
+                at.x - 16.0,
+                at.y - 19.0,
+                32.0,
+                32.0,
+                Color::new(1.0, 0.94, 0.8, 0.6),
+            );
+        }
+    }
+}
+
+impl Game {
+    pub(super) fn scroll_trade_list(&mut self) {
+        let (_, wheel) = mouse_wheel();
+        if wheel == 0.0 {
+            return;
+        }
+        let view = self.sim.trade_view(HUMAN);
+        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let x = mouse_position().0 - origin.x;
+        let column = COLUMNS.iter().rposition(|&left| x >= left).unwrap_or(0);
+        let (count, rows) = [
+            (view.trading_cities.len(), CITY_ROWS),
+            (view.unconnected_cities.len(), CITY_ROWS),
+            (view.partners.len(), PARTNER_ROWS),
+        ][column];
+        let scroll = &mut self.trade_scroll[column];
+        *scroll = if wheel < 0.0 {
+            *scroll + 1
+        } else {
+            scroll.saturating_sub(1)
+        }
+        .min(count.saturating_sub(rows));
+    }
+
+    pub(super) fn draw_trade_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+        let art = &assets.trade;
+        let view: TradeView = self.sim.trade_view(HUMAN);
+        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let mouse = Vec2::from(mouse_position());
+        let at = |x: f32, y: f32| origin + vec2(x, y);
+        let write = |text: &str, x: f32, y: f32, color: Color| {
+            let place = at(x, y);
+            draw_text(text, place.x, place.y, 15.0, color);
+        };
+
+        clear_background(Color::from_rgba(23, 19, 13, 255));
+        draw_texture(&art.screen, origin.x, origin.y, WHITE);
+        centred(art.label(0, "TRADE ADVISOR"), at(470.0, 43.0), 30, INK);
+        let heading = art.label(1, "Trade Agreements");
+        write(&format!("{} - {heading}", view.nation), 97.0, 101.0, INK);
+
+        let rows = [
+            (art.label(2, "Local"), &view.local, 142.0),
+            (art.label(3, "Import"), &view.imports, 202.0),
+            (art.label(4, "Export"), &view.exports, 261.0),
+        ];
+        for (name, resources, y) in rows {
+            write(name, 98.0, y + 4.0, INK);
+            goods(assets, resources, at(166.0, y), 600.0, false);
+        }
+
+        let cities = [
+            (
+                art.label(5, "Trading Cities"),
+                &view.trading_cities,
+                GREEN_INK,
+            ),
+            (
+                art.label(8, "Unconnected Cities"),
+                &view.unconnected_cities,
+                RED_INK,
+            ),
+        ];
+        for (column, (name, list, color)) in cities.into_iter().enumerate() {
+            write(name, COLUMNS[column], 346.0, color);
+            let first = self.trade_scroll[column].min(list.len().saturating_sub(CITY_ROWS));
+            for (row, city) in list.iter().skip(first).take(CITY_ROWS).enumerate() {
+                write(city, COLUMNS[column], 376.0 + row as f32 * 16.0, color);
+            }
+        }
+
+        write(art.label(11, "Can trade with"), COLUMNS[2], 345.0, RED_INK);
+        if view.partners.is_empty() {
+            let none = art.label(14, "We know of no one to trade with.");
+            for (row, line) in wrap(none, 15, 340.0).iter().enumerate() {
+                write(line, COLUMNS[2], 389.0 + row as f32 * 18.0, INK);
+            }
+        }
+        let first = self.trade_scroll[2].min(view.partners.len().saturating_sub(PARTNER_ROWS));
+        let shown = view.partners.iter().skip(first).take(PARTNER_ROWS);
+        for (row, partner) in shown.enumerate() {
+            let y = 385.0 + row as f32 * 44.0;
+            write(&partner.name, COLUMNS[2], y + 4.0, INK);
+            goods(assets, &partner.offers, at(700.0, y), 240.0, !partner.open);
+        }
+
+        // The advisor, with the remark below.
+        let (words, mood) = art.remark(&view.advice);
+        sprite(
+            &art.advisor,
+            Rect::new(
+                1.0 + mood as f32 * 150.0,
+                view.era as f32 * 150.0 + 40.0,
+                149.0,
+                110.0,
+            ),
+            at(860.0, 0.0),
+        );
+        let speech = at(806.0, 109.0);
+        draw_texture(&art.speech, speech.x, speech.y, WHITE);
+        for (row, line) in wrap(&words, 15, 185.0).iter().enumerate() {
+            let y = speech.y + 22.0 + row as f32 * 16.0;
+            draw_text(line, speech.x + 11.0, y, 15.0, INK);
+        }
+
+        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
+        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
+        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
+        vec![(exit, UiAction::ToggleTradeList)]
+    }
+}
