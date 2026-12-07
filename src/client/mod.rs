@@ -91,6 +91,10 @@ mod unit_sound;
 mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::choose_new_game;
+mod preferences_screen;
+mod title_screen;
+pub(crate) use preferences_screen::Preferences;
+pub(crate) use title_screen::{TitleChoice, capture_title_screen, title_screen};
 pub(crate) use ui::set_review_pointer;
 use ui::*;
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
@@ -148,14 +152,13 @@ pub(crate) enum UiAction {
     BlockMapClick,
     DismissIntro,
     ToggleMenu,
+    Preference(preferences_screen::Change),
+    /// O keeps the changes, X undoes them.
+    ClosePreferences(bool),
     MenuPage(MenuPage),
     Confirmed(AppRequest),
     SaveGame,
     LoadGame,
-    ToggleMusicMute,
-    SetMusicVolume(u8),
-    ToggleSfxMute,
-    SetSfxVolume(u8),
     ActionPage(usize),
     /// Arms the go-to order.
     BeginGoto,
@@ -238,12 +241,16 @@ pub(crate) enum UiAction {
     ToggleDiplomacy,
     ToggleEspionage,
     EspionageOpponent(usize),
-    EspionageRivalPage(usize),
+    /// Spy missions rather than diplomatic ones.
+    EspionageType(bool),
+    EspionageMission(EspionageMission),
     EspionageCity(u32),
-    EspionageCityPage(usize),
-    EspionageMilitaryPage(usize),
     EspionageRisk(EspionageRisk),
-    PerformEspionage(usize, EspionageMission, Option<u32>, EspionageRisk),
+    /// The first row shown of the civilizations, or of the cities.
+    EspionageRivalsFrom(usize),
+    EspionageCitiesFrom(usize),
+    ExecuteEspionage,
+    CancelEspionage,
     OpenDiplomacyWith(usize),
     DiplomacyPage(diplomacy_screen::DiplomacyPage),
     DiplomacyGroup(usize, usize),
@@ -334,14 +341,12 @@ pub(crate) struct Game {
     religion_feedback: String,
     last_notification_id: u64,
     active_toast: Option<(String, f64)>,
-    pub(crate) autosave_enabled: bool,
     menu_page: MenuPage,
+    pub(crate) preferences: Preferences,
+    /// What X on the Preferences screen goes back to.
+    preferences_before: Preferences,
     /// Set for the program's loop to act on.
     pub(crate) app_request: Option<AppRequest>,
-    pub(crate) music_muted: bool,
-    pub(crate) music_volume: u8,
-    pub(crate) sfx_muted: bool,
-    pub(crate) sfx_volume: u8,
     pub(crate) selected_unit: Option<u32>,
     pub(crate) selected_units: Vec<u32>,
     selected_city: Option<u32>,
@@ -364,12 +369,7 @@ pub(crate) struct Game {
     zoom: f32,
     targeting: TargetingMode,
     overlay: Overlay,
-    espionage_target: Option<usize>,
-    espionage_rival_page: usize,
-    espionage_city: Option<u32>,
-    espionage_city_page: usize,
-    espionage_military_page: usize,
-    espionage_risk: EspionageRisk,
+    espionage: espionage_view::Choices,
     diplomacy: diplomacy_screen::DiplomacyState,
     research_age: usize,
     research_inspected: Option<Tech>,
@@ -455,13 +455,10 @@ impl Game {
             religion_feedback: String::new(),
             last_notification_id,
             active_toast: None,
-            autosave_enabled: false,
             menu_page: MenuPage::Main,
+            preferences: Preferences::default(),
+            preferences_before: Preferences::default(),
             app_request: None,
-            music_muted: false,
-            music_volume: 50,
-            sfx_muted: false,
-            sfx_volume: 50,
             selected_unit,
             selected_units: selected_unit.into_iter().collect(),
             selected_city: None,
@@ -492,12 +489,7 @@ impl Game {
             foreign_tab: ForeignTab::Treaties,
             foreign_deal_lines: true,
             unit_list_rival: 0,
-            espionage_target: None,
-            espionage_rival_page: 0,
-            espionage_city: None,
-            espionage_city_page: 0,
-            espionage_military_page: 0,
-            espionage_risk: EspionageRisk::Immediate,
+            espionage: Default::default(),
             diplomacy: Default::default(),
             research_age: 0,
             research_inspected: None,
@@ -858,7 +850,7 @@ impl Game {
             Overlay::Religion => return self.draw_religion(),
             Overlay::Government => return self.draw_government(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
-            Overlay::Espionage => return self.draw_espionage(),
+            Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
             _ => {}
         }

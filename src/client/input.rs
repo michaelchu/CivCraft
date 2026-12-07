@@ -361,7 +361,7 @@ impl Game {
             && let Some(action) = Self::ui_action_at(mouse, buttons)
             && matches!(
                 action,
-                UiAction::SetMusicVolume(_) | UiAction::SetSfxVolume(_)
+                UiAction::Preference(preferences_screen::Change::SetVolume(..))
             )
         {
             self.perform_action(action);

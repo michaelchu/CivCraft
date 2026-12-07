@@ -89,7 +89,7 @@ from restoring a previously selected unit on its first draw.
 
 | Surface | Cleanup |
 | --- | --- |
-| Control buttons | Civ III's three buttons at the top left: the Main Menu (load, new game, preferences with sound, save, quit), the Civilopedia (not built, inert) and diplomacy. The year, gold and government box opens the Domestic Advisor. Civ III's framed minimap and info box fill the bottom corners, with its next turn swirl, cycle and stack buttons, letter buttons and round order buttons. |
+| Control buttons | Civ III's three buttons at the top left: the Main Menu (load, new game, Civ III's Preferences screen with auto-save and sound working and the rest greyed, save, quit), the Civilopedia (not built, inert) and diplomacy. The year, gold and government box opens the Domestic Advisor. Civ III's framed minimap and info box fill the bottom corners, with its next turn swirl, cycle and stack buttons, letter buttons and round order buttons. |
 | Map overlays | The map fills the whole window. The minimap sits in the lower left. The context card and End Turn sit in the lower right, and the card always shows year, government, gold and research progress. Recent messages sit below the floating buttons. |
 | Action strip | One centered row of icons. Hover shows the action and its shortcut when available. More opens the next page of actions. |
 | City screen | Civ III's own 1024x768 city screen, centred over the map: header with arrows between cities, the worked map, citizens, production, food and commerce bars, improvements, garrison and the production button. |
@@ -97,7 +97,7 @@ from restoring a previously selected unit on its first draw.
 | Revolution | No government screen. The Domestic Advisor's government box, or Shift+G, opens the advisor's question; when the anarchy ends, Civ III's "Government Types" popup takes the choice. Rates and mobilization are on the Domestic Advisor. |
 | Diplomacy | The negotiation meeting centers the leader portrait and deal table, with tradable items on each civilization's side; map and city offers remain available in narrower windows. |
 | City deals / treaties | Names stay clear of purchase controls; treaty columns fit independently and reserve footer space. |
-| Spy / investigation | Common frame, bounded titles and content, shared Previous/Next footer with page count. |
+| Espionage | Civ III's own screen (Shift+E): civilizations met, diplomatic or spy missions, a city, the care to take with its cost, then Execute, which reports the result in a popup. Stolen military plans are listed where the cities are. |
 | Research tree | Pixel-bounded summaries and details, consistent tab gutters; tree drawing is unchanged. |
 | Spaceship | Common frame, a ten-part checklist and bounded prose. |
 
@@ -148,6 +148,8 @@ The `world` scene reveals every generated tile and centers the map at the minimu
 For a quick on-demand check, select a scene by name:
 
 ```sh
+./target/release/civcraft --ui-review /tmp/civcraft-title --ui-scene title-screen
+./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-espionage --ui-scene espionage
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-borders --ui-scene touching-borders
 ./target/release/civcraft --seed 1337 --ui-review /tmp/civcraft-campaign --ui-scene campaign-after-turn
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-first-contact --ui-scene first-contact

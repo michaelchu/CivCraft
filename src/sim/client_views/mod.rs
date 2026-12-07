@@ -154,8 +154,6 @@ pub(crate) struct TreatySideView {
     pub(crate) strategics: Vec<Resource>,
     /// Whether this side could grant Right of Passage now.
     pub(crate) can_grant_passage: bool,
-    /// Whether the other side could establish an embassy with this one.
-    pub(crate) can_grant_embassy: bool,
     pub(crate) workers: Vec<(u32, String)>,
     /// Civilizations this side could introduce to the other.
     pub(crate) contacts: Vec<(usize, String)>,

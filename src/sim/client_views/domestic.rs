@@ -42,7 +42,7 @@ pub(crate) struct DomesticView {
 
 impl Simulation {
     /// 0 ancient through 3 modern: the row of the advisors' portraits.
-    pub(super) fn advisor_era(&self, owner: usize) -> usize {
+    pub(in crate::sim) fn advisor_era(&self, owner: usize) -> usize {
         match self.research_era(owner) {
             crate::rules::TechEra::Ancient => 0,
             crate::rules::TechEra::MiddleAges => 1,

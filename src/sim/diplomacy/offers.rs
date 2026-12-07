@@ -269,8 +269,8 @@ impl Simulation {
                 self.transfer_treaty_map(giver, receiver, map);
             }
         }
-        for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
-            self.execute_relational_terms(giver, receiver, &offer.terms[index]);
+        for (index, receiver) in [key.1, key.0].into_iter().enumerate() {
+            self.execute_relational_terms(receiver, &offer.terms[index]);
         }
         for (index, receiver) in [key.1, key.0].into_iter().enumerate() {
             for &id in offer.terms[index].cities() {

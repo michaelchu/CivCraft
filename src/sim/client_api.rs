@@ -12,6 +12,7 @@ use super::{
     TechnologyResearchView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
     UnitFidgetView,
 };
+use crate::sim::{EspionageAssets, EspionageMission, EspionageRisk};
 use crate::world::topology::MapWrap;
 use std::collections::VecDeque;
 use std::io;
@@ -278,6 +279,21 @@ impl ClientSimulation {
 
     pub(crate) fn espionage_rivals_view(&self) -> Vec<EspionageRivalView> {
         self.simulation.espionage_rivals_view()
+    }
+
+    pub(crate) fn espionage_assets_view(&self) -> EspionageAssets {
+        self.simulation.espionage_assets_view()
+    }
+
+    pub(crate) fn espionage_quote(
+        &self,
+        opponent: usize,
+        mission: EspionageMission,
+        city: Option<u32>,
+        risk: EspionageRisk,
+    ) -> i32 {
+        self.simulation
+            .espionage_quote(opponent, mission, city, risk)
     }
 
     pub(crate) fn diplomacy_meeting_view(

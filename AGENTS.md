@@ -210,16 +210,15 @@ are cancelled on the Active list.
 - **Contact** introduces a civilization the giver knows and the receiver has not
   met. **Workers** (`Workers`-flag units that are not Settlers, unloaded) change
   owner and lose their home city. **Territory map** is the giver's remembered
-  tiles inside its borders. **Embassy** lets the receiver set one up; Writing is
-  required, and the treaty is how a human gets an embassy now.
+  tiles inside its borders.
 - The AI prices these in `relational_clause_values` (a passage costs, a protection
   pact needs real friendship, an embargo is free against its enemies, a worker
   is priced by shield cost) and does not yet propose them on its own.
-- **Espionage unlock**: `espionage_unlocked` needs the Espionage advance and an
-  Intelligence Agency for every mission except establishing an embassy (which
-  still needs Writing) and for opening the espionage panel. This replaces the
-  Writing gate; the custom espionage system itself is unchanged.
-  Validate with the `diplomacy::clauses` and espionage unit tests.
+- **Espionage unlock** (owner-confirmed 2026-12-07): Writing opens the espionage
+  panel (embassies and city reports); the spy missions need the Espionage advance
+  and an Intelligence Agency (`espionage_unlocked`). The custom espionage system
+  itself is unchanged. Validate with the `diplomacy::clauses` and espionage unit
+  tests.
 
 ### Recorded exception: vassal states (Civ IV-inspired)
 

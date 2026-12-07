@@ -334,7 +334,6 @@ fn territory_maps_survive_the_offer_round_trip() {
             .add_embargo(2)
             .add_contact(3)
             .add_worker(7)
-            .set_embassy(true)
             .set_passage(true),
     );
     let text = serde_json::to_string(&table).unwrap();
@@ -345,24 +344,6 @@ fn territory_maps_survive_the_offer_round_trip() {
         back.terms[0].maps().collect::<Vec<_>>(),
         [TreatyMap::Territory]
     );
-}
-
-#[test]
-fn an_embassy_clause_needs_writing_and_gives_the_receiver_an_embassy() {
-    let mut game = game();
-    assert!(!game.has_real_embassy(HUMAN, 1));
-    let table = offer(
-        Concessions::default().set_gold(100),
-        Concessions::default().set_embassy(true),
-    );
-    game.players[HUMAN]
-        .known
-        .retain(|&tech| tech != Tech::WRITING);
-    assert!(!run(&mut game, &table));
-    game.players[HUMAN].known.push(Tech::WRITING);
-    assert!(run(&mut game, &table));
-    assert!(game.has_real_embassy(HUMAN, 1));
-    assert!(!run(&mut game, &table), "they already have one");
 }
 
 #[test]

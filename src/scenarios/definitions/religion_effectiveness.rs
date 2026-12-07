@@ -205,29 +205,41 @@ impl ScenarioRun for Audit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn policies_deliver_culture_without_wasting_capped_spread() {
+    fn check_seed(seed: u64) {
         let mut failures = Vec::new();
-        for seed in [42, 7, 99] {
-            for (scenario, turns) in [(CULTURE, 3), (SATURATED, 8)] {
-                let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
-                    unreachable!()
-                };
-                let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
-                g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
-                for n in 0..turns {
-                    g.simulate_turn();
-                    audit.comparison_game().unwrap().simulate_turn();
-                    audit.observe_turn(&g, n + 1);
-                    g.trace.drain();
-                }
-                for c in audit.finish(turns) {
-                    if !c.passed {
-                        failures.push(format!("seed {seed}, {}: {}", scenario.id, c.detail));
-                    }
+        for (scenario, turns) in [(CULTURE, 3), (SATURATED, 8)] {
+            let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
+                unreachable!()
+            };
+            let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
+            g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
+            for n in 0..turns {
+                g.simulate_turn();
+                audit.comparison_game().unwrap().simulate_turn();
+                audit.observe_turn(&g, n + 1);
+                g.trace.drain();
+            }
+            for c in audit.finish(turns) {
+                if !c.passed {
+                    failures.push(format!("seed {seed}, {}: {}", scenario.id, c.detail));
                 }
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn policies_deliver_culture_without_wasting_capped_spread_at_seed_42() {
+        check_seed(42);
+    }
+
+    #[test]
+    fn policies_deliver_culture_without_wasting_capped_spread_at_seed_7() {
+        check_seed(7);
+    }
+
+    #[test]
+    fn policies_deliver_culture_without_wasting_capped_spread_at_seed_99() {
+        check_seed(99);
     }
 }

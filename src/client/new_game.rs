@@ -182,6 +182,15 @@ impl Setup {
         world
     }
 
+    fn chosen(&self) -> NewGame {
+        NewGame {
+            world: self.world(),
+            roster: self.roster(),
+            rules: self.game_rules(),
+            seed: self.seed,
+        }
+    }
+
     fn rival_count(&self) -> usize {
         self.map_size().civilization_count() - 1
     }
@@ -283,6 +292,11 @@ pub(crate) struct NewGame {
     pub(crate) seed: u64,
 }
 
+/// A game with the setup screens' defaults, without showing them.
+pub(super) fn quick_start(seed: u64) -> NewGame {
+    Setup::new(seed).chosen()
+}
+
 /// Runs the setup screens until the player starts a game; `None` means quit.
 pub(crate) async fn choose_new_game(
     context: &AssetContext,
@@ -311,12 +325,7 @@ pub(crate) async fn choose_new_game(
             Some(Outcome::Start) => {
                 // Ends the frame, so the confirming input does not reach the game.
                 next_frame().await;
-                return Ok(Some(NewGame {
-                    world: setup.world(),
-                    roster: setup.roster(),
-                    rules: setup.game_rules(),
-                    seed: setup.seed,
-                }));
+                return Ok(Some(setup.chosen()));
             }
             Some(Outcome::Quit) => return Ok(None),
             _ => next_frame().await,

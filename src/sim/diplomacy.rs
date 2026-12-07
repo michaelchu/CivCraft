@@ -24,7 +24,7 @@ pub(crate) use vassalage::VassalKind;
 pub(crate) use vassalage::VassalTerms;
 mod war_planning;
 #[cfg(feature = "desktop")]
-pub(crate) use espionage::EspionageRivalView;
+pub(crate) use espionage::{EspionageAssets, EspionageRivalView};
 pub(crate) use espionage::{EspionageMission, EspionageRisk};
 #[cfg(test)]
 pub(in crate::sim) use war_planning::war_planning_game;
@@ -121,9 +121,6 @@ pub(crate) struct Concessions {
     /// Worker units the giver hands over.
     #[serde(default)]
     workers: Vec<u32>,
-    /// The giver lets the receiver establish an embassy with it.
-    #[serde(default)]
-    embassy: bool,
 }
 
 impl Concessions {
@@ -302,17 +299,6 @@ impl Concessions {
         let mut changed = self.clone();
         changed.contacts.retain(|&known| known != other);
         changed
-    }
-
-    pub(crate) fn embassy(&self) -> bool {
-        self.embassy
-    }
-
-    pub(crate) fn set_embassy(&self, embassy: bool) -> Self {
-        Self {
-            embassy,
-            ..self.clone()
-        }
     }
 
     pub(crate) fn workers(&self) -> &[u32] {

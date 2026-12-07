@@ -104,10 +104,6 @@ pub(super) fn groups(
         .filter(|(other, _)| !terms.contacts().contains(other))
         .map(|(other, name)| (name.clone(), put(terms.add_contact(*other))))
         .collect();
-    let mut contacts: Vec<(String, Pick)> = contacts;
-    if own.can_grant_embassy && !terms.embassy() {
-        contacts.insert(0, ("Embassy".to_owned(), put(terms.set_embassy(true))));
-    }
     let workers = own
         .workers
         .iter()
@@ -190,7 +186,6 @@ mod tests {
             luxuries: vec![Resource::Wine],
             strategics: Vec::new(),
             can_grant_passage: false,
-            can_grant_embassy: false,
             workers: Vec::new(),
             contacts: Vec::new(),
             embargo_targets: Vec::new(),

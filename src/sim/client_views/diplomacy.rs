@@ -37,9 +37,6 @@ impl Simulation {
                     && self.vassal_master(side).is_none()
                     && self.vassal_master(other).is_none()
                     && !self.passage_granted(side, other),
-                can_grant_embassy: other != BARBARIANS
-                    && !self.has_real_embassy(other, side)
-                    && self.has_tech(other, Tech::WRITING),
                 workers: self
                     .treaty_trade_workers(side, other)
                     .into_iter()

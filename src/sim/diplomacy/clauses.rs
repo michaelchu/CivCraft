@@ -20,9 +20,6 @@ const PROTECTION_BREAK_EVEN_LOVE: i64 = 150;
 const PROTECTION_LOVE_WEIGHT: i64 = 3;
 /// A worker is worth this many gold per shield it cost.
 const WORKER_GOLD_PER_SHIELD: i64 = 2;
-/// An embassy shows a little of each nation to the other.
-const EMBASSY_COST: i64 = 20;
-const EMBASSY_VALUE: i64 = 20;
 
 impl Simulation {
     /// Worker units `giver` could hand to `receiver`.
@@ -94,15 +91,6 @@ impl Simulation {
         receiver: usize,
         terms: &Concessions,
     ) -> bool {
-        // Writing teaches a nation to keep an embassy abroad.
-        if terms.embassy()
-            && (self.has_real_embassy(receiver, giver)
-                || receiver == BARBARIANS
-                || giver == BARBARIANS
-                || !self.has_tech(receiver, Tech::WRITING))
-        {
-            return false;
-        }
         let trades = terms.gold > 0
             || terms.gold_per_turn > 0
             || terms.technologies().next().is_some()
@@ -110,7 +98,6 @@ impl Simulation {
             || !terms.cities().is_empty()
             || !terms.resources().is_empty()
             || !terms.contacts().is_empty()
-            || terms.embassy()
             || !terms.workers().is_empty();
         if trades && self.embargoed(giver, receiver) {
             return false;
@@ -128,22 +115,7 @@ impl Simulation {
     }
 
     /// Carries out the contact and worker clauses of an accepted treaty.
-    pub(super) fn execute_relational_terms(
-        &mut self,
-        giver: usize,
-        receiver: usize,
-        terms: &Concessions,
-    ) {
-        if terms.embassy() {
-            let key = Self::relation_key(giver, receiver);
-            self.diplomacy.entry(key).or_default().embassy[usize::from(receiver == key.1)] = true;
-            if receiver == HUMAN {
-                self.add_event(format!(
-                    "You established an embassy with {}.",
-                    self.players[giver].name
-                ));
-            }
-        }
+    pub(super) fn execute_relational_terms(&mut self, receiver: usize, terms: &Concessions) {
         for &target in terms.contacts() {
             self.make_diplomatic_contact(receiver, target);
         }
@@ -233,15 +205,6 @@ impl Simulation {
             values.extend(give.contacts().iter().map(|_| -CONTACT_COST));
         }
         values.extend(receive.contacts().iter().map(|_| CONTACT_VALUE));
-        if give.embassy() {
-            if hostile {
-                return None;
-            }
-            values.push(-EMBASSY_COST);
-        }
-        if receive.embassy() {
-            values.push(EMBASSY_VALUE);
-        }
         values.extend(give.workers().iter().map(|&id| -self.worker_worth(id)));
         values.extend(receive.workers().iter().map(|&id| self.worker_worth(id)));
         Some(values)

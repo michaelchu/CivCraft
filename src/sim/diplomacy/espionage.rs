@@ -22,18 +22,6 @@ pub(crate) enum EspionageMission {
 }
 
 impl EspionageMission {
-    pub(crate) const ALL: [Self; 9] = [
-        Self::EstablishEmbassy,
-        Self::InvestigateCity,
-        Self::StealTechnology,
-        Self::PlantSpy,
-        Self::StealWorldMap,
-        Self::StealMilitaryPlans,
-        Self::SabotageProduction,
-        Self::InitiatePropaganda,
-        Self::ExposeEnemySpy,
-    ];
-
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::EstablishEmbassy => "Establish Embassy",
@@ -114,15 +102,30 @@ pub(crate) struct EspionageRivalView {
     pub(crate) can_plant_spy: bool,
     pub(crate) cities: Vec<(u32, String)>,
     pub(crate) military_units: Vec<(String, i32, i32)>,
+    pub(crate) civilization_id: Option<String>,
+    /// The column of the leader's portraits.
+    pub(crate) era: usize,
+    /// Whether the planted Spy is a veteran; `None` without one.
+    pub(crate) spy_veteran: Option<bool>,
+}
+
+/// What the player brings to espionage.
+#[derive(Clone, Debug)]
+pub(crate) struct EspionageAssets {
+    pub(crate) nation: String,
+    pub(crate) treasury: i32,
+    pub(crate) diplomatic_advance: bool,
+    pub(crate) espionage_advance: bool,
+    pub(crate) intelligence_agency: bool,
 }
 
 impl Simulation {
-    /// Civ III opens espionage with the Espionage advance and an Intelligence
-    /// Agency. Embassies come from Writing and are made at the treaty table.
+    /// Writing opens the espionage panel: embassies and city reports.
     pub(crate) fn espionage_available(&self) -> bool {
-        self.espionage_unlocked(HUMAN)
+        self.has_tech(HUMAN, Tech::WRITING)
     }
 
+    /// Spy missions need the Espionage advance and an Intelligence Agency.
     pub(in crate::sim) fn espionage_unlocked(&self, owner: usize) -> bool {
         self.has_tech(owner, Tech::ESPIONAGE) && self.has_active_intelligence_agency(owner)
     }
@@ -177,9 +180,61 @@ impl Simulation {
                         }),
                     cities,
                     military_units,
+                    civilization_id: self.players[owner].civilization_id.clone(),
+                    era: self.advisor_era(owner),
+                    spy_veteran: relation
+                        .and_then(|relation| relation.spy[direction])
+                        .map(|spy| spy.veteran),
                 }
             })
             .collect()
+    }
+
+    pub(crate) fn espionage_assets_view(&self) -> EspionageAssets {
+        EspionageAssets {
+            nation: self.players[HUMAN].name.clone(),
+            treasury: self.players[HUMAN].gold,
+            diplomatic_advance: self.espionage_available(),
+            espionage_advance: self.has_tech(HUMAN, Tech::ESPIONAGE),
+            intelligence_agency: self.has_active_intelligence_agency(HUMAN),
+        }
+    }
+
+    /// What a mission would cost the player.
+    pub(crate) fn espionage_quote(
+        &self,
+        opponent: usize,
+        mission: EspionageMission,
+        city_id: Option<u32>,
+        risk: EspionageRisk,
+    ) -> i32 {
+        self.espionage_price(HUMAN, opponent, mission, city_id, risk)
+    }
+
+    /// City missions are priced by their target, the rest by the capital.
+    fn espionage_price(
+        &self,
+        actor: usize,
+        opponent: usize,
+        mission: EspionageMission,
+        city_id: Option<u32>,
+        risk: EspionageRisk,
+    ) -> i32 {
+        let target = city_id.and_then(|id| self.cities.iter().find(|city| city.id == id));
+        let city = target.or_else(|| {
+            self.cities
+                .iter()
+                .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
+                .or_else(|| self.cities.iter().find(|city| city.owner == opponent))
+        });
+        let without_a_city = match mission {
+            EspionageMission::EstablishEmbassy => 20,
+            EspionageMission::PlantSpy => 60,
+            _ => 10,
+        };
+        city.map_or(without_a_city, |city| {
+            self.espionage_cost(actor, opponent, city, mission, risk)
+        })
     }
 
     fn has_active_intelligence_agency(&self, owner: usize) -> bool {
@@ -405,9 +460,7 @@ impl Simulation {
                 .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
                 .or_else(|| self.cities.iter().find(|city| city.owner == opponent))
                 .cloned();
-            let cost = capital.as_ref().map_or(20, |city| {
-                self.espionage_cost(actor, opponent, city, mission, risk)
-            });
+            let cost = self.espionage_price(actor, opponent, mission, None, risk);
             if !self.spend_espionage_gold(actor, cost) {
                 return fail(self, "Your treasury cannot cover the embassy cost.");
             }
@@ -449,14 +502,7 @@ impl Simulation {
                     "A failed planting attempt is still being investigated.",
                 );
             }
-            let capital = self
-                .cities
-                .iter()
-                .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
-                .or_else(|| self.cities.iter().find(|city| city.owner == opponent));
-            let cost = capital.map_or(60, |city| {
-                self.espionage_cost(actor, opponent, city, mission, risk)
-            });
+            let cost = self.espionage_price(actor, opponent, mission, None, risk);
             if !self.spend_espionage_gold(actor, cost) {
                 return fail(self, "Your treasury cannot cover the Spy planting cost.");
             }
@@ -493,7 +539,10 @@ impl Simulation {
             return true;
         }
 
-        let requires_espionage = mission != EspionageMission::EstablishEmbassy;
+        let requires_espionage = !matches!(
+            mission,
+            EspionageMission::EstablishEmbassy | EspionageMission::InvestigateCity
+        );
         if requires_espionage && !self.espionage_unlocked(actor) {
             return fail(
                 self,
@@ -522,10 +571,7 @@ impl Simulation {
         }
 
         let city = target.cloned();
-        let cost = city.as_ref().map_or_else(
-            || self.espionage_cost_for_opponent(actor, opponent, mission, risk),
-            |city| self.espionage_cost(actor, opponent, city, mission, risk),
-        );
+        let cost = self.espionage_price(actor, opponent, mission, city_id, risk);
         if !self.spend_espionage_gold(actor, cost) {
             return fail(self, "Your treasury cannot cover that mission.");
         }
@@ -825,23 +871,6 @@ impl Simulation {
         true
     }
 
-    fn espionage_cost_for_opponent(
-        &self,
-        actor: usize,
-        opponent: usize,
-        mission: EspionageMission,
-        risk: EspionageRisk,
-    ) -> i32 {
-        let capital = self
-            .cities
-            .iter()
-            .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
-            .or_else(|| self.cities.iter().find(|city| city.owner == opponent));
-        capital.map_or(10, |city| {
-            self.espionage_cost(actor, opponent, city, mission, risk)
-        })
-    }
-
     fn espionage_cost(
         &self,
         actor: usize,
@@ -934,6 +963,22 @@ impl Simulation {
         };
         let (num, den) = risk.cost_multiplier();
         ((factor.saturating_mul(num) / den).clamp(1, i64::from(i32::MAX))) as i32
+    }
+}
+
+#[cfg(test)]
+impl Simulation {
+    /// A player able to run any mission against the first rival.
+    pub(crate) fn espionage_ready_game(embassy: bool, spy: bool) -> Self {
+        let mut game = tests::espionage_game();
+        game.players[HUMAN].gold = 1_000_000;
+        let relation = game
+            .diplomacy
+            .entry(Self::relation_key(HUMAN, 1))
+            .or_default();
+        relation.embassy[0] = embassy;
+        relation.spy[0] = spy.then_some(SpyAsset { veteran: false });
+        game
     }
 }
 

@@ -698,10 +698,6 @@ impl Game {
             let changed = without(&|o| o.terms[side] = terms.remove_embargo(target));
             rows.push((format!("Embargo {name}"), changed));
         }
-        if terms.embassy() {
-            let changed = without(&|o| o.terms[side] = terms.set_embassy(false));
-            rows.push(("Embassy".to_owned(), changed));
-        }
         for &other in terms.contacts() {
             let name = self.sim.player_name_view(other);
             let changed = without(&|o| o.terms[side] = terms.remove_contact(other));

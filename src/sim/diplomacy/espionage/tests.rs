@@ -1,6 +1,6 @@
 use super::*;
 
-fn espionage_game() -> Simulation {
+pub(super) fn espionage_game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -290,22 +290,40 @@ fn propaganda_costs_more_for_a_city_with_buildings_and_wonders() {
 }
 
 #[test]
-fn espionage_opens_with_the_advance_and_an_intelligence_agency_not_writing() {
-    let mut game = espionage_game();
-    assert!(game.espionage_available());
-    assert!(!game.espionage_rivals_view().is_empty());
+fn the_price_quoted_is_the_price_paid() {
+    for mission in [
+        EspionageMission::EstablishEmbassy,
+        EspionageMission::StealTechnology,
+    ] {
+        let mut game = espionage_game();
+        if mission != EspionageMission::EstablishEmbassy {
+            set_embassy(&mut game, HUMAN, 1);
+        }
+        let quote = game.espionage_quote(1, mission, None, EspionageRisk::Safely);
+        let gold = game.players[HUMAN].gold;
+        assert!(game.perform_espionage(1, mission, None, EspionageRisk::Safely));
+        assert_eq!(gold - game.players[HUMAN].gold, quote);
+    }
+}
 
-    // Writing alone buys an embassy, not a spy network.
+#[test]
+fn the_panel_opens_with_writing_and_spy_missions_need_espionage_and_an_agency() {
+    let mut game = espionage_game();
+    set_embassy(&mut game, HUMAN, 1);
+    assert!(game.espionage_available());
+    assert!(game.espionage_unlocked(HUMAN));
+
+    // Writing opens the panel; without the advance the spy missions stay shut.
     game.players[HUMAN]
         .known
         .retain(|&tech| tech != Tech::ESPIONAGE);
-    assert!(!game.espionage_available());
-    assert!(game.espionage_rivals_view().is_empty());
-    let city = game.cities.iter().find(|city| city.owner == 1).unwrap().id;
+    assert!(game.espionage_available());
+    assert!(!game.espionage_rivals_view().is_empty());
+    assert!(!game.espionage_unlocked(HUMAN));
     assert!(!game.perform_espionage(
         1,
-        EspionageMission::InvestigateCity,
-        Some(city),
+        EspionageMission::StealTechnology,
+        None,
         EspionageRisk::Immediate,
     ));
 
@@ -315,11 +333,18 @@ fn espionage_opens_with_the_advance_and_an_intelligence_agency_not_writing() {
         city.buildings
             .retain(|&building| building != Building::INTELLIGENCE_AGENCY);
     }
-    assert!(!game.espionage_available());
-    assert!(game.perform_espionage(
+    assert!(!game.espionage_unlocked(HUMAN));
+    assert!(!game.perform_espionage(
         1,
-        EspionageMission::EstablishEmbassy,
+        EspionageMission::StealTechnology,
         None,
         EspionageRisk::Immediate,
     ));
+
+    // Without Writing the panel is closed.
+    game.players[HUMAN]
+        .known
+        .retain(|&tech| tech != Tech::WRITING);
+    assert!(!game.espionage_available());
+    assert!(game.espionage_rivals_view().is_empty());
 }

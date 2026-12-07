@@ -9,9 +9,8 @@ pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
     ))
 }
 
-#[test]
-fn large_explored_campaigns_save_reload_and_advance() {
-    for dimension in [256, 512] {
+fn large_explored_campaign_saves_reloads_and_advances(dimension: i32) {
+    {
         let wrap = MapWrap::with_dimensions(dimension, dimension).unwrap();
         let mut game = Simulation::new(crate::mapgen::generate_with_wrap(42, wrap));
         for tile in &mut game.tiles {
@@ -39,6 +38,16 @@ fn large_explored_campaigns_save_reload_and_advance() {
         loaded.simulate_turn();
         assert_eq!(loaded.turn, turn + 1);
     }
+}
+
+#[test]
+fn large_explored_campaigns_save_reload_and_advance_at_256() {
+    large_explored_campaign_saves_reloads_and_advances(256);
+}
+
+#[test]
+fn large_explored_campaigns_save_reload_and_advance_at_512() {
+    large_explored_campaign_saves_reloads_and_advances(512);
 }
 
 #[test]
