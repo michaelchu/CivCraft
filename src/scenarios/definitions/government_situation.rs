@@ -352,8 +352,8 @@ mod tests {
         value
     }
 
-    #[test]
-    fn government_situation_runtimes_pass_at_every_seed() {
+    /// One test per seed so the three seeds run in parallel.
+    fn assert_runtimes_pass_at_seed(seed: u64) {
         for (scenario, turns) in [
             ("government-situation-war", 8),
             ("government-situation-peace", 8),
@@ -361,27 +361,40 @@ mod tests {
             ("government-situation-disorder", 4),
             ("government-situation-locked", 6),
         ] {
-            for seed in [42, 7, 99] {
-                let report = run(scenario, seed, turns);
-                let total = report["summary"]["scenario_checks_total"].as_u64().unwrap();
-                assert!(total > 0, "{scenario} made no checks");
-                assert_eq!(
-                    report["summary"]["scenario_checks_passed"]
-                        .as_u64()
-                        .unwrap(),
-                    total,
-                    "{scenario} seed {seed}: {}",
-                    report["run"]["scenario"]["checks"]
-                );
-                let churn = report["findings"].as_array().unwrap().iter().any(|f| {
-                    matches!(
-                        f["kind"].as_str(),
-                        Some("government_flip_flop" | "government_revolution_repeats_current")
-                    )
-                });
-                assert!(!churn, "{scenario} seed {seed} reported government churn");
-            }
+            let report = run(scenario, seed, turns);
+            let total = report["summary"]["scenario_checks_total"].as_u64().unwrap();
+            assert!(total > 0, "{scenario} made no checks");
+            assert_eq!(
+                report["summary"]["scenario_checks_passed"]
+                    .as_u64()
+                    .unwrap(),
+                total,
+                "{scenario} seed {seed}: {}",
+                report["run"]["scenario"]["checks"]
+            );
+            let churn = report["findings"].as_array().unwrap().iter().any(|f| {
+                matches!(
+                    f["kind"].as_str(),
+                    Some("government_flip_flop" | "government_revolution_repeats_current")
+                )
+            });
+            assert!(!churn, "{scenario} seed {seed} reported government churn");
         }
+    }
+
+    #[test]
+    fn government_situation_runtimes_pass_at_seed_42() {
+        assert_runtimes_pass_at_seed(42);
+    }
+
+    #[test]
+    fn government_situation_runtimes_pass_at_seed_7() {
+        assert_runtimes_pass_at_seed(7);
+    }
+
+    #[test]
+    fn government_situation_runtimes_pass_at_seed_99() {
+        assert_runtimes_pass_at_seed(99);
     }
 
     /// Slow (three 100-turn campaigns): run in release with
