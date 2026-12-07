@@ -6,7 +6,6 @@ mod icons;
 mod info_block;
 mod minimap;
 pub(super) use minimap::MinimapCache;
-mod top_bar;
 
 fn new_important_toast(
     notifications: &[crate::sim::Notification],
@@ -27,6 +26,9 @@ pub(super) use context_panel::{EMPTY_CARD_H, unit_card_height, unit_status_inlin
 pub(super) use icons::{HudIcon, draw_hud_icon};
 pub(super) use info_block::INFO_BLOCK_H;
 
+/// Messages start under the three buttons.
+const MESSAGE_TOP: f32 = super::main_menu::NAV_BOTTOM + 6.0;
+
 impl Game {
     pub(super) fn draw_hud(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let mut actions = Vec::new();
@@ -41,7 +43,7 @@ impl Game {
             context.w - 20.0,
             28.0,
         );
-        self.draw_context_panel(assets, context, end.y);
+        let info = self.draw_context_panel(assets, context, end.y);
         draw_ui_button(end, "", !self.turn_busy(), true);
         let shortcut = "Shift+Enter";
         let shortcut_width = measure_cached(shortcut, 11).width;
@@ -65,15 +67,16 @@ impl Game {
         );
         actions.push((context, UiAction::BlockMapClick));
         actions.push((end, UiAction::EndTurn));
+        // The year, gold and government open the Domestic Advisor.
+        if let Some(info) = info {
+            actions.push((info, UiAction::ToggleCityList));
+        }
         self.hud_elements_drawn += 1;
 
         let action_width = screen_width() - 2.0 * (Self::corner_width() + 2.0 * HUD_MARGIN);
         self.draw_action_strip(&mut actions, action_width);
-        // Messages sit in the top-left corner and stop short of the floating buttons.
-        let message_room = top_bar::controls_start_x(screen_width(), self.has_spaceship_button())
-            - 2.0 * HUD_MARGIN;
-        self.draw_messages(&mut actions, message_room);
-        self.draw_top_bar(&mut actions);
+        self.draw_messages(&mut actions, screen_width() - 2.0 * HUD_MARGIN);
+        self.draw_nav_buttons(&assets.menu, &mut actions);
         self.hud_elements_drawn += 1;
         self.hud_elements_drawn += 1;
         actions
@@ -155,7 +158,7 @@ impl Game {
             let clipped = fit_text(message, 15.0, width - 16.0);
             let rect = Rect::new(
                 HUD_MARGIN,
-                HUD_MARGIN,
+                MESSAGE_TOP,
                 measure_cached(&clipped, 15).width + 16.0,
                 23.0,
             );
@@ -172,7 +175,8 @@ impl Game {
         }
         for (index, notification) in routine.iter().enumerate() {
             let clipped = fit_text(&notification.text, 15.0, width - 16.0);
-            let y = HUD_MARGIN + if toast_visible { 25.0 } else { 0.0 } + (1 - index) as f32 * 21.0;
+            let y =
+                MESSAGE_TOP + if toast_visible { 25.0 } else { 0.0 } + (1 - index) as f32 * 21.0;
             let rect = Rect::new(
                 HUD_MARGIN,
                 y,

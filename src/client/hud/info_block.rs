@@ -23,10 +23,8 @@ fn info_cells(view: &TopBarView) -> [(String, String); 3] {
 impl Game {
     /// Draws year, gold and government in the first row, then research full
     /// width in the second row.
-    pub(super) fn draw_info_block(&self, card: Rect, top: f32) {
-        let Some(view) = self.sim.top_bar_view(HUMAN) else {
-            return;
-        };
+    pub(super) fn draw_info_block(&self, card: Rect, top: f32) -> Option<Rect> {
+        let view = self.sim.top_bar_view(HUMAN)?;
         let muted = Color::from_rgba(181, 190, 174, 255);
         let width = card.w - 20.0;
         let cell_width = (width - 8.0) / 3.0;
@@ -80,6 +78,7 @@ impl Game {
                 WHITE,
             );
         }
+        Some(Rect::new(card.x + 10.0, top, width, CELL_H))
     }
 }
 

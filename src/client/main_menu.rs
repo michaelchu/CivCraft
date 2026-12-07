@@ -1,0 +1,340 @@
+//! Civ III's three buttons at the top left, and the Main Menu behind the first.
+
+use super::asset_error::{AssetError, AssetResult};
+use super::city_list::{centred, sprite};
+use super::media::MediaResolver;
+use super::*;
+
+/// What the menu asks of the program around the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AppRequest {
+    NewGame,
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MenuPage {
+    #[default]
+    Main,
+    Preferences,
+    /// "Are you sure?" before the game is thrown away.
+    Confirm(AppRequest),
+}
+
+pub(super) struct MenuArt {
+    /// The triangle, square and circle at rest, hovered and pressed.
+    buttons: Texture2D,
+    parchment: Texture2D,
+    orbs: Texture2D,
+    /// Civ III's O and X.
+    ok_cancel: Texture2D,
+}
+
+impl MenuArt {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let image = |name: &str| -> AssetResult<Image> {
+            let path = media.resolve(&format!("Art/{name}.pcx"))?;
+            let bytes =
+                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
+            super::tileset::decode_pcx(&bytes, &[254, 255])
+                .map_err(|error| AssetError::decode(&path, error))
+        };
+        let texture = |image: &Image| {
+            let texture = Texture2D::from_image(image);
+            texture.set_filter(FilterMode::Nearest);
+            texture
+        };
+        let mut buttons = image("interface/menuButtons")?;
+        // One mask, as tall as a row of buttons and more, serves all three.
+        let mask = image("interface/menuButtonsAlpha")?;
+        for row in [0, 60, 120] {
+            for y in 0..30 {
+                for x in 0..u32::from(buttons.width.min(mask.width)) {
+                    let mut pixel = buttons.get_pixel(x, row + y);
+                    pixel.a = mask.get_pixel(x, y).r;
+                    buttons.set_pixel(x, row + y, pixel);
+                }
+            }
+        }
+        Ok(Self {
+            buttons: texture(&buttons),
+            parchment: texture(&image("PopUpandMenuBackground")?),
+            orbs: texture(&image("buttonsFINAL")?),
+            ok_cancel: texture(&image("X-o_ALLstates-sprite")?),
+        })
+    }
+}
+
+/// Where the buttons end, for what is drawn below them.
+pub(super) const NAV_BOTTOM: f32 = 41.0;
+const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
+const LIT: Color = Color::new(0.1, 0.35, 0.65, 1.0);
+const FAINT: Color = Color::new(0.45, 0.4, 0.33, 0.75);
+const PANEL: Vec2 = Vec2::new(380.0, 320.0);
+const ROW: f32 = 28.0;
+
+impl Game {
+    /// Menu, Civilopedia and diplomacy. The Civilopedia is not built yet.
+    pub(super) fn draw_nav_buttons(&self, art: &MenuArt, actions: &mut Vec<(Rect, UiAction)>) {
+        let mouse = ui_pointer();
+        for (left, width, action) in [
+            (1.0, 34.0, Some(UiAction::ToggleMenu)),
+            (37.0, 35.0, None),
+            (74.0, 32.0, Some(UiAction::ToggleDiplomacy)),
+        ] {
+            let button = Rect::new(20.0 + left, 12.0, width, 29.0);
+            let hovered = action.is_some() && button.contains(mouse);
+            let row = match hovered {
+                true if is_mouse_button_down(MouseButton::Left) => 121.0,
+                true => 61.0,
+                false => 1.0,
+            };
+            sprite(
+                &art.buttons,
+                Rect::new(left, row, width, 29.0),
+                button.point(),
+            );
+            actions.push((button, action.unwrap_or(UiAction::BlockMapClick)));
+        }
+    }
+
+    pub(super) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
+        let panel = Rect::new(
+            ((screen_width() - PANEL.x) * 0.5).floor(),
+            ((screen_height() - PANEL.y) * 0.5).floor(),
+            PANEL.x,
+            PANEL.y,
+        );
+        draw_texture_ex(
+            &art.parchment,
+            panel.x,
+            panel.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(0.0, 0.0, PANEL.x, PANEL.y)),
+                ..Default::default()
+            },
+        );
+        draw_rectangle_lines(
+            panel.x,
+            panel.y,
+            panel.w,
+            panel.h,
+            3.0,
+            Color::from_rgba(235, 238, 225, 255),
+        );
+        let mouse = ui_pointer();
+        // Swallow clicks on the map behind the menu.
+        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
+        let mut actions = vec![(screen, UiAction::BlockMapClick)];
+        let title = match self.menu_page {
+            MenuPage::Main => "Main Menu",
+            MenuPage::Preferences => "Preferences",
+            MenuPage::Confirm(AppRequest::NewGame) => "Start a new game?",
+            MenuPage::Confirm(AppRequest::Quit) => "Quit the game?",
+        };
+        centred(title, vec2(panel.center().x, panel.y + 36.0), 28, INK);
+
+        let mut entry = |row: usize, label: &str, shortcut: &str, action: Option<UiAction>| {
+            let at = vec2(panel.x + 44.0, panel.y + 80.0 + row as f32 * ROW);
+            let hit = Rect::new(at.x - 12.0, at.y - 13.0, panel.w - 70.0, 26.0);
+            let lit = action.is_some() && hit.contains(mouse);
+            sprite(
+                &art.orbs,
+                Rect::new(if lit { 43.0 } else { 1.0 }, 1.0, 20.0, 20.0),
+                at - vec2(10.0, 10.0),
+            );
+            let color = match &action {
+                None => FAINT,
+                Some(_) if lit => LIT,
+                Some(_) => INK,
+            };
+            let x = at.x + 16.0;
+            draw_text(label, x, at.y + 6.0, 20.0, color);
+            if !shortcut.is_empty() {
+                let end = x + measure_cached(label, 20).width + 8.0;
+                draw_text(shortcut, end, at.y + 6.0, 18.0, color);
+            }
+            if let Some(action) = action {
+                actions.push((hit, action));
+            }
+        };
+        let page = |page| Some(UiAction::MenuPage(page));
+        match self.menu_page {
+            MenuPage::Main => {
+                entry(0, "Load Game", "(Ctrl-L)", Some(UiAction::LoadGame));
+                entry(
+                    1,
+                    "New Game",
+                    "(Ctrl-Shift-Q)",
+                    page(MenuPage::Confirm(AppRequest::NewGame)),
+                );
+                entry(2, "Preferences", "(Ctrl-P)", page(MenuPage::Preferences));
+                // There is no score screen to retire to yet.
+                entry(3, "Retire", "(Ctrl-Q)", None);
+                entry(4, "Save Game", "(Ctrl-S)", Some(UiAction::SaveGame));
+                entry(
+                    5,
+                    "Quit Game",
+                    "(ESC)",
+                    page(MenuPage::Confirm(AppRequest::Quit)),
+                );
+            }
+            MenuPage::Confirm(request) => {
+                entry(1, "Yes", "(Enter)", Some(UiAction::Confirmed(request)));
+                entry(2, "No", "(ESC)", page(MenuPage::Main));
+            }
+            MenuPage::Preferences => self.draw_sound_settings(panel, &mut actions),
+        }
+
+        // O accepts what the page asks; X closes the menu.
+        let accept = match self.menu_page {
+            MenuPage::Main => UiAction::ToggleMenu,
+            MenuPage::Preferences => UiAction::MenuPage(MenuPage::Main),
+            MenuPage::Confirm(request) => UiAction::Confirmed(request),
+        };
+        for (inset, left, width, action) in [
+            (62.0, 1.0, 19.0, accept),
+            (31.0, 21.0, 15.0, UiAction::ToggleMenu),
+        ] {
+            let button = Rect::new(panel.right() - inset, panel.bottom() - 32.0, width, 19.0);
+            let state = match button.contains(mouse) {
+                true if is_mouse_button_down(MouseButton::Left) => 72.0,
+                true => 36.0,
+                false => 0.0,
+            };
+            sprite(
+                &art.ok_cancel,
+                Rect::new(left + state, 1.0, width, 19.0),
+                button.point(),
+            );
+            actions.push((button, action));
+        }
+        actions
+    }
+
+    fn draw_sound_settings(&self, panel: Rect, actions: &mut Vec<(Rect, UiAction)>) {
+        for (top, name, muted, volume, mute, set) in [
+            (
+                70.0,
+                "Music",
+                self.music_muted,
+                self.music_volume,
+                UiAction::ToggleMusicMute,
+                UiAction::SetMusicVolume as fn(u8) -> UiAction,
+            ),
+            (
+                150.0,
+                "Sound effects",
+                self.sfx_muted,
+                self.sfx_volume,
+                UiAction::ToggleSfxMute,
+                UiAction::SetSfxVolume as fn(u8) -> UiAction,
+            ),
+        ] {
+            let y = panel.y + top;
+            draw_text(name, panel.x + 32.0, y + 14.0, 20.0, INK);
+            draw_text(format!("{volume}%"), panel.x + 200.0, y + 14.0, 18.0, INK);
+            let toggle = Rect::new(panel.x + 32.0, y + 24.0, 66.0, 30.0);
+            draw_ui_button(toggle, if muted { "Muted" } else { "On" }, true, false);
+            actions.push((toggle, mute));
+            let (left, right) = (panel.x + 120.0, panel.right() - 34.0);
+            let step = (right - left) / 10.0;
+            draw_rectangle(left, y + 37.0, right - left, 4.0, FAINT);
+            for tick in 0..=10_u8 {
+                let x = left + step * f32::from(tick);
+                draw_line(x, y + 33.0, x, y + 45.0, 1.0, FAINT);
+                let hit = Rect::new(x - step * 0.5, y + 26.0, step, 26.0);
+                actions.push((hit, set(tick * 10)));
+            }
+            let handle = left + step * f32::from(volume.min(100) / 10);
+            draw_rectangle(handle - 5.0, y + 29.0, 10.0, 20.0, INK);
+        }
+    }
+
+    pub(super) fn quicksave(&mut self) {
+        match self
+            .sim
+            .save_campaign(std::path::Path::new(crate::QUICKSAVE_PATH))
+        {
+            Ok(()) => self.notify("Campaign saved."),
+            Err(error) => self.notify_important(format!("Save failed. {error}")),
+        }
+    }
+
+    /// Replaces the game with the quicksave, keeping this session's settings.
+    pub(super) fn quickload(&mut self) {
+        match ClientSimulation::load_campaign(std::path::Path::new(crate::QUICKSAVE_PATH)) {
+            Ok(simulation) => {
+                let next = Self::from_client_simulation(simulation);
+                self.replace_campaign(next);
+                self.notify("Campaign loaded.");
+            }
+            Err(error) => self.notify_important(format!("Load failed. {error}")),
+        }
+    }
+
+    pub(crate) fn replace_campaign(&mut self, next: Self) {
+        let autosave = self.autosave_enabled;
+        let (music_muted, music_volume) = (self.music_muted, self.music_volume);
+        let (sfx_muted, sfx_volume) = (self.sfx_muted, self.sfx_volume);
+        *self = next;
+        self.autosave_enabled = autosave;
+        self.music_muted = music_muted;
+        self.music_volume = music_volume;
+        self.sfx_muted = sfx_muted;
+        self.sfx_volume = sfx_volume;
+    }
+
+    /// Keys while the menu is open.
+    pub(super) fn handle_menu_keys(&mut self) {
+        if is_key_pressed(KeyCode::Escape) {
+            let back = match self.menu_page {
+                MenuPage::Main => MenuPage::Confirm(AppRequest::Quit),
+                MenuPage::Preferences | MenuPage::Confirm(_) => MenuPage::Main,
+            };
+            self.perform_action(UiAction::MenuPage(back));
+        } else if is_key_pressed(KeyCode::Enter)
+            && let MenuPage::Confirm(request) = self.menu_page
+        {
+            self.perform_action(UiAction::Confirmed(request));
+        }
+    }
+}
+
+/// The Cultural and Science advisors' way into screens Civ III does not have.
+pub(super) fn draw_screen_link(
+    label: &str,
+    at: Vec2,
+    action: UiAction,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    let button = Rect::new(at.x, at.y, 170.0, 28.0);
+    let fill = if button.contains(ui_pointer()) {
+        Color::from_rgba(240, 226, 170, 255)
+    } else {
+        Color::from_rgba(222, 232, 160, 255)
+    };
+    draw_rectangle(button.x, button.y, button.w, button.h, fill);
+    centred(label, button.center() + vec2(0.0, 5.0), 15, INK);
+    actions.push((button, action));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaving_the_game_asks_first() {
+        let mut game =
+            Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        game.perform_action(UiAction::DismissIntro);
+        game.perform_action(UiAction::ToggleMenu);
+        assert_eq!(game.menu_page, MenuPage::Main);
+        game.perform_action(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Quit)));
+        assert_eq!(game.app_request, None);
+        game.perform_action(UiAction::Confirmed(AppRequest::Quit));
+        assert_eq!(game.app_request, Some(AppRequest::Quit));
+        assert_eq!(game.overlay, Overlay::None);
+    }
+}

@@ -201,6 +201,12 @@ impl Game {
         let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
         sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
         actions.push((exit, UiAction::ToggleCultureList));
+        super::main_menu::draw_screen_link(
+            "Religion",
+            origin + vec2(70.0, 728.0),
+            UiAction::ToggleReligion,
+            &mut actions,
+        );
         actions
     }
 

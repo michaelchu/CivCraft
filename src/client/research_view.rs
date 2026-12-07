@@ -199,6 +199,18 @@ impl Game {
         let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
         draw_sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
         actions.push((exit, UiAction::CloseResearch));
+        if self
+            .sim
+            .top_bar_view(HUMAN)
+            .is_some_and(|view| view.spaceship_status.is_some())
+        {
+            super::main_menu::draw_screen_link(
+                "Spaceship",
+                origin + vec2(780.0, 728.0),
+                UiAction::ToggleSpaceship,
+                &mut actions,
+            );
+        }
 
         if let Some((tech, cost)) = hovered {
             draw_research_tip(tech, cost, mouse, origin);

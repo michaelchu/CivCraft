@@ -35,7 +35,13 @@ pub(in crate::client) fn unit_status_inline(
 }
 
 impl Game {
-    pub(super) fn draw_context_panel(&self, assets: &Assets, card: Rect, button_y: f32) {
+    pub(super) fn draw_context_panel(
+        &self,
+        assets: &Assets,
+        card: Rect,
+        button_y: f32,
+    ) -> Option<Rect> {
+        let info;
         let x = card.x + 10.0;
         let y = card.y + 4.0;
         let city_offset = INFO_BLOCK_H + 4.0;
@@ -61,9 +67,7 @@ impl Game {
                 || self.sim.unit_context_view_by_id(unit_id),
                 |unit| self.sim.unit_context_view_for_rendered(unit),
             );
-            let Some(view) = view else {
-                return;
-            };
+            let view = view?;
             assets.art_tileset.draw_unit_icon(
                 view.kind,
                 view.owner,
@@ -121,11 +125,11 @@ impl Game {
                 }
             }
 
-            self.draw_info_block(card, card.y + unit_info_top(inline_status));
+            info = self.draw_info_block(card, card.y + unit_info_top(inline_status));
         } else if let Some(city_id) = self.selected_city
             && let Some(city) = self.sim.city_context_view(city_id)
         {
-            self.draw_info_block(card, y + 54.0 * spacing);
+            info = self.draw_info_block(card, y + 54.0 * spacing);
             context_text(
                 &city.name,
                 x,
@@ -197,8 +201,9 @@ impl Game {
                 Color::from_rgba(229, 226, 209, 255),
             );
         } else {
-            self.draw_info_block(card, card.y + EMPTY_INFO_TOP);
+            info = self.draw_info_block(card, card.y + EMPTY_INFO_TOP);
         }
+        info
     }
 }
 

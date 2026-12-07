@@ -5,16 +5,10 @@ use std::{cell::RefCell, collections::HashMap};
 
 #[derive(Clone, Copy)]
 pub(in crate::client) enum HudIcon {
-    Music,
-    MusicMuted,
-    Government,
-    Religion,
-    Diplomacy,
     Research,
     Science,
     Tax,
     Luxury,
-    Spaceship,
     City,
     Road,
     Water,
@@ -53,16 +47,10 @@ macro_rules! lucide {
 /// arrow dropping onto a point.
 fn icon_png(icon: HudIcon) -> &'static [u8] {
     match icon {
-        HudIcon::Music => lucide!("volume-2"),
-        HudIcon::MusicMuted => lucide!("volume-x"),
-        HudIcon::Government => lucide!("landmark"),
-        HudIcon::Religion => lucide!("sparkles"),
-        HudIcon::Diplomacy => lucide!("messages-square"),
         HudIcon::Research => lucide!("book-open"),
         HudIcon::Science => lucide!("flask-conical"),
         HudIcon::Tax => lucide!("coins"),
         HudIcon::Luxury => lucide!("gem"),
-        HudIcon::Spaceship => lucide!("rocket"),
         HudIcon::City => lucide!("building"),
         HudIcon::Road => lucide!("route"),
         HudIcon::Water => lucide!("droplet"),
@@ -129,16 +117,11 @@ mod tests {
     use super::*;
 
     /// Every variant; the exhaustive match in `icon_png` keeps this honest.
-    const ALL: [HudIcon; 30] = [
-        HudIcon::Music,
-        HudIcon::MusicMuted,
-        HudIcon::Government,
-        HudIcon::Diplomacy,
+    const ALL: [HudIcon; 25] = [
         HudIcon::Research,
         HudIcon::Science,
         HudIcon::Tax,
         HudIcon::Luxury,
-        HudIcon::Spaceship,
         HudIcon::City,
         HudIcon::Road,
         HudIcon::Water,

@@ -24,15 +24,18 @@ The screen cannot match until the simulation has these.
 
 ## Not built yet
 
-- Navigation: replace the floating top bar buttons with Civ III's three top-left
-  buttons (`interface/menuButtons`).
+- The Civilopedia button does nothing, and Retire is greyed for want of a score
+  screen.
+- Espionage opens with Shift+E only. Civ III also has an "E" button at the lower
+  right, and unlocks it with Espionage and the Intelligence Agency, where ours
+  opens with Writing.
 - Civilopedia, standings, game over, message history, save and load.
 - Setup screens: keyboard navigation.
 
 ## Differences from Civ III
 
-- Trade Advisor: no "More" link or land and sea route notes, and no top bar
-  button (F2 opens it).
+- Trade Advisor: no "More" link or land and sea route notes, and no button of its
+  own (F2 or the advisor faces).
 - Research: no italic names for optional advances, no government or worker
   ability icons.
 - Domestic Advisor: one number in each column where the original shows some
@@ -40,8 +43,7 @@ The screen cannot match until the simulation has these.
 - Foreign Advisor Trades and Details tabs: laid out from Civ III's text, with no screenshot
   of the original. Only Active lines; no Potential or Embargo ones.
 - Foreign Advisor: embassy and Shift-click behaviour follows players' accounts,
-  not a check against the original. Espionage is reached only from the top bar,
-  so navigation work must keep a way in. The advisor's only intelligence is a
+  not a check against the original. The advisor's only intelligence is a
   rival's best unit.
 - Cultural Advisor: a Faith column, from CivCraft's religion rules.
 

@@ -317,6 +317,26 @@ pub async fn run_desktop() {
             game.handle_keyboard();
             game.handle_mouse(&buttons);
         }
+        match game.app_request.take() {
+            Some(client::AppRequest::Quit) => return,
+            Some(client::AppRequest::NewGame) => {
+                match client::choose_new_game(&asset_context, mapgen::random_seed()).await {
+                    Ok(Some(chosen)) => {
+                        let map = chosen.world.generate(chosen.seed);
+                        let simulation =
+                            sim::Simulation::new_chosen(map, &chosen.roster, chosen.rules);
+                        game.replace_campaign(Game::from_simulation(simulation));
+                        buttons.clear();
+                    }
+                    // Backing out of the setup screens keeps this game.
+                    Ok(None) => {}
+                    Err(error) => {
+                        game.notify_important(format!("Could not start a new game. {error}"));
+                    }
+                }
+            }
+            None => {}
+        }
 
         let music_cue = game
             .sim

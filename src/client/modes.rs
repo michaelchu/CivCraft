@@ -68,6 +68,7 @@ pub(super) enum Overlay {
     Religion,
     Diplomacy,
     Espionage,
+    Menu,
 }
 
 impl Overlay {

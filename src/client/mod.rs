@@ -55,7 +55,9 @@ mod flc;
 mod fog;
 mod font;
 mod foreign_list;
+mod main_menu;
 use foreign_list::ForeignTab;
+pub(crate) use main_menu::{AppRequest, MenuPage};
 mod government_view;
 mod hud;
 mod input;
@@ -109,7 +111,6 @@ use research_tree::{RESEARCH_AGES, ResearchTree};
 const TILE_W: f32 = 96.0;
 const TILE_H: f32 = 48.0;
 /// Height of the floating button row; the map itself fills the whole window.
-const CONTROLS_H: f32 = HUD_MARGIN + 33.0 + 5.0;
 const HUD_MARGIN: f32 = 14.0;
 const WORLD_ART_SCALE: f32 = 0.75;
 const ZOOMED_OUT: f32 = 1.0;
@@ -145,7 +146,11 @@ impl TileGeometry {
 pub(crate) enum UiAction {
     BlockMapClick,
     DismissIntro,
-    ToggleMusicPanel,
+    ToggleMenu,
+    MenuPage(MenuPage),
+    Confirmed(AppRequest),
+    SaveGame,
+    LoadGame,
     ToggleMusicMute,
     SetMusicVolume(u8),
     ToggleSfxMute,
@@ -312,7 +317,9 @@ pub(crate) struct Game {
     last_notification_id: u64,
     active_toast: Option<(String, f64)>,
     pub(crate) autosave_enabled: bool,
-    pub(crate) music_open: bool,
+    menu_page: MenuPage,
+    /// Set for the program's loop to act on.
+    pub(crate) app_request: Option<AppRequest>,
     pub(crate) music_muted: bool,
     pub(crate) music_volume: u8,
     pub(crate) sfx_muted: bool,
@@ -425,7 +432,8 @@ impl Game {
             last_notification_id,
             active_toast: None,
             autosave_enabled: false,
-            music_open: false,
+            menu_page: MenuPage::Main,
+            app_request: None,
             music_muted: false,
             music_volume: 50,
             sfx_muted: false,
@@ -720,6 +728,7 @@ impl Game {
             Overlay::Government => return self.draw_government(),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(),
+            Overlay::Menu => return self.draw_main_menu(&assets.menu),
             _ => {}
         }
         if self.selected_city_index().is_some() {

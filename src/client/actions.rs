@@ -52,36 +52,46 @@ impl Game {
     }
 
     pub(crate) fn perform_action(&mut self, action: UiAction) {
-        if (self.turn_busy()
-            && !matches!(
-                action,
-                UiAction::ToggleMusicPanel
-                    | UiAction::ToggleMusicMute
-                    | UiAction::SetMusicVolume(_)
-                    | UiAction::ToggleSfxMute
-                    | UiAction::SetSfxVolume(_)
-            ))
-            || self.pending_city_view.is_some()
-        {
+        // The menu and sound stay usable while a turn runs or the game is over.
+        let always = matches!(
+            action,
+            UiAction::ToggleMenu
+                | UiAction::MenuPage(_)
+                | UiAction::Confirmed(_)
+                | UiAction::ToggleMusicMute
+                | UiAction::SetMusicVolume(_)
+                | UiAction::ToggleSfxMute
+                | UiAction::SetSfxVolume(_)
+        );
+        if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
             return;
         }
         if self.sim.game_over_view().is_some()
-            && !matches!(
-                action,
-                UiAction::EndTurn
-                    | UiAction::ToggleMusicPanel
-                    | UiAction::ToggleMusicMute
-                    | UiAction::SetMusicVolume(_)
-                    | UiAction::ToggleSfxMute
-                    | UiAction::SetSfxVolume(_)
-            )
+            && !always
+            && !matches!(action, UiAction::EndTurn | UiAction::LoadGame)
         {
             return;
         }
         match action {
             UiAction::BlockMapClick => {}
             UiAction::DismissIntro => self.overlay.close(Overlay::Intro),
-            UiAction::ToggleMusicPanel => self.music_open = !self.music_open,
+            UiAction::ToggleMenu => {
+                self.overlay.toggle(Overlay::Menu);
+                self.menu_page = MenuPage::Main;
+            }
+            UiAction::MenuPage(page) => {
+                self.overlay = Overlay::Menu;
+                self.menu_page = page;
+            }
+            UiAction::Confirmed(request) => {
+                self.overlay.close(Overlay::Menu);
+                self.app_request = Some(request);
+            }
+            UiAction::SaveGame => {
+                self.overlay.close(Overlay::Menu);
+                self.quicksave();
+            }
+            UiAction::LoadGame => self.quickload(),
             UiAction::ToggleMusicMute => self.music_muted = !self.music_muted,
             UiAction::SetMusicVolume(volume) => self.music_volume = volume.min(100),
             UiAction::ToggleSfxMute => self.sfx_muted = !self.sfx_muted,

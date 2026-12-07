@@ -49,37 +49,35 @@ impl Game {
         ]
         .into_iter()
         .any(is_key_down);
-        if command && is_key_pressed(KeyCode::S) {
-            match self
-                .sim
-                .save_campaign(std::path::Path::new(crate::QUICKSAVE_PATH))
-            {
-                Ok(()) => self.notify("Campaign saved."),
-                Err(error) => self.notify_important(format!("Save failed. {error}")),
+        let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        if command {
+            let action = if is_key_pressed(KeyCode::S) {
+                Some(UiAction::SaveGame)
+            } else if is_key_pressed(KeyCode::L) {
+                Some(UiAction::LoadGame)
+            } else if is_key_pressed(KeyCode::P) {
+                Some(UiAction::MenuPage(MenuPage::Preferences))
+            } else if shift && is_key_pressed(KeyCode::Q) {
+                Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::NewGame)))
+            } else {
+                None
+            };
+            if let Some(action) = action {
+                self.perform_action(action);
+                return;
             }
-            return;
         }
         if is_key_pressed(KeyCode::F9) {
-            match ClientSimulation::load_campaign(std::path::Path::new(crate::QUICKSAVE_PATH)) {
-                Ok(simulation) => {
-                    let autosave_enabled = self.autosave_enabled;
-                    let audio_settings = (
-                        self.music_open,
-                        self.music_muted,
-                        self.music_volume,
-                        self.sfx_muted,
-                        self.sfx_volume,
-                    );
-                    *self = Self::from_client_simulation(simulation);
-                    self.autosave_enabled = autosave_enabled;
-                    self.music_open = audio_settings.0;
-                    self.music_muted = audio_settings.1;
-                    self.music_volume = audio_settings.2;
-                    self.sfx_muted = audio_settings.3;
-                    self.sfx_volume = audio_settings.4;
-                    self.notify("Campaign loaded.");
-                }
-                Err(error) => self.notify_important(format!("Load failed. {error}")),
+            self.perform_action(UiAction::LoadGame);
+            return;
+        }
+        if self.overlay == Overlay::Menu {
+            self.handle_menu_keys();
+            return;
+        }
+        if shift && is_key_pressed(KeyCode::E) {
+            if !self.sim.espionage_rivals_view().is_empty() {
+                self.perform_action(UiAction::ToggleEspionage);
             }
             return;
         }
@@ -416,7 +414,7 @@ impl Game {
         }
         let mouse = vec2(mouse_position().0, mouse_position().1);
 
-        if self.music_open
+        if self.overlay == Overlay::Menu
             && is_mouse_button_down(MouseButton::Left)
             && let Some(action) = Self::ui_action_at(mouse, buttons)
             && matches!(
