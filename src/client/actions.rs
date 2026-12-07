@@ -600,6 +600,15 @@ impl Game {
                 }
             }
             UiAction::ToggleGovernment => self.overlay.toggle(Overlay::Government),
+            UiAction::ToggleCityList => {
+                self.overlay.toggle(Overlay::Cities);
+                self.dragging = false;
+                self.city_list_scroll = 0;
+            }
+            UiAction::OpenListedCity(city_id) => {
+                self.overlay = Overlay::None;
+                self.show_city_info(city_id);
+            }
             UiAction::ChangeGovernment(target) => {
                 self.sim.apply(Command::Government(target));
             }

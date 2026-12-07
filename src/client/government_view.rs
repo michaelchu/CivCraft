@@ -4,7 +4,7 @@ use super::*;
 
 mod diplomacy;
 mod government;
-mod rates;
+pub(super) mod rates;
 mod treaty_offer;
 
 mod religion;

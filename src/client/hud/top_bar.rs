@@ -104,6 +104,13 @@ impl Game {
 
         let mut controls = vec![
             (
+                HudIcon::City,
+                UiAction::ToggleCityList,
+                "Cities (F1)".to_owned(),
+                true,
+                false,
+            ),
+            (
                 HudIcon::Government,
                 UiAction::ToggleGovernment,
                 "Government".to_owned(),

@@ -58,6 +58,7 @@ pub(super) enum Overlay {
     None,
     Intro,
     Research,
+    Cities,
     Spaceship,
     Government,
     Religion,
@@ -80,7 +81,7 @@ impl Overlay {
 
     /// Overlays that replace the world map entirely.
     pub(super) fn hides_map(self) -> bool {
-        matches!(self, Self::Research | Self::Spaceship)
+        matches!(self, Self::Research | Self::Cities | Self::Spaceship)
     }
 
     /// Overlays drawn as a dimmed panel above the world map.

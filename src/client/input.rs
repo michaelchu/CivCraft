@@ -13,6 +13,10 @@ impl Game {
             }
             return;
         }
+        if is_key_pressed(KeyCode::F1) {
+            self.perform_action(UiAction::ToggleCityList);
+            return;
+        }
         if is_key_pressed(KeyCode::F5) {
             match self
                 .sim
@@ -404,8 +408,11 @@ impl Game {
         if self.overlay != Overlay::None {
             let pressed = is_mouse_button_pressed(MouseButton::Left);
             // Holding the button down on a rate slider keeps following the pointer.
-            let dragging_slider =
-                self.overlay == Overlay::Government && is_mouse_button_down(MouseButton::Left);
+            let dragging_slider = matches!(self.overlay, Overlay::Government | Overlay::Cities)
+                && is_mouse_button_down(MouseButton::Left);
+            if self.overlay == Overlay::Cities {
+                self.scroll_city_list();
+            }
             if (pressed || dragging_slider)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
                 && (pressed || matches!(action, UiAction::SetRates(_)))

@@ -38,6 +38,7 @@ use sprite_metadata::{minimap_color, player_color};
 pub(crate) use unit_sound::UnitSoundPlayer;
 
 mod city_bar;
+mod city_list;
 mod city_manager;
 mod city_map;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
@@ -180,6 +181,8 @@ pub(crate) enum UiAction {
     NuclearStrikeTo(i32, i32),
     UpgradeUnit(UnitKind, i32),
     ToggleGovernment,
+    ToggleCityList,
+    OpenListedCity(u32),
     ToggleReligion,
     ReligionCity(usize),
     ReligionFoundingChoice,
@@ -323,6 +326,8 @@ pub(crate) struct Game {
     research_age: usize,
     research_inspected: Option<Tech>,
     research_tree: &'static ResearchTree,
+    /// First city shown in the city list.
+    city_list_scroll: usize,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     unit_sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
@@ -407,6 +412,7 @@ impl Game {
             zoom: START_ZOOM,
             targeting: TargetingMode::None,
             overlay: Overlay::None,
+            city_list_scroll: 0,
             espionage_target: None,
             espionage_rival_page: 0,
             espionage_city: None,
@@ -643,6 +649,7 @@ impl Game {
         match self.overlay {
             Overlay::Research => return self.draw_research(&assets.research),
             Overlay::Spaceship => return self.draw_spaceship(),
+            Overlay::Cities => return self.draw_city_list(assets),
             _ => {}
         }
         self.draw_world_map(assets);

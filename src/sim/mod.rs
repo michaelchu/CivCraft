@@ -52,11 +52,11 @@ pub(crate) use client_views::{
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{
-    CityContextView, CityManagerView, DiplomacyMeetingView, DiplomacyRivalView, GameOverView,
-    GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, RenderTileView,
-    RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
-    SpaceshipAssemblyView, TechnologyResearchView, TopBarView, UnitActionView, UnitContextView,
-    UnitFidgetView,
+    Citizen, CityContextView, CityListRow, CityManagerView, DiplomacyMeetingView,
+    DiplomacyRivalView, DomesticView, GameOverView, GovernmentView, MinimapCityView,
+    MinimapTileView, MusicCueView, RenderTileView, RenderedCityView, RenderedUnitView,
+    ResearchProgressView, SelectableUnitView, SpaceshipAssemblyView, TechnologyResearchView,
+    TopBarView, UnitActionView, UnitContextView, UnitFidgetView,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use diplomacy::EspionageRivalView;

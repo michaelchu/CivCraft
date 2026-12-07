@@ -27,7 +27,7 @@ repository.
 | Science advisor (done) | `Advisors/science_*`, `Advisors/techboxes`, `Tech Chooser/scienceNAV`, `SmallHeads/popupSCIENCE`, `Advisors/dialogbox`, `Advisors/non_required`, `Advisors/advisor_EXIT` | [CivFanatics](https://civfanatics.com/images/civ3/tech%20tree/c3c_ancient.jpg) |
 | New game: players (done) | `PlayerSetup/playerSetup`, `PlayerSetup/WhoLeader`, `leaderheads/`, `buttonsFINAL`, `3checkboxes-USE`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/playersetup_img6.jpg) |
 | New game: world (done) | `WorldSetup/*`, `buttonsFINAL`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/worldsetup_img7.jpg) |
-| City list | `Advisors/domestic*`, `SmallHeads/popupDOMESTIC` | [CivFanatics](https://civfanatics.com/images/civ3/domesticadvisor.jpg) |
+| City list (done) | `Advisors/domestic`, `Advisors/domestic_icons`, `SmallHeads/popupDOMESTIC`, `SmallHeads/popHeads` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Unit list | `Advisors/military*`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) (image not yet viewed) |
 | Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |
 | Standings | `Advisors/demographics`, histograph art | [CivFanatics histograph](https://civfanatics.com/images/civ3/civ3_histo_1.jpg) (no demographics shot) |
@@ -50,3 +50,6 @@ Screen positions are in the 1024x768 screen; sheet positions are source pixels.
 | `3checkboxes-USE` | 15x15 at `x` = 1 (off), 17 (hover), 33 (on) |
 | `buttonsFINAL` | round buttons 20x20 at `x` = 1 (off), 22 (hover), 43 (on) |
 | `X-o_ALLstates-sprite` | O 19x19 at `x = 1+36n`, X 15x19 at `x = 21+36n`; `n` = normal, hover, pressed |
+| City list slots | rows centred on `y = 325+45i`, nine to a screen; column centres 252, 297, 342, 425, 485, 545; slider tracks `y` = 101, 146 from `x` = 572, 17 per 10% |
+| `Advisors/domestic_icons` | 23x29 including a 1px frame: food `103,153`, shield `103,201`, coins `172,256`, flask `138,256`, goblet `303,208`, note `101,256` |
+| `SmallHeads/popHeads` | 49x49 at `1+50c, 1+50r`; four rows per era (content, happy, angry, unhappy), then entertainer, scientist, taxman rows 16-18 with a column per era |

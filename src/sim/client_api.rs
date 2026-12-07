@@ -376,6 +376,10 @@ impl ClientSimulation {
         self.simulation.spaceship_assembly_view(owner)
     }
 
+    pub(crate) fn domestic_view(&self, owner: usize) -> super::DomesticView {
+        self.simulation.domestic_view(owner)
+    }
+
     pub(crate) fn government_view(&self, owner: usize) -> Option<GovernmentView> {
         self.simulation.government_view(owner)
     }
