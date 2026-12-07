@@ -68,16 +68,11 @@ impl MenuArt {
 impl MenuArt {
     /// A popup's parchment and pale edge.
     pub(super) fn frame(&self, panel: Rect) {
-        draw_texture_ex(
-            &self.parchment,
-            panel.x,
-            panel.y,
-            WHITE,
-            DrawTextureParams {
-                source: Some(Rect::new(0.0, 0.0, panel.w, panel.h)),
-                ..Default::default()
-            },
-        );
+        // A tall popup is bigger than the art, so the parchment repeats.
+        let art = self.parchment.size();
+        for (at, size) in tiles(panel, art) {
+            sprite(&self.parchment, Rect::new(0.0, 0.0, size.x, size.y), at);
+        }
         draw_rectangle_lines(
             panel.x,
             panel.y,
@@ -124,6 +119,19 @@ impl MenuArt {
             actions.push((button, action));
         }
     }
+}
+
+/// Where to put copies of an `art`-sized picture to cover `panel`, and how
+/// much of each to show.
+fn tiles(panel: Rect, art: Vec2) -> impl Iterator<Item = (Vec2, Vec2)> {
+    let count = (vec2(panel.w, panel.h) / art).ceil();
+    (0..count.y as u32).flat_map(move |row| {
+        (0..count.x as u32).map(move |column| {
+            let offset = vec2(column as f32, row as f32) * art;
+            let size = (vec2(panel.w, panel.h) - offset).min(art);
+            (panel.point() + offset, size)
+        })
+    })
 }
 
 /// Where the buttons end, for what is drawn below them.
@@ -360,5 +368,20 @@ mod tests {
         game.perform_action(UiAction::Confirmed(AppRequest::Quit));
         assert_eq!(game.app_request, Some(AppRequest::Quit));
         assert_eq!(game.overlay, Overlay::None);
+    }
+
+    #[test]
+    fn parchment_repeats_without_reaching_past_its_art() {
+        let covered: Vec<_> = tiles(Rect::new(10.0, 20.0, 300.0, 250.0), vec2(400.0, 100.0))
+            .map(|(at, size)| (at.y, size.x, size.y))
+            .collect();
+        assert_eq!(
+            covered,
+            [
+                (20.0, 300.0, 100.0),
+                (120.0, 300.0, 100.0),
+                (220.0, 300.0, 50.0)
+            ]
+        );
     }
 }
