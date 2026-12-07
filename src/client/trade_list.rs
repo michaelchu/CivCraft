@@ -161,20 +161,17 @@ fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32, faded
     let step = (width / resources.len().max(1) as f32).min(36.0);
     for (index, &resource) in resources.iter().enumerate() {
         let at = start + vec2(index as f32 * step + 14.0, 0.0);
+        let tint = if faded {
+            Color::new(1.0, 1.0, 1.0, 0.4)
+        } else {
+            WHITE
+        };
+        let size = vec2(70.0, 70.0);
         if !assets
             .art_tileset
-            .draw_resource(resource, at, vec2(70.0, 70.0))
+            .draw_resource_tinted(resource, at, size, tint)
         {
             draw_text(format!("{resource:?}"), at.x - 14.0, at.y, 13.0, INK);
-        }
-        if faded {
-            draw_rectangle(
-                at.x - 16.0,
-                at.y - 19.0,
-                32.0,
-                32.0,
-                Color::new(1.0, 0.94, 0.8, 0.6),
-            );
         }
     }
 }
