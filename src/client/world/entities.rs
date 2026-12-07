@@ -121,11 +121,18 @@ impl Game {
         } else {
             1.0
         };
-        let height = row_height * row_count + vertical_padding;
+        let icon_size = (18.0 * zoom).max(14.0).round();
+        // A one-line banner still has room around the icons and the name.
+        let height =
+            (row_height * row_count + vertical_padding).max(icon_size + (6.0 * zoom).max(4.0));
+        let top_row_height = if city.production_label.is_some() {
+            row_height
+        } else {
+            height
+        };
         let size_text = city.size.to_string();
         let size_font = (19.0 * zoom).max(14.0);
         let size_metrics = measure_cached(&size_text, size_font as u16);
-        let icon_size = (18.0 * zoom).max(14.0).round();
         let badge = city.capital || city.espionage;
         let side_padding = (4.0 * zoom).max(2.5);
         let side_width = size_metrics.width.max(icon_size) + side_padding * 2.0;
@@ -216,7 +223,7 @@ impl Game {
         draw_text(
             &top_text,
             text_left + (center_width - top_metrics.width) * 0.5,
-            centered_text_baseline(top, row_height, top_metrics),
+            centered_text_baseline(top, top_row_height, top_metrics),
             center_font,
             Color::from_rgba(244, 235, 201, 255),
         );
