@@ -60,6 +60,7 @@ pub(super) enum Overlay {
     Research,
     Cities,
     Units,
+    Culture,
     Spaceship,
     Government,
     Religion,
@@ -84,7 +85,7 @@ impl Overlay {
     pub(super) fn hides_map(self) -> bool {
         matches!(
             self,
-            Self::Research | Self::Cities | Self::Units | Self::Spaceship
+            Self::Research | Self::Cities | Self::Units | Self::Culture | Self::Spaceship
         )
     }
 

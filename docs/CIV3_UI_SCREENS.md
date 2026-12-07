@@ -29,6 +29,10 @@ repository.
 | New game: world (done) | `WorldSetup/*`, `buttonsFINAL`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/worldsetup_img7.jpg) |
 | City list (done) | `Advisors/domestic`, `Advisors/domestic_icons`, `SmallHeads/popupDOMESTIC`, `SmallHeads/popHeads` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Unit list (done) | `Advisors/military`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
+| Culture advisor (done) | `Advisors/culture`, `Advisors/cultureometer`, `SmallHeads/popupCULTURE` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
+| Foreign advisor | `Advisors/foreign`, `Advisors/foreignTAB`, `SmallHeads/popupFOREIGN` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
+| Trade advisor | `Advisors/trade`, `SmallHeads/popupTRADE` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
+| Advisor switcher | `SmallHeads/advisor_tab` (55x55 at `1+56c, 1+56r`; rows domestic, trade, military, foreign, culture, science) | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |
 | Standings | `Advisors/demographics`, histograph art | [CivFanatics histograph](https://civfanatics.com/images/civ3/civ3_histo_1.jpg) (no demographics shot) |
 | Game over | `VictoryScreen/` | [CivFanatics defeat](https://civfanatics.com/images/civ3/defeat_screen.jpg) (no victory shot) |
@@ -54,3 +58,4 @@ Screen positions are in the 1024x768 screen; sheet positions are source pixels.
 | `Advisors/domestic_icons` | 23x29 including a 1px frame: food `103,153`, shield `103,201`, coins `172,256`, flask `138,256`, goblet `303,208`, note `101,256` |
 | `SmallHeads/popHeads` | 49x49 at `1+50c, 1+50r`; four rows per era (content, happy, angry, unhappy), then entertainer, scientist, taxman rows 16-18 with a column per era |
 | Unit list slots | map `80,91` (295x142); count boxes centred on `x` = 462; leader on `x` = 669; armies from `x` = 104 and 562, six rows centred on `y = 381+45i` |
+| Culture advisor slots | rows centred on `y = 335+45i`, eight to a screen; column centres 257, 326, 404, 501, 594; city panel `724,245` (262x461) |

@@ -102,7 +102,12 @@ impl Game {
         clear_background(Color::from_rgba(23, 19, 13, 255));
         draw_texture(&art.screen, origin.x, origin.y, WHITE);
         centred("MILITARY ADVISOR", at(470.0, 43.0), 30, INK);
-        self.draw_unit_map(&view.army, at(80.0, 91.0), vec2(295.0, 142.0));
+        let tiles = view.army.groups.iter().flat_map(|group| &group.units);
+        self.draw_dot_map(
+            tiles.map(|unit| (unit.x, unit.y)),
+            at(80.0, 91.0),
+            vec2(295.0, 142.0),
+        );
 
         let total = view.army.total();
         let allowed = view
@@ -211,8 +216,13 @@ impl Game {
         actions
     }
 
-    /// The explored world with a dot on each of the army's tiles.
-    fn draw_unit_map(&self, army: &ArmyView, at: Vec2, size: Vec2) {
+    /// The explored world with a dot on each of the given tiles.
+    pub(super) fn draw_dot_map(
+        &self,
+        tiles: impl Iterator<Item = (i32, i32)>,
+        at: Vec2,
+        size: Vec2,
+    ) {
         let map = self.minimap_picture();
         draw_texture_ex(
             &map,
@@ -229,9 +239,9 @@ impl Game {
             size.x / (2 * wrap.width()) as f32,
             size.y / wrap.height() as f32,
         );
-        for unit in army.groups.iter().flat_map(|group| &group.units) {
-            let x = (2 * unit.x + unit.y.rem_euclid(2)) as f32 * scale.x;
-            let y = unit.y as f32 * scale.y;
+        for (tile_x, tile_y) in tiles {
+            let x = (2 * tile_x + tile_y.rem_euclid(2)) as f32 * scale.x;
+            let y = tile_y as f32 * scale.y;
             draw_rectangle((at.x + x).floor(), (at.y + y).floor(), 3.0, 3.0, WHITE);
         }
     }

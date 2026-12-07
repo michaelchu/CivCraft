@@ -610,6 +610,15 @@ impl Game {
                 self.dragging = false;
                 self.unit_list_scroll = [0; 2];
             }
+            UiAction::ToggleCultureList => {
+                self.overlay.toggle(Overlay::Culture);
+                self.dragging = false;
+                self.culture_scroll = [0; 2];
+            }
+            UiAction::ShowCityCulture(city_id) => {
+                self.culture_city = Some(city_id);
+                self.culture_scroll[1] = 0;
+            }
             UiAction::SelectListedUnit(id, x, y) => {
                 self.overlay = Overlay::None;
                 // An order waiting for a target belongs to the unit left behind.

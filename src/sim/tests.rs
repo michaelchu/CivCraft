@@ -749,3 +749,29 @@ fn the_unit_list_shows_a_rival_only_through_an_embassy() {
     assert_eq!(view.army.total(), owned);
     assert!(view.rivals.is_empty());
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn the_culture_list_splits_each_rating_into_its_sources() {
+    use crate::rules::Building;
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let mut game = Simulation::new_chosen(map, &Default::default(), Default::default());
+    let (x, y) = (game.units[0].x, game.units[0].y);
+    game.cities
+        .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
+    let city = game.cities.last_mut().unwrap();
+    for building in [Building::TEMPLE, Building::COLOSSUS] {
+        city.buildings.push(building);
+        city.record_culture_building(building, HUMAN, game.year);
+    }
+    let view = game.culture_view(HUMAN);
+    let city = &view.cities[0];
+    assert_eq!(city.sources.len(), 2);
+    assert_eq!(
+        city.wonders,
+        i64::from(Building::COLOSSUS.data().culture_per_turn)
+    );
+    let listed: i64 = city.sources.iter().map(|source| source.per_turn).sum();
+    assert_eq!(city.per_turn, listed);
+}

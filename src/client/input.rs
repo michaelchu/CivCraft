@@ -22,6 +22,18 @@ impl Game {
             return;
         }
         if is_key_pressed(KeyCode::F5) {
+            self.perform_action(UiAction::ToggleCultureList);
+            return;
+        }
+        let command = [
+            KeyCode::LeftControl,
+            KeyCode::RightControl,
+            KeyCode::LeftSuper,
+            KeyCode::RightSuper,
+        ]
+        .into_iter()
+        .any(is_key_down);
+        if command && is_key_pressed(KeyCode::S) {
             match self
                 .sim
                 .save_campaign(std::path::Path::new(crate::QUICKSAVE_PATH))
@@ -416,6 +428,9 @@ impl Game {
                 && is_mouse_button_down(MouseButton::Left);
             if self.overlay == Overlay::Cities {
                 self.scroll_city_list();
+            }
+            if self.overlay == Overlay::Culture {
+                self.scroll_culture_list();
             }
             if self.overlay == Overlay::Units {
                 self.scroll_unit_list();

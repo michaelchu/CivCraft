@@ -92,7 +92,7 @@ impl Simulation {
             .saturating_add(cities)
     }
 
-    fn culture_building_history(&self, city: &City, building: Building) -> i64 {
+    pub(super) fn culture_building_history(&self, city: &City, building: Building) -> i64 {
         let age = city
             .culture_buildings
             .iter()

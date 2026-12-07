@@ -41,6 +41,7 @@ mod city_bar;
 mod city_list;
 mod city_manager;
 mod city_map;
+mod culture_list;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
 mod diamond_projection;
@@ -185,6 +186,8 @@ pub(crate) enum UiAction {
     ToggleCityList,
     OpenListedCity(u32),
     ToggleUnitList,
+    ToggleCultureList,
+    ShowCityCulture(u32),
     SelectListedUnit(u32, i32, i32),
     ShowRivalArmy(usize),
     ToggleReligion,
@@ -334,6 +337,9 @@ pub(crate) struct Game {
     city_list_scroll: usize,
     /// First rows shown on each side of the unit list, and the rival shown.
     unit_list_scroll: [usize; 2],
+    /// Rows scrolled past in the city list and the building panel.
+    culture_scroll: [usize; 2],
+    culture_city: Option<u32>,
     unit_list_rival: usize,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
@@ -421,6 +427,8 @@ impl Game {
             overlay: Overlay::None,
             city_list_scroll: 0,
             unit_list_scroll: [0; 2],
+            culture_scroll: [0; 2],
+            culture_city: None,
             unit_list_rival: 0,
             espionage_target: None,
             espionage_rival_page: 0,
@@ -660,6 +668,7 @@ impl Game {
             Overlay::Spaceship => return self.draw_spaceship(),
             Overlay::Cities => return self.draw_city_list(assets),
             Overlay::Units => return self.draw_unit_list(assets),
+            Overlay::Culture => return self.draw_culture_list(assets),
             _ => {}
         }
         self.draw_world_map(assets);
