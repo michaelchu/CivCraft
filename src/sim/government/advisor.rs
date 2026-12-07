@@ -387,11 +387,29 @@ impl super::Simulation {
             }
             return;
         }
-        let (_, government, _) =
+        let (_, mut government, _) =
             self.government_goals(owner, &self.ai_government_cache[&owner].scores);
-        let outcome = if government == self.players[owner].government {
+        let anarchy = self.players[owner].government == Government::during_revolution();
+        let outcome = if anarchy && !self.government_choice_due(owner) {
+            "deferred"
+        } else if government == self.players[owner].government && !anarchy {
             "retained"
-        } else if self.change_government(owner, government) {
+        } else if anarchy {
+            if !self.can_change_government(owner, government)
+                && let Some(fallback) = self.random_available_government(owner)
+            {
+                government = fallback;
+            }
+            if self.change_government(owner, government) {
+                "adopted"
+            } else {
+                "rejected"
+            }
+        } else if self.begin_revolution(owner) {
+            // Without anarchy (the Statue of Liberty) the choice is due now.
+            if self.government_choice_due(owner) {
+                self.change_government(owner, government);
+            }
             "revolution_started"
         } else {
             "rejected"

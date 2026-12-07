@@ -159,6 +159,7 @@ mod tests {
         game.players[1].government = Government::DESPOTISM;
         game.players[1].known.push(Tech::MONARCHY);
         assert!(game.change_government(1, Government::MONARCHY));
+        game.turn = game.players[1].revolution_turn.unwrap();
         game.finish_revolutions();
         let events = game.trace.drain();
         assert!(

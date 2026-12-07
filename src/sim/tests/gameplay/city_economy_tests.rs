@@ -53,22 +53,24 @@ impl Simulation {
         }
         self.players[1].known.push(Tech::MONARCHY);
         self.choose_ai_government(1);
-        let chose = self.players[1].revolution_target == Some(Government::MONARCHY)
+        let chose = self.players[1].revolution_target.is_none()
             && self.players[1].government == Government::ANARCHY;
         let finish = self.players[1].revolution_turn;
         self.players[1].known.push(Tech::DEMOCRACY);
         self.choose_ai_government(1);
-        let kept = self.players[1].revolution_target == Some(Government::MONARCHY)
+        let kept = self.players[1].revolution_target.is_none()
             && self.players[1].revolution_turn == finish;
         if let Some(turn) = finish {
             self.turn = turn;
             self.finish_revolutions();
+            self.choose_ai_government(1);
         }
         (
             research,
             locked,
             chose,
-            kept && self.players[1].government == Government::MONARCHY,
+            kept && ![Government::ANARCHY, Government::DESPOTISM]
+                .contains(&self.players[1].government),
         )
     }
 

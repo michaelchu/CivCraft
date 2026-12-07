@@ -305,17 +305,11 @@ fn senate_requires_a_revolution_before_the_planned_declaration() {
         },
     );
     game.advance_ai_war_plans();
+    // Anarchy has no Senate, so the war is declared at once.
     assert_eq!(game.players[1].government, Government::ANARCHY);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert!(!game.ai_on_war_footing(1));
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
-    assert_eq!(game.ai_pending_war_targets.get(&1), Some(&HUMAN));
-    assert_eq!(game.players[1].revolution_target, Some(Government::ANARCHY));
-    game.advance_ai_war_plans();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert!(game.change_government(1, Government::DESPOTISM));
+    assert_eq!(game.players[1].revolution_target, None);
+    assert!(game.players[1].revolution_turn.unwrap() > game.turn);
     assert!(game.at_war(HUMAN, 1));
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -19);
     assert!(!game.ai_pending_war_targets.contains_key(&1));
 }
 

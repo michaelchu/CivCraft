@@ -924,6 +924,8 @@ impl Simulation {
                 // revolution_start runs inside the request above, before
                 // native dai_go_to_war assigns its transient war_target.
                 self.ai_pending_war_targets.insert(owner, target);
+                // Anarchy has no Senate to object.
+                self.resume_ai_war_after_revolution(owner);
             } else {
                 self.ai_war_plans.remove(&(owner, target));
             }

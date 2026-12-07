@@ -122,17 +122,10 @@ impl Simulation {
         };
         self.players[1].government = Government::DEMOCRACY;
         self.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
-        let pending = !self.at_war(1, HUMAN)
-            && !self.ai_on_war_footing(1)
-            && self.ai_war_countdown(1, HUMAN) == -20
-            && self.ai_pending_war_targets.get(&1) == Some(&HUMAN)
-            && self.players[1]
-                .revolution_turn
-                .is_some_and(|finish| finish >= self.turn);
-        let resumed = self.change_government(1, Government::DESPOTISM)
+        let declared = self.players[1].government == Government::ANARCHY
             && self.at_war(1, HUMAN)
             && !self.ai_pending_war_targets.contains_key(&1);
-        received && compensated && pending && resumed
+        received && compensated && declared
     }
 
     #[cfg(test)]

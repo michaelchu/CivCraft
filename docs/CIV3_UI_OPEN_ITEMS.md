@@ -42,8 +42,6 @@ The screen cannot match until the simulation has these.
   ability icons.
 - Domestic Advisor: one number in each column where the original shows some
   pairs.
-- Revolution: computer players, and a revolt forced by disorder, still pick
-  their government when the anarchy starts.
 - Foreign Advisor Trades and Details tabs: laid out from Civ III's text, with no screenshot
   of the original. Only Active lines; no Potential or Embargo ones.
 - Foreign Advisor: embassy and Shift-click behaviour follows players' accounts,

@@ -216,7 +216,7 @@ fn revolution_respects_unlocks_anarchy_and_rate_caps() {
 }
 
 #[test]
-fn zero_turn_ai_government_change_is_committed_at_the_phase_boundary() {
+fn an_ai_government_change_is_committed_when_the_anarchy_ends() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].ai = true;
     game.players[1].known.push(Tech::MONARCHY);
@@ -228,8 +228,10 @@ fn zero_turn_ai_government_change_is_committed_at_the_phase_boundary() {
         game.players[1].revolution_target,
         Some(Government::MONARCHY)
     );
-    assert_eq!(game.players[1].revolution_turn, Some(game.turn));
+    let finish = game.players[1].revolution_turn.unwrap();
+    assert!(finish > game.turn);
 
+    game.turn = finish;
     game.finish_revolutions();
     assert_eq!(game.players[1].government, Government::MONARCHY);
     // Default Freeciv AI has no H_RATES handicap and keeps its rates above
@@ -351,10 +353,7 @@ fn republic_revolution_threshold_triggers_on_the_third_disorder_turn() {
         game.players[HUMAN].government,
         Government::during_revolution()
     );
-    assert_eq!(
-        game.players[HUMAN].revolution_target,
-        Some(Government::REPUBLIC)
-    );
+    assert_eq!(game.players[HUMAN].revolution_target, None);
     assert!(game.players[HUMAN].revolution_turn.unwrap() > game.turn);
 }
 
@@ -507,4 +506,38 @@ fn a_revolution_picks_its_government_after_the_anarchy() {
     assert!(game.apply(Command::Government(Government::DESPOTISM)));
     assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
     assert!(!game.government_choice_due(HUMAN));
+}
+
+#[test]
+fn a_computer_player_sits_out_the_anarchy_and_then_chooses() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(1, 10, 20);
+    game.players[1].ai = true;
+    game.players[1].government = Government::DESPOTISM;
+    game.players[1].known.push(Tech::MONARCHY);
+
+    game.choose_ai_government(1);
+    assert_eq!(game.players[1].government, Government::during_revolution());
+    assert_eq!(game.players[1].revolution_target, None);
+    let finish = game.players[1].revolution_turn.unwrap();
+    assert!(finish > game.turn);
+
+    game.turn = finish;
+    game.finish_revolutions();
+    game.choose_ai_government(1);
+    assert_ne!(game.players[1].government, Government::during_revolution());
+}
+
+#[test]
+fn a_revolt_forced_by_disorder_leaves_the_choice_for_afterwards() {
+    let (mut game, city_id) = republic_disorder_scenario();
+    let owner = game.cities[0].owner;
+    for _ in 0..3 {
+        game.update_city_disorder_revolution(city_id);
+    }
+    assert_eq!(
+        game.players[owner].government,
+        Government::during_revolution()
+    );
+    assert_eq!(game.players[owner].revolution_target, None);
 }

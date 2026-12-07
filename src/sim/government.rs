@@ -246,7 +246,7 @@ impl Simulation {
         }
     }
 
-    fn random_available_government(&mut self, owner: usize) -> Option<Government> {
+    pub(super) fn random_available_government(&mut self, owner: usize) -> Option<Government> {
         let available: Vec<_> = Government::targets()
             .iter()
             .copied()
@@ -286,32 +286,17 @@ impl Simulation {
             .is_none_or(|technology| self.has_tech(owner, technology))
     }
 
+    /// A computer player drops its government to get past a Senate.
     pub(super) fn begin_ai_war_revolution(&mut self, owner: usize) -> bool {
         let player = &self.players[owner];
-        let temporary = Government::during_revolution();
         if !player.ai
-            || player.government == temporary
+            || player.government == Government::during_revolution()
             || player.revolution_turn == Some(self.turn)
                 && self.player_effect(owner, EffectKind::NoAnarchy) <= 0
         {
             return false;
         }
-        // dai_go_to_war requests the ruleset's during-revolution government.
-        // Default Freeciv AI has no revolution handicap, so this request
-        // enters Anarchy without rolling the human RANDQUICK duration.
-        let finish = player
-            .revolution_turn
-            .filter(|&finish| finish >= self.turn)
-            .unwrap_or(self.turn);
-        let previous = self.players[owner].government;
-        let player = &mut self.players[owner];
-        player.government = temporary;
-        player.revolution_target = Some(temporary);
-        player.revolution_turn = Some(finish);
-        // The caller assigns its pending war target AFTER this callback,
-        // matching daidiplomacy.c's native ordering.
-        self.trace_government_change(owner, previous, "revolution_started");
-        self.resume_ai_war_after_revolution(owner);
+        self.enter_anarchy(owner);
         true
     }
 
@@ -347,6 +332,12 @@ impl Simulation {
         if !self.can_revolt(owner) {
             return false;
         }
+        self.enter_anarchy(owner);
+        true
+    }
+
+    /// Anarchy with the next government left to be chosen when it ends.
+    fn enter_anarchy(&mut self, owner: usize) {
         self.invalidate_stable_city_advice_for_owner(owner);
         let previous = self.players[owner].government;
         let length =
@@ -365,7 +356,6 @@ impl Simulation {
             self.add_event(format!("Revolution! Anarchy for {turns} turns."));
         }
         self.trace_government_change(owner, previous, "revolution_started");
-        true
     }
 
     fn start_government_revolution(&mut self, owner: usize, target: Government) -> bool {
@@ -376,9 +366,7 @@ impl Simulation {
         let mut anarchy = !no_anarchy;
         let turns = if let Some(finish) = already_revolting {
             finish - self.turn
-        } else if self.players[owner].ai || no_anarchy {
-            // Freeciv's normal AI has no H_REVOLUTION handicap, so it skips
-            // anarchy; No_Anarchy effects provide the same ruleset path.
+        } else if no_anarchy {
             anarchy = false;
             0
         } else {
@@ -433,12 +421,14 @@ impl Simulation {
             0
         };
         self.cities[index].anarchy = anarchy;
-        if turns > 0 && anarchy > turns && self.government_requirements_met(city.owner, government)
+        if turns > 0
+            && anarchy > turns
+            && government != Government::during_revolution()
+            && self.government_requirements_met(city.owner, government)
         {
-            // cityturn.c calls handle_player_change_government() for the
-            // current government, putting the country through a revolution
-            // back to the same government unless No_Anarchy applies.
-            self.start_government_revolution(city.owner, government);
+            // The people overthrow the government; as in Civ III its
+            // successor is chosen once the anarchy is over.
+            self.enter_anarchy(city.owner);
         }
     }
 
