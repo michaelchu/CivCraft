@@ -33,6 +33,8 @@ pub(crate) struct StandingsView {
     pub(crate) culture: Option<CultureRace>,
     pub(crate) spaceship: Option<Race>,
     pub(crate) rivals_alive: usize,
+    /// Who built the United Nations, if anyone; none when the victory is off.
+    pub(crate) united_nations: Option<Option<String>>,
     pub(crate) turn: i32,
     pub(crate) turn_limit: i32,
 }
@@ -77,7 +79,9 @@ impl Simulation {
             years.push(self.year);
         }
         let allowed = |victory| self.victory_enabled(victory);
-        use crate::rules::engine_rules::VictoryCondition::{Culture, Domination as Dom, SpaceRace};
+        use crate::rules::engine_rules::VictoryCondition::{
+            Culture, Diplomatic, Domination as Dom, SpaceRace,
+        };
         let best_city = |holders: &[usize]| {
             self.cities
                 .iter()
@@ -113,6 +117,10 @@ impl Simulation {
                 })
             }),
             rivals_alive: rivals.len(),
+            united_nations: allowed(Diplomatic).then(|| {
+                self.united_nations_owner()
+                    .map(|holder| self.players[holder].name.clone())
+            }),
             turn: self.turn,
             turn_limit: super::super::score::TURN_LIMIT,
         }

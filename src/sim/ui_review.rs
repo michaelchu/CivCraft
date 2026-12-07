@@ -222,6 +222,22 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// The United Nations at `stage`: the offer, the ballot or the results.
+    pub(crate) fn election(&mut self, stage: usize) {
+        let sim = &mut self.0;
+        if let Some(city) = sim.cities.iter_mut().find(|city| city.owner == HUMAN) {
+            city.buildings.push(crate::rules::Building::UNITED_NATIONS);
+        }
+        sim.make_diplomatic_contact(HUMAN, 1);
+        sim.advance_united_nations();
+        if stage > 0 {
+            sim.answer_election_offer(true);
+        }
+        if stage > 1 {
+            sim.cast_vote(Some(HUMAN));
+        }
+    }
+
     pub(crate) fn spaceship(&mut self) {
         manual_spaceship_fixture(self.0)
     }

@@ -174,6 +174,7 @@ pub(crate) struct Victories {
     pub(crate) culture: bool,
     pub(crate) conquest: bool,
     pub(crate) domination: bool,
+    pub(crate) diplomatic: bool,
 }
 
 impl Default for Victories {
@@ -183,6 +184,7 @@ impl Default for Victories {
             culture: true,
             conquest: true,
             domination: true,
+            diplomatic: true,
         }
     }
 }

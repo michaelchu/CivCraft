@@ -26,6 +26,7 @@ impl Simulation {
             VictoryCondition::Culture => victories.culture,
             VictoryCondition::SpaceRace => victories.space_race,
             VictoryCondition::Domination => victories.domination,
+            VictoryCondition::Diplomatic => victories.diplomatic,
         }
     }
 
@@ -158,6 +159,10 @@ impl Simulation {
             return;
         }
         self.check_cultural_victory();
+        if self.game_over.is_some() {
+            return;
+        }
+        self.advance_united_nations();
         if self.game_over.is_some() {
             return;
         }

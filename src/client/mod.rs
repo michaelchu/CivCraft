@@ -51,6 +51,7 @@ use diplomacy_screen::windows_1252;
 mod diamond_geometry;
 mod diamond_projection;
 mod diplomacy_screen;
+mod election;
 mod espionage_view;
 mod flc;
 mod fog;
@@ -223,6 +224,10 @@ pub(crate) enum UiAction {
     ToggleStandings,
     ShowStandings(StandingsPage),
     ToggleStandingsMenu,
+    ElectionChoice(usize),
+    HoldElection(bool),
+    CastVote(Option<usize>),
+    CloseElection,
     ToggleTradeList,
     TradeScroll(usize, bool),
     /// A plain click on a portrait: talks with a rival who will hold them.
@@ -429,6 +434,9 @@ pub(crate) struct Game {
     foreign_tab: ForeignTab,
     standings_page: StandingsPage,
     standings_menu: bool,
+    election_choice: usize,
+    /// The turn of the last election whose results were closed.
+    election_seen: Option<i32>,
     /// The Trades tab's switch for lines between trading leaders.
     foreign_deal_lines: bool,
     unit_list_rival: usize,
@@ -474,6 +482,7 @@ impl Game {
 
     pub(super) fn from_client_simulation(sim: ClientSimulation) -> Self {
         let (selected_unit, position) = sim.initial_client_focus_view();
+        let seen_election = sim.last_election().map(|election| election.turn);
         let position = position.unwrap_or((0, 0));
         let (x, y) = native_to_map(position.0, position.1);
         let last_notification_id = sim
@@ -532,6 +541,8 @@ impl Game {
             foreign_tab: ForeignTab::Treaties,
             standings_page: StandingsPage::Score,
             standings_menu: false,
+            election_choice: 0,
+            election_seen: seen_election,
             foreign_deal_lines: true,
             unit_list_rival: 0,
             espionage: Default::default(),
@@ -885,6 +896,14 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
+        if self.overlay == Overlay::None
+            && self.selected_city.is_none()
+            && !self.turn_busy()
+            && self.election_due()
+        {
+            self.overlay = Overlay::Election;
+            self.election_choice = 0;
+        }
         // As in Civ III, the choice comes up by itself when the anarchy ends.
         if self.overlay == Overlay::None
             && self.selected_city.is_none()
@@ -945,6 +964,7 @@ impl Game {
         match self.overlay {
             Overlay::Religion => return self.draw_religion(),
             Overlay::Government => return self.draw_government(assets),
+            Overlay::Election => return self.draw_election(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
@@ -983,6 +1003,7 @@ impl Game {
         }
         if let Some(game_over) = self.sim.game_over_view()
             && !self.playback.pending()
+            && !self.election_due()
         {
             let w = 540.0_f32.min(screen_width() - 80.0);
             let rows = ((screen_height() - 165.0) / 24.0).max(1.0) as usize;

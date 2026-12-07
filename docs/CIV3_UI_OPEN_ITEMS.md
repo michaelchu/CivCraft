@@ -28,8 +28,6 @@ The screen cannot match until the simulation has these.
   screen.
 - Civilopedia, game over, message history, save and load.
 - Demographics (F11) and Top 5 Cities.
-- The United Nations vote (diplomatic victory), so its row is left off the
-  victory status screen.
 - Setup screens: keyboard navigation.
 
 ## Differences from Civ III
@@ -77,5 +75,8 @@ Religion.
 - Histograph and score: the power figure (attack, defense, citizens and tiles)
   is ours; a future technology's points are assumed; there is no bonus for
   winning early.
+- United Nations vote: the eleven turns between elections come from players'
+  accounts, how computer players vote is our design, and the result lines'
+  layout has not been compared with Civ III.
 - Order buttons: orders without a confirmed picture on Civ III's sheet show our icon on a plain button.
 - Stack buttons are always shown; Civ III has a preference to hide them.

@@ -424,6 +424,22 @@ impl ClientSimulation {
         self.simulation.standings_view(owner)
     }
 
+    pub(crate) fn election_question(&self) -> Option<&super::ElectionQuestion> {
+        self.simulation.election_question()
+    }
+
+    pub(crate) fn last_election(&self) -> Option<&super::Election> {
+        self.simulation.last_election()
+    }
+
+    pub(crate) fn nation_name(&self, owner: usize) -> String {
+        self.simulation.nation_name(owner)
+    }
+
+    pub(crate) fn ruler_name(&self, owner: usize) -> String {
+        self.simulation.ruler_name(owner)
+    }
+
     pub(crate) fn trade_view(&self, owner: usize) -> super::TradeView {
         self.simulation.trade_view(owner)
     }

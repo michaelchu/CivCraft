@@ -86,11 +86,12 @@ const CIVS: [(&str, &str); 31] = [
     ("inca", "Inca"),
 ];
 const CHOSEN_INK: Color = Color::new(0.07, 0.42, 0.62, 1.0);
-const VICTORIES: [&str; 4] = [
+const VICTORIES: [&str; 5] = [
     "Allow Space Race Victory",
     "Allow Cultural Victory",
     "Allow Conquest Victory",
     "Allow Domination Victory",
+    "Allow Diplomatic Victory",
 ];
 const SETTING_TITLES: [&str; 3] = ["Climate", "Temperature", "Age"];
 
@@ -218,7 +219,8 @@ impl Setup {
             0 => &mut victories.space_race,
             1 => &mut victories.culture,
             2 => &mut victories.conquest,
-            _ => &mut victories.domination,
+            3 => &mut victories.domination,
+            _ => &mut victories.diplomatic,
         }
     }
 
@@ -713,6 +715,7 @@ fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
         victories.culture,
         victories.conquest,
         victories.domination,
+        victories.diplomatic,
     ];
     for (index, (label, on)) in VICTORIES.into_iter().zip(allowed).enumerate() {
         let y = 512.0 + 24.0 * index as f32;

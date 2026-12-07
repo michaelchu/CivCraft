@@ -66,6 +66,7 @@ pub(super) enum Overlay {
     Spaceship,
     Standings,
     Government,
+    Election,
     Religion,
     Diplomacy,
     Espionage,
@@ -104,7 +105,7 @@ impl Overlay {
     pub(super) fn is_council(self) -> bool {
         matches!(
             self,
-            Self::Government | Self::Religion | Self::Diplomacy | Self::Espionage
+            Self::Government | Self::Election | Self::Religion | Self::Diplomacy | Self::Espionage
         )
     }
 }

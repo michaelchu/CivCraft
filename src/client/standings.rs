@@ -8,6 +8,7 @@ use super::script_text;
 use super::sprite_metadata::player_color;
 use super::*;
 use crate::sim::{NationStanding, Race, StandingsView, year_label};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StandingsPage {
@@ -22,6 +23,8 @@ pub(super) struct StandingsArt {
     exit: Texture2D,
     /// Civ III's `#LABELS`.
     labels: Vec<String>,
+    /// The United Nations popups, by their `script.txt` tags.
+    popups: HashMap<&'static str, script_text::Popup>,
 }
 
 impl StandingsArt {
@@ -39,7 +42,16 @@ impl StandingsArt {
             texture.set_filter(FilterMode::Nearest);
             Ok(texture)
         };
+        let script = script_text::read(media, "script.txt")?;
         Ok(Self {
+            popups: [
+                "DIPLOVICTORYVOTEOPTION",
+                "DIPLOVICTORYVOTE",
+                "DIPLOVICTORYVOTERESULTS",
+                "NODIPLOVICTORY",
+            ]
+            .map(|tag| (tag, script_text::popup(&script, tag)))
+            .into(),
             histograph: art("histograph-top5_final")?,
             victory: art("histograph-win5_final")?,
             exit: art("exitBox-backgroundStates")?,
@@ -47,8 +59,12 @@ impl StandingsArt {
         })
     }
 
+    pub(super) fn popup(&self, tag: &str) -> Option<&script_text::Popup> {
+        self.popups.get(tag)
+    }
+
     /// A line as Civ III words it, or `ours` if its file lacks it.
-    fn label<'a>(&'a self, index: usize, ours: &'a str) -> &'a str {
+    pub(super) fn label<'a>(&'a self, index: usize, ours: &'a str) -> &'a str {
         self.labels.get(index).map_or(ours, String::as_str)
     }
 }
@@ -363,18 +379,31 @@ fn draw_victory(art: &StandingsArt, view: &StandingsView, origin: Vec2) {
             &parts.rival.to_string(),
         );
     }
-    heading(376.0, art.label(846, "Conquest"));
+    if let Some(builder) = &view.united_nations {
+        heading(376.0, art.label(842, "Diplomatic"));
+        line(
+            376.0,
+            art.label(843, "Elected as leader"),
+            &format!(
+                "{} {}",
+                art.label(844, "The United Nations built by:"),
+                builder.as_deref().unwrap_or(art.label(845, "no one"))
+            ),
+            "",
+        );
+    }
+    heading(406.0, art.label(846, "Conquest"));
     let alive = format!(
         "{} {}",
         art.label(848, "Rivals still alive:"),
         view.rivals_alive
     );
-    line(376.0, art.label(847, "Eliminate all rivals"), &alive, "");
-    heading(416.0, art.label(849, "TIME LIMITS"));
-    heading(446.0, art.label(854, "Turns"));
+    line(406.0, art.label(847, "Eliminate all rivals"), &alive, "");
+    heading(446.0, art.label(849, "TIME LIMITS"));
+    heading(476.0, art.label(854, "Turns"));
     let current = format!("{} {}", art.label(856, "Current Turn:"), view.turn);
     let limit = format!("{} {}", art.label(855, "Turns in game:"), view.turn_limit);
-    line(446.0, &limit, &current, "");
+    line(476.0, &limit, &current, "");
 }
 
 #[cfg(test)]

@@ -27,6 +27,10 @@ pub(crate) enum Command {
     CancelOrder(u32),
     /// Sends this side's finished spaceship, winning the space race.
     LaunchSpaceship(usize),
+    /// Whether to hold the election the United Nations offers.
+    HoldElection(bool),
+    /// The vote for Secretary-General; none abstains.
+    Vote(Option<usize>),
     GoTo(u32, i32, i32),
     GoToGroup(Vec<u32>, i32, i32),
     Connect(u32, i32, i32),
@@ -178,6 +182,8 @@ impl Simulation {
         }
         let applied = match command {
             LaunchSpaceship(owner) => self.launch_spaceship(owner),
+            HoldElection(hold) => self.answer_election_offer(hold),
+            Vote(choice) => self.cast_vote(choice),
             MoveByDirection(id, direction) => {
                 self.try_move_unit(id, direction) != MoveResult::Blocked
             }

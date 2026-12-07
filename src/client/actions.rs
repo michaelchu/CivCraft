@@ -60,6 +60,8 @@ impl Game {
                 | UiAction::Confirmed(_)
                 | UiAction::Preference(_)
                 | UiAction::ClosePreferences(_)
+                | UiAction::ElectionChoice(_)
+                | UiAction::CloseElection
         );
         if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
             return;
@@ -688,6 +690,19 @@ impl Game {
                 self.trade_scroll = [0; 3];
             }
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
+            UiAction::ElectionChoice(index) => self.election_choice = index,
+            UiAction::HoldElection(hold) => {
+                self.sim.apply(Command::HoldElection(hold));
+                self.overlay.close(Overlay::Election);
+            }
+            UiAction::CastVote(choice) => {
+                self.sim.apply(Command::Vote(choice));
+                self.overlay.close(Overlay::Election);
+            }
+            UiAction::CloseElection => {
+                self.election_seen = self.sim.last_election().map(|election| election.turn);
+                self.overlay.close(Overlay::Election);
+            }
             UiAction::ToggleStandings => {
                 self.overlay.toggle(Overlay::Standings);
                 self.dragging = false;

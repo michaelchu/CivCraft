@@ -187,6 +187,7 @@ pub(crate) struct ResearchRulesetSettings {
 pub(crate) enum VictoryCondition {
     SpaceRace,
     Domination,
+    Diplomatic,
     Culture,
 }
 

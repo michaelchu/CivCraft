@@ -138,6 +138,9 @@ mod spaceship;
 use crate::rules::game_rules::{GameRules, Handicaps};
 use score::NationScore;
 mod turn;
+mod united_nations;
+#[cfg(feature = "desktop")]
+pub(crate) use united_nations::{Election, ElectionQuestion};
 mod unit_lifecycle;
 mod unit_recovery;
 use climate::ClimatePressure;
@@ -273,6 +276,7 @@ pub(crate) struct Simulation {
     completed_wonders: Vec<Building>,
     spaceships: Vec<Spaceship>,
     nation_scores: Vec<NationScore>,
+    united_nations: united_nations::UnitedNations,
     hunter_targets: std::collections::HashMap<u32, u32>,
     previous_naval_positions: std::collections::HashMap<u32, (i32, i32)>,
     diplomacy: std::collections::BTreeMap<(usize, usize), diplomacy::Relation>,
@@ -565,6 +569,7 @@ impl Simulation {
             completed_wonders: Vec::new(),
             spaceships: vec![Spaceship::default(); players.len()],
             nation_scores: vec![NationScore::default(); players.len()],
+            united_nations: Default::default(),
             hunter_targets: Default::default(),
             previous_naval_positions: Default::default(),
             diplomacy: Default::default(),

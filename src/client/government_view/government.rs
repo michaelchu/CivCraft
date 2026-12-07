@@ -121,7 +121,7 @@ impl Game {
 }
 
 /// The dotted box around the chosen row.
-fn dotted(rect: Rect) {
+pub(in crate::client) fn dotted(rect: Rect) {
     let mut x = rect.x;
     while x < rect.right() {
         for y in [rect.y, rect.bottom()] {

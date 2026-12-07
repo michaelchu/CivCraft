@@ -20,6 +20,7 @@ struct SavedCore<'a> {
     completed_wonders: Cow<'a, [Building]>,
     spaceships: Cow<'a, [Spaceship]>,
     nation_scores: Cow<'a, [NationScore]>,
+    united_nations: Cow<'a, crate::sim::united_nations::UnitedNations>,
     hunter_targets: BTreeMap<u32, u32>,
     previous_naval_positions: BTreeMap<u32, (i32, i32)>,
     diplomacy: Cow<'a, BTreeMap<(usize, usize), diplomacy::Relation>>,
@@ -98,6 +99,7 @@ impl<'a> SavedCampaign<'a> {
                 completed_wonders: Cow::Borrowed(&game.completed_wonders),
                 spaceships: Cow::Borrowed(&game.spaceships),
                 nation_scores: Cow::Borrowed(&game.nation_scores),
+                united_nations: Cow::Borrowed(&game.united_nations),
                 hunter_targets: game
                     .hunter_targets
                     .iter()
@@ -171,6 +173,7 @@ impl<'a> SavedCampaign<'a> {
             completed_wonders: core.completed_wonders.into_owned(),
             spaceships: core.spaceships.into_owned(),
             nation_scores: core.nation_scores.into_owned(),
+            united_nations: core.united_nations.into_owned(),
             hunter_targets: core.hunter_targets.into_iter().collect(),
             previous_naval_positions: core.previous_naval_positions.into_iter().collect(),
             diplomacy: core.diplomacy.into_owned(),
