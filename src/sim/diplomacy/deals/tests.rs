@@ -80,6 +80,7 @@ fn exporting(game: &mut Simulation, resources: Vec<Resource>) {
         gold_per_turn: [0, 0],
         resources: [resources, Vec::new()],
         started: game.turn,
+        ..Default::default()
     });
 }
 
@@ -221,6 +222,7 @@ fn paying_five(game: &mut Simulation) {
         gold_per_turn: [5, 0],
         resources: Default::default(),
         started: game.turn,
+        ..Default::default()
     });
 }
 

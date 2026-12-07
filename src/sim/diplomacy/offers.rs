@@ -134,6 +134,7 @@ impl Simulation {
                 (40 * cities(seller).max(1) * if pact == Pact::Peace { 1 } else { 2 }).max(-trust)
             }
             TreatyMap::Sea => (15 * cities(buyer)).max(-7 * trust / 10),
+            TreatyMap::Territory => (10 * cities(buyer)).max(-5 * trust / 10),
         }
     }
 
@@ -268,6 +269,9 @@ impl Simulation {
                 self.transfer_treaty_map(giver, receiver, map);
             }
         }
+        for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
+            self.execute_relational_terms(giver, receiver, &offer.terms[index]);
+        }
         for (index, receiver) in [key.1, key.0].into_iter().enumerate() {
             for &id in offer.terms[index].cities() {
                 let city = self.city_index_by_id(id).unwrap();
@@ -311,6 +315,10 @@ impl Simulation {
         }
         let key = Self::relation_key(a, b);
         let after = offer.pact.unwrap_or_else(|| self.pact(a, b));
+        if offer.terms[0].protection() != offer.terms[1].protection() {
+            // A protection pact binds both sides or neither.
+            return None;
+        }
         for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
             let terms = &offer.terms[index];
             if !terms.valid_access()
@@ -325,6 +333,7 @@ impl Simulation {
                     })
                 })
                 || !self.per_turn_terms_valid(giver, receiver, terms, after)
+                || !self.one_off_relational_terms_valid(giver, receiver, terms)
                 || terms.gold < 0
                 || self.players[giver].gold < terms.gold
                 || terms

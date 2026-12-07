@@ -117,11 +117,14 @@ pub(crate) struct EspionageRivalView {
 }
 
 impl Simulation {
+    /// Civ III opens espionage with the Espionage advance and an Intelligence
+    /// Agency. Embassies come from Writing and are made at the treaty table.
     pub(crate) fn espionage_available(&self) -> bool {
-        self.has_tech(
-            HUMAN,
-            Tech::all().find(|tech| tech.name() == "Writing").unwrap(),
-        )
+        self.espionage_unlocked(HUMAN)
+    }
+
+    pub(in crate::sim) fn espionage_unlocked(&self, owner: usize) -> bool {
+        self.has_tech(owner, Tech::ESPIONAGE) && self.has_active_intelligence_agency(owner)
     }
 
     pub(crate) fn espionage_rivals_view(&self) -> Vec<EspionageRivalView> {
@@ -189,10 +192,7 @@ impl Simulation {
         if actor >= self.civilization_count
             || !self.player_alive(actor)
             || !self.players[actor].ai
-            || !self.has_tech(
-                actor,
-                Tech::all().find(|tech| tech.name() == "Writing").unwrap(),
-            )
+            || !self.has_tech(actor, Tech::WRITING)
         {
             return;
         }
@@ -367,10 +367,7 @@ impl Simulation {
             || opponent == BARBARIANS
             || !self.player_alive(opponent)
             || !self.player_alive(actor)
-            || !self.has_tech(
-                actor,
-                Tech::all().find(|tech| tech.name() == "Writing").unwrap(),
-            )
+            || !self.has_tech(actor, Tech::WRITING)
         {
             return fail(self, "That espionage action is not available.");
         }
@@ -496,14 +493,8 @@ impl Simulation {
             return true;
         }
 
-        let requires_espionage = !matches!(
-            mission,
-            EspionageMission::EstablishEmbassy | EspionageMission::InvestigateCity
-        );
-        if requires_espionage
-            && (!self.has_tech(actor, Tech::ESPIONAGE)
-                || !self.has_active_intelligence_agency(actor))
-        {
+        let requires_espionage = mission != EspionageMission::EstablishEmbassy;
+        if requires_espionage && !self.espionage_unlocked(actor) {
             return fail(
                 self,
                 "This mission requires Espionage and an Intelligence Agency.",

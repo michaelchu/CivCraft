@@ -196,6 +196,7 @@ impl ReviewFixture<'_> {
             gold_per_turn: [0, 0],
             resources: [vec![Resource::Wine], vec![Resource::Silk]],
             started: sim.turn,
+            ..Default::default()
         });
     }
 

@@ -325,6 +325,14 @@ impl ClientSimulation {
         self.simulation.city_name_view(city_id)
     }
 
+    pub(crate) fn player_name_view(&self, owner: usize) -> String {
+        self.simulation.player_name_view(owner)
+    }
+
+    pub(crate) fn worker_name_view(&self, unit_id: u32) -> String {
+        self.simulation.worker_name_view(unit_id)
+    }
+
     pub(crate) fn goto_preview_view(
         &self,
         unit_id: u32,

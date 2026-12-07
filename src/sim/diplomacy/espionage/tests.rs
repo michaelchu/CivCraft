@@ -288,3 +288,38 @@ fn propaganda_costs_more_for_a_city_with_buildings_and_wonders() {
         "improvements raise the price: {bare} vs {with_improvements}"
     );
 }
+
+#[test]
+fn espionage_opens_with_the_advance_and_an_intelligence_agency_not_writing() {
+    let mut game = espionage_game();
+    assert!(game.espionage_available());
+    assert!(!game.espionage_rivals_view().is_empty());
+
+    // Writing alone buys an embassy, not a spy network.
+    game.players[HUMAN]
+        .known
+        .retain(|&tech| tech != Tech::ESPIONAGE);
+    assert!(!game.espionage_available());
+    assert!(game.espionage_rivals_view().is_empty());
+    let city = game.cities.iter().find(|city| city.owner == 1).unwrap().id;
+    assert!(!game.perform_espionage(
+        1,
+        EspionageMission::InvestigateCity,
+        Some(city),
+        EspionageRisk::Immediate,
+    ));
+
+    // The advance without the building is not enough either.
+    game.players[HUMAN].known.push(Tech::ESPIONAGE);
+    for city in game.cities.iter_mut().filter(|city| city.owner == HUMAN) {
+        city.buildings
+            .retain(|&building| building != Building::INTELLIGENCE_AGENCY);
+    }
+    assert!(!game.espionage_available());
+    assert!(game.perform_espionage(
+        1,
+        EspionageMission::EstablishEmbassy,
+        None,
+        EspionageRisk::Immediate,
+    ));
+}

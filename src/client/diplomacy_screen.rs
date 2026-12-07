@@ -680,7 +680,37 @@ impl Game {
         }
         for map in terms.maps() {
             let changed = without(&|o| o.terms[side] = terms.remove_map(map));
-            rows.push((format!("{map:?} map"), changed));
+            rows.push((map.name().to_owned(), changed));
+        }
+        if terms.passage() {
+            let changed = without(&|o| o.terms[side] = terms.set_passage(false));
+            rows.push(("Right of Passage".to_owned(), changed));
+        }
+        if terms.protection() && side == 0 {
+            // One line takes the pact off both sides.
+            let changed = without(&|o| {
+                o.terms = o.terms.clone().map(|side| side.set_protection(false));
+            });
+            rows.push(("Mutual Protection Pact".to_owned(), changed));
+        }
+        for &target in terms.embargoes() {
+            let name = self.sim.player_name_view(target);
+            let changed = without(&|o| o.terms[side] = terms.remove_embargo(target));
+            rows.push((format!("Embargo {name}"), changed));
+        }
+        if terms.embassy() {
+            let changed = without(&|o| o.terms[side] = terms.set_embassy(false));
+            rows.push(("Embassy".to_owned(), changed));
+        }
+        for &other in terms.contacts() {
+            let name = self.sim.player_name_view(other);
+            let changed = without(&|o| o.terms[side] = terms.remove_contact(other));
+            rows.push((format!("Contact with {name}"), changed));
+        }
+        for &unit in terms.workers() {
+            let name = self.sim.worker_name_view(unit);
+            let changed = without(&|o| o.terms[side] = terms.remove_worker(unit));
+            rows.push((name, changed));
         }
         for &city in terms.cities() {
             let name = self

@@ -159,6 +159,7 @@ impl Tech {
     pub(crate) const ENGINEERING: Self = Self(24);
     pub(crate) const INVENTION: Self = Self(36);
     pub(crate) const ESPIONAGE: Self = Self(26);
+    pub(crate) const WRITING: Self = Self(86);
     pub(crate) const ELECTRICITY: Self = Self(22);
     pub(crate) const ECONOMICS: Self = Self(21);
     pub(crate) const MONARCHY: Self = Self(52);

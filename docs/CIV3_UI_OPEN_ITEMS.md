@@ -8,16 +8,16 @@ this file in the pull request that opens or closes an item.
 
 The screen cannot match until the simulation has these.
 
-- Right of Passage, Mutual Protection and Military Alliance treaties. The
-  Foreign Advisor shows only war, peace (including ceasefire and armistice) and
-  alliance, and one line for each pair.
-- Diplomacy screen: the advisor's other news pop-ups; Military Alliance and
-  Trade Embargo columns, until those treaties exist; leader animations (a still
-  portrait is shown).
-- Tradeable items: contact, workers and a territory map (we trade a sea map
-  instead).
-- Trade Embargo, wanted later. The Trade Advisor then also gets Civ III's advice
-  to sign one (`TRADEADVICEEMBARGO` in `script.txt`).
+- Right of Passage, Mutual Protection, Military Alliance and Trade Embargo now
+  exist in the simulation and on the table. The Foreign Advisor still shows only
+  war, peace (including ceasefire and armistice) and alliance, and one line for
+  each pair; it has no passage, protection or embargo columns yet.
+- Diplomacy screen: the advisor's other news pop-ups; leader animations (a still
+  portrait is shown). The new groups' icons are guessed rows of
+  `diplo_icons.pcx` (1 alliances, 2 embargoes, 4 contacts) and unchecked.
+- The AI answers these clauses but does not propose them. The Trade Advisor does
+  not yet give Civ III's advice to sign an embargo (`TRADEADVICEEMBARGO` in
+  `script.txt`).
 - Vassalage is not in Civ III; kept for now.
 - Culture recorded per building. The Cultural Advisor shows each building's
   culture per turn where Civ III shows its accumulated value.
@@ -26,8 +26,6 @@ The screen cannot match until the simulation has these.
 
 - The Civilopedia button does nothing, and Retire is greyed for want of a score
   screen.
-- Civ III unlocks espionage with Espionage and the Intelligence Agency, where
-  ours opens with Writing.
 - Civilopedia, standings, game over, message history, save and load.
 - Setup screens: keyboard navigation.
 

@@ -326,7 +326,7 @@ impl Simulation {
         self.cancel_pact_inner(owner, other, false)
     }
 
-    fn cancel_pact_inner(&mut self, owner: usize, other: usize, forced: bool) -> bool {
+    pub(super) fn cancel_pact_inner(&mut self, owner: usize, other: usize, forced: bool) -> bool {
         let pact = self.pact(owner, other);
         if self.same_vassal_group(owner, other)
             || (!forced && !self.pact_transition_allowed(owner, other))
@@ -448,6 +448,9 @@ impl Simulation {
             pact.name().to_lowercase(),
             self.players[other].name
         ));
+        if !forced && pact != Pact::Alliance && self.at_war(owner, other) {
+            self.invoke_mutual_protection(owner, other);
+        }
         true
     }
 
@@ -475,12 +478,15 @@ impl Simulation {
             .units
             .iter()
             .filter(|unit| {
+                // Right of Passage lets one side's army stay on the other's land.
                 (!self.military_access(a, b)
                     && unit.owner == a
                     && self.tile(unit.x, unit.y).owner == Some(b)
+                    && !self.passage_granted(b, a)
                     || !self.military_access(a, b)
                         && unit.owner == b
-                        && self.tile(unit.x, unit.y).owner == Some(a))
+                        && self.tile(unit.x, unit.y).owner == Some(a)
+                        && !self.passage_granted(a, b))
                     && !unit.kind.is_civilian()
                     && !movement_rules::MovementRules::campaign()
                         .terrain_has_named_flag(self.tile(unit.x, unit.y).terrain, "EnterBorders")

@@ -238,6 +238,7 @@ impl Simulation {
             clauses.push(i64::from(give.gold));
         }
         clauses.extend(self.per_turn_clause_values(owner, other, give, receive, after)?);
+        clauses.extend(self.relational_clause_values(owner, other, give, receive)?);
         for map in give.maps() {
             clauses.push(self.diplomatic_map_value(owner, other, map, true, after)?);
         }
@@ -301,6 +302,14 @@ impl Simulation {
                     .filter(|city| city.owner == other)
                     .count() as i64
             }
+            // Borders are public knowledge; it costs little to draw them.
+            TreatyMap::Territory => {
+                10 * self
+                    .cities
+                    .iter()
+                    .filter(|city| city.owner == other)
+                    .count() as i64
+            }
             TreatyMap::World => {
                 40 * city_count.max(1)
                     * if matches!(
@@ -316,6 +325,7 @@ impl Simulation {
         let love = i64::from(self.diplomatic_love(owner, other));
         let love_limit = match map {
             TreatyMap::Sea => 7 * love,
+            TreatyMap::Territory => 5 * love,
             TreatyMap::World => 10 * love,
         };
         // Freeciv clips the negative map value with MIN(love * scale, -cost).

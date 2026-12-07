@@ -184,6 +184,43 @@ release scenarios (one normal turn each). Inspect `diplomacy.negotiation_decisio
 and `diplomacy.recent_negotiation_decisions`, then actual acceptance events.
 Repeated unmet decisions compact in lean mode and remain complete in verbose.
 
+### Recorded exception: Civ III treaty clauses and espionage unlock
+
+The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
+lacked. They live in `src/sim/diplomacy/clauses.rs` (valuation, validation,
+execution) and `deals.rs`; every other treaty rule still follows Freeciv.
+Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
+the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
+are cancelled on the Active list.
+
+- **Right of Passage** is directional (the giver admits the receiver's military)
+  and needs Peace or Armistice. It exempts the receiver from the Peace border
+  restriction in `treaty_blocks_move` and from armistice expulsion, nothing
+  else: no stacking, ZOC or city access. Ending it expels units left inside.
+- **Mutual Protection** needs Peace and binds both sides or neither. When a
+  protected nation is attacked by a deliberate war declaration, each protector
+  declares war on the aggressor (forced, so the Senate cannot stop it), unless
+  it is allied to, protected by, or in a vassal group with the aggressor.
+  Forced declarations never set off further protection, so there are no chains.
+- **Military Alliance** is the existing `Pact::Alliance`; it implies access.
+- **Trade Embargo**: the giver stops trading with a third civilization it knows
+  and is not allied to. While it runs, no treaty clause that moves value (gold,
+  technology, maps, cities, resources, contacts, workers, embassy) and no trade
+  route is allowed between the two; a pact alone is still possible.
+- **Contact** introduces a civilization the giver knows and the receiver has not
+  met. **Workers** (`Workers`-flag units that are not Settlers, unloaded) change
+  owner and lose their home city. **Territory map** is the giver's remembered
+  tiles inside its borders. **Embassy** lets the receiver set one up; Writing is
+  required, and the treaty is how a human gets an embassy now.
+- The AI prices these in `relational_clause_values` (a passage costs, a protection
+  pact needs real friendship, an embargo is free against its enemies, a worker
+  is priced by shield cost) and does not yet propose them on its own.
+- **Espionage unlock**: `espionage_unlocked` needs the Espionage advance and an
+  Intelligence Agency for every mission except establishing an embassy (which
+  still needs Writing) and for opening the espionage panel. This replaces the
+  Writing gate; the custom espionage system itself is unchanged.
+  Validate with the `diplomacy::clauses` and espionage unit tests.
+
 ### Recorded exception: vassal states (Civ IV-inspired)
 
 The owner authorized vassal states on 2026-11-19. See

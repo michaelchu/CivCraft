@@ -6,13 +6,29 @@ pub(crate) const DEAL_TURNS: i32 = 20;
 
 /// One agreement's per-turn items. The arrays are indexed like
 /// `TreatyOffer::terms`: what each party gives, ordered by player id.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Deal {
     pub(crate) id: u32,
     pub(crate) parties: (usize, usize),
     pub(crate) gold_per_turn: [i32; 2],
     pub(crate) resources: [Vec<Resource>; 2],
     pub(crate) started: i32,
+    /// Right of Passage each side grants the other.
+    #[serde(default)]
+    pub(crate) passage: [bool; 2],
+    /// A Mutual Protection pact binds both sides.
+    #[serde(default)]
+    pub(crate) protection: bool,
+    /// Civilizations each side has promised not to trade with.
+    #[serde(default)]
+    pub(crate) embargo: [Vec<usize>; 2],
+}
+
+impl Deal {
+    /// Whether anything is paid or delivered turn by turn.
+    pub(crate) fn has_payments(&self) -> bool {
+        self.gold_per_turn != [0; 2] || self.resources.iter().any(|items| !items.is_empty())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +89,11 @@ impl Concessions {
     }
 
     pub(crate) fn has_per_turn(&self) -> bool {
-        self.gold_per_turn != 0 || !self.resources.is_empty()
+        self.gold_per_turn != 0
+            || !self.resources.is_empty()
+            || self.passage()
+            || self.protection()
+            || !self.embargoes().is_empty()
     }
 }
 
@@ -146,6 +166,10 @@ impl Simulation {
             }
         }
         let (a, b) = deal.parties;
+        if deal.passage.iter().any(|&granted| granted) && !self.at_war(a, b) {
+            // Units that were only there by right of passage are escorted out.
+            self.expel_armistice_units(a, b);
+        }
         let previous = self.contacted_pact(a, b);
         self.trace_diplomacy(a, b, "deal_ended", end.reason(), previous, None);
         if a == HUMAN || b == HUMAN {
@@ -243,7 +267,10 @@ impl Simulation {
                 continue;
             }
             // The AI prices a deal over its term, so it renegotiates then.
-            if self.players[owner].ai && self.turn - deal.started >= DEAL_TURNS {
+            if self.players[owner].ai
+                && deal.has_payments()
+                && self.turn - deal.started >= DEAL_TURNS
+            {
                 self.end_deal(id, DealEnd::Cancelled, None);
                 continue;
             }
@@ -275,6 +302,7 @@ impl Simulation {
         }
         let resources = terms.resources();
         after != Pact::War
+            && self.relational_terms_valid(giver, receiver, terms, after)
             && terms.gold_per_turn >= 0
             && terms.gold_per_turn <= self.spare_income(giver)
             && resources.iter().enumerate().all(|(index, &resource)| {
@@ -283,6 +311,91 @@ impl Simulation {
                     && self.spare_copies(giver, resource) > 0
             })
             && (resources.is_empty() || self.capitals_connected(giver, receiver))
+    }
+
+    /// Whether the passage, protection and embargo clauses `giver` makes are
+    /// ones the two sides can keep.
+    pub(super) fn relational_terms_valid(
+        &self,
+        giver: usize,
+        receiver: usize,
+        terms: &Concessions,
+        after: Pact,
+    ) -> bool {
+        if terms.passage()
+            && (!matches!(after, Pact::Armistice | Pact::Peace)
+                || self.vassal_master(giver).is_some()
+                || self.vassal_master(receiver).is_some()
+                || self.passage_granted(giver, receiver))
+        {
+            return false;
+        }
+        if terms.protection() && (after != Pact::Peace || self.protection_between(giver, receiver))
+        {
+            return false;
+        }
+        terms.embargoes().iter().all(|&target| {
+            target != giver
+                && target != receiver
+                && target < self.players.len()
+                && target != BARBARIANS
+                && self.player_alive(target)
+                && self.contacted_pact(giver, target).is_some()
+                && !self.player_has_no_diplomacy(target)
+                && !self.allied(giver, target)
+                && !self.same_vassal_group(giver, target)
+                && !self.embargoes_target(giver, target)
+        })
+    }
+
+    /// Whether `giver` lets `mover`'s military enter its borders by treaty.
+    pub(crate) fn passage_granted(&self, giver: usize, mover: usize) -> bool {
+        let key = Self::relation_key(giver, mover);
+        let side = usize::from(giver == key.1);
+        self.deals
+            .deals
+            .iter()
+            .any(|deal| deal.parties == key && deal.passage[side])
+    }
+
+    /// Whether a Mutual Protection pact binds the two.
+    pub(crate) fn protection_between(&self, a: usize, b: usize) -> bool {
+        let key = Self::relation_key(a, b);
+        self.deals
+            .deals
+            .iter()
+            .any(|deal| deal.parties == key && deal.protection)
+    }
+
+    /// Whether `embargoer` has promised to stop trading with `target`.
+    fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
+        self.deals.deals.iter().any(|deal| {
+            (deal.parties.0 == embargoer && deal.embargo[0].contains(&target))
+                || (deal.parties.1 == embargoer && deal.embargo[1].contains(&target))
+        })
+    }
+
+    /// Whether either of the two is bound not to trade with the other.
+    pub(crate) fn embargoed(&self, a: usize, b: usize) -> bool {
+        a != b && (self.embargoes_target(a, b) || self.embargoes_target(b, a))
+    }
+
+    /// The protectors a victim's Mutual Protection pacts call on.
+    pub(super) fn protectors_of(&self, victim: usize) -> Vec<usize> {
+        let mut found: Vec<usize> = self
+            .deals
+            .deals
+            .iter()
+            .filter(|deal| deal.protection)
+            .filter_map(|deal| match deal.parties {
+                (a, b) if a == victim => Some(b),
+                (a, b) if b == victim => Some(a),
+                _ => None,
+            })
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
     }
 
     /// What a resource is worth to `buyer` in gold over a deal's term.
@@ -371,6 +484,9 @@ impl Simulation {
                 gold_per_turn: std::array::from_fn(|side| offer.terms[side].gold_per_turn),
                 resources: std::array::from_fn(|side| offer.terms[side].resources().to_vec()),
                 started: self.turn,
+                passage: std::array::from_fn(|side| offer.terms[side].passage()),
+                protection: offer.terms.iter().all(Concessions::protection),
+                embargo: std::array::from_fn(|side| offer.terms[side].embargoes().to_vec()),
             });
             let previous = self.contacted_pact(a, b);
             self.trace_diplomacy(a, b, "deal_started", "per_turn", previous, Some(offer));
@@ -424,6 +540,7 @@ impl Simulation {
             gold_per_turn,
             resources: [Vec::new(), Vec::new()],
             started: self.turn,
+            ..Default::default()
         });
     }
 

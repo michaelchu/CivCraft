@@ -33,6 +33,32 @@ impl Simulation {
             strategics.sort_by_key(|resource| format!("{resource:?}"));
             TreatySideView {
                 spare_income: self.spare_income(side),
+                can_grant_passage: matches!(pact, Pact::Armistice | Pact::Peace)
+                    && self.vassal_master(side).is_none()
+                    && self.vassal_master(other).is_none()
+                    && !self.passage_granted(side, other),
+                can_grant_embassy: other != BARBARIANS
+                    && !self.has_real_embassy(other, side)
+                    && self.has_tech(other, Tech::WRITING),
+                workers: self
+                    .treaty_trade_workers(side, other)
+                    .into_iter()
+                    .filter_map(|id| {
+                        self.unit_by_id(id).map(|unit| {
+                            (id, format!("{} ({}, {})", unit.kind.name(), unit.x, unit.y))
+                        })
+                    })
+                    .collect(),
+                contacts: self
+                    .treaty_trade_contacts(side, other)
+                    .into_iter()
+                    .map(|id| (id, self.players[id].name.clone()))
+                    .collect(),
+                embargo_targets: self
+                    .treaty_embargo_targets(side, other)
+                    .into_iter()
+                    .map(|id| (id, self.players[id].name.clone()))
+                    .collect(),
                 luxuries,
                 strategics,
                 gold: self.players[side].gold,
@@ -63,6 +89,7 @@ impl Simulation {
             pact_turns: self.pact_turns(HUMAN, owner),
             can_cancel_pact: pact != Pact::War && !self.same_vassal_group(HUMAN, owner),
             can_release: self.vassal_master(owner) == Some(HUMAN),
+            can_protect: pact == Pact::Peace && !self.protection_between(HUMAN, owner),
             others: self
                 .diplomacy_overview_view()
                 .iter()
@@ -130,16 +157,26 @@ impl Simulation {
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
         self.deals_between(HUMAN, owner)
             .map(|deal| {
-                let [ours, theirs] = [0, 1].map(|side| {
-                    let mut items: Vec<String> = deal.resources[side]
-                        .iter()
-                        .map(|resource| format!("{resource:?}"))
-                        .collect();
-                    if deal.gold_per_turn[side] > 0 {
-                        items.push(format!("{} gold per turn", deal.gold_per_turn[side]));
-                    }
-                    items
-                });
+                let [ours, theirs] =
+                    [0, 1].map(|side| {
+                        let mut items: Vec<String> = deal.resources[side]
+                            .iter()
+                            .map(|resource| format!("{resource:?}"))
+                            .collect();
+                        if deal.gold_per_turn[side] > 0 {
+                            items.push(format!("{} gold per turn", deal.gold_per_turn[side]));
+                        }
+                        if deal.passage[side] {
+                            items.push("Right of Passage".to_owned());
+                        }
+                        if deal.protection {
+                            items.push("Mutual Protection".to_owned());
+                        }
+                        items.extend(deal.embargo[side].iter().map(|&target| {
+                            format!("Embargo against {}", self.players[target].name)
+                        }));
+                        items
+                    });
                 DealView {
                     id: deal.id,
                     ours,
@@ -174,6 +211,19 @@ impl Simulation {
 
     pub(crate) fn treasury_view(&self, owner: usize) -> Option<i32> {
         self.players.get(owner).map(|player| player.gold)
+    }
+
+    pub(crate) fn player_name_view(&self, owner: usize) -> String {
+        self.players
+            .get(owner)
+            .map_or_else(|| "Unknown nation".to_owned(), |player| player.name.clone())
+    }
+
+    pub(crate) fn worker_name_view(&self, unit_id: u32) -> String {
+        self.unit_by_id(unit_id).map_or_else(
+            || "Unavailable worker".to_owned(),
+            |unit| format!("{} ({}, {})", unit.kind.name(), unit.x, unit.y),
+        )
     }
 
     pub(crate) fn city_name_view(&self, city_id: u32) -> Option<String> {

@@ -202,6 +202,7 @@ mod tests {
             gold_per_turn: [0, 0],
             resources: [vec![Resource::Wine], vec![Resource::Silk]],
             started: game.turn,
+            ..Default::default()
         });
         let view = game.trade_view(HUMAN);
         assert_eq!(view.exports, [Resource::Wine]);

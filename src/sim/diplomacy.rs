@@ -5,6 +5,7 @@ use super::*;
 pub(in crate::sim) use deals::DealState;
 pub(crate) use deals::DealVerdict;
 mod attitude;
+mod clauses;
 mod contact;
 pub(in crate::sim) mod deals;
 mod espionage;
@@ -57,13 +58,35 @@ impl Pact {
 pub(crate) enum TreatyMap {
     World,
     Sea,
+    /// Only the tiles inside the giver's borders (Civ III's territory map).
+    Territory,
 }
 
 impl TreatyMap {
+    pub(crate) const ALL: [Self; 3] = [Self::World, Self::Sea, Self::Territory];
+
     fn flag(self) -> u64 {
         match self {
             Self::World => 2,
             Self::Sea => 4,
+            Self::Territory => 8,
+        }
+    }
+
+    /// Whether `giver` can pass on what it knows of this tile in the map.
+    pub(crate) fn includes(self, tile: &Tile, giver: usize) -> bool {
+        match self {
+            Self::World => true,
+            Self::Sea => tile.terrain.is_water(),
+            Self::Territory => tile.owner == Some(giver),
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::World => "World map",
+            Self::Sea => "Sea map",
+            Self::Territory => "Territory map",
         }
     }
 }
@@ -81,10 +104,30 @@ pub(crate) struct Concessions {
     /// Per-turn items: these start a deal instead of changing hands once.
     pub(crate) gold_per_turn: i32,
     resources: Vec<Resource>,
+    /// Right of Passage: the giver lets the receiver's military cross its
+    /// borders while they are at peace.
+    #[serde(default)]
+    passage: bool,
+    /// Mutual Protection: the giver defends the receiver. Treaties require it
+    /// on both sides or neither.
+    #[serde(default)]
+    protection: bool,
+    /// Trade Embargo: the giver stops trading with these civilizations.
+    #[serde(default)]
+    embargo: Vec<usize>,
+    /// Civilizations the giver introduces to the receiver.
+    #[serde(default)]
+    contacts: Vec<usize>,
+    /// Worker units the giver hands over.
+    #[serde(default)]
+    workers: Vec<u32>,
+    /// The giver lets the receiver establish an embassy with it.
+    #[serde(default)]
+    embassy: bool,
 }
 
 impl Concessions {
-    const VALID_MASK: u64 = 6;
+    const VALID_MASK: u64 = 14;
 
     pub(crate) fn set_gold(&self, gold: i32) -> Self {
         Self {
@@ -146,7 +189,7 @@ impl Concessions {
         if let Some(map) = map {
             access |= map.flag();
         } else {
-            access &= !(TreatyMap::World.flag() | TreatyMap::Sea.flag());
+            access &= !Self::VALID_MASK;
         }
         Self {
             access,
@@ -198,9 +241,104 @@ impl Concessions {
     }
 
     pub(crate) fn maps(&self) -> impl Iterator<Item = TreatyMap> + '_ {
-        [TreatyMap::World, TreatyMap::Sea]
+        TreatyMap::ALL
             .into_iter()
             .filter(|map| self.access & map.flag() != 0)
+    }
+
+    pub(crate) fn passage(&self) -> bool {
+        self.passage
+    }
+
+    pub(crate) fn set_passage(&self, passage: bool) -> Self {
+        Self {
+            passage,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn protection(&self) -> bool {
+        self.protection
+    }
+
+    pub(crate) fn set_protection(&self, protection: bool) -> Self {
+        Self {
+            protection,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn embargoes(&self) -> &[usize] {
+        &self.embargo
+    }
+
+    pub(crate) fn add_embargo(&self, target: usize) -> Self {
+        let mut changed = self.clone();
+        if !changed.embargo.contains(&target) {
+            changed.embargo.push(target);
+        }
+        changed
+    }
+
+    pub(crate) fn remove_embargo(&self, target: usize) -> Self {
+        let mut changed = self.clone();
+        changed.embargo.retain(|&known| known != target);
+        changed
+    }
+
+    pub(crate) fn contacts(&self) -> &[usize] {
+        &self.contacts
+    }
+
+    pub(crate) fn add_contact(&self, other: usize) -> Self {
+        let mut changed = self.clone();
+        if !changed.contacts.contains(&other) {
+            changed.contacts.push(other);
+        }
+        changed
+    }
+
+    pub(crate) fn remove_contact(&self, other: usize) -> Self {
+        let mut changed = self.clone();
+        changed.contacts.retain(|&known| known != other);
+        changed
+    }
+
+    pub(crate) fn embassy(&self) -> bool {
+        self.embassy
+    }
+
+    pub(crate) fn set_embassy(&self, embassy: bool) -> Self {
+        Self {
+            embassy,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn workers(&self) -> &[u32] {
+        &self.workers
+    }
+
+    pub(crate) fn add_worker(&self, unit: u32) -> Self {
+        let mut changed = self.clone();
+        if !changed.workers.contains(&unit) {
+            changed.workers.push(unit);
+        }
+        changed
+    }
+
+    pub(crate) fn remove_worker(&self, unit: u32) -> Self {
+        let mut changed = self.clone();
+        changed.workers.retain(|&known| known != unit);
+        changed
+    }
+
+    fn lists_are_unique(&self) -> bool {
+        fn unique<T: Ord + Copy>(items: &[T]) -> bool {
+            let mut seen = std::collections::BTreeSet::new();
+            items.iter().all(|&item| seen.insert(item))
+        }
+        unique(&self.embargo) && unique(&self.contacts) && unique(&self.workers)
     }
 }
 
@@ -683,6 +821,7 @@ impl Simulation {
                 && self.tile(x, y).owner.is_some_and(|owner| {
                     self.pact(unit.owner, owner) == Pact::Peace
                         && !self.military_access(unit.owner, owner)
+                        && !self.passage_granted(owner, unit.owner)
                 })
     }
 }

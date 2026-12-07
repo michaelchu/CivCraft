@@ -860,7 +860,7 @@ impl Simulation {
             let tile = &self.tiles[index];
             include(index)
                 && tile.known_by[giver]
-                && (map != TreatyMap::Sea || tile.terrain.is_water())
+                && map.includes(tile, giver)
                 && !(receiver == HUMAN && tile.visible)
                 && self
                     .observed_map

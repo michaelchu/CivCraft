@@ -112,6 +112,8 @@ pub(crate) struct DiplomacyMeetingView {
     pub(crate) pact_turns: i32,
     pub(crate) can_cancel_pact: bool,
     pub(crate) can_release: bool,
+    /// Whether a Mutual Protection pact could be signed now.
+    pub(crate) can_protect: bool,
     /// Every leader the arrows step through, in order.
     pub(crate) others: Vec<usize>,
     pub(crate) deals: Vec<DealView>,
@@ -150,6 +152,15 @@ pub(crate) struct TreatySideView {
     /// Spare copies it could send; empty unless the capitals are connected.
     pub(crate) luxuries: Vec<Resource>,
     pub(crate) strategics: Vec<Resource>,
+    /// Whether this side could grant Right of Passage now.
+    pub(crate) can_grant_passage: bool,
+    /// Whether the other side could establish an embassy with this one.
+    pub(crate) can_grant_embassy: bool,
+    pub(crate) workers: Vec<(u32, String)>,
+    /// Civilizations this side could introduce to the other.
+    pub(crate) contacts: Vec<(usize, String)>,
+    /// Civilizations this side could promise to stop trading with.
+    pub(crate) embargo_targets: Vec<(usize, String)>,
 }
 
 pub(crate) struct SpaceshipAssemblyView {

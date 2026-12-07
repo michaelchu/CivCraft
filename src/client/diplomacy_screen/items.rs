@@ -6,7 +6,10 @@ use crate::sim::{
 
 /// Rows of `diplo_icons.pcx`.
 const AGREEMENTS: usize = 0;
+const ALLIANCES: usize = 1;
+const EMBARGOES: usize = 2;
 const MAPS: usize = 3;
+const CONTACTS: usize = 4;
 const RESOURCES: usize = 5;
 const LUXURIES: usize = 6;
 const GOLD: usize = 7;
@@ -76,6 +79,41 @@ pub(super) fn groups(
     if offer.vassalage.is_some() {
         return vec![group("Agreements", AGREEMENTS, agreements)];
     }
+    let mut treaties = Vec::new();
+    if own.can_grant_passage && !terms.passage() {
+        treaties.push(("Right of Passage".to_owned(), put(terms.set_passage(true))));
+    }
+    if view.can_protect && !terms.protection() {
+        // A protection pact binds both nations, so it goes on both sides.
+        let mut changed = offer.clone();
+        changed.terms = changed.terms.map(|side| side.set_protection(true));
+        treaties.push((
+            "Mutual Protection Pact".to_owned(),
+            Pick::Put(Box::new(changed)),
+        ));
+    }
+    let embargoes = own
+        .embargo_targets
+        .iter()
+        .filter(|(target, _)| !terms.embargoes().contains(target))
+        .map(|(target, name)| (format!("Embargo {name}"), put(terms.add_embargo(*target))))
+        .collect();
+    let contacts = own
+        .contacts
+        .iter()
+        .filter(|(other, _)| !terms.contacts().contains(other))
+        .map(|(other, name)| (name.clone(), put(terms.add_contact(*other))))
+        .collect();
+    let mut contacts: Vec<(String, Pick)> = contacts;
+    if own.can_grant_embassy && !terms.embassy() {
+        contacts.insert(0, ("Embassy".to_owned(), put(terms.set_embassy(true))));
+    }
+    let workers = own
+        .workers
+        .iter()
+        .filter(|(unit, _)| !terms.workers().contains(unit))
+        .map(|(unit, name)| (name.clone(), put(terms.add_worker(*unit))))
+        .collect();
 
     let resources = |all: &[Resource]| {
         all.iter()
@@ -104,10 +142,10 @@ pub(super) fn groups(
             },
         ));
     }
-    let maps = [(TreatyMap::World, "World map"), (TreatyMap::Sea, "Sea map")]
+    let maps = TreatyMap::ALL
         .into_iter()
-        .filter(|(map, _)| !terms.maps().any(|on| on == *map))
-        .map(|(map, name)| (name.to_owned(), put(terms.set_map(Some(map)))))
+        .filter(|map| !terms.maps().any(|on| on == *map))
+        .map(|map| (map.name().to_owned(), put(terms.set_map(Some(map)))))
         .collect();
     let technology = own
         .technologies
@@ -124,10 +162,14 @@ pub(super) fn groups(
 
     vec![
         group("Agreements", AGREEMENTS, agreements),
+        group("Military Treaties", ALLIANCES, treaties),
+        group("Trade Embargoes", EMBARGOES, embargoes),
         group("Luxuries", LUXURIES, resources(&own.luxuries)),
         group("Resources", RESOURCES, resources(&own.strategics)),
         group(&format!("Gold ({} in treasury)", own.gold), GOLD, gold),
         group("Maps", MAPS, maps),
+        group("Contacts", CONTACTS, contacts),
+        group("Workers", CITIES, workers),
         group("Technology", TECHNOLOGY, technology),
         group("Cities", CITIES, cities),
     ]
@@ -147,6 +189,11 @@ mod tests {
             spare_income,
             luxuries: vec![Resource::Wine],
             strategics: Vec::new(),
+            can_grant_passage: false,
+            can_grant_embassy: false,
+            workers: Vec::new(),
+            contacts: Vec::new(),
+            embargo_targets: Vec::new(),
         }
     }
 
@@ -166,6 +213,7 @@ mod tests {
             pact_turns: 0,
             can_cancel_pact: false,
             can_release: false,
+            can_protect: false,
             others: vec![1],
             deals: Vec::new(),
             them: Default::default(),

@@ -89,9 +89,7 @@ impl Simulation {
             .range((giver, 0)..=(giver, usize::MAX))
             .filter(|((_, index), _)| {
                 let tile = &self.tiles[*index];
-                tile.known_by[giver]
-                    && !tile.known_by[receiver]
-                    && (map != TreatyMap::Sea || tile.terrain.is_water())
+                tile.known_by[giver] && !tile.known_by[receiver] && map.includes(tile, giver)
             })
             .count()
     }

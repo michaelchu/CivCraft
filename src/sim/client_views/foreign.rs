@@ -130,6 +130,7 @@ mod tests {
                 gold_per_turn: [0, 5],
                 resources: [vec![Resource::Wine], Vec::new()],
                 started: game.turn,
+                ..Default::default()
             });
         }
         let view = game.foreign_view(HUMAN);
@@ -151,6 +152,7 @@ mod tests {
             gold_per_turn: [3, 0],
             resources: [Vec::new(), Vec::new()],
             started: game.turn,
+            ..Default::default()
         });
         let joins_rivals = |view: &ForeignView| {
             let treaty = view.treaties.iter().any(|&(a, b, _)| a != 0 && b != 0);
