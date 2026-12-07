@@ -7,7 +7,7 @@ use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
-use crate::sim::ArmyView;
+use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 
 pub(super) struct MilitaryArt {
     screen: Texture2D,
@@ -44,6 +44,23 @@ const FIRST_ROW: f32 = 381.0;
 const ROW_HEIGHT: f32 = 45.0;
 /// Left edges of the two armies.
 const SIDES: [f32; 2] = [104.0, 562.0];
+/// A larger group wraps onto more rows, so that each icon stays clickable.
+const ICONS_PER_ROW: usize = 54;
+/// Width over which a row's icons are spread.
+const ICON_SPAN: f32 = 270.0;
+
+/// The army's rows: each group, with the units that fit on that row.
+fn army_rows(army: &ArmyView) -> Vec<(&UnitGroup, &[ListedUnit])> {
+    army.groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .units
+                .chunks(ICONS_PER_ROW)
+                .map(move |units| (group, units))
+        })
+        .collect()
+}
 
 impl Game {
     pub(super) fn scroll_unit_list(&mut self) {
@@ -57,15 +74,21 @@ impl Game {
         let army = if side == 0 {
             Some(&view.army)
         } else {
-            view.rivals.get(self.unit_list_rival)
+            self.shown_rival(&view)
         };
-        let last = army.map_or(0, |army| army.groups.len().saturating_sub(ROWS));
+        let last = army.map_or(0, |army| army_rows(army).len().saturating_sub(ROWS));
         let first = self.unit_list_scroll[side];
         self.unit_list_scroll[side] = if wheel < 0.0 {
             (first + 1).min(last)
         } else {
             first.saturating_sub(1).min(last)
         };
+    }
+
+    /// The chosen rival, or the last one if the list has since shortened.
+    fn shown_rival<'a>(&self, view: &'a MilitaryView) -> Option<&'a ArmyView> {
+        let last = view.rivals.len().checked_sub(1)?;
+        view.rivals.get(self.unit_list_rival.min(last))
     }
 
     pub(super) fn draw_unit_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -109,10 +132,7 @@ impl Game {
             None => centred("None", at(669.0, 170.0), 15, INK),
         }
 
-        let rival = view.rivals.get(
-            self.unit_list_rival
-                .min(view.rivals.len().saturating_sub(1)),
-        );
+        let rival = self.shown_rival(&view);
 
         // The advisor compares the two armies on screen.
         let (mood, advice) = match rival {
@@ -228,14 +248,15 @@ impl Game {
         if army.groups.is_empty() {
             draw_text("No units.", left, origin.y + FIRST_ROW + 5.0, 15.0, INK);
         }
-        let first = self.unit_list_scroll[side].min(army.groups.len().saturating_sub(ROWS));
-        for (row, group) in army.groups.iter().skip(first).take(ROWS).enumerate() {
+        let rows = army_rows(army);
+        let first = self.unit_list_scroll[side].min(rows.len().saturating_sub(ROWS));
+        for (row, &(group, units)) in rows.iter().skip(first).take(ROWS).enumerate() {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let label = format!("({}) {}", group.units.len(), group.name);
             text_in(&label, left, y + 5.0, 15.0, 105.0, INK);
             // Icons overlap more as the group grows, to stay on their side.
-            let step = (270.0 / group.units.len() as f32).min(32.0);
-            for (index, unit) in group.units.iter().enumerate() {
+            let step = (ICON_SPAN / group.units.len().min(ICONS_PER_ROW) as f32).min(32.0);
+            for (index, unit) in units.iter().enumerate() {
                 let centre = vec2(left + 126.0 + index as f32 * step, y).floor();
                 self.draw_unit_icon(assets, group.name, centre);
                 if side == 0 {
@@ -245,12 +266,12 @@ impl Game {
                 }
             }
         }
-        if army.groups.len() > ROWS {
+        if rows.len() > ROWS {
             let shown = format!(
-                "Types {}-{} of {}  (mouse wheel)",
+                "Rows {}-{} of {}  (mouse wheel)",
                 first + 1,
                 first + ROWS,
-                army.groups.len()
+                rows.len()
             );
             draw_text(&shown, left, origin.y + 326.0, 14.0, INK);
         }
@@ -269,5 +290,28 @@ impl Game {
                 },
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_group_wraps_and_keeps_every_unit() {
+        let units = (0..300).map(|id| ListedUnit { id, x: 0, y: 0 }).collect();
+        let army = ArmyView {
+            civilization: "Romans".to_owned(),
+            government: "Despotism",
+            groups: vec![UnitGroup {
+                name: "Warrior",
+                units,
+            }],
+        };
+        let rows = army_rows(&army);
+        assert_eq!(rows.len(), 6);
+        assert!(rows.iter().all(|(_, units)| units.len() <= ICONS_PER_ROW));
+        let listed = rows.iter().flat_map(|(_, units)| units.iter());
+        assert!(listed.map(|unit| unit.id).eq(0..300));
     }
 }

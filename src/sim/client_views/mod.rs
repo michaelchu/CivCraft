@@ -7,7 +7,7 @@ mod military;
 #[cfg(feature = "desktop")]
 pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
 #[cfg(feature = "desktop")]
-pub(crate) use military::{ArmyView, MilitaryView};
+pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 
 /// The values needed to draw the selected unit's context card, without
 /// exposing player, tile, transport, or movement-rule lookups to that view.

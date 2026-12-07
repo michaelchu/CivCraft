@@ -612,6 +612,8 @@ impl Game {
             }
             UiAction::SelectListedUnit(id, x, y) => {
                 self.overlay = Overlay::None;
+                // An order waiting for a target belongs to the unit left behind.
+                self.targeting = TargetingMode::None;
                 self.select_unit_group(vec![id], Some(id));
                 self.focus_camera_on(x, y);
             }
