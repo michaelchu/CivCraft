@@ -74,6 +74,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "advisor-military",
     "advisor-foreign",
     "advisor-culture",
+    "foreign-trades",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -271,6 +272,12 @@ impl Game {
             65 => self.perform_action(UiAction::ToggleUnitList),
             66 => self.perform_action(UiAction::ToggleForeignList),
             67 => self.perform_action(UiAction::ToggleCultureList),
+            68 => {
+                self.sim.review_fixture().trade(false);
+                self.perform_action(UiAction::ToggleForeignList);
+                self.perform_action(UiAction::ForeignTab(true));
+                self.perform_action(UiAction::ShowForeignLeader(1));
+            }
             9 => {
                 self.overlay = Overlay::Research;
                 self.center_research();

@@ -631,6 +631,7 @@ impl Game {
                 self.dragging = false;
                 self.foreign_leader = None;
                 self.foreign_page = 0;
+                self.foreign_trades_tab = false;
             }
             UiAction::ShowForeignLeader(owner) => self.foreign_leader = Some(owner),
             UiAction::ForeignPage(page) => self.foreign_page = page,
@@ -638,6 +639,8 @@ impl Game {
                 self.foreign_filters[kind] = !self.foreign_filters[kind];
             }
             UiAction::SetForeignFilters(on) => self.foreign_filters = [on; 3],
+            UiAction::ForeignTab(trades) => self.foreign_trades_tab = trades,
+            UiAction::ToggleForeignDeals => self.foreign_deal_lines = !self.foreign_deal_lines,
             UiAction::ShowCityCulture(city_id) => {
                 self.culture_city = Some(city_id);
                 self.culture_scroll[1] = 0;

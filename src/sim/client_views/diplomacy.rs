@@ -127,7 +127,7 @@ impl Simulation {
         }
     }
 
-    fn deal_views(&self, owner: usize) -> Vec<DealView> {
+    pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
         self.deals_between(HUMAN, owner)
             .map(|deal| {
                 let [ours, theirs] = [0, 1].map(|side| {

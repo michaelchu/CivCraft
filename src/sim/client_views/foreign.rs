@@ -2,6 +2,7 @@
 //! stand with one another.
 
 use super::super::*;
+use super::DealView;
 
 pub(crate) struct ForeignLeader {
     pub(crate) owner: usize,
@@ -15,6 +16,8 @@ pub(crate) struct ForeignLeader {
     pub(crate) can_negotiate: bool,
     /// Their strongest unit, known only through an embassy in peacetime.
     pub(crate) best_unit: Option<&'static str>,
+    /// Running deals with the human.
+    pub(crate) deals: Vec<DealView>,
 }
 
 pub(crate) struct ForeignView {
@@ -22,6 +25,8 @@ pub(crate) struct ForeignView {
     pub(crate) leaders: Vec<ForeignLeader>,
     /// Treaties between pairs of `leaders`, by index.
     pub(crate) treaties: Vec<(usize, usize, Pact)>,
+    /// Pairs of `leaders` with a running deal, by index.
+    pub(crate) trades: Vec<(usize, usize)>,
     pub(crate) era: usize,
 }
 
@@ -66,7 +71,20 @@ impl Simulation {
                     },
                     can_negotiate: other != owner && self.can_negotiate(other),
                     best_unit: self.reported_best_unit(owner, other),
+                    deals: if other == owner {
+                        Vec::new()
+                    } else {
+                        self.deal_views(other)
+                    },
                 }
+            })
+            .collect();
+        let trades = (0..leaders.len())
+            .flat_map(|a| (a + 1..leaders.len()).map(move |b| (a, b)))
+            .filter(|&(a, b)| {
+                self.deals_between(leaders[a].owner, leaders[b].owner)
+                    .next()
+                    .is_some()
             })
             .collect();
         let treaties = (0..leaders.len())
@@ -79,7 +97,38 @@ impl Simulation {
         ForeignView {
             leaders,
             treaties,
+            trades,
             era: self.advisor_era(owner),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::diplomacy::war_planning_game;
+
+    #[test]
+    fn running_deals_are_listed_with_their_leader_and_joined_by_a_line() {
+        let mut game = war_planning_game();
+        let view = game.foreign_view(HUMAN);
+        assert!(view.trades.is_empty());
+        assert!(view.leaders.iter().all(|leader| leader.deals.is_empty()));
+
+        for _ in 0..2 {
+            game.add_deal(crate::sim::diplomacy::deals::Deal {
+                id: 0,
+                parties: (HUMAN, 1),
+                gold_per_turn: [0, 5],
+                resources: [vec![Resource::Wine], Vec::new()],
+                started: game.turn,
+            });
+        }
+        let view = game.foreign_view(HUMAN);
+        assert_eq!(view.trades, [(0, 1)], "one line however many deals");
+        assert!(view.leaders[0].deals.is_empty());
+        assert_eq!(view.leaders[1].deals.len(), 2);
+        assert_eq!(view.leaders[1].deals[0].ours, ["Wine"]);
+        assert_eq!(view.leaders[1].deals[0].theirs, ["5 gold per turn"]);
     }
 }

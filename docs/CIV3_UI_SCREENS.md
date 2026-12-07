@@ -33,7 +33,7 @@ repository.
 | City list (done) | `Advisors/domestic`, `Advisors/domestic_icons`, `SmallHeads/popupDOMESTIC`, `SmallHeads/popHeads` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Unit list (done) | `Advisors/military`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Culture advisor (done) | `Advisors/culture`, `Advisors/cultureometer`, `SmallHeads/popupCULTURE` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
-| Foreign advisor (done, without the Trades tab) | `Advisors/foreign`, `Advisors/foreignTAB`, `SmallHeads/popupFOREIGN` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
+| Foreign advisor (done) | `Advisors/foreign`, `Advisors/foreignTAB`, `SmallHeads/popupFOREIGN` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Trade advisor (done) | `Advisors/trade`, `SmallHeads/popupTRADE` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Advisor switcher (done) | `SmallHeads/advisor_tab` (55x55 at `1+56c, 1+56r`; rows domestic, trade, military, foreign, culture, science) | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |

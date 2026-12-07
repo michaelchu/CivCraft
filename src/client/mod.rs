@@ -201,6 +201,9 @@ pub(crate) enum UiAction {
     ForeignPage(usize),
     ToggleForeignFilter(usize),
     SetForeignFilters(bool),
+    /// The Trades tab when true, else Treaties.
+    ForeignTab(bool),
+    ToggleForeignDeals,
     SelectListedUnit(u32, i32, i32),
     ShowRivalArmy(usize),
     ToggleReligion,
@@ -347,6 +350,9 @@ pub(crate) struct Game {
     foreign_page: usize,
     /// War, peace and alliance lines.
     foreign_filters: [bool; 3],
+    foreign_trades_tab: bool,
+    /// The Trades tab's switch for lines between trading leaders.
+    foreign_deal_lines: bool,
     unit_list_rival: usize,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
@@ -440,6 +446,8 @@ impl Game {
             foreign_leader: None,
             foreign_page: 0,
             foreign_filters: [true; 3],
+            foreign_trades_tab: false,
+            foreign_deal_lines: true,
             unit_list_rival: 0,
             espionage_target: None,
             espionage_rival_page: 0,

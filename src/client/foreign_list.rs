@@ -6,6 +6,7 @@ use super::city_list::{centred, sprite, wrap};
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
+use super::script_text;
 use super::*;
 use crate::sim::{ForeignLeader, ForeignView, Pact};
 use std::collections::HashMap;
@@ -18,6 +19,10 @@ pub(super) struct ForeignArt {
     advisor: Texture2D,
     speech: Texture2D,
     exit: Texture2D,
+    /// The round switches.
+    orbs: Texture2D,
+    /// Civ III's own words for this screen.
+    labels: Vec<String>,
     /// Round portraits by civilization id.
     heads: HashMap<&'static str, Texture2D>,
 }
@@ -63,12 +68,31 @@ impl ForeignArt {
             advisor: art("SmallHeads/popupFOREIGN")?,
             speech: art("Advisors/dialogbox")?,
             exit: art("Advisors/advisor_EXIT")?,
+            orbs: art("buttonsFINAL")?,
+            labels: script_text::labels(
+                &script_text::read(media, "labels.txt")?,
+                "FOREIGN_ADVISOR",
+            ),
             heads,
         })
     }
 }
 
 impl ForeignArt {
+    /// A heading as Civ III names it, or `ours` if its file lacks it.
+    fn label<'a>(&'a self, index: usize, ours: &'a str) -> &'a str {
+        self.labels.get(index).map_or(ours, String::as_str)
+    }
+
+    fn switch(&self, on: bool, centre: Vec2) {
+        let column = if on { 2.0 } else { 0.0 };
+        sprite(
+            &self.orbs,
+            Rect::new(1.0 + column * 21.0, 1.0, 20.0, 20.0),
+            centre - vec2(10.0, 10.0),
+        );
+    }
+
     /// The advisor in the top right with something to say. `mood` is 0 when
     /// content and 1 when not.
     pub(super) fn draw_advice(&self, advice: &str, mood: usize, era: usize, origin: Vec2) {
@@ -114,6 +138,8 @@ const RING: [(f32, f32); 8] = [
     (164.0, 404.0),
     (243.0, 224.0),
 ];
+/// Lines of deals the Trades box holds.
+const DEAL_ROWS: usize = 11;
 /// Rivals shown at once.
 const SEATS: usize = RING.len() - 1;
 const PORTRAIT: f32 = 114.0;
@@ -124,6 +150,14 @@ const KINDS: [(&str, Color); 3] = [
     ("Peace", Color::new(0.2, 0.25, 0.75, 1.0)),
     ("Alliance", Color::new(0.1, 0.55, 0.45, 1.0)),
 ];
+
+const DEAL_LINE: Color = Color::new(0.1, 0.45, 0.2, 1.0);
+/// Where `labels.txt` keeps each of this screen's words.
+const TREATIES: usize = 14;
+const TRADES: usize = 15;
+const ACTIVE: usize = 18;
+const PICK_OPPONENT: usize = 40;
+const NO_DEALS: usize = 41;
 
 fn kind(pact: Pact) -> usize {
     match pact {
@@ -163,13 +197,25 @@ impl Game {
             Some(at(x, y))
         };
 
-        for &(a, b, pact) in &view.treaties {
-            let line = kind(pact);
-            if (a != chosen && b != chosen) || !self.foreign_filters[line] {
+        let lines: Vec<(usize, usize, Color)> = if self.foreign_trades_tab {
+            view.trades
+                .iter()
+                .filter(|_| self.foreign_deal_lines)
+                .map(|&(a, b)| (a, b, DEAL_LINE))
+                .collect()
+        } else {
+            view.treaties
+                .iter()
+                .filter(|&&(_, _, pact)| self.foreign_filters[kind(pact)])
+                .map(|&(a, b, pact)| (a, b, KINDS[kind(pact)].1))
+                .collect()
+        };
+        for (a, b, color) in lines {
+            if a != chosen && b != chosen {
                 continue;
             }
             if let (Some(from), Some(to)) = (seat(a), seat(b)) {
-                draw_line(from.x, from.y, to.x, to.y, 3.0, KINDS[line].1);
+                draw_line(from.x, from.y, to.x, to.y, 3.0, color);
             }
         }
         for &index in &seated {
@@ -203,7 +249,13 @@ impl Game {
         }
 
         self.draw_foreign_advice(art, &view, chosen, origin);
-        self.draw_treaty_filters(art, origin, &mut actions);
+        self.draw_foreign_tabs(art, origin, &mut actions);
+        if self.foreign_trades_tab {
+            let opponent = (chosen != 0).then(|| &view.leaders[chosen]);
+            self.draw_foreign_deals(art, opponent, origin, &mut actions);
+        } else {
+            self.draw_treaty_filters(art, origin, &mut actions);
+        }
 
         let mut buttons = Vec::new();
         let leader = &view.leaders[chosen];
@@ -278,6 +330,111 @@ impl Game {
         art.draw_advice(&advice, mood, view.era, origin);
     }
 
+    /// The box and its two tabs.
+    fn draw_foreign_tabs(
+        &self,
+        art: &ForeignArt,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let corner = origin + BOX;
+        let column = if self.foreign_trades_tab { 225.0 } else { 0.0 };
+        sprite(
+            &art.tabs,
+            Rect::new(1.0 + column, 1.0, 222.0, 236.0),
+            corner,
+        );
+        for (index, ours, x, trades) in [
+            (TREATIES, "Treaties", 0.0, false),
+            (TRADES, "Trades", 88.0, true),
+        ] {
+            let color = if trades == self.foreign_trades_tab {
+                KINDS[1].1
+            } else {
+                INK
+            };
+            draw_text(
+                art.label(index, ours),
+                corner.x + x + 12.0,
+                corner.y + 16.0,
+                15.0,
+                color,
+            );
+            let tab = Rect::new(corner.x + x, corner.y, 78.0, 20.0);
+            actions.push((tab, UiAction::ForeignTab(trades)));
+        }
+    }
+
+    /// The Trades box: the line switch, then the deals with `opponent`.
+    fn draw_foreign_deals(
+        &self,
+        art: &ForeignArt,
+        opponent: Option<&ForeignLeader>,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let corner = origin + BOX;
+        let y = corner.y + 44.0;
+        art.switch(self.foreign_deal_lines, vec2(corner.x + 18.0, y));
+        draw_line(corner.x + 36.0, y, corner.x + 76.0, y, 2.0, DEAL_LINE);
+        centred(
+            art.label(ACTIVE, "Active"),
+            vec2(corner.x + 120.0, y + 5.0),
+            15,
+            DEAL_LINE,
+        );
+        draw_line(corner.x + 164.0, y, corner.x + 208.0, y, 2.0, DEAL_LINE);
+        let row = Rect::new(corner.x + 8.0, y - 14.0, 206.0, 28.0);
+        actions.push((row, UiAction::ToggleForeignDeals));
+
+        let mut text = Vec::new();
+        match opponent {
+            None => text.push(
+                art.label(PICK_OPPONENT, "Choose a leader to see your deals.")
+                    .to_owned(),
+            ),
+            Some(leader) if leader.deals.is_empty() => text.push(
+                art.label(NO_DEALS, "No running deals with them.")
+                    .to_owned(),
+            ),
+            Some(leader) => {
+                for deal in &leader.deals {
+                    for (side, items) in [("We give", &deal.ours), ("We get", &deal.theirs)] {
+                        if !items.is_empty() {
+                            text.push(format!("{side}: {}", items.join(", ")));
+                        }
+                    }
+                    text.push(match deal.turns_left {
+                        0 => "May be cancelled".to_owned(),
+                        1 => "1 turn left".to_owned(),
+                        turns => format!("{turns} turns left"),
+                    });
+                    text.push(String::new());
+                }
+            }
+        }
+        let rows: Vec<String> = text
+            .iter()
+            .flat_map(|line| {
+                if line.is_empty() {
+                    vec![String::new()]
+                } else {
+                    wrap(line, 15, 200.0)
+                }
+            })
+            .collect();
+        let shown = if rows.len() > DEAL_ROWS {
+            DEAL_ROWS - 1
+        } else {
+            rows.len()
+        };
+        let cut = (shown < rows.len()).then(|| "More in Diplomacy...".to_owned());
+        for (line, words) in rows[..shown].iter().chain(&cut).enumerate() {
+            let y = corner.y + 80.0 + line as f32 * 15.0;
+            draw_text(words, corner.x + 12.0, y, 15.0, INK);
+        }
+    }
+
     /// The Treaties box: a switch for each kind of line.
     fn draw_treaty_filters(
         &self,
@@ -286,27 +443,9 @@ impl Game {
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
         let corner = origin + BOX;
-        sprite(&art.tabs, Rect::new(1.0, 1.0, 222.0, 236.0), corner);
-        draw_text(
-            "Treaties",
-            corner.x + 12.0,
-            corner.y + 17.0,
-            15.0,
-            KINDS[1].1,
-        );
         for (index, (name, color)) in KINDS.into_iter().enumerate() {
             let y = corner.y + 52.0 + index as f32 * 33.0;
-            let switch = Rect::new(corner.x + 10.0, y - 8.0, 16.0, 16.0);
-            draw_rectangle(
-                switch.x,
-                switch.y,
-                switch.w,
-                switch.h,
-                Color::from_rgba(30, 110, 160, 255),
-            );
-            if self.foreign_filters[index] {
-                centred("X", switch.center() + vec2(0.0, 5.0), 15, WHITE);
-            }
+            art.switch(self.foreign_filters[index], vec2(corner.x + 18.0, y));
             draw_line(corner.x + 36.0, y, corner.x + 76.0, y, 2.0, color);
             centred(name, vec2(corner.x + 120.0, y + 5.0), 15, color);
             draw_line(corner.x + 164.0, y, corner.x + 208.0, y, 2.0, color);

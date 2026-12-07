@@ -24,8 +24,6 @@ The screen cannot match until the simulation has these.
 
 ## Not built yet
 
-- Foreign Advisor Trades tab. The game does have trade routes between the cities
-  of different civilizations, so the tab could show those.
 - Navigation: replace the floating top bar buttons with Civ III's three top-left
   buttons (`interface/menuButtons`).
 - Civilopedia, standings, game over, message history, save and load.
@@ -39,6 +37,8 @@ The screen cannot match until the simulation has these.
   ability icons.
 - Domestic Advisor: one number in each column where the original shows some
   pairs; no Mobilization box.
+- Foreign Advisor Trades tab: laid out from Civ III's text, with no screenshot
+  of the original. Only Active lines; no Potential or Embargo ones.
 - Foreign Advisor: Negotiate, Espionage and Diplomacy buttons that the
   original does not have; no small markers beside portraits (meaning unknown);
   the advisor's only intelligence is a rival's best unit.
