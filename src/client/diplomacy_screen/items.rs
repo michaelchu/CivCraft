@@ -74,7 +74,7 @@ pub(super) fn groups(
         }
     }
     if offer.vassalage.is_some() {
-        return vec![group("Diplomatic Agreements", AGREEMENTS, agreements)];
+        return vec![group("Agreements", AGREEMENTS, agreements)];
     }
 
     let resources = |all: &[Resource]| {
@@ -123,7 +123,7 @@ pub(super) fn groups(
         .collect();
 
     vec![
-        group("Diplomatic Agreements", AGREEMENTS, agreements),
+        group("Agreements", AGREEMENTS, agreements),
         group("Luxuries", LUXURIES, resources(&own.luxuries)),
         group("Resources", RESOURCES, resources(&own.strategics)),
         group(&format!("Gold ({} in treasury)", own.gold), GOLD, gold),
@@ -203,7 +203,7 @@ mod tests {
         offer.pact = Some(Pact::Ceasefire);
         let ours = groups(&view, 0, &offer, |_| String::new());
         assert!(named(&ours, "Luxuries").is_empty());
-        assert!(named(&ours, "Diplomatic").is_empty());
+        assert!(named(&ours, "Agreements").is_empty());
         let theirs = groups(&view, 1, &offer, |_| String::new());
         assert_eq!(labels(named(&theirs, "Luxuries")), ["Wine"]);
     }

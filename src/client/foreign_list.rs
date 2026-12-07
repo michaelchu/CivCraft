@@ -83,7 +83,18 @@ impl ForeignArt {
             origin + vec2(860.0, 0.0),
         );
         let speech = origin + vec2(808.0, 103.0);
-        sprite(&self.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
+        // Shorter than the art, to stay clear of the diplomacy columns.
+        draw_texture_ex(
+            &self.speech,
+            speech.x,
+            speech.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(0.0, 0.0, 207.0, 132.0)),
+                dest_size: Some(vec2(207.0, 104.0)),
+                ..Default::default()
+            },
+        );
         for (line, text) in wrap(advice, 15, 185.0).iter().enumerate() {
             let y = speech.y + 22.0 + line as f32 * 16.0;
             draw_text(text, speech.x + 11.0, y, 15.0, INK);
