@@ -4,11 +4,14 @@ use super::*;
 use crate::rules::TechEra;
 mod culture;
 mod domestic;
+mod foreign;
 mod military;
 #[cfg(feature = "desktop")]
 pub(crate) use culture::{CultureCity, CultureView};
 #[cfg(feature = "desktop")]
 pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
+#[cfg(feature = "desktop")]
+pub(crate) use foreign::{ForeignLeader, ForeignView};
 #[cfg(feature = "desktop")]
 pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 

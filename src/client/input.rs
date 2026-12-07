@@ -21,6 +21,10 @@ impl Game {
             self.perform_action(UiAction::ToggleUnitList);
             return;
         }
+        if is_key_pressed(KeyCode::F4) {
+            self.perform_action(UiAction::ToggleForeignList);
+            return;
+        }
         if is_key_pressed(KeyCode::F5) {
             self.perform_action(UiAction::ToggleCultureList);
             return;

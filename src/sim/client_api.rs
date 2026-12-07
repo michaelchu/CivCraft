@@ -376,6 +376,10 @@ impl ClientSimulation {
         self.simulation.spaceship_assembly_view(owner)
     }
 
+    pub(crate) fn foreign_view(&self, owner: usize) -> super::ForeignView {
+        self.simulation.foreign_view(owner)
+    }
+
     pub(crate) fn culture_view(&self, owner: usize) -> super::CultureView {
         self.simulation.culture_view(owner)
     }

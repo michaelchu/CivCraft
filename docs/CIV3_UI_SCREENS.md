@@ -7,6 +7,9 @@ are in [CIV3_UI_ART_INDEX.md](CIV3_UI_ART_INDEX.md). To browse the art locally:
 scripts/index-civ3-ui-art.py "$CIVCRAFT_SOURCE_DIR" --gallery /tmp/civ3-ui-art
 ```
 
+What is still missing or different is listed in
+[CIV3_UI_OPEN_ITEMS.md](CIV3_UI_OPEN_ITEMS.md).
+
 Sprite offsets are measured when a screen is built and recorded here then.
 Reference links are third-party screenshots of the original game. The owner
 confirmed the ones that had been viewed on 2026-12-06; none is copied into this
@@ -30,7 +33,7 @@ repository.
 | City list (done) | `Advisors/domestic`, `Advisors/domestic_icons`, `SmallHeads/popupDOMESTIC`, `SmallHeads/popHeads` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Unit list (done) | `Advisors/military`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Culture advisor (done) | `Advisors/culture`, `Advisors/cultureometer`, `SmallHeads/popupCULTURE` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
-| Foreign advisor | `Advisors/foreign`, `Advisors/foreignTAB`, `SmallHeads/popupFOREIGN` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
+| Foreign advisor (done, without the Trades tab) | `Advisors/foreign`, `Advisors/foreignTAB`, `SmallHeads/popupFOREIGN` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Trade advisor | `Advisors/trade`, `SmallHeads/popupTRADE` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Advisor switcher | `SmallHeads/advisor_tab` (55x55 at `1+56c, 1+56r`; rows domestic, trade, military, foreign, culture, science) | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) |
 | Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |
@@ -59,3 +62,4 @@ Screen positions are in the 1024x768 screen; sheet positions are source pixels.
 | `SmallHeads/popHeads` | 49x49 at `1+50c, 1+50r`; four rows per era (content, happy, angry, unhappy), then entertainer, scientist, taxman rows 16-18 with a column per era |
 | Unit list slots | map `80,91` (295x142); count boxes centred on `x` = 462; leader on `x` = 669; armies from `x` = 104 and 562, six rows centred on `y = 381+45i` |
 | Culture advisor slots | rows centred on `y = 335+45i`, eight to a screen; column centres 257, 326, 404, 501, 594; city panel `724,245` (262x461) |
+| Foreign advisor slots | portraits 114px (`*_all.pcx` at `1+115 era, 1+115 mood`); ring centres in `foreign_list.rs`; treaty box `737,300` |
