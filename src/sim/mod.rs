@@ -53,7 +53,7 @@ pub(crate) use client_views::{
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{
     ArmyView, CultureCity, CultureView, ForeignLeader, ForeignView, ListedUnit, MilitaryView,
-    TradeAdvice, TradeView, UnitGroup,
+    TradeAdvice, TradePartner, TradeView, UnitGroup,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{

@@ -2918,17 +2918,6 @@ impl ArtTileset {
     }
 
     pub(super) fn draw_resource(&self, resource: Resource, center: Vec2, size: Vec2) -> bool {
-        self.draw_resource_tinted(resource, center, size, WHITE)
-    }
-
-    /// The resource icon multiplied by `tint`, for instance to fade it.
-    pub(super) fn draw_resource_tinted(
-        &self,
-        resource: Resource,
-        center: Vec2,
-        size: Vec2,
-        tint: Color,
-    ) -> bool {
         let Some(art) = &self.resources else {
             return false;
         };
@@ -2937,22 +2926,11 @@ impl ArtTileset {
             return false;
         }
         let width = size.x * 0.44;
-        let center = center - vec2(0.0, size.y * 0.05);
-        draw_texture_ex(
+        draw_sprite(
             &art.texture,
-            center.x - width * 0.5,
-            center.y - width * 0.5,
-            tint,
-            DrawTextureParams {
-                dest_size: Some(vec2(width, width)),
-                source: Some(Rect::new(
-                    (col * 50 + 1) as f32,
-                    (row * 50 + 1) as f32,
-                    49.0,
-                    49.0,
-                )),
-                ..Default::default()
-            },
+            center - vec2(0.0, size.y * 0.05),
+            vec2(width, width),
+            Rect::new((col * 50 + 1) as f32, (row * 50 + 1) as f32, 49.0, 49.0),
         );
         true
     }

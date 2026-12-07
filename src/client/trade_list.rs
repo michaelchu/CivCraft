@@ -7,7 +7,7 @@ use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text::{self, Line};
 use super::*;
-use crate::sim::{TradeAdvice, TradeView};
+use crate::sim::{TradeAdvice, TradePartner, TradeView};
 use crate::world::Resource;
 use std::collections::HashMap;
 
@@ -157,23 +157,29 @@ fn scrollbar(
 }
 
 /// Icons in a row from `start`, closing up when there are too many to fit.
-fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32, faded: bool) {
+fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32) {
     let step = (width / resources.len().max(1) as f32).min(36.0);
     for (index, &resource) in resources.iter().enumerate() {
         let at = start + vec2(index as f32 * step + 14.0, 0.0);
-        let tint = if faded {
-            Color::new(1.0, 1.0, 1.0, 0.4)
-        } else {
-            WHITE
-        };
-        let size = vec2(70.0, 70.0);
         if !assets
             .art_tileset
-            .draw_resource_tinted(resource, at, size, tint)
+            .draw_resource(resource, at, vec2(70.0, 70.0))
         {
             draw_text(format!("{resource:?}"), at.x - 14.0, at.y, 13.0, INK);
         }
     }
+}
+
+/// The partners column: those we can trade with, then a heading (`None`) and
+/// those we cannot reach or are fighting.
+fn partner_rows(partners: &[TradePartner]) -> Vec<Option<&TradePartner>> {
+    let (open, closed): (Vec<_>, Vec<_>) = partners.iter().partition(|partner| partner.open);
+    let heading = (!closed.is_empty()).then_some(None);
+    open.into_iter()
+        .map(Some)
+        .chain(heading)
+        .chain(closed.into_iter().map(Some))
+        .collect()
 }
 
 impl Game {
@@ -193,7 +199,7 @@ impl Game {
         let (count, rows) = [
             (view.trading_cities.len(), CITY_ROWS),
             (view.unconnected_cities.len(), CITY_ROWS),
-            (view.partners.len(), PARTNER_ROWS),
+            (partner_rows(&view.partners).len(), PARTNER_ROWS),
         ][column];
         let scroll = &mut self.trade_scroll[column];
         *scroll = if up {
@@ -229,7 +235,7 @@ impl Game {
         ];
         for (name, resources, y) in rows {
             write(name, 98.0, y + 4.0, INK);
-            goods(assets, resources, at(166.0, y), 600.0, false);
+            goods(assets, resources, at(166.0, y), 600.0);
         }
 
         let cities = [
@@ -261,15 +267,19 @@ impl Game {
                 write(line, COLUMNS[2], 389.0 + row as f32 * 18.0, INK);
             }
         }
-        let first = self.trade_scroll[2].min(view.partners.len().saturating_sub(PARTNER_ROWS));
-        let shown = view.partners.iter().skip(first).take(PARTNER_ROWS);
-        for (row, partner) in shown.enumerate() {
+        let rows = partner_rows(&view.partners);
+        let first = self.trade_scroll[2].min(rows.len().saturating_sub(PARTNER_ROWS));
+        for (row, partner) in rows.iter().skip(first).take(PARTNER_ROWS).enumerate() {
             let y = 385.0 + row as f32 * 44.0;
-            write(&partner.name, COLUMNS[2], y + 4.0, INK);
-            goods(assets, &partner.offers, at(700.0, y), 240.0, !partner.open);
+            if let Some(partner) = partner {
+                write(&partner.name, COLUMNS[2], y + 4.0, INK);
+                goods(assets, &partner.offers, at(700.0, y), 240.0);
+            } else {
+                let closed = art.label(12, "Cannot Trade With");
+                write(closed, COLUMNS[2], y + 4.0, RED_INK);
+            }
         }
-
-        let count = view.partners.len();
+        let count = rows.len();
         scrollbar(art, origin, 2, first, count, PARTNER_ROWS, &mut actions);
 
         // The advisor, with the remark below.
@@ -302,6 +312,21 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partners_out_of_reach_come_after_their_own_heading() {
+        let partner = |name: &str, open| TradePartner {
+            name: name.to_owned(),
+            open,
+            offers: Vec::new(),
+        };
+        let partners = [partner("Far", false), partner("Near", true)];
+        let names: Vec<_> = partner_rows(&partners)
+            .into_iter()
+            .map(|row| row.map(|partner| partner.name.as_str()))
+            .collect();
+        assert_eq!(names, [Some("Near"), None, Some("Far")]);
+    }
 
     #[test]
     fn the_thumb_runs_from_the_top_of_its_track_to_the_bottom() {
