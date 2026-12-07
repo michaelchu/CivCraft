@@ -21,10 +21,13 @@ use crate::rules::engine_rules::{
 
 impl Simulation {
     pub(crate) fn victory_enabled(&self, condition: VictoryCondition) -> bool {
-        if condition == VictoryCondition::Culture {
-            return true;
+        let victories = self.game_rules.victories;
+        match condition {
+            VictoryCondition::Culture => victories.culture,
+            VictoryCondition::SpaceRace => victories.space_race,
+            VictoryCondition::Allied => victories.allied,
+            VictoryCondition::WorldPeace => condition.enabled_in_campaign(),
         }
-        condition.enabled_in_campaign()
     }
 
     fn advance_calendar(&mut self) {
@@ -334,6 +337,9 @@ impl Simulation {
             .campaign_civilizations()
             .filter(|&owner| self.player_alive(owner) && self.vassal_master(owner).is_none())
             .count();
+        if !self.game_rules.victories.conquest {
+            return;
+        }
         if (ai_only && living <= 1)
             || (!ai_only
                 && !self.campaign_civilizations().any(|owner| {

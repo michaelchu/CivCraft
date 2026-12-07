@@ -181,7 +181,7 @@ impl Simulation {
                         _ => true,
                     };
                     let turns = if available {
-                        let cost = city.production.cost();
+                        let cost = self.production_cost(city.owner, city.production);
                         let surplus = forecast.shield_surplus();
                         if city.shields >= cost {
                             Some(1)

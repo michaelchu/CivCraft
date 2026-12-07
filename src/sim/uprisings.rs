@@ -1,6 +1,7 @@
 //! Revolt risk and uprising resolution.
 
 use super::{villages::BARBARIAN_ONSET, *};
+use crate::rules::game_rules::Barbarians;
 
 #[derive(Clone, Copy)]
 struct BarbarianRoleUnit {
@@ -85,8 +86,16 @@ impl Simulation {
         if self.turn < BARBARIAN_ONSET {
             return;
         }
-        // Normal barbarian activity makes one attempt per 2,000 tiles.
-        for _ in 0..(self.tiles.len() / 2000).max(1) {
+        // Roaming makes one attempt per 2,000 tiles; the other levels scale it.
+        let roaming = (self.tiles.len() / 2000).max(1);
+        let attempts = match self.game_rules.barbarians {
+            Barbarians::None => 0,
+            Barbarians::Sedentary if self.turn % 2 != 0 => 0,
+            Barbarians::Sedentary | Barbarians::Roaming => roaming,
+            Barbarians::Restless => roaming * 2,
+            Barbarians::Raging => roaming * 4,
+        };
+        for _ in 0..attempts {
             let (x, y) = self
                 .map_wrap
                 .position(self.rand_below(self.tiles.len() as i32) as usize);

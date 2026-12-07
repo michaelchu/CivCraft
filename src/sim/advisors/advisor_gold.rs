@@ -202,7 +202,8 @@ impl Simulation {
                 Production::Unit(kind)
                     if kind.conquests_rule().require_support != 0
                         && self.unit_buildable(city, kind)
-                        && city.shields + surplus >= city.production.cost() =>
+                        && city.shields + surplus
+                            >= self.production_cost(city.owner, city.production) =>
                 {
                     unit_cost
                 }
@@ -481,7 +482,9 @@ impl Simulation {
                 continue;
             }
             let city = self.city_by_id(id).unwrap();
-            if city.shields + self.city_forecast(city).shield_surplus() >= city.production.cost() {
+            if city.shields + self.city_forecast(city).shield_surplus()
+                >= self.production_cost(city.owner, city.production)
+            {
                 continue;
             }
             let Some(price) = self.rush_cost(city) else {
@@ -577,7 +580,7 @@ impl Simulation {
                 continue;
             }
 
-            let missing = city.production.cost() - city.shields;
+            let missing = self.production_cost(city.owner, city.production) - city.shields;
             let surplus = self.city_forecast(city).shield_surplus();
             if missing <= surplus {
                 continue;

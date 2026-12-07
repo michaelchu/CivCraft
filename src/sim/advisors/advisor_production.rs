@@ -9,8 +9,7 @@ impl Simulation {
     /// Score multiplier protecting the item in production from a class switch.
     /// A switch keeps only half of the unprotected shields, so the item is
     /// favored by the fraction of its cost already invested (at most 2x).
-    fn switch_commitment(city: &City) -> f64 {
-        let cost = city.production.cost();
+    fn switch_commitment(city: &City, cost: i32) -> f64 {
         if cost <= 0 {
             return 1.0;
         }
@@ -799,7 +798,8 @@ impl Simulation {
                 && {
                     let strategy = self.strategic_priorities(city.owner);
                     !strategy.economic_crisis
-                        && (strategy.can_start_optional_war()
+                        && (strategy
+                            .can_start_optional_war(self.game_rules.aggression.extra_wars())
                             || self.city_by_id(objective.city).is_some_and(|target| {
                                 self.ai_war_plan_is_obligated(city.owner, target.owner)
                                     || (!strategy.space_program
@@ -1118,7 +1118,8 @@ impl Simulation {
             // forfeit; same-class switches and cities with nothing invested
             // switch freely.
             let current = city.production;
-            let commitment = Self::switch_commitment(city);
+            let commitment =
+                Self::switch_commitment(city, self.production_cost(city.owner, city.production));
             let score = |production: Production, want: f64, rival: Production| {
                 if commitment > 1.0 && production == current && rival.class() != current.class() {
                     want * commitment

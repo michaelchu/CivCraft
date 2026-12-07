@@ -38,8 +38,8 @@ pub(crate) struct StrategicPriorities {
 
 impl StrategicPriorities {
     /// This gates optional expansion, never defense, revenge or ally obligations.
-    pub(crate) fn can_start_optional_war(&self) -> bool {
-        !self.economic_crisis && self.wars == 0 && !self.space_program
+    pub(crate) fn can_start_optional_war(&self, extra_wars: usize) -> bool {
+        !self.economic_crisis && self.wars <= extra_wars && !self.space_program
     }
 }
 

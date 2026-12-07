@@ -333,7 +333,8 @@ impl Simulation {
                     && (plan.countdown < 0
                         || plan.reason.requires_readiness()
                             && !*optional_preparation.get_or_insert_with(|| {
-                                self.strategic_priorities(owner).can_start_optional_war()
+                                self.strategic_priorities(owner)
+                                    .can_start_optional_war(self.game_rules.aggression.extra_wars())
                             }))
                 {
                     return None;
@@ -702,7 +703,8 @@ impl Simulation {
         let strategy = self.strategic_priorities(owner);
         let aggression =
             crate::sim::ai_traits::fixed_default("aggressive") + (strategy.military - 100) / 5;
-        let war_threshold = aggression_war_threshold(aggression);
+        let war_threshold =
+            aggression_war_threshold(aggression) + self.game_rules.aggression.war_trust_shift();
         let target = contacts
             .iter()
             .copied()
@@ -716,10 +718,15 @@ impl Simulation {
                     - (self.relationship_war_adjustment(owner, target)
                         - self.religion_attitude(owner, target) * 10)
             });
-        let already_at_war = contacts.iter().any(|&target| self.at_war(owner, target));
-        if !already_at_war
+        let extra_wars = self.game_rules.aggression.extra_wars();
+        let too_many_wars = contacts
+            .iter()
+            .filter(|&&target| self.at_war(owner, target))
+            .count()
+            > extra_wars;
+        if !too_many_wars
             && !strategy.preparing
-            && strategy.can_start_optional_war()
+            && strategy.can_start_optional_war(extra_wars)
             && let Some(target) = target
             && self.diplomacy[&Self::relation_key(owner, target)].trust[usize::from(owner > target)]
                 < war_threshold
@@ -787,8 +794,13 @@ impl Simulation {
                             }
                             Some(_) if strategy.economic_crisis => "economic_recovery",
                             Some(_)
-                                if !strategy.can_start_optional_war()
-                                    || contacts.iter().any(|&other| self.at_war(owner, other)) =>
+                                if !strategy.can_start_optional_war(
+                                    self.game_rules.aggression.extra_wars(),
+                                ) || contacts
+                                    .iter()
+                                    .filter(|&&other| self.at_war(owner, other))
+                                    .count()
+                                    > self.game_rules.aggression.extra_wars() =>
                             {
                                 "other_strategic_commitment"
                             }

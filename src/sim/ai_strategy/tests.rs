@@ -50,7 +50,7 @@ fn active_space_program_prioritizes_science_without_blocking_defense() {
     let space = game.strategic_priorities(1);
     assert!(space.space_program);
     assert!(space.science > before.science);
-    assert!(!space.can_start_optional_war());
+    assert!(!space.can_start_optional_war(0));
     game.sign_pact(1, 2, Pact::War);
     assert_eq!(game.strategic_priorities(1).posture, Posture::Defend);
 }

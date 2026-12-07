@@ -99,6 +99,15 @@ impl Simulation {
             }
             free += i64::from(allowance);
         }
+        if let Some(handicaps) = self.ai_handicaps(owner) {
+            let cities = self
+                .cities
+                .iter()
+                .filter(|city| city.owner == owner)
+                .count();
+            free += i64::from(handicaps.ai_free_support)
+                + i64::from(handicaps.ai_free_support_per_city) * cities as i64;
+        }
         let mut supported: Vec<_> = self
             .units
             .iter()

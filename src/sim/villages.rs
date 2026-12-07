@@ -110,6 +110,9 @@ impl Simulation {
         {
             return "The village was abandoned.".into();
         }
+        if self.game_rules.barbarians == crate::rules::game_rules::Barbarians::None {
+            return "The village was abandoned.".into();
+        }
 
         if self.turn
             >= crate::rules::native::settlements()

@@ -236,7 +236,9 @@ impl Simulation {
 
     /// Civ III checks both a legendary city and a leading cultural empire.
     pub(super) fn check_cultural_victory(&mut self) {
-        if self.game_over.is_some() {
+        if self.game_over.is_some()
+            || !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::Culture)
+        {
             return;
         }
 

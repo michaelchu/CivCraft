@@ -16,6 +16,7 @@ mod research;
 pub(crate) use research::{Tech, TechEra};
 
 pub(crate) mod civilizations;
+pub(crate) mod game_rules;
 pub(crate) mod native;
 
 // The shared model keeps engine mechanics data separate from Civ III source

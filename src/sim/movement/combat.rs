@@ -87,7 +87,19 @@ impl Simulation {
         )
         .with_action(action);
         let bonus = context.effect(EffectKind::AttackBonus);
-        let bonus = i32::try_from(bonus).expect("campaign C2C3 attack bonus fits in i32");
+        let mut bonus = i32::try_from(bonus).expect("campaign C2C3 attack bonus fits in i32");
+        if !self.players[attacker.owner].ai
+            && self
+                .units
+                .iter()
+                .any(|unit| unit.owner == BARBARIANS && (unit.x, unit.y) == (x, y))
+        {
+            bonus += self
+                .game_rules
+                .difficulty
+                .handicaps()
+                .barbarian_attack_bonus;
+        }
         apply_percent_bonus(base_power, bonus)
     }
 

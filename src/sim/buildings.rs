@@ -37,7 +37,7 @@ impl Simulation {
         {
             return None;
         }
-        let missing = city.production.cost() - city.shields;
+        let missing = self.production_cost(city.owner, city.production) - city.shields;
         if missing <= 0 {
             return None;
         }
@@ -72,8 +72,9 @@ impl Simulation {
             return false;
         }
         self.players[owner].gold -= cost;
+        let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
-        city.shields = city.production.cost();
+        city.shields = needed;
         city.bought_production = true;
         self.trace.emit(
             self.turn,
