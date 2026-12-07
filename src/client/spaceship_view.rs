@@ -2,7 +2,7 @@
 //! as the ten components are built. Pointing at a component lights its place.
 
 use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite};
+use super::city_list::{centred, exit_box, sprite};
 use super::media::MediaResolver;
 use super::*;
 use crate::sim::SpaceshipPartView;
@@ -94,6 +94,8 @@ pub(super) struct SpaceshipArt {
     bar: Texture2D,
     button: Texture2D,
     eye: Texture2D,
+    /// The close button: plain, pointed at and pressed.
+    exit: Texture2D,
     /// Civ III's own words, from its MODULES heading on, as the Conquests
     /// labels file lists them.
     words: Vec<String>,
@@ -120,13 +122,14 @@ fn covered(image: &Image) -> Rect {
 
 impl SpaceshipArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let image = |name: &str| -> AssetResult<Image> {
-            let path = media.resolve(&format!("Art/SpaceShip/{name}.pcx"))?;
+        let art = |name: &str| -> AssetResult<Image> {
+            let path = media.resolve(name)?;
             let bytes =
                 std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
             super::tileset::decode_pcx(&bytes, &[254, 255])
                 .map_err(|error| AssetError::decode(&path, error))
         };
+        let image = |name: &str| art(&format!("Art/SpaceShip/{name}.pcx"));
         let upload = |image: &Image| {
             let texture = Texture2D::from_image(image);
             texture.set_filter(FilterMode::Nearest);
@@ -171,6 +174,7 @@ impl SpaceshipArt {
             bar: upload(&image("progressbar")?),
             button: upload(&image("launchbutton")?),
             eye: upload(&image("bigbrother")?),
+            exit: upload(&art("Art/exitBox-backgroundStates.pcx")?),
             words,
         })
     }
@@ -346,14 +350,7 @@ impl Game {
             }
         }
 
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        sprite(
-            &assets.research.exit,
-            Rect::new(column, 1.0, 25.0, 29.0),
-            exit.point(),
-        );
-        actions.push((exit, UiAction::ToggleSpaceship));
+        exit_box(&art.exit, origin, UiAction::ToggleSpaceship, &mut actions);
         actions
     }
 

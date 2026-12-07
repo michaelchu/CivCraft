@@ -195,10 +195,7 @@ impl Game {
             centred(&label, button.center() + vec2(0.0, 5.0), 15);
             actions.push((button, UiAction::ResearchAge(index)));
         }
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        draw_sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        actions.push((exit, UiAction::CloseResearch));
+        super::city_list::exit_box(&art.exit, origin, UiAction::CloseResearch, &mut actions);
         if self
             .sim
             .top_bar_view(HUMAN)

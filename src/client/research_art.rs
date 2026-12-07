@@ -189,7 +189,7 @@ impl ResearchArt {
             advisor: keyed(&media.resolve("Art/SmallHeads/popupSCIENCE.pcx")?)?,
             speech: keyed(&media.resolve("Art/Advisors/dialogbox.pcx")?)?,
             button: keyed(&media.resolve("Art/Tech Chooser/scienceNAV.pcx")?)?,
-            exit: keyed(&media.resolve("Art/Advisors/advisor_EXIT.pcx")?)?,
+            exit: keyed(&media.resolve("Art/exitBox-backgroundStates.pcx")?)?,
             optional: keyed(&media.resolve("Art/Advisors/non_required.pcx")?)?,
         })
     }

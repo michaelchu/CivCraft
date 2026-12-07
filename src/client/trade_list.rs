@@ -47,7 +47,7 @@ impl TradeArt {
             screen: art("Advisors/trade")?,
             advisor: art("SmallHeads/popupTRADE")?,
             speech: art("Advisors/dialogbox")?,
-            exit: art("Advisors/advisor_EXIT")?,
+            exit: art("exitBox-backgroundStates")?,
             scroll: art("scroll")?,
             labels: script_text::labels(&labels, "TRADE_ADVISOR"),
             advice: script_text::advice(&script_text::read(media, "script.txt")?),
@@ -216,7 +216,6 @@ impl Game {
         let art = &assets.trade;
         let view: TradeView = self.sim.trade_view(HUMAN);
         let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
-        let mouse = Vec2::from(mouse_position());
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();
         let write = |text: &str, x: f32, y: f32, color: Color| {
@@ -303,10 +302,7 @@ impl Game {
             draw_text(line, speech.x + 11.0, y, 15.0, INK);
         }
 
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        actions.push((exit, UiAction::ToggleTradeList));
+        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleTradeList, &mut actions);
         actions
     }
 }

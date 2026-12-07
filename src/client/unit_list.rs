@@ -32,7 +32,7 @@ impl MilitaryArt {
             screen: art("Advisors/military", &[])?,
             advisor: art("SmallHeads/popupMILITARY", &[254, 255])?,
             speech: art("Advisors/dialogbox", &[254, 255])?,
-            exit: art("Advisors/advisor_EXIT", &[254, 255])?,
+            exit: art("exitBox-backgroundStates", &[254, 255])?,
         })
     }
 }
@@ -209,10 +209,7 @@ impl Game {
             }
         }
 
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        actions.push((exit, UiAction::ToggleUnitList));
+        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleUnitList, &mut actions);
         actions
     }
 

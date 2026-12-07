@@ -35,7 +35,7 @@ impl CultureArt {
             meter: keyed("Advisors/cultureometer")?,
             advisor: keyed("SmallHeads/popupCULTURE")?,
             speech: keyed("Advisors/dialogbox")?,
-            exit: keyed("Advisors/advisor_EXIT")?,
+            exit: keyed("exitBox-backgroundStates")?,
         })
     }
 }
@@ -197,10 +197,7 @@ impl Game {
             self.draw_culture_sources(assets, city, origin);
         }
 
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        actions.push((exit, UiAction::ToggleCultureList));
+        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleCultureList, &mut actions);
         super::main_menu::draw_screen_link(
             "Religion",
             origin + vec2(70.0, 728.0),

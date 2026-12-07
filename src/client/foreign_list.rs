@@ -77,7 +77,7 @@ impl ForeignArt {
             highlight: art("Advisors/leader_highlight")?,
             advisor: art("SmallHeads/popupFOREIGN")?,
             speech: art("Advisors/dialogbox")?,
-            exit: art("Advisors/advisor_EXIT")?,
+            exit: art("exitBox-backgroundStates")?,
             orbs: art("buttonsFINAL")?,
             labels: script_text::labels(
                 &script_text::read(media, "labels.txt")?,
@@ -350,10 +350,7 @@ impl Game {
             actions.push((button, UiAction::ForeignPage((page + 1) % pages)));
         }
 
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        actions.push((exit, UiAction::ToggleForeignList));
+        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleForeignList, &mut actions);
         actions
     }
 

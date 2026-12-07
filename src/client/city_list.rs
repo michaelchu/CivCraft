@@ -41,7 +41,7 @@ impl DomesticArt {
             heads: keyed("SmallHeads/popHeads")?,
             advisor: keyed("SmallHeads/popupDOMESTIC")?,
             speech: keyed("Advisors/dialogbox")?,
-            exit: keyed("Advisors/advisor_EXIT")?,
+            exit: keyed("exitBox-backgroundStates")?,
             popups: {
                 let script = script_text::read(media, "script.txt")?;
                 [
@@ -181,10 +181,7 @@ impl Game {
             draw_text(&shown, origin.x + 80.0, origin.y + 706.0, 15.0, INK);
         }
 
-        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
-        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
-        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        actions.push((exit, UiAction::ToggleCityList));
+        exit_box(&art.exit, origin, UiAction::ToggleCityList, &mut actions);
         actions
     }
 
@@ -410,6 +407,27 @@ pub(super) fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
             ..Default::default()
         },
     );
+}
+
+/// Civ III's close button in a 1024x768 screen's bottom right corner, from
+/// `Art/exitBox-backgroundStates.pcx`: plain, pointed at and pressed.
+pub(super) fn exit_box(
+    states: &Texture2D,
+    origin: Vec2,
+    close: UiAction,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    let exit = Rect::new(origin.x + 952.0, origin.y + 720.0, 72.0, 48.0);
+    let column = match (
+        exit.contains(ui_pointer()),
+        is_mouse_button_down(MouseButton::Left),
+    ) {
+        (false, _) => 0.0,
+        (true, false) => 72.0,
+        (true, true) => 144.0,
+    };
+    sprite(states, Rect::new(column, 0.0, 72.0, 48.0), exit.point());
+    actions.push((exit, close));
 }
 
 pub(super) fn centred(text: &str, at: Vec2, size: u16, color: Color) {
