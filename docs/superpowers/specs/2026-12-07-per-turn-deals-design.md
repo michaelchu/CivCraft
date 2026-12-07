@@ -75,10 +75,23 @@ Diplomacy uses Civ III's own screen and art, replacing our negotiation panel.
 - `diplo_icons.pcx` and the arrows from the same folder, and the leader portraits
   from `Art/Leaderheads`.
 
-Fixed 1024x768 like the other Civ III screens. Everything the old panel can do
-stays reachable, including vassal offers. Running deals appear there with their
-turns left, and a deal past its term can be cancelled. A message announces each
-deal that ends and why.
+Fixed 1024x768 over the map, laid out as in Civ III
+([reference](https://civilization.fandom.com/wiki/Diplomacy_(Civ3)?file=Diplomacy_screen_%28Civ3%29.jpg)):
+
+- The leader's portrait at the top centre, then their civilization, attitude and
+  words.
+- Their tradeable items in the left column and ours in the right, grouped (maps,
+  luxuries, gold with treasury, per turn and lump sum, technology, cities), each
+  group with its icon.
+- The table in the middle: what they offer and what they want, with "This deal
+  will last for 20 turns" below when it has a per-turn item.
+- Our replies as quoted lines under the table.
+- **Clear Table**, **New** and **Active** along the bottom. **Active** shows the
+  running deals with turns left; a deal past its term is cancelled there.
+
+Everything the old panel can do stays reachable, including vassal offers, in
+groups of the same style. A message announces each deal that ends and why. The
+advisor's comment in the top right is left for later.
 
 ## Order of work
 
