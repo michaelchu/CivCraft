@@ -64,7 +64,7 @@ pub(crate) use client_views::{
     UnitFidgetView,
 };
 #[cfg(feature = "desktop")]
-pub(crate) use diplomacy::EspionageRivalView;
+pub(crate) use diplomacy::{EspionageAssets, EspionageRivalView};
 #[cfg(test)]
 pub(crate) use notifications::NotificationCategory;
 #[cfg(feature = "desktop")]

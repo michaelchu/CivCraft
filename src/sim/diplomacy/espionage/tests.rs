@@ -288,3 +288,20 @@ fn propaganda_costs_more_for_a_city_with_buildings_and_wonders() {
         "improvements raise the price: {bare} vs {with_improvements}"
     );
 }
+
+#[test]
+fn the_price_quoted_is_the_price_paid() {
+    for mission in [
+        EspionageMission::EstablishEmbassy,
+        EspionageMission::StealTechnology,
+    ] {
+        let mut game = espionage_game();
+        if mission != EspionageMission::EstablishEmbassy {
+            set_embassy(&mut game, HUMAN, 1);
+        }
+        let quote = game.espionage_quote(1, mission, None, EspionageRisk::Safely);
+        let gold = game.players[HUMAN].gold;
+        assert!(game.perform_espionage(1, mission, None, EspionageRisk::Safely));
+        assert_eq!(gold - game.players[HUMAN].gold, quote);
+    }
+}

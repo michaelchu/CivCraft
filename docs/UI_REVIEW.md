@@ -97,7 +97,7 @@ from restoring a previously selected unit on its first draw.
 | Revolution | No government screen. The Domestic Advisor's government box, or Shift+G, opens the advisor's question; when the anarchy ends, Civ III's "Government Types" popup takes the choice. Rates and mobilization are on the Domestic Advisor. |
 | Diplomacy | The negotiation meeting centers the leader portrait and deal table, with tradable items on each civilization's side; map and city offers remain available in narrower windows. |
 | City deals / treaties | Names stay clear of purchase controls; treaty columns fit independently and reserve footer space. |
-| Spy / investigation | Common frame, bounded titles and content, shared Previous/Next footer with page count. |
+| Espionage | Civ III's own screen (Shift+E): civilizations met, diplomatic or spy missions, a city, the care to take with its cost, then Execute. Stolen military plans are listed where the cities are. |
 | Research tree | Pixel-bounded summaries and details, consistent tab gutters; tree drawing is unchanged. |
 | Spaceship | Common frame, a ten-part checklist and bounded prose. |
 
@@ -149,6 +149,7 @@ For a quick on-demand check, select a scene by name:
 
 ```sh
 ./target/release/civcraft --ui-review /tmp/civcraft-title --ui-scene title-screen
+./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-espionage --ui-scene espionage
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-borders --ui-scene touching-borders
 ./target/release/civcraft --seed 1337 --ui-review /tmp/civcraft-campaign --ui-scene campaign-after-turn
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-first-contact --ui-scene first-contact

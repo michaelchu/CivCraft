@@ -22,18 +22,6 @@ pub(crate) enum EspionageMission {
 }
 
 impl EspionageMission {
-    pub(crate) const ALL: [Self; 9] = [
-        Self::EstablishEmbassy,
-        Self::InvestigateCity,
-        Self::StealTechnology,
-        Self::PlantSpy,
-        Self::StealWorldMap,
-        Self::StealMilitaryPlans,
-        Self::SabotageProduction,
-        Self::InitiatePropaganda,
-        Self::ExposeEnemySpy,
-    ];
-
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::EstablishEmbassy => "Establish Embassy",
@@ -114,6 +102,21 @@ pub(crate) struct EspionageRivalView {
     pub(crate) can_plant_spy: bool,
     pub(crate) cities: Vec<(u32, String)>,
     pub(crate) military_units: Vec<(String, i32, i32)>,
+    pub(crate) civilization_id: Option<String>,
+    /// The column of the leader's portraits.
+    pub(crate) era: usize,
+    /// Whether the planted Spy is a veteran; `None` without one.
+    pub(crate) spy_veteran: Option<bool>,
+}
+
+/// What the player brings to espionage.
+#[derive(Clone, Debug)]
+pub(crate) struct EspionageAssets {
+    pub(crate) nation: String,
+    pub(crate) treasury: i32,
+    pub(crate) diplomatic_advance: bool,
+    pub(crate) espionage_advance: bool,
+    pub(crate) intelligence_agency: bool,
 }
 
 impl Simulation {
@@ -174,9 +177,61 @@ impl Simulation {
                         }),
                     cities,
                     military_units,
+                    civilization_id: self.players[owner].civilization_id.clone(),
+                    era: self.advisor_era(owner),
+                    spy_veteran: relation
+                        .and_then(|relation| relation.spy[direction])
+                        .map(|spy| spy.veteran),
                 }
             })
             .collect()
+    }
+
+    pub(crate) fn espionage_assets_view(&self) -> EspionageAssets {
+        EspionageAssets {
+            nation: self.players[HUMAN].name.clone(),
+            treasury: self.players[HUMAN].gold,
+            diplomatic_advance: self.espionage_available(),
+            espionage_advance: self.has_tech(HUMAN, Tech::ESPIONAGE),
+            intelligence_agency: self.has_active_intelligence_agency(HUMAN),
+        }
+    }
+
+    /// What a mission would cost the player.
+    pub(crate) fn espionage_quote(
+        &self,
+        opponent: usize,
+        mission: EspionageMission,
+        city_id: Option<u32>,
+        risk: EspionageRisk,
+    ) -> i32 {
+        self.espionage_price(HUMAN, opponent, mission, city_id, risk)
+    }
+
+    /// City missions are priced by their target, the rest by the capital.
+    fn espionage_price(
+        &self,
+        actor: usize,
+        opponent: usize,
+        mission: EspionageMission,
+        city_id: Option<u32>,
+        risk: EspionageRisk,
+    ) -> i32 {
+        let target = city_id.and_then(|id| self.cities.iter().find(|city| city.id == id));
+        let city = target.or_else(|| {
+            self.cities
+                .iter()
+                .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
+                .or_else(|| self.cities.iter().find(|city| city.owner == opponent))
+        });
+        let without_a_city = match mission {
+            EspionageMission::EstablishEmbassy => 20,
+            EspionageMission::PlantSpy => 60,
+            _ => 10,
+        };
+        city.map_or(without_a_city, |city| {
+            self.espionage_cost(actor, opponent, city, mission, risk)
+        })
     }
 
     fn has_active_intelligence_agency(&self, owner: usize) -> bool {
@@ -408,9 +463,7 @@ impl Simulation {
                 .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
                 .or_else(|| self.cities.iter().find(|city| city.owner == opponent))
                 .cloned();
-            let cost = capital.as_ref().map_or(20, |city| {
-                self.espionage_cost(actor, opponent, city, mission, risk)
-            });
+            let cost = self.espionage_price(actor, opponent, mission, None, risk);
             if !self.spend_espionage_gold(actor, cost) {
                 return fail(self, "Your treasury cannot cover the embassy cost.");
             }
@@ -452,14 +505,7 @@ impl Simulation {
                     "A failed planting attempt is still being investigated.",
                 );
             }
-            let capital = self
-                .cities
-                .iter()
-                .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
-                .or_else(|| self.cities.iter().find(|city| city.owner == opponent));
-            let cost = capital.map_or(60, |city| {
-                self.espionage_cost(actor, opponent, city, mission, risk)
-            });
+            let cost = self.espionage_price(actor, opponent, mission, None, risk);
             if !self.spend_espionage_gold(actor, cost) {
                 return fail(self, "Your treasury cannot cover the Spy planting cost.");
             }
@@ -531,10 +577,7 @@ impl Simulation {
         }
 
         let city = target.cloned();
-        let cost = city.as_ref().map_or_else(
-            || self.espionage_cost_for_opponent(actor, opponent, mission, risk),
-            |city| self.espionage_cost(actor, opponent, city, mission, risk),
-        );
+        let cost = self.espionage_price(actor, opponent, mission, city_id, risk);
         if !self.spend_espionage_gold(actor, cost) {
             return fail(self, "Your treasury cannot cover that mission.");
         }
@@ -832,23 +875,6 @@ impl Simulation {
         }
         self.players[owner].gold -= cost;
         true
-    }
-
-    fn espionage_cost_for_opponent(
-        &self,
-        actor: usize,
-        opponent: usize,
-        mission: EspionageMission,
-        risk: EspionageRisk,
-    ) -> i32 {
-        let capital = self
-            .cities
-            .iter()
-            .find(|city| city.owner == opponent && city.has_building(Building::PALACE))
-            .or_else(|| self.cities.iter().find(|city| city.owner == opponent));
-        capital.map_or(10, |city| {
-            self.espionage_cost(actor, opponent, city, mission, risk)
-        })
     }
 
     fn espionage_cost(

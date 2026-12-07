@@ -443,34 +443,30 @@ impl Game {
             }
             UiAction::ToggleEspionage => {
                 self.overlay.toggle(Overlay::Espionage);
-                self.espionage_target = None;
-                self.espionage_rival_page = 0;
-                self.espionage_city = None;
-                self.espionage_city_page = 0;
-                self.espionage_military_page = 0;
+                self.espionage = Default::default();
             }
-            UiAction::EspionageOpponent(owner) => {
-                self.espionage_target = Some(owner);
-                self.espionage_city = None;
-                self.espionage_city_page = 0;
-                self.espionage_military_page = 0;
+            UiAction::EspionageOpponent(owner) => self.espionage.pick(owner),
+            UiAction::EspionageType(spy) => {
+                self.espionage.spy = spy;
+                self.espionage.drop_mission();
             }
-            UiAction::EspionageRivalPage(page) => {
-                self.espionage_rival_page = page;
-                self.espionage_target = None;
-                self.espionage_city = None;
+            UiAction::EspionageMission(mission) => {
+                self.espionage.drop_mission();
+                self.espionage.mission = Some(mission);
             }
-            UiAction::EspionageCity(city) => self.espionage_city = Some(city),
-            UiAction::EspionageCityPage(page) => {
-                self.espionage_city_page = page;
-                self.espionage_city = None;
+            UiAction::EspionageCity(city) => self.espionage.city = Some(city),
+            UiAction::EspionageRisk(risk) => self.espionage.risk = Some(risk),
+            UiAction::EspionageRivalsFrom(row) => self.espionage.rivals_from = row,
+            UiAction::EspionageCitiesFrom(row) => self.espionage.cities_from = row,
+            UiAction::ExecuteEspionage => {
+                // Closes, so the report of what happened can be read.
+                if let Some((owner, mission, city, risk)) = self.espionage_order() {
+                    self.overlay.close(Overlay::Espionage);
+                    self.sim
+                        .apply(Command::Espionage(owner, mission, city, risk));
+                }
             }
-            UiAction::EspionageMilitaryPage(page) => self.espionage_military_page = page,
-            UiAction::EspionageRisk(risk) => self.espionage_risk = risk,
-            UiAction::PerformEspionage(owner, mission, city, risk) => {
-                self.sim
-                    .apply(Command::Espionage(owner, mission, city, risk));
-            }
+            UiAction::CancelEspionage => self.espionage.drop_mission(),
             UiAction::OpenDiplomacyWith(owner) => {
                 self.overlay = Overlay::Diplomacy;
                 self.diplomacy = self.meeting_with(Some(owner));

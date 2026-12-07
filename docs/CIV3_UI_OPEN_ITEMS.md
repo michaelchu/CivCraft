@@ -55,7 +55,7 @@ The screen cannot match until the simulation has these.
 
 ## Still reached through older panels
 
-Espionage, religion and the spaceship.
+Religion and the spaceship.
 
 ## Choices to confirm
 

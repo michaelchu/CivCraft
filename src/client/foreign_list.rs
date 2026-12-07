@@ -98,6 +98,30 @@ impl ForeignArt {
         self.labels.get(index).map_or(ours, String::as_str)
     }
 
+    /// A leader's content face, shrunk into `at`; false without their art.
+    pub(super) fn small_head(&self, civilization: Option<&str>, era: usize, at: Rect) -> bool {
+        let Some(head) = civilization.and_then(|id| self.heads.get(id)) else {
+            return false;
+        };
+        draw_texture_ex(
+            head,
+            at.x,
+            at.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(
+                    1.0 + era as f32 * 115.0,
+                    116.0,
+                    PORTRAIT,
+                    PORTRAIT,
+                )),
+                dest_size: Some(at.size()),
+                ..Default::default()
+            },
+        );
+        true
+    }
+
     fn switch(&self, on: bool, centre: Vec2) {
         let column = if on { 2.0 } else { 0.0 };
         sprite(

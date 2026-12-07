@@ -23,7 +23,7 @@ pub(crate) use vassalage::VassalKind;
 pub(crate) use vassalage::VassalTerms;
 mod war_planning;
 #[cfg(feature = "desktop")]
-pub(crate) use espionage::EspionageRivalView;
+pub(crate) use espionage::{EspionageAssets, EspionageRivalView};
 pub(crate) use espionage::{EspionageMission, EspionageRisk};
 #[cfg(test)]
 pub(in crate::sim) use war_planning::war_planning_game;

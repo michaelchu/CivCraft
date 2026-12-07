@@ -78,6 +78,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "foreign-details",
     "main-menu",
     "preferences",
+    "espionage",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -286,6 +287,15 @@ impl Game {
                 }));
                 self.perform_action(UiAction::PickForeignLeader(1));
                 self.sim.review_fixture().embassy(1);
+            }
+            72 => {
+                self.sim.review_fixture().trade(false);
+                self.sim.review_fixture().embassy(1);
+                self.perform_action(UiAction::ToggleEspionage);
+                self.perform_action(UiAction::EspionageMission(
+                    EspionageMission::InvestigateCity,
+                ));
+                self.perform_action(UiAction::EspionageRisk(EspionageRisk::Carefully));
             }
             9 => {
                 self.overlay = Overlay::Research;
