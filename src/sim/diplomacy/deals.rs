@@ -92,6 +92,60 @@ impl Simulation {
         found
     }
 
+    /// Gold per turn `owner` can still promise out of last turn's income.
+    pub(crate) fn spare_income(&self, owner: usize) -> i32 {
+        let promised: i32 = self
+            .deals
+            .deals
+            .iter()
+            .map(|deal| match deal.parties {
+                (a, _) if a == owner => deal.gold_per_turn[0],
+                (_, b) if b == owner => deal.gold_per_turn[1],
+                _ => 0,
+            })
+            .sum();
+        (self.deals.income.get(&owner).copied().unwrap_or(0) - promised).max(0)
+    }
+
+    /// Whether `giver` can promise the per-turn items of `terms` right now.
+    pub(in crate::sim) fn per_turn_terms_valid(
+        &self,
+        giver: usize,
+        receiver: usize,
+        terms: &Concessions,
+        after: Pact,
+    ) -> bool {
+        if !terms.has_per_turn() {
+            return true;
+        }
+        let resources = terms.resources();
+        after != Pact::War
+            && terms.gold_per_turn >= 0
+            && terms.gold_per_turn <= self.spare_income(giver)
+            && resources.iter().enumerate().all(|(index, &resource)| {
+                !resources[..index].contains(&resource) && self.spare_copies(giver, resource) > 0
+            })
+            && (resources.is_empty() || self.capitals_connected(giver, receiver))
+    }
+
+    /// Notes what a turn of its own earned `owner`, before deal payments.
+    pub(in crate::sim) fn record_turn_income(&mut self, owner: usize, income: i32) {
+        self.deals.income.insert(owner, income);
+    }
+
+    /// Starts the deal for an accepted offer's per-turn items, if it has any.
+    pub(super) fn start_deal(&mut self, a: usize, b: usize, offer: &TreatyOffer) {
+        if offer.terms.iter().any(Concessions::has_per_turn) {
+            self.add_deal(Deal {
+                id: 0,
+                parties: Self::relation_key(a, b),
+                gold_per_turn: std::array::from_fn(|side| offer.terms[side].gold_per_turn),
+                resources: std::array::from_fn(|side| offer.terms[side].resources().to_vec()),
+                started: self.turn,
+            });
+        }
+    }
+
     /// Copies free to sell: one is always kept and each export uses another.
     pub(crate) fn spare_copies(&self, owner: usize, resource: Resource) -> i32 {
         let exported = self

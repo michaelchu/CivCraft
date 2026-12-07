@@ -269,6 +269,7 @@ impl Simulation {
                             || city.has_building(Building::FORBIDDEN_PALACE)
                     })
                 })
+                || !self.per_turn_terms_valid(giver, receiver, terms, after)
                 || terms.gold < 0
                 || self.players[giver].gold < terms.gold
                 || terms
@@ -333,6 +334,7 @@ impl Simulation {
                 self.transfer_traded_city(city, receiver);
             }
         }
+        self.start_deal(a, b, offer);
         self.remember_completed_trade(a, b, offer);
         for (owner, balance) in gifts {
             let cities = self

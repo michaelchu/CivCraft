@@ -125,3 +125,89 @@ fn deals_survive_a_save() {
     );
     assert_eq!(loaded.deals_between(HUMAN, 1).count(), 1);
 }
+
+/// Offer in which player 0 pays `gold_per_turn` and player 1 sends nothing.
+fn paying(gold_per_turn: i32) -> TreatyOffer {
+    let mut offer = TreatyOffer::default();
+    offer.terms[0] = Concessions::default().set_gold_per_turn(gold_per_turn);
+    offer
+}
+
+/// Offer in which player 0 sends Wine.
+fn selling_wine() -> TreatyOffer {
+    let mut offer = TreatyOffer::default();
+    offer.terms[0] = Concessions::default().add_resource(Resource::Wine);
+    offer
+}
+
+#[test]
+fn accepted_offer_records_one_deal() {
+    let mut game = trading_game(2);
+    game.deals.income.insert(1, 5);
+    let gold = [game.players[0].gold, game.players[1].gold];
+    let mut offer = selling_wine();
+    offer.terms[1] = Concessions::default().set_gold_per_turn(5);
+    assert!(game.execute_offer(HUMAN, 1, &offer));
+    let deals: Vec<_> = game.deals_between(HUMAN, 1).collect();
+    assert_eq!(deals.len(), 1);
+    assert_eq!(deals[0].started, game.turn);
+    assert_eq!(deals[0].gold_per_turn, [0, 5]);
+    assert_eq!(deals[0].resources[0], [Resource::Wine]);
+    assert_eq!([game.players[0].gold, game.players[1].gold], gold);
+}
+
+#[test]
+fn mixed_offer_moves_one_off_items_at_once() {
+    let mut game = trading_game(1);
+    game.players[HUMAN].known.clear();
+    game.players[1].known = vec![Tech::ALPHABET];
+    game.deals.income.insert(HUMAN, 5);
+    let mut offer = paying(5);
+    offer.terms[1] = Concessions::default().add_technology(Tech::ALPHABET);
+    assert!(game.execute_offer(HUMAN, 1, &offer));
+    assert!(game.has_tech(HUMAN, Tech::ALPHABET));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+}
+
+#[test]
+fn cannot_promise_more_than_spare_income() {
+    let mut game = trading_game(1);
+    game.deals.income.insert(HUMAN, 5);
+    assert!(game.execute_offer(HUMAN, 1, &paying(5)));
+    assert_eq!(game.spare_income(HUMAN), 0);
+    assert!(!game.execute_offer(HUMAN, 1, &paying(1)));
+}
+
+#[test]
+fn cannot_sell_the_last_copy() {
+    let mut game = trading_game(2);
+    assert!(game.execute_offer(HUMAN, 1, &selling_wine()));
+    assert!(!game.execute_offer(HUMAN, 1, &selling_wine()));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+}
+
+#[test]
+fn stale_offer_changes_nothing() {
+    let mut game = trading_game(1);
+    game.players[HUMAN].gold = 100;
+    let mut offer = selling_wine();
+    offer.terms[0] = offer.terms[0].set_gold(50);
+    let gold = [game.players[0].gold, game.players[1].gold];
+    assert!(!game.execute_offer(HUMAN, 1, &offer));
+    assert_eq!([game.players[0].gold, game.players[1].gold], gold);
+}
+
+#[test]
+fn no_per_turn_deals_at_war() {
+    let mut game = trading_game(2);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    assert!(!game.execute_offer(HUMAN, 1, &selling_wine()));
+}
+
+#[test]
+fn processing_a_turn_records_income() {
+    let mut game = trading_game(1);
+    game.deals.income.insert(HUMAN, -999);
+    game.end_turn();
+    assert_ne!(game.deals.income[&HUMAN], -999);
+}
