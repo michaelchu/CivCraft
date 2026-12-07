@@ -40,7 +40,7 @@ impl Game {
         if self.turn_busy() || self.sim.game_over_view().is_some() {
             return;
         }
-        match self.sim.start_background_turn(self.autosave_enabled) {
+        match self.sim.start_background_turn(self.preferences.autosave) {
             Ok(task) => self.background_turn = Some(task),
             Err(error) => self.notify_important(format!("Could not start turn. {error}")),
         }
@@ -121,7 +121,7 @@ mod tests {
         let mut game = Game::from_simulation(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
-        game.autosave_enabled = true;
+        game.preferences.autosave = true;
         let turn = game.sim.turn_view();
         let actor = game
             .sim
@@ -134,7 +134,11 @@ mod tests {
         assert!(game.turn_busy());
         game.perform_action(UiAction::EndTurn);
         game.perform_action(UiAction::Fortify);
-        game.perform_action(UiAction::ToggleMusicMute);
+        game.perform_action(UiAction::Preference(
+            super::preferences_screen::Change::ToggleSound(
+                super::preferences_screen::Channel::Music,
+            ),
+        ));
         game.notify_important("Asynchronous save failure");
         assert!(
             !game
@@ -143,7 +147,7 @@ mod tests {
                 .iter()
                 .any(|notice| notice.text == "Asynchronous save failure")
         );
-        assert!(game.music_muted);
+        assert!(game.preferences.music().0);
         assert_eq!(game.sim.turn_view(), turn);
         assert_eq!(game.sim.unit_position_view(actor.id), position);
         let mut outcome = game.background_turn.take().unwrap().wait().unwrap();

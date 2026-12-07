@@ -3,7 +3,7 @@
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite};
 use super::media::MediaResolver;
-use super::title_screen::Sound;
+use super::preferences_screen::{Preferences, PreferencesArt, SIZE};
 use super::*;
 
 /// What the menu asks of the program around the game.
@@ -29,6 +29,7 @@ pub(super) struct MenuArt {
     orbs: Texture2D,
     /// Civ III's O and X.
     ok_cancel: Texture2D,
+    preferences: PreferencesArt,
 }
 
 impl MenuArt {
@@ -62,11 +63,28 @@ impl MenuArt {
             parchment: texture(&image("PopUpandMenuBackground")?),
             orbs: texture(&image("buttonsFINAL")?),
             ok_cancel: texture(&image("X-o_ALLstates-sprite")?),
+            preferences: PreferencesArt::load(media)?,
         })
     }
 }
 
 impl MenuArt {
+    /// The whole Preferences screen, with its O and X.
+    pub(super) fn draw_preferences(&self, preferences: Preferences) -> Vec<(Rect, UiAction)> {
+        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
+        draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);
+        let origin = ((vec2(screen.w, screen.h) - SIZE) * 0.5).floor();
+        let mut actions = vec![(screen, UiAction::BlockMapClick)];
+        self.preferences.draw(preferences, origin, &mut actions);
+        self.ok_cancel(
+            Rect::new(origin.x, origin.y, 1022.0, 763.0),
+            UiAction::ClosePreferences(true),
+            Some(UiAction::ClosePreferences(false)),
+            &mut actions,
+        );
+        actions
+    }
+
     /// A popup's parchment and pale edge.
     pub(super) fn frame(&self, panel: Rect) {
         // A tall popup is bigger than the art, so the parchment repeats.
@@ -169,6 +187,9 @@ impl Game {
     }
 
     pub(super) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
+        if self.menu_page == MenuPage::Preferences {
+            return art.draw_preferences(self.preferences);
+        }
         let panel = Rect::new(
             ((screen_width() - PANEL.x) * 0.5).floor(),
             ((screen_height() - PANEL.y) * 0.5).floor(),
@@ -182,7 +203,7 @@ impl Game {
         let mut actions = vec![(screen, UiAction::BlockMapClick)];
         let title = match self.menu_page {
             MenuPage::Main => "Main Menu",
-            MenuPage::Preferences => "Preferences",
+            MenuPage::Preferences => "",
             MenuPage::Confirm(AppRequest::NewGame) => "Start a new game?",
             MenuPage::Confirm(AppRequest::Quit) => "Quit the game?",
         };
@@ -233,21 +254,13 @@ impl Game {
                 entry(1, "Yes", "(Enter)", Some(UiAction::Confirmed(request)));
                 entry(2, "No", "(ESC)", page(MenuPage::Main));
             }
-            MenuPage::Preferences => {
-                let sound = Sound {
-                    music_muted: self.music_muted,
-                    music_volume: self.music_volume,
-                    sfx_muted: self.sfx_muted,
-                    sfx_volume: self.sfx_volume,
-                };
-                draw_sound_settings(sound, panel, &mut actions);
-            }
+            // Drawn as its own screen, above.
+            MenuPage::Preferences => {}
         }
 
         // O accepts what the page asks; X closes the menu.
         let accept = match self.menu_page {
-            MenuPage::Main => UiAction::ToggleMenu,
-            MenuPage::Preferences => UiAction::MenuPage(MenuPage::Main),
+            MenuPage::Main | MenuPage::Preferences => UiAction::ToggleMenu,
             MenuPage::Confirm(request) => UiAction::Confirmed(request),
         };
         art.ok_cancel(panel, accept, Some(UiAction::ToggleMenu), &mut actions);
@@ -277,20 +290,20 @@ impl Game {
     }
 
     pub(crate) fn replace_campaign(&mut self, next: Self) {
-        let autosave = self.autosave_enabled;
-        let (music_muted, music_volume) = (self.music_muted, self.music_volume);
-        let (sfx_muted, sfx_volume) = (self.sfx_muted, self.sfx_volume);
+        let preferences = self.preferences;
         *self = next;
-        self.autosave_enabled = autosave;
-        self.music_muted = music_muted;
-        self.music_volume = music_volume;
-        self.sfx_muted = sfx_muted;
-        self.sfx_volume = sfx_volume;
+        self.preferences = preferences;
     }
 
     /// Keys while the menu is open.
     pub(super) fn handle_menu_keys(&mut self) {
-        if is_key_pressed(KeyCode::Escape) {
+        if self.menu_page == MenuPage::Preferences {
+            if is_key_pressed(KeyCode::Escape) {
+                self.perform_action(UiAction::ClosePreferences(false));
+            } else if is_key_pressed(KeyCode::Enter) {
+                self.perform_action(UiAction::ClosePreferences(true));
+            }
+        } else if is_key_pressed(KeyCode::Escape) {
             let back = match self.menu_page {
                 MenuPage::Main => MenuPage::Confirm(AppRequest::Quit),
                 MenuPage::Preferences | MenuPage::Confirm(_) => MenuPage::Main,
@@ -301,45 +314,6 @@ impl Game {
         {
             self.perform_action(UiAction::Confirmed(request));
         }
-    }
-}
-
-pub(super) fn draw_sound_settings(sound: Sound, panel: Rect, actions: &mut Vec<(Rect, UiAction)>) {
-    for (top, name, muted, volume, mute, set) in [
-        (
-            70.0,
-            "Music",
-            sound.music_muted,
-            sound.music_volume,
-            UiAction::ToggleMusicMute,
-            UiAction::SetMusicVolume as fn(u8) -> UiAction,
-        ),
-        (
-            150.0,
-            "Sound effects",
-            sound.sfx_muted,
-            sound.sfx_volume,
-            UiAction::ToggleSfxMute,
-            UiAction::SetSfxVolume as fn(u8) -> UiAction,
-        ),
-    ] {
-        let y = panel.y + top;
-        draw_text(name, panel.x + 32.0, y + 14.0, 20.0, INK);
-        draw_text(format!("{volume}%"), panel.x + 200.0, y + 14.0, 18.0, INK);
-        let toggle = Rect::new(panel.x + 32.0, y + 24.0, 66.0, 30.0);
-        draw_ui_button(toggle, if muted { "Muted" } else { "On" }, true, false);
-        actions.push((toggle, mute));
-        let (left, right) = (panel.x + 120.0, panel.right() - 34.0);
-        let step = (right - left) / 10.0;
-        draw_rectangle(left, y + 37.0, right - left, 4.0, FAINT);
-        for tick in 0..=10_u8 {
-            let x = left + step * f32::from(tick);
-            draw_line(x, y + 33.0, x, y + 45.0, 1.0, FAINT);
-            let hit = Rect::new(x - step * 0.5, y + 26.0, step, 26.0);
-            actions.push((hit, set(tick * 10)));
-        }
-        let handle = left + step * f32::from(volume.min(100) / 10);
-        draw_rectangle(handle - 5.0, y + 29.0, 10.0, 20.0, INK);
     }
 }
 
@@ -377,6 +351,21 @@ mod tests {
         game.perform_action(UiAction::Confirmed(AppRequest::Quit));
         assert_eq!(game.app_request, Some(AppRequest::Quit));
         assert_eq!(game.overlay, Overlay::None);
+    }
+
+    #[test]
+    fn x_on_preferences_undoes_what_o_would_keep() {
+        use super::super::preferences_screen::Change;
+        let mut game =
+            Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        game.perform_action(UiAction::DismissIntro);
+        for (keep, expected) in [(false, false), (true, true)] {
+            game.perform_action(UiAction::MenuPage(MenuPage::Preferences));
+            game.perform_action(UiAction::Preference(Change::ToggleAutosave));
+            game.perform_action(UiAction::ClosePreferences(keep));
+            assert_eq!(game.preferences.autosave, expected);
+            assert_eq!(game.overlay, Overlay::None);
+        }
     }
 
     #[test]

@@ -165,7 +165,7 @@ impl Game {
         };
         *self = Game::from_client_simulation(baseline.fork_for_review());
         set_review_pointer(Some(vec2(-1.0, -1.0)));
-        self.autosave_enabled = false;
+        self.preferences.autosave = false;
         if scene == 0 {
             self.sim.review_fixture().reveal_all_tiles();
             self.zoom = ZOOMED_OUT;

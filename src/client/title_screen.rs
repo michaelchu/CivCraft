@@ -2,7 +2,7 @@
 
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::sprite;
-use super::main_menu::{MenuArt, draw_sound_settings};
+use super::main_menu::MenuArt;
 use super::new_game::NewGame;
 use super::*;
 
@@ -47,26 +47,6 @@ fn available(entry: Entry, has_save: bool) -> bool {
         Entry::NewGame | Entry::QuickStart | Entry::Preferences | Entry::Exit => true,
         Entry::LoadGame => has_save,
         _ => false,
-    }
-}
-
-/// The sound choices, which carry into the game.
-#[derive(Clone, Copy)]
-pub(crate) struct Sound {
-    pub(crate) music_muted: bool,
-    pub(crate) music_volume: u8,
-    pub(crate) sfx_muted: bool,
-    pub(crate) sfx_volume: u8,
-}
-
-impl Default for Sound {
-    fn default() -> Self {
-        Self {
-            music_muted: false,
-            music_volume: 50,
-            sfx_muted: false,
-            sfx_volume: 50,
-        }
     }
 }
 
@@ -158,12 +138,13 @@ pub(crate) async fn capture_title_screen(context: &AssetContext, dir: &str) -> R
 pub(crate) async fn title_screen(
     context: &AssetContext,
     seed: u64,
-    sound: &mut Sound,
+    preferences: &mut Preferences,
 ) -> AssetResult<TitleChoice> {
     let art = TitleArt::load(context)?;
     let menu = MenuArt::load(&context.media)?;
     let save = std::path::Path::new(crate::QUICKSAVE_PATH);
-    let mut preferences = false;
+    // What X goes back to, while the Preferences screen is up.
+    let mut before = None;
     let mut trouble = String::new();
     loop {
         clear_background(BLACK);
@@ -173,31 +154,30 @@ pub(crate) async fn title_screen(
         if !trouble.is_empty() {
             draw_text(&trouble, origin.x + 20.0, origin.y + 758.0, 18.0, WHITE);
         }
-        let panel = Rect::new(origin.x + 322.0, origin.y + 300.0, 380.0, 320.0);
-        let mut actions = Vec::new();
-        if preferences {
-            menu.frame(panel);
-            draw_text("Preferences", panel.x + 32.0, panel.y + 40.0, 28.0, BLACK);
-            draw_sound_settings(*sound, panel, &mut actions);
-            menu.ok_cancel(panel, UiAction::ToggleMenu, None, &mut actions);
-        }
         let clicked = is_mouse_button_pressed(MouseButton::Left);
         let escape = is_key_pressed(KeyCode::Escape);
-        if preferences {
+        if let Some(kept) = before {
+            let actions = menu.draw_preferences(*preferences);
             let action = actions
                 .into_iter()
                 .rev()
                 .find(|(rect, _)| clicked && rect.contains(mouse))
                 .map(|(_, action)| action);
             match action {
-                Some(UiAction::ToggleMusicMute) => sound.music_muted = !sound.music_muted,
-                Some(UiAction::SetMusicVolume(volume)) => sound.music_volume = volume,
-                Some(UiAction::ToggleSfxMute) => sound.sfx_muted = !sound.sfx_muted,
-                Some(UiAction::SetSfxVolume(volume)) => sound.sfx_volume = volume,
-                Some(UiAction::ToggleMenu) => preferences = false,
+                Some(UiAction::Preference(change)) => preferences.apply(change),
+                Some(UiAction::ClosePreferences(keep)) => {
+                    if !keep {
+                        *preferences = kept;
+                    }
+                    before = None;
+                }
+                _ if escape => {
+                    *preferences = kept;
+                    before = None;
+                }
+                _ if is_key_pressed(KeyCode::Enter) => before = None,
                 _ => {}
             }
-            preferences &= !escape;
             next_frame().await;
             continue;
         }
@@ -226,7 +206,7 @@ pub(crate) async fn title_screen(
                 Ok(simulation) => return Ok(TitleChoice::Load(Box::new(simulation))),
                 Err(error) => trouble = format!("Load failed. {error}"),
             },
-            Some(Entry::Preferences) => preferences = true,
+            Some(Entry::Preferences) => before = Some(*preferences),
             Some(Entry::Exit) => return Ok(TitleChoice::Exit),
             _ => {}
         }

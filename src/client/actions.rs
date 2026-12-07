@@ -58,10 +58,8 @@ impl Game {
             UiAction::ToggleMenu
                 | UiAction::MenuPage(_)
                 | UiAction::Confirmed(_)
-                | UiAction::ToggleMusicMute
-                | UiAction::SetMusicVolume(_)
-                | UiAction::ToggleSfxMute
-                | UiAction::SetSfxVolume(_)
+                | UiAction::Preference(_)
+                | UiAction::ClosePreferences(_)
         );
         if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
             return;
@@ -80,6 +78,9 @@ impl Game {
                 self.menu_page = MenuPage::Main;
             }
             UiAction::MenuPage(page) => {
+                if page == MenuPage::Preferences {
+                    self.preferences_before = self.preferences;
+                }
                 self.overlay = Overlay::Menu;
                 self.menu_page = page;
             }
@@ -92,10 +93,13 @@ impl Game {
                 self.quicksave();
             }
             UiAction::LoadGame => self.quickload(),
-            UiAction::ToggleMusicMute => self.music_muted = !self.music_muted,
-            UiAction::SetMusicVolume(volume) => self.music_volume = volume.min(100),
-            UiAction::ToggleSfxMute => self.sfx_muted = !self.sfx_muted,
-            UiAction::SetSfxVolume(volume) => self.sfx_volume = volume.min(100),
+            UiAction::Preference(change) => self.preferences.apply(change),
+            UiAction::ClosePreferences(keep) => {
+                if !keep {
+                    self.preferences = self.preferences_before;
+                }
+                self.overlay.close(Overlay::Menu);
+            }
             UiAction::SetRates(rates) => {
                 self.sim.apply(Command::SetRates(rates));
             }

@@ -91,8 +91,10 @@ mod unit_sound;
 mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::choose_new_game;
+mod preferences_screen;
 mod title_screen;
-pub(crate) use title_screen::{Sound, TitleChoice, capture_title_screen, title_screen};
+pub(crate) use preferences_screen::Preferences;
+pub(crate) use title_screen::{TitleChoice, capture_title_screen, title_screen};
 pub(crate) use ui::set_review_pointer;
 use ui::*;
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
@@ -150,14 +152,13 @@ pub(crate) enum UiAction {
     BlockMapClick,
     DismissIntro,
     ToggleMenu,
+    Preference(preferences_screen::Change),
+    /// O keeps the changes, X undoes them.
+    ClosePreferences(bool),
     MenuPage(MenuPage),
     Confirmed(AppRequest),
     SaveGame,
     LoadGame,
-    ToggleMusicMute,
-    SetMusicVolume(u8),
-    ToggleSfxMute,
-    SetSfxVolume(u8),
     ActionPage(usize),
     /// Arms the go-to order.
     BeginGoto,
@@ -336,14 +337,12 @@ pub(crate) struct Game {
     religion_feedback: String,
     last_notification_id: u64,
     active_toast: Option<(String, f64)>,
-    pub(crate) autosave_enabled: bool,
     menu_page: MenuPage,
+    pub(crate) preferences: Preferences,
+    /// What X on the Preferences screen goes back to.
+    preferences_before: Preferences,
     /// Set for the program's loop to act on.
     pub(crate) app_request: Option<AppRequest>,
-    pub(crate) music_muted: bool,
-    pub(crate) music_volume: u8,
-    pub(crate) sfx_muted: bool,
-    pub(crate) sfx_volume: u8,
     pub(crate) selected_unit: Option<u32>,
     pub(crate) selected_units: Vec<u32>,
     selected_city: Option<u32>,
@@ -457,13 +456,10 @@ impl Game {
             religion_feedback: String::new(),
             last_notification_id,
             active_toast: None,
-            autosave_enabled: false,
             menu_page: MenuPage::Main,
+            preferences: Preferences::default(),
+            preferences_before: Preferences::default(),
             app_request: None,
-            music_muted: false,
-            music_volume: 50,
-            sfx_muted: false,
-            sfx_volume: 50,
             selected_unit,
             selected_units: selected_unit.into_iter().collect(),
             selected_city: None,

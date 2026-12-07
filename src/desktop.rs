@@ -176,7 +176,8 @@ pub async fn run_desktop() {
     // Naming a world on the command line skips the setup screens.
     let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
     let mut world = world;
-    let mut sound = client::Sound::default();
+    let mut preferences = client::Preferences::default();
+    preferences.autosave = autosave && !automated;
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation = sim::Simulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
@@ -187,7 +188,7 @@ pub async fn run_desktop() {
     } else if automated || named_world {
         Game::from_simulation(sim::Simulation::new(world.generate(seed)))
     } else {
-        let choice = client::title_screen(&asset_context, seed, &mut sound)
+        let choice = client::title_screen(&asset_context, seed, &mut preferences)
             .await
             .unwrap_or_else(|error| {
                 eprintln!("Could not load the title screen. {error}");
@@ -210,10 +211,7 @@ pub async fn run_desktop() {
             }
         }
     };
-    game.music_muted = sound.music_muted;
-    game.music_volume = sound.music_volume;
-    game.sfx_muted = sound.sfx_muted;
-    game.sfx_volume = sound.sfx_volume;
+    game.preferences = preferences;
     println!(
         "World seed: {} · map size: {} ({}×{}) · generator: {} · wrap: {} · renderer: Civ III · tileset: {}",
         game.world_seed(),
@@ -232,18 +230,8 @@ pub async fn run_desktop() {
         game.map_wrap(),
         tileset.name()
     );
-    game.autosave_enabled = autosave && !automated;
-    let mut autosaves = if game.autosave_enabled {
-        match client::AutosaveWriter::new() {
-            Ok(writer) => Some(writer),
-            Err(error) => {
-                game.notify_important(format!("Could not start autosave writer. {error}"));
-                None
-            }
-        }
-    } else {
-        None
-    };
+    // Started at the first save, since Preferences can turn auto-save on.
+    let mut autosaves: Option<client::AutosaveWriter> = None;
     let mut music = MusicPlayer::new(&asset_context);
     let mut unit_sounds = UnitSoundPlayer::new(&asset_context);
     if ui_review.is_some() {
@@ -318,6 +306,14 @@ pub async fn run_desktop() {
             }
         }
         if let Some(payload) = game.take_autosave_payload() {
+            if autosaves.is_none() {
+                match client::AutosaveWriter::new() {
+                    Ok(writer) => autosaves = Some(writer),
+                    Err(error) => {
+                        game.notify_important(format!("Could not start autosave writer. {error}"));
+                    }
+                }
+            }
             let result = match autosaves.as_mut() {
                 Some(writer) => writer.enqueue(crate::AUTOSAVE_PATH.into(), payload),
                 None => Err("autosave writer is unavailable".to_owned()),
@@ -371,8 +367,8 @@ pub async fn run_desktop() {
             .update(
                 music_cue.era,
                 music_cue.culture_group,
-                game.music_muted,
-                game.music_volume,
+                game.preferences.music().0,
+                game.preferences.music().1,
             )
             .await;
 
@@ -443,7 +439,11 @@ pub async fn run_desktop() {
             })
             .collect::<Vec<_>>();
         unit_sounds
-            .update(sound_requests, game.sfx_muted, game.sfx_volume)
+            .update(
+                sound_requests,
+                game.preferences.effects().0,
+                game.preferences.effects().1,
+            )
             .await;
         if let (Some(scene), Some(started)) = (scene, draw_started) {
             let profile = ui_profile.as_mut().unwrap();
