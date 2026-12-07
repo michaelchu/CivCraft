@@ -27,6 +27,7 @@ impl Simulation {
             })
             .collect();
         let buildings = Building::all()
+            .filter(|&building| !self.building_excluded(building))
             .map(|building| {
                 let data = building.data();
                 let production = Production::Building(building);

@@ -688,4 +688,5 @@ fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
         game.space_production_want(city, Building::APOLLO_PROGRAM),
         0.0
     );
+    assert!(!game.can_produce(city, Production::Building(Building::APOLLO_PROGRAM)));
 }
