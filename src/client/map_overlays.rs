@@ -10,12 +10,13 @@ impl Game {
     /// units share the tile.
     pub(super) fn draw_unit_stack_marks(&self, units: usize, center: Vec2, zoom: f32) {
         let pixel = 1.0 / zoom.clamp(0.5, 1.0);
-        let bar_middle = center.x - 26.0 + pixel;
+        // As wide as the bar with its outline, which ends one pixel below it.
+        let left = center.x - 26.0 - pixel;
         for mark in 0..stack_marks(units) {
             draw_rectangle(
-                bar_middle - 3.0 * pixel,
-                center.y - 8.0 + (1.0 + 2.0 * mark as f32) * pixel,
-                6.0 * pixel,
+                left,
+                center.y - 8.0 + (2.0 + 2.0 * mark as f32) * pixel,
+                4.0 * pixel,
                 pixel,
                 WHITE,
             );

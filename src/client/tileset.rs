@@ -1507,10 +1507,21 @@ fn looping_frame(elapsed: f64, frame_seconds: f64, frame_count: usize) -> usize 
     (elapsed.max(0.0) / frame_seconds.max(0.001)) as usize % frame_count.max(1)
 }
 
+/// The decoder gives smoke pixels as see-through white, which suits gun
+/// smoke. Civ III burns a rioting city with dark smoke.
+fn darken_smoke(image: &mut Image) {
+    for pixel in image.get_image_data_mut() {
+        if pixel[..3] == [255, 255, 255] {
+            pixel[..3].copy_from_slice(&[58, 56, 60]);
+        }
+    }
+}
+
 fn load_optional_effect_animation(
     media: &super::media::MediaResolver,
     relative_path: &str,
     default_palette: Option<&[[u8; 3]; 256]>,
+    adjust: fn(&mut Image),
 ) -> AssetResult<Option<EffectAnimation>> {
     let Some(found) = media.base_policy().lookup(relative_path)? else {
         return Ok(None);
@@ -1519,7 +1530,7 @@ fn load_optional_effect_animation(
         .map_err(|error| AssetError::io("read animation", &found.path, error))?;
     let flic =
         super::flc::decode_flic(&bytes).map_err(|error| AssetError::decode(&found.path, error))?;
-    let image = if let Some(palette) = default_palette {
+    let mut image = if let Some(palette) = default_palette {
         flic.team_color_atlas(palette)
             .map_err(|error| AssetError::decode(&found.path, error))?
     } else {
@@ -1528,6 +1539,7 @@ fn load_optional_effect_animation(
             .map_err(|error| AssetError::decode(&found.path, error))?;
         base
     };
+    adjust(&mut image);
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest);
     let direction_count = flic.animations.len().max(1);
@@ -1999,21 +2011,25 @@ impl ArtTileset {
             &theme.media,
             "Art/Animations/Bombs/Bomb.flc",
             default_team_palette,
+            |_| {},
         )?;
         let sam_effect = load_optional_effect_animation(
             &theme.media,
             "Art/Animations/SAM/SamAttackA.flc",
             default_team_palette,
+            |_| {},
         )?;
         let sdi_effect = load_optional_effect_animation(
             &theme.media,
             "Art/Animations/SDI/Laser.flc",
             default_team_palette,
+            |_| {},
         )?;
         let disorder_effect = load_optional_effect_animation(
             &theme.media,
             "Art/Animations/Disorder/CivilDisorder.flc",
             None,
+            darken_smoke,
         )?;
         Ok(Self {
             art,
@@ -3056,6 +3072,15 @@ fn draw_sprite(texture: &Texture2D, center: Vec2, size: Vec2, source: Rect) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn disorder_smoke_turns_dark_and_keeps_its_shape_and_fire() {
+        let mut image = Image::gen_image_color(2, 1, Color::from_rgba(255, 255, 255, 128));
+        image.get_image_data_mut()[1] = [240, 181, 58, 255];
+        super::darken_smoke(&mut image);
+        assert_eq!(image.get_image_data()[0], [58, 56, 60, 128]);
+        assert_eq!(image.get_image_data()[1], [240, 181, 58, 255]);
+    }
+
     #[test]
     fn a_looping_effect_steps_through_its_frames_and_starts_over() {
         assert_eq!(super::looping_frame(0.0, 0.1, 20), 0);
