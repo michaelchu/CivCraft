@@ -6,6 +6,22 @@ impl Game {
         unit.attack > 0 || unit.defense > 0
     }
 
+    /// Civ III's short white lines under the health bar, showing that more
+    /// units share the tile.
+    pub(super) fn draw_unit_stack_marks(&self, units: usize, center: Vec2, zoom: f32) {
+        let pixel = 1.0 / zoom.clamp(0.5, 1.0);
+        let bar_middle = center.x - 26.0 + pixel;
+        for mark in 0..stack_marks(units) {
+            draw_rectangle(
+                bar_middle - 3.0 * pixel,
+                center.y - 8.0 + (1.0 + 2.0 * mark as f32) * pixel,
+                6.0 * pixel,
+                pixel,
+                WHITE,
+            );
+        }
+    }
+
     pub(super) fn draw_unit_health_at_zoom(
         &self,
         assets: &Assets,
@@ -75,6 +91,11 @@ impl Game {
     }
 }
 
+/// A lone unit has no marks; a stack has one per unit, up to six.
+fn stack_marks(units: usize) -> usize {
+    if units > 1 { units.min(6) } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,6 +124,14 @@ mod tests {
             visible: true,
             context: None,
         }
+    }
+
+    #[test]
+    fn stacked_units_get_one_mark_each_up_to_six() {
+        assert_eq!(stack_marks(1), 0);
+        assert_eq!(stack_marks(2), 2);
+        assert_eq!(stack_marks(5), 5);
+        assert_eq!(stack_marks(40), 6);
     }
 
     #[test]

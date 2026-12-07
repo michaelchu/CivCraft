@@ -351,21 +351,7 @@ impl Game {
             );
         }
         self.draw_unit_health_at_zoom(assets, unit, center, zoom);
-        if stack_count > 1 {
-            draw_circle(
-                center.x + 31.0 * zoom,
-                center.y - 8.0 * zoom,
-                (8.0 * zoom).max(6.0),
-                Color::from_rgba(25, 24, 21, 235),
-            );
-            draw_text(
-                stack_count.to_string(),
-                center.x + 27.0 * zoom,
-                center.y - 4.0 * zoom,
-                (13.0 * zoom).max(10.0),
-                WHITE,
-            );
-        }
+        self.draw_unit_stack_marks(stack_count, center, zoom);
     }
 }
 
