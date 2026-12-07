@@ -32,8 +32,6 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@nextest
-      - name: Compile
-        run: cargo check --all-targets
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
       - name: Test

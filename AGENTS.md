@@ -266,7 +266,7 @@ Validate with the `government` unit tests and the `government-situation-war`
 (8 turns), `government-situation-peace` (8) and `government-situation-cycle`
 (24), `government-situation-disorder` (4) and `government-situation-locked` (6)
 release scenarios at seeds 42, 7 and 99; each pairs militaristic Rome with otherwise identical India. The
-`government_situation_runtimes_pass_at_every_seed` test runs them under
+`government_situation_runtimes_pass_at_seed_*` tests (one per seed) run them under
 `cargo test`, and the ignored `government_situation_long_runs_have_no_government_churn`
 test runs three 100-turn tiny-map campaigns in release mode. The government analyzer reports
 `government_flip_flop` and `government_revolution_repeats_current` findings for
