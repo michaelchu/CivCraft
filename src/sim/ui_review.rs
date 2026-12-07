@@ -155,6 +155,7 @@ impl ReviewFixture<'_> {
             (HUMAN, 7, 20, Resource::Wine),
             (HUMAN, 6, 20, Resource::Wine),
             (HUMAN, 5, 20, Resource::Spice),
+            (HUMAN, 29, 20, Resource::Wine),
             (1, 13, 24, Resource::Furs),
             (1, 14, 24, Resource::Furs),
         ] {

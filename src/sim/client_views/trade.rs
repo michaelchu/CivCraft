@@ -10,7 +10,8 @@ pub(crate) struct TradeView {
     pub(crate) imports: Vec<Resource>,
     pub(crate) exports: Vec<Resource>,
     pub(crate) trading_cities: Vec<String>,
-    pub(crate) unconnected_cities: Vec<String>,
+    /// Each with the goods it has that cannot reach the capital.
+    pub(crate) unconnected_cities: Vec<(String, Vec<Resource>)>,
     pub(crate) partners: Vec<TradePartner>,
     pub(crate) advice: TradeAdvice,
     pub(crate) era: usize,
@@ -78,7 +79,17 @@ impl Simulation {
             if Some(city.id) == capital || hub.is_some() && components.get(&city.id) == hub {
                 trading_cities.push(city.name.clone());
             } else {
-                unconnected_cities.push(city.name.clone());
+                let mut stranded: Vec<_> = self
+                    .city_resource_flood(city)
+                    .0
+                    .into_iter()
+                    .map(|(resource, _)| resource)
+                    .filter(|&resource| {
+                        traded(resource) && self.resource_visible_to(owner, resource)
+                    })
+                    .collect();
+                stranded.sort_by_key(|resource| format!("{resource:?}"));
+                unconnected_cities.push((city.name.clone(), stranded));
             }
         }
 
@@ -205,6 +216,17 @@ mod tests {
         let view = game.trade_view(HUMAN);
         assert_eq!(view.trading_cities.len(), 1);
         assert_eq!(view.unconnected_cities.len(), 1);
+    }
+
+    #[test]
+    fn an_unconnected_city_shows_the_goods_stranded_there() {
+        let mut game = game();
+        game.tile_mut(30, 20).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 30, 20);
+        source(&mut game, 29, 20, HUMAN, Resource::Wine);
+        let view = game.trade_view(HUMAN);
+        assert_eq!(view.unconnected_cities[0].1, [Resource::Wine]);
+        assert!(view.local.is_empty());
     }
 
     #[test]

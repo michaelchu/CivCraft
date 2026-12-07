@@ -15,7 +15,8 @@ const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const GREEN_INK: Color = Color::new(0.07, 0.45, 0.1, 1.0);
 const RED_INK: Color = Color::new(0.75, 0.08, 0.05, 1.0);
 const CITY_ROWS: usize = 21;
-const PARTNER_ROWS: usize = 8;
+/// Rows on the art's lines, as the unconnected cities and partners are.
+const RULED_ROWS: usize = 8;
 /// The left edges of the two city columns and of the partners.
 const COLUMNS: [f32; 3] = [96.0, 295.0, 588.0];
 
@@ -156,15 +157,16 @@ fn scrollbar(
     }
 }
 
+/// The size `draw_resource` needs to draw a 49 pixel icon unscaled and centred:
+/// it takes 44% of the width, a map tile's share.
+const NATIVE_ICON: Vec2 = Vec2::new(49.0 / 0.44, 0.0);
+
 /// Icons in a row from `start`, closing up when there are too many to fit.
 fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32) {
     let step = (width / resources.len().max(1) as f32).min(36.0);
     for (index, &resource) in resources.iter().enumerate() {
         let at = start + vec2(index as f32 * step + 14.0, 0.0);
-        if !assets
-            .art_tileset
-            .draw_resource(resource, at, vec2(70.0, 70.0))
-        {
+        if !assets.art_tileset.draw_resource(resource, at, NATIVE_ICON) {
             draw_text(format!("{resource:?}"), at.x - 14.0, at.y, 13.0, INK);
         }
     }
@@ -198,8 +200,8 @@ impl Game {
         let view = self.sim.trade_view(HUMAN);
         let (count, rows) = [
             (view.trading_cities.len(), CITY_ROWS),
-            (view.unconnected_cities.len(), CITY_ROWS),
-            (partner_rows(&view.partners).len(), PARTNER_ROWS),
+            (view.unconnected_cities.len(), RULED_ROWS),
+            (partner_rows(&view.partners).len(), RULED_ROWS),
         ][column];
         let scroll = &mut self.trade_scroll[column];
         *scroll = if up {
@@ -238,27 +240,27 @@ impl Game {
             goods(assets, resources, at(166.0, y), 600.0);
         }
 
-        let cities = [
-            (
-                art.label(5, "Trading Cities"),
-                &view.trading_cities,
-                GREEN_INK,
-            ),
-            (
-                art.label(8, "Unconnected Cities"),
-                &view.unconnected_cities,
-                RED_INK,
-            ),
-        ];
-        for (column, (name, list, color)) in cities.into_iter().enumerate() {
-            write(name, COLUMNS[column], 346.0, color);
-            let first = self.trade_scroll[column].min(list.len().saturating_sub(CITY_ROWS));
-            for (row, city) in list.iter().skip(first).take(CITY_ROWS).enumerate() {
-                write(city, COLUMNS[column], 376.0 + row as f32 * 16.0, color);
-            }
-            let count = list.len();
-            scrollbar(art, origin, column, first, count, CITY_ROWS, &mut actions);
+        let name = art.label(5, "Trading Cities");
+        write(name, COLUMNS[0], 346.0, GREEN_INK);
+        let count = view.trading_cities.len();
+        let first = self.trade_scroll[0].min(count.saturating_sub(CITY_ROWS));
+        let shown = view.trading_cities.iter().skip(first).take(CITY_ROWS);
+        for (row, city) in shown.enumerate() {
+            write(city, COLUMNS[0], 376.0 + row as f32 * 16.0, GREEN_INK);
         }
+        scrollbar(art, origin, 0, first, count, CITY_ROWS, &mut actions);
+
+        let name = art.label(8, "Unconnected Cities");
+        write(name, COLUMNS[1], 346.0, RED_INK);
+        let count = view.unconnected_cities.len();
+        let first = self.trade_scroll[1].min(count.saturating_sub(RULED_ROWS));
+        let shown = view.unconnected_cities.iter().skip(first).take(RULED_ROWS);
+        for (row, (city, stranded)) in shown.enumerate() {
+            let y = 385.0 + row as f32 * 44.0;
+            write(city, COLUMNS[1], y + 4.0, RED_INK);
+            goods(assets, stranded, at(404.0, y), 90.0);
+        }
+        scrollbar(art, origin, 1, first, count, RULED_ROWS, &mut actions);
 
         write(art.label(11, "Can trade with"), COLUMNS[2], 345.0, RED_INK);
         if view.partners.is_empty() {
@@ -268,8 +270,8 @@ impl Game {
             }
         }
         let rows = partner_rows(&view.partners);
-        let first = self.trade_scroll[2].min(rows.len().saturating_sub(PARTNER_ROWS));
-        for (row, partner) in rows.iter().skip(first).take(PARTNER_ROWS).enumerate() {
+        let first = self.trade_scroll[2].min(rows.len().saturating_sub(RULED_ROWS));
+        for (row, partner) in rows.iter().skip(first).take(RULED_ROWS).enumerate() {
             let y = 385.0 + row as f32 * 44.0;
             if let Some(partner) = partner {
                 write(&partner.name, COLUMNS[2], y + 4.0, INK);
@@ -280,7 +282,7 @@ impl Game {
             }
         }
         let count = rows.len();
-        scrollbar(art, origin, 2, first, count, PARTNER_ROWS, &mut actions);
+        scrollbar(art, origin, 2, first, count, RULED_ROWS, &mut actions);
 
         // The advisor, with the remark below.
         let (words, mood) = art.remark(&view.advice);
