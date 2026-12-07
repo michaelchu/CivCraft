@@ -420,6 +420,10 @@ impl ClientSimulation {
         self.simulation.foreign_view(owner)
     }
 
+    pub(crate) fn standings_view(&self, owner: usize) -> super::StandingsView {
+        self.simulation.standings_view(owner)
+    }
+
     pub(crate) fn trade_view(&self, owner: usize) -> super::TradeView {
         self.simulation.trade_view(owner)
     }

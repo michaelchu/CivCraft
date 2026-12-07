@@ -79,6 +79,9 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "main-menu",
     "preferences",
     "espionage",
+    "histograph",
+    "histograph-power",
+    "victory-status",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -287,6 +290,15 @@ impl Game {
                 }));
                 self.perform_action(UiAction::PickForeignLeader(1));
                 self.sim.review_fixture().embassy(1);
+            }
+            73..=75 => {
+                self.sim.review_fixture().history();
+                self.perform_action(UiAction::ToggleStandings);
+                self.perform_action(UiAction::ShowStandings(match scene {
+                    73 => StandingsPage::Score,
+                    74 => StandingsPage::Power,
+                    _ => StandingsPage::Victory,
+                }));
             }
             72 => {
                 self.sim.review_fixture().trade(false);

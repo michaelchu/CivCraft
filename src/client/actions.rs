@@ -688,6 +688,17 @@ impl Game {
                 self.trade_scroll = [0; 3];
             }
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
+            UiAction::ToggleStandings => {
+                self.overlay.toggle(Overlay::Standings);
+                self.dragging = false;
+                self.standings_page = StandingsPage::Score;
+                self.standings_menu = false;
+            }
+            UiAction::ShowStandings(page) => {
+                self.standings_page = page;
+                self.standings_menu = false;
+            }
+            UiAction::ToggleStandingsMenu => self.standings_menu = !self.standings_menu,
             UiAction::ToggleForeignList => {
                 self.overlay.toggle(Overlay::Foreign);
                 self.dragging = false;

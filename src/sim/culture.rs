@@ -9,7 +9,7 @@ fn apply_culture_percent(value: i64, percent: i64) -> i64 {
     value.saturating_mul(100_i64.saturating_add(percent)) / 100
 }
 
-const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
+pub(super) const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
 const CULTURE_VICTORY_STANDARD_EMPIRE_POINTS: i64 = 100_000;
 const CULTURE_BUILDING_AGE_BONUS_YEARS: i32 = 1_000;
 const CULTURE_BORDER_THRESHOLDS: [i64; 4] = [10, 100, 1_000, 10_000];
@@ -234,6 +234,17 @@ impl Simulation {
         self.players[city.owner].history = self.players[city.owner].history.saturating_add(history);
     }
 
+    /// The culture an empire needs, in proportion to the size of the map.
+    pub(super) fn culture_empire_target(&self) -> i64 {
+        let standard_area = i64::from(crate::world::topology::MAP_W)
+            .saturating_mul(i64::from(crate::world::topology::MAP_H));
+        let map_area = i64::try_from(self.tiles.len()).unwrap_or(i64::MAX);
+        CULTURE_VICTORY_STANDARD_EMPIRE_POINTS
+            .saturating_mul(map_area)
+            .checked_div(standard_area.max(1))
+            .unwrap_or(CULTURE_VICTORY_STANDARD_EMPIRE_POINTS)
+    }
+
     /// Civ III checks both a legendary city and a leading cultural empire.
     pub(super) fn check_cultural_victory(&mut self) {
         if self.game_over.is_some()
@@ -261,13 +272,7 @@ impl Simulation {
             .into_iter()
             .map(|owner| (owner, self.civilization_culture(owner)))
             .collect();
-        let standard_area = i64::from(crate::world::topology::MAP_W)
-            .saturating_mul(i64::from(crate::world::topology::MAP_H));
-        let map_area = i64::try_from(self.tiles.len()).unwrap_or(i64::MAX);
-        let target = CULTURE_VICTORY_STANDARD_EMPIRE_POINTS
-            .saturating_mul(map_area)
-            .checked_div(standard_area.max(1))
-            .unwrap_or(CULTURE_VICTORY_STANDARD_EMPIRE_POINTS);
+        let target = self.culture_empire_target();
         if let Some(winner) = empire_cultural_victory_winner(cultures, target) {
             self.game_over = Some(format!(
                 "{} wins a cultural victory through cultural dominance.",

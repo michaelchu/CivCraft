@@ -57,8 +57,10 @@ mod fog;
 mod font;
 mod foreign_list;
 mod main_menu;
+mod standings;
 use foreign_list::ForeignTab;
 pub(crate) use main_menu::{AppRequest, MenuPage};
+use standings::StandingsPage;
 mod government_view;
 mod hud;
 mod input;
@@ -218,6 +220,9 @@ pub(crate) enum UiAction {
     ToggleCultureList,
     ShowCityCulture(u32),
     ToggleForeignList,
+    ToggleStandings,
+    ShowStandings(StandingsPage),
+    ToggleStandingsMenu,
     ToggleTradeList,
     TradeScroll(usize, bool),
     /// A plain click on a portrait: talks with a rival who will hold them.
@@ -422,6 +427,8 @@ pub(crate) struct Game {
     /// A switch for each `TreatyKind` of line.
     foreign_filters: [bool; 6],
     foreign_tab: ForeignTab,
+    standings_page: StandingsPage,
+    standings_menu: bool,
     /// The Trades tab's switch for lines between trading leaders.
     foreign_deal_lines: bool,
     unit_list_rival: usize,
@@ -523,6 +530,8 @@ impl Game {
             foreign_page: 0,
             foreign_filters: [true; 6],
             foreign_tab: ForeignTab::Treaties,
+            standings_page: StandingsPage::Score,
+            standings_menu: false,
             foreign_deal_lines: true,
             unit_list_rival: 0,
             espionage: Default::default(),
@@ -902,6 +911,7 @@ impl Game {
         self.hud_elements_drawn = 0;
         match self.overlay {
             Overlay::Spaceship => return self.draw_spaceship(assets),
+            Overlay::Standings => return self.draw_standings(assets),
             Overlay::Research => {
                 return self.with_advisor_tabs(assets, self.draw_research(&assets.research));
             }

@@ -33,6 +33,10 @@ impl Game {
             self.perform_action(UiAction::ToggleCultureList);
             return;
         }
+        if is_key_pressed(KeyCode::F8) {
+            self.perform_action(UiAction::ToggleStandings);
+            return;
+        }
         if is_key_pressed(KeyCode::F6) {
             self.perform_action(if self.overlay == Overlay::Research {
                 UiAction::CloseResearch

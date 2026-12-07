@@ -204,6 +204,24 @@ impl ReviewFixture<'_> {
         self.0.grant_scenario_embassy(HUMAN, host);
     }
 
+    /// Many turns of uneven fortunes, with one civilization dying out.
+    pub(crate) fn history(&mut self) {
+        let sim = &mut self.0;
+        for owner in 0..sim.nation_scores.len() {
+            let history = (0..120).map(|turn| {
+                let dies = owner == 2 && turn > 80;
+                let grows = 20 + turn * (owner as i32 % 4 + 1) / 3;
+                crate::sim::score::HistoryRecord {
+                    year: -4000 + turn * 50,
+                    score: if dies { 0 } else { grows },
+                    power: if dies { 0 } else { grows + owner as i32 * 7 },
+                }
+            });
+            sim.nation_scores[owner].history = history.collect();
+            sim.nation_scores[owner].totals = [0, 100 * 120 + owner as i64 * 900, 0, 0];
+        }
+    }
+
     pub(crate) fn spaceship(&mut self) {
         manual_spaceship_fixture(self.0)
     }

@@ -26,7 +26,10 @@ The screen cannot match until the simulation has these.
 
 - The Civilopedia button does nothing, and Retire is greyed for want of a score
   screen.
-- Civilopedia, standings, game over, message history, save and load.
+- Civilopedia, game over, message history, save and load.
+- Demographics (F11) and Top 5 Cities.
+- The United Nations vote (diplomatic victory), so its row is left off the
+  victory status screen.
 - Setup screens: keyboard navigation.
 
 ## Differences from Civ III
@@ -70,6 +73,11 @@ Religion.
 - The new screens have been checked from renders, not used with a mouse and
   keyboard.
 - The city list was not re-rendered after unit icons moved to `units_32.pcx`.
-- Info box: P (palace) and V (victory status) are drawn but inert, and Civ III's H (histograph) is missing, since those screens do not exist.
+- Info box: P (palace) is drawn but inert; there will be no palace view.
+- Histograph and score: the power figure (attack, defense, citizens and tiles)
+  is ours; a future technology's points are assumed; there is no bonus for
+  winning early.
+- The culture an empire needs to win is scaled from a very small base map, so
+  larger maps ask far more than Civ III's 60,000 to 160,000.
 - Order buttons: orders without a confirmed picture on Civ III's sheet show our icon on a plain button.
 - Stack buttons are always shown; Civ III has a preference to hide them.

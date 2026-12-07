@@ -64,6 +64,7 @@ pub(super) enum Overlay {
     Foreign,
     Trade,
     Spaceship,
+    Standings,
     Government,
     Religion,
     Diplomacy,
@@ -95,6 +96,7 @@ impl Overlay {
                 | Self::Foreign
                 | Self::Trade
                 | Self::Spaceship
+                | Self::Standings
         )
     }
 

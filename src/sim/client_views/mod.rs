@@ -6,6 +6,7 @@ mod culture;
 mod domestic;
 mod foreign;
 mod military;
+mod standings;
 mod trade;
 #[cfg(feature = "desktop")]
 pub(crate) use culture::{CultureCity, CultureView};
@@ -15,6 +16,8 @@ pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
 pub(crate) use foreign::{ForeignLeader, ForeignView, TreatyKind, TreatyLink};
 #[cfg(feature = "desktop")]
 pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
+#[cfg(feature = "desktop")]
+pub(crate) use standings::{NationStanding, Race, StandingsView};
 pub(crate) use trade::{TradeAdvice, TradePartner, TradeView};
 
 /// The values needed to draw the selected unit's context card, without

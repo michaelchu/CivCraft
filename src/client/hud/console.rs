@@ -235,13 +235,12 @@ impl Game {
             .top_bar_view(HUMAN)
             .and_then(|view| view.spaceship_status)
             .map(|_| UiAction::ToggleSpaceship);
-        // D, E and S appear once usable. There is no palace or victory screen
-        // for P and V yet, and no histograph for Civ III's H.
+        // D, E and S appear once usable. There is no palace view for P.
         for (y, letter, action, shown) in [
             (31.0, "D", diplomacy.clone(), diplomacy.is_some()),
             (48.0, "E", espionage.clone(), espionage.is_some()),
             (65.0, "P", None, true),
-            (82.0, "V", None, true),
+            (82.0, "V", Some(UiAction::ToggleStandings), true),
             (99.0, "S", spaceship.clone(), spaceship.is_some()),
         ] {
             if shown {
