@@ -90,10 +90,11 @@ mod unit_sound;
 mod unit_sound;
 mod world;
 use modes::{Overlay, TargetingMode};
-pub(crate) use new_game::choose_new_game;
+pub(crate) use new_game::{NewGame, choose_new_game};
 mod preferences_screen;
 mod title_screen;
 pub(crate) use preferences_screen::Preferences;
+use preferences_screen::Toggle;
 pub(crate) use title_screen::{TitleChoice, capture_title_screen, title_screen};
 pub(crate) use ui::set_review_pointer;
 use ui::*;
@@ -306,6 +307,20 @@ pub(crate) enum UiAction {
 }
 
 /// Preserve ascending-ID cycling without allocating and sorting candidate lists.
+/// Whether Preferences leaves this event to be played.
+fn animated(preferences: Preferences, event: &PresentationEventView, automatic: bool) -> bool {
+    let toggle = match event {
+        PresentationEventView::Combat(_) => Toggle::AnimateBattles,
+        PresentationEventView::Move { unit, .. } if unit.owner != HUMAN => {
+            Toggle::AnimateEnemyMoves
+        }
+        PresentationEventView::Move { .. } if automatic => Toggle::AnimateAutomaticMoves,
+        PresentationEventView::Move { .. } => Toggle::AnimateManualMoves,
+        _ => return true,
+    };
+    preferences.is_on(toggle)
+}
+
 fn next_unit_id(
     ids: impl Iterator<Item = u32>,
     current: u32,
@@ -349,6 +364,8 @@ pub(crate) struct Game {
     pub(crate) preferences: Preferences,
     /// What X on the Preferences screen goes back to.
     preferences_before: Preferences,
+    /// Whether a unit was waiting for orders when last looked at.
+    had_units_to_order: bool,
     /// Set for the program's loop to act on.
     pub(crate) app_request: Option<AppRequest>,
     pub(crate) selected_unit: Option<u32>,
@@ -464,6 +481,7 @@ impl Game {
             menu_page: MenuPage::Main,
             preferences: Preferences::default(),
             preferences_before: Preferences::default(),
+            had_units_to_order: false,
             app_request: None,
             selected_unit,
             selected_units: selected_unit.into_iter().collect(),
@@ -647,6 +665,33 @@ impl Game {
         self.sim.city_exists(id).then_some(0)
     }
 
+    /// True once, when the last unit has its orders and the player has not
+    /// asked the turn to wait.
+    fn turn_ends_itself(&mut self) -> bool {
+        // Whatever is up holds the turn open until it is closed.
+        if self.turn_busy()
+            || self.overlay != Overlay::None
+            || self.selected_city.is_some()
+            || !self.playback.is_idle()
+            || self.sim.game_over_view().is_some()
+        {
+            return false;
+        }
+        let has_units = self.sim.selectable_unit_ids_view().next().is_some();
+        let had_units = std::mem::replace(&mut self.had_units_to_order, has_units);
+        had_units && !has_units && !self.preferences.is_on(Toggle::AlwaysWait)
+    }
+
+    pub(crate) fn menu_open(&self) -> bool {
+        self.overlay == Overlay::Menu
+    }
+
+    pub(crate) fn end_turn_if_done(&mut self) {
+        if self.turn_ends_itself() {
+            self.perform_action(UiAction::EndTurn);
+        }
+    }
+
     fn select_next_unit(&mut self) {
         let current = self.selected_unit.unwrap_or(0);
         let (next, reset_waiting) = next_unit_id(
@@ -798,10 +843,14 @@ impl Game {
         } else {
             self.pending_sound_unit.take().or(self.selected_unit)
         };
+        // What the turn prepared moved by itself; the rest the player ordered.
         let mut events = std::mem::take(&mut self.prepared_events);
+        let preferences = self.preferences;
+        events.retain(|event| animated(preferences, event, true));
         if !self.turn_busy() {
             let mut incoming = self.sim.take_presentation_event_views();
             presentation::configure_combat_timing(&mut incoming, &assets.art_tileset);
+            incoming.retain(|event| animated(preferences, event, false));
             events.extend(incoming);
         }
         let now = get_time();
@@ -1084,6 +1133,26 @@ fn short_unit_name(kind: UnitKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_turn_ends_itself_only_when_asked_once_the_last_unit_has_orders() {
+        for wait in [true, false] {
+            let mut game =
+                Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+            if !wait {
+                game.preferences
+                    .apply(preferences_screen::Change::Toggle(Toggle::AlwaysWait));
+            }
+            assert!(!game.turn_ends_itself());
+            let ids: Vec<u32> = game.sim.selectable_unit_ids_view().collect();
+            assert!(!ids.is_empty());
+            for id in ids {
+                assert!(game.sim.apply(Command::Sentry(id)));
+            }
+            assert_eq!(game.turn_ends_itself(), !wait);
+            assert!(!game.turn_ends_itself());
+        }
+    }
 
     #[test]
     fn next_unit_selection_preserves_id_order_waiting_and_wraparound() {

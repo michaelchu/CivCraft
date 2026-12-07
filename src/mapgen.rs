@@ -25,7 +25,7 @@ use landmass::{FractalLandmass, Landmass, OpenSimplexLandmass};
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
 /// Named world sizes and custom dimensions.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum MapSize {
     Tiny,
     Small,
@@ -105,7 +105,7 @@ impl std::fmt::Display for MapSize {
 }
 
 /// Ocean coverage percentage choices for world generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum OceanCoverage {
     Percent60,
     #[default]
@@ -137,7 +137,7 @@ impl std::str::FromStr for OceanCoverage {
 }
 
 /// Climate choices for world generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Climate {
     Arid,
     #[default]
@@ -159,7 +159,7 @@ impl std::str::FromStr for Climate {
 }
 
 /// World age controls the amount of hilly and mountainous terrain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum WorldAge {
     Billion3,
     #[default]
@@ -199,7 +199,7 @@ impl std::str::FromStr for WorldAge {
 }
 
 /// Landmass scale choices for world generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Landform {
     Archipelago,
     #[default]
@@ -232,7 +232,7 @@ impl std::str::FromStr for Landform {
 }
 
 /// Global temperature choices for world generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Temperature {
     Cool,
     #[default]
@@ -281,7 +281,7 @@ impl std::str::FromStr for Temperature {
 }
 
 /// Generator-agnostic world-generation choices.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct WorldSettings {
     pub(crate) ocean_coverage: OceanCoverage,
     pub(crate) climate: Climate,

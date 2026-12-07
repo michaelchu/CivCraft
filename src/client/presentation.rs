@@ -385,6 +385,10 @@ impl Playback {
             .front()
             .is_some_and(|event| event.actors().any(|unit| unit.id == id))
     }
+    pub(super) fn is_idle(&self) -> bool {
+        self.events.is_empty()
+    }
+
     pub(super) fn active(&self) -> Vec<(RenderedUnitView, Vec2)> {
         let Some(event) = self.events.front() else {
             return Vec::new();

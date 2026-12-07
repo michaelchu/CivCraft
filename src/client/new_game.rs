@@ -6,10 +6,12 @@ use super::assets::AssetContext;
 use super::font::draw_text;
 use super::new_game_art::NewGameArt;
 use super::ui::measure_cached;
-use crate::mapgen::{Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge};
+use crate::mapgen::{
+    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
+};
 use crate::rules::civilizations::{self, RosterChoice};
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
-use crate::world_setup::WorldSetup;
+use crate::world_setup::{Generator, WorldSetup};
 use macroquad::prelude::*;
 
 const SCREEN_SIZE: Vec2 = vec2(1024.0, 768.0);
@@ -290,6 +292,58 @@ pub(crate) struct NewGame {
     pub(crate) roster: RosterChoice,
     pub(crate) rules: GameRules,
     pub(crate) seed: u64,
+}
+
+/// `NewGame` as the file holds it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Remembered {
+    size: MapSize,
+    generator: Generator,
+    settings: WorldSettings,
+    human: Option<String>,
+    rivals: Vec<Option<String>>,
+    rules: GameRules,
+    seed: u64,
+}
+
+impl NewGame {
+    pub(crate) fn save(&self, path: &std::path::Path) -> Result<(), String> {
+        let id = |id: &Option<&str>| id.map(str::to_owned);
+        let bytes = serde_json::to_vec(&Remembered {
+            size: self.world.size,
+            generator: self.world.generator,
+            settings: self.world.settings,
+            human: id(&self.roster.human),
+            rivals: self.roster.rivals.iter().map(id).collect(),
+            rules: self.rules,
+            seed: self.seed,
+        })
+        .map_err(|error| error.to_string())?;
+        std::fs::write(path, bytes).map_err(|error| error.to_string())
+    }
+
+    /// `None` when no world has been remembered or the file cannot be read.
+    pub(crate) fn load(path: &std::path::Path) -> Option<Self> {
+        let kept: Remembered = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        let id = |id: Option<String>| {
+            id.and_then(|id| civilizations::by_id(&id))
+                .map(|civ| civ.id.as_str())
+        };
+        Some(Self {
+            world: WorldSetup {
+                size: kept.size,
+                generator: kept.generator,
+                settings: kept.settings,
+                specified: false,
+            },
+            roster: RosterChoice {
+                human: id(kept.human),
+                rivals: kept.rivals.into_iter().map(id).collect(),
+            },
+            rules: kept.rules,
+            seed: kept.seed,
+        })
+    }
 }
 
 /// A game with the setup screens' defaults, without showing them.
@@ -746,6 +800,21 @@ fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_world_comes_back_as_it_was_chosen() {
+        let path = std::env::temp_dir().join(format!("civcraft-world-{}", std::process::id()));
+        assert!(NewGame::load(&path).is_none());
+        let mut chosen = quick_start(7);
+        chosen.roster.rivals[0] = chosen.roster.human;
+        chosen.rules.victories = Default::default();
+        chosen.save(&path).unwrap();
+        let kept = NewGame::load(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(format!("{:?}", kept.world), format!("{:?}", chosen.world));
+        assert_eq!(format!("{:?}", kept.roster), format!("{:?}", chosen.roster));
+        assert_eq!((kept.rules, kept.seed), (chosen.rules, chosen.seed));
+    }
 
     #[test]
     fn choices_become_world_settings_and_a_roster() {
