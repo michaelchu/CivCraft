@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::commands::Command;
 use crate::sim::diplomacy::war_planning_game;
 
 /// Players 0 and 1 at peace, capitals (with Palace) joined by road; player 0
@@ -318,4 +319,67 @@ fn eliminated_civilization_leaves_no_deals() {
     game.advance_deals_for(HUMAN);
     assert_eq!(game.players[HUMAN].gold, 20);
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+/// A running deal, with player 2 also acquainted with player 0.
+fn witnessed_deal() -> Simulation {
+    let mut game = trading_game(1);
+    game.make_diplomatic_contact(2, HUMAN);
+    paying_five(&mut game);
+    game
+}
+
+#[test]
+fn declaring_war_early_breaks_the_deal() {
+    let mut game = witnessed_deal();
+    assert!(game.cancel_pact(HUMAN, 1));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(game.promise_distrusted(1, HUMAN));
+    assert!(game.promise_distrusted(2, HUMAN));
+    assert!(!game.promise_distrusted(HUMAN, 1));
+}
+
+#[test]
+fn war_after_the_term_is_not_a_breach() {
+    let mut game = witnessed_deal();
+    game.turn += DEAL_TURNS;
+    assert!(game.cancel_pact(HUMAN, 1));
+    assert!(!game.promise_distrusted(2, HUMAN));
+}
+
+#[test]
+fn war_nobody_chose_is_not_blamed() {
+    let mut game = witnessed_deal();
+    game.set_pact_state(HUMAN, 1, Pact::War, 0);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(!game.promise_distrusted(1, HUMAN));
+}
+
+#[test]
+fn unpaid_deal_is_a_breach() {
+    let mut game = witnessed_deal();
+    game.players[HUMAN].gold = 0;
+    game.advance_deals_for(HUMAN);
+    assert!(game.promise_distrusted(2, HUMAN));
+}
+
+#[test]
+fn cancel_only_after_the_term() {
+    let mut game = witnessed_deal();
+    let id = game.deals_between(HUMAN, 1).next().unwrap().id;
+    game.turn += DEAL_TURNS - 1;
+    assert!(!game.apply(Command::CancelDeal(id)));
+    game.turn += 1;
+    assert!(!game.cancel_deal(2, id));
+    assert!(game.apply(Command::CancelDeal(id)));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(!game.promise_distrusted(1, HUMAN));
+}
+
+#[test]
+fn distrust_fades() {
+    let mut game = witnessed_deal();
+    assert!(game.cancel_pact(HUMAN, 1));
+    game.turn += 36;
+    assert!(!game.promise_distrusted(2, HUMAN));
 }

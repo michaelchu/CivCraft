@@ -148,7 +148,12 @@ impl Simulation {
         self.players[owner].ai
             && self.relationship_memory(owner, other).grievance >= policy().caution_threshold
     }
-    fn remember_relationship(&mut self, observer: usize, other: usize, reason: &'static str) {
+    pub(super) fn remember_relationship(
+        &mut self,
+        observer: usize,
+        other: usize,
+        reason: &'static str,
+    ) {
         if observer == other
             || observer >= self.players.len()
             || other >= self.players.len()
@@ -183,7 +188,7 @@ impl Simulation {
                 memory.loyalty = (memory.loyalty + rules.support_gain).min(MAX_SCORE);
                 memory.last_support = Some(self.turn);
             }
-            "pact_breached" => {
+            "pact_breached" | "deal_broken" => {
                 // Alliance -> armistice -> war is one cancellation incident.
                 if memory.last_breach == Some(self.turn) {
                     return;

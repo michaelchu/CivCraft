@@ -60,6 +60,9 @@ pub(crate) enum Command {
     ProposeTreaty(usize, super::TreatyOffer),
     ShareTreatyCityMap(usize, u32),
     CancelPact(usize),
+    // Sent by the diplomacy screen from stage 2.
+    #[allow(dead_code)]
+    CancelDeal(u32),
     ReleaseVassal(usize),
     DeclineOffer(usize),
     AcceptOffer(usize, super::TreatyOffer),
@@ -247,6 +250,7 @@ impl Simulation {
             ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
             ReleaseVassal(other) => self.release_vassal(HUMAN, other),
             CancelPact(other) => self.cancel_pact(HUMAN, other),
+            CancelDeal(id) => self.cancel_deal(HUMAN, id),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
             FoundReligion(city, faith) => self.found_religion(HUMAN, city, faith),

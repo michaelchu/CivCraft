@@ -131,12 +131,20 @@ impl Simulation {
 
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
     /// party at fault, if either is.
-    pub(in crate::sim) fn end_deal(&mut self, id: u32, end: DealEnd, _breaker: Option<usize>) {
+    pub(in crate::sim) fn end_deal(&mut self, id: u32, end: DealEnd, breaker: Option<usize>) {
         let Some(index) = self.deals.deals.iter().position(|deal| deal.id == id) else {
             return;
         };
         let deal = self.deals.deals.remove(index);
         self.advisor_cache.memos().clear_connected_resources();
+        if let Some(breaker) = breaker
+            && self.turn - deal.started < DEAL_TURNS
+        {
+            // Word gets round: everyone who knows the breaker remembers.
+            for observer in 0..self.players.len() {
+                self.remember_relationship(observer, breaker, "deal_broken");
+            }
+        }
         let (a, b) = deal.parties;
         if a == HUMAN || b == HUMAN {
             let other = &self.players[if a == HUMAN { b } else { a }].name;
@@ -145,6 +153,33 @@ impl Simulation {
                 end.reason()
             ));
         }
+    }
+
+    /// Ends every deal between the two, for war or the like.
+    pub(super) fn end_deals_between(&mut self, a: usize, b: usize, breaker: Option<usize>) {
+        let ids: Vec<u32> = self.deals_between(a, b).map(|deal| deal.id).collect();
+        for id in ids {
+            self.end_deal(id, DealEnd::War, breaker);
+        }
+    }
+
+    /// Peacefully ends one of `owner`'s deals once its term is over.
+    pub(in crate::sim) fn cancel_deal(&mut self, owner: usize, id: u32) -> bool {
+        let cancellable = self.deals.deals.iter().any(|deal| {
+            deal.id == id
+                && (deal.parties.0 == owner || deal.parties.1 == owner)
+                && self.turn - deal.started >= DEAL_TURNS
+        });
+        if cancellable {
+            self.end_deal(id, DealEnd::Cancelled, None);
+        }
+        cancellable
+    }
+
+    /// Whether `observer` currently refuses to rely on `other`'s promises.
+    pub(crate) fn promise_distrusted(&self, observer: usize, other: usize) -> bool {
+        self.observe_relationship(observer, other).grievance
+            >= super::trade_policy::relationship_policy().caution_threshold
     }
 
     /// Why a deal can no longer run, through nobody's choice at this moment.

@@ -251,6 +251,9 @@ impl Simulation {
     /// Applies an already validated final state; callers own group expansion.
     pub(super) fn set_pact_state(&mut self, a: usize, b: usize, proposed: Pact, until: i32) {
         let previous = self.contacted_pact(a, b);
+        if proposed == Pact::War {
+            self.end_deals_between(a, b, None);
+        }
         let relation = self.diplomacy.entry(Self::relation_key(a, b)).or_default();
         if proposed == Pact::War && relation.pact != Pact::War {
             relation.war_since = Some(self.turn);
@@ -369,6 +372,9 @@ impl Simulation {
             .filter(|c| (c.first, c.second) != Self::relation_key(owner, other))
             .collect();
         let breach = self.relationship_breach(owner, other, pact, forced);
+        if next == Pact::War {
+            self.end_deals_between(owner, other, (!forced).then_some(owner));
+        }
         if pact != Pact::Alliance {
             self.record_war_incident(owner, other, pact);
         }
