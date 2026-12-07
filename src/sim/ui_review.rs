@@ -146,7 +146,7 @@ impl ReviewFixture<'_> {
             let terrain = [
                 Terrain::Grassland,
                 Terrain::Forest,
-                Terrain::Tundra,
+                Terrain::Marsh,
                 Terrain::Jungle,
             ]
             .into_iter()
