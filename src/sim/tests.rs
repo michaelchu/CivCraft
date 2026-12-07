@@ -782,3 +782,19 @@ fn the_culture_list_splits_each_rating_into_its_sources() {
     assert_eq!(view.cities[0].sources.len(), 2);
     assert_eq!(view.cities[0].improvements + view.cities[0].wonders, 0);
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn the_foreign_advisor_lists_only_civilizations_you_have_met() {
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let game = Simulation::new_chosen(map, &Default::default(), Default::default());
+    let view = game.foreign_view(HUMAN);
+    let met = (1..game.players.len())
+        .filter(|&other| other != BARBARIANS && game.contacted_pact(HUMAN, other).is_some())
+        .count();
+    assert_eq!(view.leaders.len(), met + 1);
+    assert_eq!(view.leaders[0].owner, HUMAN);
+    // No embassies yet, so nothing is known about anyone's units.
+    assert!(view.leaders.iter().all(|leader| leader.best_unit.is_none()));
+}

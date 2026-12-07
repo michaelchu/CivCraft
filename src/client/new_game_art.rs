@@ -34,7 +34,7 @@ pub(super) struct NewGameArt {
 }
 
 /// Civilization ids and the `PediaIcons.txt` race each one is filed under.
-const RACES: [(&str, &str); 31] = [
+pub(super) const RACES: [(&str, &str); 31] = [
     ("america", "AMERICAN"),
     ("arabia", "ARABS"),
     ("aztecs", "AZTECS"),

@@ -52,7 +52,8 @@ pub(crate) use client_views::{
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{
-    ArmyView, CultureCity, CultureView, ListedUnit, MilitaryView, UnitGroup,
+    ArmyView, CultureCity, CultureView, ForeignLeader, ForeignView, ListedUnit, MilitaryView,
+    UnitGroup,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{

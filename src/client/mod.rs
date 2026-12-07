@@ -49,6 +49,7 @@ mod espionage_view;
 mod flc;
 mod fog;
 mod font;
+mod foreign_list;
 mod government_view;
 mod hud;
 mod input;
@@ -188,6 +189,11 @@ pub(crate) enum UiAction {
     ToggleUnitList,
     ToggleCultureList,
     ShowCityCulture(u32),
+    ToggleForeignList,
+    ShowForeignLeader(usize),
+    ForeignPage(usize),
+    ToggleForeignFilter(usize),
+    SetForeignFilters(bool),
     SelectListedUnit(u32, i32, i32),
     ShowRivalArmy(usize),
     ToggleReligion,
@@ -340,6 +346,10 @@ pub(crate) struct Game {
     /// Rows scrolled past in the city list and the building panel.
     culture_scroll: [usize; 2],
     culture_city: Option<u32>,
+    foreign_leader: Option<usize>,
+    foreign_page: usize,
+    /// War, peace and alliance lines.
+    foreign_filters: [bool; 3],
     unit_list_rival: usize,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
@@ -429,6 +439,9 @@ impl Game {
             unit_list_scroll: [0; 2],
             culture_scroll: [0; 2],
             culture_city: None,
+            foreign_leader: None,
+            foreign_page: 0,
+            foreign_filters: [true; 3],
             unit_list_rival: 0,
             espionage_target: None,
             espionage_rival_page: 0,
@@ -669,6 +682,7 @@ impl Game {
             Overlay::Cities => return self.draw_city_list(assets),
             Overlay::Units => return self.draw_unit_list(assets),
             Overlay::Culture => return self.draw_culture_list(assets),
+            Overlay::Foreign => return self.draw_foreign_list(assets),
             _ => {}
         }
         self.draw_world_map(assets);

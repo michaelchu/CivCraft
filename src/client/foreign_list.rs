@@ -1,0 +1,333 @@
+//! The Foreign Advisor: the known leaders in a ring, joined by the chosen
+//! leader's treaties.
+
+use super::asset_error::{AssetError, AssetResult};
+use super::city_list::{centred, sprite, wrap};
+use super::media::MediaResolver;
+use super::new_game_art::RACES;
+use super::research_tree::SCREEN_SIZE;
+use super::*;
+use crate::sim::{ForeignLeader, ForeignView, Pact};
+use std::collections::HashMap;
+
+pub(super) struct ForeignArt {
+    screen: Texture2D,
+    tabs: Texture2D,
+    /// The gold disc behind the chosen leader.
+    highlight: Texture2D,
+    advisor: Texture2D,
+    speech: Texture2D,
+    exit: Texture2D,
+    /// Round portraits by civilization id.
+    heads: HashMap<&'static str, Texture2D>,
+}
+
+impl ForeignArt {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let texture = |path: &std::path::Path| -> AssetResult<Texture2D> {
+            let bytes =
+                std::fs::read(path).map_err(|error| AssetError::io("read asset", path, error))?;
+            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
+                .map_err(|error| AssetError::decode(path, error))?;
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest);
+            Ok(texture)
+        };
+        let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?);
+        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
+            Some(found) => found.path,
+            None => media.resolve("Text/PediaIcons.txt")?,
+        };
+        let bytes =
+            std::fs::read(&index).map_err(|error| AssetError::io("read asset", &index, error))?;
+        let text = String::from_utf8_lossy(&bytes);
+        let lines: Vec<_> = text.lines().map(str::trim).collect();
+        let mut heads = HashMap::new();
+        for (id, race) in RACES {
+            let key = format!("#RACE_{race}");
+            // The second line under a race is its round portraits. A missing
+            // file leaves a plain disc.
+            if let Some(at) = lines
+                .iter()
+                .position(|line| line.eq_ignore_ascii_case(&key))
+                && let Some(path) = lines.get(at + 2)
+                && let Some(found) = media.lookup(&path.replace('\\', "/"))?
+            {
+                heads.insert(id, texture(&found.path)?);
+            }
+        }
+        Ok(Self {
+            screen: art("Advisors/foreign")?,
+            tabs: art("Advisors/foreignTAB")?,
+            highlight: art("Advisors/leader_highlight")?,
+            advisor: art("SmallHeads/popupFOREIGN")?,
+            speech: art("Advisors/dialogbox")?,
+            exit: art("Advisors/advisor_EXIT")?,
+            heads,
+        })
+    }
+}
+
+const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
+/// Portrait centres, clockwise from the top, where the human sits.
+const RING: [(f32, f32); 8] = [
+    (420.0, 150.0),
+    (585.0, 224.0),
+    (668.0, 404.0),
+    (585.0, 580.0),
+    (420.0, 636.0),
+    (243.0, 580.0),
+    (164.0, 404.0),
+    (243.0, 224.0),
+];
+/// Rivals shown at once.
+const SEATS: usize = RING.len() - 1;
+const PORTRAIT: f32 = 114.0;
+const BOX: Vec2 = Vec2::new(737.0, 300.0);
+/// The treaty filters, in the order of `Game::foreign_filters`.
+const KINDS: [(&str, Color); 3] = [
+    ("War", Color::new(0.85, 0.2, 0.15, 1.0)),
+    ("Peace", Color::new(0.2, 0.25, 0.75, 1.0)),
+    ("Alliance", Color::new(0.1, 0.55, 0.45, 1.0)),
+];
+
+fn kind(pact: Pact) -> usize {
+    match pact {
+        Pact::War => 0,
+        Pact::Ceasefire | Pact::Armistice | Pact::Peace => 1,
+        Pact::Alliance => 2,
+    }
+}
+
+impl Game {
+    pub(super) fn draw_foreign_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+        let art = &assets.foreign;
+        let view = self.sim.foreign_view(HUMAN);
+        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let mouse = Vec2::from(mouse_position());
+        let at = |x: f32, y: f32| origin + vec2(x, y);
+        let mut actions = Vec::new();
+
+        clear_background(Color::from_rgba(23, 19, 13, 255));
+        draw_texture(&art.screen, origin.x, origin.y, WHITE);
+        centred("FOREIGN ADVISOR", at(470.0, 43.0), 30, INK);
+
+        let rivals = view.leaders.len() - 1;
+        let pages = rivals.div_ceil(SEATS).max(1);
+        let page = self.foreign_page.min(pages - 1);
+        let seated: Vec<usize> = std::iter::once(0)
+            .chain((1..view.leaders.len()).skip(page * SEATS).take(SEATS))
+            .collect();
+        let chosen = seated
+            .iter()
+            .copied()
+            .find(|&index| Some(view.leaders[index].owner) == self.foreign_leader)
+            .unwrap_or(0);
+        let seat = |index: usize| {
+            let place = seated.iter().position(|&other| other == index)?;
+            let (x, y) = RING[place];
+            Some(at(x, y))
+        };
+
+        for &(a, b, pact) in &view.treaties {
+            let line = kind(pact);
+            if (a != chosen && b != chosen) || !self.foreign_filters[line] {
+                continue;
+            }
+            if let (Some(from), Some(to)) = (seat(a), seat(b)) {
+                draw_line(from.x, from.y, to.x, to.y, 3.0, KINDS[line].1);
+            }
+        }
+        for &index in &seated {
+            let leader = &view.leaders[index];
+            let Some(centre) = seat(index) else { continue };
+            let hit = Rect::new(
+                centre.x - PORTRAIT * 0.5,
+                centre.y - PORTRAIT * 0.5,
+                PORTRAIT,
+                PORTRAIT,
+            );
+            if index == chosen || hit.contains(mouse) {
+                sprite(
+                    &art.highlight,
+                    Rect::new(1.0, 1.0, 126.0, 126.0),
+                    vec2(hit.x - 6.0, hit.y - 6.0),
+                );
+            }
+            draw_portrait(art, leader, hit);
+            let name = format!("{} of {}", leader.leader, leader.nation);
+            // The names sit under each portrait, but above the bottom one.
+            let top = if centre.y - origin.y > 600.0 {
+                hit.y - 24.0
+            } else {
+                hit.bottom() + 17.0
+            };
+            for (row, line) in wrap(&name, 15, 118.0).iter().enumerate() {
+                centred(line, vec2(centre.x, top + row as f32 * 15.0), 15, INK);
+            }
+            actions.push((hit, UiAction::ShowForeignLeader(leader.owner)));
+        }
+
+        self.draw_foreign_advice(art, &view, chosen, origin);
+        self.draw_treaty_filters(art, origin, &mut actions);
+
+        let mut buttons = Vec::new();
+        let leader = &view.leaders[chosen];
+        if leader.can_negotiate {
+            buttons.push(("Negotiate", UiAction::OpenDiplomacyWith(leader.owner)));
+        }
+        let spying = self.sim.espionage_rivals_view();
+        if !spying.is_empty() {
+            buttons.push(("Espionage", UiAction::ToggleEspionage));
+        }
+        // Offers and shared vision are still listed on the older panel.
+        buttons.push(("All civilizations", UiAction::OpenDiplomacyOverview));
+        if pages > 1 {
+            let next = (page + 1) % pages;
+            buttons.push(("More leaders", UiAction::ForeignPage(next)));
+        }
+        for (row, (label, action)) in buttons.into_iter().enumerate() {
+            let button = Rect::new(
+                origin.x + 770.0,
+                origin.y + 560.0 + row as f32 * 34.0,
+                170.0,
+                28.0,
+            );
+            let fill = if button.contains(mouse) {
+                Color::from_rgba(240, 226, 170, 255)
+            } else {
+                Color::from_rgba(222, 232, 160, 255)
+            };
+            draw_rectangle(button.x, button.y, button.w, button.h, fill);
+            centred(label, button.center() + vec2(0.0, 5.0), 15, INK);
+            actions.push((button, action));
+        }
+
+        let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
+        let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
+        sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
+        actions.push((exit, UiAction::ToggleForeignList));
+        actions
+    }
+
+    fn draw_foreign_advice(
+        &self,
+        art: &ForeignArt,
+        view: &ForeignView,
+        chosen: usize,
+        origin: Vec2,
+    ) {
+        let enemy = view.leaders.iter().find(|leader| leader.pact == Pact::War);
+        let (mood, advice) = match enemy {
+            Some(enemy) => (1.0, format!("We are at war with {}.", enemy.nation)),
+            None if view.leaders.len() == 1 => (0.0, "We have not met anyone else yet.".to_owned()),
+            None => (0.0, "We are not at war with anyone.".to_owned()),
+        };
+        // Report on the chosen rival, or else on any an embassy covers.
+        let report = std::iter::once(&view.leaders[chosen])
+            .chain(&view.leaders)
+            .find_map(|leader| {
+                let unit = leader.best_unit?;
+                Some(format!(
+                    "The best unit of the {}, that we know of, is the {unit}.",
+                    leader.nation
+                ))
+            });
+        let advice = match report {
+            Some(report) if enemy.is_none() || view.leaders[chosen].best_unit.is_some() => report,
+            _ => advice,
+        };
+        sprite(
+            &art.advisor,
+            Rect::new(
+                1.0 + mood * 150.0,
+                view.era as f32 * 150.0 + 40.0,
+                149.0,
+                110.0,
+            ),
+            origin + vec2(860.0, 0.0),
+        );
+        let speech = origin + vec2(808.0, 103.0);
+        sprite(&art.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
+        for (line, text) in wrap(&advice, 15, 185.0).iter().enumerate() {
+            let y = speech.y + 22.0 + line as f32 * 16.0;
+            draw_text(text, speech.x + 11.0, y, 15.0, INK);
+        }
+    }
+
+    /// The Treaties box: a switch for each kind of line.
+    fn draw_treaty_filters(
+        &self,
+        art: &ForeignArt,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let corner = origin + BOX;
+        sprite(&art.tabs, Rect::new(1.0, 1.0, 222.0, 236.0), corner);
+        draw_text(
+            "Treaties",
+            corner.x + 12.0,
+            corner.y + 17.0,
+            15.0,
+            KINDS[1].1,
+        );
+        for (index, (name, color)) in KINDS.into_iter().enumerate() {
+            let y = corner.y + 52.0 + index as f32 * 33.0;
+            let switch = Rect::new(corner.x + 10.0, y - 8.0, 16.0, 16.0);
+            draw_rectangle(
+                switch.x,
+                switch.y,
+                switch.w,
+                switch.h,
+                Color::from_rgba(30, 110, 160, 255),
+            );
+            if self.foreign_filters[index] {
+                centred("X", switch.center() + vec2(0.0, 5.0), 15, WHITE);
+            }
+            draw_line(corner.x + 36.0, y, corner.x + 76.0, y, 2.0, color);
+            centred(name, vec2(corner.x + 120.0, y + 5.0), 15, color);
+            draw_line(corner.x + 164.0, y, corner.x + 208.0, y, 2.0, color);
+            let row = Rect::new(corner.x + 8.0, y - 14.0, 206.0, 28.0);
+            actions.push((row, UiAction::ToggleForeignFilter(index)));
+        }
+        for (label, x, on) in [("Select All", 10.0, true), ("All Off", 158.0, false)] {
+            let button = Rect::new(corner.x + x, corner.y + 200.0, 72.0, 22.0);
+            draw_text(label, button.x, button.y + 16.0, 14.0, INK);
+            actions.push((button, UiAction::SetForeignFilters(on)));
+        }
+    }
+}
+
+fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, at: Rect) {
+    let head = leader
+        .civilization_id
+        .as_deref()
+        .and_then(|id| art.heads.get(id));
+    // Rows are happy, neutral and angry.
+    let mood = match leader.pact {
+        Pact::Alliance => 0.0,
+        Pact::War => 2.0,
+        _ => 1.0,
+    };
+    match head {
+        Some(head) => sprite(
+            head,
+            Rect::new(
+                1.0 + leader.era as f32 * 115.0,
+                1.0 + mood * 115.0,
+                PORTRAIT,
+                PORTRAIT,
+            ),
+            at.point(),
+        ),
+        None => {
+            let centre = at.center();
+            draw_circle(
+                centre.x,
+                centre.y,
+                PORTRAIT * 0.5,
+                Color::from_rgba(150, 130, 100, 255),
+            );
+        }
+    }
+}
