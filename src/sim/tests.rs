@@ -594,3 +594,22 @@ fn irrigation_uses_ruleset_water_enablers_and_conflicts_with_mines() {
     assert!(game.tile(x, y).mine);
     assert!(!game.tile(x, y).irrigation);
 }
+
+#[test]
+fn a_chosen_civilization_plays_the_human_seat() {
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let game = Simulation::new_chosen(
+        map,
+        &crate::rules::civilizations::RosterChoice {
+            human: Some("japan"),
+            rivals: vec![Some("rome")],
+        },
+    );
+    let ids: Vec<_> = game.players[..2]
+        .iter()
+        .map(|player| player.civilization_id.as_deref())
+        .collect();
+    assert_eq!(ids, [Some("japan"), Some("rome")]);
+    assert!(!game.players[HUMAN].ai);
+}

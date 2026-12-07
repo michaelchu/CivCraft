@@ -159,19 +159,35 @@ pub async fn run_desktop() {
     } else {
         mapgen::random_seed()
     };
+    let assets = Assets::new(&tileset, &asset_context).unwrap_or_else(|error| {
+        eprintln!("Could not load {} tileset. {error}", tileset.name());
+        std::process::exit(2);
+    });
+    // Naming a world on the command line skips the setup screens.
+    let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
+    let mut world = world;
     let mut game = if let Some(path) = load.as_deref() {
         let simulation = sim::Simulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
             eprintln!("Could not load campaign. {error}");
             std::process::exit(1);
         });
         Game::from_simulation(simulation)
-    } else {
+    } else if automated || named_world {
         Game::from_simulation(sim::Simulation::new(world.generate(seed)))
+    } else {
+        let chosen = client::choose_new_game(&asset_context, seed)
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!("Could not load the setup screens. {error}");
+                std::process::exit(2);
+            });
+        let Some(chosen) = chosen else {
+            return;
+        };
+        world = chosen.world;
+        let map = world.generate(chosen.seed);
+        Game::from_simulation(sim::Simulation::new_chosen(map, &chosen.roster))
     };
-    let assets = Assets::new(&tileset, &asset_context).unwrap_or_else(|error| {
-        eprintln!("Could not load {} tileset. {error}", tileset.name());
-        std::process::exit(2);
-    });
     println!(
         "World seed: {} · map size: {} ({}×{}) · generator: {} · wrap: {} · renderer: Civ III · tileset: {}",
         game.world_seed(),
