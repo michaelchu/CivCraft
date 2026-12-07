@@ -71,19 +71,14 @@ pub(crate) struct Concessions {
     pub(crate) technology: Option<Tech>,
     #[serde(default)]
     pub(in crate::sim) additional_technologies: Vec<Tech>,
-    // Shared-vision, map, and embassy flags remain packed; city clauses are a
-    // list because Freeciv permits several distinct cities in one treaty.
+    // Map flags remain packed; city clauses are a list because Freeciv permits
+    // several distinct cities in one treaty.
     access: u64,
     cities: Vec<u32>,
 }
 
 impl Concessions {
-    const EMBASSY_FLAG: u64 = 1 << 35;
-    const VALID_MASK: u64 = 7 | Self::EMBASSY_FLAG;
-
-    pub(crate) fn shared_vision(&self) -> bool {
-        self.access & 1 != 0
-    }
+    const VALID_MASK: u64 = 6;
 
     pub(crate) fn set_gold(&self, gold: i32) -> Self {
         Self {
@@ -140,18 +135,6 @@ impl Concessions {
             && (self.technology.is_some() || self.additional_technologies.is_empty())
     }
 
-    pub(crate) fn set_shared_vision(&self, enabled: bool) -> Self {
-        let access = if enabled {
-            self.access | 1
-        } else {
-            self.access & !1
-        };
-        Self {
-            access,
-            ..self.clone()
-        }
-    }
-
     pub(crate) fn set_map(&self, map: Option<TreatyMap>) -> Self {
         let mut access = self.access;
         if let Some(map) = map {
@@ -168,18 +151,6 @@ impl Concessions {
     pub(crate) fn remove_map(&self, map: TreatyMap) -> Self {
         Self {
             access: self.access & !map.flag(),
-            ..self.clone()
-        }
-    }
-
-    pub(crate) fn set_embassy(&self, enabled: bool) -> Self {
-        let access = if enabled {
-            self.access | Self::EMBASSY_FLAG
-        } else {
-            self.access & !Self::EMBASSY_FLAG
-        };
-        Self {
-            access,
             ..self.clone()
         }
     }
@@ -209,14 +180,6 @@ impl Concessions {
     pub(crate) fn cities_are_unique(&self) -> bool {
         let mut ids = std::collections::BTreeSet::new();
         self.cities.iter().all(|&id| ids.insert(id))
-    }
-
-    pub(crate) fn embassy(&self) -> bool {
-        self.access & Self::EMBASSY_FLAG != 0
-    }
-
-    fn with_embassy(&self) -> Self {
-        self.set_embassy(true)
     }
 
     #[cfg(test)]
@@ -344,7 +307,6 @@ pub(super) struct Relation {
     cause_until: [i32; 2],
     pub(super) trust: [i32; 2],
     pub(super) offer: Option<TreatyOffer>,
-    vision: [bool; 2],
     embassy: [bool; 2],
     #[serde(default)]
     spy: [Option<espionage::SpyAsset>; 2],
@@ -410,10 +372,6 @@ impl Simulation {
 
     pub(super) fn grant_scenario_embassy(&mut self, holder: usize, host: usize) {
         self.scenario_contact_mut(holder, host).embassy[usize::from(holder > host)] = true;
-    }
-
-    pub(super) fn grant_scenario_vision(&mut self, giver: usize, receiver: usize) {
-        self.scenario_contact_mut(giver, receiver).vision[usize::from(giver > receiver)] = true;
     }
 }
 

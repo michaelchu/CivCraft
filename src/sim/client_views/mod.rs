@@ -103,7 +103,6 @@ pub(crate) struct DiplomacyRivalView {
     pub(crate) pact: Pact,
     pub(crate) pact_turns: i32,
     pub(crate) has_embassy: bool,
-    pub(crate) gives_shared_vision: bool,
     pub(crate) senate_veto: bool,
     pub(crate) vassal_status: Option<String>,
     pub(crate) can_cancel_pact: bool,
@@ -128,8 +127,6 @@ pub(crate) struct TreatySideView {
     pub(crate) name: String,
     pub(crate) gold: i32,
     pub(crate) technologies: Vec<(Tech, String)>,
-    pub(crate) can_offer_embassy: bool,
-    pub(crate) can_offer_vision: bool,
     pub(crate) cities: Vec<(u32, String)>,
 }
 

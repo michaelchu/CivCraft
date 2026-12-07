@@ -180,7 +180,7 @@ impl Game {
         if !spying.is_empty() {
             buttons.push(("Espionage", UiAction::ToggleEspionage));
         }
-        // Offers and shared vision are still listed on the older panel.
+        // Offers are still listed on the older panel.
         buttons.push(("All civilizations", UiAction::OpenDiplomacyOverview));
         if pages > 1 {
             let next = (page + 1) % pages;

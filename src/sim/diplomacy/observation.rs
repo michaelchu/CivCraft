@@ -17,7 +17,6 @@ pub(crate) struct DiplomacySnapshot {
     pub trust: [i32; 2],
     pub religion_attitude: [i32; 2],
     pub relationship_memory: [super::relationships::RelationshipSnapshot; 2],
-    pub shared_vision: [bool; 2],
     pub embassy: [bool; 2],
     pub offer: Option<TreatyOffer>,
     pub war_plans: [Option<WarPlanSnapshot>; 2],
@@ -92,7 +91,6 @@ impl Simulation {
                     self.observe_relationship(a, b),
                     self.observe_relationship(b, a),
                 ],
-                shared_vision: r.vision,
                 embassy: r.embassy,
                 offer: r.offer.clone(),
                 war_plans: [
@@ -180,7 +178,6 @@ mod tests {
                 independence_reason: None,
                 until: 0,
                 trust: [0, 0],
-                shared_vision: [false, false],
                 embassy: [false, false],
                 offer: None,
                 relationship_memory: std::array::from_fn(|_| game.observe_relationship(0, 1)),

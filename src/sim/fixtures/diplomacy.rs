@@ -39,10 +39,6 @@ impl WorldBuilder<'_> {
     }
 
     /// The receiver sees the tiles currently visible to the giver.
-    pub(crate) fn shared_vision(&mut self, giver: usize, receiver: usize) {
-        self.game.grant_scenario_vision(giver, receiver);
-    }
-
     /// Override the established pact and trust without running treaty actions.
     pub(crate) fn diplomatic_state(
         &mut self,

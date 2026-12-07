@@ -305,17 +305,6 @@ impl Simulation {
         let mut decision = self.need_decision(owner, other);
         let side = usize::from(owner > other);
         let after = self.pact(owner, other);
-        if self.allied(owner, other)
-            && self.strategic_priorities(owner).wars > 0
-            && self.new_map_tiles(other, owner, TreatyMap::World) >= policy().map_minimum_tiles
-        {
-            let offer = self.source_allied_offer(owner, other);
-            if offer.bundled() && self.accepts_negotiated_offer(owner, other, &offer) {
-                decision.reason = "allied_information";
-                decision.selected = Some(offer);
-                return Some(decision);
-            }
-        }
         for map in [TreatyMap::World, TreatyMap::Sea] {
             if self.new_map_tiles(owner, other, map) < policy().map_minimum_tiles
                 || self.new_map_tiles(other, owner, map) < policy().map_minimum_tiles

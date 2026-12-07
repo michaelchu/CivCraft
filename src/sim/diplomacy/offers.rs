@@ -39,17 +39,6 @@ impl Simulation {
             .collect()
     }
 
-    pub(crate) fn treaty_can_offer_embassy(&self, giver: usize, receiver: usize) -> bool {
-        !self.has_real_embassy(receiver, giver)
-    }
-
-    pub(crate) fn treaty_can_offer_vision(&self, giver: usize, receiver: usize) -> bool {
-        giver != receiver
-            && giver < self.players.len()
-            && receiver < self.players.len()
-            && !self.gives_shared_vision(giver, receiver)
-    }
-
     pub(in crate::sim) fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
         if other == HUMAN || other >= self.players.len() || !self.can_negotiate(other) {
             return false;
@@ -285,7 +274,6 @@ impl Simulation {
                 || terms
                     .technologies()
                     .any(|tech| self.tech_trade_quote(giver, receiver, tech, true).is_none())
-                || (terms.embassy() && self.has_real_embassy(receiver, giver))
             {
                 return false;
             }
@@ -326,8 +314,6 @@ impl Simulation {
         relation.offer = None;
         for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
             let terms = &offer.terms[index];
-            relation.vision[index] |= terms.shared_vision();
-            relation.embassy[1 - index] |= terms.embassy();
             self.players[giver].gold -= terms.gold;
             self.players[receiver].gold += terms.gold;
         }
@@ -348,9 +334,6 @@ impl Simulation {
             }
         }
         self.remember_completed_trade(a, b, offer);
-        if offer.terms.iter().any(|terms| terms.shared_vision()) {
-            self.refresh_visibility();
-        }
         for (owner, balance) in gifts {
             let cities = self
                 .cities
@@ -442,31 +425,6 @@ impl Simulation {
         offer.terms
     }
 
-    pub(super) fn source_allied_offer(&self, owner: usize, other: usize) -> TreatyOffer {
-        let key = Self::relation_key(owner, other);
-        let side = usize::from(owner > other);
-        let mut offer = TreatyOffer::default();
-        let existing = self.diplomacy[&key].vision;
-        let mut gives_vision = existing[side];
-        if !gives_vision && self.vision_safe(owner, other) {
-            offer.terms[side].access |= 1;
-            gives_vision = true;
-        }
-        if gives_vision
-            && !existing[1 - side]
-            && (!self.players[other].ai || self.vision_safe(other, owner))
-        {
-            offer.terms[1 - side].access |= 1;
-        }
-        if !self.has_embassy(owner, other) {
-            offer.terms[1 - side] = offer.terms[1 - side].with_embassy();
-        }
-        if !self.has_embassy(other, owner) {
-            offer.terms[side] = offer.terms[side].with_embassy();
-        }
-        offer
-    }
-
     #[cfg(test)]
     pub(super) fn build_offer(&self, a: usize, b: usize, pact: Option<Pact>) -> TreatyOffer {
         let mut offer = TreatyOffer {
@@ -478,16 +436,6 @@ impl Simulation {
             let proposer = if a == HUMAN { b } else { a };
             let recipient = if proposer == a { b } else { a };
             offer.terms = self.technology_exchange_terms(proposer, recipient, after);
-        }
-        if after == Pact::Alliance {
-            let existing = self
-                .diplomacy
-                .get(&(a, b))
-                .map_or([false; 2], |relation| relation.vision);
-            if self.vision_safe(b, a) && self.vision_safe(a, b) {
-                offer.terms[0].access |= u64::from(!existing[0]);
-                offer.terms[1].access |= u64::from(!existing[1]);
-            }
         }
         offer
     }
@@ -521,26 +469,8 @@ impl Simulation {
 
     pub(in crate::sim) fn advance_diplomatic_offers_for(&mut self, owner: usize) {
         self.advance_vassal_negotiations_for(owner);
-        let mut vision_changed = false;
         if owner == BARBARIANS || !self.players[owner].ai || !self.player_alive(owner) {
             return;
-        }
-        // This precedes target/countdown/contact spam exclusions in the
-        // source: an existing unsafe grant must still be withdrawn.
-        let revoke: Vec<_> = self
-            .diplomacy_neighbors(owner)
-            .filter_map(|(other, relation)| {
-                (relation.vision[usize::from(owner > other)]
-                    && (!self.allied(owner, other) || !self.vision_safe(owner, other)))
-                .then_some(other)
-            })
-            .collect();
-        for other in revoke {
-            self.diplomacy
-                .get_mut(&Self::relation_key(owner, other))
-                .unwrap()
-                .vision[usize::from(owner > other)] = false;
-            vision_changed = true;
         }
         let contacts: Vec<_> = (0..self.players.len())
             .filter(|&other| {
@@ -623,70 +553,57 @@ impl Simulation {
                     .spam = spam;
             }
             let key = Self::relation_key(owner, other);
-            let (proposed, offer) = if self.allied(owner, other) {
+            if self.allied(owner, other) {
                 let at_war_with_ally = self
                     .diplomatic_intel(owner, other)
                     .at_war_with_ally
                     .is_some();
-                if at_war_with_ally {
-                    continue;
+                if !at_war_with_ally {
+                    // The original reuses `target` while checking an ally's
+                    // failure to fight our enemies. Preserve that loop effect.
+                    target = (0..self.players.len()).find(|&third| {
+                        third != owner
+                            && third != BARBARIANS
+                            && self.player_alive(third)
+                            && self.diplomatic_at_war(owner, third)
+                            && !self.diplomatic_at_war(other, third)
+                    });
                 }
-                // The original reuses `target` while checking an ally's
-                // failure to fight our enemies. Preserve that loop effect.
-                target = (0..self.players.len()).find(|&third| {
-                    third != owner
-                        && third != BARBARIANS
-                        && self.player_alive(third)
-                        && self.diplomatic_at_war(owner, third)
-                        && !self.diplomatic_at_war(other, third)
-                });
-                if self.diplomacy[&key].trust[usize::from(owner > other)] <= 5000 {
-                    continue;
-                }
-                (None, self.source_allied_offer(owner, other))
-            } else {
-                if self.pact(owner, other) != Pact::War
-                    && self
-                        .diplomatic_intel(owner, other)
-                        .at_war_with_ally
-                        .is_some()
-                {
-                    continue;
-                }
-                let Some(pact) = self.next_pact(owner, other).filter(|&pact| {
-                    self.pact_refusal(owner, other, pact).is_none()
-                        && self.pact_clause_value(owner, other, pact) >= 0
-                }) else {
-                    continue;
-                };
-                let memory = &self.ai_diplomatic_memory[&(owner, other)];
-                let asked = match pact {
-                    Pact::Peace => memory.asked_peace,
-                    Pact::Alliance => memory.asked_alliance,
-                    _ => memory.asked_ceasefire,
-                };
-                if !self.players[other].ai && asked > 0 {
-                    continue;
-                }
-                (
-                    Some(pact),
-                    TreatyOffer {
-                        pact: Some(pact),
-                        ..TreatyOffer::default()
-                    },
-                )
-            };
-            if offer.pact.is_none() && !offer.bundled() {
                 continue;
             }
-            if let Some(pact) = proposed {
+            if self.pact(owner, other) != Pact::War
+                && self
+                    .diplomatic_intel(owner, other)
+                    .at_war_with_ally
+                    .is_some()
+            {
+                continue;
+            }
+            let Some(pact) = self.next_pact(owner, other).filter(|&pact| {
+                self.pact_refusal(owner, other, pact).is_none()
+                    && self.pact_clause_value(owner, other, pact) >= 0
+            }) else {
+                continue;
+            };
+            let memory = &self.ai_diplomatic_memory[&(owner, other)];
+            let asked = match pact {
+                Pact::Peace => memory.asked_peace,
+                Pact::Alliance => memory.asked_alliance,
+                _ => memory.asked_ceasefire,
+            };
+            if !self.players[other].ai && asked > 0 {
+                continue;
+            }
+            let offer = TreatyOffer {
+                pact: Some(pact),
+                ..TreatyOffer::default()
+            };
+            if !self.players[other].ai {
                 let memory = self.ai_diplomatic_memory.get_mut(&(owner, other)).unwrap();
-                if !self.players[other].ai {
-                    match pact {
-                        Pact::Peace => memory.asked_peace = 12,
-                        Pact::Alliance => memory.asked_alliance = 13,
-                        _ => memory.asked_ceasefire = 9,
-                    }
+                match pact {
+                    Pact::Peace => memory.asked_peace = 12,
+                    Pact::Alliance => memory.asked_alliance = 13,
+                    _ => memory.asked_ceasefire = 9,
                 }
             }
             let reason = if self.trace_recovery_offer(owner, other, &offer) {
@@ -704,20 +621,13 @@ impl Simulation {
             );
             if !self.players[other].ai {
                 self.diplomacy.get_mut(&key).unwrap().offer = Some(offer.clone());
-                let what = if offer.bundled() {
-                    "a treaty bundle".to_owned()
-                } else {
-                    proposed.unwrap().name().to_lowercase()
-                };
+                let what = pact.name().to_lowercase();
                 self.add_event(format!("{} offers {what}.", self.players[owner].name));
             } else {
                 self.execute_offer(key.0, key.1, &offer);
             }
         }
 
-        if vision_changed {
-            self.refresh_visibility();
-        }
         self.advance_proactive_trades_for(owner);
     }
 }

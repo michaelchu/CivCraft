@@ -75,22 +75,6 @@ impl Simulation {
         )
     }
 
-    pub(crate) fn diplomacy_test_allied_sharing(&mut self) {
-        // Arrange a trusted established alliance, preserving the technologies
-        // and treasuries whose actual exchange is exercised by the UI.
-        if !self.allied(HUMAN, 1) {
-            return;
-        }
-        self.make_diplomatic_contact(HUMAN, 1);
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
-        relation.trust[1] = 6500;
-        relation.cause_until = [0; 2];
-        self.ai_war_plans.remove(&(1, HUMAN));
-        self.ai_war_plans.remove(&(HUMAN, 1));
-        self.diplomacy_test_alternate_contact();
-        self.diplomacy_test_tick(1);
-    }
-
     pub(crate) fn ai_treaty_policy_test(&mut self) -> bool {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
@@ -114,15 +98,9 @@ impl Simulation {
             && self.execute_offer(HUMAN, 1, &gift)
             && self.has_tech(1, Tech::POTTERY);
 
-        // A human can knowingly give vision that leaks to a third party.
         self.diplomacy.get_mut(&(HUMAN, 2)).unwrap().pact = Pact::Peace;
         self.sign_pact(HUMAN, 1, Pact::Alliance);
-        self.diplomacy.get_mut(&(1, 2)).unwrap().vision[0] = true;
-        let mut vision = TreatyOffer::default();
-        vision.terms[0].access = 1;
-        let shared = !self.vision_safe(HUMAN, 1) && self.execute_offer(HUMAN, 1, &vision);
         self.cancel_pact(HUMAN, 1);
-        let preserved = self.diplomacy[&(HUMAN, 1)].vision[0];
 
         // Test compensation independently of the preceding cancellation.
         // Recent betrayal is covered by the relationship-memory scenario.
@@ -154,7 +132,7 @@ impl Simulation {
         let resumed = self.change_government(1, Government::DESPOTISM)
             && self.at_war(1, HUMAN)
             && !self.ai_pending_war_targets.contains_key(&1);
-        received && shared && preserved && compensated && pending && resumed
+        received && compensated && pending && resumed
     }
 
     #[cfg(test)]

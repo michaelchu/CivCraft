@@ -1,40 +1,8 @@
-//! Shared vision and diplomatic map knowledge.
+//! Vassal sight and diplomatic map knowledge.
 
 use super::*;
 
 impl Simulation {
-    pub(crate) fn gives_shared_vision(&self, giver: usize, receiver: usize) -> bool {
-        if giver == receiver || giver >= self.players.len() || receiver >= self.players.len() {
-            return false;
-        }
-        if self.vassal_master(giver) == Some(receiver) {
-            return true;
-        }
-        self.diplomacy
-            .get(&Self::relation_key(giver, receiver))
-            .is_some_and(|relation| relation.vision[usize::from(giver > receiver)])
-    }
-
-    pub(in crate::sim) fn cancel_shared_vision(&mut self, giver: usize, receiver: usize) -> bool {
-        if self.vassal_master(giver) == Some(receiver) || !self.gives_shared_vision(giver, receiver)
-        {
-            return false;
-        }
-        let side = usize::from(giver > receiver);
-        self.diplomacy
-            .get_mut(&Self::relation_key(giver, receiver))
-            .unwrap()
-            .vision[side] = false;
-        self.refresh_visibility();
-        if giver == HUMAN {
-            self.add_event(format!(
-                "You no longer share vision with {}.",
-                self.players[receiver].name
-            ));
-        }
-        true
-    }
-
     /// Freeciv's server/diplhand.c shares the requester's map with the
     /// counterpart when a new City clause is added and the counterpart is not
     /// currently seeing the city center.
@@ -122,18 +90,6 @@ impl Simulation {
             {
                 recipients.push(master);
             }
-            for (&(a, b), relation) in &self.diplomacy {
-                let target = if a == source && relation.vision[0] {
-                    b
-                } else if b == source && relation.vision[1] {
-                    a
-                } else {
-                    continue;
-                };
-                if !recipients.contains(&target) {
-                    recipients.push(target);
-                }
-            }
             next += 1;
         }
         recipients
@@ -193,28 +149,5 @@ mod tests {
         assert!(game.share_treaty_city_map(1, city.id));
         assert!(game.tile(inside.0, inside.1).known_by[1]);
         assert!(!game.tile(outside.0, outside.1).known_by[1]);
-    }
-
-    #[test]
-    fn vision_clause_and_withdrawal_are_independent_of_pact_type() {
-        let mut game = crate::sim::diplomacy::war_planning_game();
-        game.sign_pact(HUMAN, 1, Pact::Peace);
-        let view = game.diplomacy_meeting_view(1, None).unwrap();
-        assert!(view.sides.iter().all(|side| side.can_offer_vision));
-
-        let mut offer = TreatyOffer::default();
-        offer.terms[0] = Concessions::default().set_shared_vision(true);
-        assert!(game.execute_offer(HUMAN, 1, &offer));
-        assert!(game.gives_shared_vision(HUMAN, 1));
-        let view = game.diplomacy_meeting_view(1, None).unwrap();
-        assert!(!view.sides[0].can_offer_vision);
-        assert!(view.sides[1].can_offer_vision);
-        assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
-
-        assert!(game.apply(crate::sim::commands::Command::CancelSharedVision(1)));
-        assert!(!game.gives_shared_vision(HUMAN, 1));
-        assert!(game.diplomacy_meeting_view(1, None).unwrap().sides[0].can_offer_vision);
-        assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
-        assert!(!game.apply(crate::sim::commands::Command::CancelSharedVision(1)));
     }
 }

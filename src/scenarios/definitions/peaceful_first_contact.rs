@@ -37,7 +37,6 @@ fn execute(sim: &mut Simulation, checks: &mut Checks) {
         .expect("physical contact creates a relationship");
     let cautious = (-20..=20).contains(&relation.trust[1])
         && relation.trust[0] == 0
-        && relation.shared_vision == [false; 2]
         && relation.embassy == [false; 2];
     let trust = relation.trust[1];
     let direction = sim

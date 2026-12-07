@@ -112,8 +112,7 @@ eligibility history prevents duplicate transition events. Pending submission
 clauses remain on existing treaty offers. Save format `0x2F` stores this
 extension separately from the frozen core; legacy saves initialize it empty.
 Military access and compulsory one-way sight are derived from the agreements,
-with independent vision grants and remembered knowledge retaining their own
-lifetimes. See [vassal states](VASSAL_STATES.md).
+with remembered knowledge retaining its own lifetime. See [vassal states](VASSAL_STATES.md).
 
 ## Religion extension
 

@@ -508,9 +508,6 @@ impl Game {
             UiAction::CancelPact(other) => {
                 self.sim.apply(Command::CancelPact(other));
             }
-            UiAction::CancelSharedVision(other) => {
-                self.sim.apply(Command::CancelSharedVision(other));
-            }
             UiAction::ReviewOffer(other, offer) => {
                 self.treaty_clause_page = [0; 2];
                 self.overlay = Overlay::Diplomacy;

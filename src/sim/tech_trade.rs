@@ -202,9 +202,7 @@ impl Simulation {
         // when a city is offered for free. Its at-war filter rejects them
         // unless a peace clause moves the resulting state out of war.
         if after == Pact::War
-            && (give.embassy()
-                || receive.embassy()
-                || !give.cities().is_empty()
+            && (!give.cities().is_empty()
                 || !receive.cities().is_empty()
                 // C2C3 uses Linear tech costs, so the default AI does not
                 // classify advance clauses as harmless gifts while at war.
@@ -223,9 +221,6 @@ impl Simulation {
             // cities when the AI is the giver.
             return None;
         }
-        if give.shared_vision() && (after != Pact::Alliance || !self.vision_safe(owner, other)) {
-            return None;
-        }
         if give.gold > receive.gold
             && i64::from(self.players[owner].gold) - i64::from(give.gold) + i64::from(receive.gold)
                 < i64::from(self.diplomatic_trade_reserve(owner))
@@ -241,19 +236,6 @@ impl Simulation {
             // A bounded contribution to an ally's verified need has strategic
             // utility. This is not a general willingness to give away gold.
             clauses.push(i64::from(give.gold));
-        }
-        if give.embassy() {
-            let love = self.diplomatic_love(owner, other);
-            let turn = i64::from(self.turn);
-            clauses.push(match after {
-                Pact::Alliance => 0,
-                Pact::Peace => -5 * turn,
-                _ => (-50 * turn + i64::from(love)).min(-5 * turn),
-            });
-        }
-        if receive.embassy() {
-            // Civ2Civ3 uses Embassies leakage, with the default techleak=100.
-            clauses.push(10);
         }
         for map in give.maps() {
             clauses.push(self.diplomatic_map_value(owner, other, map, true, after)?);

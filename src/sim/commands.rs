@@ -61,7 +61,6 @@ pub(crate) enum Command {
     ShareTreatyCityMap(usize, u32),
     CancelPact(usize),
     ReleaseVassal(usize),
-    CancelSharedVision(usize),
     DeclineOffer(usize),
     AcceptOffer(usize, super::TreatyOffer),
     Specialist {
@@ -248,7 +247,6 @@ impl Simulation {
             ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
             ReleaseVassal(other) => self.release_vassal(HUMAN, other),
             CancelPact(other) => self.cancel_pact(HUMAN, other),
-            CancelSharedVision(other) => self.cancel_shared_vision(HUMAN, other),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
             FoundReligion(city, faith) => self.found_religion(HUMAN, city, faith),

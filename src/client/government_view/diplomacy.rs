@@ -90,12 +90,6 @@ impl Game {
                     UiAction::ReleaseVassal(owner),
                 ));
             }
-            if rival.gives_shared_vision {
-                buttons.push((
-                    "Cancel shared vision".to_owned(),
-                    UiAction::CancelSharedVision(owner),
-                ));
-            }
             let columns = grid_columns(panel.w - 36.0, 120.0);
             let button_w = (panel.w - 36.0 - UI_GAP * (columns - 1) as f32) / columns as f32;
             for (index, (label, action)) in buttons.into_iter().enumerate() {
@@ -263,16 +257,6 @@ impl Game {
                     ),
                     changed,
                 ));
-            }
-            if side_view.can_offer_embassy && !offer.terms[side_index].embassy() {
-                let mut changed = offer.clone();
-                changed.terms[side_index] = changed.terms[side_index].set_embassy(true);
-                groups[2].1.push(("Embassy access".to_owned(), changed));
-            }
-            if side_view.can_offer_vision && !offer.terms[side_index].shared_vision() {
-                let mut changed = offer.clone();
-                changed.terms[side_index] = changed.terms[side_index].set_shared_vision(true);
-                groups[2].1.push(("Shared vision".to_owned(), changed));
             }
             for (city_id, city_name) in &side_view.cities {
                 if offer.terms[side_index].cities().contains(city_id) {
@@ -624,16 +608,6 @@ impl Game {
             let mut changed = offer.clone();
             changed.terms[side] = terms.remove_map(map);
             rows.push((format!("{:?} map", map), changed));
-        }
-        if terms.shared_vision() {
-            let mut changed = offer.clone();
-            changed.terms[side] = terms.set_shared_vision(false);
-            rows.push(("Shared vision".to_owned(), changed));
-        }
-        if terms.embassy() {
-            let mut changed = offer.clone();
-            changed.terms[side] = terms.set_embassy(false);
-            rows.push(("Embassy access".to_owned(), changed));
         }
         for &city_id in terms.cities() {
             let name = self

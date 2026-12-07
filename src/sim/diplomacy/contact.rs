@@ -7,24 +7,6 @@ impl Simulation {
         self.player_effect(owner, EffectKind::NoDiplomacy) > 0
     }
 
-    pub(super) fn diplomacy_neighbors(
-        &self,
-        owner: usize,
-    ) -> impl Iterator<Item = (usize, &Relation)> + '_ {
-        self.diplomacy
-            .iter()
-            .filter_map(move |(&(a, b), relation)| {
-                let other = if a == owner {
-                    b
-                } else if b == owner {
-                    a
-                } else {
-                    return None;
-                };
-                Some((other, relation))
-            })
-    }
-
     pub(in crate::sim) fn diplomatic_love(&self, owner: usize, other: usize) -> i32 {
         self.diplomacy
             .get(&Self::relation_key(owner, other))

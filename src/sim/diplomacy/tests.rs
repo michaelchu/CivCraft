@@ -120,15 +120,13 @@ fn defense_building_baseline_respects_native_peace_love_and_ceasefire_danger() {
 }
 
 #[test]
-fn treaty_concessions_round_trip_multiple_cities_maps_and_access_flags() {
+fn treaty_concessions_round_trip_multiple_cities_and_maps() {
     let clauses = Concessions::default()
         .set_city(Some(17))
         .set_city(Some(29))
         .set_city(Some(17))
         .set_map(Some(TreatyMap::World))
-        .set_map(Some(TreatyMap::Sea))
-        .set_shared_vision(true)
-        .set_embassy(true);
+        .set_map(Some(TreatyMap::Sea));
 
     assert_eq!(clauses.cities(), [17, 29]);
     assert_eq!(
@@ -136,7 +134,6 @@ fn treaty_concessions_round_trip_multiple_cities_maps_and_access_flags() {
         [TreatyMap::World, TreatyMap::Sea]
     );
     assert!(clauses.valid_access());
-    assert!(clauses.shared_vision() && clauses.embassy());
     assert_eq!(
         bincode::deserialize::<Concessions>(&bincode::serialize(&clauses).unwrap()).unwrap(),
         clauses
@@ -145,9 +142,8 @@ fn treaty_concessions_round_trip_multiple_cities_maps_and_access_flags() {
     let removed = clauses.remove_city(17).remove_map(TreatyMap::Sea);
     assert_eq!(removed.cities(), [29]);
     assert_eq!(removed.maps().collect::<Vec<_>>(), [TreatyMap::World]);
-    assert!(removed.embassy() && removed.shared_vision());
     assert!(removed.set_city(None).cities().is_empty());
-    for access in [1u64 << 36, u64::MAX] {
+    for access in [1u64, 1 << 35, u64::MAX] {
         assert!(
             !Concessions {
                 access,
@@ -156,51 +152,6 @@ fn treaty_concessions_round_trip_multiple_cities_maps_and_access_flags() {
             .valid_access()
         );
     }
-}
-
-#[test]
-fn embassy_clause_gold_values_follow_pact_love_and_embassy_leakage_rules() {
-    let game = war_planning_game();
-    let embassy = Concessions::default().with_embassy();
-    let empty = Concessions::default();
-    assert_eq!(
-        game.ai_treaty_clause_balance(1, HUMAN, &embassy, &empty, Pact::Alliance),
-        Some((0, true))
-    );
-    assert_eq!(
-        game.ai_treaty_clause_balance(1, HUMAN, &embassy, &empty, Pact::Peace),
-        Some((-150, false))
-    );
-    assert_eq!(
-        game.ai_treaty_clause_balance(1, HUMAN, &embassy, &empty, Pact::Ceasefire),
-        Some((-2000, false))
-    );
-    assert_eq!(
-        game.ai_treaty_clause_balance(1, HUMAN, &empty, &embassy, Pact::Peace),
-        Some((10, true))
-    );
-    assert!(
-        game.ai_treaty_clause_balance(1, HUMAN, &empty, &embassy, Pact::War)
-            .is_none()
-    );
-}
-
-#[test]
-fn embassy_clauses_are_directional_permanent_and_reject_stale_duplicates() {
-    let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    let mut offer = TreatyOffer::default();
-    offer.terms[1] = Concessions::default().with_embassy();
-    assert!(game.execute_offer(HUMAN, 1, &offer));
-    assert!(game.has_real_embassy(HUMAN, 1));
-    assert!(!game.has_real_embassy(1, HUMAN));
-    game.diplomatic_contact_until.clear();
-    assert!(game.diplomatic_meeting_possible(HUMAN, 1));
-    assert!(!game.execute_offer(HUMAN, 1, &offer));
-    offer.terms[1] = Concessions::default();
-    offer.terms[0] = Concessions::default().with_embassy();
-    assert!(game.execute_offer(HUMAN, 1, &offer));
-    assert!(game.has_real_embassy(1, HUMAN));
 }
 
 /// Mirrors the civ2civ3 ruleset behavior.
@@ -273,25 +224,6 @@ fn friendly_ui_fixture_has_a_real_alternate_target_for_peace_then_alliance() {
     game.diplomacy_test_alliance_offer_setup();
     game.diplomacy_test_tick(1);
     assert_eq!(game.pact_offer(1), Some(Pact::Alliance));
-}
-
-#[test]
-fn allied_ai_slot_zero_checks_its_own_shared_vision_safety() {
-    let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    game.sign_pact(1, 2, Pact::Alliance);
-    game.diplomacy.get_mut(&(1, 2)).unwrap().vision[0] = true;
-    game.initialize_diplomatic_contact(HUMAN, 2);
-    assert!(game.vision_safe(1, HUMAN));
-    assert!(!game.vision_safe(HUMAN, 1));
-    let offer = game.source_allied_offer(1, HUMAN);
-    assert!(offer.terms[1].shared_vision());
-    assert!(!offer.terms[0].shared_vision());
-
-    game.players[HUMAN].ai = false;
-    let offer = game.source_allied_offer(1, HUMAN);
-    assert!(offer.terms[0].shared_vision());
 }
 
 #[test]
@@ -450,15 +382,11 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
     game.sign_pact(HUMAN, 1, Pact::Alliance);
     game.players[1].gold = 300;
     game.diplomacy_test_technologies(true);
-    game.diplomacy_test_allied_sharing();
-    let sharing = game.treaty_offer(1).expect("allied sharing offer");
-    assert!(sharing.terms.iter().all(|terms| terms.shared_vision()));
-    assert!(game.accept_offer(1, sharing));
     game.diplomacy_test_allied_exchange();
     let currency = Tech::all().find(|tech| tech.name() == "Currency").unwrap();
     let offer = game
         .treaty_offer(1)
-        .expect("proactive economic offer after sharing");
+        .expect("proactive economic offer between allies");
     assert_eq!(offer.pact, None);
     assert!(
         offer
@@ -502,14 +430,8 @@ fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
     game.players[1].known.retain(|&tech| tech != currency);
     game.players[1].known.push(Tech::WARRIOR_CODE);
     let before = game.diplomacy_test_allied_trade_baseline().unwrap();
-    let embassy = TreatyOffer {
-        terms: [
-            Concessions::default().with_embassy(),
-            Concessions::default().with_embassy(),
-        ],
-        ..Default::default()
-    };
-    assert!(game.execute_offer(HUMAN, 1, &embassy));
+    game.grant_scenario_embassy(HUMAN, 1);
+    game.grant_scenario_embassy(1, HUMAN);
     let after = game.diplomacy_test_allied_trade_baseline().unwrap();
     assert!(after < before);
     let expected = (3 * game.target_cost(1, currency) / 2) / 2
@@ -518,39 +440,9 @@ fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
 }
 
 #[test]
-fn established_sharing_keeps_inventory_until_human_accepts() {
+fn automatic_alliance_origination_is_a_bare_pact() {
     let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    game.diplomacy_test_technologies(true);
-    let before = [
-        game.players[HUMAN].known.clone(),
-        game.players[1].known.clone(),
-    ];
-    game.diplomacy_test_allied_sharing();
-    assert_eq!(game.players[HUMAN].known, before[0]);
-    assert_eq!(game.players[1].known, before[1]);
-    let offer = game.treaty_offer(1).unwrap();
-    assert_eq!(offer.pact, None);
-    assert!(offer.terms.iter().all(|terms| terms.shared_vision()));
-    assert!(game.accept_offer(1, offer));
-    game.advance_proactive_trades_for(1);
-    let trade = game
-        .treaty_offer(1)
-        .expect("economic diplomacy resumes after the human answers");
-    assert!(
-        trade
-            .terms
-            .iter()
-            .any(|terms| terms.technologies().next().is_some())
-    );
-    assert_eq!(game.players[HUMAN].known, before[0]);
-    assert_eq!(game.players[1].known, before[1]);
-}
-
-#[test]
-fn automatic_alliance_origination_is_a_pact_then_trusted_allied_sharing() {
-    let mut game = war_planning_game();
-    // Isolate the sharing threshold from technology and one-time map demand.
+    // Isolate the pact from technology and one-time map demand.
     game.transfer_treaty_map(HUMAN, 1, TreatyMap::World);
     game.transfer_treaty_map(1, HUMAN, TreatyMap::World);
     game.players[HUMAN].known = game.players[1].known.clone();
@@ -565,34 +457,8 @@ fn automatic_alliance_origination_is_a_pact_then_trusted_allied_sharing() {
         [Concessions::default(), Concessions::default()]
     );
     assert!(game.execute_offer(HUMAN, 1, &offer));
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
     game.advance_diplomatic_offers();
     assert!(game.treaty_offer(1).is_none());
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5001;
-    game.advance_diplomatic_offers();
-    let sharing = game.treaty_offer(1).unwrap();
-    assert_eq!(sharing.pact, None);
-    assert!(sharing.terms[1].shared_vision());
-    assert!(
-        sharing
-            .terms
-            .iter()
-            .all(|terms| terms.maps().next().is_none() && terms.cities().is_empty())
-    );
-}
-
-#[test]
-fn unsafe_vision_is_revoked_even_when_target_spam_processing_is_skipped() {
-    let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().vision[1] = true;
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
-    game.diplomacy.get_mut(&(HUMAN, 2)).unwrap().vision[0] = true;
-    game.diplomacy.entry((1, 2)).or_default().first_contact = Some(1);
-    assert!(!game.vision_safe(1, HUMAN));
-    game.advance_diplomatic_offers();
-    assert!(!game.diplomacy[&(HUMAN, 1)].vision[1]);
 }
 
 #[test]
@@ -848,24 +714,6 @@ fn dangerous_technology_is_an_ai_giver_veto_not_a_receiving_veto() {
     );
     assert!(!game.execute_offer(HUMAN, 1, &gift));
     assert!(!game.has_tech(HUMAN, Tech::POTTERY));
-}
-
-#[test]
-fn only_ai_givers_reject_unsafe_vision_and_alliance_cancellation_preserves_grants() {
-    let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
-    game.diplomacy.get_mut(&(HUMAN, 2)).unwrap().vision[0] = true;
-    game.diplomacy.entry((1, 2)).or_default().pact = Pact::Peace;
-    let mut gift = TreatyOffer::default();
-    gift.terms[1].access = 1;
-    assert!(!game.vision_safe(1, HUMAN));
-    assert!(!game.execute_offer(HUMAN, 1, &gift));
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().vision = [true; 2];
-    assert!(game.cancel_pact(HUMAN, 1));
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].vision, [true; 2]);
-    game.advance_diplomatic_offers();
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].vision, [true, false]);
 }
 
 #[test]

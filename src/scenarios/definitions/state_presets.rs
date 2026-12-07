@@ -19,7 +19,7 @@ const GOODS: &str = "Goods";
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "campaign-state-presets",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -61,17 +61,15 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.city(2, (31, 42), 1);
     world.diplomacy(REPUBLIC, MONARCHY, Pact::Alliance, 1, [7500, 7500]);
     world.embassy(REPUBLIC, MONARCHY);
-    world.shared_vision(MONARCHY, REPUBLIC);
     world.trade_route(from, to, GOODS);
     world.finish();
 
     let cities = [from, to];
-    let initial = State::capture(&game, cities, remote);
+    let initial = State::capture(&game, cities);
     (
         game,
         Box::new(Presets {
             cities,
-            remote,
             initial,
             turns: Vec::new(),
         }),
@@ -80,7 +78,6 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 
 struct Presets {
     cities: [u32; 2],
-    remote: (i32, i32),
     initial: State,
     turns: Vec<State>,
 }
@@ -90,14 +87,12 @@ struct State {
     governments: [Government; 2],
     revolutions_pending: bool,
     embassy: [bool; 2],
-    shared_vision: [bool; 2],
-    remote_city_visible_to_republic: bool,
     route_present: bool,
     route_income: [i32; 2],
 }
 
 impl State {
-    fn capture(game: &Simulation, cities: [u32; 2], remote: (i32, i32)) -> Self {
+    fn capture(game: &Simulation, cities: [u32; 2]) -> Self {
         let [from, to] = cities;
         State {
             governments: [REPUBLIC, MONARCHY].map(|owner| game.players()[owner].government),
@@ -108,11 +103,6 @@ impl State {
                 game.has_real_embassy(REPUBLIC, MONARCHY),
                 game.has_real_embassy(MONARCHY, REPUBLIC),
             ],
-            shared_vision: [
-                game.gives_shared_vision(REPUBLIC, MONARCHY),
-                game.gives_shared_vision(MONARCHY, REPUBLIC),
-            ],
-            remote_city_visible_to_republic: game.has_main_sight_at(REPUBLIC, remote.0, remote.1),
             route_present: game.trade_routes().iter().any(|route| {
                 route.from_city_id == from
                     && route.to_city_id == to
@@ -128,7 +118,7 @@ impl State {
 
 impl ScenarioRun for Presets {
     fn observe_turn(&mut self, game: &Simulation, completed_turns: u32) -> Value {
-        let state = State::capture(game, self.cities, self.remote);
+        let state = State::capture(game, self.cities);
         let observation = json!({
             "city_ids": self.cities,
             "initial": (completed_turns == 1).then_some(&self.initial),
@@ -165,12 +155,6 @@ impl ScenarioRun for Presets {
                 name: "presets_embassy",
                 passed: setup.embassy == [true, false] && maintained(|s| s.embassy[0]),
                 detail: detail("England starts with a one-way embassy in Germany and retains it"),
-            },
-            Check {
-                name: "presets_shared_vision",
-                passed: setup.shared_vision == [false, true]
-                    && maintained(|s| s.shared_vision[1] && s.remote_city_visible_to_republic),
-                detail: detail("Germany shares live sight of its remote capital with England"),
             },
             Check {
                 name: "presets_trade_route",

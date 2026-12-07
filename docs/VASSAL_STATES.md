@@ -29,8 +29,7 @@ masters' rules, and expiration propagates across the group.
 
 Protected nations receive mutual military access and can share city tiles.
 Vassals provide sight to their master. These permissions do not grant alliance
-victory, shared research or the right to use foreign transports. Independently
-negotiated vision grants remain distinct from mandatory vassal sight.
+victory, shared research or the right to use foreign transports.
 
 ## Independence
 

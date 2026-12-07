@@ -62,12 +62,6 @@ impl Game {
             for tech in terms.technologies() {
                 lines.push(tech.name().to_owned());
             }
-            if terms.shared_vision() {
-                lines.push("Shared vision".to_owned());
-            }
-            if terms.embassy() {
-                lines.push("Embassy access".to_owned());
-            }
             for map in terms.maps() {
                 lines.push(format!("{map:?} map"));
             }

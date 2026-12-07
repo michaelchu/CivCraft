@@ -251,7 +251,6 @@ fn first_contact_starts_at_peace_without_granting_trust_or_access() {
     assert_eq!(relation.trust[0], 0);
     assert!((-20..=20).contains(&relation.trust[1]));
     assert_eq!(relation.embassy, [false; 2]);
-    assert_eq!(relation.vision, [false; 2]);
     assert!(!game.allied(HUMAN, 2));
     assert_eq!(game.events.len(), 1);
     assert!(game.events[0].contains("You have made contact with the"));

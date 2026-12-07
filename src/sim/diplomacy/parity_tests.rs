@@ -86,27 +86,6 @@ fn audit_reference_city_offer_can_reveal_an_unknown_owned_city() {
     );
 }
 
-/// Mirrors Freeciv behavior.
-#[test]
-fn audit_reference_visual_recognition_does_not_override_first_contact_defaults() {
-    let mut game = peaceful_fixture();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    game.sign_pact(1, 2, Pact::Alliance);
-    game.diplomacy.remove(&(HUMAN, 2));
-    let city = game.cities.iter().find(|c| c.owner == 2).unwrap().clone();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().vision[1] = true;
-    game.spawn_unit(1, UnitKind::Warrior, city.x, city.y);
-    game.refresh_visibility();
-    assert!(game.tile(city.x, city.y).visible);
-    assert!(game.contacted_pact(HUMAN, 2).is_none());
-    game.make_diplomatic_contact(HUMAN, 2);
-    assert_eq!(
-        game.pact(HUMAN, 2),
-        Pact::Peace,
-        "Freeciv get_default_diplstate gives Peace with a common ally"
-    );
-}
-
 #[test]
 fn audit_matching_first_contact_without_visual_preemption() {
     let mut game = peaceful_fixture();
@@ -134,15 +113,6 @@ fn audit_matching_alliance_cancels_to_armistice() {
     assert!(game.cancel_pact(HUMAN, 1));
     assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
     assert_eq!(game.pact_turns(HUMAN, 1), 16);
-}
-
-#[test]
-fn audit_matching_shared_vision_is_directional_and_transitive() {
-    let mut game = peaceful_fixture();
-    game.diplomacy.entry((HUMAN, 1)).or_default().vision[0] = true;
-    game.diplomacy.entry((1, 2)).or_default().vision[0] = true;
-    assert_eq!(game.vision_recipients(HUMAN), [HUMAN, 1, 2]);
-    assert_eq!(game.vision_recipients(2), [2]);
 }
 
 #[test]

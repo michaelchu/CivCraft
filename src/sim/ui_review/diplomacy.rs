@@ -21,9 +21,7 @@ pub(crate) fn ui_review_offer(sim: &mut Simulation) -> TreatyOffer {
     let terms = Concessions::default()
         .set_gold(12345)
         .set_technology(Some(Tech::AMPHIBIOUS_WARFARE))
-        .set_shared_vision(true)
         .set_map(Some(TreatyMap::World))
-        .set_embassy(true)
         .set_city(Some(city));
     let offer = TreatyOffer {
         vassalage: None,

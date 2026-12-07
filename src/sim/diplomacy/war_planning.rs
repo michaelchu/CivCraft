@@ -894,7 +894,7 @@ impl Simulation {
             WarReason::Alliance => -3,
         };
         // dai_go_to_war commits the diplomatic cooldown before consulting
-        // the Senate, and revokes only this AI's outgoing shared vision.
+        // the Senate.
         self.ai_war_plans.insert(
             (owner, target),
             WarPlan {
@@ -907,10 +907,6 @@ impl Simulation {
                 readiness_waited: 0,
             },
         );
-        if let Some(relation) = self.diplomacy.get_mut(&Self::relation_key(owner, target)) {
-            relation.vision[usize::from(owner > target)] = false;
-        }
-        self.refresh_visibility();
         if !self.at_war(owner, target) && self.senate_blocks_cancellation(owner, target) {
             let government = self.players[owner].government;
             self.players[owner].government = Government::during_revolution();
@@ -940,9 +936,6 @@ impl Simulation {
         if let Some(target) = self.ai_pending_war_targets.remove(&owner)
             && self.player_alive(target)
         {
-            if let Some(relation) = self.diplomacy.get_mut(&Self::relation_key(owner, target)) {
-                relation.vision[usize::from(owner > target)] = false;
-            }
             self.declare_ai_war_now(owner, target);
         }
     }

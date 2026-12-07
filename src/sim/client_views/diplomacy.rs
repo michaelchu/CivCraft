@@ -29,8 +29,6 @@ impl Simulation {
                     .into_iter()
                     .map(|tech| (tech, tech.name().to_owned()))
                     .collect(),
-                can_offer_embassy: self.treaty_can_offer_embassy(side, other),
-                can_offer_vision: self.treaty_can_offer_vision(side, other),
                 cities: self
                     .treaty_trade_cities(side, other)
                     .into_iter()
@@ -59,8 +57,7 @@ impl Simulation {
             .filter_map(|owner| {
                 let can_negotiate = self.can_negotiate(owner);
                 let treaty_offer = self.treaty_offer(owner);
-                let gives_shared_vision = self.gives_shared_vision(HUMAN, owner);
-                if !can_negotiate && treaty_offer.is_none() && !gives_shared_vision {
+                if !can_negotiate && treaty_offer.is_none() {
                     return None;
                 }
                 let pact = self.pact(HUMAN, owner);
@@ -72,7 +69,6 @@ impl Simulation {
                     pact,
                     pact_turns: self.pact_turns(HUMAN, owner),
                     has_embassy: self.has_embassy(HUMAN, owner),
-                    gives_shared_vision,
                     senate_veto: pact != Pact::War && self.senate_blocks_cancellation(HUMAN, owner),
                     vassal_status: self.vassal_status(owner),
                     can_cancel_pact: !self.same_vassal_group(HUMAN, owner),

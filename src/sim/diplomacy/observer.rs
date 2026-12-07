@@ -91,15 +91,4 @@ mod tests {
         game.sign_pact(HUMAN, 1, Pact::Alliance);
         assert!(game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
     }
-
-    #[test]
-    fn shared_vision_supplies_both_observer_layers() {
-        let mut game = observers();
-        let id = game.spawn_unit(HUMAN, UnitKind::Submarine, 28, 24);
-        assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
-        game.sign_pact(1, 2, Pact::Alliance);
-        let relation = game.diplomacy.get_mut(&(1, 2)).unwrap();
-        relation.vision[1] = true;
-        assert!(game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
-    }
 }

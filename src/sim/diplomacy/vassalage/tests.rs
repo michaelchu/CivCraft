@@ -218,12 +218,11 @@ fn voluntary_eligibility_and_release_restore_permissions_without_erasing_knowled
         game.vassal_independence_reason(1),
         Some("voluntary_term_completed")
     );
-    assert!(game.gives_shared_vision(1, 0));
-    assert!(!game.cancel_shared_vision(1, 0));
+    assert!(game.vision_recipients(1).contains(&0));
     let known = game.tiles.iter().filter(|t| t.known_by[0]).count();
     assert!(game.apply(Command::ReleaseVassal(1)));
     assert!(!game.military_access(0, 1));
-    assert!(!game.gives_shared_vision(1, 0));
+    assert!(!game.vision_recipients(1).contains(&0));
     assert!(game.tiles.iter().filter(|t| t.known_by[0]).count() >= known);
 }
 #[test]
@@ -302,15 +301,6 @@ fn senate_veto_is_checked_for_the_initiator_and_not_each_subject() {
     assert!(game.senate_blocks_cancellation(1, 2));
     assert!(game.cancel_pact(0, 2));
     assert!(game.at_war(0, 2) && game.at_war(1, 2));
-}
-
-#[test]
-fn protected_vision_does_not_erase_separately_negotiated_grants() {
-    let mut game = fixture();
-    game.diplomacy.get_mut(&(0, 1)).unwrap().vision[1] = true;
-    bind(&mut game, 0, 1, VassalKind::Voluntary);
-    assert!(game.release_vassal(0, 1));
-    assert!(game.gives_shared_vision(1, 0));
 }
 
 #[test]

@@ -15,8 +15,7 @@ The screen cannot match until the simulation has these.
 - Tradeable items: gold per turn, strategic and luxury resources, contact,
   workers and a territory map (we trade a sea map instead).
 - Trade Embargo.
-- Embassy trading, shared vision and vassalage are not in Civ III; whether to
-  remove them is undecided.
+- Vassalage is not in Civ III; kept for now.
 - Culture recorded per building. The Cultural Advisor shows each building's
   culture per turn where Civ III shows its accumulated value.
 
