@@ -54,6 +54,37 @@ const ICON_ALIASES: [(&str, &str); 26] = [
     ("Tactical Nuke", "NUKE"),
 ];
 
+/// Expansion units, whose icon file names carry no number. These are their
+/// cells in `units_32.pcx`, as `conquests.biq` records them.
+const EXPANSION_CELLS: [(&str, usize); 26] = [
+    ("Berserk", 74),
+    ("Conquistador", 75),
+    ("Keshik", 76),
+    ("Sipahi", 77),
+    ("Gallic_Swordsman", 78),
+    ("Hwacha", 79),
+    ("Libyan_Mercenary", 80),
+    ("Ansar_Warrior", 82),
+    ("Medieval_Infantry", 84),
+    ("Guerilla", 85),
+    ("Enkidu_Warrior", 175),
+    ("Chasquis_Scout", 176),
+    ("Javelin_Thrower", 177),
+    ("Crusader", 180),
+    ("Swiss_Mercenary", 181),
+    ("WWII_Paratrooper", 185),
+    ("Three_Man_Chariot", 186),
+    ("Ancient_Cavalry", 187),
+    ("Trebuchet", 190),
+    ("Curragh", 195),
+    ("Dromon", 196),
+    ("Carrack", 198),
+    ("Cruiser", 200),
+    ("TOW_Infantry", 203),
+    ("Flak", 205),
+    ("Mobile_SAM", 206),
+];
+
 /// Matches catalog names against `PediaIcons.txt` entry names.
 pub(super) fn icon_key(name: &str) -> String {
     let name = ICON_ALIASES
@@ -88,6 +119,13 @@ impl ResearchArt {
         };
         let mut loaded = HashMap::new();
         let mut unlocks = HashMap::new();
+        // Units come from the transparent sheet; the Civilopedia icons are
+        // boxed in white.
+        let sheet = media.resolve("Art/Units/units_32.pcx")?;
+        let bytes =
+            std::fs::read(&sheet).map_err(|error| AssetError::io("read asset", &sheet, error))?;
+        let sheet = super::tileset::decode_pcx(&bytes, &[254, 255])
+            .map_err(|error| AssetError::decode(&sheet, error))?;
         // Conquests lists everything; older indexes fill any gaps.
         let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
             Some(found) => Some(found),
@@ -111,10 +149,8 @@ impl ResearchArt {
                 }
             }
             for (at, line) in lines.iter().enumerate() {
-                let Some(name) = line
-                    .strip_prefix("#ICON_PRTO_")
-                    .or_else(|| line.strip_prefix("#ICON_BLDG_"))
-                else {
+                let unit = line.strip_prefix("#ICON_PRTO_");
+                let Some(name) = unit.or_else(|| line.strip_prefix("#ICON_BLDG_")) else {
                     continue;
                 };
                 // Large art comes first, then the same number of small icons.
@@ -124,7 +160,16 @@ impl ResearchArt {
                     .filter(|line| line.to_ascii_lowercase().ends_with(".pcx"))
                     .collect();
                 let small = paths.get(paths.len() / 2);
-                if let Some(path) = small
+                if unit.is_some() {
+                    let cell = EXPANSION_CELLS
+                        .iter()
+                        .find(|&&(expansion, _)| expansion == name)
+                        .map(|&(_, cell)| cell)
+                        .or_else(|| small.and_then(|path| leading_number(path)));
+                    if let Some(icon) = cell.and_then(|cell| sheet_icon(&sheet, cell)) {
+                        unlocks.insert(icon_key(name), icon);
+                    }
+                } else if let Some(path) = small
                     && let Some(found) = media.lookup(&path.replace('\\', "/"))?
                 {
                     unlocks.insert(icon_key(name), texture(&found.path)?);
@@ -148,6 +193,29 @@ impl ResearchArt {
             optional: keyed(&media.resolve("Art/Advisors/non_required.pcx")?)?,
         })
     }
+}
+
+/// The number leading a unit icon's file name, which is its sheet cell.
+fn leading_number(path: &str) -> Option<usize> {
+    path.rsplit(['\\', '/'])
+        .next()?
+        .split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// A cell of `units_32.pcx`: 32 pixels square, with a one pixel rule between.
+fn sheet_icon(sheet: &Image, number: usize) -> Option<Texture2D> {
+    let columns = (usize::from(sheet.width) - 1) / 33;
+    let (x, y) = (1 + 33 * (number % columns), 1 + 33 * (number / columns));
+    if y + 32 > usize::from(sheet.height) {
+        return None;
+    }
+    let cell = sheet.sub_image(Rect::new(x as f32, y as f32, 32.0, 32.0));
+    let texture = Texture2D::from_image(&cell);
+    texture.set_filter(FilterMode::Nearest);
+    Some(texture)
 }
 
 fn texture(path: &std::path::Path) -> AssetResult<Texture2D> {

@@ -41,13 +41,18 @@ pub(crate) struct DomesticView {
 }
 
 impl Simulation {
-    pub(crate) fn domestic_view(&self, owner: usize) -> DomesticView {
-        let era = match self.research_era(owner) {
+    /// 0 ancient through 3 modern: the row of the advisors' portraits.
+    pub(super) fn advisor_era(&self, owner: usize) -> usize {
+        match self.research_era(owner) {
             crate::rules::TechEra::Ancient => 0,
             crate::rules::TechEra::MiddleAges => 1,
             crate::rules::TechEra::Industrial => 2,
             crate::rules::TechEra::Modern => 3,
-        };
+        }
+    }
+
+    pub(crate) fn domestic_view(&self, owner: usize) -> DomesticView {
+        let era = self.advisor_era(owner);
         let (mut city_income, mut maintenance) = (0, 0);
         let cities: Vec<_> = self
             .cities_owned_by(owner)

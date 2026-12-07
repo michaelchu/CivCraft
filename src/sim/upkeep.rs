@@ -78,11 +78,12 @@ impl Simulation {
         self.national_unit_gold_upkeep_for_government(owner, self.players[owner].government)
     }
 
-    pub(in crate::sim) fn national_unit_gold_upkeep_for_government(
+    /// Units the civilization supports for nothing; `None` means all of them.
+    pub(in crate::sim) fn free_unit_support(
         &self,
         owner: usize,
         government: Government,
-    ) -> UnitGoldUpkeep {
+    ) -> Option<i64> {
         let government = government
             .rule_name()
             .and_then(|name| crate::rules::native::governments().get(name))
@@ -95,7 +96,7 @@ impl Simulation {
                 _ => government.metropolis_free_units,
             };
             if allowance < 0 {
-                return UnitGoldUpkeep { paid: Vec::new() };
+                return None;
             }
             free += i64::from(allowance);
         }
@@ -108,6 +109,21 @@ impl Simulation {
             free += i64::from(handicaps.ai_free_support)
                 + i64::from(handicaps.ai_free_support_per_city) * cities as i64;
         }
+        Some(free)
+    }
+
+    pub(in crate::sim) fn national_unit_gold_upkeep_for_government(
+        &self,
+        owner: usize,
+        government: Government,
+    ) -> UnitGoldUpkeep {
+        let Some(free) = self.free_unit_support(owner, government) else {
+            return UnitGoldUpkeep { paid: Vec::new() };
+        };
+        let government = government
+            .rule_name()
+            .and_then(|name| crate::rules::native::governments().get(name))
+            .expect("every campaign government has a native rule");
         let mut supported: Vec<_> = self
             .units
             .iter()

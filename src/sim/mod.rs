@@ -51,6 +51,8 @@ pub(crate) use client_views::{
     PresentationEventView,
 };
 #[cfg(feature = "desktop")]
+pub(crate) use client_views::{ArmyView, MilitaryView};
+#[cfg(feature = "desktop")]
 pub(crate) use client_views::{
     Citizen, CityContextView, CityListRow, CityManagerView, DiplomacyMeetingView,
     DiplomacyRivalView, DomesticView, GameOverView, GovernmentView, MinimapCityView,

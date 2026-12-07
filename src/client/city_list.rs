@@ -344,7 +344,7 @@ fn icon_source(x: f32, y: f32) -> Rect {
     Rect::new(x + 1.0, y + 1.0, 21.0, 27.0)
 }
 
-fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
+pub(super) fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
     draw_texture_ex(
         texture,
         at.x,
@@ -357,7 +357,7 @@ fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
     );
 }
 
-fn centred(text: &str, at: Vec2, size: u16, color: Color) {
+pub(super) fn centred(text: &str, at: Vec2, size: u16, color: Color) {
     let width = measure_cached(text, size).width;
     draw_text(
         text,
@@ -368,7 +368,7 @@ fn centred(text: &str, at: Vec2, size: u16, color: Color) {
     );
 }
 
-fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
+pub(super) fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         match lines.last_mut() {

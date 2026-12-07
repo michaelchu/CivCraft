@@ -605,6 +605,20 @@ impl Game {
                 self.dragging = false;
                 self.city_list_scroll = 0;
             }
+            UiAction::ToggleUnitList => {
+                self.overlay.toggle(Overlay::Units);
+                self.dragging = false;
+                self.unit_list_scroll = [0; 2];
+            }
+            UiAction::SelectListedUnit(id, x, y) => {
+                self.overlay = Overlay::None;
+                self.select_unit_group(vec![id], Some(id));
+                self.focus_camera_on(x, y);
+            }
+            UiAction::ShowRivalArmy(index) => {
+                self.unit_list_rival = index;
+                self.unit_list_scroll[1] = 0;
+            }
             UiAction::OpenListedCity(city_id) => {
                 self.overlay = Overlay::None;
                 self.show_city_info(city_id);

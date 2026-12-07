@@ -33,23 +33,39 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
 }
 
 impl Game {
+    /// Rebuilds the cached map picture after the campaign changes.
+    fn refresh_minimap(&self) {
+        let mut cache = self.minimap_cache.borrow_mut();
+        if cache.revision != Some(self.sim.view_revision()) {
+            let image = minimap_image(&self.sim);
+            if let Some(texture) = &cache.texture {
+                texture.update(&image);
+            } else {
+                let texture = Texture2D::from_image(&image);
+                texture.set_filter(FilterMode::Nearest);
+                cache.texture = Some(texture);
+            }
+            cache.cities = self.sim.minimap_city_views();
+            cache.revision = Some(self.sim.view_revision());
+        }
+    }
+
+    /// The minimap's terrain picture, for other screens.
+    pub(in crate::client) fn minimap_picture(&self) -> Texture2D {
+        self.refresh_minimap();
+        self.minimap_cache
+            .borrow()
+            .texture
+            .clone()
+            .expect("refreshed above")
+    }
+
     pub(super) fn draw_minimap(&self) {
         let rect = self.minimap_rect();
         let scale = rect.h / self.sim.map_wrap().height() as f32;
         {
-            let mut cache = self.minimap_cache.borrow_mut();
-            if cache.revision != Some(self.sim.view_revision()) {
-                let image = minimap_image(&self.sim);
-                if let Some(texture) = &cache.texture {
-                    texture.update(&image);
-                } else {
-                    let texture = Texture2D::from_image(&image);
-                    texture.set_filter(FilterMode::Nearest);
-                    cache.texture = Some(texture);
-                }
-                cache.cities = self.sim.minimap_city_views();
-                cache.revision = Some(self.sim.view_revision());
-            }
+            self.refresh_minimap();
+            let cache = self.minimap_cache.borrow();
             draw_texture_ex(
                 cache.texture.as_ref().unwrap(),
                 rect.x,
