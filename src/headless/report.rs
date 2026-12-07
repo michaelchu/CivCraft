@@ -315,9 +315,12 @@ mod tests {
     use super::*;
     use crate::sim::trace::{Entity, Phase};
     fn directory() -> PathBuf {
+        // The clock alone can give two tests running at once the same folder.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         std::env::temp_dir().join(format!(
-            "civcraft-trace-report-{}-{}",
+            "civcraft-trace-report-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()

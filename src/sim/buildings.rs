@@ -310,7 +310,10 @@ impl Simulation {
             for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
                 let index = self.map_wrap.index(nx, ny);
                 let next = self.tile(nx, ny);
-                if next.owner == Some(city.owner) && next.road && !reached[index] {
+                if next.owner.is_none_or(|owner| owner == city.owner)
+                    && next.road
+                    && !reached[index]
+                {
                     reached[index] = true;
                     queue.push_back((nx, ny));
                 }
@@ -419,7 +422,10 @@ impl Simulation {
             for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
                 let index = self.map_wrap.index(nx, ny);
                 let next = self.tile(nx, ny);
-                if next.owner == Some(city.owner) && next.road && !reached[index] {
+                if next.owner.is_none_or(|owner| owner == city.owner)
+                    && next.road
+                    && !reached[index]
+                {
                     reached[index] = true;
                     queue.push_back((nx, ny));
                 }

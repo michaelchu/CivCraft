@@ -5,6 +5,7 @@ use super::movement_rules::campaign_move_fragments;
 use super::pathfinding::reconstruct_path;
 use super::*;
 
+mod connections;
 mod planning;
 mod space_resources;
 pub(super) use planning::WorkMap;
@@ -457,6 +458,7 @@ impl Simulation {
 
     pub(super) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<u32> {
         let mut requests = self.space_resource_road_requests(owner);
+        requests.extend(self.connection_road_requests(owner));
         self.run_worker_phase_with_requests(owner, &mut requests)
     }
 
@@ -479,7 +481,11 @@ impl Simulation {
     }
 
     pub(super) fn run_auto_worker(&mut self, id: u32) {
-        self.run_worker(id, &mut WorkMap::default(), &mut Vec::new(), 0);
+        let mut requests = self
+            .unit_by_id(id)
+            .filter(|unit| unit.kind.is_worker())
+            .map_or_else(Vec::new, |unit| self.connection_road_requests(unit.owner));
+        self.run_worker(id, &mut WorkMap::default(), &mut requests, 0);
     }
 }
 
