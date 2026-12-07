@@ -62,7 +62,7 @@ impl Game {
 
     pub(super) fn draw_minimap(&self) {
         let rect = self.minimap_rect();
-        let scale = rect.h / self.sim.map_wrap().height() as f32;
+        let scale = self.minimap_scale(rect);
         {
             self.refresh_minimap();
             let cache = self.minimap_cache.borrow();
@@ -90,7 +90,7 @@ impl Game {
             .chain(override_views.iter());
         for city in cities {
             let origin = self.minimap_tile_origin(rect, city.x, city.y);
-            let marker = Rect::new(origin.x, origin.y, 2.0 * scale, scale);
+            let marker = Rect::new(origin.x, origin.y, 2.0 * scale.x, scale.y);
             let color = player_color(self.sim.player_team_palette_view(city.owner), city.owner);
             if let Some(part) = marker.intersect(rect) {
                 draw_rectangle(part.x, part.y, part.w, part.h, color);
@@ -109,8 +109,8 @@ impl Game {
         let viewport = Self::viewport_rect();
         let camera =
             vec2(rect.x, rect.y) + (self.camera_overview_position() + vec2(1.0, 0.5)) * scale;
-        let width = viewport.w * scale / (TILE_W * 0.5 * self.zoom);
-        let height = viewport.h * scale / (TILE_H * 0.5 * self.zoom);
+        let width = viewport.w * scale.x / (TILE_W * 0.5 * self.zoom);
+        let height = viewport.h * scale.y / (TILE_H * 0.5 * self.zoom);
         let shifts_y = [0.0];
         for &wrap_y in &shifts_y {
             for wrap_x in [-rect.w, 0.0, rect.w] {

@@ -66,6 +66,7 @@ const RIGHT: Vec2 = Vec2::new(294.0, 137.0);
 const LEFT: Vec2 = Vec2::new(280.0, 130.0);
 /// How far the cycle buttons stand above the info box.
 const CYCLE_RISE: f32 = 20.0;
+const TEXT: f32 = 13.0;
 const INK: Color = Color::new(0.08, 0.06, 0.03, 1.0);
 
 /// Which of `rest`, `hover` and `pressed` a control shows.
@@ -97,19 +98,19 @@ impl Game {
         Rect::new(0.0, screen_height() - LEFT.y, LEFT.x, LEFT.y)
     }
 
-    /// The map inside the left box's window, as large as keeps its shape.
+    /// The left box's window, which the map fills edge to edge.
     pub(in crate::client) fn minimap_rect(&self) -> Rect {
         let frame = Self::minimap_frame_rect();
-        let window = Rect::new(frame.x + 25.0, frame.y + 12.0, 229.0, 105.0);
+        Rect::new(frame.x + 25.0, frame.y + 12.0, 229.0, 105.0)
+    }
+
+    /// Minimap pixels per half tile across and per row down. The map is
+    /// stretched to the window, so the two differ.
+    pub(in crate::client) fn minimap_scale(&self, rect: Rect) -> Vec2 {
         let wrap = self.sim.map_wrap();
-        let aspect = (2 * wrap.width()) as f32 / wrap.height() as f32;
-        let width = window.w.min(window.h * aspect);
-        let height = width / aspect;
-        Rect::new(
-            window.x + (window.w - width) * 0.5,
-            window.y + (window.h - height) * 0.5,
-            width,
-            height,
+        vec2(
+            rect.w / (2 * wrap.width()) as f32,
+            rect.h / wrap.height() as f32,
         )
     }
 
@@ -121,8 +122,6 @@ impl Game {
             Rect::new(0.0, 0.0, LEFT.x, LEFT.y),
             frame.point(),
         );
-        // The window is black around a map of another shape.
-        draw_rectangle(frame.x + 25.0, frame.y + 12.0, 229.0, 105.0, BLACK);
         self.draw_minimap();
         self.draw_letter(
             art,
@@ -161,7 +160,7 @@ impl Game {
         let state = action.as_ref().map_or(0, |_| button_state(hit));
         let column = [1.0, 33.0, 17.0][state];
         sprite(&art.letters, Rect::new(column, 1.0, 15.0, 15.0), at);
-        centred(letter, at + vec2(7.5, 12.0), 15, INK);
+        centred(letter, at + vec2(7.5, 11.5), TEXT as u16, INK);
         actions.push((hit, action.unwrap_or(UiAction::BlockMapClick)));
     }
 
@@ -202,8 +201,8 @@ impl Game {
                 ),
                 (120.0, research),
             ] {
-                let line = fit_text(&line, 15.0, 240.0);
-                centred(&line, info.point() + vec2(147.0, y), 15, INK);
+                let line = fit_text(&line, TEXT, 232.0);
+                centred(&line, info.point() + vec2(147.0, y), TEXT as u16, INK);
             }
             hits.push((
                 Rect::new(info.x + 30.0, info.y + 82.0, 232.0, 42.0),
@@ -301,13 +300,13 @@ impl Game {
             .into_iter()
             .enumerate()
         {
-            let line = fit_text(line, 15.0, 140.0);
-            let width = measure_cached(&line, 15).width;
+            let line = fit_text(line, TEXT, 140.0);
+            let width = measure_cached(&line, TEXT as u16).width;
             draw_text(
                 &line,
                 info.x + 258.0 - width,
                 info.y + 32.0 + row as f32 * 14.0,
-                15.0,
+                TEXT,
                 INK,
             );
         }

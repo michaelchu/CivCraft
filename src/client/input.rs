@@ -268,10 +268,10 @@ impl Game {
     }
 
     pub(super) fn minimap_tile_origin(&self, rect: Rect, x: i32, y: i32) -> Vec2 {
-        let scale = rect.h / self.sim.map_wrap().height() as f32;
+        let scale = self.minimap_scale(rect);
         vec2(
-            rect.x + (2 * x + y.rem_euclid(2)) as f32 * scale,
-            rect.y + y as f32 * scale,
+            rect.x + (2 * x + y.rem_euclid(2)) as f32 * scale.x,
+            rect.y + y as f32 * scale.y,
         )
     }
 
@@ -548,9 +548,9 @@ impl Game {
         }
         let minimap = self.minimap_rect();
         if minimap.contains(mouse) {
-            let scale = minimap.h / self.sim.map_wrap().height() as f32;
-            let natural_x = ((mouse.x - minimap.x) / scale).floor() as i32;
-            let native_y = (((mouse.y - minimap.y) / scale).floor() as i32)
+            let scale = self.minimap_scale(minimap);
+            let natural_x = ((mouse.x - minimap.x) / scale.x).floor() as i32;
+            let native_y = (((mouse.y - minimap.y) / scale.y).floor() as i32)
                 .min(self.sim.map_wrap().height() - 1);
             let native_x = (natural_x - native_y.rem_euclid(2)).div_euclid(2);
             self.focus_camera_on(native_x.rem_euclid(self.sim.map_wrap().width()), native_y);
