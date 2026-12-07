@@ -164,6 +164,8 @@ const STRATEGIC: [Resource; 8] = [
     Resource::Aluminum,
     Resource::Uranium,
 ];
+/// `draw_resource` draws at 0.44 of this width: the art's own 50px.
+const RESOURCE_BOX: f32 = 50.0 / 0.44;
 /// What can be built, and queued entries, shown at once in the queue panel.
 const QUEUE_ROWS: usize = 5;
 const QUEUED_ROWS: usize = 5;
@@ -284,7 +286,7 @@ impl Game {
             if self.sim.city_has_resource_view(city.id, resource) {
                 assets
                     .art_tileset
-                    .draw_resource(resource, at(x, 48.0), vec2(64.0, 40.0));
+                    .draw_resource(resource, at(x, 52.0), vec2(RESOURCE_BOX, 40.0));
                 x += 36.0;
             }
         }
@@ -621,12 +623,12 @@ impl Game {
         for (index, &(resource, name)) in city.luxuries.iter().enumerate() {
             let at = vec2(
                 174.0 + (index % 4) as f32 * 30.0,
-                544.0 + (index / 4) as f32 * 30.0,
+                546.0 + (index / 4) as f32 * 32.0,
             );
             assets
                 .art_tileset
-                .draw_resource(resource, origin + at, vec2(56.0, 40.0));
-            let hit = Rect::new(origin.x + at.x - 14.0, origin.y + at.y - 14.0, 28.0, 28.0);
+                .draw_resource(resource, origin + at, vec2(RESOURCE_BOX, 40.0));
+            let hit = Rect::new(origin.x + at.x - 15.0, origin.y + at.y - 16.0, 30.0, 32.0);
             if hit.contains(ui_pointer()) {
                 draw_city_tip(name, hit);
             }
