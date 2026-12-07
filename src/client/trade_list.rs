@@ -24,6 +24,7 @@ pub(super) struct TradeArt {
     advisor: Texture2D,
     speech: Texture2D,
     exit: Texture2D,
+    scroll: Texture2D,
     labels: Vec<String>,
     advice: HashMap<String, Line>,
 }
@@ -46,6 +47,7 @@ impl TradeArt {
             advisor: art("SmallHeads/popupTRADE")?,
             speech: art("Advisors/dialogbox")?,
             exit: art("Advisors/advisor_EXIT")?,
+            scroll: art("scroll")?,
             labels: script_text::labels(&labels, "TRADE_ADVISOR"),
             advice: script_text::advice(&script_text::read(media, "script.txt")?),
         })
@@ -90,6 +92,70 @@ impl TradeArt {
     }
 }
 
+/// The scrollbar of each column, its right edge.
+const BARS: [f32; 3] = [236.0, 502.0, 965.0];
+const BAR_TOP: f32 = 343.0;
+const BAR_BOTTOM: f32 = 705.0;
+const ARROW: f32 = 10.0;
+
+/// How far down its track the thumb sits.
+fn thumb_offset(first: usize, count: usize, rows: usize) -> f32 {
+    let travel = BAR_BOTTOM - BAR_TOP - 3.0 * ARROW;
+    travel * first as f32 / count.saturating_sub(rows).max(1) as f32
+}
+
+/// A scrollbar for a column with more entries than rows.
+fn scrollbar(
+    art: &TradeArt,
+    origin: Vec2,
+    column: usize,
+    first: usize,
+    count: usize,
+    rows: usize,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    if count <= rows {
+        return;
+    }
+    let x = origin.x + BARS[column];
+    let top = origin.y + BAR_TOP;
+    let bottom = origin.y + BAR_BOTTOM - ARROW;
+    // The track is tiled: stretching it turns its grain into stripes.
+    let mut y = top + ARROW;
+    while y < bottom {
+        let height = (bottom - y).min(20.0);
+        sprite(
+            &art.scroll,
+            Rect::new(10.0, 139.0, ARROW, height),
+            vec2(x, y),
+        );
+        y += height;
+    }
+    draw_texture_ex(
+        &art.scroll,
+        x,
+        top + ARROW + thumb_offset(first, count, rows),
+        WHITE,
+        DrawTextureParams {
+            source: Some(Rect::new(46.0, 139.0, 20.0, 20.0)),
+            dest_size: Some(vec2(ARROW, ARROW)),
+            ..Default::default()
+        },
+    );
+    // The sheet holds the down arrows above the up arrows.
+    for (y, source_y, up) in [(top, 15.0, true), (bottom, 2.0, false)] {
+        let hit = Rect::new(x, y, ARROW, ARROW);
+        let hover = hit.contains(Vec2::from(mouse_position()));
+        let source_x = if hover { 131.0 } else { 118.0 };
+        sprite(
+            &art.scroll,
+            Rect::new(source_x, source_y, ARROW, ARROW),
+            hit.point(),
+        );
+        actions.push((hit, UiAction::TradeScroll(column, up)));
+    }
+}
+
 /// Icons in a row from `start`, closing up when there are too many to fit.
 fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32, faded: bool) {
     let step = (width / resources.len().max(1) as f32).min(36.0);
@@ -119,20 +185,24 @@ impl Game {
         if wheel == 0.0 {
             return;
         }
-        let view = self.sim.trade_view(HUMAN);
         let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
         let x = mouse_position().0 - origin.x;
         let column = COLUMNS.iter().rposition(|&left| x >= left).unwrap_or(0);
+        self.step_trade_list(column, wheel > 0.0);
+    }
+
+    pub(super) fn step_trade_list(&mut self, column: usize, up: bool) {
+        let view = self.sim.trade_view(HUMAN);
         let (count, rows) = [
             (view.trading_cities.len(), CITY_ROWS),
             (view.unconnected_cities.len(), CITY_ROWS),
             (view.partners.len(), PARTNER_ROWS),
         ][column];
         let scroll = &mut self.trade_scroll[column];
-        *scroll = if wheel < 0.0 {
-            *scroll + 1
-        } else {
+        *scroll = if up {
             scroll.saturating_sub(1)
+        } else {
+            *scroll + 1
         }
         .min(count.saturating_sub(rows));
     }
@@ -143,6 +213,7 @@ impl Game {
         let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
         let mouse = Vec2::from(mouse_position());
         let at = |x: f32, y: f32| origin + vec2(x, y);
+        let mut actions = Vec::new();
         let write = |text: &str, x: f32, y: f32, color: Color| {
             let place = at(x, y);
             draw_text(text, place.x, place.y, 15.0, color);
@@ -182,6 +253,8 @@ impl Game {
             for (row, city) in list.iter().skip(first).take(CITY_ROWS).enumerate() {
                 write(city, COLUMNS[column], 376.0 + row as f32 * 16.0, color);
             }
+            let count = list.len();
+            scrollbar(art, origin, column, first, count, CITY_ROWS, &mut actions);
         }
 
         write(art.label(11, "Can trade with"), COLUMNS[2], 345.0, RED_INK);
@@ -198,6 +271,9 @@ impl Game {
             write(&partner.name, COLUMNS[2], y + 4.0, INK);
             goods(assets, &partner.offers, at(700.0, y), 240.0, !partner.open);
         }
+
+        let count = view.partners.len();
+        scrollbar(art, origin, 2, first, count, PARTNER_ROWS, &mut actions);
 
         // The advisor, with the remark below.
         let (words, mood) = art.remark(&view.advice);
@@ -221,6 +297,19 @@ impl Game {
         let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
         let column = if exit.contains(mouse) { 27.0 } else { 1.0 };
         sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
-        vec![(exit, UiAction::ToggleTradeList)]
+        actions.push((exit, UiAction::ToggleTradeList));
+        actions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_thumb_runs_from_the_top_of_its_track_to_the_bottom() {
+        assert_eq!(thumb_offset(0, 25, 21), 0.0);
+        let end = BAR_BOTTOM - BAR_TOP - 3.0 * ARROW;
+        assert_eq!(thumb_offset(4, 25, 21), end);
     }
 }

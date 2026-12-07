@@ -123,7 +123,7 @@ impl ReviewFixture<'_> {
     }
 
     /// Goods at home, a running swap, a cut-off city and a rival with spares.
-    pub(crate) fn trade(&mut self) {
+    pub(crate) fn trade(&mut self, long_lists: bool) {
         let sim = &mut self.0;
         sim.cities.clear();
         for tile in &mut sim.tiles {
@@ -133,6 +133,21 @@ impl ReviewFixture<'_> {
         for (owner, x, y) in [(HUMAN, 8, 20), (HUMAN, 30, 20), (1, 12, 24)] {
             sim.tile_mut(x, y).terrain = Terrain::Grassland;
             sim.create_city(owner, x, y);
+        }
+        // More cities than either column can show. Founded before the goods are
+        // laid out, since founding redraws the borders.
+        if long_lists {
+            for x in 8..=62 {
+                sim.tile_mut(x, 20).terrain = Terrain::Grassland;
+                sim.tile_mut(x, 20).road = true;
+            }
+            for x in (14..=62).step_by(2) {
+                sim.create_city(HUMAN, x, 20);
+            }
+            for x in (4..=52).step_by(2) {
+                sim.tile_mut(x, 40).terrain = Terrain::Grassland;
+                sim.create_city(HUMAN, x, 40);
+            }
         }
         sim.make_diplomatic_contact(HUMAN, 1);
         sim.sign_pact(HUMAN, 1, Pact::Peace);

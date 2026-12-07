@@ -195,6 +195,7 @@ pub(crate) enum UiAction {
     ShowCityCulture(u32),
     ToggleForeignList,
     ToggleTradeList,
+    TradeScroll(usize, bool),
     ShowForeignLeader(usize),
     ForeignPage(usize),
     ToggleForeignFilter(usize),

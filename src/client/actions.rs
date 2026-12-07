@@ -625,6 +625,7 @@ impl Game {
                 self.dragging = false;
                 self.trade_scroll = [0; 3];
             }
+            UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
             UiAction::ToggleForeignList => {
                 self.overlay.toggle(Overlay::Foreign);
                 self.dragging = false;
