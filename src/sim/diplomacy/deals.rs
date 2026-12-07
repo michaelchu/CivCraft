@@ -242,6 +242,11 @@ impl Simulation {
                 self.end_deal(id, end, None);
                 continue;
             }
+            // The AI prices a deal over its term, so it renegotiates then.
+            if self.players[owner].ai && self.turn - deal.started >= DEAL_TURNS {
+                self.end_deal(id, DealEnd::Cancelled, None);
+                continue;
+            }
             let side = usize::from(deal.parties.1 == owner);
             let due = deal.gold_per_turn[side];
             if due == 0 {
@@ -329,22 +334,26 @@ impl Simulation {
             return None;
         }
         let term = i64::from(DEAL_TURNS);
+        let paid = i64::from(give.gold_per_turn) * term;
+        // A spare copy costs little to part with.
+        let parted: Vec<i64> = give
+            .resources()
+            .iter()
+            .map(|&resource| -self.resource_value(other, resource) / 4)
+            .collect();
+        let received: i64 = receive
+            .resources()
+            .iter()
+            .map(|&resource| self.resource_value(owner, resource))
+            .sum();
+        // A seller can lose a resource without blame, so it is only worth what
+        // we hand over turn by turn, never a one-off payment.
         let mut values = vec![
             i64::from(receive.gold_per_turn) * term * 3 / 4,
-            -i64::from(give.gold_per_turn) * term,
+            -paid,
+            received.min(paid - parted.iter().sum::<i64>()),
         ];
-        values.extend(
-            receive
-                .resources()
-                .iter()
-                .map(|&resource| self.resource_value(owner, resource)),
-        );
-        // A spare copy costs little to part with.
-        values.extend(
-            give.resources()
-                .iter()
-                .map(|&resource| -self.resource_value(other, resource) / 4),
-        );
+        values.extend(parted);
         Some(values)
     }
 

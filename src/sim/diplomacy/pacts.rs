@@ -373,7 +373,10 @@ impl Simulation {
             .collect();
         let breach = self.relationship_breach(owner, other, pact, forced);
         if next == Pact::War {
-            self.end_deals_between(owner, other, (!forced).then_some(owner));
+            // The war reaches their masters and vassals too.
+            for member in self.diplomatic_group(other) {
+                self.end_deals_between(owner, member, (!forced).then_some(owner));
+            }
         }
         if pact != Pact::Alliance {
             self.record_war_incident(owner, other, pact);

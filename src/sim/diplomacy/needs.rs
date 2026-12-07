@@ -313,13 +313,19 @@ impl Simulation {
                     && self.resource_value(receiver, resource) > 0
             })
             .collect();
-        spares.sort_by_key(|&resource| std::cmp::Reverse(self.resource_value(receiver, resource)));
+        spares.sort_by_cached_key(|&resource| {
+            std::cmp::Reverse(self.resource_value(receiver, resource))
+        });
         spares
     }
 
     /// A swap of spare resources, or one sold for gold per turn.
     fn resource_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
-        if self.ai_war_countdown(owner, other) >= 0
+        // The current screen cannot show or cancel per-turn terms, so only
+        // computer players are offered them.
+        if !self.players[owner].ai
+            || !self.players[other].ai
+            || self.ai_war_countdown(owner, other) >= 0
             || self.ai_war_countdown(other, owner) >= 0
             || !self.capitals_connected(owner, other)
         {

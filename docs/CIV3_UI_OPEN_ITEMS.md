@@ -12,7 +12,8 @@ The screen cannot match until the simulation has these.
   Foreign Advisor shows only war, peace (including ceasefire and armistice) and
   alliance, and one line for each pair.
 - The Civ III negotiation screen. Per-turn deals (gold and resources over time)
-  work in the rules and the AI, but no screen offers or cancels them yet.
+  work in the rules and between computer players, but no screen offers or
+  cancels them yet, and the AI does not offer them to the player until one does.
 - AI workers rarely road their cities together, so AI capitals almost never
   connect and the AI seldom has resources it can trade.
 - Tradeable items: contact, workers and a territory map (we trade a sea map

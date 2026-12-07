@@ -405,15 +405,17 @@ fn gold_per_turn_is_valued_over_the_term() {
 
 #[test]
 fn luxury_value_counts_cities_and_unrest() {
-    let game = trading_game(2);
+    let mut game = trading_game(2);
     let city = game.capital_of(1).unwrap();
     let (_, unhappy, angry) = game.city_feelings(city, 0);
     let expected = 40 + 40 * i64::from(unhappy + angry);
     assert_eq!(game.resource_value(1, Resource::Wine), expected);
     let wine = Concessions::default().add_resource(Resource::Wine);
+    game.deals.income.insert(1, 1000);
+    let pay = i32::try_from(expected / 20).unwrap();
     assert_eq!(
-        balance(&game, &Concessions::default(), &wine),
-        Some(expected)
+        balance(&game, &gold_each_turn(pay), &wine),
+        Some(expected - i64::from(pay) * 20)
     );
 }
 
@@ -492,13 +494,19 @@ fn ai_swaps_spare_luxuries() {
     assert_eq!(deal.gold_per_turn, [0, 0]);
 }
 
+// Until the diplomacy screen can show per-turn terms and cancel them.
 #[test]
-fn ai_offers_the_human_rather_than_imposing() {
+fn ai_does_not_offer_the_human_per_turn_terms() {
     let mut game = market(2);
     game.players[HUMAN].ai = false;
+    // Nothing else to offer first.
+    game.players[1].known = game.players[HUMAN].known.clone();
     game.advance_proactive_trades_for(1);
     assert!(game.deals_between(HUMAN, 1).next().is_none());
-    assert!(game.diplomacy[&(HUMAN, 1)].offer.is_some());
+    assert!(
+        game.treaty_offer(1)
+            .is_none_or(|offer| !offer.terms.iter().any(Concessions::has_per_turn))
+    );
 }
 
 /// We want 100 of their gold and hold less than that.
@@ -559,4 +567,56 @@ fn asking_changes_nothing() {
     game.asking_price(1, &wanted);
     game.deal_verdict(1, &wanted);
     assert_eq!(game.encode_campaign().unwrap(), before);
+}
+
+// The seller could pillage the road next turn and keep what was paid.
+#[test]
+fn ai_pays_nothing_up_front_for_a_resource() {
+    let mut game = trading_game(2);
+    game.players[1].gold = 500;
+    let lump = Concessions::default().set_gold(30);
+    let wine = Concessions::default().add_resource(Resource::Wine);
+    assert_eq!(balance(&game, &lump, &wine), Some(-30));
+}
+
+#[test]
+fn ai_ends_a_deal_once_its_term_is_over() {
+    let mut game = witnessed_deal();
+    game.players[1].ai = true;
+    game.turn += DEAL_TURNS - 1;
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    game.turn += 1;
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(!game.promise_distrusted(2, HUMAN));
+}
+
+#[test]
+fn war_on_a_vassal_breaks_deals_with_its_master() {
+    let mut game = witnessed_deal();
+    game.players[2].ai = true;
+    game.players[1].known.push(Tech::FEUDALISM);
+    for _ in 0..6 {
+        game.spawn_unit(1, UnitKind::ModernArmor, 12, 23);
+    }
+    game.sign_pact(1, 2, Pact::War);
+    let terms = VassalTerms {
+        master: 1,
+        kind: VassalKind::Capitulation,
+    };
+    let changes = game.plan_vassalage(1, 2, terms).unwrap();
+    game.establish_vassalage(1, 2, terms, changes);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    paying_five_if_ended(&mut game);
+    assert!(game.cancel_pact(HUMAN, 2));
+    assert!(game.at_war(HUMAN, 1));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(game.promise_distrusted(1, HUMAN));
+}
+
+fn paying_five_if_ended(game: &mut Simulation) {
+    if game.deals_between(HUMAN, 1).next().is_none() {
+        paying_five(game);
+    }
 }
