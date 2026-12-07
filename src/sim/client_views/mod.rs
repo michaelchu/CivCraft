@@ -2,8 +2,11 @@
 
 use super::*;
 use crate::rules::TechEra;
+mod culture;
 mod domestic;
 mod military;
+#[cfg(feature = "desktop")]
+pub(crate) use culture::{CultureCity, CultureView};
 #[cfg(feature = "desktop")]
 pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
 #[cfg(feature = "desktop")]

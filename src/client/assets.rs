@@ -102,6 +102,7 @@ pub(crate) struct Assets {
     pub(super) research: super::research_art::ResearchArt,
     pub(super) domestic: super::city_list::DomesticArt,
     pub(super) military: super::unit_list::MilitaryArt,
+    pub(super) culture: super::culture_list::CultureArt,
     pub(super) source_fog: Texture2D,
     pub(super) hut_sound: Option<std::path::PathBuf>,
     pub(super) bomb_sound: Option<std::path::PathBuf>,
@@ -172,10 +173,12 @@ impl Assets {
         let research = super::research_art::ResearchArt::load(&context.media)?;
         let domestic = super::city_list::DomesticArt::load(&context.media)?;
         let military = super::unit_list::MilitaryArt::load(&context.media)?;
+        let culture = super::culture_list::CultureArt::load(&context.media)?;
         Ok(Self {
             art_tileset,
             domestic,
             military,
+            culture,
             research,
             source_fog,
             hut_sound,
