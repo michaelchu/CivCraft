@@ -16,6 +16,8 @@ pub(crate) struct ForeignLeader {
     pub(crate) can_negotiate: bool,
     /// Their strongest unit, known only through an embassy in peacetime.
     pub(crate) best_unit: Option<&'static str>,
+    /// We hold an embassy or spy with them, so their dealings are known.
+    pub(crate) informed: bool,
     /// Running deals with the human.
     pub(crate) deals: Vec<DealView>,
 }
@@ -71,6 +73,7 @@ impl Simulation {
                     },
                     can_negotiate: other != owner && self.can_negotiate(other),
                     best_unit: self.reported_best_unit(owner, other),
+                    informed: other != owner && self.informed_about(owner, other),
                     deals: if other == owner {
                         Vec::new()
                     } else {
@@ -79,8 +82,12 @@ impl Simulation {
                 }
             })
             .collect();
+        // Our own dealings are always known; rivals' only through one of them.
+        let known =
+            |a: usize, b: usize| a == 0 || b == 0 || leaders[a].informed || leaders[b].informed;
         let trades = (0..leaders.len())
             .flat_map(|a| (a + 1..leaders.len()).map(move |b| (a, b)))
+            .filter(|&(a, b)| known(a, b))
             .filter(|&(a, b)| {
                 self.deals_between(leaders[a].owner, leaders[b].owner)
                     .next()
@@ -89,6 +96,7 @@ impl Simulation {
             .collect();
         let treaties = (0..leaders.len())
             .flat_map(|a| (a + 1..leaders.len()).map(move |b| (a, b)))
+            .filter(|&(a, b)| known(a, b))
             .filter_map(|(a, b)| {
                 self.contacted_pact(leaders[a].owner, leaders[b].owner)
                     .map(|pact| (a, b, pact))
@@ -130,5 +138,34 @@ mod tests {
         assert_eq!(view.leaders[1].deals.len(), 2);
         assert_eq!(view.leaders[1].deals[0].ours, ["Wine"]);
         assert_eq!(view.leaders[1].deals[0].theirs, ["5 gold per turn"]);
+    }
+
+    #[test]
+    fn dealings_between_rivals_need_an_embassy_with_one_of_them() {
+        let mut game = war_planning_game();
+        game.make_diplomatic_contact(HUMAN, 2);
+        game.make_diplomatic_contact(1, 2);
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            id: 0,
+            parties: (1, 2),
+            gold_per_turn: [3, 0],
+            resources: [Vec::new(), Vec::new()],
+            started: game.turn,
+        });
+        let joins_rivals = |view: &ForeignView| {
+            let treaty = view.treaties.iter().any(|&(a, b, _)| a != 0 && b != 0);
+            (treaty, view.trades.contains(&(1, 2)))
+        };
+
+        let view = game.foreign_view(HUMAN);
+        assert_eq!(joins_rivals(&view), (false, false));
+        assert!(view.leaders.iter().all(|leader| !leader.informed));
+        assert_eq!(view.treaties.len(), 2, "our own treaties always show");
+
+        game.grant_scenario_embassy(HUMAN, 2);
+        let view = game.foreign_view(HUMAN);
+        assert_eq!(joins_rivals(&view), (true, true));
+        let informed: Vec<_> = view.leaders.iter().map(|leader| leader.informed).collect();
+        assert_eq!(informed, [false, false, true]);
     }
 }

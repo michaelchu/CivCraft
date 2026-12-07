@@ -193,6 +193,10 @@ impl ReviewFixture<'_> {
         });
     }
 
+    pub(crate) fn embassy(&mut self, host: usize) {
+        self.0.grant_scenario_embassy(HUMAN, host);
+    }
+
     pub(crate) fn spaceship(&mut self) {
         manual_spaceship_fixture(self.0)
     }

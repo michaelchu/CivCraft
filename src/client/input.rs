@@ -454,6 +454,18 @@ impl Game {
             if self.overlay == Overlay::Units {
                 self.scroll_unit_list();
             }
+            let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            if self.overlay == Overlay::Foreign
+                && shift
+                && let Some(UiAction::ForeignClick(owner)) = Self::ui_action_at(mouse, buttons)
+            {
+                if pressed {
+                    self.perform_action(UiAction::PickForeignLeader(owner));
+                } else if is_mouse_button_pressed(MouseButton::Right) {
+                    self.perform_action(UiAction::SwapForeignSeat(owner));
+                }
+                return;
+            }
             if (pressed || dragging_slider)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
                 && (pressed || matches!(action, UiAction::SetRates(_)))

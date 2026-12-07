@@ -376,6 +376,15 @@ impl Simulation {
             .expect("set up diplomatic contact before granting scenario access")
     }
 
+    /// Whether an embassy or planted spy tells `owner` of `other`'s dealings.
+    pub(super) fn informed_about(&self, owner: usize, other: usize) -> bool {
+        self.has_embassy(owner, other)
+            || self
+                .diplomacy
+                .get(&Self::relation_key(owner, other))
+                .is_some_and(|relation| relation.spy[usize::from(owner > other)].is_some())
+    }
+
     pub(super) fn grant_scenario_embassy(&mut self, holder: usize, host: usize) {
         self.scenario_contact_mut(holder, host).embassy[usize::from(holder > host)] = true;
     }

@@ -198,7 +198,12 @@ pub(crate) enum UiAction {
     ToggleForeignList,
     ToggleTradeList,
     TradeScroll(usize, bool),
-    ShowForeignLeader(usize),
+    /// A plain click on a portrait: talks with a rival who will hold them.
+    ForeignClick(usize),
+    /// Shift-click: add or drop a leader whose lines are shown.
+    PickForeignLeader(usize),
+    /// Shift-right-click: seat another leader in this one's place.
+    SwapForeignSeat(usize),
     ForeignPage(usize),
     ToggleForeignFilter(usize),
     SetForeignFilters(bool),
@@ -346,7 +351,10 @@ pub(crate) struct Game {
     culture_scroll: [usize; 2],
     trade_scroll: [usize; 3],
     culture_city: Option<u32>,
-    foreign_leader: Option<usize>,
+    /// Picked leaders, the latest last; none picked means our own.
+    foreign_picked: Vec<usize>,
+    /// Rivals seated by swapping; empty to follow the page.
+    foreign_seats: Vec<usize>,
     foreign_page: usize,
     /// War, peace and alliance lines.
     foreign_filters: [bool; 3],
@@ -443,7 +451,8 @@ impl Game {
             culture_scroll: [0; 2],
             trade_scroll: [0; 3],
             culture_city: None,
-            foreign_leader: None,
+            foreign_picked: Vec::new(),
+            foreign_seats: Vec::new(),
             foreign_page: 0,
             foreign_filters: [true; 3],
             foreign_tab: ForeignTab::Treaties,

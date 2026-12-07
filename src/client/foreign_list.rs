@@ -31,6 +31,8 @@ pub(super) struct ForeignArt {
     orbs: Texture2D,
     /// Civ III's own words for this screen.
     labels: Vec<String>,
+    /// The words on the button for the next page of leaders.
+    more: Vec<String>,
     /// Round portraits by civilization id.
     heads: HashMap<&'static str, Texture2D>,
 }
@@ -80,6 +82,10 @@ impl ForeignArt {
             labels: script_text::labels(
                 &script_text::read(media, "labels.txt")?,
                 "FOREIGN_ADVISOR",
+            ),
+            more: script_text::labels(
+                &script_text::read(media, "labels.txt")?,
+                "FOREIGN_ADVISOR_BUTTONS",
             ),
             heads,
         })
@@ -205,14 +211,26 @@ impl Game {
         let rivals = view.leaders.len() - 1;
         let pages = rivals.div_ceil(SEATS).max(1);
         let page = self.foreign_page.min(pages - 1);
+        let rival_owners: Vec<usize> = view.leaders[1..].iter().map(|l| l.owner).collect();
+        let index_of = |owner: usize| view.leaders.iter().position(|l| l.owner == owner);
         let seated: Vec<usize> = std::iter::once(0)
-            .chain((1..view.leaders.len()).skip(page * SEATS).take(SEATS))
+            .chain(
+                seating(&rival_owners, page, &self.foreign_seats)
+                    .into_iter()
+                    .filter_map(index_of),
+            )
             .collect();
-        let chosen = seated
+        let mut picked: Vec<usize> = self
+            .foreign_picked
             .iter()
-            .copied()
-            .find(|&index| Some(view.leaders[index].owner) == self.foreign_leader)
-            .unwrap_or(0);
+            .filter_map(|&owner| index_of(owner))
+            .filter(|index| seated.contains(index))
+            .collect();
+        if picked.is_empty() {
+            picked.push(0);
+        }
+        // The latest pick is the one reported on.
+        let chosen = *picked.last().unwrap();
         let seat = |index: usize| {
             let place = seated.iter().position(|&other| other == index)?;
             let (x, y) = RING[place];
@@ -233,19 +251,13 @@ impl Game {
                 .collect()
         };
         for (a, b, color) in lines {
-            if a != chosen && b != chosen {
+            if !picked.contains(&a) && !picked.contains(&b) {
                 continue;
             }
             if let (Some(from), Some(to)) = (seat(a), seat(b)) {
                 draw_line(from.x, from.y, to.x, to.y, 3.0, color);
             }
         }
-        let rivals_offering = self.sim.diplomacy_overview_view();
-        let offering = |owner| {
-            rivals_offering
-                .iter()
-                .any(|rival| rival.owner == owner && rival.treaty_offer.is_some())
-        };
         // Names go over every line, edged so a line cannot strike them out.
         for &index in &seated {
             let leader = &view.leaders[index];
@@ -256,7 +268,7 @@ impl Game {
                 PORTRAIT,
                 PORTRAIT,
             );
-            if index == chosen || hit.contains(mouse) {
+            if picked.contains(&index) || hit.contains(mouse) {
                 sprite(
                     &art.highlight,
                     Rect::new(1.0, 1.0, 126.0, 126.0),
@@ -264,6 +276,11 @@ impl Game {
                 );
             }
             draw_portrait(art, leader, hit);
+            if leader.informed {
+                let dot = vec2(hit.x + 4.0, hit.y + 4.0);
+                draw_circle(dot.x, dot.y, 5.0, INK);
+                draw_circle(dot.x, dot.y, 3.5, YELLOW);
+            }
             let name = format!("{} of {}", leader.leader, leader.nation);
             // The names sit under each portrait, but above the bottom one.
             let top = if centre.y - origin.y > 600.0 {
@@ -278,15 +295,7 @@ impl Game {
                 }
                 centred(line, at, 15, INK);
             }
-            // A second click on the chosen rival opens talks.
-            let talk =
-                index == chosen && index != 0 && (leader.can_negotiate || offering(leader.owner));
-            let action = if talk {
-                UiAction::OpenDiplomacyWith(leader.owner)
-            } else {
-                UiAction::ShowForeignLeader(leader.owner)
-            };
-            actions.push((hit, action));
+            actions.push((hit, UiAction::ForeignClick(leader.owner)));
         }
 
         self.draw_foreign_advice(art, &view, chosen, origin);
@@ -308,7 +317,12 @@ impl Game {
                 Color::from_rgba(222, 232, 160, 255)
             };
             draw_rectangle(button.x, button.y, button.w, button.h, fill);
-            centred("More leaders", button.center() + vec2(0.0, 5.0), 15, INK);
+            centred(
+                art.more.first().map_or("More leaders", String::as_str),
+                button.center() + vec2(0.0, 5.0),
+                15,
+                INK,
+            );
             actions.push((button, UiAction::ForeignPage((page + 1) % pages)));
         }
 
@@ -317,6 +331,45 @@ impl Game {
         sprite(&art.exit, Rect::new(column, 1.0, 25.0, 29.0), exit.point());
         actions.push((exit, UiAction::ToggleForeignList));
         actions
+    }
+
+    pub(super) fn click_foreign_leader(&mut self, owner: usize) {
+        if owner == HUMAN {
+            self.foreign_picked.clear();
+            return;
+        }
+        let view = self.sim.foreign_view(HUMAN);
+        let willing = view
+            .leaders
+            .iter()
+            .any(|leader| leader.owner == owner && leader.can_negotiate)
+            || self
+                .sim
+                .diplomacy_overview_view()
+                .iter()
+                .any(|rival| rival.owner == owner && rival.treaty_offer.is_some());
+        if willing {
+            self.perform_action(UiAction::OpenDiplomacyWith(owner));
+        } else {
+            self.foreign_picked = vec![owner];
+        }
+    }
+
+    pub(super) fn pick_foreign_leader(&mut self, owner: usize) {
+        match self.foreign_picked.iter().position(|&other| other == owner) {
+            Some(at) => {
+                self.foreign_picked.remove(at);
+            }
+            None => self.foreign_picked.push(owner),
+        }
+    }
+
+    pub(super) fn swap_foreign_seat(&mut self, owner: usize) {
+        let view = self.sim.foreign_view(HUMAN);
+        let rivals: Vec<usize> = view.leaders[1..].iter().map(|l| l.owner).collect();
+        let mut seats = seating(&rivals, self.foreign_page, &self.foreign_seats);
+        swap_seat(&mut seats, &rivals, owner);
+        self.foreign_seats = seats;
     }
 
     fn draw_foreign_advice(
@@ -483,6 +536,35 @@ fn draw_foreign_deals(art: &ForeignArt, opponent: Option<&ForeignLeader>, origin
     }
 }
 
+/// The rivals to seat: those swapped in, else the page's share.
+fn seating(rivals: &[usize], page: usize, swapped: &[usize]) -> Vec<usize> {
+    if !swapped.is_empty() && swapped.iter().all(|owner| rivals.contains(owner)) {
+        return swapped.to_vec();
+    }
+    rivals
+        .iter()
+        .copied()
+        .skip(page * SEATS)
+        .take(SEATS)
+        .collect()
+}
+
+/// Replaces `owner` with the next rival after them who has no seat.
+fn swap_seat(seats: &mut [usize], rivals: &[usize], owner: usize) {
+    let (Some(slot), Some(from)) = (
+        seats.iter().position(|&seated| seated == owner),
+        rivals.iter().position(|&rival| rival == owner),
+    ) else {
+        return;
+    };
+    let next = (1..rivals.len())
+        .map(|step| rivals[(from + step) % rivals.len()])
+        .find(|rival| !seats.contains(rival));
+    if let Some(next) = next {
+        seats[slot] = next;
+    }
+}
+
 fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, at: Rect) {
     let head = leader
         .civilization_id
@@ -514,5 +596,26 @@ fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, at: Rect) {
                 Color::from_rgba(150, 130, 100, 255),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_swapped_seat_takes_the_next_leader_not_already_seated() {
+        let rivals: Vec<usize> = (1..=9).collect();
+        let mut seats = seating(&rivals, 0, &[]);
+        assert_eq!(seats, [1, 2, 3, 4, 5, 6, 7]);
+        swap_seat(&mut seats, &rivals, 2);
+        assert_eq!(seats, [1, 8, 3, 4, 5, 6, 7]);
+        swap_seat(&mut seats, &rivals, 8);
+        assert_eq!(seats, [1, 9, 3, 4, 5, 6, 7]);
+        swap_seat(&mut seats, &rivals, 9);
+        assert_eq!(seats, [1, 2, 3, 4, 5, 6, 7], "round to the first again");
+        assert_eq!(seating(&rivals, 1, &[]), [8, 9]);
+        assert_eq!(seating(&rivals, 0, &[1, 8]), [1, 8]);
+        assert_eq!(seating(&[1], 0, &[1, 8]), [1], "a lost leader unseats all");
     }
 }

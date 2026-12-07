@@ -281,7 +281,8 @@ impl Game {
                 } else {
                     ForeignTab::Details
                 }));
-                self.perform_action(UiAction::ShowForeignLeader(1));
+                self.perform_action(UiAction::PickForeignLeader(1));
+                self.sim.review_fixture().embassy(1);
             }
             9 => {
                 self.overlay = Overlay::Research;

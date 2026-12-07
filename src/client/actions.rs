@@ -629,12 +629,18 @@ impl Game {
             UiAction::ToggleForeignList => {
                 self.overlay.toggle(Overlay::Foreign);
                 self.dragging = false;
-                self.foreign_leader = None;
+                self.foreign_picked.clear();
+                self.foreign_seats.clear();
                 self.foreign_page = 0;
                 self.foreign_tab = ForeignTab::Treaties;
             }
-            UiAction::ShowForeignLeader(owner) => self.foreign_leader = Some(owner),
-            UiAction::ForeignPage(page) => self.foreign_page = page,
+            UiAction::ForeignClick(owner) => self.click_foreign_leader(owner),
+            UiAction::PickForeignLeader(owner) => self.pick_foreign_leader(owner),
+            UiAction::SwapForeignSeat(owner) => self.swap_foreign_seat(owner),
+            UiAction::ForeignPage(page) => {
+                self.foreign_page = page;
+                self.foreign_seats.clear();
+            }
             UiAction::ToggleForeignFilter(kind) => {
                 self.foreign_filters[kind] = !self.foreign_filters[kind];
             }
