@@ -166,6 +166,8 @@ pub async fn run_desktop() {
     // Naming a world on the command line skips the setup screens.
     let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
     let mut world = world;
+    let mut sound = client::Sound::default();
+    let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation = sim::Simulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
             eprintln!("Could not load campaign. {error}");
@@ -175,35 +177,48 @@ pub async fn run_desktop() {
     } else if automated || named_world {
         Game::from_simulation(sim::Simulation::new(world.generate(seed)))
     } else {
-        let chosen = client::choose_new_game(&asset_context, seed)
+        let choice = client::title_screen(&asset_context, seed, &mut sound)
             .await
             .unwrap_or_else(|error| {
-                eprintln!("Could not load the setup screens. {error}");
+                eprintln!("Could not load the title screen. {error}");
                 std::process::exit(2);
             });
-        let Some(chosen) = chosen else {
-            return;
-        };
-        world = chosen.world;
-        let map = world.generate(chosen.seed);
-        Game::from_simulation(sim::Simulation::new_chosen(
-            map,
-            &chosen.roster,
-            chosen.rules,
-        ))
+        match choice {
+            client::TitleChoice::Exit => return,
+            client::TitleChoice::Load(simulation) => {
+                loaded = true;
+                Game::from_simulation(*simulation)
+            }
+            client::TitleChoice::New(chosen) => {
+                world = chosen.world;
+                let map = world.generate(chosen.seed);
+                Game::from_simulation(sim::Simulation::new_chosen(
+                    map,
+                    &chosen.roster,
+                    chosen.rules,
+                ))
+            }
+        }
     };
+    game.music_muted = sound.music_muted;
+    game.music_volume = sound.music_volume;
+    game.sfx_muted = sound.sfx_muted;
+    game.sfx_volume = sound.sfx_volume;
     println!(
         "World seed: {} · map size: {} ({}×{}) · generator: {} · wrap: {} · renderer: Civ III · tileset: {}",
         game.world_seed(),
-        if load.is_some() {
+        if loaded {
             format!("{}x{}", game.map_wrap().width(), game.map_wrap().height())
         } else {
             world.size.to_string()
         },
         game.map_wrap().width(),
         game.map_wrap().height(),
-        load.as_ref()
-            .map_or(world.generator.name(), |_| "saved campaign"),
+        if loaded {
+            "saved campaign"
+        } else {
+            world.generator.name()
+        },
         game.map_wrap(),
         tileset.name()
     );

@@ -91,6 +91,8 @@ mod unit_sound;
 mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::choose_new_game;
+mod title_screen;
+pub(crate) use title_screen::{Sound, TitleChoice, title_screen};
 pub(crate) use ui::set_review_pointer;
 use ui::*;
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};

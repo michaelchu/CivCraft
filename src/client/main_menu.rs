@@ -3,6 +3,7 @@
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite};
 use super::media::MediaResolver;
+use super::title_screen::Sound;
 use super::*;
 
 /// What the menu asks of the program around the game.
@@ -232,7 +233,15 @@ impl Game {
                 entry(1, "Yes", "(Enter)", Some(UiAction::Confirmed(request)));
                 entry(2, "No", "(ESC)", page(MenuPage::Main));
             }
-            MenuPage::Preferences => self.draw_sound_settings(panel, &mut actions),
+            MenuPage::Preferences => {
+                let sound = Sound {
+                    music_muted: self.music_muted,
+                    music_volume: self.music_volume,
+                    sfx_muted: self.sfx_muted,
+                    sfx_volume: self.sfx_volume,
+                };
+                draw_sound_settings(sound, panel, &mut actions);
+            }
         }
 
         // O accepts what the page asks; X closes the menu.
@@ -243,45 +252,6 @@ impl Game {
         };
         art.ok_cancel(panel, accept, Some(UiAction::ToggleMenu), &mut actions);
         actions
-    }
-
-    fn draw_sound_settings(&self, panel: Rect, actions: &mut Vec<(Rect, UiAction)>) {
-        for (top, name, muted, volume, mute, set) in [
-            (
-                70.0,
-                "Music",
-                self.music_muted,
-                self.music_volume,
-                UiAction::ToggleMusicMute,
-                UiAction::SetMusicVolume as fn(u8) -> UiAction,
-            ),
-            (
-                150.0,
-                "Sound effects",
-                self.sfx_muted,
-                self.sfx_volume,
-                UiAction::ToggleSfxMute,
-                UiAction::SetSfxVolume as fn(u8) -> UiAction,
-            ),
-        ] {
-            let y = panel.y + top;
-            draw_text(name, panel.x + 32.0, y + 14.0, 20.0, INK);
-            draw_text(format!("{volume}%"), panel.x + 200.0, y + 14.0, 18.0, INK);
-            let toggle = Rect::new(panel.x + 32.0, y + 24.0, 66.0, 30.0);
-            draw_ui_button(toggle, if muted { "Muted" } else { "On" }, true, false);
-            actions.push((toggle, mute));
-            let (left, right) = (panel.x + 120.0, panel.right() - 34.0);
-            let step = (right - left) / 10.0;
-            draw_rectangle(left, y + 37.0, right - left, 4.0, FAINT);
-            for tick in 0..=10_u8 {
-                let x = left + step * f32::from(tick);
-                draw_line(x, y + 33.0, x, y + 45.0, 1.0, FAINT);
-                let hit = Rect::new(x - step * 0.5, y + 26.0, step, 26.0);
-                actions.push((hit, set(tick * 10)));
-            }
-            let handle = left + step * f32::from(volume.min(100) / 10);
-            draw_rectangle(handle - 5.0, y + 29.0, 10.0, 20.0, INK);
-        }
     }
 
     pub(super) fn quicksave(&mut self) {
@@ -331,6 +301,45 @@ impl Game {
         {
             self.perform_action(UiAction::Confirmed(request));
         }
+    }
+}
+
+pub(super) fn draw_sound_settings(sound: Sound, panel: Rect, actions: &mut Vec<(Rect, UiAction)>) {
+    for (top, name, muted, volume, mute, set) in [
+        (
+            70.0,
+            "Music",
+            sound.music_muted,
+            sound.music_volume,
+            UiAction::ToggleMusicMute,
+            UiAction::SetMusicVolume as fn(u8) -> UiAction,
+        ),
+        (
+            150.0,
+            "Sound effects",
+            sound.sfx_muted,
+            sound.sfx_volume,
+            UiAction::ToggleSfxMute,
+            UiAction::SetSfxVolume as fn(u8) -> UiAction,
+        ),
+    ] {
+        let y = panel.y + top;
+        draw_text(name, panel.x + 32.0, y + 14.0, 20.0, INK);
+        draw_text(format!("{volume}%"), panel.x + 200.0, y + 14.0, 18.0, INK);
+        let toggle = Rect::new(panel.x + 32.0, y + 24.0, 66.0, 30.0);
+        draw_ui_button(toggle, if muted { "Muted" } else { "On" }, true, false);
+        actions.push((toggle, mute));
+        let (left, right) = (panel.x + 120.0, panel.right() - 34.0);
+        let step = (right - left) / 10.0;
+        draw_rectangle(left, y + 37.0, right - left, 4.0, FAINT);
+        for tick in 0..=10_u8 {
+            let x = left + step * f32::from(tick);
+            draw_line(x, y + 33.0, x, y + 45.0, 1.0, FAINT);
+            let hit = Rect::new(x - step * 0.5, y + 26.0, step, 26.0);
+            actions.push((hit, set(tick * 10)));
+        }
+        let handle = left + step * f32::from(volume.min(100) / 10);
+        draw_rectangle(handle - 5.0, y + 29.0, 10.0, 20.0, INK);
     }
 }
 
