@@ -11,6 +11,7 @@ Start here for the project’s current sources of truth:
 - [`RELIGION_IMPLEMENTATION_PLAN.md`](RELIGION_IMPLEMENTATION_PLAN.md) — religion rules, integration steps, and validation criteria.
 - [`CIV3_ASSET_RETRIEVAL_RECONCILIATION.md`](CIV3_ASSET_RETRIEVAL_RECONCILIATION.md) — restored media resolver plan and implementation status.
 - [`UI_REVIEW.md`](UI_REVIEW.md) — current renderer contract and visual review.
+- [`CIV3_SPRITE_USAGE_GAPS.md`](CIV3_SPRITE_USAGE_GAPS.md) — unused and missing Civ III art, as a work list.
 - [`CIV3_UNIT_ROSTER_RECONCILIATION.md`](CIV3_UNIT_ROSTER_RECONCILIATION.md) — active campaign unit catalog and source mappings.
 - [`reference/freeciv`](../reference/freeciv) — pinned Freeciv source and ruleset authority.
 
