@@ -408,8 +408,20 @@ impl Game {
             }
             UiAction::ActionPage(page) => self.action_page = page,
             UiAction::CityBuildingsPage(page) => self.city_buildings_page = page,
-            UiAction::ProductionPage(page) => self.production_page = page,
-            UiAction::UnitProductionPage(page) => self.unit_production_page = page,
+            UiAction::ViewCity(step) => {
+                self.viewed_city = self.selected_city;
+                self.cycle_city(step);
+                if let Some(id) = self.viewed_city {
+                    self.show_city_info(id);
+                }
+            }
+            UiAction::CycleSpecialist(id, job) => {
+                // Back to the land first, so that the new job takes them off it.
+                self.perform_action(UiAction::Specialist(id, job, -1));
+                self.perform_action(UiAction::Specialist(id, (job + 1) % 3, 1));
+            }
+            UiAction::AskSellBuilding(building) => self.pending_sale = Some(building),
+            UiAction::CloseSaleQuestion => self.pending_sale = None,
             UiAction::WorklistPage(page) => self.worklist_page = page,
             UiAction::EditWorklist(id, edit) => {
                 self.sim.apply(Command::EditWorklist { city_id: id, edit });

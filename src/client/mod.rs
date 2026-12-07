@@ -42,6 +42,7 @@ mod city_bar;
 mod city_list;
 mod city_manager;
 mod city_map;
+mod city_screen;
 mod culture_list;
 mod script_text;
 mod trade_list;
@@ -98,8 +99,8 @@ use crate::rules::{Building, Requirement, Tech};
 use crate::sim::{
     Base, CityManagerView, ClientSimulation, Command, EspionageMission, EspionageRisk, GotoPoint,
     GotoPreview, Government, HUMAN, Pact, PresentationEventView, Production, RenderedCityView,
-    RenderedUnitView, Resource, Terrain, TreatyOffer, UnitKind, UnitState, WORKLIST_LIMIT,
-    WorkKind, WorklistEdit, year_label,
+    RenderedUnitView, Resource, Terrain, TreatyOffer, UnitKind, UnitState, WorkKind, WorklistEdit,
+    year_label,
 };
 #[cfg(test)]
 use crate::sim::{CombatVisual, VisualEvent};
@@ -260,6 +261,12 @@ pub(crate) enum UiAction {
     ChangeGovernment(Government),
     Mobilize,
     CloseCity,
+    /// The previous or next city's screen.
+    ViewCity(i32),
+    /// Moves one specialist on to the next job.
+    CycleSpecialist(u32, usize),
+    AskSellBuilding(Building),
+    CloseSaleQuestion,
     SelectUnit(u32),
     FoundCity,
     Road,
@@ -273,8 +280,6 @@ pub(crate) enum UiAction {
     RushProduction(u32),
     SellBuilding(u32, Building),
     CityBuildingsPage(usize),
-    ProductionPage(usize),
-    UnitProductionPage(usize),
     WorklistPage(Option<usize>),
     EditWorklist(u32, WorklistEdit),
     OpenResearch,
@@ -343,8 +348,8 @@ pub(crate) struct Game {
     pending_city_view: Option<u32>,
     action_page: usize,
     city_buildings_page: usize,
-    production_page: usize,
-    unit_production_page: usize,
+    /// The building the player is being asked about selling.
+    pending_sale: Option<Building>,
     worklist_page: Option<usize>,
     city_governor_page: bool,
     city_governor_preview: Option<[i32; 6]>,
@@ -458,8 +463,7 @@ impl Game {
             pending_city_view: None,
             action_page: 0,
             city_buildings_page: 0,
-            production_page: 0,
-            unit_production_page: 0,
+            pending_sale: None,
             worklist_page: None,
             city_governor_page: false,
             city_governor_preview: None,
@@ -542,8 +546,7 @@ impl Game {
             }
             self.set_unit_selection(Vec::new(), None);
             self.city_buildings_page = 0;
-            self.production_page = 0;
-            self.unit_production_page = 0;
+            self.pending_sale = None;
             self.worklist_page = None;
             self.city_governor_page = false;
             self.selected_city = None;
@@ -604,8 +607,7 @@ impl Game {
             self.waiting_units.insert(unit_id);
         }
         self.city_buildings_page = 0;
-        self.production_page = 0;
-        self.unit_production_page = 0;
+        self.pending_sale = None;
         self.worklist_page = None;
         self.city_governor_page = false;
         self.action_page = 0;
@@ -1031,37 +1033,6 @@ fn draw_ui_button(rect: Rect, label: &str, enabled: bool, accent: bool) {
         } else {
             Color::from_rgba(112, 115, 108, 255)
         },
-    );
-}
-
-fn draw_meter(rect: Rect, value: i32, maximum: i32, color: Color) {
-    draw_rectangle(
-        rect.x,
-        rect.y,
-        rect.w,
-        rect.h,
-        Color::from_rgba(24, 27, 25, 255),
-    );
-    let fraction = if maximum > 0 {
-        value.max(0) as f32 / maximum as f32
-    } else {
-        0.0
-    }
-    .clamp(0.0, 1.0);
-    draw_rectangle(
-        rect.x + 2.0,
-        rect.y + 2.0,
-        (rect.w - 4.0) * fraction,
-        rect.h - 4.0,
-        color,
-    );
-    draw_rectangle_lines(
-        rect.x,
-        rect.y,
-        rect.w,
-        rect.h,
-        1.0,
-        Color::from_rgba(113, 116, 105, 255),
     );
 }
 

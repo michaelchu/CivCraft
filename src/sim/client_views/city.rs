@@ -3,6 +3,18 @@
 use super::*;
 
 impl Simulation {
+    pub(crate) fn city_has_resource_view(&self, city_id: u32, resource: Resource) -> bool {
+        self.city_by_id(city_id)
+            .is_some_and(|city| self.resource_connected_to_city(city, resource))
+    }
+
+    /// Chance of plague this turn, per thousand.
+    pub(crate) fn city_illness_view(&self, city_id: u32) -> i32 {
+        self.city_by_id(city_id).map_or(0, |city| {
+            self.city_illness(city, self.city_forecast(city).shields)
+        })
+    }
+
     pub(crate) fn city_manager_view(&self, city_id: u32) -> Option<CityManagerView> {
         let city = self.city_by_id(city_id)?;
         let forecast = self.city_forecast(city);
@@ -19,7 +31,6 @@ impl Simulation {
                     kind,
                     cost: kind.stats().cost,
                     available: self.can_produce(city, production),
-                    current: city.production == production,
                     can_change: self.can_change_production(city, production),
                     can_queue: city.worklist.len() < WORKLIST_LIMIT
                         && self.can_produce(city, production),
@@ -32,17 +43,10 @@ impl Simulation {
                 let data = building.data();
                 let production = Production::Building(building);
                 let blocker = self.building_blocker(city, building);
-                let cost_label = if data.genus == crate::rules::Genus::Convert {
-                    "Converts shields to gold".to_owned()
-                } else {
-                    format!("{} shields  /  ref. upkeep {}", data.cost, data.upkeep)
-                };
                 BuildingProductionView {
                     building,
                     name: data.name,
-                    cost_label,
                     built: city.buildings.contains(&building),
-                    current: city.production == production,
                     can_change: blocker.is_none() && self.can_change_production(city, production),
                     can_queue: city.worklist.len() < WORKLIST_LIMIT
                         && self.can_produce(city, production),
@@ -120,6 +124,13 @@ impl Simulation {
             x: city.x,
             y: city.y,
             era_index: self.research_era(city.owner).index(),
+            culture_group: self.players[city.owner]
+                .civilization_id
+                .as_deref()
+                .and_then(crate::rules::civilizations::by_id)
+                .map(|civilization| civilization.culture_group_index)
+                .unwrap_or(1)
+                .clamp(0, 4) as usize,
             size: city.size,
             culture: self.city_culture_score(city),
             culture_per_turn: self.city_culture_per_turn(city),
@@ -131,15 +142,10 @@ impl Simulation {
             production_name: city.production.name().to_owned(),
             production_cost: self.production_cost(city.owner, city.production),
             bought_production: city.bought_production,
-            specialists: city.specialists,
-            tile_workers: city.tile_workers(),
             governor,
             worklist,
             food_net: forecast.food_surplus(city.size, support.food),
             shield_net: forecast.shield_surplus(),
-            science: forecast.science,
-            gold_net: forecast.gold_surplus(support.gold),
-            luxury: forecast.luxury,
             disorder: forecast.disorder,
             growth_box: Self::growth_box(city.size),
             growth_limited: city.size >= self.city_size_limit(city),

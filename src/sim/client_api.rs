@@ -254,6 +254,18 @@ impl ClientSimulation {
         self.simulation.city_governor_preview(city_id)
     }
 
+    pub(crate) fn city_has_resource_view(
+        &self,
+        city_id: u32,
+        resource: crate::world::Resource,
+    ) -> bool {
+        self.simulation.city_has_resource_view(city_id, resource)
+    }
+
+    pub(crate) fn city_illness_view(&self, city_id: u32) -> i32 {
+        self.simulation.city_illness_view(city_id)
+    }
+
     pub(crate) fn city_manager_view(&self, city_id: u32) -> Option<Rc<CityManagerView>> {
         cached_projection(&self.city_manager, city_id, || {
             self.simulation.city_manager_view(city_id)

@@ -1,0 +1,969 @@
+//! Civ III's city screen: its 1024x768 background with the real map showing
+//! through the window cut in it.
+
+use super::asset_error::{AssetError, AssetResult};
+use super::city_list::{centred, sprite};
+use super::city_map::CityMapLayout;
+use super::hud::button_state;
+use super::media::MediaResolver;
+use super::*;
+use crate::sim::{Citizen, CityListRow};
+use std::collections::HashMap;
+
+pub(super) struct CityScreenArt {
+    background: Texture2D,
+    icons: Texture2D,
+    /// Previous and next city.
+    arrows: Texture2D,
+    close: Texture2D,
+    build: Texture2D,
+    queue: Texture2D,
+    governor: Texture2D,
+    hurry: Texture2D,
+    draft: Texture2D,
+    heads: Texture2D,
+    /// The city screen's own building pictures, which have no background.
+    small: Texture2D,
+    large: Texture2D,
+    buildings: HashMap<String, (Variant, usize)>,
+}
+
+/// What a building's picture changes with: the columns of its sheet row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Variant {
+    Single,
+    Era,
+    Culture,
+}
+
+/// Each building's row on the sheets, as `PediaIcons.txt` lists them.
+fn building_rows(index: &str) -> HashMap<String, (Variant, usize)> {
+    let mut rows = HashMap::new();
+    let mut lines = index.lines().map(str::trim);
+    while let Some(line) = lines.next() {
+        let Some(name) = line.strip_prefix("#ICON_BLDG_") else {
+            continue;
+        };
+        let variant = match lines.next() {
+            Some("SINGLE") => Variant::Single,
+            Some("ERA") => Variant::Era,
+            Some("CULTURE") => Variant::Culture,
+            _ => continue,
+        };
+        if let Some(row) = lines.next().and_then(|line| line.parse().ok()) {
+            rows.insert(research_art::icon_key(name), (variant, row));
+        }
+    }
+    rows
+}
+
+impl CityScreenArt {
+    /// Draws a building's picture; false when the sheets do not list it.
+    fn draw_building(&self, name: &str, look: Look, at: Vec2, large: bool) -> bool {
+        let Some(&(variant, row)) = self.buildings.get(&research_art::icon_key(name)) else {
+            return false;
+        };
+        let column = match variant {
+            Variant::Single => 0,
+            Variant::Era => look.era,
+            Variant::Culture => look.culture,
+        };
+        let (sheet, cell) = if large {
+            (&self.large, vec2(51.0, 41.0))
+        } else {
+            (&self.small, vec2(33.0, 33.0))
+        };
+        let source = Rect::new(
+            32.0 + cell.x * column as f32,
+            32.0 + cell.y * row as f32,
+            cell.x - 1.0,
+            cell.y - 1.0,
+        );
+        sprite(sheet, source, at.floor());
+        true
+    }
+
+    pub(super) fn draw_map_yields(&self, center: Vec2, (food, shields, trade): (i32, i32, i32)) {
+        let cells = std::iter::repeat_n(icon::MAP_FOOD, food.max(0) as usize)
+            .chain(std::iter::repeat_n(
+                icon::MAP_SHIELD,
+                shields.max(0) as usize,
+            ))
+            .chain(std::iter::repeat_n(icon::MAP_COIN, trade.max(0) as usize))
+            .collect::<Vec<_>>();
+        let count = cells.len() as i32;
+        let width = (count as f32 * 12.0 + 18.0).min(110.0);
+        let left = center.x - width * 0.5;
+        for (x, cell) in spread(left, width, 30.0, 12.0, count).zip(cells) {
+            sprite(
+                &self.icons,
+                icon_source(cell),
+                vec2(x, (center.y - 15.0).floor()),
+            );
+        }
+    }
+
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let art = |name: &str| -> AssetResult<Texture2D> {
+            let path = media.resolve(&format!("Art/{name}.pcx"))?;
+            let bytes =
+                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
+            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
+                .map_err(|error| AssetError::decode(&path, error))?;
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest);
+            Ok(texture)
+        };
+        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
+            Some(found) => Some(found),
+            None => media.lookup("Text/PediaIcons.txt")?,
+        };
+        let buildings = match index {
+            Some(found) => {
+                let bytes = std::fs::read(&found.path)
+                    .map_err(|error| AssetError::io("read asset", &found.path, error))?;
+                building_rows(&String::from_utf8_lossy(&bytes))
+            }
+            None => HashMap::new(),
+        };
+        Ok(Self {
+            small: art("city screen/buildings-small")?,
+            large: art("city screen/buildings-large")?,
+            buildings,
+            background: art("city screen/background")?,
+            icons: art("city screen/CityIcons")?,
+            arrows: art("city screen/cityMgmtButtons")?,
+            close: art("city screen/XandView")?,
+            build: art("city screen/ProdButton")?,
+            queue: art("city screen/ProductionQueueBox")?,
+            governor: art("city screen/govern")?,
+            hurry: art("city screen/HurryButton")?,
+            draft: art("city screen/draftButton")?,
+            heads: art("SmallHeads/popHeads")?,
+        })
+    }
+}
+
+const INK: Color = Color::new(0.1, 0.07, 0.03, 1.0);
+const FAINT: Color = Color::new(0.45, 0.4, 0.33, 0.8);
+const SCREEN: Vec2 = Vec2::new(1024.0, 768.0);
+/// The window in the background, where the map shows.
+const WINDOW: Rect = Rect {
+    x: 0.0,
+    y: 92.0,
+    w: 1024.0,
+    h: 416.0,
+};
+const STRATEGIC: [Resource; 8] = [
+    Resource::Horses,
+    Resource::Iron,
+    Resource::Saltpeter,
+    Resource::Coal,
+    Resource::Oil,
+    Resource::Rubber,
+    Resource::Aluminum,
+    Resource::Uranium,
+];
+const QUEUE_ROWS: usize = 6;
+
+/// Cells of `CityIcons.pcx`.
+mod icon {
+    pub(super) const TREASURY: u32 = 24;
+    pub(super) const BEAKER: u32 = 1;
+    pub(super) const COIN: u32 = 2;
+    pub(super) const SHIELD: u32 = 4;
+    pub(super) const FOOD: u32 = 6;
+    pub(super) const SHIELD_SLOT: u32 = 8;
+    pub(super) const FOOD_SLOT: u32 = 9;
+    pub(super) const HAPPY: u32 = 12;
+    pub(super) const MAP_SHIELD: u32 = 20;
+    pub(super) const MAP_COIN: u32 = 21;
+    pub(super) const MAP_FOOD: u32 = 22;
+}
+
+fn icon_source(cell: u32) -> Rect {
+    Rect::new(1.0 + 31.0 * cell as f32, 1.0, 30.0, 30.0)
+}
+
+/// Where each of `count` icons starts along a bar, closing up to fit.
+fn spread(left: f32, width: f32, icon: f32, spacing: f32, count: i32) -> impl Iterator<Item = f32> {
+    let count = count.max(0);
+    let step = if count > 1 {
+        spacing.min((width - icon) / (count - 1) as f32)
+    } else {
+        0.0
+    };
+    (0..count).map(move |index| (left + index as f32 * step).floor())
+}
+
+fn turns_label(verb: &str, turns: Option<i32>) -> String {
+    match turns {
+        Some(1) => format!("{verb} in 1 turn"),
+        Some(turns) => format!("{verb} in {turns} turns"),
+        None => format!("{verb} in -- turns"),
+    }
+}
+
+impl Game {
+    pub(super) fn city_manager_rect() -> Rect {
+        Rect::new(
+            ((screen_width() - SCREEN.x) * 0.5).floor().max(0.0),
+            ((screen_height() - SCREEN.y) * 0.5).floor().max(0.0),
+            SCREEN.x,
+            SCREEN.y,
+        )
+    }
+
+    pub(super) fn draw_city_manager(&self, assets: &Assets, actions: &mut Vec<(Rect, UiAction)>) {
+        let Some(city) = self
+            .selected_city
+            .and_then(|id| self.sim.city_manager_view(id))
+        else {
+            return;
+        };
+        let art = &assets.city_screen;
+        let screen = Self::city_manager_rect();
+        let origin = screen.point();
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), BLACK);
+
+        let window = Rect::new(origin.x + WINDOW.x, origin.y + WINDOW.y, WINDOW.w, WINDOW.h);
+        self.draw_city_tiles_map(assets, &city, window, actions);
+        sprite(
+            &art.background,
+            Rect::new(0.0, 0.0, SCREEN.x, SCREEN.y),
+            origin,
+        );
+        // Only the window passes clicks on to the map.
+        actions.retain(|(rect, _)| window.overlaps(rect));
+
+        let domestic = self.sim.domestic_view(city.owner);
+        let row = domestic.cities.iter().find(|row| row.id == city.id);
+        self.draw_city_header(assets, &city, origin, actions);
+        if let Some(row) = row {
+            self.draw_citizens(art, &city, row, domestic.era, origin, actions);
+            self.draw_city_yields(art, &city, row, origin, actions);
+        }
+        self.draw_city_stores(art, &city, row, origin);
+        self.draw_city_lists(assets, &city, origin, actions);
+        self.draw_production_button(assets, &city, row, origin, actions);
+        if let Some(first) = self.worklist_page {
+            self.draw_production_queue(assets, &city, origin, first, actions);
+        }
+        if let Some(building) = self.pending_sale {
+            self.draw_sale_question(&city, building, origin, actions);
+        }
+        if self.city_governor_page && city.owner == HUMAN {
+            actions.clear();
+            self.draw_city_governor(&city, screen, actions);
+        }
+    }
+
+    fn draw_city_header(
+        &self,
+        assets: &Assets,
+        city: &CityManagerView,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let art = &assets.city_screen;
+        let at = |x: f32, y: f32| origin + vec2(x, y);
+        let text = |text: &str, x: f32, y: f32, size: f32| {
+            draw_text(text, origin.x + x, origin.y + y, size, INK);
+        };
+        text("STRATEGIC RESOURCES", 17.0, 17.0, 13.0);
+        let mut x = 30.0;
+        for resource in STRATEGIC {
+            if self.sim.city_has_resource_view(city.id, resource) {
+                assets
+                    .art_tileset
+                    .draw_resource(resource, at(x, 48.0), vec2(64.0, 40.0));
+                x += 36.0;
+            }
+        }
+
+        centred(&fit_text(&city.name, 26.0, 380.0), at(512.0, 26.0), 26, INK);
+        if let Some(top) = self.sim.top_bar_view(city.owner) {
+            centred(
+                &format!("{} GOLD      {}", city.treasury, top.government_name),
+                at(512.0, 60.0),
+                14,
+                INK,
+            );
+            centred(
+                &format!("SIZE {}      {}", city.size, year_label(top.year)),
+                at(512.0, 77.0),
+                14,
+                INK,
+            );
+        }
+        for (x, column, step) in [(368.0, 0.0, -1), (609.0, 1.0, 1)] {
+            let hit = Rect::new(origin.x + x, origin.y + 31.0, 42.0, 47.0);
+            let state = button_state(hit) as f32;
+            sprite(
+                &art.arrows,
+                Rect::new(1.0 + 43.0 * column, 1.0 + 48.0 * state, 42.0, 47.0),
+                hit.point(),
+            );
+            actions.push((hit, UiAction::ViewCity(step)));
+        }
+
+        text("CULTURE", 713.0, 17.0, 13.0);
+        text(
+            &format!("{} per turn", city.culture_per_turn),
+            775.0,
+            15.0,
+            12.0,
+        );
+        let (label, filled) = match city.next_border_threshold {
+            Some(target) if city.culture_per_turn > 0 => {
+                let missing = (target - city.culture).max(0);
+                let turns = (missing + city.culture_per_turn - 1) / city.culture_per_turn;
+                (
+                    format!("Expand in {turns} turns"),
+                    city.culture as f32 / target as f32,
+                )
+            }
+            Some(target) => (String::new(), city.culture as f32 / target as f32),
+            None => (String::new(), 1.0),
+        };
+        draw_rectangle(
+            origin.x + 720.0,
+            origin.y + 37.0,
+            106.0 * filled.clamp(0.0, 1.0),
+            15.0,
+            Color::from_rgba(232, 210, 90, 255),
+        );
+        centred(&label, at(773.0, 49.0), 12, INK);
+        let total = match city.next_border_threshold {
+            Some(target) => format!("Total: {}/{target}", city.culture),
+            None => format!("Total: {}", city.culture),
+        };
+        text(&total, 720.0, 70.0, 12.0);
+
+        let hit = Rect::new(origin.x + 956.0, origin.y + 22.0, 36.0, 44.0);
+        sprite(
+            &art.close,
+            Rect::new(1.0 + 37.0 * button_state(hit) as f32, 46.0, 36.0, 44.0),
+            hit.point(),
+        );
+        actions.push((hit, UiAction::CloseCity));
+    }
+
+    /// The row of faces. Clicking a specialist moves them to the next job.
+    fn draw_citizens(
+        &self,
+        art: &CityScreenArt,
+        city: &CityManagerView,
+        row: &CityListRow,
+        era: usize,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let count = row.citizens.len() as i32;
+        let width = (count as f32 * 38.0 + 11.0).min(900.0);
+        let left = origin.x + 512.0 - width * 0.5;
+        for (index, (x, &citizen)) in spread(left, width, 49.0, 38.0, count)
+            .zip(&row.citizens)
+            .enumerate()
+        {
+            let person = (city.id as usize + index) % 10;
+            let specialist = |job: usize| (era + 5 * (person % 2), 16 + job);
+            let (column, line, job) = match citizen {
+                Citizen::Content => (person, era * 4, None),
+                Citizen::Happy => (person, era * 4 + 1, None),
+                Citizen::Angry => (person, era * 4 + 2, None),
+                Citizen::Unhappy => (person, era * 4 + 3, None),
+                // The sheet's rows run entertainer, scientist, taxman; the
+                // game's jobs run scientist, taxman, entertainer.
+                Citizen::Entertainer => (specialist(0).0, 16, Some(2)),
+                Citizen::Scientist => (specialist(1).0, 17, Some(0)),
+                Citizen::Taxman => (specialist(2).0, 18, Some(1)),
+            };
+            let at = vec2(x, origin.y + 448.0);
+            sprite(
+                &art.heads,
+                Rect::new(
+                    1.0 + column as f32 * 50.0,
+                    1.0 + line as f32 * 50.0,
+                    49.0,
+                    49.0,
+                ),
+                at,
+            );
+            if let Some(job) = job
+                && city.owner == HUMAN
+                && !city.governor.active
+            {
+                actions.push((
+                    Rect::new(at.x, at.y, 38.0, 49.0),
+                    UiAction::CycleSpecialist(city.id, job),
+                ));
+            }
+        }
+    }
+
+    /// The production, food and commerce bars with their buttons.
+    fn draw_city_yields(
+        &self,
+        art: &CityScreenArt,
+        city: &CityManagerView,
+        row: &CityListRow,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let icons = |cell: u32, left: f32, width: f32, y: f32, count: i32| {
+            for x in spread(origin.x + left, width, 30.0, 30.0, count) {
+                sprite(&art.icons, icon_source(cell), vec2(x, origin.y + y));
+            }
+        };
+        let heading = |name: &str, rate: i32, y: f32, after: f32| {
+            draw_text(name, origin.x + 294.0, origin.y + y, 13.0, INK);
+            draw_text(
+                format!("{rate} per turn"),
+                origin.x + after,
+                origin.y + y - 2.0,
+                12.0,
+                INK,
+            );
+        };
+        heading("PRODUCTION", row.shields, 523.0, 380.0);
+        let shields = row.shields.max(0);
+        icons(
+            icon::SHIELD,
+            830.0 - 30.0 * shields.min(18) as f32,
+            30.0 * shields.min(18) as f32,
+            520.0,
+            shields,
+        );
+
+        let eaten = 2 * city.size;
+        heading("FOOD", eaten + city.food_net, 569.0, 338.0);
+        let eaten_shown = eaten + city.food_net.min(0);
+        icons(icon::FOOD, 292.0, 300.0, 566.0, eaten_shown);
+        let surplus = city.food_net.max(0);
+        let width = (30.0 * surplus as f32).min(170.0);
+        icons(icon::FOOD, 770.0 - width, width, 566.0, surplus);
+
+        heading(
+            "COMMERCE",
+            row.gold + row.science + row.luxury,
+            623.0,
+            371.0,
+        );
+        let rates = self
+            .sim
+            .top_bar_view(city.owner)
+            .map_or([0; 3], |top| top.rates);
+        for (y, cell, symbol, amount, rate) in [
+            (636.0, icon::COIN, icon::TREASURY, row.gold, rates[1]),
+            (668.0, icon::COIN, icon::BEAKER, row.science, rates[0]),
+            (700.0, icon::COIN, icon::HAPPY, row.luxury, rates[2]),
+        ] {
+            let width = (30.0 * amount.max(0) as f32).min(380.0);
+            icons(cell, 675.0 - width, width, y - 15.0, amount);
+            sprite(
+                &art.icons,
+                icon_source(symbol),
+                origin + vec2(690.0, y - 15.0),
+            );
+            draw_text(
+                format!("{amount} ({rate}%)"),
+                origin.x + 722.0,
+                origin.y + y + 5.0,
+                12.0,
+                INK,
+            );
+        }
+
+        if city.owner != HUMAN {
+            return;
+        }
+        let cell = |texture: &Texture2D, x: f32, width: f32, height: f32, step: f32, on: bool| {
+            let hit = Rect::new(origin.x + x, origin.y + 524.0, width, height);
+            let state = if on { button_state(hit) as f32 } else { 0.0 };
+            sprite(
+                texture,
+                Rect::new(1.0 + step * state, 1.0, width, height),
+                hit.point(),
+            );
+            hit
+        };
+        let governor = cell(&art.governor, 841.0, 20.0, 22.0, 21.0, true);
+        actions.push((governor, UiAction::CityGovernorPage));
+        let rush = city.rush_cost.filter(|&cost| cost <= city.treasury);
+        let hurry = cell(&art.hurry, 864.0, 20.0, 22.0, 21.0, rush.is_some());
+        if rush.is_some() && !city.bought_production {
+            actions.push((hurry, UiAction::RushProduction(city.id)));
+        }
+        // There is no draft rule, so the third button does nothing.
+        cell(&art.draft, 887.0, 19.0, 22.0, 20.0, false);
+        if hurry.contains(ui_pointer()) {
+            let tip = city.rush_cost.map_or_else(
+                || "Cannot hurry".to_owned(),
+                |cost| format!("Hurry: {cost} gold"),
+            );
+            draw_city_tip(&tip, hurry);
+        }
+    }
+
+    /// The growth box and the production box.
+    fn draw_city_stores(
+        &self,
+        art: &CityScreenArt,
+        city: &CityManagerView,
+        row: Option<&CityListRow>,
+        origin: Vec2,
+    ) {
+        let boxes = |full: u32, empty: u32, area: Rect, columns: i32, size: i32, stored: i32| {
+            let rows = (size + columns - 1) / columns;
+            let cell = vec2(area.w / columns as f32, (area.h / rows as f32).min(17.0));
+            for index in 0..size {
+                let at = origin
+                    + vec2(
+                        area.x + (index % columns) as f32 * cell.x,
+                        area.y + (index / columns) as f32 * cell.y,
+                    );
+                draw_texture_ex(
+                    &art.icons,
+                    (at.x - cell.x * 0.5).floor(),
+                    (at.y - cell.y * 0.5).floor(),
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(icon_source(if index < stored { full } else { empty })),
+                        dest_size: Some(cell * 2.0),
+                        ..Default::default()
+                    },
+                );
+            }
+        };
+        let columns = (city.growth_box / 10).clamp(2, 6);
+        let growth = if city.disorder {
+            "Civil disorder".to_owned()
+        } else if city.growth_limited {
+            "Growth limited".to_owned()
+        } else if city.food_net < 0 {
+            "SHORTAGE".to_owned()
+        } else {
+            let turns = (city.food_net > 0).then(|| {
+                ((city.growth_box - city.food + city.food_net - 1) / city.food_net).max(1)
+            });
+            turns_label("Growth", turns)
+        };
+        centred(&growth, origin + vec2(835.0, 571.0), 12, INK);
+        let width = 16.0 * columns as f32;
+        boxes(
+            icon::FOOD,
+            icon::FOOD_SLOT,
+            Rect::new(835.0 - width * 0.5 + 8.0, 589.0, width, 170.0),
+            columns,
+            city.growth_box,
+            city.food,
+        );
+        let turns = row.and_then(|row| row.turns);
+        centred(
+            &turns_label("Complete", turns),
+            origin + vec2(963.0, 619.0),
+            12,
+            INK,
+        );
+        boxes(
+            icon::SHIELD,
+            icon::SHIELD_SLOT,
+            Rect::new(914.0, 632.0, 110.0, 132.0),
+            10,
+            city.production_cost.min(400),
+            city.shields,
+        );
+    }
+
+    /// Improvements, luxuries, religion, pollution and the garrison.
+    fn draw_city_lists(
+        &self,
+        assets: &Assets,
+        city: &CityManagerView,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let text = |text: &str, x: f32, y: f32, size: f32, color: Color| {
+            draw_text(text, origin.x + x, origin.y + y, size, color);
+        };
+        text("IMPROVEMENTS", 11.0, 523.0, 13.0, INK);
+        let look = Look::of(city);
+        let built: Vec<_> = city.buildings.iter().filter(|item| item.built).collect();
+        const ROWS: usize = 7;
+        let pages = built.len().div_ceil(ROWS).max(1);
+        let page = self.city_buildings_page.min(pages - 1);
+        for (index, item) in built.iter().skip(page * ROWS).take(ROWS).enumerate() {
+            let y = 530.0 + index as f32 * 31.0;
+            let hit = Rect::new(origin.x + 4.0, origin.y + y, 148.0, 31.0);
+            draw_small_icon(assets, item.name, look, hit.point());
+            let name = fit_text(item.name, 12.0, 112.0);
+            text(&name, 40.0, y + 14.0, 12.0, INK);
+            if city.owner == HUMAN && item.sale_price.is_some() {
+                actions.push((hit, UiAction::AskSellBuilding(item.building)));
+            }
+        }
+        if pages > 1 {
+            let hit = Rect::new(origin.x + 100.0, origin.y + 510.0, 50.0, 18.0);
+            text(&format!("{}/{pages} >", page + 1), 108.0, 523.0, 12.0, INK);
+            actions.push((hit, UiAction::CityBuildingsPage((page + 1) % pages)));
+        }
+
+        text("LUXURIES", 162.0, 523.0, 13.0, INK);
+        for (index, &(resource, name)) in city.luxuries.iter().enumerate() {
+            let at = vec2(
+                174.0 + (index % 4) as f32 * 30.0,
+                544.0 + (index / 4) as f32 * 30.0,
+            );
+            assets
+                .art_tileset
+                .draw_resource(resource, origin + at, vec2(56.0, 40.0));
+            let hit = Rect::new(origin.x + at.x - 14.0, origin.y + at.y - 14.0, 28.0, 28.0);
+            if hit.contains(ui_pointer()) {
+                draw_city_tip(name, hit);
+            }
+        }
+        text("RELIGION", 162.0, 610.0, 13.0, INK);
+        for (index, share) in self
+            .sim
+            .city_faith_shares(city.id)
+            .iter()
+            .take(6)
+            .enumerate()
+        {
+            let y = 627.0 + index as f32 * 14.0;
+            let color = if share.dominant { INK } else { FAINT };
+            let name = fit_text(&share.name, 12.0, 80.0);
+            text(&name, 162.0, y, 12.0, color);
+            text(&format!("{}%", share.percent), 246.0, y, 12.0, color);
+        }
+
+        text("POLLUTION", 162.0, 727.0, 13.0, INK);
+        let plague = f64::from(self.sim.city_illness_view(city.id)) / 10.0;
+        text(
+            &format!("Plague risk {plague:.1}%"),
+            162.0,
+            750.0,
+            12.0,
+            INK,
+        );
+
+        text("GARRISON", 304.0, 727.0, 13.0, INK);
+        let garrison = self.sim.human_units_at_view(city.x, city.y);
+        let units = garrison
+            .iter()
+            .filter_map(|unit| self.sim.unit_context_view_by_id(unit.id));
+        for (x, view) in spread(300.0, 460.0, 34.0, 34.0, garrison.len() as i32).zip(units) {
+            assets.art_tileset.draw_unit_icon(
+                view.kind,
+                view.owner,
+                self.sim.player_team_palette_view(view.owner),
+                view.era_index,
+                origin + vec2(x + 17.0, 748.0),
+                vec2(48.0, 36.0),
+                true,
+            );
+        }
+    }
+
+    /// The picture of what is being built, which opens the queue.
+    fn draw_production_button(
+        &self,
+        assets: &Assets,
+        city: &CityManagerView,
+        row: Option<&CityListRow>,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let hit = Rect::new(origin.x + 905.0, origin.y + 516.0, 115.0, 95.0);
+        let state = button_state(hit) as f32;
+        sprite(
+            &assets.city_screen.build,
+            Rect::new(116.0 * state, 0.0, 115.0, 95.0),
+            hit.point(),
+        );
+        let name = row.map_or(city.production_name.as_str(), |row| row.producing);
+        let look = Look::of(city);
+        let picture = hit.point() + vec2(33.0, 18.0);
+        if !assets.city_screen.draw_building(name, look, picture, true) {
+            draw_small_icon(assets, name, look, picture + vec2(9.0, 4.0));
+        }
+        centred(
+            &fit_text(name, 12.0, 100.0),
+            hit.point() + vec2(58.0, 76.0),
+            12,
+            INK,
+        );
+        if city.owner == HUMAN {
+            let open = self.worklist_page.is_none();
+            actions.push((hit, UiAction::WorklistPage(open.then_some(0))));
+        }
+    }
+
+    /// The queue and what can be built. Clicking builds it now; with Shift it
+    /// joins the queue.
+    fn draw_production_queue(
+        &self,
+        assets: &Assets,
+        city: &CityManagerView,
+        origin: Vec2,
+        first: usize,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let panel = Rect::new(origin.x + 815.0, origin.y + 128.0, 203.0, 360.0);
+        sprite(
+            &assets.city_screen.queue,
+            Rect::new(0.0, 0.0, panel.w, panel.h),
+            panel.point(),
+        );
+        actions.push((panel, UiAction::BlockMapClick));
+        centred(
+            "QUEUE (hold Shift to add)",
+            vec2(panel.center().x, panel.y + 18.0),
+            12,
+            INK,
+        );
+        let shown = 3;
+        let skipped = city.worklist.len().saturating_sub(shown);
+        for (index, entry) in city.worklist.iter().enumerate().skip(skipped) {
+            let y = panel.y + 34.0 + (index - skipped) as f32 * 16.0;
+            let note = if !entry.available {
+                " (unavailable)".to_owned()
+            } else if entry.target != entry.production {
+                format!(" (now {})", entry.target_name)
+            } else {
+                String::new()
+            };
+            let line = format!("{}. {}{note}", index + 2, entry.name);
+            let line = fit_text(&line, 12.0, 154.0);
+            draw_text(&line, panel.x + 10.0, y, 12.0, INK);
+            if index > 0 {
+                let up = Rect::new(panel.right() - 38.0, y - 12.0, 16.0, 15.0);
+                draw_text("^", up.x + 4.0, y, 13.0, INK);
+                actions.push((
+                    up,
+                    UiAction::EditWorklist(city.id, WorklistEdit::Move(index, index - 1)),
+                ));
+            }
+            let remove = Rect::new(panel.right() - 22.0, y - 12.0, 16.0, 15.0);
+            draw_text("x", remove.x + 4.0, y, 13.0, INK);
+            actions.push((
+                remove,
+                UiAction::EditWorklist(city.id, WorklistEdit::Remove(index)),
+            ));
+        }
+
+        // (what, its name, cost, can build now, can queue)
+        let units = city.units.iter().filter(|unit| unit.available).map(|unit| {
+            (
+                Production::Unit(unit.kind),
+                unit.kind.name(),
+                unit.cost,
+                unit.can_change,
+                unit.can_queue,
+            )
+        });
+        let buildings = city
+            .buildings
+            .iter()
+            .filter(|item| !item.built && item.blocker.is_none())
+            .map(|item| {
+                let production = Production::Building(item.building);
+                (
+                    production,
+                    item.name,
+                    item.building.data().cost,
+                    item.can_change,
+                    item.can_queue,
+                )
+            });
+        let choices: Vec<_> = units.chain(buildings).collect();
+        let first = first.min(choices.len().saturating_sub(QUEUE_ROWS));
+        let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        for (index, &(production, name, cost, can_change, can_queue)) in
+            choices.iter().skip(first).take(QUEUE_ROWS).enumerate()
+        {
+            let hit = Rect::new(
+                panel.x + 4.0,
+                panel.y + 84.0 + index as f32 * 42.0,
+                panel.w - 8.0,
+                40.0,
+            );
+            let enabled = if shift { can_queue } else { can_change };
+            if enabled && hit.contains(ui_pointer()) {
+                draw_rectangle(hit.x, hit.y, hit.w, hit.h, Color::new(0.2, 0.5, 0.9, 0.18));
+            }
+            let color = if enabled { INK } else { FAINT };
+            draw_small_icon(assets, name, Look::of(city), hit.point() + vec2(2.0, 4.0));
+            let label = fit_text(name, 12.0, 100.0);
+            draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
+            let turns = if city.shield_net > 0 {
+                let missing = (cost - city.shields).max(1);
+                format!(
+                    "{} turns",
+                    (missing + city.shield_net - 1) / city.shield_net
+                )
+            } else {
+                "--".to_owned()
+            };
+            let width = measure_cached(&turns, 12).width;
+            draw_text(&turns, hit.right() - width - 4.0, hit.y + 24.0, 12.0, color);
+            if enabled {
+                actions.push((
+                    hit,
+                    if shift {
+                        UiAction::EditWorklist(city.id, WorklistEdit::Append(production))
+                    } else {
+                        UiAction::Produce(production)
+                    },
+                ));
+            }
+        }
+        for (x, label, target, enabled) in [
+            (40.0, "< up", first.saturating_sub(QUEUE_ROWS), first > 0),
+            (
+                120.0,
+                "down >",
+                first + QUEUE_ROWS,
+                first + QUEUE_ROWS < choices.len(),
+            ),
+        ] {
+            let hit = Rect::new(panel.x + x, panel.bottom() - 20.0, 48.0, 16.0);
+            if enabled {
+                draw_text(label, hit.x, hit.y + 12.0, 13.0, INK);
+                actions.push((hit, UiAction::WorklistPage(Some(target))));
+            }
+        }
+    }
+
+    fn draw_sale_question(
+        &self,
+        city: &CityManagerView,
+        building: Building,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let Some((name, price)) = city
+            .buildings
+            .iter()
+            .find(|item| item.building == building && item.built)
+            .and_then(|item| item.sale_price.map(|price| (item.name, price)))
+        else {
+            return;
+        };
+        let panel = Rect::new(origin.x + 362.0, origin.y + 240.0, 300.0, 110.0);
+        draw_rectangle(
+            panel.x,
+            panel.y,
+            panel.w,
+            panel.h,
+            Color::from_rgba(250, 238, 204, 255),
+        );
+        draw_rectangle_lines(panel.x, panel.y, panel.w, panel.h, 2.0, INK);
+        actions.clear();
+        centred(
+            &format!("Sell the {name} for {price} gold?"),
+            vec2(panel.center().x, panel.y + 36.0),
+            15,
+            INK,
+        );
+        for (x, label, action) in [
+            (50.0, "Sell", UiAction::SellBuilding(city.id, building)),
+            (170.0, "Keep", UiAction::CloseSaleQuestion),
+        ] {
+            let button = Rect::new(panel.x + x, panel.y + 62.0, 80.0, 28.0);
+            draw_ui_button(button, label, true, false);
+            actions.push((button, action));
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Look {
+    era: usize,
+    culture: usize,
+}
+
+impl Look {
+    fn of(city: &CityManagerView) -> Self {
+        Self {
+            era: city.era_index.min(3),
+            culture: city.culture_group,
+        }
+    }
+}
+
+/// The building's or unit's small picture from the Civilopedia index.
+fn draw_small_icon(assets: &Assets, name: &str, look: Look, at: Vec2) {
+    if assets.city_screen.draw_building(name, look, at, false) {
+        return;
+    }
+    // Units have no picture on the building sheets.
+    let size = 32.0;
+    if let Some(icon) = assets.research.unlocks.get(&research_art::icon_key(name)) {
+        draw_texture_ex(
+            icon,
+            at.x,
+            at.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(size, size)),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+fn draw_city_tip(text: &str, anchor: Rect) {
+    let width = measure_cached(text, 13).width + 10.0;
+    let rect = Rect::new(
+        anchor.center().x - width * 0.5,
+        anchor.y - 20.0,
+        width,
+        18.0,
+    );
+    draw_rectangle(
+        rect.x,
+        rect.y,
+        rect.w,
+        rect.h,
+        Color::from_rgba(250, 238, 204, 255),
+    );
+    draw_text(text, rect.x + 5.0, rect.y + 13.0, 13.0, INK);
+}
+
+impl CityMapLayout {
+    /// Civ III's own tile size on the city screen.
+    pub(super) fn native(bounds: Rect) -> Self {
+        Self {
+            bounds,
+            tile_w: 128.0,
+            tile_h: 64.0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn building_pictures_are_found_by_row_and_what_they_vary_with() {
+        let rows =
+            building_rows("#ICON_BLDG_Test_Hall\nERA\n7\na.pcx\n#ICON_BLDG_Hut\nSINGLE\n2\n");
+        assert_eq!(
+            rows[&research_art::icon_key("Test Hall")],
+            (Variant::Era, 7)
+        );
+        assert_eq!(rows[&research_art::icon_key("Hut")], (Variant::Single, 2));
+    }
+
+    #[test]
+    fn crowded_bars_close_their_icons_up() {
+        let loose: Vec<_> = spread(10.0, 300.0, 30.0, 30.0, 3).collect();
+        assert_eq!(loose, [10.0, 40.0, 70.0]);
+        let tight: Vec<_> = spread(0.0, 300.0, 30.0, 30.0, 28).collect();
+        assert_eq!(*tight.last().unwrap(), 270.0);
+        assert_eq!(spread(0.0, 300.0, 30.0, 30.0, -2).count(), 0);
+    }
+}

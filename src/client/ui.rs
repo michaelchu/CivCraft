@@ -1,6 +1,5 @@
 //! Shared visual primitives. All text bounds use measured pixels, including Unicode names.
 use super::*;
-pub(super) const UI_GAP: f32 = 8.0;
 pub(super) const UI_PAD: f32 = 18.0;
 
 /// Upper bound on cached strings; reaching it simply restarts the cache.
@@ -86,24 +85,6 @@ pub(super) fn panel_frame(panel: Rect) {
 pub(super) fn panel_close_rect(panel: Rect) -> Rect {
     Rect::new(panel.right() - 45.0, panel.y + 12.0, 32.0, 26.0)
 }
-/// Fixed-width columns with consistent gutters; never places a control outside its row.
-pub(super) fn grid_columns(width: f32, minimum: f32) -> usize {
-    ((width + UI_GAP) / (minimum + UI_GAP)).floor().max(1.0) as usize
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn grid_preserves_minimum_control_width_and_gutters() {
-        for available in [140.0, 280.0, 444.0, 660.0, 940.0, 1240.0] {
-            let columns = grid_columns(available, 112.0);
-            let width = (available - UI_GAP * (columns - 1) as f32) / columns as f32;
-            assert!(width >= 112.0);
-            assert!(columns as f32 * width + UI_GAP * (columns - 1) as f32 <= available + 0.01);
-        }
-    }
-}
-
 /// Prose stays inside a modal and leaves room for its header controls.
 pub(super) fn panel_text(panel: Rect) -> impl Fn(&str, f32, f32, f32, Color) {
     move |text, x, y, size, color| {

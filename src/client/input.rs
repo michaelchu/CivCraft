@@ -275,17 +275,6 @@ impl Game {
         )
     }
 
-    pub(super) fn city_manager_rect() -> Rect {
-        let width = (screen_width() - 32.0).min(1440.0);
-        let height = (screen_height() - 32.0).min(960.0);
-        Rect::new(
-            (screen_width() - width) * 0.5,
-            (screen_height() - height) * 0.5,
-            width,
-            height,
-        )
-    }
-
     pub(super) fn focus_camera_on(&mut self, native_x: i32, native_y: i32) {
         let (map_x, map_y) = native_to_map(native_x, native_y);
         self.camera = vec2(map_x as f32, map_y as f32);

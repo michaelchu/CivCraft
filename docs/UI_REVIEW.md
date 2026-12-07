@@ -92,9 +92,8 @@ from restoring a previously selected unit on its first draw.
 | Control buttons | Civ III's three buttons at the top left: the Main Menu (load, new game, preferences with sound, save, quit), the Civilopedia (not built, inert) and diplomacy. The year, gold and government box opens the Domestic Advisor. Civ III's framed minimap and info box fill the bottom corners, with its next turn swirl, cycle and stack buttons, letter buttons and round order buttons. |
 | Map overlays | The map fills the whole window. The minimap sits in the lower left. The context card and End Turn sit in the lower right, and the card always shows year, government, gold and research progress. Recent messages sit below the floating buttons. |
 | Action strip | One centered row of icons. Hover shows the action and its shortcut when available. More opens the next page of actions. |
-| City manager | Wider responsive modal; separate name, forecast, progress and specialist rows; production grid adapts rows and columns to available space. |
-| Production cards | Names, cost and status fit their cards; pagination uses the actual grid capacity. |
-| Worklist / worked tiles | Queue labels leave space for editing controls. Worked tiles use an isometric map with shared world terrain, improvements and city artwork; surrounding tiles are fogged, with diamond-shaped worker hit targets. |
+| City screen | Civ III's own 1024x768 city screen, centred over the map: header with arrows between cities, the worked map, citizens, production, food and commerce bars, improvements, garrison and the production button. |
+| Production queue | The production button opens the queue and what can be built; click builds, Shift-click queues. |
 | Government | Common frame, bounded prose, existing two-column government choices. |
 | Diplomacy | The negotiation meeting centers the leader portrait and deal table, with tradable items on each civilization's side; map and city offers remain available in narrower windows. |
 | City deals / treaties | Names stay clear of purchase controls; treaty columns fit independently and reserve footer space. |
@@ -102,7 +101,7 @@ from restoring a previously selected unit on its first draw.
 | Research tree | Pixel-bounded summaries and details, consistent tab gutters; tree drawing is unchanged. |
 | Spaceship | Common frame, a ten-part checklist and bounded prose. |
 
-The city manager now captures modal input and removes underlying HUD hitboxes. This prevents clicks on covered HUD controls.
+The city screen captures modal input and removes underlying HUD hitboxes. This prevents clicks on covered HUD controls.
 
 ## Reproduce visual QA
 

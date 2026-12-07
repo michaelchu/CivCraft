@@ -216,7 +216,6 @@ impl Game {
             }
             1..=4 => {
                 self.selected_city = Some(city);
-                self.production_page = usize::from(scene == 2);
                 self.worklist_page = (scene == 4).then_some(0);
             }
             45 => {
@@ -560,10 +559,19 @@ impl Game {
                 buttons
                     .iter()
                     .filter_map(|(rect, action)| {
-                        matches!(action, UiAction::SellBuilding(..)).then_some(rect)
+                        matches!(action, UiAction::AskSellBuilding(..)).then_some(rect)
                     })
                     .all(|rect| rect.right() < column.x + column.w * 0.3),
             )?;
+            sequence.click(
+                self,
+                buttons,
+                "ask_to_sell_building",
+                |action| matches!(action, UiAction::AskSellBuilding(target) if target == building),
+            )?;
+            let mut question = Vec::new();
+            self.draw_city_manager(assets, &mut question);
+            let buttons = &question[..];
             sequence.click(self, buttons, "sell_from_built_buildings", |action| matches!(action, UiAction::SellBuilding(id, target) if id == city_id && target == building))?;
             let after = self.sim.city_manager_view(city_id).unwrap();
             sequence.check(
@@ -1117,7 +1125,7 @@ impl Game {
                             .any(|(_, action)| matches!(action, UiAction::WorkCityTile(..)))
                             && buttons
                                 .iter()
-                                .any(|(_, action)| matches!(action, UiAction::Produce(_))),
+                                .any(|(_, action)| matches!(action, UiAction::WorklistPage(_))),
                     )?;
                     return Ok(true);
                 }
@@ -1206,8 +1214,6 @@ impl Game {
         let candidate = buttons
             .iter()
             .find(|(_, action)| match (scene, action) {
-                (1, UiAction::UnitProductionPage(page)) => *page > 0,
-                (2, UiAction::ProductionPage(page)) => *page > 1,
                 (11, UiAction::ActionPage(page)) => *page > 0,
                 _ => false,
             })
@@ -1215,20 +1221,12 @@ impl Game {
         let Some(rect) = candidate else {
             return Ok(false);
         };
-        let before = (
-            self.unit_production_page,
-            self.production_page,
-            self.action_page,
-        );
+        let before = (self.action_page,);
         let point = vec2(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
         let actual = Game::ui_action_at(point, buttons);
         sequence.check("pagination_hit_target", actual.is_some())?;
         self.perform_action(actual.unwrap());
-        let after = (
-            self.unit_production_page,
-            self.production_page,
-            self.action_page,
-        );
+        let after = (self.action_page,);
         sequence.check("page_changed_through_ui", before != after)?;
         Ok(true)
     }

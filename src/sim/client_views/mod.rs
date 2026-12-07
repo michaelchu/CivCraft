@@ -419,6 +419,8 @@ pub(crate) struct CityManagerView {
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) era_index: usize,
+    /// 0 to 4: American, European, Roman, Mideast, Asian.
+    pub(crate) culture_group: usize,
     pub(crate) size: i32,
     pub(crate) culture: i64,
     pub(crate) culture_per_turn: i64,
@@ -428,15 +430,10 @@ pub(crate) struct CityManagerView {
     pub(crate) production_name: String,
     pub(crate) production_cost: i32,
     pub(crate) bought_production: bool,
-    pub(crate) specialists: [i32; 3],
-    pub(crate) tile_workers: i32,
     pub(crate) governor: CityGovernor,
     pub(crate) worklist: Vec<CityWorklistItemView>,
     pub(crate) food_net: i32,
     pub(crate) shield_net: i32,
-    pub(crate) science: i32,
-    pub(crate) gold_net: i32,
-    pub(crate) luxury: i32,
     pub(crate) disorder: bool,
     pub(crate) growth_box: i32,
     pub(crate) growth_limited: bool,
@@ -503,10 +500,8 @@ pub(crate) struct CityWorklistItemView {
 pub(crate) struct BuildingProductionView {
     pub(crate) building: Building,
     pub(crate) name: &'static str,
-    pub(crate) cost_label: String,
     pub(crate) blocker: Option<String>,
     pub(crate) built: bool,
-    pub(crate) current: bool,
     pub(crate) can_change: bool,
     pub(crate) can_queue: bool,
     pub(crate) sale_price: Option<i32>,
@@ -516,7 +511,6 @@ pub(crate) struct UnitProductionView {
     pub(crate) kind: UnitKind,
     pub(crate) cost: i32,
     pub(crate) available: bool,
-    pub(crate) current: bool,
     pub(crate) can_change: bool,
     pub(crate) can_queue: bool,
 }
@@ -819,8 +813,6 @@ mod tests {
             forecast.food_surplus(city.size, forecast.support.food)
         );
         assert_eq!(view.shield_net, forecast.shield_surplus());
-        assert_eq!(view.science, forecast.science);
-        assert_eq!(view.luxury, forecast.luxury);
         assert_eq!(view.growth_box, Simulation::growth_box(city.size));
         assert_eq!(view.growth_limited, city.size >= sim.city_size_limit(city));
         assert_eq!(view.map_tiles.len(), sim.map_city_radius(city).count());

@@ -26,14 +26,18 @@ The screen cannot match until the simulation has these.
 
 - The Civilopedia button does nothing, and Retire is greyed for want of a score
   screen.
-- Espionage opens with Shift+E only. Civ III also has an "E" button at the lower
-  right, and unlocks it with Espionage and the Intelligence Agency, where ours
-  opens with Writing.
+- Civ III unlocks espionage with Espionage and the Intelligence Agency, where
+  ours opens with Writing.
 - Civilopedia, standings, game over, message history, save and load.
 - Setup screens: keyboard navigation.
 
 ## Differences from Civ III
 
+- City screen: the draft button does nothing (no draft rule) and the eye button
+  is not drawn; no founding date, corruption or waste icons, strategic resource
+  counts, or upkeep and culture per improvement; shows size, not population; the
+  pollution box shows plague risk; religion sits under the luxuries; the
+  governor opens the old panel; the queue shows only its last three entries.
 - Trade Advisor: no "More" link or land and sea route notes, and no button of its
   own (F2 or the advisor faces).
 - Research: no italic names for optional advances, no government or worker

@@ -7,18 +7,6 @@ pub(super) struct CityMapLayout {
     pub tile_h: f32,
 }
 impl CityMapLayout {
-    pub fn new(bounds: Rect) -> Self {
-        // Outer centers are three half-tiles away, plus half a tile to the tip.
-        // Leave extra headroom for mountain and city sprites.
-        let zoom = ((bounds.w - 32.0) / (4.0 * TILE_W))
-            .min((bounds.h - 32.0) / (4.0 * TILE_H + 24.0))
-            .min(2.0);
-        Self {
-            bounds,
-            tile_w: TILE_W * zoom,
-            tile_h: TILE_H * zoom,
-        }
-    }
     pub fn center(&self, dx: i32, dy: i32) -> Vec2 {
         vec2(
             self.bounds.x + self.bounds.w * 0.5 + dx as f32 * self.tile_w * 0.5,
@@ -62,6 +50,11 @@ fn city_tile_edges(
     edges
 }
 
+/// A row of food, shields and trade on a worked tile.
+fn draw_yields(art: &city_screen::CityScreenArt, center: Vec2, yields: (i32, i32, i32)) {
+    art.draw_map_yields(center, yields);
+}
+
 impl Game {
     pub(super) fn draw_city_tiles_map(
         &self,
@@ -71,7 +64,7 @@ impl Game {
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
         let bounds = panel;
-        let layout = CityMapLayout::new(bounds);
+        let layout = CityMapLayout::native(bounds);
         let scale = screen_dpi_scale();
         unsafe {
             get_internal_gl().quad_gl.scissor(Some((
@@ -105,23 +98,16 @@ impl Game {
                     }
                 }
             },
-            || self.draw_city_work_overlays(city, &layout, actions),
+            || self.draw_city_work_overlays(assets, city, &layout, actions),
         );
         unsafe {
             get_internal_gl().quad_gl.scissor(None);
         }
-        draw_rectangle_lines(
-            bounds.x,
-            bounds.y,
-            bounds.w,
-            bounds.h,
-            1.0,
-            Color::from_rgba(105, 102, 86, 255),
-        );
     }
 
     fn draw_city_work_overlays(
         &self,
+        assets: &Assets,
         city: &CityManagerView,
         layout: &CityMapLayout,
         actions: &mut Vec<(Rect, UiAction)>,
@@ -143,35 +129,9 @@ impl Game {
             if is_city {
                 continue;
             }
-            let (food, shields, trade) = tile.yields;
-            let label = format!("{food}/{shields}/{trade}");
-            let size = if layout.tile_w < 95.0 { 12.0 } else { 14.0 };
-            let measured = measure_cached(&label, size as u16);
-            let label_y = center.y + layout.tile_h * 0.22;
-            let pill = Rect::new(
-                center.x - measured.width * 0.5 - 5.0,
-                label_y - measured.height * 0.5 - 3.0,
-                measured.width + 10.0,
-                measured.height + 6.0,
-            );
-            draw_rectangle(
-                pill.x,
-                pill.y,
-                pill.w,
-                pill.h,
-                Color::from_rgba(9, 17, 20, 220),
-            );
-            draw_text(
-                &label,
-                pill.x + 5.0,
-                pill.y + (pill.h - measured.height) * 0.5 + measured.offset_y,
-                size,
-                if worked || is_city {
-                    Color::from_rgba(247, 220, 137, 255)
-                } else {
-                    LIGHTGRAY
-                },
-            );
+            if worked {
+                draw_yields(&assets.city_screen, center, tile.yields);
+            }
             if tile.can_assign {
                 actions.push((rect, UiAction::WorkCityTile(city.id, tile.x, tile.y)));
             }
@@ -179,7 +139,7 @@ impl Game {
         // Share worked-tile edges so the yellow outline has one consistent width.
         for (((ax, ay), (bx, by)), hovered) in city_tile_edges(outlined_tiles) {
             let (a, b) = (layout.center(ax, ay), layout.center(bx, by));
-            draw_line(a.x, a.y, b.x, b.y, 2.0, if hovered { WHITE } else { GOLD });
+            draw_line(a.x, a.y, b.x, b.y, 1.0, if hovered { GOLD } else { WHITE });
         }
     }
 }
@@ -204,8 +164,8 @@ mod tests {
     #[test]
     fn worked_tiles_match_world_positions_and_clicks_across_seams_and_poles() {
         let wrap = MapWrap::with_dimensions(80, 80).unwrap();
-        let bounds = Rect::new(22.0, 201.0, 708.0, 275.0);
-        let layout = CityMapLayout::new(bounds);
+        let bounds = Rect::new(0.0, 92.0, 1024.0, 416.0);
+        let layout = CityMapLayout::native(bounds);
         let zoom = layout.tile_w / TILE_W;
         for (cx, cy) in [(0, 0), (0, 21), (79, 20), (79, 79)] {
             let camera = vec2((2 * cx + cy % 2) as f32, cy as f32);
@@ -225,23 +185,6 @@ mod tests {
                 assert!(layout.center(dx, dy).distance(expected) < 0.001);
                 assert!(matches!(Game::ui_action_at(expected, &actions),
                     Some(UiAction::WorkCityTile(1, tx, ty)) if (tx, ty) == (x, y)));
-            }
-        }
-    }
-    #[test]
-    fn city_radius_fits_compact_and_large_panels() {
-        for (w, h) in [(752.0, 520.0), (920.0, 640.0)] {
-            let bounds = Rect::new(22.0, 201.0, w - 44.0, h - 245.0);
-            let layout = CityMapLayout::new(bounds);
-            for dy in -3_i32..=3 {
-                for dx in -3_i32..=3 {
-                    if (dx - dy).rem_euclid(2) != 0 || rank_distance(dx, dy) > 2 {
-                        continue;
-                    }
-                    let r = layout.tile_rect(dx, dy);
-                    assert!(r.x >= bounds.x && r.right() <= bounds.right());
-                    assert!(r.y >= bounds.y && r.bottom() <= bounds.bottom());
-                }
             }
         }
     }
