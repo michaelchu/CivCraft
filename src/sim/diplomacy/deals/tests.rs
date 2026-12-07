@@ -456,3 +456,47 @@ fn distrusted_side_cannot_pay_over_time_but_can_swap_once() {
     assert_eq!(balance(&game, &none, &gold_each_turn(4)), None);
     assert_eq!(balance(&game, &none, &none.set_gold(30)), Some(30));
 }
+
+fn market(copies: i32) -> Simulation {
+    let mut game = trading_game(copies);
+    game.players[HUMAN].ai = true;
+    game.players[1].ai = true;
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.deals.income.insert(HUMAN, 10);
+    game.deals.income.insert(1, 10);
+    game
+}
+
+#[test]
+fn ai_sells_a_spare_luxury_for_gold_per_turn() {
+    let mut game = market(2);
+    game.advance_proactive_trades_for(HUMAN);
+    let deal = game.deals_between(HUMAN, 1).next().unwrap();
+    assert_eq!(deal.resources, [vec![Resource::Wine], Vec::new()]);
+    assert_eq!(deal.gold_per_turn[0], 0);
+    assert!(deal.gold_per_turn[1] > 0);
+}
+
+#[test]
+fn ai_swaps_spare_luxuries() {
+    let mut game = market(2);
+    for x in [13, 14] {
+        road(&mut game, x, 24, Some(1));
+        let tile = game.tile_mut(x, 24);
+        tile.terrain = Terrain::Forest;
+        tile.resource = Some(Resource::Silk);
+    }
+    game.advance_proactive_trades_for(HUMAN);
+    let deal = game.deals_between(HUMAN, 1).next().unwrap();
+    assert_eq!(deal.resources, [vec![Resource::Wine], vec![Resource::Silk]]);
+    assert_eq!(deal.gold_per_turn, [0, 0]);
+}
+
+#[test]
+fn ai_offers_the_human_rather_than_imposing() {
+    let mut game = market(2);
+    game.players[HUMAN].ai = false;
+    game.advance_proactive_trades_for(1);
+    assert!(game.deals_between(HUMAN, 1).next().is_none());
+    assert!(game.diplomacy[&(HUMAN, 1)].offer.is_some());
+}

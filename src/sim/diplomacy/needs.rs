@@ -1,4 +1,5 @@
 //! Bounded negotiations over existing gold, information and peace clauses.
+use super::deals::DEAL_TURNS;
 use super::*;
 use crate::rules::native::NegotiationPolicy;
 use serde::Serialize;
@@ -298,6 +299,68 @@ impl Simulation {
             })
     }
 
+    /// Luxuries and strategic resources `giver` can spare that `receiver` wants.
+    fn wanted_spares(&self, giver: usize, receiver: usize) -> Vec<Resource> {
+        let Some(capital) = self.capital_of(giver) else {
+            return Vec::new();
+        };
+        let mut spares: Vec<_> = self
+            .connected_resources(capital)
+            .iter()
+            .copied()
+            .filter(|&resource| {
+                self.spare_copies(giver, resource) > 0
+                    && self.resource_value(receiver, resource) > 0
+            })
+            .collect();
+        spares.sort_by_key(|&resource| std::cmp::Reverse(self.resource_value(receiver, resource)));
+        spares
+    }
+
+    /// A swap of spare resources, or one sold for gold per turn.
+    fn resource_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
+        if self.ai_war_countdown(owner, other) >= 0
+            || self.ai_war_countdown(other, owner) >= 0
+            || !self.capitals_connected(owner, other)
+        {
+            return None;
+        }
+        let side = usize::from(owner > other);
+        let mine = self.wanted_spares(owner, other);
+        let theirs = self.wanted_spares(other, owner);
+        let mut candidates = Vec::new();
+        for &given in &mine {
+            for &taken in &theirs {
+                let mut offer = TreatyOffer::default();
+                offer.terms[side] = Concessions::default().add_resource(given);
+                offer.terms[1 - side] = Concessions::default().add_resource(taken);
+                candidates.push(("resource_swap", offer));
+            }
+        }
+        for (seller, buyer, spares) in [(owner, other, &mine), (other, owner, &theirs)] {
+            for &resource in spares {
+                let asked =
+                    (self.resource_value(buyer, resource) / 2 / i64::from(DEAL_TURNS)).max(1);
+                let price = asked.min(i64::from(self.spare_income(buyer))) as i32;
+                if price == 0 {
+                    continue;
+                }
+                let mut offer = TreatyOffer::default();
+                let seller_side = if seller == owner { side } else { 1 - side };
+                offer.terms[seller_side] = Concessions::default().add_resource(resource);
+                offer.terms[1 - seller_side] = Concessions::default().set_gold_per_turn(price);
+                candidates.push(("resource_sale", offer));
+            }
+        }
+        let (reason, offer) = candidates
+            .into_iter()
+            .find(|(_, offer)| self.accepts_negotiated_offer(owner, other, offer))?;
+        let mut decision = self.need_decision(owner, other);
+        decision.reason = reason;
+        decision.selected = Some(offer);
+        Some(decision)
+    }
+
     fn information_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
         if self.ai_war_countdown(owner, other) >= 0 || self.ai_war_countdown(other, owner) >= 0 {
             return None;
@@ -403,7 +466,8 @@ impl Simulation {
         information: bool,
     ) -> bool {
         let decision = if information {
-            self.information_negotiation(owner, other)
+            self.resource_negotiation(owner, other)
+                .or_else(|| self.information_negotiation(owner, other))
         } else {
             self.recovery_negotiation(owner, other)
         };
