@@ -17,6 +17,27 @@ pub(crate) struct Deal {
     pub(crate) started: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DealEnd {
+    War,
+    Cancelled,
+    Unpaid,
+    ResourceLost,
+    Disconnected,
+}
+
+impl DealEnd {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::War => "war",
+            Self::Cancelled => "it was cancelled",
+            Self::Unpaid => "a payment was missed",
+            Self::ResourceLost => "a resource is no longer available",
+            Self::Disconnected => "the capitals are no longer connected",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct DealState {
     deals: Vec<Deal>,
@@ -92,19 +113,111 @@ impl Simulation {
         found
     }
 
-    /// Gold per turn `owner` can still promise out of last turn's income.
+    /// Gold per turn `owner` can still promise: last turn's earnings plus what
+    /// deals bring in, less what they already pay out.
     pub(crate) fn spare_income(&self, owner: usize) -> i32 {
-        let promised: i32 = self
+        let from_deals: i32 = self
             .deals
             .deals
             .iter()
             .map(|deal| match deal.parties {
-                (a, _) if a == owner => deal.gold_per_turn[0],
-                (_, b) if b == owner => deal.gold_per_turn[1],
+                (a, _) if a == owner => deal.gold_per_turn[1] - deal.gold_per_turn[0],
+                (_, b) if b == owner => deal.gold_per_turn[0] - deal.gold_per_turn[1],
                 _ => 0,
             })
             .sum();
-        (self.deals.income.get(&owner).copied().unwrap_or(0) - promised).max(0)
+        (self.deals.income.get(&owner).copied().unwrap_or(0) + from_deals).max(0)
+    }
+
+    /// Removes a deal and tells the human if it was theirs. `breaker` is the
+    /// party at fault, if either is.
+    pub(in crate::sim) fn end_deal(&mut self, id: u32, end: DealEnd, _breaker: Option<usize>) {
+        let Some(index) = self.deals.deals.iter().position(|deal| deal.id == id) else {
+            return;
+        };
+        let deal = self.deals.deals.remove(index);
+        self.advisor_cache.memos().clear_connected_resources();
+        let (a, b) = deal.parties;
+        if a == HUMAN || b == HUMAN {
+            let other = &self.players[if a == HUMAN { b } else { a }].name;
+            self.add_event(format!(
+                "Your deal with {other} has ended: {}.",
+                end.reason()
+            ));
+        }
+    }
+
+    /// Why a deal can no longer run, through nobody's choice at this moment.
+    fn deal_lapse(&self, deal: &Deal) -> Option<DealEnd> {
+        let (a, b) = deal.parties;
+        if self.at_war(a, b) {
+            return Some(DealEnd::War);
+        }
+        if deal.resources.iter().all(Vec::is_empty) {
+            return None;
+        }
+        if !self.capitals_connected(a, b) {
+            return Some(DealEnd::Disconnected);
+        }
+        // Older deals keep first claim on the copies that are left.
+        [a, b].into_iter().enumerate().find_map(|(side, seller)| {
+            deal.resources[side].iter().find_map(|&resource| {
+                let claimed = self
+                    .deals
+                    .deals
+                    .iter()
+                    .filter(|other| {
+                        other.id <= deal.id
+                            && ((other.parties.0 == seller
+                                && other.resources[0].contains(&resource))
+                                || (other.parties.1 == seller
+                                    && other.resources[1].contains(&resource)))
+                    })
+                    .count() as i32;
+                (self.resource_copies(seller, resource) <= claimed).then_some(DealEnd::ResourceLost)
+            })
+        })
+    }
+
+    /// Runs `owner`'s deals at the start of their turn: drops the ones that
+    /// can no longer run, then pays what they owe.
+    pub(in crate::sim) fn advance_deals_for(&mut self, owner: usize) {
+        let dead: Vec<u32> = self
+            .deals
+            .deals
+            .iter()
+            .filter(|deal| !self.player_alive(deal.parties.0) || !self.player_alive(deal.parties.1))
+            .map(|deal| deal.id)
+            .collect();
+        self.deals.deals.retain(|deal| !dead.contains(&deal.id));
+        let mine: Vec<u32> = self
+            .deals
+            .deals
+            .iter()
+            .filter(|deal| deal.parties.0 == owner || deal.parties.1 == owner)
+            .map(|deal| deal.id)
+            .collect();
+        for id in mine {
+            let Some(deal) = self.deals.deals.iter().find(|deal| deal.id == id).cloned() else {
+                continue;
+            };
+            if let Some(end) = self.deal_lapse(&deal) {
+                self.end_deal(id, end, None);
+                continue;
+            }
+            let side = usize::from(deal.parties.1 == owner);
+            let due = deal.gold_per_turn[side];
+            if due == 0 {
+                continue;
+            }
+            if self.players[owner].gold < due {
+                self.end_deal(id, DealEnd::Unpaid, Some(owner));
+                continue;
+            }
+            let payee = [deal.parties.1, deal.parties.0][side];
+            self.players[owner].gold -= due;
+            self.players[payee].gold += due;
+        }
     }
 
     /// Whether `giver` can promise the per-turn items of `terms` right now.

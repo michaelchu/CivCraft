@@ -211,3 +211,111 @@ fn processing_a_turn_records_income() {
     game.end_turn();
     assert_ne!(game.deals.income[&HUMAN], -999);
 }
+
+/// Player 0 pays player 1 five gold a turn.
+fn paying_five(game: &mut Simulation) {
+    game.add_deal(Deal {
+        id: 0,
+        parties: (HUMAN, 1),
+        gold_per_turn: [5, 0],
+        resources: Default::default(),
+        started: game.turn,
+    });
+}
+
+fn grievance(game: &Simulation, observer: usize, other: usize) -> i32 {
+    game.observe_relationship(observer, other).grievance
+}
+
+#[test]
+fn received_gold_per_turn_counts_as_income() {
+    let mut game = trading_game(1);
+    paying_five(&mut game);
+    assert_eq!(game.spare_income(1), 5);
+}
+
+#[test]
+fn payer_pays_at_the_start_of_their_turn() {
+    let mut game = trading_game(1);
+    paying_five(&mut game);
+    game.players[HUMAN].gold = 12;
+    game.players[1].gold = 0;
+    game.advance_deals_for(1);
+    assert_eq!(game.players[1].gold, 0);
+    game.advance_deals_for(HUMAN);
+    assert_eq!([game.players[HUMAN].gold, game.players[1].gold], [7, 5]);
+}
+
+#[test]
+fn unpaid_deal_ends() {
+    let mut game = trading_game(1);
+    paying_five(&mut game);
+    game.players[HUMAN].gold = 4;
+    game.players[1].gold = 0;
+    game.advance_deals_for(HUMAN);
+    assert_eq!([game.players[HUMAN].gold, game.players[1].gold], [4, 0]);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(game.events.iter().any(|event| event.contains("deal")));
+}
+
+#[test]
+fn lost_resource_ends_the_newest_deal_without_blame() {
+    let mut game = trading_game(3);
+    exporting(&mut game, vec![Resource::Wine]);
+    exporting(&mut game, vec![Resource::Wine]);
+    let oldest = game.deals_between(HUMAN, 1).next().unwrap().id;
+    game.tile_mut(5, 20).road = false;
+    game.advance_deals_for(1);
+    let left: Vec<_> = game.deals_between(HUMAN, 1).map(|deal| deal.id).collect();
+    assert_eq!(left, [oldest]);
+    game.tile_mut(6, 20).road = false;
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    let capital = game.capital_of(1).unwrap();
+    assert!(!game.connected_resources(capital).contains(&Resource::Wine));
+    assert_eq!(grievance(&game, 1, HUMAN), 0);
+}
+
+#[test]
+fn broken_connection_ends_resource_deals_only() {
+    let mut game = trading_game(2);
+    paying_five(&mut game);
+    exporting(&mut game, vec![Resource::Wine]);
+    for (x, y) in route_between_capitals(&game) {
+        game.tile_mut(x, y).road = false;
+    }
+    game.players[HUMAN].gold = 20;
+    game.advance_deals_for(HUMAN);
+    let left: Vec<_> = game.deals_between(HUMAN, 1).collect();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].gold_per_turn, [5, 0]);
+}
+
+#[test]
+fn new_capital_is_used() {
+    let mut game = trading_game(2);
+    exporting(&mut game, vec![Resource::Wine]);
+    game.tile_mut(30, 30).terrain = Terrain::Grassland;
+    game.create_city(HUMAN, 30, 30);
+    for city in &mut game.cities {
+        if (city.x, city.y) == (8, 20) {
+            city.buildings.retain(|&b| b != Building::PALACE);
+        } else if city.x == 30 {
+            city.buildings.push(Building::PALACE);
+        }
+    }
+    game.advance_deals_for(HUMAN);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
+fn eliminated_civilization_leaves_no_deals() {
+    let mut game = trading_game(1);
+    paying_five(&mut game);
+    game.cities.retain(|city| city.owner != 1);
+    game.units.retain(|unit| unit.owner != 1);
+    game.players[HUMAN].gold = 20;
+    game.advance_deals_for(HUMAN);
+    assert_eq!(game.players[HUMAN].gold, 20);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}

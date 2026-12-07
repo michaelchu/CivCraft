@@ -108,6 +108,7 @@ impl Simulation {
             }
             let _profile = profiler.scope("turn.cities.player_processing");
             self.restore_player_units(owner);
+            self.advance_deals_for(owner);
             let treasury = self.players[owner].gold;
             let income = self.process_player_cities(owner);
             self.finish_player_national_activities(owner, income);
