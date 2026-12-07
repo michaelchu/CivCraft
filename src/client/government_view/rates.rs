@@ -4,7 +4,7 @@
 /// 100 and every share within `0..=max`. Raising a rate takes from the largest
 /// other share; lowering gives to the smallest other share that has room. It
 /// stops early if no other share can give or take.
-pub(super) fn rebalanced_rates(
+pub(in crate::client) fn rebalanced_rates(
     mut rates: [i32; 3],
     max: i32,
     index: usize,
