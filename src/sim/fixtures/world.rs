@@ -138,7 +138,10 @@ impl WorldBuilder<'_> {
             river_edges: 0,
             resource: None,
         });
-        Simulation::new_with_roster(map, Default::default(), roster)
+        let mut game = Simulation::new_with_roster(map, Default::default(), roster);
+        // A few staged islands would otherwise count as most of the world.
+        game.game_rules.victories.domination = false;
+        game
     }
 
     pub(crate) fn start_at(&mut self, turn: i32, year: i32) {
