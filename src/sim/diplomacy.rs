@@ -2,6 +2,7 @@
 
 use super::*;
 
+pub(in crate::sim) use deals::DealState;
 mod attitude;
 mod contact;
 mod deals;
@@ -76,6 +77,9 @@ pub(crate) struct Concessions {
     // several distinct cities in one treaty.
     access: u64,
     cities: Vec<u32>,
+    /// Per-turn items: these start a deal instead of changing hands once.
+    pub(crate) gold_per_turn: i32,
+    resources: Vec<Resource>,
 }
 
 impl Concessions {

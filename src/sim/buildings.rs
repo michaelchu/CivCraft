@@ -250,7 +250,8 @@ impl Simulation {
         if center.active_resource() == Some(resource) {
             return true;
         }
-        if self.advisor_cache.active() {
+        // The early-exit search below knows nothing of imports.
+        if self.advisor_cache.active() || self.imported_resources(city.owner).contains(&resource) {
             return self.connected_resources(city).contains(&resource);
         }
         let mut reached = vec![false; self.tiles.len()];
@@ -335,14 +336,29 @@ impl Simulation {
     /// Every resource `resource_connected_to_city` would report for `city`,
     /// found with one flood of its trade network.
     fn city_connected_resources(&self, city: &City) -> Vec<Resource> {
-        self.city_resource_flood(city)
-            .into_iter()
-            .map(|(resource, _)| resource)
-            .collect()
+        let (found, reached) = self.city_resource_flood(city);
+        let mut found: Vec<_> = found.into_iter().map(|(resource, _)| resource).collect();
+        let imports = self.imported_resources(city.owner);
+        if !imports.is_empty()
+            && self
+                .capital_of(city.owner)
+                .is_some_and(|capital| reached[self.map_wrap.index(capital.x, capital.y)])
+        {
+            for resource in imports {
+                if !found.contains(&resource) {
+                    found.push(resource);
+                }
+            }
+        }
+        found
     }
 
-    /// The resources on the city's trade network, with how many tiles of each.
-    pub(in crate::sim) fn city_resource_flood(&self, city: &City) -> Vec<(Resource, i32)> {
+    /// The resources on the city's trade network, with how many tiles of each,
+    /// and the tiles the network reaches.
+    pub(in crate::sim) fn city_resource_flood(
+        &self,
+        city: &City,
+    ) -> (Vec<(Resource, i32)>, Vec<bool>) {
         let mut found: Vec<(Resource, i32)> = Vec::new();
         let mut reached = vec![false; self.tiles.len()];
         let mut queue = std::collections::VecDeque::new();
@@ -409,7 +425,7 @@ impl Simulation {
                 }
             }
         }
-        found
+        (found, reached)
     }
 
     // common/city.c:can_city_build_unit_later deliberately ignores the

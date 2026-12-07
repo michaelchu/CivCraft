@@ -264,6 +264,7 @@ pub(crate) struct Simulation {
     /// Reconstructible memoizations; private storage and key validation live in `caches`.
     caches: caches::QueryCaches,
     trade_routes: Vec<trade_routes::TradeRoute>,
+    deals: diplomacy::DealState,
     completed_wonders: Vec<Building>,
     spaceships: Vec<Spaceship>,
     nation_scores: Vec<NationScore>,
@@ -555,6 +556,7 @@ impl Simulation {
             cities: Vec::new(),
             caches: Default::default(),
             trade_routes: Vec::new(),
+            deals: Default::default(),
             completed_wonders: Vec::new(),
             spaceships: vec![Spaceship::default(); players.len()],
             nation_scores: vec![NationScore::default(); players.len()],

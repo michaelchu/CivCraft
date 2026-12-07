@@ -70,3 +70,58 @@ fn capitals_need_a_network() {
     }
     assert!(!game.capitals_connected(HUMAN, 1));
 }
+
+/// Player 0 sends `resources` to player 1, running since this turn.
+fn exporting(game: &mut Simulation, resources: Vec<Resource>) {
+    game.add_deal(Deal {
+        id: 0,
+        parties: (HUMAN, 1),
+        gold_per_turn: [0, 0],
+        resources: [resources, Vec::new()],
+        started: game.turn,
+    });
+}
+
+#[test]
+fn spare_keeps_one_and_counts_exports() {
+    let mut game = trading_game(3);
+    assert_eq!(game.spare_copies(HUMAN, Resource::Wine), 2);
+    exporting(&mut game, vec![Resource::Wine]);
+    assert_eq!(game.spare_copies(HUMAN, Resource::Wine), 1);
+}
+
+#[test]
+fn import_reaches_cities_on_the_capital_network() {
+    let mut game = trading_game(2);
+    game.tile_mut(30, 30).terrain = Terrain::Grassland;
+    game.create_city(1, 30, 30);
+    exporting(&mut game, vec![Resource::Wine]);
+    let capital = game.capital_of(1).unwrap();
+    assert!(game.connected_resources(capital).contains(&Resource::Wine));
+    assert!(game.resource_connected_to_city(capital, Resource::Wine));
+    let remote = game.cities.iter().find(|city| city.x == 30).unwrap();
+    assert!(!game.connected_resources(remote).contains(&Resource::Wine));
+    assert!(!game.resource_connected_to_city(remote, Resource::Wine));
+}
+
+#[test]
+fn imports_cannot_be_resold() {
+    let mut game = trading_game(2);
+    exporting(&mut game, vec![Resource::Wine]);
+    assert_eq!(game.spare_copies(1, Resource::Wine), 0);
+}
+
+#[test]
+fn deals_survive_a_save() {
+    let mut game = trading_game(2);
+    exporting(&mut game, vec![Resource::Wine]);
+    let path = std::env::temp_dir().join(format!("civcraft-deals-{}.sav", std::process::id()));
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    assert_eq!(
+        loaded.deals_between(HUMAN, 1).collect::<Vec<_>>(),
+        game.deals_between(HUMAN, 1).collect::<Vec<_>>()
+    );
+    assert_eq!(loaded.deals_between(HUMAN, 1).count(), 1);
+}

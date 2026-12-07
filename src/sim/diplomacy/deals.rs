@@ -3,7 +3,110 @@
 #![allow(dead_code)]
 use super::*;
 
+/// A deal cannot be cancelled before it has run this long.
+pub(crate) const DEAL_TURNS: i32 = 20;
+
+/// One agreement's per-turn items. The arrays are indexed like
+/// `TreatyOffer::terms`: what each party gives, ordered by player id.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Deal {
+    pub(crate) id: u32,
+    pub(crate) parties: (usize, usize),
+    pub(crate) gold_per_turn: [i32; 2],
+    pub(crate) resources: [Vec<Resource>; 2],
+    pub(crate) started: i32,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(in crate::sim) struct DealState {
+    deals: Vec<Deal>,
+    next_id: u32,
+    /// Treasury change over each player's own processing last turn.
+    income: std::collections::BTreeMap<usize, i32>,
+}
+
+impl Concessions {
+    pub(crate) fn set_gold_per_turn(&self, gold_per_turn: i32) -> Self {
+        Self {
+            gold_per_turn: gold_per_turn.max(0),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn add_resource(&self, resource: Resource) -> Self {
+        let mut changed = self.clone();
+        if !changed.resources.contains(&resource) {
+            changed.resources.push(resource);
+        }
+        changed
+    }
+
+    pub(crate) fn remove_resource(&self, resource: Resource) -> Self {
+        let mut changed = self.clone();
+        changed.resources.retain(|&known| known != resource);
+        changed
+    }
+
+    pub(crate) fn resources(&self) -> &[Resource] {
+        &self.resources
+    }
+
+    pub(crate) fn has_per_turn(&self) -> bool {
+        self.gold_per_turn != 0 || !self.resources.is_empty()
+    }
+}
+
 impl Simulation {
+    /// Records a deal under a fresh id.
+    pub(in crate::sim) fn add_deal(&mut self, mut deal: Deal) -> u32 {
+        self.deals.next_id += 1;
+        deal.id = self.deals.next_id;
+        self.deals.deals.push(deal);
+        self.advisor_cache.memos().clear_connected_resources();
+        self.deals.next_id
+    }
+
+    pub(crate) fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
+        let key = Self::relation_key(a, b);
+        self.deals
+            .deals
+            .iter()
+            .filter(move |deal| deal.parties == key)
+    }
+
+    /// Resources `owner` is receiving from other civilizations.
+    pub(in crate::sim) fn imported_resources(&self, owner: usize) -> Vec<Resource> {
+        let mut found = Vec::new();
+        for deal in &self.deals.deals {
+            let from = match deal.parties {
+                (a, _) if a == owner => 1,
+                (_, b) if b == owner => 0,
+                _ => continue,
+            };
+            for &resource in &deal.resources[from] {
+                if !found.contains(&resource) {
+                    found.push(resource);
+                }
+            }
+        }
+        found
+    }
+
+    /// Copies free to sell: one is always kept and each export uses another.
+    pub(crate) fn spare_copies(&self, owner: usize, resource: Resource) -> i32 {
+        let exported = self
+            .deals
+            .deals
+            .iter()
+            .filter(|deal| {
+                let (a, b) = deal.parties;
+                (a == owner && deal.resources[0].contains(&resource))
+                    || (b == owner && deal.resources[1].contains(&resource))
+            })
+            .count() as i32;
+        (self.resource_copies(owner, resource) - 1 - exported).max(0)
+    }
+
     /// The city holding the owner's Palace.
     pub(crate) fn capital_of(&self, owner: usize) -> Option<&City> {
         self.cities_owned_by(owner)
@@ -24,6 +127,7 @@ impl Simulation {
     pub(crate) fn resource_copies(&self, owner: usize, resource: Resource) -> i32 {
         self.capital_of(owner).map_or(0, |capital| {
             self.city_resource_flood(capital)
+                .0
                 .into_iter()
                 .find(|&(known, _)| known == resource)
                 .map_or(0, |(_, copies)| copies)
