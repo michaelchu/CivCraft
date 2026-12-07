@@ -88,7 +88,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         ),
         (
             "optional_war_recovery",
-            !crisis.can_start_optional_war() && recovery.can_start_optional_war(),
+            !crisis.can_start_optional_war(0) && recovery.can_start_optional_war(0),
             "An insolvent nation postpones discretionary expansion until it can afford it".into(),
         ),
     ]);

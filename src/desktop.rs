@@ -186,7 +186,11 @@ pub async fn run_desktop() {
         };
         world = chosen.world;
         let map = world.generate(chosen.seed);
-        Game::from_simulation(sim::Simulation::new_chosen(map, &chosen.roster))
+        Game::from_simulation(sim::Simulation::new_chosen(
+            map,
+            &chosen.roster,
+            chosen.rules,
+        ))
     };
     println!(
         "World seed: {} · map size: {} ({}×{}) · generator: {} · wrap: {} · renderer: Civ III · tileset: {}",

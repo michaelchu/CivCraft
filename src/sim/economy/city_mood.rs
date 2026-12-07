@@ -341,6 +341,15 @@ impl Simulation {
     }
 
     pub(super) fn city_base_content(&self, city: &City, government: Government) -> i32 {
+        let difficulty = if self.players[city.owner].ai {
+            0
+        } else {
+            self.game_rules.difficulty.handicaps().human_content
+        };
+        difficulty + self.government_base_content(city, government)
+    }
+
+    fn government_base_content(&self, city: &City, government: Government) -> i32 {
         let effect = |kind: EffectKind| {
             self.city_rule_effect(city, kind, None, None, None, false, government, None)
         };

@@ -121,7 +121,7 @@ impl Simulation {
                 _ => false,
             })
             && self.can_produce(city, city.production)
-            && city.shields < city.production.cost()
+            && city.shields < self.production_cost(city.owner, city.production)
     }
 
     /// Sets the city's stock to the item's cost and consumes the Leader. The
@@ -139,13 +139,15 @@ impl Simulation {
             return false;
         };
         let can_form_army = self.can_form_army(&unit);
+        let target = &self.cities[city_index];
+        let needed = self.production_cost(target.owner, target.production);
         let city = &mut self.cities[city_index];
-        let shields_saved = (city.production.cost() - city.shields).max(0);
+        let shields_saved = (needed - city.shields).max(0);
         let building = match city.production {
             Production::Building(building) => Some(building.data().name),
             Production::Unit(_) => None,
         };
-        city.shields = city.production.cost();
+        city.shields = needed;
         city.bought_production = true;
         let city_name = city.name.clone();
         self.remove_units_with_cargo_because(vec![unit_id], lifecycle::UnitRemoval::Expended);

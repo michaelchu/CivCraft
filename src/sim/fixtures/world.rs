@@ -138,7 +138,7 @@ impl WorldBuilder<'_> {
             river_edges: 0,
             resource: None,
         });
-        Simulation::new_with_roster(map, roster)
+        Simulation::new_with_roster(map, Default::default(), roster)
     }
 
     pub(crate) fn start_at(&mut self, turn: i32, year: i32) {

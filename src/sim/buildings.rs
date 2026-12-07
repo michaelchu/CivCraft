@@ -37,7 +37,7 @@ impl Simulation {
         {
             return None;
         }
-        let missing = city.production.cost() - city.shields;
+        let missing = self.production_cost(city.owner, city.production) - city.shields;
         if missing <= 0 {
             return None;
         }
@@ -72,8 +72,9 @@ impl Simulation {
             return false;
         }
         self.players[owner].gold -= cost;
+        let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
-        city.shields = city.production.cost();
+        city.shields = needed;
         city.bought_production = true;
         self.trace.emit(
             self.turn,
@@ -487,6 +488,12 @@ impl Simulation {
             })
     }
 
+    /// Apollo and the ship parts are left out of a campaign without a space race.
+    pub(super) fn building_excluded(&self, building: Building) -> bool {
+        (building == Building::APOLLO_PROGRAM || spaceship_part(building).is_some())
+            && !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
+    }
+
     pub(crate) fn building_blocker(&self, city: &City, building: Building) -> Option<String> {
         self.building_blocker_with_tech(city, building, None)
     }
@@ -498,6 +505,9 @@ impl Simulation {
         granted: Option<Tech>,
     ) -> Option<String> {
         let data = building.data();
+        if self.building_excluded(building) {
+            return Some("The space race is off".into());
+        }
         if city.buildings.contains(&building) {
             return Some("Built".into());
         }

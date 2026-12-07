@@ -430,6 +430,9 @@ impl Simulation {
             .with_government(player.government);
         let cost_percent = context.effect(EffectKind::TechCostPct);
         let mut cost = base as f64 * cost_percent as f64 / 100.0;
+        if let Some(handicaps) = self.ai_handicaps(owner) {
+            cost = cost * f64::from(handicaps.ai_cost_percent) / 100.0;
+        }
         if settings.leakage_style == crate::rules::engine_rules::TechnologyLeakageStyle::Embassies
             && context.effect(EffectKind::TechLeakage) > 0
         {

@@ -8,6 +8,7 @@ use super::new_game_art::NewGameArt;
 use super::ui::measure_cached;
 use crate::mapgen::{Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge};
 use crate::rules::civilizations::{self, RosterChoice};
+use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
 use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;
 
@@ -83,6 +84,12 @@ const CIVS: [(&str, &str); 31] = [
     ("inca", "Inca"),
 ];
 const CHOSEN_INK: Color = Color::new(0.07, 0.42, 0.62, 1.0);
+const VICTORIES: [&str; 4] = [
+    "Allow Space Race Victory",
+    "Allow Cultural Victory",
+    "Allow Conquest Victory",
+    "Allow Allied Victory",
+];
 const SETTING_TITLES: [&str; 3] = ["Climate", "Temperature", "Age"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +109,12 @@ enum Action {
     OpenRival(usize),
     PickRival(Option<&'static str>),
     AllRandom,
+    /// `None` is random.
+    Barbarians(Option<Barbarians>),
+    ToggleVictory(usize),
+    DefaultRules,
+    Aggression(Aggression),
+    Difficulty(Difficulty),
     CloseList,
     Accept,
     Cancel,
@@ -117,6 +130,9 @@ struct Setup {
     human: Option<&'static str>,
     rivals: [Option<&'static str>; 15],
     open_rival: Option<usize>,
+    /// `rules.barbarians` is used unless the player asked for random.
+    rules: GameRules,
+    random_barbarians: bool,
     /// Resolves the random choices, and becomes the world seed.
     seed: u64,
 }
@@ -137,6 +153,8 @@ impl Setup {
             human: Some("rome"),
             rivals: [None; 15],
             open_rival: None,
+            rules: GameRules::default(),
+            random_barbarians: false,
             seed,
         }
     }
@@ -175,6 +193,24 @@ impl Setup {
         }
     }
 
+    fn game_rules(&self) -> GameRules {
+        let mut rules = self.rules;
+        if self.random_barbarians {
+            rules.barbarians = Barbarians::ALL[self.resolved(None, 6, 5)];
+        }
+        rules
+    }
+
+    fn victory(&mut self, index: usize) -> &mut bool {
+        let victories = &mut self.rules.victories;
+        match index {
+            0 => &mut victories.space_race,
+            1 => &mut victories.culture,
+            2 => &mut victories.conquest,
+            _ => &mut victories.allied,
+        }
+    }
+
     fn apply(&mut self, action: Action) -> Outcome {
         match action {
             Action::Size(size) => self.size = size,
@@ -202,6 +238,17 @@ impl Setup {
             }
             Action::CloseList => self.open_rival = None,
             Action::AllRandom => self.rivals = [None; 15],
+            Action::Barbarians(level) => {
+                self.random_barbarians = level.is_none();
+                self.rules.barbarians = level.unwrap_or_default();
+            }
+            Action::ToggleVictory(index) => {
+                let allowed = self.victory(index);
+                *allowed = !*allowed;
+            }
+            Action::DefaultRules => self.rules.victories = Default::default(),
+            Action::Aggression(level) => self.rules.aggression = level,
+            Action::Difficulty(level) => self.rules.difficulty = level,
             Action::Accept => match self.page {
                 Page::World => self.page = Page::Player,
                 Page::Player => return Outcome::Start,
@@ -232,6 +279,7 @@ impl Setup {
 pub(crate) struct NewGame {
     pub(crate) world: WorldSetup,
     pub(crate) roster: RosterChoice,
+    pub(crate) rules: GameRules,
     pub(crate) seed: u64,
 }
 
@@ -266,6 +314,7 @@ pub(crate) async fn choose_new_game(
                 return Ok(Some(NewGame {
                     world: setup.world(),
                     roster: setup.roster(),
+                    rules: setup.game_rules(),
                     seed: setup.seed,
                 }));
             }
@@ -404,6 +453,23 @@ fn draw_world(canvas: &mut Canvas, setup: &Setup) {
     }
     let random = setup.size.is_none();
     canvas.radio("Random", 145.0, 232.0, 110.0, random, Action::Size(None));
+
+    canvas.centred("BARBARIANS", 823.0, 119.0, 16);
+    for (index, level) in Barbarians::ALL.into_iter().enumerate() {
+        let chosen = !setup.random_barbarians && setup.rules.barbarians == level;
+        let y = 132.0 + 20.0 * index as f32;
+        let action = Action::Barbarians(Some(level));
+        canvas.radio(level.name(), 761.0, y, 135.0, chosen, action);
+    }
+    let random = setup.random_barbarians;
+    canvas.radio(
+        "Random",
+        761.0,
+        232.0,
+        135.0,
+        random,
+        Action::Barbarians(None),
+    );
 
     // The large preview shows the chosen landform, or the middle one.
     let shown = setup.land.unwrap_or(4);
@@ -559,10 +625,74 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
     let color = if all_random { CHOSEN_INK } else { INK };
     canvas.text("All Random", 773.0, 450.0, 15, color);
 
+    draw_rules(canvas, setup);
+
     canvas.ok_cancel(vec2(958.0, 724.0), vec2(989.0, 724.0));
 
     if let Some(seat) = setup.open_rival {
         draw_rival_list(canvas, setup, seat);
+    }
+}
+
+/// Victory switches, AI aggression and difficulty, across the lower half.
+fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
+    let art = canvas.art;
+    canvas.centred("RULES", 125.0, 488.0, 15);
+    let victories = setup.rules.victories;
+    let is_default = victories == Default::default();
+    let hover = canvas.control(307.0, 473.0, 130.0, 20.0, Action::DefaultRules);
+    canvas.button(vec2(317.0, 483.0), is_default, hover);
+    let color = if is_default { CHOSEN_INK } else { INK };
+    canvas.text("Default Rules", 332.0, 488.0, 14, color);
+
+    let allowed = [
+        victories.space_race,
+        victories.culture,
+        victories.conquest,
+        victories.allied,
+    ];
+    for (index, (label, on)) in VICTORIES.into_iter().zip(allowed).enumerate() {
+        let y = 512.0 + 24.0 * index as f32;
+        let hover = canvas.control(82.0, y, 220.0, 18.0, Action::ToggleVictory(index));
+        let column = if on {
+            2.0
+        } else if hover {
+            1.0
+        } else {
+            0.0
+        };
+        let source = Rect::new(1.0 + 16.0 * column, 1.0, 15.0, 15.0);
+        canvas.image(&art.checks, source, 82.0, y + 1.0);
+        let color = if on { CHOSEN_INK } else { INK };
+        canvas.text(label, 103.0, y + 14.0, 15, color);
+    }
+
+    canvas.centred("AI AGGRESSION", 863.0, 488.0, 15);
+    for (index, level) in Aggression::ALL.into_iter().enumerate() {
+        let y = 512.0 + 22.0 * index as f32;
+        let chosen = setup.rules.aggression == level;
+        canvas.radio(
+            level.name(),
+            786.0,
+            y,
+            160.0,
+            chosen,
+            Action::Aggression(level),
+        );
+    }
+
+    canvas.centred("DIFFICULTY", 143.0, 662.0, 15);
+    for (index, level) in Difficulty::ALL.into_iter().enumerate() {
+        let x = 137.0 + 107.0 * index as f32;
+        let chosen = setup.rules.difficulty == level;
+        let hover = canvas.control(x - 50.0, 686.0, 100.0, 58.0, Action::Difficulty(level));
+        canvas.centred(level.name(), x, 702.0, 15);
+        match level {
+            Difficulty::Chieftain => canvas.centred("(Easiest)", x, 717.0, 12),
+            Difficulty::Sid => canvas.centred("(Hardest)", x, 717.0, 12),
+            _ => {}
+        }
+        canvas.button(vec2(x, 732.0), chosen, hover);
     }
 }
 
@@ -626,6 +756,21 @@ mod tests {
         // Taking a rival's civilization frees the rival's seat.
         setup.apply(Action::Civ(Some("japan")));
         assert_eq!(setup.roster().rivals, [None; 3]);
+    }
+
+    #[test]
+    fn rule_choices_reach_the_game_rules() {
+        let mut setup = Setup::new(3);
+        assert_eq!(setup.game_rules(), GameRules::default());
+        setup.apply(Action::Difficulty(Difficulty::Sid));
+        setup.apply(Action::ToggleVictory(2));
+        setup.apply(Action::Barbarians(Some(Barbarians::Raging)));
+        let rules = setup.game_rules();
+        assert_eq!(rules.difficulty, Difficulty::Sid);
+        assert_eq!(rules.barbarians, Barbarians::Raging);
+        assert!(!rules.victories.conquest);
+        setup.apply(Action::DefaultRules);
+        assert!(setup.game_rules().victories.conquest);
     }
 
     #[test]

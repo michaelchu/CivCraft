@@ -605,6 +605,7 @@ fn a_chosen_civilization_plays_the_human_seat() {
             human: Some("japan"),
             rivals: vec![Some("rome")],
         },
+        Default::default(),
     );
     let ids: Vec<_> = game.players[..2]
         .iter()
@@ -612,4 +613,80 @@ fn a_chosen_civilization_plays_the_human_seat() {
         .collect();
     assert_eq!(ids, [Some("japan"), Some("rome")]);
     assert!(!game.players[HUMAN].ai);
+}
+
+fn campaign_at(difficulty: crate::rules::game_rules::Difficulty) -> Simulation {
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let rules = crate::rules::game_rules::GameRules {
+        difficulty,
+        ..Default::default()
+    };
+    Simulation::new_chosen(map, &Default::default(), rules)
+}
+
+#[test]
+fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
+    use crate::rules::game_rules::Difficulty;
+    let regent = campaign_at(Difficulty::Regent);
+    let sid = campaign_at(Difficulty::Sid);
+    let units =
+        |game: &Simulation, owner| game.units.iter().filter(|unit| unit.owner == owner).count();
+    assert_eq!(units(&sid, HUMAN), units(&regent, HUMAN));
+    assert_eq!(units(&sid, 1), units(&regent, 1) + 12 + 6 + 2 + 4);
+
+    let warrior = Production::Unit(UnitKind::Warrior);
+    assert_eq!(sid.production_cost(HUMAN, warrior), warrior.cost());
+    assert_eq!(sid.production_cost(1, warrior), warrior.cost() * 40 / 100);
+    let tech = Tech::all()
+        .find(|&tech| tech.is_researchable_advance() && !regent.has_tech(1, tech))
+        .unwrap();
+    assert!(sid.target_cost(1, tech) < regent.target_cost(1, tech));
+}
+
+#[test]
+fn the_chosen_rules_survive_a_save() {
+    use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules, Victories};
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let rules = GameRules {
+        difficulty: Difficulty::Deity,
+        barbarians: Barbarians::None,
+        aggression: Aggression::Most,
+        victories: Victories {
+            culture: false,
+            ..Default::default()
+        },
+    };
+    let game = Simulation::new_chosen(map, &Default::default(), rules);
+    let path = std::env::temp_dir().join(format!("civcraft-rules-{}.sav", std::process::id()));
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(loaded.game_rules, rules);
+    assert!(!loaded.victory_enabled(crate::rules::engine_rules::VictoryCondition::Culture));
+}
+
+#[test]
+fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
+    use crate::rules::game_rules::{GameRules, Victories};
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let rules = GameRules {
+        victories: Victories {
+            space_race: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut game = Simulation::new_chosen(map, &Default::default(), rules);
+    game.spaceships[HUMAN].add_part(0);
+    assert_eq!(game.ai_space_race_leader(), None);
+    game.create_city(1, 10, 24);
+    let city = game.cities.last().unwrap();
+    assert_eq!(
+        game.space_production_want(city, Building::APOLLO_PROGRAM),
+        0.0
+    );
+    assert!(!game.can_produce(city, Production::Building(Building::APOLLO_PROGRAM)));
 }

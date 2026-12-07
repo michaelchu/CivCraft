@@ -6,7 +6,9 @@ Status: implementation in progress. Date: 2026-11-19.
 
 Culture should be a visible long-term strategy and a normal route to victory in
 every CivCraft campaign. The standard ruleset may tune building effects and
-migration, but it must not disable cultural victory. Civ III Conquests supplies
+migration, but it must not disable cultural victory. The player may turn it off
+for one campaign on the setup screen, as in Civ III (owner decision,
+2026-12-06); it is on by default. Civ III Conquests supplies
 the culture model for this explicit gameplay exception to the Freeciv port.
 
 ## Decisions
@@ -34,7 +36,8 @@ the culture model for this explicit gameplay exception to the Freeciv port.
   history. A captured city starts a fresh local culture history. An occupier
   gets no culture from buildings in the captured city; the original builder
   resumes production if they recapture it, without the old age bonus.
-- Cultural victory is always evaluated at the normal game-over boundary. It is
+- Unless the player turned it off, cultural victory is evaluated at the normal
+  game-over boundary. It is
   won either by one city reaching 20,000 culture, or by an empire reaching a
   100,000-point standard-map target scaled to the campaign map area and having
   at least twice the culture of the runner-up. A rival at exactly half does

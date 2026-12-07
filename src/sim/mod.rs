@@ -125,6 +125,7 @@ mod score;
 mod settlement;
 mod settlement_ferries;
 mod spaceship;
+use crate::rules::game_rules::{GameRules, Handicaps};
 use score::NationScore;
 mod turn;
 mod unit_lifecycle;
@@ -249,6 +250,8 @@ pub(crate) struct Simulation {
     /// 32-bit map seed drawn from the initialized Freeciv gameplay stream.
     pub(crate) map_seed: u32,
     pub(crate) civilization_count: usize,
+    /// Settings chosen at the start of the campaign.
+    pub(crate) game_rules: GameRules,
     pub(crate) map_wrap: MapWrap,
     tiles: Vec<Tile>,
     units: Vec<Unit>,
@@ -437,18 +440,20 @@ impl Simulation {
 
     /// Builds a new campaign from a generated map and initializes player state.
     pub(crate) fn new(map: crate::world::GeneratedMap) -> Self {
-        Self::new_chosen(map, &Default::default())
+        Self::new_chosen(map, &Default::default(), GameRules::default())
     }
 
     /// Builds a new campaign with the civilizations the player asked for.
     pub(crate) fn new_chosen(
         map: crate::world::GeneratedMap,
         choice: &crate::rules::civilizations::RosterChoice,
+        game_rules: GameRules,
     ) -> Self {
         let roster =
             crate::rules::civilizations::choose_roster(map.seed, MAX_CIVILIZATIONS, choice);
         Self::new_with_roster(
             map,
+            game_rules,
             roster
                 .into_iter()
                 .map(|civ| (civ, civ.starting_techs.as_slice())),
@@ -457,6 +462,7 @@ impl Simulation {
 
     fn new_with_roster<'a>(
         map: crate::world::GeneratedMap,
+        game_rules: GameRules,
         roster: impl IntoIterator<Item = (&'a crate::rules::civilizations::Civilization, &'a [Tech])>,
     ) -> Self {
         let crate::world::GeneratedMap {
@@ -537,6 +543,7 @@ impl Simulation {
             world_seed: seed,
             map_seed,
             civilization_count,
+            game_rules,
             map_wrap,
             tiles,
             units: Vec::new(),
@@ -657,7 +664,8 @@ impl Simulation {
                         game.players[owner].name
                     )
                 });
-            for (name, count) in profile.units() {
+            let extra = game.starting_handicap_units(owner);
+            for (name, count) in profile.units().into_iter().chain(extra) {
                 let kind = UnitKind::from_catalog_name(name).unwrap_or_else(|| {
                     panic!(
                         "unsupported Civ III starting unit {name} for {}",
@@ -686,6 +694,42 @@ impl Simulation {
         // or AI activity, just as every later turn does.
         game.refresh_score_snapshot();
         game
+    }
+
+    /// The difficulty settings that apply to a computer player.
+    pub(super) fn ai_handicaps(&self, owner: usize) -> Option<Handicaps> {
+        (owner != BARBARIANS && self.players[owner].ai)
+            .then(|| self.game_rules.difficulty.handicaps())
+    }
+
+    /// Shields `owner` needs to finish `production`.
+    pub(crate) fn production_cost(&self, owner: usize, production: Production) -> i32 {
+        let cost = production.cost();
+        match self.ai_handicaps(owner) {
+            Some(handicaps) if cost > 0 => (cost * handicaps.ai_cost_percent / 100).max(1),
+            _ => cost,
+        }
+    }
+
+    /// Extra units higher difficulties give each computer player.
+    fn starting_handicap_units(&self, owner: usize) -> Vec<(&'static str, usize)> {
+        let Some(handicaps) = self.ai_handicaps(owner) else {
+            return Vec::new();
+        };
+        let attacker = if self.has_tech(owner, Tech::WARRIOR_CODE) {
+            "Archer"
+        } else {
+            "Warrior"
+        };
+        [
+            ("Warrior", handicaps.ai_defenders),
+            (attacker, handicaps.ai_attackers),
+            ("Settler", handicaps.ai_settlers),
+            ("Worker", handicaps.ai_workers),
+        ]
+        .into_iter()
+        .filter(|&(_, count)| count > 0)
+        .collect()
     }
 
     #[cfg(test)]

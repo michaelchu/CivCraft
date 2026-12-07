@@ -27,6 +27,7 @@ impl Simulation {
             })
             .collect();
         let buildings = Building::all()
+            .filter(|&building| !self.building_excluded(building))
             .map(|building| {
                 let data = building.data();
                 let production = Production::Building(building);
@@ -128,7 +129,7 @@ impl Simulation {
             food: city.food,
             shields: city.shields,
             production_name: city.production.name().to_owned(),
-            production_cost: city.production.cost(),
+            production_cost: self.production_cost(city.owner, city.production),
             bought_production: city.bought_production,
             specialists: city.specialists,
             tile_workers: city.tile_workers(),
@@ -166,7 +167,7 @@ impl Simulation {
             growth_box: Self::growth_box(city.size),
             production_name: city.production.name(),
             production_stock: city.shields,
-            production_cost: city.production.cost(),
+            production_cost: self.production_cost(city.owner, city.production),
             culture: self.city_culture_score(city),
             culture_per_turn: self.city_culture_per_turn(city),
             next_border_threshold: crate::sim::culture::next_city_culture_border_threshold(

@@ -25,7 +25,7 @@ repository.
 | Panel | Art under `Art/` | Reference |
 | --- | --- | --- |
 | Science advisor (done) | `Advisors/science_*`, `Advisors/techboxes`, `Tech Chooser/scienceNAV`, `SmallHeads/popupSCIENCE`, `Advisors/dialogbox`, `Advisors/non_required`, `Advisors/advisor_EXIT` | [CivFanatics](https://civfanatics.com/images/civ3/tech%20tree/c3c_ancient.jpg) |
-| New game: players (done) | `PlayerSetup/playerSetup`, `PlayerSetup/WhoLeader`, `leaderheads/`, `buttonsFINAL`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/playersetup_img6.jpg) |
+| New game: players (done) | `PlayerSetup/playerSetup`, `PlayerSetup/WhoLeader`, `leaderheads/`, `buttonsFINAL`, `3checkboxes-USE`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/playersetup_img6.jpg) |
 | New game: world (done) | `WorldSetup/*`, `buttonsFINAL`, `X-o_ALLstates-sprite` | [CivFanatics](https://civfanatics.com/images/civ3/worldsetup_img7.jpg) |
 | City list | `Advisors/domestic*`, `SmallHeads/popupDOMESTIC` | [CivFanatics](https://civfanatics.com/images/civ3/domesticadvisor.jpg) |
 | Unit list | `Advisors/military*`, `SmallHeads/popupMILITARY` | [Wiki article](https://civilization.fandom.com/wiki/Advisor_(Civ3)) (image not yet viewed) |
@@ -47,5 +47,6 @@ Screen positions are in the 1024x768 screen; sheet positions are source pixels.
 | `WorldSetup/CLIMTEMPAGEDepress`, `Rollovers` | thumbnails at `x = 1+76i`; rows `y` = 1, 124, 281 |
 | World screen slots | large landform `361,84`; thumbnails `150+81i, 290`; setting previews `55+306s, 390`; their thumbnails `+30+81i, 596` |
 | Player screen slots | portrait `414,25` (200x240), drawn behind the background's keyed window |
+| `3checkboxes-USE` | 15x15 at `x` = 1 (off), 17 (hover), 33 (on) |
 | `buttonsFINAL` | round buttons 20x20 at `x` = 1 (off), 22 (hover), 43 (on) |
 | `X-o_ALLstates-sprite` | O 19x19 at `x = 1+36n`, X 15x19 at `x = 21+36n`; `n` = normal, hover, pressed |

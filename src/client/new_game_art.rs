@@ -28,6 +28,8 @@ pub(super) struct NewGameArt {
     pub(super) random_leader: Texture2D,
     /// `buttonsFINAL.pcx`: the round buttons.
     pub(super) radios: Texture2D,
+    /// `3checkboxes-USE.pcx`: the square rule switches.
+    pub(super) checks: Texture2D,
     pub(super) ok_cancel: Texture2D,
 }
 
@@ -110,6 +112,7 @@ impl NewGameArt {
             leaders,
             random_leader: art("PlayerSetup/WhoLeader")?,
             radios: sprite("buttonsFINAL")?,
+            checks: sprite("3checkboxes-USE")?,
             ok_cancel: sprite("X-o_ALLstates-sprite")?,
         })
     }

@@ -139,7 +139,7 @@ fn hatred_prepares_war_and_stubbornness_expires_separately() {
         );
     }
     assert!(game.war_force_ready(1, objective));
-    assert!(game.strategic_priorities(1).can_start_optional_war());
+    assert!(game.strategic_priorities(1).can_start_optional_war(0));
     game.advance_ai_war_plans();
     assert!(game.at_war(1, HUMAN));
     assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
