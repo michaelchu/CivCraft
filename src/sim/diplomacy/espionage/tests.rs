@@ -1,6 +1,6 @@
 use super::*;
 
-fn espionage_game() -> Simulation {
+pub(super) fn espionage_game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();

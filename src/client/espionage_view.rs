@@ -2,7 +2,7 @@
 //! carefully to go about it. Missions run as commands.
 
 use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite};
+use super::city_list::{centred, sprite, wrap};
 use super::media::MediaResolver;
 use super::*;
 use crate::sim::EspionageRivalView;
@@ -40,6 +40,8 @@ pub(super) struct Choices {
     pub(super) risk: Option<EspionageRisk>,
     pub(super) rivals_from: usize,
     pub(super) cities_from: usize,
+    /// What the last mission reported, shown until dismissed.
+    pub(super) report: Vec<String>,
 }
 
 impl Choices {
@@ -381,7 +383,11 @@ impl Game {
                 picked.risk == Some(risk),
                 hit.contains(mouse),
             );
-            let color = if mission.is_some() { INK } else { GREYED };
+            let color = if mission.is_some() {
+                INK
+            } else {
+                Color::new(0.27, 0.25, 0.2, 1.0)
+            };
             write(&label, 757.0, y + 17.0, 15.0, color);
         }
         let ready = self.espionage_order().is_some();
@@ -407,6 +413,9 @@ impl Game {
                 actions.push((hit, action));
             }
         }
+        if !picked.report.is_empty() {
+            return draw_report(assets, &picked.report);
+        }
         // O runs what is ready and X leaves.
         let accept = match ready {
             true => UiAction::ExecuteEspionage,
@@ -420,6 +429,29 @@ impl Game {
         );
         actions
     }
+}
+
+/// The mission's result over the screen; only its O answers.
+fn draw_report(assets: &Assets, report: &[String]) -> Vec<(Rect, UiAction)> {
+    let lines: Vec<_> = report
+        .iter()
+        .flat_map(|text| wrap(text, 17, 470.0))
+        .collect();
+    let size = vec2(520.0, 90.0 + 21.0 * lines.len() as f32);
+    let screen = vec2(screen_width(), screen_height());
+    let corner = ((screen - size) * 0.5).floor();
+    let panel = Rect::new(corner.x, corner.y, size.x, size.y);
+    assets.menu.frame(panel);
+    for (row, line) in lines.iter().enumerate() {
+        let y = panel.y + 36.0 + 21.0 * row as f32;
+        draw_text(line, panel.x + 24.0, y, 17.0, INK);
+    }
+    let behind = Rect::new(0.0, 0.0, screen.x, screen.y);
+    let mut actions = vec![(behind, UiAction::BlockMapClick)];
+    assets
+        .menu
+        .ok_cancel(panel, UiAction::ToggleEspionage, None, &mut actions);
+    actions
 }
 
 #[cfg(test)]
@@ -463,5 +495,38 @@ mod tests {
         );
         rival.cities.clear();
         assert_eq!(offered(&rival, false), [StealTechnology]);
+    }
+
+    #[test]
+    fn every_mission_runs_from_the_screen_and_reports_back() {
+        use EspionageMission::*;
+        for mission in MISSIONS {
+            let spy_list = !matches!(
+                mission,
+                EstablishEmbassy | InvestigateCity | StealTechnology
+            );
+            let embassy = mission != EstablishEmbassy;
+            let spy = matches!(mission, InitiatePropaganda | ExposeEnemySpy);
+            let sim = crate::sim::Simulation::espionage_ready_game(embassy, spy);
+            let mut game = Game::from_simulation(sim);
+            game.perform_action(UiAction::DismissIntro);
+            game.perform_action(UiAction::ToggleEspionage);
+            game.perform_action(UiAction::EspionageOpponent(1));
+            game.perform_action(UiAction::EspionageType(spy_list));
+            game.perform_action(UiAction::EspionageMission(mission));
+            assert!(game.espionage_order().is_none(), "no care picked yet");
+            game.perform_action(UiAction::EspionageRisk(EspionageRisk::Safely));
+            let (owner, _, city, risk) = game
+                .espionage_order()
+                .unwrap_or_else(|| panic!("{}", mission.name()));
+            let price = game.sim.espionage_quote(owner, mission, city, risk);
+            let gold = game.sim.espionage_assets_view().treasury;
+            game.perform_action(UiAction::ExecuteEspionage);
+            let paid = gold - game.sim.espionage_assets_view().treasury;
+            assert_eq!(paid, price, "{}", mission.name());
+            assert!(!game.espionage.report.is_empty(), "{}", mission.name());
+            game.perform_action(UiAction::ToggleEspionage);
+            assert_eq!(game.overlay, Overlay::None);
+        }
     }
 }

@@ -292,10 +292,6 @@ impl Game {
                 self.sim.review_fixture().trade(false);
                 self.sim.review_fixture().embassy(1);
                 self.perform_action(UiAction::ToggleEspionage);
-                self.perform_action(UiAction::EspionageMission(
-                    EspionageMission::InvestigateCity,
-                ));
-                self.perform_action(UiAction::EspionageRisk(EspionageRisk::Carefully));
             }
             9 => {
                 self.overlay = Overlay::Research;
@@ -505,6 +501,40 @@ impl Game {
         assets: &Assets,
         sequence: &mut UiReviewSequence,
     ) -> Result<bool, &'static str> {
+        // Clicks every control of the espionage screen through to a mission.
+        if scene == 72 {
+            use EspionageMission::InvestigateCity as Investigate;
+            type Is = fn(UiAction) -> bool;
+            let clicks: &[(&str, Is)] = match phase {
+                1 => &[
+                    ("rival", |a| matches!(a, UiAction::EspionageOpponent(1))),
+                    ("city", |a| matches!(a, UiAction::EspionageCity(_))),
+                    ("spy_missions", |a| {
+                        matches!(a, UiAction::EspionageType(true))
+                    }),
+                ],
+                2 => &[("diplomatic_missions", |a| {
+                    matches!(a, UiAction::EspionageType(false))
+                })],
+                3 | 5 => &[("mission", |a| {
+                    matches!(a, UiAction::EspionageMission(Investigate))
+                })],
+                4 => &[("cancel", |a| matches!(a, UiAction::CancelEspionage))],
+                6 => &[("care", |a| {
+                    matches!(a, UiAction::EspionageRisk(EspionageRisk::Safely))
+                })],
+                7 => &[("execute", |a| matches!(a, UiAction::ExecuteEspionage))],
+                9 => &[("report_ok", |a| matches!(a, UiAction::ToggleEspionage))],
+                _ => &[],
+            };
+            for &(name, is) in clicks {
+                sequence.click(self, buttons, name, is)?;
+            }
+            if phase == 9 {
+                sequence.check("report_dismissed", self.overlay == Overlay::None)?;
+            }
+            return Ok(phase == 6);
+        }
         if scene == 50 && phase == 6 {
             let id = self.selected_unit.unwrap();
             let view = self.sim.unit_context_view_by_id(id).unwrap();

@@ -972,6 +972,22 @@ impl Simulation {
     }
 }
 
+#[cfg(test)]
+impl Simulation {
+    /// A player able to run any mission against the first rival.
+    pub(crate) fn espionage_ready_game(embassy: bool, spy: bool) -> Self {
+        let mut game = tests::espionage_game();
+        game.players[HUMAN].gold = 1_000_000;
+        let relation = game
+            .diplomacy
+            .entry(Self::relation_key(HUMAN, 1))
+            .or_default();
+        relation.embassy[0] = embassy;
+        relation.spy[0] = spy.then_some(SpyAsset { veteran: false });
+        game
+    }
+}
+
 fn propaganda_government_modifier(attacker: Government, defender: Government) -> i32 {
     let row = match attacker {
         Government::DESPOTISM => [15, 0, -10, -15, -20, -30, 0, 0],

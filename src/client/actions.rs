@@ -459,11 +459,15 @@ impl Game {
             UiAction::EspionageRivalsFrom(row) => self.espionage.rivals_from = row,
             UiAction::EspionageCitiesFrom(row) => self.espionage.cities_from = row,
             UiAction::ExecuteEspionage => {
-                // Closes, so the report of what happened can be read.
                 if let Some((owner, mission, city, risk)) = self.espionage_order() {
-                    self.overlay.close(Overlay::Espionage);
+                    let before = self.sim.campaign_notifications_view().len();
                     self.sim
                         .apply(Command::Espionage(owner, mission, city, risk));
+                    self.espionage.report = self.sim.campaign_notifications_view()[before..]
+                        .iter()
+                        .map(|notice| notice.text.clone())
+                        .collect();
+                    self.espionage.drop_mission();
                 }
             }
             UiAction::CancelEspionage => self.espionage.drop_mission(),

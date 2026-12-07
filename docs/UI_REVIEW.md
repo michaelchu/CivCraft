@@ -97,7 +97,7 @@ from restoring a previously selected unit on its first draw.
 | Revolution | No government screen. The Domestic Advisor's government box, or Shift+G, opens the advisor's question; when the anarchy ends, Civ III's "Government Types" popup takes the choice. Rates and mobilization are on the Domestic Advisor. |
 | Diplomacy | The negotiation meeting centers the leader portrait and deal table, with tradable items on each civilization's side; map and city offers remain available in narrower windows. |
 | City deals / treaties | Names stay clear of purchase controls; treaty columns fit independently and reserve footer space. |
-| Espionage | Civ III's own screen (Shift+E): civilizations met, diplomatic or spy missions, a city, the care to take with its cost, then Execute. Stolen military plans are listed where the cities are. |
+| Espionage | Civ III's own screen (Shift+E): civilizations met, diplomatic or spy missions, a city, the care to take with its cost, then Execute, which reports the result in a popup. Stolen military plans are listed where the cities are. |
 | Research tree | Pixel-bounded summaries and details, consistent tab gutters; tree drawing is unchanged. |
 | Spaceship | Common frame, a ten-part checklist and bounded prose. |
 
