@@ -11,6 +11,14 @@ use super::*;
 use crate::sim::{ForeignLeader, ForeignView, Pact};
 use std::collections::HashMap;
 
+/// The tabs of the box, in the order of the art's cells.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForeignTab {
+    Treaties,
+    Trades,
+    Details,
+}
+
 pub(super) struct ForeignArt {
     screen: Texture2D,
     tabs: Texture2D,
@@ -139,7 +147,7 @@ const EDGE: [(f32, f32); 8] = [
     (1.5, 1.5),
 ];
 /// Each of the box's tabs.
-const TAB_WIDTH: f32 = 73.0;
+const TAB_WIDTH: f32 = 74.0;
 /// Portrait centres, clockwise from the top, where the human sits.
 const RING: [(f32, f32); 8] = [
     (420.0, 150.0),
@@ -151,8 +159,8 @@ const RING: [(f32, f32); 8] = [
     (164.0, 404.0),
     (243.0, 224.0),
 ];
-/// Lines of deals the Trades box holds.
-const DEAL_ROWS: usize = 11;
+/// Lines of deals the Details box holds.
+const DEAL_ROWS: usize = 12;
 /// Rivals shown at once.
 const SEATS: usize = RING.len() - 1;
 const PORTRAIT: f32 = 114.0;
@@ -168,6 +176,7 @@ const DEAL_LINE: Color = Color::new(0.1, 0.45, 0.2, 1.0);
 /// Where `labels.txt` keeps each of this screen's words.
 const TREATIES: usize = 14;
 const TRADES: usize = 15;
+const DETAILS: usize = 16;
 const ACTIVE: usize = 18;
 const PICK_OPPONENT: usize = 40;
 const NO_DEALS: usize = 41;
@@ -210,7 +219,7 @@ impl Game {
             Some(at(x, y))
         };
 
-        let lines: Vec<(usize, usize, Color)> = if self.foreign_trades_tab {
+        let lines: Vec<(usize, usize, Color)> = if self.foreign_tab != ForeignTab::Treaties {
             view.trades
                 .iter()
                 .filter(|_| self.foreign_deal_lines)
@@ -282,11 +291,13 @@ impl Game {
 
         self.draw_foreign_advice(art, &view, chosen, origin);
         self.draw_foreign_tabs(art, origin, &mut actions);
-        if self.foreign_trades_tab {
-            let opponent = (chosen != 0).then(|| &view.leaders[chosen]);
-            self.draw_foreign_deals(art, opponent, origin, &mut actions);
-        } else {
-            self.draw_treaty_filters(art, origin, &mut actions);
+        match self.foreign_tab {
+            ForeignTab::Treaties => self.draw_treaty_filters(art, origin, &mut actions),
+            ForeignTab::Trades => self.draw_trade_filters(art, origin, &mut actions),
+            ForeignTab::Details => {
+                let opponent = (chosen != 0).then(|| &view.leaders[chosen]);
+                draw_foreign_deals(art, opponent, origin);
+            }
         }
 
         if pages > 1 {
@@ -338,7 +349,7 @@ impl Game {
         art.draw_advice(&advice, mood, view.era, origin);
     }
 
-    /// The box and its two tabs.
+    /// The box and its three tabs.
     fn draw_foreign_tabs(
         &self,
         art: &ForeignArt,
@@ -346,21 +357,23 @@ impl Game {
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
         let corner = origin + BOX;
-        let column = if self.foreign_trades_tab { 225.0 } else { 0.0 };
+        let cell = self.foreign_tab as usize as f32;
         sprite(
             &art.tabs,
-            Rect::new(1.0 + column, 1.0, 222.0, 236.0),
+            Rect::new(1.0 + cell * 224.0, 1.0, 223.0, 236.0),
             corner,
         );
-        for (index, ours, left, trades) in [
-            (TREATIES, "Treaties", 0.0, false),
-            (TRADES, "Trades", TAB_WIDTH, true),
+        for (index, ours, which) in [
+            (TREATIES, "Treaties", ForeignTab::Treaties),
+            (TRADES, "Trades", ForeignTab::Trades),
+            (DETAILS, "Details", ForeignTab::Details),
         ] {
-            let color = if trades == self.foreign_trades_tab {
+            let color = if which == self.foreign_tab {
                 KINDS[1].1
             } else {
                 INK
             };
+            let left = which as usize as f32 * TAB_WIDTH;
             let tab = Rect::new(corner.x + left, corner.y, TAB_WIDTH, 20.0);
             centred(
                 art.label(index, ours),
@@ -368,15 +381,14 @@ impl Game {
                 15,
                 color,
             );
-            actions.push((tab, UiAction::ForeignTab(trades)));
+            actions.push((tab, UiAction::ForeignTab(which)));
         }
     }
 
-    /// The Trades box: the line switch, then the deals with `opponent`.
-    fn draw_foreign_deals(
+    /// The Trades box: the switch for the lines.
+    fn draw_trade_filters(
         &self,
         art: &ForeignArt,
-        opponent: Option<&ForeignLeader>,
         origin: Vec2,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
@@ -393,53 +405,6 @@ impl Game {
         draw_line(corner.x + 164.0, y, corner.x + 208.0, y, 2.0, DEAL_LINE);
         let row = Rect::new(corner.x + 8.0, y - 14.0, 206.0, 28.0);
         actions.push((row, UiAction::ToggleForeignDeals));
-
-        let mut text = Vec::new();
-        match opponent {
-            None => text.push(
-                art.label(PICK_OPPONENT, "Choose a leader to see your deals.")
-                    .to_owned(),
-            ),
-            Some(leader) if leader.deals.is_empty() => text.push(
-                art.label(NO_DEALS, "No running deals with them.")
-                    .to_owned(),
-            ),
-            Some(leader) => {
-                for deal in &leader.deals {
-                    for (side, items) in [("We give", &deal.ours), ("We get", &deal.theirs)] {
-                        if !items.is_empty() {
-                            text.push(format!("{side}: {}", items.join(", ")));
-                        }
-                    }
-                    text.push(match deal.turns_left {
-                        0 => "May be cancelled".to_owned(),
-                        1 => "1 turn left".to_owned(),
-                        turns => format!("{turns} turns left"),
-                    });
-                    text.push(String::new());
-                }
-            }
-        }
-        let rows: Vec<String> = text
-            .iter()
-            .flat_map(|line| {
-                if line.is_empty() {
-                    vec![String::new()]
-                } else {
-                    wrap(line, 15, 200.0)
-                }
-            })
-            .collect();
-        let shown = if rows.len() > DEAL_ROWS {
-            DEAL_ROWS - 1
-        } else {
-            rows.len()
-        };
-        let cut = (shown < rows.len()).then(|| "More in talks...".to_owned());
-        for (line, words) in rows[..shown].iter().chain(&cut).enumerate() {
-            let y = corner.y + 80.0 + line as f32 * 15.0;
-            draw_text(words, corner.x + 12.0, y, 15.0, INK);
-        }
     }
 
     /// The Treaties box: a switch for each kind of line.
@@ -464,6 +429,57 @@ impl Game {
             draw_text(label, button.x, button.y + 16.0, 14.0, INK);
             actions.push((button, UiAction::SetForeignFilters(on)));
         }
+    }
+}
+
+/// The Details box: our running deals with `opponent`.
+fn draw_foreign_deals(art: &ForeignArt, opponent: Option<&ForeignLeader>, origin: Vec2) {
+    let corner = origin + BOX;
+    let mut text = Vec::new();
+    match opponent {
+        None => text.push(
+            art.label(PICK_OPPONENT, "Choose a leader to see your deals.")
+                .to_owned(),
+        ),
+        Some(leader) if leader.deals.is_empty() => text.push(
+            art.label(NO_DEALS, "No running deals with them.")
+                .to_owned(),
+        ),
+        Some(leader) => {
+            for deal in &leader.deals {
+                for (side, items) in [("We give", &deal.ours), ("We get", &deal.theirs)] {
+                    if !items.is_empty() {
+                        text.push(format!("{side}: {}", items.join(", ")));
+                    }
+                }
+                text.push(match deal.turns_left {
+                    0 => "May be cancelled".to_owned(),
+                    1 => "1 turn left".to_owned(),
+                    turns => format!("{turns} turns left"),
+                });
+                text.push(String::new());
+            }
+        }
+    }
+    let rows: Vec<String> = text
+        .iter()
+        .flat_map(|line| {
+            if line.is_empty() {
+                vec![String::new()]
+            } else {
+                wrap(line, 15, 200.0)
+            }
+        })
+        .collect();
+    let shown = if rows.len() > DEAL_ROWS {
+        DEAL_ROWS - 1
+    } else {
+        rows.len()
+    };
+    let cut = (shown < rows.len()).then(|| "More in talks...".to_owned());
+    for (line, words) in rows[..shown].iter().chain(&cut).enumerate() {
+        let y = corner.y + 48.0 + line as f32 * 15.0;
+        draw_text(words, corner.x + 12.0, y, 15.0, INK);
     }
 }
 
