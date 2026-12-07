@@ -71,6 +71,7 @@ mod ui;
 mod ui_review;
 mod unit_actions;
 mod unit_animation_pacing;
+mod unit_list;
 #[cfg(feature = "desktop-audio")]
 mod unit_sound;
 #[cfg(not(feature = "desktop-audio"))]
@@ -183,6 +184,9 @@ pub(crate) enum UiAction {
     ToggleGovernment,
     ToggleCityList,
     OpenListedCity(u32),
+    ToggleUnitList,
+    SelectListedUnit(u32, i32, i32),
+    ShowRivalArmy(usize),
     ToggleReligion,
     ReligionCity(usize),
     ReligionFoundingChoice,
@@ -328,6 +332,9 @@ pub(crate) struct Game {
     research_tree: &'static ResearchTree,
     /// First city shown in the city list.
     city_list_scroll: usize,
+    /// First rows shown on each side of the unit list, and the rival shown.
+    unit_list_scroll: [usize; 2],
+    unit_list_rival: usize,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     unit_sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
@@ -413,6 +420,8 @@ impl Game {
             targeting: TargetingMode::None,
             overlay: Overlay::None,
             city_list_scroll: 0,
+            unit_list_scroll: [0; 2],
+            unit_list_rival: 0,
             espionage_target: None,
             espionage_rival_page: 0,
             espionage_city: None,
@@ -650,6 +659,7 @@ impl Game {
             Overlay::Research => return self.draw_research(&assets.research),
             Overlay::Spaceship => return self.draw_spaceship(),
             Overlay::Cities => return self.draw_city_list(assets),
+            Overlay::Units => return self.draw_unit_list(assets),
             _ => {}
         }
         self.draw_world_map(assets);

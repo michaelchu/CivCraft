@@ -17,6 +17,10 @@ impl Game {
             self.perform_action(UiAction::ToggleCityList);
             return;
         }
+        if is_key_pressed(KeyCode::F3) {
+            self.perform_action(UiAction::ToggleUnitList);
+            return;
+        }
         if is_key_pressed(KeyCode::F5) {
             match self
                 .sim
@@ -412,6 +416,9 @@ impl Game {
                 && is_mouse_button_down(MouseButton::Left);
             if self.overlay == Overlay::Cities {
                 self.scroll_city_list();
+            }
+            if self.overlay == Overlay::Units {
+                self.scroll_unit_list();
             }
             if (pressed || dragging_slider)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)

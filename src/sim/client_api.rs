@@ -376,6 +376,10 @@ impl ClientSimulation {
         self.simulation.spaceship_assembly_view(owner)
     }
 
+    pub(crate) fn military_view(&self, owner: usize) -> super::MilitaryView {
+        self.simulation.military_view(owner)
+    }
+
     pub(crate) fn domestic_view(&self, owner: usize) -> super::DomesticView {
         self.simulation.domestic_view(owner)
     }

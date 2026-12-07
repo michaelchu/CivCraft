@@ -737,3 +737,15 @@ fn the_city_list_keeps_specialists_and_counts_coinage() {
         forecast.gold + (9 + forecast.shield_surplus()).max(0)
     );
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn the_unit_list_shows_a_rival_only_through_an_embassy() {
+    let map =
+        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let game = Simulation::new_chosen(map, &Default::default(), Default::default());
+    let view = game.military_view(HUMAN);
+    let owned = game.units.iter().filter(|unit| unit.owner == HUMAN).count();
+    assert_eq!(view.army.total(), owned);
+    assert!(view.rivals.is_empty());
+}
