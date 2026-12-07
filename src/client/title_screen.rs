@@ -42,8 +42,9 @@ const ENTRIES: [(Entry, &str); 11] = [
 ];
 
 /// Whether an entry does anything. The rest are greyed until they are built.
-fn available(entry: Entry, has_save: bool) -> bool {
+fn available(entry: Entry, has_save: bool, has_world: bool) -> bool {
     match entry {
+        Entry::PlayLastWorld => has_world,
         Entry::NewGame | Entry::QuickStart | Entry::Preferences | Entry::Exit => true,
         Entry::LoadGame => has_save,
         _ => false,
@@ -83,13 +84,19 @@ impl TitleArt {
 }
 
 /// Draws the screen and returns the entries that can be clicked.
-fn draw(art: &TitleArt, origin: Vec2, mouse: Vec2, has_save: bool) -> Vec<(Rect, Entry)> {
+fn draw(
+    art: &TitleArt,
+    origin: Vec2,
+    mouse: Vec2,
+    has_save: bool,
+    has_world: bool,
+) -> Vec<(Rect, Entry)> {
     sprite(&art.background, Rect::new(0.0, 0.0, SIZE.x, SIZE.y), origin);
     let mut controls = Vec::new();
     for (row, (entry, label)) in ENTRIES.into_iter().enumerate() {
         let centre = origin + FIRST + vec2(0.0, ROW * row as f32);
         let hit = Rect::new(centre.x - BUTTON * 0.5, centre.y - ROW * 0.5, 205.0, ROW);
-        let enabled = available(entry, has_save);
+        let enabled = available(entry, has_save, has_world);
         let lit = enabled && hit.contains(mouse);
         let state = match lit {
             true if is_mouse_button_down(MouseButton::Left) => 2.0,
@@ -127,7 +134,7 @@ pub(crate) async fn capture_title_screen(context: &AssetContext, dir: &str) -> R
         next_frame().await;
         clear_background(BLACK);
         let origin = ((vec2(screen_width(), screen_height()) - SIZE) * 0.5).floor();
-        draw(&art, origin, vec2(-1.0, -1.0), false);
+        draw(&art, origin, vec2(-1.0, -1.0), false, false);
     }
     let path = std::path::Path::new(dir).join("title-screen.png");
     crate::visual_test::capture_screen()?.export_png(path.to_str().ok_or("path is not UTF-8")?);
@@ -143,6 +150,7 @@ pub(crate) async fn title_screen(
     let art = TitleArt::load(context)?;
     let menu = MenuArt::load(&context.media)?;
     let save = std::path::Path::new(crate::QUICKSAVE_PATH);
+    let last_world = NewGame::load(std::path::Path::new(crate::LAST_WORLD_PATH));
     // What X goes back to, while the Preferences screen is up.
     let mut before = None;
     let mut trouble = String::new();
@@ -150,7 +158,7 @@ pub(crate) async fn title_screen(
         clear_background(BLACK);
         let origin = ((vec2(screen_width(), screen_height()) - SIZE) * 0.5).floor();
         let mouse = ui_pointer();
-        let controls = draw(&art, origin, mouse, save.is_file());
+        let controls = draw(&art, origin, mouse, save.is_file(), last_world.is_some());
         if !trouble.is_empty() {
             draw_text(&trouble, origin.x + 20.0, origin.y + 758.0, 18.0, WHITE);
         }
@@ -178,6 +186,12 @@ pub(crate) async fn title_screen(
                 _ if is_key_pressed(KeyCode::Enter) => before = None,
                 _ => {}
             }
+            if before.is_none()
+                && *preferences != kept
+                && let Err(error) = preferences.save(std::path::Path::new(crate::PREFERENCES_PATH))
+            {
+                trouble = format!("Could not save preferences. {error}");
+            }
             next_frame().await;
             continue;
         }
@@ -192,6 +206,11 @@ pub(crate) async fn title_screen(
         // Ends the frame, so this click does not reach the next screen.
         next_frame().await;
         match picked {
+            Some(Entry::PlayLastWorld) => {
+                if let Some(chosen) = last_world {
+                    return Ok(TitleChoice::New(chosen));
+                }
+            }
             // Backing out of the setup screens returns here.
             Some(Entry::NewGame) => {
                 if let Some(chosen) = super::new_game::choose_new_game(context, seed).await? {
@@ -219,18 +238,28 @@ mod tests {
 
     #[test]
     fn only_what_is_built_can_be_picked() {
-        let picked = |has_save| {
+        let picked = |has_save, has_world| {
             ENTRIES
                 .into_iter()
-                .filter(|(entry, _)| available(*entry, has_save))
+                .filter(|(entry, _)| available(*entry, has_save, has_world))
                 .map(|(entry, _)| entry)
                 .collect::<Vec<_>>()
         };
         use Entry::*;
-        assert_eq!(picked(false), [NewGame, QuickStart, Preferences, Exit]);
         assert_eq!(
-            picked(true),
-            [NewGame, QuickStart, LoadGame, Preferences, Exit]
+            picked(false, false),
+            [NewGame, QuickStart, Preferences, Exit]
+        );
+        assert_eq!(
+            picked(true, true),
+            [
+                PlayLastWorld,
+                NewGame,
+                QuickStart,
+                LoadGame,
+                Preferences,
+                Exit
+            ]
         );
     }
 }

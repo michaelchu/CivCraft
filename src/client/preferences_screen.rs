@@ -1,5 +1,5 @@
 //! Civ III's Preferences screen, opened from the main screen and the Main Menu.
-//! Only auto-save and sound are built; every other box is greyed.
+//! Boxes for what is not built are greyed.
 
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite};
@@ -10,8 +10,9 @@ pub(super) const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const INK: Color = Color::new(0.05, 0.05, 0.04, 1.0);
 const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
 
-/// What the screen sets. It lasts as long as the program runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the screen sets, kept from one run to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct Preferences {
     pub(crate) autosave: bool,
     all_muted: bool,
@@ -20,6 +21,20 @@ pub(crate) struct Preferences {
     music_volume: u8,
     sfx_muted: bool,
     sfx_volume: u8,
+    always_wait: bool,
+    animate_battles: bool,
+    animate_manual_moves: bool,
+    animate_automatic_moves: bool,
+    animate_enemy_moves: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Toggle {
+    AlwaysWait,
+    AnimateBattles,
+    AnimateManualMoves,
+    AnimateAutomaticMoves,
+    AnimateEnemyMoves,
 }
 
 impl Default for Preferences {
@@ -32,6 +47,11 @@ impl Default for Preferences {
             music_volume: 50,
             sfx_muted: false,
             sfx_volume: 50,
+            always_wait: true,
+            animate_battles: true,
+            animate_manual_moves: true,
+            animate_automatic_moves: true,
+            animate_enemy_moves: true,
         }
     }
 }
@@ -46,6 +66,7 @@ pub(crate) enum Channel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Change {
     ToggleAutosave,
+    Toggle(Toggle),
     ToggleSound(Channel),
     SetVolume(Channel, u8),
 }
@@ -54,12 +75,43 @@ impl Preferences {
     pub(super) fn apply(&mut self, change: Change) {
         match change {
             Change::ToggleAutosave => self.autosave = !self.autosave,
+            Change::Toggle(toggle) => {
+                let on = self.option(toggle);
+                *on = !*on;
+            }
             Change::ToggleSound(channel) => {
                 let muted = self.channel(channel).0;
                 *muted = !*muted;
             }
             Change::SetVolume(channel, volume) => *self.channel(channel).1 = volume.min(100),
         }
+    }
+
+    fn option(&mut self, toggle: Toggle) -> &mut bool {
+        match toggle {
+            Toggle::AlwaysWait => &mut self.always_wait,
+            Toggle::AnimateBattles => &mut self.animate_battles,
+            Toggle::AnimateManualMoves => &mut self.animate_manual_moves,
+            Toggle::AnimateAutomaticMoves => &mut self.animate_automatic_moves,
+            Toggle::AnimateEnemyMoves => &mut self.animate_enemy_moves,
+        }
+    }
+
+    pub(crate) fn is_on(mut self, toggle: Toggle) -> bool {
+        *self.option(toggle)
+    }
+
+    /// A missing or unreadable file gives the defaults.
+    pub(crate) fn load(path: &std::path::Path) -> Self {
+        std::fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn save(&self, path: &std::path::Path) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
+        std::fs::write(path, bytes).map_err(|error| error.to_string())
     }
 
     fn channel(&mut self, channel: Channel) -> (&mut bool, &mut u8) {
@@ -124,6 +176,20 @@ fn boxes() -> impl Iterator<Item = (Vec2, usize)> {
             .enumerate()
             .map(move |(index, &row)| (vec2(x, top + 22.0 * row as f32), first + index))
     })
+}
+
+/// What the box named by a word sets, if it is built.
+fn box_change(word: usize) -> Option<Change> {
+    let toggle = match word {
+        1 => return Some(Change::ToggleAutosave),
+        3 => Toggle::AlwaysWait,
+        23 => Toggle::AnimateBattles,
+        24 => Toggle::AnimateManualMoves,
+        25 => Toggle::AnimateAutomaticMoves,
+        27 => Toggle::AnimateEnemyMoves,
+        _ => return None,
+    };
+    Some(Change::Toggle(toggle))
 }
 
 pub(super) struct PreferencesArt {
@@ -196,13 +262,13 @@ impl PreferencesArt {
             }
         };
         for (centre, word) in boxes() {
-            let autosave = word == 1;
-            check(
-                centre,
-                words.get(word),
-                autosave && preferences.autosave,
-                autosave.then_some(Change::ToggleAutosave),
-            );
+            let change = box_change(word);
+            let ticked = match change {
+                Some(Change::Toggle(toggle)) => preferences.is_on(toggle),
+                Some(_) => preferences.autosave,
+                None => false,
+            };
+            check(centre, words.get(word), ticked, change);
         }
         let sliders = [
             (Channel::All, preferences.all_muted, preferences.all_volume),
@@ -267,6 +333,42 @@ impl PreferencesArt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_set_comes_back_and_a_bad_file_gives_the_defaults() {
+        let dir = std::env::temp_dir().join(format!("civcraft-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.json");
+        assert_eq!(Preferences::load(&path), Preferences::default());
+        let mut preferences = Preferences::default();
+        preferences.apply(Change::ToggleAutosave);
+        preferences.apply(Change::SetVolume(Channel::Music, 20));
+        preferences.apply(Change::Toggle(Toggle::AnimateBattles));
+        preferences.save(&path).unwrap();
+        assert_eq!(Preferences::load(&path), preferences);
+        std::fs::write(&path, "not json").unwrap();
+        assert_eq!(Preferences::load(&path), Preferences::default());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn each_built_option_starts_ticked_and_has_its_own_box() {
+        let mut preferences = Preferences::default();
+        for (word, toggle) in [
+            (3, Toggle::AlwaysWait),
+            (23, Toggle::AnimateBattles),
+            (24, Toggle::AnimateManualMoves),
+            (25, Toggle::AnimateAutomaticMoves),
+            (27, Toggle::AnimateEnemyMoves),
+        ] {
+            assert_eq!(box_change(word), Some(Change::Toggle(toggle)));
+            assert!(preferences.is_on(toggle));
+            preferences.apply(Change::Toggle(toggle));
+            assert!(!preferences.is_on(toggle));
+        }
+        assert_eq!(box_change(1), Some(Change::ToggleAutosave));
+        assert_eq!(box_change(2), None);
+    }
 
     #[test]
     fn the_master_volume_scales_and_silences_both_channels() {

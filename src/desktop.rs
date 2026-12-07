@@ -27,6 +27,13 @@ fn parsed_argument(args: &[String], flag: &str) -> Result<Option<String>, String
         .ok_or_else(|| format!("{flag} requires a value"))
 }
 
+/// Keeps what Play Last World starts again.
+fn remember_world(chosen: &client::NewGame) {
+    if let Err(error) = chosen.save(Path::new(crate::LAST_WORLD_PATH)) {
+        eprintln!("Could not remember this world. {error}");
+    }
+}
+
 fn parsed_autosave(args: &[String]) -> Result<bool, String> {
     match parsed_argument(args, "--autosave")?.as_deref() {
         None | Some("false") => Ok(false),
@@ -176,8 +183,16 @@ pub async fn run_desktop() {
     // Naming a world on the command line skips the setup screens.
     let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
     let mut world = world;
-    let mut preferences = client::Preferences::default();
-    preferences.autosave = autosave && !automated;
+    // Review runs neither read nor write what the player has set.
+    let preferences_path = Path::new(crate::PREFERENCES_PATH);
+    let mut preferences = if automated {
+        client::Preferences::default()
+    } else {
+        client::Preferences::load(preferences_path)
+    };
+    if args.iter().any(|arg| arg == "--autosave") {
+        preferences.autosave = autosave && !automated;
+    }
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation = sim::Simulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
@@ -201,6 +216,7 @@ pub async fn run_desktop() {
                 Game::from_simulation(*simulation)
             }
             client::TitleChoice::New(chosen) => {
+                remember_world(&chosen);
                 world = chosen.world;
                 let map = world.generate(chosen.seed);
                 Game::from_simulation(sim::Simulation::new_chosen(
@@ -256,6 +272,7 @@ pub async fn run_desktop() {
             .baseline_setup(started.elapsed().as_secs_f64() * 1000.0);
         sources
     });
+    let mut saved_preferences = game.preferences;
     let mut sequence = client::UiReviewSequence::default();
     let mut changed_page = false;
     let mut completed_smoke_turns = 0;
@@ -331,6 +348,16 @@ pub async fn run_desktop() {
         // while an asynchronous turn finishes, without repeating that action.
         if ui_review.is_some() && was_processing_turn {
             buttons = game.draw(&assets);
+            if !automated {
+                game.end_turn_if_done();
+                // Written once the screen is closed, so X leaves the file alone.
+                if !game.menu_open() && game.preferences != saved_preferences {
+                    saved_preferences = game.preferences;
+                    if let Err(error) = saved_preferences.save(preferences_path) {
+                        game.notify_important(format!("Could not save preferences. {error}"));
+                    }
+                }
+            }
             next_frame().await;
             continue;
         }
@@ -343,6 +370,7 @@ pub async fn run_desktop() {
             Some(client::AppRequest::NewGame) => {
                 match client::choose_new_game(&asset_context, mapgen::random_seed()).await {
                     Ok(Some(chosen)) => {
+                        remember_world(&chosen);
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
                             sim::Simulation::new_chosen(map, &chosen.roster, chosen.rules);

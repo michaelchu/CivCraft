@@ -5,5 +5,7 @@
 
 
 /civcraft.save
+/civcraft-preferences.json
+/civcraft-last-world.json
 /civcraft-autosave.save
 /civcraft*.save.*.tmp

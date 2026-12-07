@@ -21,7 +21,7 @@ pub(crate) const FLAGS: &[&str] = &[
     TEMPERATURE_FLAG,
 ];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Generator {
     #[default]
     Fractal,
