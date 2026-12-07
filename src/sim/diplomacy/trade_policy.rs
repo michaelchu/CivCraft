@@ -93,7 +93,9 @@ impl Simulation {
     }
 
     pub(crate) fn diplomatic_trade_reserve(&self, owner: usize) -> i32 {
-        self.strategic_priorities(owner).gold_reserve
+        self.strategic_priorities(owner)
+            .gold_reserve
+            .saturating_add(self.gold_promised(owner))
     }
 
     fn trade_spendable(&self, owner: usize) -> i64 {

@@ -146,6 +146,8 @@ impl Simulation {
             }
         }
         let (a, b) = deal.parties;
+        let previous = self.contacted_pact(a, b);
+        self.trace_diplomacy(a, b, "deal_ended", end.reason(), previous, None);
         if a == HUMAN || b == HUMAN {
             let other = &self.players[if a == HUMAN { b } else { a }].name;
             self.add_event(format!(
@@ -361,7 +363,59 @@ impl Simulation {
                 resources: std::array::from_fn(|side| offer.terms[side].resources().to_vec()),
                 started: self.turn,
             });
+            let previous = self.contacted_pact(a, b);
+            self.trace_diplomacy(a, b, "deal_started", "per_turn", previous, Some(offer));
         }
+    }
+
+    /// Gold `owner` has promised to pay each turn.
+    pub(in crate::sim) fn gold_promised(&self, owner: usize) -> i32 {
+        self.deals
+            .deals
+            .iter()
+            .map(|deal| {
+                if deal.parties.0 == owner {
+                    deal.gold_per_turn[0]
+                } else if deal.parties.1 == owner {
+                    deal.gold_per_turn[1]
+                } else {
+                    0
+                }
+            })
+            .sum()
+    }
+
+    /// Gold per turn coming in from deals, less what goes out.
+    pub(in crate::sim) fn net_deal_gold(&self, owner: usize) -> i32 {
+        let others: i32 = self
+            .deals
+            .deals
+            .iter()
+            .map(|deal| {
+                if deal.parties.0 == owner {
+                    deal.gold_per_turn[1]
+                } else if deal.parties.1 == owner {
+                    deal.gold_per_turn[0]
+                } else {
+                    0
+                }
+            })
+            .sum();
+        others - self.gold_promised(owner)
+    }
+
+    #[cfg(test)]
+    pub(in crate::sim) fn promise_gold_per_turn(&mut self, from: usize, to: usize, gold: i32) {
+        let parties = Self::relation_key(from, to);
+        let mut gold_per_turn = [0; 2];
+        gold_per_turn[usize::from(from != parties.0)] = gold;
+        self.add_deal(Deal {
+            id: 0,
+            parties,
+            gold_per_turn,
+            resources: [Vec::new(), Vec::new()],
+            started: self.turn,
+        });
     }
 
     /// Copies free to sell: one is always kept and each export uses another.

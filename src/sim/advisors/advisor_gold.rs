@@ -168,6 +168,7 @@ impl Simulation {
                 .map(|(_, upkeep)| upkeep)
                 .sum::<i32>();
         }
+        income += self.net_deal_gold(owner);
         (income, science)
     }
 
@@ -423,6 +424,20 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn spend_ai_defense_gold_with_choices(
+        &mut self,
+        owner: usize,
+        choices: &std::collections::BTreeMap<u32, AiBuildChoice>,
+    ) {
+        // Gold promised each turn is not there to spend, or a deal breaks.
+        let held = self
+            .gold_promised(owner)
+            .min(self.players[owner].gold.max(0));
+        self.players[owner].gold -= held;
+        self.spend_ai_free_gold(owner, choices);
+        self.players[owner].gold += held;
+    }
+
+    fn spend_ai_free_gold(
         &mut self,
         owner: usize,
         choices: &std::collections::BTreeMap<u32, AiBuildChoice>,
@@ -806,5 +821,64 @@ mod strategy_spending_tests {
                 "{identity}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod payment_tests {
+    use super::*;
+
+    #[test]
+    fn spending_leaves_the_gold_promised_each_turn() {
+        let mut base = Simulation::new(crate::test_support::seeded_map());
+        base.units.clear();
+        base.cities.clear();
+        base.diplomacy.clear();
+        base.ai_war_plans.clear();
+        base.players[1]
+            .known
+            .extend(Tech::all().filter(|tech| matches!(tech.name(), "Currency" | "Literature")));
+        for (x, y) in [(12, 24), (18, 30)] {
+            base.create_city(1, x, y);
+        }
+        base.turn += 1;
+        base.cities[0].production = Production::Building(Building::MARKETPLACE);
+        base.cities[0].shields = 1;
+        let choices = std::collections::BTreeMap::from([(
+            base.cities[0].id,
+            AiBuildChoice {
+                production: base.cities[0].production,
+                want: 100.0,
+            },
+        )]);
+        // The least treasury that makes it buy.
+        let gold = (1..5000)
+            .find(|&gold| {
+                let mut game = base.clone();
+                game.players[1].gold = gold;
+                game.spend_ai_defense_gold_with_choices(1, &choices);
+                game.cities[0].bought_production
+            })
+            .expect("some treasury buys the marketplace");
+        let mut game = base.clone();
+        game.players[1].gold = gold;
+        game.promise_gold_per_turn(1, HUMAN, 5);
+        game.spend_ai_defense_gold_with_choices(1, &choices);
+        assert!(!game.cities[0].bought_production);
+        assert_eq!(game.players[1].gold, gold);
+        assert!(game.diplomatic_trade_reserve(1) >= base.diplomatic_trade_reserve(1) + 5);
+    }
+
+    #[test]
+    fn the_income_forecast_counts_deal_payments() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.diplomacy.clear();
+        game.create_city(1, 12, 24);
+        let before = game.ai_projected_income(1);
+        game.promise_gold_per_turn(1, HUMAN, 5);
+        assert_eq!(game.ai_projected_income(1), before - 5);
+        game.promise_gold_per_turn(HUMAN, 1, 2);
+        assert_eq!(game.ai_projected_income(1), before - 3);
     }
 }
