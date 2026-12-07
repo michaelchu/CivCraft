@@ -12,7 +12,7 @@ pub(crate) use culture::{CultureCity, CultureView};
 #[cfg(feature = "desktop")]
 pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
 #[cfg(feature = "desktop")]
-pub(crate) use foreign::{ForeignLeader, ForeignView};
+pub(crate) use foreign::{ForeignLeader, ForeignView, TreatyKind, TreatyLink};
 #[cfg(feature = "desktop")]
 pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 pub(crate) use trade::{TradeAdvice, TradePartner, TradeView};

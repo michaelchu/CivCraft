@@ -418,8 +418,8 @@ pub(crate) struct Game {
     /// Rivals seated by swapping; empty to follow the page.
     foreign_seats: Vec<usize>,
     foreign_page: usize,
-    /// War, peace and alliance lines.
-    foreign_filters: [bool; 3],
+    /// A switch for each `TreatyKind` of line.
+    foreign_filters: [bool; 6],
     foreign_tab: ForeignTab,
     /// The Trades tab's switch for lines between trading leaders.
     foreign_deal_lines: bool,
@@ -520,7 +520,7 @@ impl Game {
             foreign_picked: Vec::new(),
             foreign_seats: Vec::new(),
             foreign_page: 0,
-            foreign_filters: [true; 3],
+            foreign_filters: [true; 6],
             foreign_tab: ForeignTab::Treaties,
             foreign_deal_lines: true,
             unit_list_rival: 0,

@@ -8,10 +8,9 @@ this file in the pull request that opens or closes an item.
 
 The screen cannot match until the simulation has these.
 
-- Right of Passage, Mutual Protection, Military Alliance and Trade Embargo now
-  exist in the simulation and on the table. The Foreign Advisor still shows only
-  war, peace (including ceasefire and armistice) and alliance, and one line for
-  each pair; it has no passage, protection or embargo columns yet.
+- The simulation has no Civ III Military Alliance: its alliance has no target,
+  so the Foreign Advisor joins allies with a plain line. The line colours for
+  Mutual Protection and Trade Embargo are not checked against the original.
 - Diplomacy screen: the advisor's other news pop-ups; leader animations (a still
   portrait is shown). The new groups' icons are guessed rows of
   `diplo_icons.pcx` (1 alliances, 2 embargoes, 4 contacts) and unchecked.

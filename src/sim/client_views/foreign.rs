@@ -22,11 +22,42 @@ pub(crate) struct ForeignLeader {
     pub(crate) deals: Vec<DealView>,
 }
 
+/// The kinds of line on the Treaties tab, in the order of its switches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TreatyKind {
+    War,
+    Peace,
+    Protection,
+    Passage,
+    Alliance,
+    Embargo,
+}
+
+impl TreatyKind {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::War,
+        Self::Peace,
+        Self::Protection,
+        Self::Passage,
+        Self::Alliance,
+        Self::Embargo,
+    ];
+}
+
+/// One treaty between two `leaders`, by index.
+pub(crate) struct TreatyLink {
+    pub(crate) a: usize,
+    pub(crate) b: usize,
+    pub(crate) kind: TreatyKind,
+    /// The civilization an embargo is against, if it is one of `leaders`.
+    pub(crate) against: Option<usize>,
+}
+
 pub(crate) struct ForeignView {
     /// The human first, then every living civilization they have met.
     pub(crate) leaders: Vec<ForeignLeader>,
-    /// Treaties between pairs of `leaders`, by index.
-    pub(crate) treaties: Vec<(usize, usize, Pact)>,
+    /// Treaties between pairs of `leaders`.
+    pub(crate) links: Vec<TreatyLink>,
     /// Pairs of `leaders` with a running deal, by index.
     pub(crate) trades: Vec<(usize, usize)>,
     pub(crate) era: usize,
@@ -94,17 +125,47 @@ impl Simulation {
                     .is_some()
             })
             .collect();
-        let treaties = (0..leaders.len())
+        let links = (0..leaders.len())
             .flat_map(|a| (a + 1..leaders.len()).map(move |b| (a, b)))
             .filter(|&(a, b)| known(a, b))
-            .filter_map(|(a, b)| {
-                self.contacted_pact(leaders[a].owner, leaders[b].owner)
-                    .map(|pact| (a, b, pact))
+            .flat_map(|(a, b)| {
+                let (first, second) = (leaders[a].owner, leaders[b].owner);
+                let link = |kind, against| TreatyLink {
+                    a,
+                    b,
+                    kind,
+                    against,
+                };
+                let mut found = Vec::new();
+                match self.contacted_pact(first, second) {
+                    Some(Pact::War) => found.push(link(TreatyKind::War, None)),
+                    Some(Pact::Alliance) => found.push(link(TreatyKind::Alliance, None)),
+                    Some(_) => found.push(link(TreatyKind::Peace, None)),
+                    None => {}
+                }
+                if self.protection_between(first, second) {
+                    found.push(link(TreatyKind::Protection, None));
+                }
+                if self.passage_granted(first, second) || self.passage_granted(second, first) {
+                    found.push(link(TreatyKind::Passage, None));
+                }
+                let mut targets: Vec<usize> = self
+                    .deals_between(first, second)
+                    .flat_map(|deal| deal.embargo.iter().flatten().copied())
+                    .collect();
+                targets.sort_unstable();
+                targets.dedup();
+                for target in targets {
+                    if let Some(index) = leaders.iter().position(|l| l.owner == target) {
+                        found.push(link(TreatyKind::Embargo, Some(index)));
+                    }
+                }
+                found
             })
             .collect();
         ForeignView {
             leaders,
-            treaties,
+            links,
             trades,
             era: self.advisor_era(owner),
         }
@@ -155,19 +216,49 @@ mod tests {
             ..Default::default()
         });
         let joins_rivals = |view: &ForeignView| {
-            let treaty = view.treaties.iter().any(|&(a, b, _)| a != 0 && b != 0);
+            let treaty = view.links.iter().any(|link| link.a != 0 && link.b != 0);
             (treaty, view.trades.contains(&(1, 2)))
         };
 
         let view = game.foreign_view(HUMAN);
         assert_eq!(joins_rivals(&view), (false, false));
         assert!(view.leaders.iter().all(|leader| !leader.informed));
-        assert_eq!(view.treaties.len(), 2, "our own treaties always show");
+        assert_eq!(view.links.len(), 2, "our own treaties always show");
 
         game.grant_scenario_embassy(HUMAN, 2);
         let view = game.foreign_view(HUMAN);
         assert_eq!(joins_rivals(&view), (true, true));
         let informed: Vec<_> = view.leaders.iter().map(|leader| leader.informed).collect();
         assert_eq!(informed, [false, false, true]);
+    }
+
+    #[test]
+    fn every_kind_of_treaty_gets_its_own_link() {
+        let mut game = war_planning_game();
+        game.make_diplomatic_contact(HUMAN, 2);
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (HUMAN, 1),
+            passage: [true, true],
+            protection: true,
+            embargo: [Vec::new(), vec![2]],
+            started: game.turn,
+            ..Default::default()
+        });
+        let kinds: Vec<_> = game
+            .foreign_view(HUMAN)
+            .links
+            .iter()
+            .filter(|link| (link.a, link.b) == (0, 1))
+            .map(|link| (link.kind, link.against))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (TreatyKind::Peace, None),
+                (TreatyKind::Protection, None),
+                (TreatyKind::Passage, None),
+                (TreatyKind::Embargo, Some(2)),
+            ]
+        );
     }
 }

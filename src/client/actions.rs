@@ -703,7 +703,7 @@ impl Game {
             UiAction::ToggleForeignFilter(kind) => {
                 self.foreign_filters[kind] = !self.foreign_filters[kind];
             }
-            UiAction::SetForeignFilters(on) => self.foreign_filters = [on; 3],
+            UiAction::SetForeignFilters(on) => self.foreign_filters = [on; 6],
             UiAction::ForeignTab(tab) => self.foreign_tab = tab,
             UiAction::ToggleForeignDeals => self.foreign_deal_lines = !self.foreign_deal_lines,
             UiAction::ShowCityCulture(city_id) => {

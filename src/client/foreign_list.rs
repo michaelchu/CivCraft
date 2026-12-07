@@ -8,7 +8,12 @@ use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
-use crate::sim::{ForeignLeader, ForeignView, Pact};
+use crate::sim::{ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
+
+/// The two a link joins.
+fn pair(link: &TreatyLink) -> (usize, usize) {
+    (link.a, link.b)
+}
 use std::collections::HashMap;
 
 /// The tabs of the box, in the order of the art's cells.
@@ -195,12 +200,34 @@ const DEAL_ROWS: usize = 12;
 const SEATS: usize = RING.len() - 1;
 const PORTRAIT: f32 = 114.0;
 const BOX: Vec2 = Vec2::new(737.0, 300.0);
-/// The treaty filters, in the order of `Game::foreign_filters`.
-const KINDS: [(&str, Color); 3] = [
-    ("War", Color::new(0.85, 0.2, 0.15, 1.0)),
-    ("Peace", Color::new(0.2, 0.25, 0.75, 1.0)),
-    ("Alliance", Color::new(0.1, 0.55, 0.45, 1.0)),
+/// The treaty filters, in the order of `TreatyKind::ALL`: where `labels.txt`
+/// names each, our word for it and the colour of its line.
+const KINDS: [(usize, &str, Color); 6] = [
+    (22, "War", Color::new(0.85, 0.2, 0.15, 1.0)),
+    (23, "Peace", Color::new(0.2, 0.25, 0.75, 1.0)),
+    (24, "Mutual Protection", Color::new(0.5, 0.15, 0.6, 1.0)),
+    (25, "Right of Passage", Color::new(0.2, 0.55, 0.2, 1.0)),
+    (12, "Military Alliance", Color::new(0.85, 0.45, 0.2, 1.0)),
+    (13, "Trade embargo", Color::new(0.45, 0.3, 0.1, 1.0)),
 ];
+/// Pixels between the lines of one pair's treaties.
+const LINE_GAP: f32 = 6.0;
+
+/// How far each of a pair's `count` lines sits from the straight one.
+fn line_offset(from: Vec2, to: Vec2, index: usize, count: usize) -> Vec2 {
+    let along = (to - from).normalize_or_zero();
+    vec2(-along.y, along.x) * (index as f32 - (count as f32 - 1.0) * 0.5) * LINE_GAP
+}
+
+fn dashed_line(from: Vec2, to: Vec2, color: Color) {
+    let length = from.distance(to);
+    let along = (to - from).normalize_or_zero();
+    for step in (0..(length / 10.0).ceil() as usize).map(|step| step as f32 * 10.0) {
+        let start = from + along * step;
+        let end = from + along * (step + 6.0).min(length);
+        draw_line(start.x, start.y, end.x, end.y, 3.0, color);
+    }
+}
 
 const DEAL_LINE: Color = Color::new(0.1, 0.45, 0.2, 1.0);
 /// Where `labels.txt` keeps each of this screen's words.
@@ -210,14 +237,6 @@ const DETAILS: usize = 16;
 const ACTIVE: usize = 18;
 const PICK_OPPONENT: usize = 40;
 const NO_DEALS: usize = 41;
-
-fn kind(pact: Pact) -> usize {
-    match pact {
-        Pact::War => 0,
-        Pact::Ceasefire | Pact::Armistice | Pact::Peace => 1,
-        Pact::Alliance => 2,
-    }
-}
 
 impl Game {
     pub(super) fn draw_foreign_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -261,25 +280,45 @@ impl Game {
             Some(at(x, y))
         };
 
-        let lines: Vec<(usize, usize, Color)> = if self.foreign_tab != ForeignTab::Treaties {
-            view.trades
+        if self.foreign_tab == ForeignTab::Treaties {
+            let shown: Vec<_> = view
+                .links
                 .iter()
-                .filter(|_| self.foreign_deal_lines)
-                .map(|&(a, b)| (a, b, DEAL_LINE))
-                .collect()
-        } else {
-            view.treaties
-                .iter()
-                .filter(|&&(_, _, pact)| self.foreign_filters[kind(pact)])
-                .map(|&(a, b, pact)| (a, b, KINDS[kind(pact)].1))
-                .collect()
-        };
-        for (a, b, color) in lines {
-            if !picked.contains(&a) && !picked.contains(&b) {
-                continue;
+                .filter(|link| self.foreign_filters[link.kind as usize])
+                .filter(|link| picked.contains(&link.a) || picked.contains(&link.b))
+                .collect();
+            for (number, link) in shown.iter().enumerate() {
+                let (Some(from), Some(to)) = (seat(link.a), seat(link.b)) else {
+                    continue;
+                };
+                let same = |other: &&_| pair(other) == pair(link);
+                let offset = line_offset(
+                    from,
+                    to,
+                    shown[..number].iter().filter(|l| same(l)).count(),
+                    shown.iter().filter(|l| same(l)).count(),
+                );
+                let color = KINDS[link.kind as usize].2;
+                let (from, to) = (from + offset, to + offset);
+                match link.against.and_then(seat) {
+                    // As Civ III forks it: dashed from the two who agreed,
+                    // solid on to the one it is against.
+                    Some(target) => {
+                        let joint = (from + to + target) / 3.0;
+                        dashed_line(from, joint, color);
+                        dashed_line(to, joint, color);
+                        draw_line(joint.x, joint.y, target.x, target.y, 3.0, color);
+                    }
+                    None => draw_line(from.x, from.y, to.x, to.y, 3.0, color),
+                }
             }
-            if let (Some(from), Some(to)) = (seat(a), seat(b)) {
-                draw_line(from.x, from.y, to.x, to.y, 3.0, color);
+        } else if self.foreign_deal_lines {
+            for &(a, b) in &view.trades {
+                if (picked.contains(&a) || picked.contains(&b))
+                    && let (Some(from), Some(to)) = (seat(a), seat(b))
+                {
+                    draw_line(from.x, from.y, to.x, to.y, 3.0, DEAL_LINE);
+                }
             }
         }
         // Names go over every line, edged so a line cannot strike them out.
@@ -325,7 +364,7 @@ impl Game {
         self.draw_foreign_advice(art, &view, chosen, origin);
         self.draw_foreign_tabs(art, origin, &mut actions);
         match self.foreign_tab {
-            ForeignTab::Treaties => self.draw_treaty_filters(art, origin, &mut actions),
+            ForeignTab::Treaties => self.draw_treaty_filters(art, &view, origin, &mut actions),
             ForeignTab::Trades => self.draw_trade_filters(art, origin, &mut actions),
             ForeignTab::Details => {
                 let opponent = (chosen != 0).then(|| &view.leaders[chosen]);
@@ -443,7 +482,7 @@ impl Game {
             (DETAILS, "Details", ForeignTab::Details),
         ] {
             let color = if which == self.foreign_tab {
-                KINDS[1].1
+                KINDS[1].2
             } else {
                 INK
             };
@@ -485,16 +524,27 @@ impl Game {
     fn draw_treaty_filters(
         &self,
         art: &ForeignArt,
+        view: &ForeignView,
         origin: Vec2,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
         let corner = origin + BOX;
-        for (index, (name, color)) in KINDS.into_iter().enumerate() {
-            let y = corner.y + 52.0 + index as f32 * 33.0;
+        for (index, (label, ours, color)) in KINDS.into_iter().enumerate() {
+            // War and peace always have a row; the rest once one exists.
+            let kind = TreatyKind::ALL[index];
+            if index > 1 && !view.links.iter().any(|link| link.kind == kind) {
+                continue;
+            }
+            let name = art.label(label, ours);
+            let y = corner.y + 46.0 + index as f32 * 28.0;
             art.switch(self.foreign_filters[index], vec2(corner.x + 18.0, y));
-            draw_line(corner.x + 36.0, y, corner.x + 76.0, y, 2.0, color);
-            centred(name, vec2(corner.x + 120.0, y + 5.0), 15, color);
-            draw_line(corner.x + 164.0, y, corner.x + 208.0, y, 2.0, color);
+            // The lines stop short of the longer names.
+            let half = measure_cached(name, 15).width * 0.5 + 6.0;
+            let (left, right) = (corner.x + 36.0, corner.x + 208.0);
+            let middle = corner.x + 122.0;
+            draw_line(left, y, (middle - half).max(left), y, 2.0, color);
+            centred(name, vec2(middle, y + 5.0), 15, color);
+            draw_line((middle + half).min(right), y, right, y, 2.0, color);
             let row = Rect::new(corner.x + 8.0, y - 14.0, 206.0, 28.0);
             actions.push((row, UiAction::ToggleForeignFilter(index)));
         }
