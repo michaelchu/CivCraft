@@ -196,6 +196,9 @@ impl Game {
             self.perform_action(UiAction::Sentry);
         }
         if is_key_pressed(KeyCode::Space) {
+            self.perform_action(UiAction::Skip);
+        }
+        if is_key_pressed(KeyCode::W) {
             self.perform_action(UiAction::Wait);
         }
         if is_key_pressed(KeyCode::X) {

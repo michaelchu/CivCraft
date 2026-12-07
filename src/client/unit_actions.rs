@@ -185,7 +185,8 @@ impl Game {
                     let label = view.automate_label;
                     entries.push((format!("{label} [A / X]"), UiAction::Automate, true));
                 }
-                entries.push(("Wait [Space]".to_owned(), UiAction::Wait, true));
+                entries.push(("Skip turn [Space]".to_owned(), UiAction::Skip, true));
+                entries.push(("Wait [W]".to_owned(), UiAction::Wait, true));
                 for (city_id, name) in view.disband_cities {
                     entries.push((
                         format!("Recycle: {name}"),
@@ -308,6 +309,7 @@ const BLANK_CELL: u32 = 59;
 /// The order's picture on Civ III's button sheet, eight to a row.
 fn order_cell(action: &UiAction, explores: bool) -> Option<u32> {
     Some(match action {
+        UiAction::Skip => 0,
         UiAction::Wait => 1,
         UiAction::Fortify => 2,
         UiAction::Disband(None) => 3,
@@ -368,5 +370,16 @@ pub(super) fn unit_action_icon(action: UiAction) -> HudIcon {
         UiAction::CompleteProduction(_) => HudIcon::Wonder,
         UiAction::Disband(None) => HudIcon::Cross,
         _ => HudIcon::More,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skip_turn_and_wait_take_the_first_two_pictures() {
+        assert_eq!(order_cell(&UiAction::Skip, false), Some(0));
+        assert_eq!(order_cell(&UiAction::Wait, false), Some(1));
     }
 }

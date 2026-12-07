@@ -99,7 +99,7 @@ from restoring a previously selected unit on its first draw.
 | City deals / treaties | Names stay clear of purchase controls; treaty columns fit independently and reserve footer space. |
 | Espionage | Civ III's own screen (Shift+E): civilizations met, diplomatic or spy missions, a city, the care to take with its cost, then Execute, which reports the result in a popup. Stolen military plans are listed where the cities are. |
 | Research tree | Pixel-bounded summaries and details, consistent tab gutters; tree drawing is unchanged. |
-| Spaceship | Common frame, a ten-part checklist and bounded prose. |
+| Spaceship | Civ III's blueprint and ship layers, ten component rows, View Space Race and LAUNCH. |
 
 The city screen captures modal input and removes underlying HUD hitboxes. This prevents clicks on covered HUD controls.
 
