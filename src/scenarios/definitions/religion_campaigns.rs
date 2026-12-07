@@ -381,32 +381,44 @@ impl ScenarioRun for Spread {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn religion_campaigns_cover_research_rivals_recovery_and_spread() {
+    fn check_seed(seed: u64) {
         let mut failures = Vec::new();
-        for seed in [42, 7, 99] {
-            for (scenario, turns) in [(RACE, 1), (CLAIMED, 1), (RECOVERY, 1), (SPREAD, 5)] {
-                let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
-                    unreachable!()
-                };
-                let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
-                g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
-                for n in 0..turns {
-                    audit.before_turn(&mut g, n);
-                    g.simulate_turn();
-                    if let Some(c) = audit.comparison_game() {
-                        c.simulate_turn();
-                    }
-                    audit.observe_turn(&g, n + 1);
-                    g.trace.drain();
+        for (scenario, turns) in [(RACE, 1), (CLAIMED, 1), (RECOVERY, 1), (SPREAD, 5)] {
+            let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
+                unreachable!()
+            };
+            let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
+            g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
+            for n in 0..turns {
+                audit.before_turn(&mut g, n);
+                g.simulate_turn();
+                if let Some(c) = audit.comparison_game() {
+                    c.simulate_turn();
                 }
-                for check in audit.finish(turns) {
-                    if !check.passed {
-                        failures.push(format!("seed {seed}, {}: {}", scenario.id, check.detail));
-                    }
+                audit.observe_turn(&g, n + 1);
+                g.trace.drain();
+            }
+            for check in audit.finish(turns) {
+                if !check.passed {
+                    failures.push(format!("seed {seed}, {}: {}", scenario.id, check.detail));
                 }
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn religion_campaigns_cover_research_rivals_recovery_and_spread_at_seed_42() {
+        check_seed(42);
+    }
+
+    #[test]
+    fn religion_campaigns_cover_research_rivals_recovery_and_spread_at_seed_7() {
+        check_seed(7);
+    }
+
+    #[test]
+    fn religion_campaigns_cover_research_rivals_recovery_and_spread_at_seed_99() {
+        check_seed(99);
     }
 }

@@ -200,27 +200,39 @@ impl ScenarioRun for Audit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn faith_changes_diplomatic_decisions_in_controlled_campaigns() {
+    fn check_seed(seed: u64) {
         let mut failures = Vec::new();
-        for seed in [42, 7, 99] {
-            for scenario in [SHARED, DIFFERENT, TOLERANT, WAR] {
-                let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
-                    unreachable!()
-                };
-                let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
-                g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
-                audit.before_turn(&mut g, 0);
-                g.simulate_turn();
-                audit.comparison_game().unwrap().simulate_turn();
-                audit.observe_turn(&g, 1);
-                for check in audit.finish(1) {
-                    if !check.passed {
-                        failures.push(format!("seed {seed}, {}: {}", scenario.id, check.detail));
-                    }
+        for scenario in [SHARED, DIFFERENT, TOLERANT, WAR] {
+            let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
+                unreachable!()
+            };
+            let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
+            g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
+            audit.before_turn(&mut g, 0);
+            g.simulate_turn();
+            audit.comparison_game().unwrap().simulate_turn();
+            audit.observe_turn(&g, 1);
+            for check in audit.finish(1) {
+                if !check.passed {
+                    failures.push(format!("seed {seed}, {}: {}", scenario.id, check.detail));
                 }
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn faith_changes_diplomatic_decisions_in_controlled_campaigns_at_seed_42() {
+        check_seed(42);
+    }
+
+    #[test]
+    fn faith_changes_diplomatic_decisions_in_controlled_campaigns_at_seed_7() {
+        check_seed(7);
+    }
+
+    #[test]
+    fn faith_changes_diplomatic_decisions_in_controlled_campaigns_at_seed_99() {
+        check_seed(99);
     }
 }
