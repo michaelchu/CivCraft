@@ -104,6 +104,7 @@ pub(crate) struct Assets {
     pub(super) military: super::unit_list::MilitaryArt,
     pub(super) culture: super::culture_list::CultureArt,
     pub(super) trade: super::trade_list::TradeArt,
+    pub(super) advisor_tabs: super::advisor_tabs::AdvisorTabs,
     pub(super) foreign: super::foreign_list::ForeignArt,
     pub(super) diplomacy: super::diplomacy_screen::DiplomacyArt,
     pub(super) source_fog: Texture2D,
@@ -177,6 +178,7 @@ impl Assets {
         let domestic = super::city_list::DomesticArt::load(&context.media)?;
         let military = super::unit_list::MilitaryArt::load(&context.media)?;
         let culture = super::culture_list::CultureArt::load(&context.media)?;
+        let advisor_tabs = super::advisor_tabs::AdvisorTabs::load(&context.media)?;
         let trade = super::trade_list::TradeArt::load(&context.media)?;
         let foreign = super::foreign_list::ForeignArt::load(&context.media)?;
         let diplomacy = super::diplomacy_screen::DiplomacyArt::load(&context.media)?;
@@ -187,6 +189,7 @@ impl Assets {
             culture,
             foreign,
             trade,
+            advisor_tabs,
             diplomacy,
             research,
             source_fog,

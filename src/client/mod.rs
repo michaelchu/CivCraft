@@ -37,6 +37,7 @@ pub(crate) use audio::MusicPlayer;
 use sprite_metadata::{minimap_color, player_color};
 pub(crate) use unit_sound::UnitSoundPlayer;
 
+mod advisor_tabs;
 mod city_bar;
 mod city_list;
 mod city_manager;
@@ -666,13 +667,19 @@ impl Game {
         clear_background(Color::from_rgba(7, 20, 31, 255));
         self.hud_elements_drawn = 0;
         match self.overlay {
-            Overlay::Research => return self.draw_research(&assets.research),
             Overlay::Spaceship => return self.draw_spaceship(),
-            Overlay::Cities => return self.draw_city_list(assets),
-            Overlay::Units => return self.draw_unit_list(assets),
-            Overlay::Culture => return self.draw_culture_list(assets),
-            Overlay::Trade => return self.draw_trade_list(assets),
-            Overlay::Foreign => return self.draw_foreign_list(assets),
+            Overlay::Research => {
+                return self.with_advisor_tabs(assets, self.draw_research(&assets.research));
+            }
+            Overlay::Cities => return self.with_advisor_tabs(assets, self.draw_city_list(assets)),
+            Overlay::Units => return self.with_advisor_tabs(assets, self.draw_unit_list(assets)),
+            Overlay::Culture => {
+                return self.with_advisor_tabs(assets, self.draw_culture_list(assets));
+            }
+            Overlay::Trade => return self.with_advisor_tabs(assets, self.draw_trade_list(assets)),
+            Overlay::Foreign => {
+                return self.with_advisor_tabs(assets, self.draw_foreign_list(assets));
+            }
             _ => {}
         }
         self.draw_world_map(assets);

@@ -26,7 +26,6 @@ The screen cannot match until the simulation has these.
 
 - Foreign Advisor Trades tab. The game does have trade routes between the cities
   of different civilizations, so the tab could show those.
-- Advisor switcher: the portrait column (`SmallHeads/advisor_tab`).
 - Navigation: replace the floating top bar buttons with Civ III's three top-left
   buttons (`interface/menuButtons`).
 - Civilopedia, standings, game over, message history, save and load.
