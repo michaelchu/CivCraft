@@ -24,29 +24,16 @@ pub(crate) struct UnitContextView {
     pub(crate) kind: UnitKind,
     pub(crate) owner: usize,
     pub(crate) era_index: usize,
-    pub(crate) owner_name: String,
     pub(crate) terrain_name: &'static str,
     pub(crate) status: String,
     pub(crate) moves_left: i32,
-}
-
-/// The computed values needed by the selected city's compact context card.
-pub(crate) struct CityContextView {
-    pub(crate) name: String,
-    pub(crate) size: i32,
-    pub(crate) foreign_citizens: i32,
-    pub(crate) food: i32,
-    pub(crate) shields: i32,
-    pub(crate) trade: i32,
-    pub(crate) illness: i32,
-    pub(crate) food_store: i32,
-    pub(crate) growth_box: i32,
-    pub(crate) production_name: &'static str,
-    pub(crate) production_stock: i32,
-    pub(crate) production_cost: i32,
-    pub(crate) culture: i64,
-    pub(crate) culture_per_turn: i64,
-    pub(crate) next_border_threshold: Option<i64>,
+    pub(crate) rank: &'static str,
+    pub(crate) attack: i32,
+    pub(crate) defense: i32,
+    /// Movement as the info box shows it: points left and a full turn's.
+    pub(crate) moves: (String, i32),
+    /// Free to join a stack move.
+    pub(crate) can_march: bool,
 }
 
 /// Research progress and goal for a single player.
@@ -70,9 +57,13 @@ pub(crate) struct TopBarView {
     pub(crate) gold: i32,
     pub(crate) government_name: &'static str,
     pub(crate) research_name: &'static str,
-    pub(crate) research_points: i32,
-    pub(crate) research_cost: i32,
     pub(crate) spaceship_status: Option<String>,
+    pub(crate) civ_name: String,
+    /// Science, tax and luxury percentages in force.
+    pub(crate) rates: [i32; 3],
+    pub(crate) gold_per_turn: i32,
+    /// `None` while no city produces any research.
+    pub(crate) research_turns: Option<i32>,
 }
 
 pub(crate) struct GovernmentView {
@@ -658,24 +649,6 @@ mod tests {
     }
 
     #[test]
-    fn city_context_projection_uses_the_current_city_forecast() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
-        sim.create_city(HUMAN, 20, 24);
-        let id = sim.city_at(20, 24).unwrap().id;
-        let city = sim.city_by_id(id).unwrap();
-        let forecast = sim.city_forecast(city);
-        let view = sim.city_context_view(id).unwrap();
-        assert_eq!(
-            (view.food, view.shields, view.trade),
-            (forecast.food, forecast.shields, forecast.trade)
-        );
-        assert_eq!(view.food_store, city.food);
-        assert_eq!(view.production_name, city.production.name());
-        assert_eq!(view.production_cost, city.production.cost());
-        assert!(sim.city_context_view(u32::MAX).is_none());
-    }
-
-    #[test]
     fn settlers_found_and_explore_while_workers_keep_terrain_work() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
         sim.units.clear();
@@ -740,11 +713,6 @@ mod tests {
         assert_eq!(view.gold, player.gold);
         assert_eq!(view.government_name, player.government.name());
         assert_eq!(view.research_name, player.researching.name());
-        assert_eq!(view.research_points, player.research);
-        assert_eq!(
-            view.research_cost,
-            sim.target_cost(HUMAN, player.researching)
-        );
         assert_eq!(view.spaceship_status, sim.spaceship_status(HUMAN));
         assert!(sim.top_bar_view(usize::MAX).is_none());
     }

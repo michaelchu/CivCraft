@@ -61,3 +61,6 @@ Espionage, government, religion and the spaceship.
 - The new screens have been checked from renders, not used with a mouse and
   keyboard.
 - The city list was not re-rendered after unit icons moved to `units_32.pcx`.
+- Info box: P (palace) and V (victory status) are drawn but inert, and Civ III's H (histograph) is missing, since those screens do not exist.
+- Order buttons: there is no Skip Turn order, and orders without a confirmed picture on Civ III's sheet show our icon on a plain button.
+- Stack buttons are always shown; Civ III has a preference to hide them.

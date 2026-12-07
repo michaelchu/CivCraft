@@ -1,15 +1,18 @@
 //! Unit-specific action availability and control construction.
 
-use super::hud::{HudIcon, draw_hud_card, draw_hud_icon};
+use super::city_list::sprite;
+use super::hud::{ConsoleArt, HudIcon, button_state, draw_hud_card, draw_hud_icon};
 use super::*;
 
 impl Game {
     pub(super) fn draw_action_strip(
         &self,
+        art: &ConsoleArt,
         actions: &mut Vec<(Rect, UiAction)>,
         available_width: f32,
     ) {
         let mut entries: Vec<(String, UiAction, bool)> = Vec::new();
+        let mut automate_explores = false;
         if let Some(unit_id) = self.selected_unit {
             if let Some(view) = self.sim.unit_action_view(unit_id) {
                 if let Some((target, price, affordable)) = view.upgrade {
@@ -169,6 +172,9 @@ impl Game {
                         view.work_left == 0,
                     ));
                 }
+                entries.push(("Go to [G]".to_owned(), UiAction::BeginGoto, true));
+                entries.push(("Sentry [Y]".to_owned(), UiAction::Sentry, true));
+                automate_explores = view.automate_label.contains("Explor");
                 if view.fortify {
                     entries.push(("Fortify [F]".to_owned(), UiAction::Fortify, true));
                 }
@@ -215,11 +221,17 @@ impl Game {
             }
         }
 
+        // Civ III leads with the orders most units share, in its sheet's order.
+        entries.sort_by_key(|(_, action, _)| {
+            order_cell(action, automate_explores)
+                .filter(|cell| *cell <= 6)
+                .unwrap_or(u32::MAX)
+        });
         if entries.is_empty() {
             return;
         }
-        let width = 34.0_f32.min(available_width.max(1.0));
-        let gap = 5.0;
+        let width = 32.0;
+        let gap = 0.0;
         let step = width + gap;
         let capacity = (((available_width + gap) / step).floor() as usize).max(2);
         let paginated = entries.len() > capacity;
@@ -240,17 +252,28 @@ impl Game {
         }
         let row_width = visible.len() as f32 * step - gap;
         let x = (screen_width() - row_width) * 0.5;
-        let y = screen_height() - HUD_MARGIN - 34.0;
+        let y = screen_height() - HUD_MARGIN - 32.0;
         let mut tooltip = None;
         for (column, (label, action, enabled)) in visible.into_iter().enumerate() {
-            let rect = Rect::new(x + column as f32 * step, y, width, 34.0);
-            draw_ui_button(rect, "", enabled, false);
-            let color = if enabled {
-                Color::from_rgba(241, 238, 218, 255)
-            } else {
-                GRAY
-            };
-            draw_hud_icon(unit_action_icon(action.clone()), rect.center(), 21.0, color);
+            let rect = Rect::new((x + column as f32 * step).floor(), y, width, 32.0);
+            let cell = order_cell(&action, automate_explores);
+            let sheet = &art.orders[if enabled { button_state(rect) } else { 0 }];
+            let at = cell.unwrap_or(BLANK_CELL);
+            let source = Rect::new((at % 8) as f32 * 32.0, (at / 8) as f32 * 32.0, 32.0, 32.0);
+            sprite(sheet, source, rect.point());
+            // An order Civ III has no picture for keeps ours on a plain one.
+            if cell.is_none() {
+                let ink = Color::from_rgba(60, 34, 6, 255);
+                draw_hud_icon(unit_action_icon(action.clone()), rect.center(), 19.0, ink);
+            }
+            if !enabled {
+                draw_circle(
+                    rect.center().x,
+                    rect.center().y,
+                    15.0,
+                    Color::new(0.0, 0.0, 0.0, 0.45),
+                );
+            }
             if rect.contains(ui_pointer()) {
                 tooltip = Some((rect, label));
             }
@@ -280,8 +303,40 @@ impl Game {
     }
 }
 
+const BLANK_CELL: u32 = 59;
+
+/// The order's picture on Civ III's button sheet, eight to a row.
+fn order_cell(action: &UiAction, explores: bool) -> Option<u32> {
+    Some(match action {
+        UiAction::Wait => 1,
+        UiAction::Fortify => 2,
+        UiAction::Disband(None) => 3,
+        UiAction::BeginGoto => 4,
+        UiAction::Automate if explores => 5,
+        UiAction::Automate => 31,
+        UiAction::Sentry => 6,
+        UiAction::BoardOrDeboard => 7,
+        UiAction::UnloadAll => 8,
+        UiAction::Airlift(_) => 9,
+        UiAction::TerrainWork(WorkKind::Pillage(_)) => 10,
+        UiAction::BeginBombard => 11,
+        UiAction::BeginParadrop => 12,
+        UiAction::FoundCity => 21,
+        UiAction::Road => 22,
+        UiAction::Mine => 25,
+        UiAction::Irrigate => 26,
+        UiAction::TerrainWork(WorkKind::Cultivate) => 27,
+        UiAction::TerrainWork(WorkKind::Plant) => 29,
+        UiAction::TerrainWork(WorkKind::Clean(_)) => 30,
+        UiAction::JoinCity(_) => 57,
+        _ => return None,
+    })
+}
+
 pub(super) fn unit_action_icon(action: UiAction) -> HudIcon {
     match action {
+        UiAction::BeginGoto => HudIcon::More,
+        UiAction::Sentry => HudIcon::Shield,
         UiAction::FoundCity | UiAction::JoinCity(_) | UiAction::Produce(_) => HudIcon::City,
         UiAction::Road => HudIcon::Road,
         UiAction::Irrigate => HudIcon::Water,

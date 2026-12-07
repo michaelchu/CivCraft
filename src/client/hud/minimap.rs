@@ -136,14 +136,6 @@ impl Game {
                 }
             }
         }
-        draw_rectangle_lines(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
-            2.0,
-            Color::from_rgba(160, 126, 61, 255),
-        );
     }
 }
 

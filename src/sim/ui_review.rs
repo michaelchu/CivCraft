@@ -11,6 +11,12 @@ mod tests;
 pub(crate) struct ReviewFixture<'a>(pub(in crate::sim) &'a mut Simulation);
 
 impl ReviewFixture<'_> {
+    #[cfg(test)]
+    pub(crate) fn warrior(&mut self, x: i32, y: i32) -> u32 {
+        self.0
+            .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)
+    }
+
     pub(crate) fn leader_army(&mut self) -> u32 {
         let sim = &mut self.0;
         sim.units.clear();

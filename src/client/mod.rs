@@ -156,6 +156,16 @@ pub(crate) enum UiAction {
     ToggleSfxMute,
     SetSfxVolume(u8),
     ActionPage(usize),
+    /// Arms the go-to order.
+    BeginGoto,
+    Sentry,
+    /// Selects the units on this tile that can march together, or only
+    /// those of the selected type, and arms the go-to order.
+    SelectStack(bool),
+    /// The previous or next of the player's cities; 0 shows the current one.
+    CycleCity(i32),
+    /// The previous or next unit; 0 centres on the selected one.
+    CycleUnit(i32),
     EndTurn,
     ToggleSpaceship,
     /// Sets the science, tax and luxury split from a rate slider.
@@ -327,6 +337,8 @@ pub(crate) struct Game {
     pub(crate) selected_unit: Option<u32>,
     pub(crate) selected_units: Vec<u32>,
     selected_city: Option<u32>,
+    /// The city the arrows above the info box last showed.
+    viewed_city: Option<u32>,
     waiting_units: std::collections::BTreeSet<u32>,
     pending_city_view: Option<u32>,
     action_page: usize,
@@ -441,6 +453,7 @@ impl Game {
             selected_unit,
             selected_units: selected_unit.into_iter().collect(),
             selected_city: None,
+            viewed_city: None,
             waiting_units: Default::default(),
             pending_city_view: None,
             action_page: 0,
@@ -616,11 +629,6 @@ impl Game {
         }
     }
 
-    fn selected_unit_index(&self) -> Option<usize> {
-        let id = self.selected_unit?;
-        self.sim.is_human_unit(id).then_some(0)
-    }
-
     fn selected_city_index(&self) -> Option<usize> {
         let id = self.selected_city?;
         self.sim.city_exists(id).then_some(0)
@@ -642,6 +650,105 @@ impl Game {
         if let Some(id) = next
             && let Some((x, y)) = self.sim.unit_position_view(id)
         {
+            self.focus_camera_on(x, y);
+        }
+    }
+
+    fn toggle_goto(&mut self) {
+        let on = self.targeting != TargetingMode::Goto;
+        self.targeting = if on {
+            TargetingMode::Goto
+        } else {
+            TargetingMode::None
+        };
+        self.notify(if on {
+            "Go-to active: choose a destination tile."
+        } else {
+            "Go-to cancelled."
+        });
+    }
+
+    fn sentry_selected_unit(&mut self) {
+        if let Some(id) = self.selected_unit
+            && let Some(view) = self.sim.unit_action_view(id)
+            && self.sim.apply(Command::Sentry(id))
+        {
+            self.notify(format!("{} is now on sentry duty.", view.unit_name));
+            self.select_next_unit();
+        }
+    }
+
+    /// Fortified, working and carried units stay behind.
+    fn select_stack(&mut self, same_type: bool) {
+        let Some(active) = self.selected_unit else {
+            return;
+        };
+        let Some((x, y)) = self.sim.unit_position_view(active) else {
+            return;
+        };
+        let kind_of = |id| self.sim.unit_context_view_by_id(id).map(|view| view.kind);
+        let kind = kind_of(active);
+        let ids: Vec<u32> = self
+            .sim
+            .human_units_at_view(x, y)
+            .iter()
+            .map(|unit| unit.id)
+            .filter(|&id| {
+                self.sim
+                    .unit_context_view_by_id(id)
+                    .is_some_and(|view| view.can_march)
+                    && (!same_type || kind_of(id) == kind)
+            })
+            .collect();
+        if ids.is_empty() {
+            self.notify("No unit here is free to move.");
+            return;
+        }
+        self.select_unit_group(ids, Some(active));
+        self.targeting = TargetingMode::None;
+        self.toggle_goto();
+    }
+
+    fn cycle_city(&mut self, step: i32) {
+        let cities: Vec<_> = self
+            .sim
+            .minimap_city_views()
+            .into_iter()
+            .filter(|city| city.owner == HUMAN)
+            .collect();
+        if cities.is_empty() {
+            return;
+        }
+        let current = self
+            .viewed_city
+            .and_then(|id| cities.iter().position(|city| city.id == id));
+        let next = match current {
+            Some(index) => (index as i32 + step).rem_euclid(cities.len() as i32) as usize,
+            None => 0,
+        };
+        let city = &cities[next];
+        self.viewed_city = Some(city.id);
+        self.focus_camera_on(city.x, city.y);
+        if step == 0 {
+            self.show_city_info(city.id);
+        }
+    }
+
+    fn cycle_unit(&mut self, step: i32) {
+        let ids: Vec<u32> = self.sim.selectable_unit_ids_view().collect();
+        let current = self
+            .selected_unit
+            .and_then(|id| ids.iter().position(|&other| other == id));
+        let next = match current {
+            Some(index) => ids[(index as i32 + step).rem_euclid(ids.len() as i32) as usize],
+            None => match ids.first() {
+                Some(&first) => first,
+                None => return,
+            },
+        };
+        self.action_page = 0;
+        self.set_unit_selection(vec![next], Some(next));
+        if let Some((x, y)) = self.sim.unit_position_view(next) {
             self.focus_camera_on(x, y);
         }
     }

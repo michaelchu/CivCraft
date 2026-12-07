@@ -382,6 +382,11 @@ impl Game {
                     self.select_next_unit();
                 }
             }
+            UiAction::BeginGoto => self.toggle_goto(),
+            UiAction::Sentry => self.sentry_selected_unit(),
+            UiAction::SelectStack(same_type) => self.select_stack(same_type),
+            UiAction::CycleCity(step) => self.cycle_city(step),
+            UiAction::CycleUnit(step) => self.cycle_unit(step),
             UiAction::Wait => {
                 self.wait_selected_unit();
             }

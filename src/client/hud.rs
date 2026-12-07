@@ -1,9 +1,8 @@
 //! Heads-up display composition and its map, overview, and status panels.
 
 use super::*;
-mod context_panel;
+mod console;
 mod icons;
-mod info_block;
 mod minimap;
 pub(super) use minimap::MinimapCache;
 
@@ -22,9 +21,8 @@ fn new_important_toast(
     (newest_seen, toast)
 }
 
-pub(super) use context_panel::{EMPTY_CARD_H, unit_card_height, unit_status_inline};
+pub(super) use console::{ConsoleArt, button_state};
 pub(super) use icons::{HudIcon, draw_hud_icon};
-pub(super) use info_block::INFO_BLOCK_H;
 
 /// Messages start under the three buttons.
 const MESSAGE_TOP: f32 = super::main_menu::NAV_BOTTOM + 6.0;
@@ -32,49 +30,12 @@ const MESSAGE_TOP: f32 = super::main_menu::NAV_BOTTOM + 6.0;
 impl Game {
     pub(super) fn draw_hud(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let mut actions = Vec::new();
-        self.draw_minimap();
+        self.draw_minimap_frame(&assets.console, &mut actions);
         self.hud_elements_drawn += 1;
-
-        let context = self.context_rect();
-        draw_hud_card(context);
-        let end = Rect::new(
-            context.x + 10.0,
-            context.bottom() - 38.0,
-            context.w - 20.0,
-            28.0,
-        );
-        let info = self.draw_context_panel(assets, context, end.y);
-        draw_ui_button(end, "", !self.turn_busy(), true);
-        let shortcut = "Shift+Enter";
-        let shortcut_width = measure_cached(shortcut, 11).width;
-        draw_text(
-            if self.turn_busy() {
-                "Processing turn..."
-            } else {
-                "End Turn"
-            },
-            end.x + 8.0,
-            end.y + 18.0,
-            13.0,
-            WHITE,
-        );
-        draw_text(
-            shortcut,
-            end.right() - 8.0 - shortcut_width,
-            end.y + 18.0,
-            11.0,
-            Color::from_rgba(241, 223, 189, 255),
-        );
-        actions.push((context, UiAction::BlockMapClick));
-        actions.push((end, UiAction::EndTurn));
-        // The year, gold and government open the Domestic Advisor.
-        if let Some(info) = info {
-            actions.push((info, UiAction::ToggleCityList));
-        }
+        self.draw_info_box(assets, &mut actions);
         self.hud_elements_drawn += 1;
-
-        let action_width = screen_width() - 2.0 * (Self::corner_width() + 2.0 * HUD_MARGIN);
-        self.draw_action_strip(&mut actions, action_width);
+        let between = screen_width() - 2.0 * (Self::info_box_rect().w + HUD_MARGIN);
+        self.draw_action_strip(&assets.console, &mut actions, between);
         self.draw_messages(&mut actions, screen_width() - 2.0 * HUD_MARGIN);
         self.draw_nav_buttons(&assets.menu, &mut actions);
         self.hud_elements_drawn += 1;

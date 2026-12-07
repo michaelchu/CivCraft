@@ -151,30 +151,6 @@ impl Simulation {
             map_tiles: city_map_tiles,
         })
     }
-
-    pub(crate) fn city_context_view(&self, city_id: u32) -> Option<CityContextView> {
-        let city = self.city_by_id(city_id)?;
-        let forecast = self.city_forecast(city);
-        Some(CityContextView {
-            name: city.name.clone(),
-            size: city.size,
-            foreign_citizens: city.size - city.domestic_citizens(),
-            food: forecast.food,
-            shields: forecast.shields,
-            trade: forecast.trade,
-            illness: self.city_illness(city, forecast.shields),
-            food_store: city.food,
-            growth_box: Self::growth_box(city.size),
-            production_name: city.production.name(),
-            production_stock: city.shields,
-            production_cost: self.production_cost(city.owner, city.production),
-            culture: self.city_culture_score(city),
-            culture_per_turn: self.city_culture_per_turn(city),
-            next_border_threshold: crate::sim::culture::next_city_culture_border_threshold(
-                self.city_culture_score(city),
-            ),
-        })
-    }
 }
 
 #[cfg(test)]

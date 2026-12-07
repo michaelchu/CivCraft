@@ -89,7 +89,7 @@ from restoring a previously selected unit on its first draw.
 
 | Surface | Cleanup |
 | --- | --- |
-| Control buttons | Civ III's three buttons at the top left: the Main Menu (load, new game, preferences with sound, save, quit), the Civilopedia (not built, inert) and diplomacy. The year, gold and government box opens the Domestic Advisor. |
+| Control buttons | Civ III's three buttons at the top left: the Main Menu (load, new game, preferences with sound, save, quit), the Civilopedia (not built, inert) and diplomacy. The year, gold and government box opens the Domestic Advisor. Civ III's framed minimap and info box fill the bottom corners, with its next turn swirl, cycle and stack buttons, letter buttons and round order buttons. |
 | Map overlays | The map fills the whole window. The minimap sits in the lower left. The context card and End Turn sit in the lower right, and the card always shows year, government, gold and research progress. Recent messages sit below the floating buttons. |
 | Action strip | One centered row of icons. Hover shows the action and its shortcut when available. More opens the next page of actions. |
 | City manager | Wider responsive modal; separate name, forecast, progress and specialist rows; production grid adapts rows and columns to available space. |

@@ -317,15 +317,28 @@ impl Simulation {
         } else {
             status
         };
-        let player = &self.players[unit.owner];
         UnitContextView {
             kind: unit.kind,
             owner: unit.owner,
             era_index: self.research_era(unit.owner).index(),
-            owner_name: player.name.clone(),
             terrain_name: self.tile(unit.x, unit.y).terrain.name(),
             status,
             moves_left: unit.moves_left,
+            can_march: unit.transport.is_none()
+                && unit.work_left == 0
+                && !matches!(unit.state, UnitState::Fortifying | UnitState::Fortified),
+            rank: unit.rank_name(),
+            attack: self.unit_attack_strength(unit),
+            defense: unit.kind.stats().defense,
+            moves: {
+                let fragments = super::super::movement_rules::campaign_move_fragments();
+                let full = if unit.kind == UnitKind::Army {
+                    self.army_move_rate(unit) / fragments
+                } else {
+                    unit.kind.stats().moves
+                };
+                (move_points(unit.moves_left, fragments), full)
+            },
         }
     }
 
@@ -338,5 +351,29 @@ impl Simulation {
 
     pub(crate) fn unit_context_view_by_id(&self, id: u32) -> Option<UnitContextView> {
         self.unit_by_id(id).map(|unit| self.unit_context_view(unit))
+    }
+}
+
+/// Whole points, with the fraction a road leaves over: "2", "1 2/3".
+fn move_points(left: i32, fragments: i32) -> String {
+    let (whole, part) = (left.max(0) / fragments, left.max(0) % fragments);
+    let (mut a, mut b) = (part, fragments);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    match (whole, part) {
+        (_, 0) => whole.to_string(),
+        (0, _) => format!("{}/{}", part / a, fragments / a),
+        _ => format!("{whole} {}/{}", part / a, fragments / a),
+    }
+}
+
+#[cfg(test)]
+mod move_point_tests {
+    #[test]
+    fn move_points_show_the_fraction_left_by_roads() {
+        for (left, shown) in [(12, "2"), (10, "1 2/3"), (3, "1/2"), (0, "0")] {
+            assert_eq!(super::move_points(left, 6), shown);
+        }
     }
 }

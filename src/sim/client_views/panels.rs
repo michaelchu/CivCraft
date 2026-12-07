@@ -149,9 +149,24 @@ impl Simulation {
             gold: player.gold,
             government_name: player.government.name(),
             research_name: research.name(),
-            research_points: player.research,
-            research_cost: self.target_cost(owner, research),
             spaceship_status: self.spaceship_status(owner),
+            civ_name: player.name.clone(),
+            rates: if player.government == Government::during_revolution() {
+                [0, 0, 100]
+            } else {
+                player.rates
+            },
+            gold_per_turn: {
+                let domestic = self.domestic_view(owner);
+                domestic.city_income + domestic.interest
+                    - domestic.maintenance
+                    - domestic.unit_costs
+            },
+            research_turns: {
+                let rate = self.research_rate_view(owner);
+                let missing = (self.target_cost(owner, research) - player.research).max(0);
+                (rate > 0).then(|| ((missing + rate - 1) / rate).max(1))
+            },
         })
     }
 

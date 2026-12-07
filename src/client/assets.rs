@@ -107,6 +107,7 @@ pub(crate) struct Assets {
     pub(super) advisor_tabs: super::advisor_tabs::AdvisorTabs,
     pub(super) foreign: super::foreign_list::ForeignArt,
     pub(super) menu: super::main_menu::MenuArt,
+    pub(super) console: super::hud::ConsoleArt,
     pub(super) diplomacy: super::diplomacy_screen::DiplomacyArt,
     pub(super) source_fog: Texture2D,
     pub(super) hut_sound: Option<std::path::PathBuf>,
@@ -183,6 +184,7 @@ impl Assets {
         let trade = super::trade_list::TradeArt::load(&context.media)?;
         let foreign = super::foreign_list::ForeignArt::load(&context.media)?;
         let menu = super::main_menu::MenuArt::load(&context.media)?;
+        let console = super::hud::ConsoleArt::load(&context.media)?;
         let diplomacy = super::diplomacy_screen::DiplomacyArt::load(&context.media)?;
         Ok(Self {
             art_tileset,
@@ -191,6 +193,7 @@ impl Assets {
             culture,
             foreign,
             menu,
+            console,
             trade,
             advisor_tabs,
             diplomacy,

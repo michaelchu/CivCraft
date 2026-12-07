@@ -5,11 +5,11 @@
 
 use super::ui_review::{ReviewFixture, ReviewState};
 use super::{
-    CityContextView, CityManagerView, Command, DiplomacyMeetingView, DiplomacyRivalView,
-    EspionageRivalView, GameOverView, GotoPreview, GovernmentView, MinimapCityView,
-    MinimapTileView, MusicCueView, Pact, PresentationEventView, RenderTileView, RenderedCityView,
-    RenderedUnitView, ResearchProgressView, SelectableUnitView, Simulation, SpaceshipAssemblyView,
-    Tech, TechnologyResearchView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
+    CityManagerView, Command, DiplomacyMeetingView, DiplomacyRivalView, EspionageRivalView,
+    GameOverView, GotoPreview, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView,
+    Pact, PresentationEventView, RenderTileView, RenderedCityView, RenderedUnitView,
+    ResearchProgressView, SelectableUnitView, Simulation, SpaceshipAssemblyView, Tech,
+    TechnologyResearchView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
     UnitFidgetView,
 };
 use crate::world::topology::MapWrap;
@@ -248,10 +248,6 @@ impl ClientSimulation {
         unit: &RenderedUnitView,
     ) -> Option<UnitContextView> {
         self.simulation.unit_context_view_for_rendered(unit)
-    }
-
-    pub(crate) fn city_context_view(&self, city_id: u32) -> Option<CityContextView> {
-        self.simulation.city_context_view(city_id)
     }
 
     pub(crate) fn city_governor_preview(&self, city_id: u32) -> Option<[i32; 6]> {

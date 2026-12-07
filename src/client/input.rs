@@ -178,24 +178,10 @@ impl Game {
             self.perform_action(UiAction::Automate);
         }
         if is_key_pressed(KeyCode::G) {
-            self.targeting = if self.targeting == TargetingMode::Goto {
-                TargetingMode::None
-            } else {
-                TargetingMode::Goto
-            };
-            self.notify(if self.targeting == TargetingMode::Goto {
-                "Go-to active: choose a destination tile."
-            } else {
-                "Go-to cancelled."
-            });
+            self.perform_action(UiAction::BeginGoto);
         }
-        if is_key_pressed(KeyCode::Y)
-            && let Some(id) = self.selected_unit
-            && let Some(view) = self.sim.unit_action_view(id)
-            && self.sim.apply(Command::Sentry(id))
-        {
-            self.notify(format!("{} is now on sentry duty.", view.unit_name));
-            self.select_next_unit();
+        if is_key_pressed(KeyCode::Y) {
+            self.perform_action(UiAction::Sentry);
         }
         if is_key_pressed(KeyCode::Space) {
             self.perform_action(UiAction::Wait);
@@ -279,43 +265,6 @@ impl Game {
 
     pub(super) fn viewport_rect() -> Rect {
         Rect::new(0.0, 0.0, screen_width(), screen_height())
-    }
-
-    pub(super) fn context_rect(&self) -> Rect {
-        let width = Self::corner_width();
-        let height = if self.selected_unit_index().is_some() {
-            let inline = self
-                .selected_unit
-                .and_then(|id| self.sim.unit_context_view_by_id(id))
-                .is_none_or(|view| hud::unit_status_inline(&view, width));
-            hud::unit_card_height(inline)
-        } else if self.selected_city_index().is_some() {
-            174.0 + hud::INFO_BLOCK_H + 4.0
-        } else {
-            hud::EMPTY_CARD_H
-        };
-        Rect::new(
-            screen_width() - HUD_MARGIN - width,
-            screen_height() - HUD_MARGIN - height,
-            width,
-            height,
-        )
-    }
-
-    pub(super) fn corner_width() -> f32 {
-        (screen_width() * 0.27).min(252.0)
-    }
-
-    pub(super) fn minimap_rect(&self) -> Rect {
-        let aspect = (2 * self.sim.map_wrap().width()) as f32 / self.sim.map_wrap().height() as f32;
-        let width = Self::corner_width().min(174.0 * aspect);
-        let height = width / aspect;
-        Rect::new(
-            HUD_MARGIN,
-            screen_height() - HUD_MARGIN - height,
-            width,
-            height,
-        )
     }
 
     pub(super) fn minimap_tile_origin(&self, rect: Rect, x: i32, y: i32) -> Vec2 {
