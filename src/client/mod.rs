@@ -243,6 +243,8 @@ pub(crate) enum UiAction {
 
     ToggleDiplomacy,
     ToggleEspionage,
+    /// The shield on a city's banner: that civilization is already chosen.
+    OpenEspionageFor(usize),
     EspionageOpponent(usize),
     /// Spy missions rather than diplomatic ones.
     EspionageType(bool),
@@ -431,6 +433,8 @@ pub(crate) struct Game {
     dragging: bool,
     drag_last: Vec2,
     left_map_press: Option<LeftMapPress>,
+    /// Where the last map drawn put each espionage shield, and whose it is.
+    espionage_badges: std::cell::RefCell<Vec<(Rect, usize)>>,
     goto_drag_unit: Option<u32>,
     stack_menu: Option<StackMenu>,
 }
@@ -536,6 +540,7 @@ impl Game {
             dragging: false,
             drag_last: vec2(0.0, 0.0),
             left_map_press: None,
+            espionage_badges: Default::default(),
             goto_drag_unit: None,
             stack_menu: None,
         }

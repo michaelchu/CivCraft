@@ -566,6 +566,18 @@ impl Game {
         let Some((x, y)) = self.screen_to_world(mouse) else {
             return;
         };
+        if self.targeting == TargetingMode::None && !self.context_rect().contains(mouse) {
+            let shield = self
+                .espionage_badges
+                .borrow()
+                .iter()
+                .find(|(rect, _)| rect.contains(mouse))
+                .map(|(_, owner)| *owner);
+            if let Some(owner) = shield {
+                self.perform_action(UiAction::OpenEspionageFor(owner));
+                return;
+            }
+        }
         match self.targeting {
             TargetingMode::None => {
                 let stack = self.sim.human_units_at_view(x, y);

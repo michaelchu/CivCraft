@@ -237,6 +237,18 @@ impl Simulation {
         })
     }
 
+    /// Our Intelligence Agency's city, or a rival capital we can act against.
+    pub(in crate::sim) fn shows_espionage_shield(&self, city: &City) -> bool {
+        if city.owner == HUMAN {
+            return city.has_building(Building::INTELLIGENCE_AGENCY);
+        }
+        let spy = self
+            .diplomacy
+            .get(&Self::relation_key(HUMAN, city.owner))
+            .is_some_and(|relation| relation.spy[0].is_some());
+        city.has_building(Building::PALACE) && (spy || self.has_embassy(HUMAN, city.owner))
+    }
+
     fn has_active_intelligence_agency(&self, owner: usize) -> bool {
         self.cities
             .iter()
@@ -1019,3 +1031,31 @@ fn propaganda_culture_modifier(attacker_culture: i64, defender_culture: i64) -> 
 #[cfg(test)]
 #[path = "espionage/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod shield_tests {
+    use super::*;
+
+    #[test]
+    fn the_espionage_shield_marks_our_agency_and_capitals_we_can_reach() {
+        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        sim.cities.clear();
+        sim.create_city(HUMAN, 20, 24);
+        sim.create_city(1, 40, 24);
+        let shields = |sim: &Simulation| {
+            sim.cities
+                .iter()
+                .map(|city| sim.shows_espionage_shield(city))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shields(&sim), [false, false]);
+
+        sim.cities[0].buildings.push(Building::INTELLIGENCE_AGENCY);
+        assert_eq!(shields(&sim), [true, false]);
+
+        let key = Simulation::relation_key(HUMAN, 1);
+        sim.diplomacy.entry(key).or_default().embassy[0] = true;
+        assert!(sim.cities[1].has_building(Building::PALACE));
+        assert_eq!(shields(&sim), [true, true]);
+    }
+}

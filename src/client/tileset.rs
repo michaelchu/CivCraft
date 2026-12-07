@@ -1303,6 +1303,7 @@ pub(super) struct ArtTileset {
     river_delta: Texture2D,
     river_mountain: Texture2D,
     movement_indicators: Texture2D,
+    city_icons: Texture2D,
     resources: Option<ResourceArt>,
     cities: HashMap<&'static str, Texture2D>,
     territory: TerritoryArt,
@@ -1500,6 +1501,21 @@ struct EffectAnimation {
     duration_seconds: f64,
     /// The FLC's own delay between frames, for effects that loop.
     frame_seconds: f64,
+}
+
+/// The three 18-pixel cells of Civ III's `city icons.pcx`, made to be
+/// stacked on one another.
+#[derive(Clone, Copy)]
+pub(super) enum CityIcon {
+    EspionageShield,
+    CapitalStar,
+    CapitalDot,
+}
+
+impl CityIcon {
+    fn source(self) -> Rect {
+        Rect::new(1.0 + 19.0 * self as u8 as f32, 1.0, 18.0, 18.0)
+    }
 }
 
 /// Which frame of a looping animation shows `elapsed` seconds into play.
@@ -1895,6 +1911,16 @@ impl ArtTileset {
         };
         let movement_indicators = Texture2D::from_image(&movement_image);
         movement_indicators.set_filter(FilterMode::Nearest);
+        let icons_path = theme
+            .media
+            .base_policy()
+            .resolve("Art/Cities/city icons.pcx")?;
+        let icons_bytes = fs::read(&icons_path)
+            .map_err(|error| AssetError::io("read asset", &icons_path, error))?;
+        let icons_image = decode_pcx(&icons_bytes, &DEFAULT_PCX_TRANSPARENT_INDICES)
+            .map_err(|error| AssetError::decode(&icons_path, error))?;
+        let city_icons = Texture2D::from_image(&icons_image);
+        city_icons.set_filter(FilterMode::Nearest);
         let resources = theme.image("resources", "resources.png", (300, 300), false)?;
         let shadows = theme.image(
             "resource-shadows",
@@ -2056,6 +2082,7 @@ impl ArtTileset {
             river_delta,
             river_mountain,
             movement_indicators,
+            city_icons,
             resources,
             cities,
             territory,
@@ -2113,6 +2140,21 @@ impl ArtTileset {
         // Aim at the middle of the frame's slot: draw_effect_animation floors.
         let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
         Self::draw_effect_animation(effect, 0, progress, center, zoom);
+    }
+
+    /// One of the icons on a city's banner, `size` pixels square.
+    pub(super) fn draw_city_icon(&self, icon: CityIcon, position: Vec2, size: f32) {
+        draw_texture_ex(
+            &self.city_icons,
+            position.x.round(),
+            position.y.round(),
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(size, size)),
+                source: Some(icon.source()),
+                ..Default::default()
+            },
+        );
     }
 
     pub(super) fn draw_bomb_effect(

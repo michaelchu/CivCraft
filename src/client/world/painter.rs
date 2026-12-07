@@ -177,6 +177,7 @@ impl<'a> WorldPainter<'a> {
             zoom: self.game.zoom,
             interactive: true,
         };
+        self.game.espionage_badges.borrow_mut().clear();
         self.draw_view(assets, view, || {}, || {});
     }
 
@@ -691,7 +692,7 @@ impl<'a> WorldPainter<'a> {
             if tile.seen
                 && let Some(city) = cities.get(&(x, y)).copied()
             {
-                game.draw_city_label_at_zoom(city, center, view.zoom);
+                game.draw_city_label_at_zoom(assets, city, center, view.zoom);
             }
         }
         for &(x, y, center) in &order {

@@ -1,5 +1,6 @@
 //! Rendering of cities, units, and other world entities.
 
+use super::super::tileset::CityIcon;
 use super::*;
 
 /// Civ III FLIC direction row 2 faces southeast, toward the lower right.
@@ -85,7 +86,13 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_city_label_at_zoom(&self, city: &RenderedCityView, center: Vec2, zoom: f32) {
+    pub(super) fn draw_city_label_at_zoom(
+        &self,
+        assets: &Assets,
+        city: &RenderedCityView,
+        center: Vec2,
+        zoom: f32,
+    ) {
         let top_text = city.growth_label.as_ref().map_or_else(
             || city.name.clone(),
             |growth| format!("{} : {growth}", city.name),
@@ -118,16 +125,17 @@ impl Game {
         let size_text = city.size.to_string();
         let size_font = (19.0 * zoom).max(14.0);
         let size_metrics = measure_cached(&size_text, size_font as u16);
-        let star_radius = (7.0 * zoom).max(5.5);
+        let icon_size = (18.0 * zoom).max(14.0).round();
+        let badge = city.capital || city.espionage;
         let side_padding = (4.0 * zoom).max(2.5);
-        let side_width = size_metrics.width.max(star_radius * 2.0) + side_padding * 2.0;
-        let width = center_width + side_width * if city.capital { 2.0 } else { 1.0 };
+        let side_width = size_metrics.width.max(icon_size) + side_padding * 2.0;
+        let width = center_width + side_width * if badge { 2.0 } else { 1.0 };
         let left = center.x - width * 0.5;
         let palette_index = self.sim.player_team_palette_view(city.owner);
         let owner_color = player_color(palette_index, city.owner);
 
         // Civ III's city banner is a three-part bar: population, two centered
-        // information rows, and a capital badge.
+        // information rows, and the capital and espionage icons.
         draw_rectangle(
             left,
             top,
@@ -145,7 +153,7 @@ impl Game {
             height,
             Color::from_rgba(19, 20, 18, 185),
         );
-        if city.capital {
+        if badge {
             draw_rectangle(
                 left + side_width + center_width,
                 top,
@@ -173,7 +181,7 @@ impl Game {
             1.0,
             Color::from_rgba(15, 15, 13, 235),
         );
-        if city.capital {
+        if badge {
             draw_line(
                 left + side_width + center_width,
                 top,
@@ -224,35 +232,24 @@ impl Game {
             );
         }
 
-        if city.capital {
-            let star_center = vec2(
-                left + side_width + center_width + side_width * 0.5,
-                top + height * 0.5,
+        if badge {
+            let box_left = left + side_width + center_width;
+            let position = vec2(
+                box_left + (side_width - icon_size) * 0.5,
+                top + (height - icon_size) * 0.5,
             );
-            let outer = star_radius;
-            let inner = outer * 0.43;
-            let mut points = [Vec2::ZERO; 10];
-            for (index, point) in points.iter_mut().enumerate() {
-                let angle =
-                    -std::f32::consts::FRAC_PI_2 + index as f32 * std::f32::consts::PI / 5.0;
-                let radius = if index % 2 == 0 { outer } else { inner };
-                *point = star_center + vec2(angle.cos(), angle.sin()) * radius;
+            let icons = [
+                (city.espionage, CityIcon::EspionageShield),
+                (city.capital, CityIcon::CapitalStar),
+                (city.capital, CityIcon::CapitalDot),
+            ];
+            for (_, icon) in icons.into_iter().filter(|(shown, _)| *shown) {
+                assets.art_tileset.draw_city_icon(icon, position, icon_size);
             }
-            for index in 0..points.len() {
-                draw_triangle(
-                    star_center,
-                    points[index],
-                    points[(index + 1) % points.len()],
-                    Color::from_rgba(255, 225, 67, 255),
-                );
-                draw_line(
-                    points[index].x,
-                    points[index].y,
-                    points[(index + 1) % points.len()].x,
-                    points[(index + 1) % points.len()].y,
-                    1.0,
-                    Color::from_rgba(42, 34, 12, 255),
-                );
+            if city.espionage {
+                self.espionage_badges
+                    .borrow_mut()
+                    .push((Rect::new(box_left, top, side_width, height), city.owner));
             }
         }
         if self.selected_city == Some(city.id) {

@@ -455,6 +455,13 @@ impl Game {
                 self.overlay.toggle(Overlay::Espionage);
                 self.espionage = Default::default();
             }
+            UiAction::OpenEspionageFor(owner) => {
+                self.overlay = Overlay::Espionage;
+                self.espionage = Default::default();
+                if owner != HUMAN {
+                    self.espionage.pick(owner);
+                }
+            }
             UiAction::EspionageOpponent(owner) => self.espionage.pick(owner),
             UiAction::EspionageType(spy) => {
                 self.espionage.spy = spy;

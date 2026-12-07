@@ -218,6 +218,7 @@ impl Simulation {
             disorder: observed.disorder,
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
+            espionage: self.shows_espionage_shield(city),
             growth_label,
             production_label,
         }
