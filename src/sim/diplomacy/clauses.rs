@@ -12,6 +12,10 @@ const EMBARGO_ROUTE_COST: i64 = 30;
 /// What the AI asks for letting another nation's army cross its land.
 const PASSAGE_COST: i64 = 60;
 const PASSAGE_VALUE: i64 = 30;
+/// Love at which an exchange of passage costs a nation nothing.
+const PASSAGE_FRIEND_LOVE: i64 = 100;
+/// Turns before a computer player raises these pacts with someone again.
+const CLAUSE_ASK_TURNS: i32 = 30;
 /// What an introduction is worth to either side.
 const CONTACT_COST: i64 = 50;
 const CONTACT_VALUE: i64 = 40;
@@ -177,7 +181,10 @@ impl Simulation {
             values.push(-PASSAGE_COST);
         }
         if receive.passage() {
-            values.push(PASSAGE_VALUE);
+            // Between friends, an exchange of passage pays for itself.
+            let friends = give.passage()
+                && i64::from(self.diplomatic_love(owner, other)) >= PASSAGE_FRIEND_LOVE;
+            values.push(if friends { PASSAGE_COST } else { PASSAGE_VALUE });
         }
         if give.protection() && receive.protection() {
             let love = i64::from(self.diplomatic_love(owner, other));
@@ -208,6 +215,61 @@ impl Simulation {
         values.extend(give.workers().iter().map(|&id| -self.worker_worth(id)));
         values.extend(receive.workers().iter().map(|&id| self.worker_worth(id)));
         Some(values)
+    }
+
+    /// A computer player puts the first of these it would sign on the table:
+    /// an embargo of an enemy, Mutual Protection, then Right of Passage.
+    pub(super) fn advance_clause_negotiation(&mut self, owner: usize, other: usize) -> bool {
+        let memory = self
+            .ai_diplomatic_memory
+            .entry((owner, other))
+            .or_insert_with(|| DiplomaticMemory::for_pair(owner, other));
+        if memory.asked_clause_after > self.turn {
+            return false;
+        }
+        let key = Self::relation_key(owner, other);
+        let (mine, theirs) = (usize::from(owner == key.1), usize::from(owner != key.1));
+        let clause = |mine_terms: Concessions, their_terms: Concessions| {
+            let mut offer = TreatyOffer::default();
+            offer.terms[mine] = mine_terms;
+            offer.terms[theirs] = their_terms;
+            offer
+        };
+        let none = Concessions::default();
+        let embargoes = self.treaty_embargo_targets(other, owner);
+        let mut candidates: Vec<TreatyOffer> = embargoes
+            .into_iter()
+            .filter(|&target| self.at_war(owner, target))
+            .filter_map(|target| {
+                let price = if self.at_war(other, target) {
+                    0
+                } else {
+                    EMBARGO_BASE_COST
+                        + EMBARGO_ROUTE_COST * self.trade_routes_between(other, target)
+                };
+                let gold = i32::try_from(price).ok()?;
+                (gold <= self.players[owner].gold).then(|| {
+                    let pay = Concessions {
+                        gold,
+                        ..Concessions::default()
+                    };
+                    clause(pay, none.add_embargo(target))
+                })
+            })
+            .collect();
+        candidates.push(clause(none.set_protection(true), none.set_protection(true)));
+        candidates.push(clause(none.set_passage(true), none.set_passage(true)));
+        let Some(offer) = candidates
+            .into_iter()
+            .find(|offer| self.accepted_gifts(key.0, key.1, offer).is_some())
+        else {
+            return false;
+        };
+        if let Some(memory) = self.ai_diplomatic_memory.get_mut(&(owner, other)) {
+            memory.asked_clause_after = self.turn.saturating_add(CLAUSE_ASK_TURNS);
+        }
+        self.send_ai_negotiated_offer(owner, other, &offer, "treaty_clause");
+        true
     }
 
     /// A nation that is attacked calls on its protectors, who declare war on

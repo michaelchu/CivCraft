@@ -367,3 +367,48 @@ fn protection_deals_survive_a_save() {
     assert!(loaded.protection_between(HUMAN, 1));
     assert!(loaded.passage_granted(HUMAN, 1));
 }
+
+/// What `owner` has put on the table for the human, if anything.
+fn proposed(game: &mut Simulation) -> Option<TreatyOffer> {
+    game.advance_clause_negotiation(1, HUMAN);
+    game.diplomacy[&(HUMAN, 1)].offer.clone()
+}
+
+#[test]
+fn a_friendly_computer_player_proposes_pacts_and_does_not_nag() {
+    let mut game = game();
+    let first = proposed(&mut game).expect("friends are asked");
+    assert!(
+        first.terms.iter().all(Concessions::protection),
+        "protection first"
+    );
+    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().offer = None;
+    assert_eq!(proposed(&mut game), None, "not again at once");
+
+    let mut game = self::game();
+    game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        protection: true,
+        started: game.turn,
+        ..Default::default()
+    });
+    let next = proposed(&mut game).expect("passage remains");
+    assert!(next.terms.iter().all(Concessions::passage));
+}
+
+#[test]
+fn a_computer_player_at_war_asks_for_an_embargo_on_its_enemy() {
+    let mut game = game();
+    introduce(&mut game, 1, 2, Pact::War);
+    introduce(&mut game, HUMAN, 2, Pact::Peace);
+    let offer = proposed(&mut game).expect("an embargo is asked for");
+    assert_eq!(offer.terms[0].embargoes(), [2]);
+    assert!(offer.terms[1].gold > 0, "and paid for");
+}
+
+#[test]
+fn an_unfriendly_computer_player_proposes_nothing() {
+    let mut game = game();
+    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust = [-5_000; 2];
+    assert_eq!(proposed(&mut game), None);
+}

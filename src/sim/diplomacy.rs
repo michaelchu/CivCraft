@@ -397,6 +397,8 @@ pub(super) struct DiplomaticMemory {
     pub(super) spam: i32,
     pub(super) asked_peace: i32,
     pub(super) asked_alliance: i32,
+    #[serde(default)]
+    pub(super) asked_clause_after: i32,
     pub(super) asked_ceasefire: i32,
     pub(super) strongest_pact: Pact,
 }

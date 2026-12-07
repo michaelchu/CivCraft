@@ -405,8 +405,9 @@ impl Simulation {
             );
             if let Some(choice) = selected {
                 self.send_ai_negotiated_offer(owner, other, &choice.offer, "proactive_trade");
-            } else {
-                self.advance_need_negotiation(owner, other, true);
+            } else if !self.advance_need_negotiation(owner, other, true) {
+                // Pacts are raised only when there is no business to do.
+                self.advance_clause_negotiation(owner, other);
             }
         }
     }

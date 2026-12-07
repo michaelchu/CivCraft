@@ -14,7 +14,7 @@ The screen cannot match until the simulation has these.
 - Diplomacy screen: the advisor's other news pop-ups; leader animations (a still
   portrait is shown). The new groups' icons are guessed rows of
   `diplo_icons.pcx` (1 alliances, 2 embargoes, 4 contacts) and unchecked.
-- The AI answers these clauses but does not propose them. The Trade Advisor does
+- The Trade Advisor does
   not yet give Civ III's advice to sign an embargo (`TRADEADVICEEMBARGO` in
   `script.txt`).
 - Vassalage is not in Civ III; kept for now.
