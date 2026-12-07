@@ -75,6 +75,9 @@ pub(crate) struct GovernmentView {
     pub(crate) max_rate: i32,
     /// True during anarchy, when the rates cannot be changed.
     pub(crate) rates_locked: bool,
+    pub(crate) can_revolt: bool,
+    /// The anarchy is over and the player has to pick a government.
+    pub(crate) choice_due: bool,
     pub(crate) can_mobilize: bool,
     pub(crate) mobilized: bool,
 }

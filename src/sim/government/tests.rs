@@ -477,3 +477,34 @@ fn government_handles_roundtrip_with_native_catalog() {
     }
     assert_eq!(Government::from_rule_name("unknown_gov"), None);
 }
+
+#[test]
+fn a_revolution_picks_its_government_after_the_anarchy() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.players[HUMAN].government = Government::DESPOTISM;
+    assert!(
+        !game.apply(Command::Revolution),
+        "nothing else is known yet"
+    );
+    game.players[HUMAN].known.push(Tech::MONARCHY);
+    assert!(game.apply(Command::Revolution));
+    assert_eq!(
+        game.players[HUMAN].government,
+        Government::during_revolution()
+    );
+    assert_eq!(game.players[HUMAN].revolution_target, None);
+    assert!(!game.government_choice_due(HUMAN));
+    assert!(!game.apply(Command::Revolution));
+
+    game.turn = game.players[HUMAN].revolution_turn.unwrap();
+    game.finish_revolutions();
+    assert!(game.government_choice_due(HUMAN));
+    assert_eq!(
+        game.players[HUMAN].government,
+        Government::during_revolution()
+    );
+
+    assert!(game.apply(Command::Government(Government::DESPOTISM)));
+    assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
+    assert!(!game.government_choice_due(HUMAN));
+}

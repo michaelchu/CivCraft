@@ -282,6 +282,8 @@ pub(crate) enum UiAction {
     CityBuildingsPage(usize),
     WorklistPage(Option<usize>),
     QueuedPage(usize),
+    GovernmentChoice(usize),
+    Revolt,
     EditWorklist(u32, WorklistEdit),
     OpenResearch,
     CloseResearch,
@@ -354,6 +356,8 @@ pub(crate) struct Game {
     worklist_page: Option<usize>,
     /// The first queued entry shown in the city screen's queue panel.
     queued_first: usize,
+    /// The row picked in "Government Types".
+    government_choice: usize,
     city_governor_page: bool,
     city_governor_preview: Option<[i32; 6]>,
     camera: Vec2,
@@ -469,6 +473,7 @@ impl Game {
             pending_sale: None,
             worklist_page: None,
             queued_first: 0,
+            government_choice: 0,
             city_governor_page: false,
             city_governor_preview: None,
             camera: vec2(x as f32, y as f32),
@@ -794,6 +799,17 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
+        // As in Civ III, the choice comes up by itself when the anarchy ends.
+        if self.overlay == Overlay::None
+            && self.selected_city.is_none()
+            && !self.turn_busy()
+            && self
+                .sim
+                .government_view(HUMAN)
+                .is_some_and(|view| view.choice_due)
+        {
+            self.overlay = Overlay::Government;
+        }
         if !self.turn_busy() && !self.overlay.hides_map() && self.overlay != Overlay::Intro {
             self.queue_fidget_sound(assets);
         } else {

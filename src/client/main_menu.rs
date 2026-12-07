@@ -65,6 +65,67 @@ impl MenuArt {
     }
 }
 
+impl MenuArt {
+    /// A popup's parchment and pale edge.
+    pub(super) fn frame(&self, panel: Rect) {
+        draw_texture_ex(
+            &self.parchment,
+            panel.x,
+            panel.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(0.0, 0.0, panel.w, panel.h)),
+                ..Default::default()
+            },
+        );
+        draw_rectangle_lines(
+            panel.x,
+            panel.y,
+            panel.w,
+            panel.h,
+            3.0,
+            Color::from_rgba(235, 238, 225, 255),
+        );
+    }
+
+    /// The round button before a choice.
+    pub(super) fn orb(&self, centre: Vec2, lit: bool) {
+        sprite(
+            &self.orbs,
+            Rect::new(if lit { 43.0 } else { 1.0 }, 1.0, 20.0, 20.0),
+            centre - vec2(10.0, 10.0),
+        );
+    }
+
+    /// Civ III's O and X in a popup's lower right; X only if there is a way out.
+    pub(super) fn ok_cancel(
+        &self,
+        panel: Rect,
+        accept: UiAction,
+        cancel: Option<UiAction>,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let mouse = ui_pointer();
+        for (inset, left, width, action) in
+            [(62.0, 1.0, 19.0, Some(accept)), (31.0, 21.0, 15.0, cancel)]
+        {
+            let Some(action) = action else { continue };
+            let button = Rect::new(panel.right() - inset, panel.bottom() - 32.0, width, 19.0);
+            let state = match button.contains(mouse) {
+                true if is_mouse_button_down(MouseButton::Left) => 72.0,
+                true => 36.0,
+                false => 0.0,
+            };
+            sprite(
+                &self.ok_cancel,
+                Rect::new(left + state, 1.0, width, 19.0),
+                button.point(),
+            );
+            actions.push((button, action));
+        }
+    }
+}
+
 /// Where the buttons end, for what is drawn below them.
 pub(super) const NAV_BOTTOM: f32 = 41.0;
 const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
@@ -105,24 +166,7 @@ impl Game {
             PANEL.x,
             PANEL.y,
         );
-        draw_texture_ex(
-            &art.parchment,
-            panel.x,
-            panel.y,
-            WHITE,
-            DrawTextureParams {
-                source: Some(Rect::new(0.0, 0.0, PANEL.x, PANEL.y)),
-                ..Default::default()
-            },
-        );
-        draw_rectangle_lines(
-            panel.x,
-            panel.y,
-            panel.w,
-            panel.h,
-            3.0,
-            Color::from_rgba(235, 238, 225, 255),
-        );
+        art.frame(panel);
         let mouse = ui_pointer();
         // Swallow clicks on the map behind the menu.
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
@@ -139,11 +183,7 @@ impl Game {
             let at = vec2(panel.x + 44.0, panel.y + 80.0 + row as f32 * ROW);
             let hit = Rect::new(at.x - 12.0, at.y - 13.0, panel.w - 70.0, 26.0);
             let lit = action.is_some() && hit.contains(mouse);
-            sprite(
-                &art.orbs,
-                Rect::new(if lit { 43.0 } else { 1.0 }, 1.0, 20.0, 20.0),
-                at - vec2(10.0, 10.0),
-            );
+            art.orb(at, lit);
             let color = match &action {
                 None => FAINT,
                 Some(_) if lit => LIT,
@@ -193,23 +233,7 @@ impl Game {
             MenuPage::Preferences => UiAction::MenuPage(MenuPage::Main),
             MenuPage::Confirm(request) => UiAction::Confirmed(request),
         };
-        for (inset, left, width, action) in [
-            (62.0, 1.0, 19.0, accept),
-            (31.0, 21.0, 15.0, UiAction::ToggleMenu),
-        ] {
-            let button = Rect::new(panel.right() - inset, panel.bottom() - 32.0, width, 19.0);
-            let state = match button.contains(mouse) {
-                true if is_mouse_button_down(MouseButton::Left) => 72.0,
-                true => 36.0,
-                false => 0.0,
-            };
-            sprite(
-                &art.ok_cancel,
-                Rect::new(left + state, 1.0, width, 19.0),
-                button.point(),
-            );
-            actions.push((button, action));
-        }
+        art.ok_cancel(panel, accept, Some(UiAction::ToggleMenu), &mut actions);
         actions
     }
 

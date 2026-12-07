@@ -18,7 +18,8 @@ pub(super) struct DomesticArt {
     advisor: Texture2D,
     speech: Texture2D,
     exit: Texture2D,
-    lines: HashMap<String, script_text::Line>,
+    /// The revolution's popups, by their `script.txt` tags.
+    popups: HashMap<&'static str, script_text::Popup>,
 }
 
 impl DomesticArt {
@@ -41,12 +42,22 @@ impl DomesticArt {
             advisor: keyed("SmallHeads/popupDOMESTIC")?,
             speech: keyed("Advisors/dialogbox")?,
             exit: keyed("Advisors/advisor_EXIT")?,
-            lines: script_text::advice(&script_text::read(media, "script.txt")?),
+            popups: {
+                let script = script_text::read(media, "script.txt")?;
+                [
+                    "CHANGE_GOVERNMENT",
+                    "CONFIRMREVOLUTION",
+                    "ALREADYREVOLTING",
+                    "REVOLUTIONNOTAVAILABLE",
+                ]
+                .map(|tag| (tag, script_text::popup(&script, tag)))
+                .into()
+            },
         })
     }
 
-    pub(super) fn line(&self, tag: &str) -> &str {
-        self.lines.get(tag).map_or("", |line| &line.words)
+    pub(super) fn popup(&self, tag: &str) -> Option<&script_text::Popup> {
+        self.popups.get(tag)
     }
 
     /// The advisor's head in the era's dress.

@@ -319,7 +319,53 @@ impl Simulation {
         if !self.can_change_government(owner, target) {
             return false;
         }
+        if self.government_choice_due(owner) {
+            self.invalidate_stable_city_advice_for_owner(owner);
+            self.players[owner].revolution_target = Some(target);
+            self.finish_revolutions();
+            return true;
+        }
         self.start_government_revolution(owner, target)
+    }
+
+    /// Whether the anarchy is over and a government has yet to be chosen.
+    pub(crate) fn government_choice_due(&self, owner: usize) -> bool {
+        let player = &self.players[owner];
+        player.government == Government::during_revolution()
+            && player.revolution_target.is_none()
+            && player.revolution_turn.is_some_and(|turn| turn <= self.turn)
+    }
+
+    pub(crate) fn can_revolt(&self, owner: usize) -> bool {
+        self.players[owner].government != Government::during_revolution()
+            && Government::targets()
+                .iter()
+                .any(|&target| self.can_change_government(owner, target))
+    }
+
+    pub(super) fn begin_revolution(&mut self, owner: usize) -> bool {
+        if !self.can_revolt(owner) {
+            return false;
+        }
+        self.invalidate_stable_city_advice_for_owner(owner);
+        let previous = self.players[owner].government;
+        let length =
+            crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN.revolution_length;
+        let turns = if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
+            0
+        } else {
+            self.random_quick_revolution_length(previous, length)
+        };
+        let finish = self.turn + turns;
+        let player = &mut self.players[owner];
+        player.government = Government::during_revolution();
+        player.revolution_target = None;
+        player.revolution_turn = Some(finish);
+        if owner == HUMAN && turns > 0 {
+            self.add_event(format!("Revolution! Anarchy for {turns} turns."));
+        }
+        self.trace_government_change(owner, previous, "revolution_started");
+        true
     }
 
     fn start_government_revolution(&mut self, owner: usize, target: Government) -> bool {
@@ -433,6 +479,12 @@ impl Simulation {
                             rates_after_government_change(player.rates, target.max_rate());
                         self.add_event(format!("{} is now your government.", target.name()));
                     }
+                } else if owner == HUMAN
+                    && player.government == Government::during_revolution()
+                    && player.revolution_target.is_none()
+                    && player.revolution_turn == Some(self.turn)
+                {
+                    self.add_event("The anarchy is over. Choose a government.".to_owned());
                 } else if player.government != Government::during_revolution()
                     && player.revolution_turn.is_some_and(|turn| turn < self.turn)
                 {

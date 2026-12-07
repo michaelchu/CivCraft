@@ -94,7 +94,7 @@ from restoring a previously selected unit on its first draw.
 | Action strip | One centered row of icons. Hover shows the action and its shortcut when available. More opens the next page of actions. |
 | City screen | Civ III's own 1024x768 city screen, centred over the map: header with arrows between cities, the worked map, citizens, production, food and commerce bars, improvements, garrison and the production button. |
 | Production queue | The production button opens the queue and what can be built; click builds, Shift-click queues. |
-| Revolution | No government screen. The Domestic Advisor's government box, or Shift+G, opens the advisor's question with the governments available. Rates and mobilization are on the Domestic Advisor. |
+| Revolution | No government screen. The Domestic Advisor's government box, or Shift+G, opens the advisor's question; when the anarchy ends, Civ III's "Government Types" popup takes the choice. Rates and mobilization are on the Domestic Advisor. |
 | Diplomacy | The negotiation meeting centers the leader portrait and deal table, with tradable items on each civilization's side; map and city offers remain available in narrower windows. |
 | City deals / treaties | Names stay clear of purchase controls; treaty columns fit independently and reserve footer space. |
 | Spy / investigation | Common frame, bounded titles and content, shared Previous/Next footer with page count. |

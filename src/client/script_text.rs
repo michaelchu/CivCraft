@@ -67,6 +67,42 @@ pub(super) fn advice(text: &str) -> HashMap<String, Line> {
     lines
 }
 
+/// A popup of a script file: its caption, its words and the choices listed.
+#[derive(Default)]
+pub(super) struct Popup {
+    pub(super) caption: String,
+    pub(super) words: String,
+    pub(super) items: Vec<String>,
+}
+
+pub(super) fn popup(text: &str, tag: &str) -> Popup {
+    let heading = format!("#{tag}");
+    let mut popup = Popup::default();
+    let mut words = Vec::new();
+    let mut listing = false;
+    for line in text
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != heading)
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+    {
+        if let Some(caption) = line.strip_prefix("#caption ") {
+            popup.caption = caption.to_owned();
+        } else if line == "#itemlist" {
+            listing = true;
+        } else if line.starts_with(['#', ';']) {
+            continue;
+        } else if listing {
+            popup.items.push(line.to_owned());
+        } else {
+            words.push(line);
+        }
+    }
+    popup.words = words.join(" ");
+    popup
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,6 +111,18 @@ mod tests {
     fn a_block_of_labels_ends_at_a_blank_line() {
         let text = "#OTHER\r\nNo\r\n#SCREEN\r\nTitle\r\nLocal\r\n\r\nLater\r\n";
         assert_eq!(labels(text, "SCREEN"), ["Title", "Local"]);
+    }
+
+    #[test]
+    fn a_popup_gives_its_caption_text_and_items() {
+        let text = "#PICK\r\n#caption Kinds\r\n#text\r\nChoose one.\r\n\r\n\
+                    #ASK\r\n#advisor Domestic\r\nSure?\r\n#itemlist\r\nAye.\r\nNay.\r\n\r\n";
+        let pick = popup(text, "PICK");
+        assert_eq!(
+            (pick.caption.as_str(), pick.words.as_str()),
+            ("Kinds", "Choose one.")
+        );
+        assert_eq!(popup(text, "ASK").items, ["Aye.", "Nay."]);
     }
 
     #[test]

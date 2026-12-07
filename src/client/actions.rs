@@ -638,6 +638,11 @@ impl Game {
                 }
             }
             UiAction::ToggleGovernment => self.overlay.toggle(Overlay::Government),
+            UiAction::GovernmentChoice(index) => self.government_choice = index,
+            UiAction::Revolt => {
+                self.sim.apply(Command::Revolution);
+                self.overlay = Overlay::None;
+            }
             UiAction::ToggleCityList => {
                 self.overlay.toggle(Overlay::Cities);
                 self.dragging = false;
@@ -701,6 +706,8 @@ impl Game {
             }
             UiAction::ChangeGovernment(target) => {
                 self.sim.apply(Command::Government(target));
+                self.government_choice = 0;
+                self.overlay = Overlay::None;
             }
             UiAction::Mobilize => {
                 self.sim.apply(Command::Mobilize);

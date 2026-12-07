@@ -46,6 +46,8 @@ pub(crate) enum Command {
     /// Sets the science, tax and luxury split; see `Simulation::set_rates`.
     SetRates([i32; 3]),
     Government(super::Government),
+    /// Civ III's revolution: anarchy first, the government chosen after it.
+    Revolution,
     Mobilize,
     FoundReligion(u32, u32),
     DeclareFaith(Option<u32>, super::FaithPolicy),
@@ -256,6 +258,7 @@ impl Simulation {
             FoundReligion(city, faith) => self.found_religion(HUMAN, city, faith),
             DeclareFaith(faith, policy) => self.declare_faith(HUMAN, faith, policy),
             Government(target) => self.change_government(HUMAN, target),
+            Revolution => self.begin_revolution(HUMAN),
             Mobilize => self.mobilize(HUMAN),
             Espionage(owner, mission, city, risk) => {
                 self.perform_espionage(owner, mission, city, risk)

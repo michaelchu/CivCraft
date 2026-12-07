@@ -102,6 +102,8 @@ impl Simulation {
             },
             max_rate: player.government.max_rate(),
             rates_locked: in_anarchy,
+            can_revolt: self.can_revolt(owner),
+            choice_due: self.government_choice_due(owner),
             options,
             can_mobilize: self.can_mobilize(owner),
             mobilized: player.mobilized,
