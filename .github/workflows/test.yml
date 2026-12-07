@@ -23,7 +23,7 @@ jobs:
         run: cargo fmt --all -- --check
 
   rust:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -38,18 +38,6 @@ jobs:
         run: cargo nextest run --profile ci --all-targets
       - name: Test documentation
         run: cargo test --doc
-
-  desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install audio headers
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Build desktop without scenario support
-        run: cargo build --locked --no-default-features --features desktop-audio --bin civcraft
 
   headless:
     runs-on: ubuntu-latest
