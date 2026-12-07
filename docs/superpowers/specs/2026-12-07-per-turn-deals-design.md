@@ -16,8 +16,8 @@ and costly to break.
 
 ## Not in this round
 
-Contact, workers and a territory map as tradeable items; the Civ III negotiation
-screen; the Trade Advisor and Trades tab; Trade Embargo and the other missing
+Contact, workers and a territory map as tradeable items; the Trade Advisor and
+Trades tab; Trade Embargo and the other missing
 treaties. The automatic city-to-city trade routes stay as they are.
 
 ## Approaches
@@ -67,10 +67,23 @@ treaties. The automatic city-to-city trade routes stay as they are.
 
 ## Screens
 
-On today's negotiation panel: gold per turn and each tradeable resource appear
-among the items either side can add. The diplomacy panel lists running deals with
-turns left, and shows **Cancel deal** once a term is over. A message announces
-each deal that ends and why.
+Diplomacy uses Civ III's own screen and art, replacing our negotiation panel.
+
+- `Art/Diplomacy/talk_offer.pcx` for talking with a leader.
+- `Art/Diplomacy/counter.pcx` for building a deal: their offer on one side, ours
+  on the other, the leader above and the replies between.
+- `diplo_icons.pcx` and the arrows from the same folder, and the leader portraits
+  from `Art/Leaderheads`.
+
+Fixed 1024x768 like the other Civ III screens. Everything the old panel can do
+stays reachable, including vassal offers. Running deals appear there with their
+turns left, and a deal past its term can be cancelled. A message announces each
+deal that ends and why.
+
+## Order of work
+
+1. Deal rules and the AI, with no screen changes.
+2. The Civ III negotiation screen, with the new items on it.
 
 ## Testing
 
