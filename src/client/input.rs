@@ -33,6 +33,14 @@ impl Game {
             self.perform_action(UiAction::ToggleCultureList);
             return;
         }
+        if is_key_pressed(KeyCode::F6) {
+            self.perform_action(if self.overlay == Overlay::Research {
+                UiAction::CloseResearch
+            } else {
+                UiAction::OpenResearch
+            });
+            return;
+        }
         let command = [
             KeyCode::LeftControl,
             KeyCode::RightControl,
