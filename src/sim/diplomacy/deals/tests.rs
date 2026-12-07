@@ -383,3 +383,76 @@ fn distrust_fades() {
     game.turn += 36;
     assert!(!game.promise_distrusted(2, HUMAN));
 }
+
+fn gold_each_turn(amount: i32) -> Concessions {
+    Concessions::default().set_gold_per_turn(amount)
+}
+
+fn balance(game: &Simulation, give: &Concessions, receive: &Concessions) -> Option<i64> {
+    game.ai_treaty_clause_balance(1, HUMAN, give, receive, Pact::Peace)
+        .map(|(value, _)| value)
+}
+
+#[test]
+fn gold_per_turn_is_valued_over_the_term() {
+    let mut game = trading_game(1);
+    game.deals.income.insert(HUMAN, 10);
+    game.deals.income.insert(1, 10);
+    let none = Concessions::default();
+    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(60));
+    assert_eq!(balance(&game, &gold_each_turn(4), &none), Some(-80));
+}
+
+#[test]
+fn luxury_value_counts_cities_and_unrest() {
+    let game = trading_game(2);
+    let city = game.capital_of(1).unwrap();
+    let (_, unhappy, angry) = game.city_feelings(city, 0);
+    let expected = 40 + 40 * i64::from(unhappy + angry);
+    assert_eq!(game.resource_value(1, Resource::Wine), expected);
+    let wine = Concessions::default().add_resource(Resource::Wine);
+    assert_eq!(
+        balance(&game, &Concessions::default(), &wine),
+        Some(expected)
+    );
+}
+
+#[test]
+fn luxury_already_held_is_worth_nothing() {
+    let game = trading_game(2);
+    assert_eq!(game.resource_value(HUMAN, Resource::Wine), 0);
+}
+
+#[test]
+fn strategic_value_follows_the_units_it_unlocks() {
+    let mut game = trading_game(1);
+    game.players[1].known.clear();
+    let before = game.resource_value(1, Resource::Iron);
+    game.players[1].known = Tech::all().collect();
+    let after = game.resource_value(1, Resource::Iron);
+    assert!(after > before);
+    assert_eq!(after % 200, 0);
+}
+
+#[test]
+fn bonus_resources_cannot_be_traded() {
+    let mut game = trading_game(1);
+    for x in [6, 5] {
+        road(&mut game, x, 20, Some(HUMAN));
+        game.tile_mut(x, 20).resource = Some(Resource::Wheat);
+    }
+    let wheat = Concessions::default().add_resource(Resource::Wheat);
+    assert!(!game.per_turn_terms_valid(HUMAN, 1, &wheat, Pact::Peace));
+}
+
+#[test]
+fn distrusted_side_cannot_pay_over_time_but_can_swap_once() {
+    let mut game = witnessed_deal();
+    game.deals.income.insert(HUMAN, 20);
+    game.players[HUMAN].gold = 0;
+    game.advance_deals_for(HUMAN);
+    assert!(game.promise_distrusted(1, HUMAN));
+    let none = Concessions::default();
+    assert_eq!(balance(&game, &none, &gold_each_turn(4)), None);
+    assert_eq!(balance(&game, &none, &none.set_gold(30)), Some(30));
+}

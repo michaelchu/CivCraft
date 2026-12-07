@@ -273,6 +273,20 @@ pub(crate) enum Resource {
 }
 
 impl Resource {
+    pub(crate) fn is_strategic(self) -> bool {
+        matches!(
+            self,
+            Self::Aluminum
+                | Self::Coal
+                | Self::Horses
+                | Self::Iron
+                | Self::Oil
+                | Self::Rubber
+                | Self::Saltpeter
+                | Self::Uranium
+        )
+    }
+
     pub(crate) fn is_luxury(self) -> bool {
         matches!(
             self,

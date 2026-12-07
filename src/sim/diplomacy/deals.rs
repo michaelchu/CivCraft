@@ -271,9 +271,79 @@ impl Simulation {
             && terms.gold_per_turn >= 0
             && terms.gold_per_turn <= self.spare_income(giver)
             && resources.iter().enumerate().all(|(index, &resource)| {
-                !resources[..index].contains(&resource) && self.spare_copies(giver, resource) > 0
+                (resource.is_luxury() || resource.is_strategic())
+                    && !resources[..index].contains(&resource)
+                    && self.spare_copies(giver, resource) > 0
             })
             && (resources.is_empty() || self.capitals_connected(giver, receiver))
+    }
+
+    /// What a resource is worth to `buyer` in gold over a deal's term.
+    pub(in crate::sim) fn resource_value(&self, buyer: usize, resource: Resource) -> i64 {
+        let Some(capital) = self.capital_of(buyer) else {
+            return 0;
+        };
+        if self.connected_resources(capital).contains(&resource) {
+            return 0;
+        }
+        if resource.is_luxury() {
+            let components = self.connected_trade_city_components();
+            let home = components.get(&capital.id);
+            return self
+                .cities_owned_by(buyer)
+                .filter(|city| city.id == capital.id || components.get(&city.id) == home)
+                .map(|city| {
+                    let (_, unhappy, angry) = self.city_feelings(city, 0);
+                    40 + 40 * i64::from(unhappy + angry)
+                })
+                .sum();
+        }
+        let unlocked = UnitKind::all_slice()
+            .iter()
+            .filter(|kind| {
+                kind.required_resources().contains(&resource)
+                    && kind
+                        .required_tech()
+                        .is_none_or(|tech| self.has_tech(buyer, tech))
+            })
+            .count() as i64;
+        200 * unlocked
+    }
+
+    /// The AI's gains and losses from the per-turn items, or `None` when it
+    /// will not deal at all.
+    pub(in crate::sim) fn per_turn_clause_values(
+        &self,
+        owner: usize,
+        other: usize,
+        give: &Concessions,
+        receive: &Concessions,
+        after: Pact,
+    ) -> Option<Vec<i64>> {
+        if (receive.has_per_turn() && self.promise_distrusted(owner, other))
+            || !self.per_turn_terms_valid(owner, other, give, after)
+            || !self.per_turn_terms_valid(other, owner, receive, after)
+        {
+            return None;
+        }
+        let term = i64::from(DEAL_TURNS);
+        let mut values = vec![
+            i64::from(receive.gold_per_turn) * term * 3 / 4,
+            -i64::from(give.gold_per_turn) * term,
+        ];
+        values.extend(
+            receive
+                .resources()
+                .iter()
+                .map(|&resource| self.resource_value(owner, resource)),
+        );
+        // A spare copy costs little to part with.
+        values.extend(
+            give.resources()
+                .iter()
+                .map(|&resource| -self.resource_value(other, resource) / 4),
+        );
+        Some(values)
     }
 
     /// Notes what a turn of its own earned `owner`, before deal payments.

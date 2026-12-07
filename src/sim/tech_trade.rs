@@ -237,6 +237,7 @@ impl Simulation {
             // utility. This is not a general willingness to give away gold.
             clauses.push(i64::from(give.gold));
         }
+        clauses.extend(self.per_turn_clause_values(owner, other, give, receive, after)?);
         for map in give.maps() {
             clauses.push(self.diplomatic_map_value(owner, other, map, true, after)?);
         }
