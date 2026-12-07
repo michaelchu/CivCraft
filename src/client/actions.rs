@@ -409,6 +409,7 @@ impl Game {
             UiAction::ActionPage(page) => self.action_page = page,
             UiAction::CityBuildingsPage(page) => self.city_buildings_page = page,
             UiAction::ViewCity(step) => {
+                self.queued_first = 0;
                 self.viewed_city = self.selected_city;
                 self.cycle_city(step);
                 if let Some(id) = self.viewed_city {
@@ -423,7 +424,12 @@ impl Game {
             UiAction::AskSellBuilding(building) => self.pending_sale = Some(building),
             UiAction::CloseSaleQuestion => self.pending_sale = None,
             UiAction::WorklistPage(page) => self.worklist_page = page,
+            UiAction::QueuedPage(first) => self.queued_first = first,
             UiAction::EditWorklist(id, edit) => {
+                // Show what was just added.
+                if matches!(edit, crate::sim::WorklistEdit::Append(_)) {
+                    self.queued_first = usize::MAX;
+                }
                 self.sim.apply(Command::EditWorklist { city_id: id, edit });
             }
             UiAction::ToggleDiplomacy => {

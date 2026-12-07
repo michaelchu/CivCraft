@@ -164,7 +164,15 @@ const STRATEGIC: [Resource; 8] = [
     Resource::Aluminum,
     Resource::Uranium,
 ];
-const QUEUE_ROWS: usize = 6;
+/// What can be built, and queued entries, shown at once in the queue panel.
+const QUEUE_ROWS: usize = 5;
+const QUEUED_ROWS: usize = 5;
+
+/// The queued entries shown, from `first` as far as a full page allows.
+fn queue_window(len: usize, first: usize) -> std::ops::Range<usize> {
+    let first = first.min(len.saturating_sub(QUEUED_ROWS));
+    first..len.min(first + QUEUED_ROWS)
+}
 
 /// Cells of `CityIcons.pcx`.
 mod icon {
@@ -723,10 +731,30 @@ impl Game {
             12,
             INK,
         );
-        let shown = 3;
-        let skipped = city.worklist.len().saturating_sub(shown);
-        for (index, entry) in city.worklist.iter().enumerate().skip(skipped) {
-            let y = panel.y + 34.0 + (index - skipped) as f32 * 16.0;
+        let window = queue_window(city.worklist.len(), self.queued_first);
+        for (x, label, target, enabled) in [
+            (
+                8.0,
+                "<",
+                window.start.saturating_sub(QUEUED_ROWS),
+                window.start > 0,
+            ),
+            (
+                panel.w - 20.0,
+                ">",
+                window.start + QUEUED_ROWS,
+                window.end < city.worklist.len(),
+            ),
+        ] {
+            let hit = Rect::new(panel.x + x, panel.y + 6.0, 14.0, 16.0);
+            if enabled {
+                draw_text(label, hit.x + 3.0, hit.y + 12.0, 15.0, INK);
+                actions.push((hit, UiAction::QueuedPage(target)));
+            }
+        }
+        for index in window.clone() {
+            let entry = &city.worklist[index];
+            let y = panel.y + 34.0 + (index - window.start) as f32 * 16.0;
             let note = if !entry.available {
                 " (unavailable)".to_owned()
             } else if entry.target != entry.production {
@@ -785,7 +813,7 @@ impl Game {
         {
             let hit = Rect::new(
                 panel.x + 4.0,
-                panel.y + 84.0 + index as f32 * 42.0,
+                panel.y + 118.0 + index as f32 * 42.0,
                 panel.w - 8.0,
                 40.0,
             );
@@ -946,6 +974,16 @@ impl CityMapLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_queue_can_be_paged_to_every_entry() {
+        assert_eq!(queue_window(3, 0), 0..3);
+        assert_eq!(queue_window(12, 0), 0..5);
+        assert_eq!(queue_window(12, 5), 5..10);
+        // Past the end shows the last full page, as after adding an entry.
+        assert_eq!(queue_window(12, usize::MAX), 7..12);
+        assert_eq!(queue_window(0, usize::MAX), 0..0);
+    }
 
     #[test]
     fn building_pictures_are_found_by_row_and_what_they_vary_with() {

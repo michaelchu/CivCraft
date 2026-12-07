@@ -281,6 +281,7 @@ pub(crate) enum UiAction {
     SellBuilding(u32, Building),
     CityBuildingsPage(usize),
     WorklistPage(Option<usize>),
+    QueuedPage(usize),
     EditWorklist(u32, WorklistEdit),
     OpenResearch,
     CloseResearch,
@@ -351,6 +352,8 @@ pub(crate) struct Game {
     /// The building the player is being asked about selling.
     pending_sale: Option<Building>,
     worklist_page: Option<usize>,
+    /// The first queued entry shown in the city screen's queue panel.
+    queued_first: usize,
     city_governor_page: bool,
     city_governor_preview: Option<[i32; 6]>,
     camera: Vec2,
@@ -465,6 +468,7 @@ impl Game {
             city_buildings_page: 0,
             pending_sale: None,
             worklist_page: None,
+            queued_first: 0,
             city_governor_page: false,
             city_governor_preview: None,
             camera: vec2(x as f32, y as f32),
@@ -548,6 +552,7 @@ impl Game {
             self.city_buildings_page = 0;
             self.pending_sale = None;
             self.worklist_page = None;
+            self.queued_first = 0;
             self.city_governor_page = false;
             self.selected_city = None;
             self.pending_city_view = self.sim.newest_city_id_view();
@@ -609,6 +614,7 @@ impl Game {
         self.city_buildings_page = 0;
         self.pending_sale = None;
         self.worklist_page = None;
+        self.queued_first = 0;
         self.city_governor_page = false;
         self.action_page = 0;
         self.selected_city = Some(city_id);
