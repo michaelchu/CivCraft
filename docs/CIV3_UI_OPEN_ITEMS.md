@@ -39,8 +39,9 @@ The screen cannot match until the simulation has these.
   pairs; no Mobilization box.
 - Foreign Advisor Trades tab: laid out from Civ III's text, with no screenshot
   of the original. Only Active lines; no Potential or Embargo ones.
-- Foreign Advisor: Negotiate, Espionage and Diplomacy buttons that the
-  original does not have; no small markers beside portraits (meaning unknown);
+- Foreign Advisor: a second click on the chosen leader opens talks; espionage
+  is reached only from the top bar, so navigation work must keep a way in; no
+  small markers beside portraits (meaning unknown);
   the advisor's only intelligence is a rival's best unit.
 - Cultural Advisor: a Faith column, from CivCraft's religion rules.
 

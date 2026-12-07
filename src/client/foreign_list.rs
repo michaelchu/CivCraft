@@ -127,6 +127,19 @@ impl ForeignArt {
 }
 
 const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
+const PARCHMENT: Color = Color::new(0.96, 0.9, 0.74, 1.0);
+const EDGE: [(f32, f32); 8] = [
+    (-2.0, 0.0),
+    (2.0, 0.0),
+    (0.0, -2.0),
+    (0.0, 2.0),
+    (-1.5, -1.5),
+    (1.5, -1.5),
+    (-1.5, 1.5),
+    (1.5, 1.5),
+];
+/// Each of the box's tabs.
+const TAB_WIDTH: f32 = 73.0;
 /// Portrait centres, clockwise from the top, where the human sits.
 const RING: [(f32, f32); 8] = [
     (420.0, 150.0),
@@ -218,6 +231,13 @@ impl Game {
                 draw_line(from.x, from.y, to.x, to.y, 3.0, color);
             }
         }
+        let rivals_offering = self.sim.diplomacy_overview_view();
+        let offering = |owner| {
+            rivals_offering
+                .iter()
+                .any(|rival| rival.owner == owner && rival.treaty_offer.is_some())
+        };
+        // Names go over every line, edged so a line cannot strike them out.
         for &index in &seated {
             let leader = &view.leaders[index];
             let Some(centre) = seat(index) else { continue };
@@ -243,9 +263,21 @@ impl Game {
                 hit.bottom() + 17.0
             };
             for (row, line) in wrap(&name, 15, 118.0).iter().enumerate() {
-                centred(line, vec2(centre.x, top + row as f32 * 15.0), 15, INK);
+                let at = vec2(centre.x, top + row as f32 * 15.0);
+                for (x, y) in EDGE {
+                    centred(line, at + vec2(x, y), 15, PARCHMENT);
+                }
+                centred(line, at, 15, INK);
             }
-            actions.push((hit, UiAction::ShowForeignLeader(leader.owner)));
+            // A second click on the chosen rival opens talks.
+            let talk =
+                index == chosen && index != 0 && (leader.can_negotiate || offering(leader.owner));
+            let action = if talk {
+                UiAction::OpenDiplomacyWith(leader.owner)
+            } else {
+                UiAction::ShowForeignLeader(leader.owner)
+            };
+            actions.push((hit, action));
         }
 
         self.draw_foreign_advice(art, &view, chosen, origin);
@@ -257,40 +289,16 @@ impl Game {
             self.draw_treaty_filters(art, origin, &mut actions);
         }
 
-        let mut buttons = Vec::new();
-        let leader = &view.leaders[chosen];
-        let offering = self
-            .sim
-            .diplomacy_overview_view()
-            .iter()
-            .any(|rival| rival.owner == leader.owner && rival.treaty_offer.is_some());
-        if leader.can_negotiate || offering {
-            buttons.push(("Negotiate", UiAction::OpenDiplomacyWith(leader.owner)));
-        }
-        let spying = self.sim.espionage_rivals_view();
-        if !spying.is_empty() {
-            buttons.push(("Espionage", UiAction::ToggleEspionage));
-        }
-        buttons.push(("Diplomacy", UiAction::ToggleDiplomacy));
         if pages > 1 {
-            let next = (page + 1) % pages;
-            buttons.push(("More leaders", UiAction::ForeignPage(next)));
-        }
-        for (row, (label, action)) in buttons.into_iter().enumerate() {
-            let button = Rect::new(
-                origin.x + 770.0,
-                origin.y + 560.0 + row as f32 * 34.0,
-                170.0,
-                28.0,
-            );
+            let button = Rect::new(origin.x + 770.0, origin.y + 560.0, 170.0, 28.0);
             let fill = if button.contains(mouse) {
                 Color::from_rgba(240, 226, 170, 255)
             } else {
                 Color::from_rgba(222, 232, 160, 255)
             };
             draw_rectangle(button.x, button.y, button.w, button.h, fill);
-            centred(label, button.center() + vec2(0.0, 5.0), 15, INK);
-            actions.push((button, action));
+            centred("More leaders", button.center() + vec2(0.0, 5.0), 15, INK);
+            actions.push((button, UiAction::ForeignPage((page + 1) % pages)));
         }
 
         let exit = Rect::new(origin.x + 976.0, origin.y + 728.0, 25.0, 29.0);
@@ -344,23 +352,22 @@ impl Game {
             Rect::new(1.0 + column, 1.0, 222.0, 236.0),
             corner,
         );
-        for (index, ours, x, trades) in [
+        for (index, ours, left, trades) in [
             (TREATIES, "Treaties", 0.0, false),
-            (TRADES, "Trades", 88.0, true),
+            (TRADES, "Trades", TAB_WIDTH, true),
         ] {
             let color = if trades == self.foreign_trades_tab {
                 KINDS[1].1
             } else {
                 INK
             };
-            draw_text(
+            let tab = Rect::new(corner.x + left, corner.y, TAB_WIDTH, 20.0);
+            centred(
                 art.label(index, ours),
-                corner.x + x + 12.0,
-                corner.y + 16.0,
-                15.0,
+                vec2(tab.center().x - 2.0, corner.y + 16.0),
+                15,
                 color,
             );
-            let tab = Rect::new(corner.x + x, corner.y, 78.0, 20.0);
             actions.push((tab, UiAction::ForeignTab(trades)));
         }
     }
@@ -428,7 +435,7 @@ impl Game {
         } else {
             rows.len()
         };
-        let cut = (shown < rows.len()).then(|| "More in Diplomacy...".to_owned());
+        let cut = (shown < rows.len()).then(|| "More in talks...".to_owned());
         for (line, words) in rows[..shown].iter().chain(&cut).enumerate() {
             let y = corner.y + 80.0 + line as f32 * 15.0;
             draw_text(words, corner.x + 12.0, y, 15.0, INK);
