@@ -772,6 +772,13 @@ fn the_culture_list_splits_each_rating_into_its_sources() {
         city.wonders,
         i64::from(Building::COLOSSUS.data().culture_per_turn)
     );
-    let listed: i64 = city.sources.iter().map(|source| source.per_turn).sum();
-    assert_eq!(city.per_turn, listed);
+    assert_eq!(city.per_turn, city.improvements + city.wonders + city.faith);
+
+    // Captured buildings stay listed, though they no longer give culture.
+    for record in &mut game.cities.last_mut().unwrap().culture_buildings {
+        record.builder = HUMAN + 1;
+    }
+    let view = game.culture_view(HUMAN);
+    assert_eq!(view.cities[0].sources.len(), 2);
+    assert_eq!(view.cities[0].improvements + view.cities[0].wonders, 0);
 }

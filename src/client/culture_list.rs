@@ -140,6 +140,11 @@ impl Game {
         centred("Rating", at(404.0, 281.0), 15, CHOSEN);
         centred("Improvements", at(501.0, 272.0), 15, IMPROVEMENT);
         centred("Wonders", at(594.0, 272.0), 15, WONDER);
+        // Faith is not in Civ III, so it appears only where it counts.
+        let any_faith = view.cities.iter().any(|city| city.faith != 0);
+        if any_faith {
+            centred("Faith", at(652.0, 272.0), 15, INK);
+        }
 
         let shown = self.shown_culture_city(&view);
         let first = self.culture_scroll[0].min(view.cities.len().saturating_sub(ROWS));
@@ -169,10 +174,14 @@ impl Game {
             centred(&city.border_radius.to_string(), at(326.0, y + 5.0), 15, INK);
             centred(&city.per_turn.to_string(), at(404.0, y + 5.0), 15, CHOSEN);
             centred("=", at(450.0, y + 5.0), 15, INK);
-            let improvements = (city.per_turn - city.wonders).to_string();
+            let improvements = city.improvements.to_string();
             centred(&improvements, at(501.0, y + 5.0), 15, IMPROVEMENT);
             centred("+", at(548.0, y + 5.0), 15, INK);
             centred(&city.wonders.to_string(), at(594.0, y + 5.0), 15, WONDER);
+            if city.faith != 0 {
+                centred("+", at(627.0, y + 5.0), 15, INK);
+                centred(&city.faith.to_string(), at(652.0, y + 5.0), 15, INK);
+            }
             actions.push((hit, UiAction::ShowCityCulture(city.id)));
         }
         if view.cities.len() > ROWS {
