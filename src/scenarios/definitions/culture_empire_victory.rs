@@ -35,9 +35,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         world.city_population(city_id, 8, None);
     }
 
-    let map_area = i64::from(game.map_wrap.width()) * i64::from(game.map_wrap.height());
-    let target = 100_000_i64 * map_area
-        / (i64::from(crate::world::topology::MAP_W) * i64::from(crate::world::topology::MAP_H));
+    let target = game.culture_empire_target();
     let leader_before = game.civilization_culture(LEADER);
     let runner_up_before = game.civilization_culture(HUMAN);
     game.simulate_turn();
@@ -47,9 +45,9 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
 
     checks.extend([
         (
-            "empire_culture_meets_map_scaled_target",
+            "empire_culture_meets_map_size_target",
             leader_before >= target && leader_before >= runner_up_before * 2,
-            format!("The leader begins above the map-scaled target of {target} culture and twice the runner-up"),
+            format!("The leader begins above the map size target of {target} culture and twice the runner-up"),
         ),
         (
             "distributed_culture_avoids_legendary_city",

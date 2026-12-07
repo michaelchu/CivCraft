@@ -10,6 +10,7 @@ fn apply_culture_percent(value: i64, percent: i64) -> i64 {
 }
 
 pub(super) const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
+#[cfg(test)]
 const CULTURE_VICTORY_STANDARD_EMPIRE_POINTS: i64 = 100_000;
 const CULTURE_BUILDING_AGE_BONUS_YEARS: i32 = 1_000;
 const CULTURE_BORDER_THRESHOLDS: [i64; 4] = [10, 100, 1_000, 10_000];
@@ -60,6 +61,15 @@ fn empire_cultural_victory_winner(
         }
     }
     best.filter(|_| best_value >= target && best_value >= second_value.saturating_mul(2))
+}
+
+/// Civ III's target for a whole empire on each of its map sizes; a custom map
+/// takes that of the smallest size that holds it.
+fn empire_culture_target(map_area: usize) -> i64 {
+    [(60, 60_000), (80, 80_000), (100, 100_000), (130, 130_000)]
+        .into_iter()
+        .find(|&(side, _)| map_area <= side * side)
+        .map_or(160_000, |(_, target)| target)
 }
 
 impl Simulation {
@@ -234,15 +244,8 @@ impl Simulation {
         self.players[city.owner].history = self.players[city.owner].history.saturating_add(history);
     }
 
-    /// The culture an empire needs, in proportion to the size of the map.
-    pub(super) fn culture_empire_target(&self) -> i64 {
-        let standard_area = i64::from(crate::world::topology::MAP_W)
-            .saturating_mul(i64::from(crate::world::topology::MAP_H));
-        let map_area = i64::try_from(self.tiles.len()).unwrap_or(i64::MAX);
-        CULTURE_VICTORY_STANDARD_EMPIRE_POINTS
-            .saturating_mul(map_area)
-            .checked_div(standard_area.max(1))
-            .unwrap_or(CULTURE_VICTORY_STANDARD_EMPIRE_POINTS)
+    pub(crate) fn culture_empire_target(&self) -> i64 {
+        empire_culture_target(self.tiles.len())
     }
 
     /// Civ III checks both a legendary city and a leading cultural empire.
@@ -375,6 +378,16 @@ mod tests {
         assert_eq!(city_culture_border_radius(10_000), 5);
         assert_eq!(next_city_culture_border_threshold(10), Some(100));
         assert_eq!(next_city_culture_border_threshold(10_000), None);
+    }
+
+    #[test]
+    fn empire_culture_target_follows_the_map_size() {
+        assert_eq!(empire_culture_target(60 * 60), 60_000);
+        assert_eq!(empire_culture_target(80 * 80), 80_000);
+        assert_eq!(empire_culture_target(100 * 100), 100_000);
+        assert_eq!(empire_culture_target(130 * 130), 130_000);
+        assert_eq!(empire_culture_target(160 * 160), 160_000);
+        assert_eq!(empire_culture_target(200 * 200), 160_000);
     }
 
     #[test]

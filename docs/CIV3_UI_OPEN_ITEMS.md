@@ -77,7 +77,5 @@ Religion.
 - Histograph and score: the power figure (attack, defense, citizens and tiles)
   is ours; a future technology's points are assumed; there is no bonus for
   winning early.
-- The culture an empire needs to win is scaled from a very small base map, so
-  larger maps ask far more than Civ III's 60,000 to 160,000.
 - Order buttons: orders without a confirmed picture on Civ III's sheet show our icon on a plain button.
 - Stack buttons are always shown; Civ III has a preference to hide them.

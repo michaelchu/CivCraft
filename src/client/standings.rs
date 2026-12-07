@@ -188,7 +188,7 @@ impl Game {
             centred(
                 &year_label(view.years[turn]),
                 origin + vec2(109.0, y),
-                14,
+                11,
                 INK,
             );
             if turns == 1 {
