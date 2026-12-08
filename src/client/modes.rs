@@ -73,6 +73,7 @@ pub(super) enum Overlay {
     Election,
     Outbreak,
     Celebration,
+    EraSplash,
     Religion,
     Diplomacy,
     Espionage,

@@ -774,6 +774,9 @@ impl Game {
             UiAction::ElectionChoice(index) => self.election_choice = index,
             UiAction::CaptureChoice(index) => self.capture_choice = index,
             UiAction::OutbreakChoice(index) => self.outbreak_choice = index,
+            UiAction::PickEraChoice(choice) => self.pick_era_choice(choice),
+            UiAction::AcceptEraSplash => self.close_era_splash(true),
+            UiAction::CloseEraSplash => self.close_era_splash(false),
             UiAction::CloseCelebration => {
                 self.celebrations.pop_front();
                 self.overlay.close(Overlay::Celebration);

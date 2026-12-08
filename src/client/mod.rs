@@ -56,6 +56,7 @@ mod diamond_projection;
 mod diplomacy_screen;
 mod disease;
 mod election;
+mod era_splash;
 mod espionage_view;
 mod flc;
 mod fog;
@@ -262,6 +263,9 @@ pub(crate) enum UiAction {
     /// Close the disease report, going to the city when true.
     AnswerOutbreak(bool),
     CloseCelebration,
+    PickEraChoice(usize),
+    AcceptEraSplash,
+    CloseEraSplash,
     HoldElection(bool),
     CastVote(Option<usize>),
     CloseElection,
@@ -475,6 +479,10 @@ pub(crate) struct Game {
     outbreak_choice: usize,
     /// Starts and ends of We Love the King Day we have yet to report.
     celebrations: std::collections::VecDeque<celebration::Report>,
+    /// The latest era whose arrival has been shown, or needs no showing.
+    seen_era: crate::rules::TechEra,
+    era_splash: Option<era_splash::Splash>,
+    era_sound_due: bool,
     /// The turn of the last election whose results were closed.
     election_seen: Option<i32>,
     /// When the historical ranking came up, and whether it has been closed.
@@ -529,6 +537,9 @@ impl Game {
         let (selected_unit, position) = sim.initial_client_focus_view();
         let seen_election = sim.last_election().map(|election| election.turn);
         let position = position.unwrap_or((0, 0));
+        let seen_era = sim
+            .music_cue_view(HUMAN)
+            .map_or(crate::rules::TechEra::Ancient, |view| view.era);
         let (x, y) = native_to_map(position.0, position.1);
         let last_notification_id = sim
             .campaign_notifications_view()
@@ -589,6 +600,9 @@ impl Game {
             capture_choice: 0,
             outbreak_choice: 1,
             celebrations: Default::default(),
+            seen_era,
+            era_splash: None,
+            era_sound_due: false,
             election_seen: seen_election,
             ranking_opened: 0.0,
             ranking_seen: false,
@@ -955,7 +969,23 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
+        self.open_era_splash(now);
         self.open_celebration();
+        if std::mem::take(&mut self.era_sound_due) {
+            // The effects player takes unit cues; this one names no real unit.
+            self.unit_sound_requests
+                .push_back(unit_sound::UnitSoundRequest {
+                    #[cfg(test)]
+                    unit_id: 0,
+                    kind: crate::sim::UnitKind::Settler,
+                    dress: crate::sim::UnitDress {
+                        era: 0,
+                        look: Default::default(),
+                    },
+                    action: assets::ERA_CHANGE.to_owned(),
+                    delay_seconds: 0.0,
+                });
+        }
         // A captured city waits for its fate once the fight has played out.
         if self.overlay == Overlay::None
             && !self.turn_busy()
@@ -1066,6 +1096,7 @@ impl Game {
             Overlay::Capture => return self.draw_capture(assets),
             Overlay::Outbreak => return self.draw_outbreak(assets),
             Overlay::Celebration => return self.draw_celebration(assets),
+            Overlay::EraSplash => return self.draw_era_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),

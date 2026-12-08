@@ -89,7 +89,6 @@ from `popup_textbubble`.
 | Wonder Splash | 0 / 41 |
 | Credits | 0 / 27 |
 | Multiplayer | 0 / 14 |
-| EraSplash | 0 / 4 |
 | Replay | 0 / 3 |
 | Scenario Mgmt | 0 / 2 |
 

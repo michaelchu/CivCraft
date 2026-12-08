@@ -109,6 +109,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "city-governor",
     "city-governor-production",
     "celebration",
+    "era-splash",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -412,6 +413,11 @@ impl Game {
                 self.focus_camera_on(20, 24);
                 return;
             }
+            98 => {
+                self.sim.review_fixture().modern_era();
+                self.seen_era = crate::rules::TechEra::Industrial;
+                return;
+            }
             97 => {
                 self.sim.review_fixture().celebrations();
                 self.zoom = 1.35;
@@ -666,6 +672,20 @@ impl Game {
             }
             if phase == 9 {
                 sequence.check("report_dismissed", self.overlay == Overlay::None)?;
+            }
+            return Ok(phase == 6);
+        }
+        if scene == 98 {
+            // The capture is of the new era, so skip the fade to it.
+            if let Some(splash) = &mut self.era_splash {
+                splash.opened_at = f64::NEG_INFINITY;
+            }
+            if phase == 6 {
+                sequence.check("era_splash_open", self.overlay == Overlay::EraSplash)?;
+                sequence.click(self, buttons, "close_splash", |action| {
+                    matches!(action, UiAction::AcceptEraSplash)
+                })?;
+                sequence.check("splash_closed", self.overlay == Overlay::None)?;
             }
             return Ok(phase == 6);
         }

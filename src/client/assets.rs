@@ -98,7 +98,12 @@ pub(crate) fn window_conf() -> Conf {
     }
 }
 
+/// The action name of the cue for a new era.
+pub(super) const ERA_CHANGE: &str = "ERA_CHANGE";
+
 pub(crate) struct Assets {
+    pub(super) era: super::era_splash::EraArt,
+    era_sound: Option<std::path::PathBuf>,
     pub(super) art_tileset: super::tileset::ArtTileset,
     pub(super) research: super::research_art::ResearchArt,
     pub(super) domestic: super::city_list::DomesticArt,
@@ -132,6 +137,9 @@ impl Assets {
         dress: UnitDress,
         action: &str,
     ) -> Option<std::path::PathBuf> {
+        if action == ERA_CHANGE {
+            return self.era_sound.clone();
+        }
         if action.eq_ignore_ascii_case("HUT") {
             return self.hut_sound.clone();
         }
@@ -178,6 +186,11 @@ impl Assets {
         let hut_sound = context
             .media
             .lookup("Sounds/Hut.wav")?
+            .map(|found| found.path);
+        let era = super::era_splash::EraArt::load(&context.media)?;
+        let era_sound = context
+            .media
+            .lookup(super::era_splash::ERA_FANFARE)?
             .map(|found| found.path);
         let sam_sound = context
             .media
@@ -236,6 +249,8 @@ impl Assets {
             spaceship,
             research,
             source_fog,
+            era,
+            era_sound,
             hut_sound,
             sam_sound,
             sdi_sound,

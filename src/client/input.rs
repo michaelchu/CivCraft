@@ -109,7 +109,14 @@ impl Game {
             }
             return;
         }
-        // The map stays lit behind this one, but its keys must not reach it.
+        // The map stays lit behind these, but its keys must not reach it.
+        if self.overlay == Overlay::EraSplash {
+            self.era_splash_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+            );
+            return;
+        }
         if self.overlay == Overlay::Celebration {
             self.celebration_keys(
                 is_key_pressed(KeyCode::Enter),

@@ -275,6 +275,13 @@ impl ReviewFixture<'_> {
         });
     }
 
+    /// The player knows every advance before the modern era.
+    pub(crate) fn modern_era(&mut self) {
+        self.0.players[HUMAN].known = crate::rules::Tech::all()
+            .filter(|tech| tech.era() < crate::rules::TechEra::Modern)
+            .collect();
+    }
+
     /// Two cities start We Love the King Day and the second one's then ends,
     /// leaving three reports and fireworks over the first.
     pub(crate) fn celebrations(&mut self) {

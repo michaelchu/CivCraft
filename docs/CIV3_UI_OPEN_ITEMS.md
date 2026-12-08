@@ -30,6 +30,9 @@ The screen cannot match until the simulation has these.
 
 ## Differences from Civ III
 
+- Era splash: the cross-fade and its timing, when `Era Change.wav` plays, that
+  "What's the big picture?" opens the Science Advisor, which of the two lines
+  each era shows, and "Sir" and "wise men" are not checked against the original.
 - City screen: the eye button is not drawn; no founding date, corruption or waste icons, strategic resource
   counts, or upkeep and culture per improvement; shows size, not population;
   religion sits under the luxuries. The pollution box draws one sign for each
