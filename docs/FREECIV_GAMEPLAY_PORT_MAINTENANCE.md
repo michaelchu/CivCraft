@@ -74,7 +74,7 @@ order or a similar display name.
 |---|---|---|
 | Units and unit art | `data/rulesets/civcraft/content/units.toml` has 92 campaign identities, source values, unique replacements, and requirements. Default-valued fields are omitted. Unit art folders and roots are engine-owned bindings in `src/rules/native/bindings.rs`. `civilizations.toml` and `experience_levels.toml` hold associated start and rank inputs. | `UnitKind::from_conquests_id` in `src/sim/model/units.rs` resolves stable identities. When correcting a native record, preserve its stable ID, then check the identity, art path, unique-unit, and start-profile consumers. |
 | Unit mechanics profiles | Native unit statistics and capabilities live in `data/rulesets/civcraft/content/units.toml`; the former unit-economics crosswalk has been removed. | `src/sim/action_rules.rs` maps native unit capabilities into the shared Freeciv requirement evaluator. For a new or changed unit, update the native record and its focused consumers. Do not copy C2C3 combat, movement, or art values into the Civ III catalog. |
-| Buildings | `data/rulesets/civcraft/content/buildings.toml` contains 83 active native rules (an exact clone of the Conquests building records). | Native building rules are authoritative; `src/rules/compatibility.rs` preserves serialized IDs and the existing obsolescence policy. The unused source records have been removed. Never infer save identities from author record order. |
+| Buildings | `data/rulesets/civcraft/content/buildings.toml` contains 83 active native rules (an exact clone of the Conquests building records). | Native building rules are authoritative; The same file holds each building's obsolescence, pinned by `tests/fixtures/building_obsolescence_policy_v1.json`. The unused source records have been removed. Never infer save identities from author record order. |
 | Technologies | `data/rulesets/civcraft/content/technologies.toml` is the sole source for all 85 researchable native advances, stable runtime indices (bound in `src/rules/native/bindings.rs`), display names, prerequisites, eras, and era gates. | `src/rules/research.rs` builds the runtime catalog from the native records and `Tech::from_name` resolves catalog IDs and display names. There are no Freeciv technologies: engine rule tables name Civ III advances directly, and retired indices stay reserved for save stability. A Freeciv rule with no Civ III counterpart (Plastics) is dropped. |
 | Civilizations | `data/rulesets/civcraft/content/civilizations.toml` preserves 31 playable Conquests identities and their campaign start profiles. | `src/rules/civilizations.rs` and `src/sim/civilization_start_rules.rs` load them. City style, palette colors, and culture group are engine-owned bindings in `src/rules/native/bindings.rs`, not TOML fields. Keep roster IDs and art style bindings explicit. |
 | Terrain and resources | `src/rules/terrain_catalog.rs` owns terrain yields and climate, and `src/rules/engine_rules/extras.rs` owns extras and roads. `economy()` in `src/rules/native/economy.rs` owns the campaign resource yield overrides. | Terrain name adaptation is in `src/mapgen/terrain.rs`; resource identities, habitats, and yields are in `src/world/terrain.rs`; Freeciv placement adapted to those resources is in `src/mapgen/placement.rs`. Record this as code-owned mapping when changing it; do not claim it is editable through the C2C3 ruleset. |
@@ -127,13 +127,10 @@ Storm units, road/Harbor-based trade-route creation, and espionage deferred by
 the user. Update the owning ledger row when one of these decisions changes.
 
 The gameplay simulation remains authoritative behind CivCraft's existing
-command/client-view boundary; rendering consumes simulation state. Current
-saves use header `CIVCRAFT\0\x29`. The loader reads `0x26` through `0x28`
-and writes the new format on the next save. World rendering, city tile labels,
-route planning and AI targeting share the saved observations. Older saves
-can contribute partial observations from their former routing memory. Round-trip checks cover map sizes through 512×512.
-The positional wire layouts live under `src/sim/save/schema/` and in
-`src/sim/save/schema.rs`. The checked-in fixtures pin the layouts of the three earlier versions. Use a new schema for incompatible changes.
+command/client-view boundary; rendering consumes simulation state. The save header is
+set in `src/sim/save.rs` and the wire layout in `src/sim/save/schema.rs`. Old
+saves need not stay loadable. World rendering, city tile labels, route planning
+and AI targeting share the saved observations.
 
 P14 is complete when a maintainer can identify the authority and owner for a
 ruleset change, content mapping, upstream revision, and parity vector; every

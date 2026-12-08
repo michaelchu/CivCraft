@@ -1,6 +1,6 @@
 # Great Leader (Civ III): creation and use
 
-Status: draft for approval. Date: 2026-11-17.
+Status: implemented. Date: 2026-11-17.
 
 > **Amendment, 2026-11-24 (owner decision).** The non-goal "Scientific or
 > artistic leaders from technology discovery" and the decision "Leaders complete

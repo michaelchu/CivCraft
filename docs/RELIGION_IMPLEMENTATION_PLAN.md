@@ -162,7 +162,7 @@ from a civilization's name, traits or real-world history.
 
 ## Notifications and presentation
 
-Reuse `src/sim/notifications.rs` and `src/client/hud/notifications.rs`.
+Reuse `src/sim/notifications.rs` and `src/client/hud.rs`.
 Append a Religion category, preserving serialized enum discriminants.
 Use contextual city/civilization references and existing unread/read behavior.
 

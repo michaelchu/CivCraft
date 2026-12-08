@@ -60,7 +60,8 @@ with private access (compiled only under `cfg(test)`, no registry or runner); th
 `tests/` directory owns executable/CLI contract tests.
 
 - Shared simulation checks enter through `sim::tests::gameplay` (`sim/tests/gameplay`).
-- Subsystem helpers live in each module's `tests/helpers.rs`.
+- Subsystem helpers live beside each module's tests, usually in
+  `tests/helpers.rs`.
 - Setup helpers use fixture names; other test helpers use test names.
 - Private RNG vectors, arithmetic, caches and list-order assertions stay as unit tests
   rather than becoming public scenario API.

@@ -1,6 +1,6 @@
 # Culture as a core CivCraft mechanic
 
-Status: implementation in progress. Date: 2026-11-19.
+Status: implemented. Date: 2026-11-19.
 
 ## Intent
 
