@@ -81,6 +81,7 @@ mod tech_trade;
 mod trade_routes;
 #[cfg(test)]
 pub(crate) use client_views::TreatySideView;
+pub(crate) use client_views::{UnitDress, UnitLook};
 pub(crate) use diplomacy::{Concessions, DealVerdict};
 pub(crate) use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod economy;

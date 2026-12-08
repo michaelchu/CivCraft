@@ -100,7 +100,7 @@ fn stack_marks(units: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::UnitKind;
+    use crate::sim::{UnitDress, UnitKind};
 
     fn rendered_for(kind: UnitKind) -> RenderedUnitView {
         let stats = kind.stats();
@@ -108,7 +108,10 @@ mod tests {
             id: 1,
             kind,
             owner: HUMAN,
-            era_index: 3,
+            dress: UnitDress {
+                era: 3,
+                look: Default::default(),
+            },
             x: 10,
             y: 20,
             facing: 0,

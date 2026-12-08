@@ -1103,7 +1103,7 @@ impl Game {
                     #[cfg(test)]
                     unit_id: unit.id,
                     kind: unit.kind,
-                    era_index: unit.era_index,
+                    dress: unit.dress,
                     action: "FIDGET".to_owned(),
                     delay_seconds: 0.0,
                 });

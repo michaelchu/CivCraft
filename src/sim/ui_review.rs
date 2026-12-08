@@ -253,6 +253,39 @@ impl ReviewFixture<'_> {
         set(0, 3, |tile| tile.base = Some(Base::Airbase));
     }
 
+    /// Our own Worker and Leader above, a captured Worker and a Scientific
+    /// Leader below.
+    pub(crate) fn special_units(&mut self) {
+        self.improvements();
+        let sim = &mut self.0;
+        for tile in &mut sim.tiles {
+            tile.irrigation = false;
+            tile.farmland = false;
+            tile.mine = false;
+            tile.oil_well = false;
+            tile.oil_platform = false;
+            tile.base = None;
+            tile.hut = false;
+            tile.terrain = Terrain::Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+        }
+        for (dx, dy, kind, special) in [
+            (-1, -1, UnitKind::Worker, false),
+            (1, -1, UnitKind::Leader, false),
+            (-1, 1, UnitKind::Worker, true),
+            (1, 1, UnitKind::Leader, true),
+        ] {
+            let (x, y) = offset_native_by_map(20, 24, dx, dy);
+            let id = sim.spawn_unit(HUMAN, kind, x, y);
+            let unit = sim.units.iter_mut().find(|unit| unit.id == id).unwrap();
+            if special && kind == UnitKind::Worker {
+                unit.nationality = 1;
+            }
+            unit.scientific = special && kind == UnitKind::Leader;
+        }
+        sim.refresh_visibility();
+    }
+
     /// A rival city we have just taken, with ruins of each size nearby.
     pub(crate) fn captured_city(&mut self) {
         self.sprite_gaps();

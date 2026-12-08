@@ -487,7 +487,7 @@ fn sound_requests(
                 #[cfg(test)]
                 unit_id: unit.id,
                 kind: unit.kind,
-                era_index: unit.era_index,
+                dress: unit.dress,
                 action: action.to_owned(),
                 delay_seconds,
             });
@@ -596,7 +596,7 @@ fn sound_requests(
                 #[cfg(test)]
                 unit_id: unit.id,
                 kind: unit.kind,
-                era_index: unit.era_index,
+                dress: unit.dress,
                 action: action.to_owned(),
                 delay_seconds,
             });
@@ -624,7 +624,7 @@ fn sound_requests(
                 #[cfg(test)]
                 unit_id: unit.id,
                 kind: unit.kind,
-                era_index: unit.era_index,
+                dress: unit.dress,
                 action: "HUT".to_owned(),
                 delay_seconds: 0.0,
             });
@@ -700,7 +700,7 @@ impl Game {
                             mission.aircraft.owner,
                             palette_index,
                             0,
-                            mission.aircraft.era_index,
+                            mission.aircraft.dress,
                             Action::Capture,
                             t,
                             Some(mission.fly_duration as f32),
@@ -715,7 +715,7 @@ impl Game {
                             mission.aircraft.owner,
                             palette_index,
                             0,
-                            mission.aircraft.era_index,
+                            mission.aircraft.dress,
                             Action::Run,
                             t,
                             Some(mission.action_duration as f32),
@@ -750,7 +750,7 @@ impl Game {
                             mission.aircraft.owner,
                             palette_index,
                             0,
-                            mission.aircraft.era_index,
+                            mission.aircraft.dress,
                             blast_action,
                             t,
                             Some(mission.outcome_duration as f32),
@@ -858,7 +858,7 @@ impl Game {
                             mission.aircraft.owner,
                             palette_index,
                             mission.outbound_facing,
-                            mission.aircraft.era_index,
+                            mission.aircraft.dress,
                             Action::Victory,
                             t,
                             Some(mission.action_duration as f32),
@@ -883,7 +883,7 @@ impl Game {
                             mission.aircraft.owner,
                             palette_index,
                             0,
-                            mission.aircraft.era_index,
+                            mission.aircraft.dress,
                             Action::Death,
                             t,
                             Some(mission.action_duration as f32),

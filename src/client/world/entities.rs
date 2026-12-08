@@ -288,7 +288,7 @@ impl Game {
             unit.owner,
             palette_index,
             facing,
-            unit.era_index,
+            unit.dress,
             action,
             animation_progress,
             playback_duration_seconds,

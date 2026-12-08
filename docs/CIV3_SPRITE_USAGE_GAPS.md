@@ -58,9 +58,11 @@ Under `Animations/`: `Eruption`, `Smolder/volcano smoke`, `Plague`,
 `Fireworks`, `Trajectory/*`. Confirm the simulation has a matching event before
 wiring one up.
 
-### 6. Optional unit looks — needs an owner decision
+### 6. Optional unit looks — done
 
-`Units/Enslaved Worker` (captured workers) and `Units/SciLeader`.
+A Worker serving another civilization uses `Units/Enslaved Worker`, and a
+Scientific Great Leader uses `Units/SciLeader`, each with its own sounds. The
+`special-units` screenshot scene shows them.
 
 ### 7. Leader animations — done
 
@@ -99,7 +101,7 @@ from `popup_textbubble`.
 | SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
 | Units | 641 / 903 | see below |
 
-44 unit folders are unused. Besides those in items 4 and 6, they are the king
+44 unit folders are unused. Besides those in item 4, they are the king
 units, Holy Relic, Hussar, Inquisitor, Ninja, Princess, Shogun, The King and
 WWII Paratrooper, none of which is in the roster. Every roster unit has an art
 folder.

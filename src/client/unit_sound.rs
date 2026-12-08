@@ -1,5 +1,6 @@
 //! Unit sound lookup and playback, kept separate from simulation and drawing.
 use super::asset_error::AssetResult;
+use crate::sim::UnitDress;
 mod worker;
 
 use super::amb::read_amb_cues;
@@ -17,7 +18,7 @@ pub(crate) struct UnitSoundRequest {
     #[cfg(test)]
     pub(crate) unit_id: u32,
     pub(crate) kind: UnitKind,
-    pub(crate) era_index: usize,
+    pub(crate) dress: UnitDress,
     pub(crate) action: String,
     pub(crate) delay_seconds: f64,
 }

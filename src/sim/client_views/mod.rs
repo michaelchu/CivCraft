@@ -22,13 +22,31 @@ pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 pub(crate) use standings::{NationStanding, Race, StandingsView};
 pub(crate) use trade::{TradeAdvice, TradePartner, TradeView};
 
+/// A unit whose art differs from the usual one for its kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum UnitLook {
+    #[default]
+    Plain,
+    /// A Worker serving a civilization other than its own.
+    Enslaved,
+    /// A Scientific Great Leader.
+    Scientist,
+}
+
+/// What picks a unit's art and sounds, besides its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct UnitDress {
+    pub(crate) era: usize,
+    pub(crate) look: UnitLook,
+}
+
 /// The values needed to draw the selected unit's context card, without
 /// exposing player, tile, transport, or movement-rule lookups to that view.
 #[derive(Clone)]
 pub(crate) struct UnitContextView {
     pub(crate) kind: UnitKind,
     pub(crate) owner: usize,
-    pub(crate) era_index: usize,
+    pub(crate) dress: UnitDress,
     pub(crate) terrain_name: &'static str,
     pub(crate) status: String,
     pub(crate) moves_left: i32,
@@ -292,7 +310,7 @@ pub(crate) struct SelectableUnitView {
 pub(crate) struct UnitFidgetView {
     pub(crate) id: u32,
     pub(crate) kind: UnitKind,
-    pub(crate) era_index: usize,
+    pub(crate) dress: UnitDress,
     pub(crate) state: UnitState,
     pub(crate) working: bool,
 }
@@ -500,7 +518,7 @@ pub(crate) struct RenderedUnitView {
     pub(crate) id: u32,
     pub(crate) kind: UnitKind,
     pub(crate) owner: usize,
-    pub(crate) era_index: usize,
+    pub(crate) dress: UnitDress,
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) facing: u8,

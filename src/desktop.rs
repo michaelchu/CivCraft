@@ -484,7 +484,7 @@ pub async fn run_desktop() {
             .into_iter()
             .filter_map(|request| {
                 assets
-                    .unit_sound_path(request.kind, request.era_index, &request.action)
+                    .unit_sound_path(request.kind, request.dress, &request.action)
                     .map(|path| (path, request.delay_seconds))
             })
             .collect::<Vec<_>>();

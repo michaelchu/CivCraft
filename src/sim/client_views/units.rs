@@ -255,10 +255,22 @@ impl Simulation {
         Some(UnitFidgetView {
             id: unit.id,
             kind: unit.kind,
-            era_index: self.research_era(unit.owner).index(),
+            dress: self.unit_dress(unit),
             state: unit.state,
             working: unit.work_kind.is_some(),
         })
+    }
+
+    pub(in crate::sim) fn unit_dress(&self, unit: &Unit) -> UnitDress {
+        let look = match unit.kind {
+            UnitKind::Worker if unit.nationality != unit.owner => UnitLook::Enslaved,
+            UnitKind::Leader if unit.scientific => UnitLook::Scientist,
+            _ => UnitLook::Plain,
+        };
+        UnitDress {
+            era: self.research_era(unit.owner).index(),
+            look,
+        }
     }
 
     /// Projects a unit and adjacent campaign state for the context card.
@@ -320,7 +332,7 @@ impl Simulation {
         UnitContextView {
             kind: unit.kind,
             owner: unit.owner,
-            era_index: self.research_era(unit.owner).index(),
+            dress: self.unit_dress(unit),
             terrain_name: self.tile(unit.x, unit.y).terrain.name(),
             status,
             moves_left: unit.moves_left,

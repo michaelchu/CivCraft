@@ -5,6 +5,7 @@ use super::{
     asset_error::AssetResult,
     media::{AssetRoots, MediaResolver},
 };
+use crate::sim::UnitDress;
 use std::sync::Arc;
 
 /// One startup configuration snapshot shared by every asset consumer.
@@ -127,7 +128,7 @@ impl Assets {
     pub(crate) fn unit_sound_path(
         &self,
         kind: crate::sim::UnitKind,
-        era: usize,
+        dress: UnitDress,
         action: &str,
     ) -> Option<std::path::PathBuf> {
         if action.eq_ignore_ascii_case("HUT") {
@@ -143,7 +144,7 @@ impl Assets {
             return self.sdi_sound.clone();
         }
         self.art_tileset
-            .unit_sound_source(kind, era, action)
+            .unit_sound_source(kind, dress, action)
             .map(|source| source.path.clone())
     }
 

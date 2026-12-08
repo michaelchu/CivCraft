@@ -1,5 +1,6 @@
 //! No-op unit sound backend used by headless and test builds.
 
+use crate::sim::UnitDress;
 use crate::sim::UnitKind;
 use std::path::PathBuf;
 
@@ -8,7 +9,7 @@ pub(crate) struct UnitSoundRequest {
     #[cfg(test)]
     pub(crate) unit_id: u32,
     pub(crate) kind: UnitKind,
-    pub(crate) era_index: usize,
+    pub(crate) dress: UnitDress,
     pub(crate) action: String,
     pub(crate) delay_seconds: f64,
 }

@@ -276,7 +276,7 @@ impl Game {
             view.kind,
             view.owner,
             self.sim.player_team_palette_view(view.owner),
-            view.era_index,
+            view.dress,
             info.point() + vec2(80.0, 52.0),
             vec2(72.0, 54.0),
             view.moves_left > 0,

@@ -4,6 +4,7 @@ use super::media::MediaResolver;
 #[cfg(all(test, feature = "desktop-audio"))]
 use super::media::resolve_case_insensitive_path;
 use super::*;
+use crate::sim::{UnitDress, UnitLook};
 use crate::{sim::RenderTileView, world::TerrainBase};
 use std::{
     cell::{Cell, RefCell},
@@ -702,6 +703,9 @@ impl Theme {
     }
 }
 
+const ENSLAVED_WORKER_ROLE: &str = "unit-enslaved-worker";
+const SCIENTIFIC_LEADER_ROLE: &str = "unit-scientific-leader";
+
 #[cfg(test)]
 fn load_campaign_unit_ini_paths(
     source: &Path,
@@ -741,6 +745,15 @@ fn load_campaign_unit_ini_paths_with_resolver(
                 .entry(key)
                 .or_insert_with(|| ini.to_string_lossy().into_owned());
         }
+    }
+    for (role, folder) in [
+        (ENSLAVED_WORKER_ROLE, "Enslaved Worker"),
+        (SCIENTIFIC_LEADER_ROLE, "SciLeader"),
+    ] {
+        let ini = super::unit_media::UnitMedia::new(media).catalog_ini("conquests", folder)?;
+        paths
+            .entry(role.to_owned())
+            .or_insert_with(|| ini.to_string_lossy().into_owned());
     }
     let expected_units = crate::rules::native::units().units.len();
     if identities != expected_units {
@@ -2510,7 +2523,16 @@ impl ArtTileset {
         }
     }
 
-    fn unit_animation_role(&self, kind: UnitKind, era: usize) -> String {
+    fn unit_animation_role(&self, kind: UnitKind, dress: UnitDress) -> String {
+        let special = match dress.look {
+            UnitLook::Plain => None,
+            UnitLook::Enslaved => Some(ENSLAVED_WORKER_ROLE),
+            UnitLook::Scientist => Some(SCIENTIFIC_LEADER_ROLE),
+        };
+        // A theme may map the unit art itself and leave these out.
+        if let Some(role) = special.filter(|role| self.unit_animation_sources.contains_key(*role)) {
+            return role.to_owned();
+        }
         let role = super::sprite_metadata::unit_art_role(kind);
         let era_suffix = [
             "ancient-times",
@@ -2518,7 +2540,7 @@ impl ArtTileset {
             "industrial-ages",
             "modern-times",
         ]
-        .get(era)
+        .get(dress.era)
         .copied()
         .unwrap_or("modern-times");
         let era_role = format!("{role}-era-{era_suffix}");
@@ -2532,10 +2554,10 @@ impl ArtTileset {
     pub(super) fn unit_sound_source(
         &self,
         kind: UnitKind,
-        era: usize,
+        dress: UnitDress,
         action: &str,
     ) -> Option<&UnitSoundSource> {
-        let role = self.unit_animation_role(kind, era);
+        let role = self.unit_animation_role(kind, dress);
         let base_role = super::sprite_metadata::unit_art_role(kind);
         let action = action.to_ascii_uppercase();
         let source = self
@@ -2549,7 +2571,7 @@ impl ArtTileset {
             });
         source.or_else(|| {
             matches!(action.as_str(), "DEFEND" | "ATTACK2" | "ATTACK3")
-                .then(|| self.unit_sound_source(kind, era, "ATTACK1"))
+                .then(|| self.unit_sound_source(kind, dress, "ATTACK1"))
                 .flatten()
         })
     }
@@ -2560,7 +2582,7 @@ impl ArtTileset {
         unit: &RenderedUnitView,
         action: UnitArtAction,
     ) -> f64 {
-        let role = self.unit_animation_role(unit.kind, unit.era_index);
+        let role = self.unit_animation_role(unit.kind, unit.dress);
         let primary = action.role_suffix().map(|suffix| format!("{role}{suffix}"));
         let fallback = matches!(
             action,
@@ -2705,12 +2727,12 @@ impl ArtTileset {
         kind: UnitKind,
         owner: usize,
         team_palette_index: Option<u8>,
-        era: usize,
+        dress: UnitDress,
         center: Vec2,
         bounds: Vec2,
         has_moves: bool,
     ) -> bool {
-        let role = self.unit_animation_role(kind, era);
+        let role = self.unit_animation_role(kind, dress);
         if self.load_unit_animation(&role, team_palette_index).is_err() {
             return false;
         }
@@ -2739,7 +2761,7 @@ impl ArtTileset {
             owner,
             team_palette_index,
             2,
-            era,
+            dress,
             UnitArtAction::Default,
             0.0,
             None,
@@ -2760,7 +2782,7 @@ impl ArtTileset {
         owner: usize,
         team_palette_index: Option<u8>,
         facing: u8,
-        era: usize,
+        dress: UnitDress,
         action: UnitArtAction,
         progress: f32,
         playback_duration_seconds: Option<f32>,
@@ -2768,7 +2790,7 @@ impl ArtTileset {
         zoom: f32,
         _has_moves: bool,
     ) -> bool {
-        let role = self.unit_animation_role(kind, era);
+        let role = self.unit_animation_role(kind, dress);
         let action_role = action
             .role_suffix()
             .map_or_else(|| role.clone(), |suffix| format!("{role}{suffix}"));
@@ -3646,10 +3668,18 @@ mod tests {
                 .unwrap();
             }
         }
+        for folder in ["enslaved worker", "scileader"] {
+            let directory = install.join("conquests/art/units").join(folder);
+            std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(directory.join(format!("{folder}.ini")), "selected").unwrap();
+        }
         let mut paths = std::collections::HashMap::new();
         super::load_campaign_unit_ini_paths(&install, &mut paths).unwrap();
         // One per identity, plus three later eras for each of four with era art.
-        assert_eq!(paths.len(), 104);
+        // And the two special looks.
+        assert_eq!(paths.len(), 106);
+        assert!(paths.contains_key("unit-enslaved-worker"));
+        assert!(paths.contains_key("unit-scientific-leader"));
         for ini in paths.values() {
             assert_eq!(std::fs::read_to_string(ini).unwrap(), "selected");
         }

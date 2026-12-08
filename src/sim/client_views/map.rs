@@ -124,7 +124,7 @@ impl Simulation {
             id: unit.id,
             kind: unit.kind,
             owner: unit.owner,
-            era_index: self.research_era(unit.owner).index(),
+            dress: self.unit_dress(unit),
             x: unit.x,
             y: unit.y,
             facing: unit.facing,
@@ -230,6 +230,34 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn captured_workers_and_scientific_leaders_get_their_own_looks() {
+        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        sim.units.clear();
+        let own = sim.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
+        let slave = sim.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
+        let soldier = sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
+        let general = sim.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);
+        let scientist = sim.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);
+        for unit in &mut sim.units {
+            if unit.id == slave || unit.id == soldier {
+                unit.nationality = 1;
+            }
+            unit.scientific = unit.id == scientist;
+        }
+        for (id, look) in [
+            (own, UnitLook::Plain),
+            (slave, UnitLook::Enslaved),
+            (soldier, UnitLook::Plain),
+            (general, UnitLook::Plain),
+            (scientist, UnitLook::Scientist),
+        ] {
+            let unit = sim.unit_by_id(id).unwrap().clone();
+            assert_eq!(sim.rendered_unit_override_view(&unit).dress.look, look);
+            assert_eq!(sim.unit_context_view(&unit).dress.look, look);
+        }
+    }
 
     #[test]
     fn viewport_projections_preserve_visible_entities_and_city_labels() {
