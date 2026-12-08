@@ -55,11 +55,12 @@ Both take their Modern Times art in the modern era.
 `Trajectory` is done: a bombarding unit's shot on a unit plays one of the four
 hit clips, taking turns, or `miss` on land and `water miss` at sea, with its
 sound. Shots at city buildings, population and tile improvements show nothing
-yet. `Fireworks` repeats over each of the player's cities holding We Love the King
-Day. Its start and end each get a pop-up, with the view on that city. Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke`
-and `Plague`. Confirm the simulation has a matching event before
-wiring one up. `Plague` belongs to Conquests' scenario plagues, which CivCraft
-does not have; ordinary disease from terrain uses no animation here.
+yet. `Fireworks` repeats over each of the player's cities holding We Love the
+King Day. Its start and end each get a pop-up, with the view on that city.
+Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke` and
+`Plague`. Confirm the simulation has a matching event before wiring one up.
+`Plague` belongs to Conquests' scenario plagues, which CivCraft does not have;
+ordinary disease from terrain uses no animation here.
 
 ### 6. Optional unit looks — done
 
@@ -84,7 +85,7 @@ from `popup_textbubble`.
 | --- | --- |
 | Civilopedia | 83 / 997 |
 | City View | 0 / 280 |
-| PalaceView | 0 / 118 |
+| PalaceView (will not be built) | 0 / 118 |
 | Wonder Splash | 0 / 41 |
 | Credits | 0 / 27 |
 | Multiplayer | 0 / 14 |
