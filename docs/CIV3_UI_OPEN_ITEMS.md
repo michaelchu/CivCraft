@@ -26,7 +26,8 @@ The screen cannot match until the simulation has these.
 
 - The Civilopedia button does nothing, and Retire is greyed for want of a score
   screen.
-- Civilopedia, game over, message history, save and load.
+- Civilopedia, victory and defeat pictures, message history, save and load. The
+  game over list after the historical ranking is still CivCraft's old panel.
 - Setup screens: keyboard navigation.
 
 ## Differences from Civ III
@@ -67,6 +68,9 @@ Religion.
 
 ## Not verified
 
+- Historical ranking: the scores that earn each of the fourteen titles, the
+  speed of the climb and which of the warrior's animations answers which result
+  are CivCraft's own.
 - Demographics: Civ III does not publish its formulas, so all thirteen figures,
   which way each ranks, and the ordering of the Top 5 Cities by culture are
   CivCraft's own.

@@ -108,6 +108,7 @@ pub(crate) struct Assets {
     pub(super) foreign: super::foreign_list::ForeignArt,
     pub(super) standings: super::standings::StandingsArt,
     pub(super) demographics: super::demographics::DemographicsArt,
+    pub(super) ranking: super::ranking::RankingArt,
     pub(super) espionage: super::espionage_view::EspionageArt,
     pub(super) spaceship: super::spaceship_view::SpaceshipArt,
     pub(super) menu: super::main_menu::MenuArt,
@@ -190,6 +191,7 @@ impl Assets {
         let foreign = super::foreign_list::ForeignArt::load(&context.media)?;
         let standings = super::standings::StandingsArt::load(&context.media)?;
         let demographics = super::demographics::DemographicsArt::load(&context.media)?;
+        let ranking = super::ranking::RankingArt::load(&context.media)?;
         let menu = super::main_menu::MenuArt::load(&context.media)?;
         let console = super::hud::ConsoleArt::load(&context.media)?;
         let city_screen = super::city_screen::CityScreenArt::load(&context.media)?;
@@ -204,6 +206,7 @@ impl Assets {
             foreign,
             standings,
             demographics,
+            ranking,
             menu,
             console,
             city_screen,

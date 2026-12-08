@@ -144,6 +144,11 @@ impl Simulation {
         self.score_parts(owner).iter().sum::<f64>() as i32
     }
 
+    /// The title history gives `owner`, from 1 to 14.
+    pub(crate) fn historical_title(&self, owner: usize) -> usize {
+        title_for(self.civilization_score(owner))
+    }
+
     pub(crate) fn score_standings(&self) -> Vec<(usize, i32)> {
         let mut scores: Vec<_> = (0..self.players.len())
             .filter(|&owner| {
@@ -209,8 +214,29 @@ impl Simulation {
     }
 }
 
+/// The lowest score for each title of the historical ranking above the first.
+/// Civ III's own marks are not published; these are CivCraft's.
+const TITLE_SCORES: [i32; 13] = [
+    100, 200, 350, 500, 700, 900, 1200, 1500, 1900, 2400, 3000, 4000, 5000,
+];
+
+/// Which of the fourteen titles `score` earns, 1 the lowest.
+fn title_for(score: i32) -> usize {
+    1 + TITLE_SCORES.iter().filter(|&&mark| score >= mark).count()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_title_rises_with_the_score_from_the_lowest_of_fourteen_to_the_highest() {
+        assert_eq!(super::title_for(0), 1);
+        assert_eq!(super::title_for(99), 1);
+        assert_eq!(super::title_for(100), 2);
+        assert_eq!(super::title_for(4999), 13);
+        assert_eq!(super::title_for(5000), 14);
+        assert_eq!(super::title_for(i32::MAX), 14);
+    }
+
     use super::*;
 
     #[test]

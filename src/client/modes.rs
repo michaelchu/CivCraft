@@ -66,6 +66,7 @@ pub(super) enum Overlay {
     Spaceship,
     Standings,
     Demographics,
+    Ranking,
     Government,
     Election,
     Religion,
@@ -100,6 +101,7 @@ impl Overlay {
                 | Self::Spaceship
                 | Self::Standings
                 | Self::Demographics
+                | Self::Ranking
         )
     }
 

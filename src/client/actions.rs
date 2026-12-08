@@ -62,6 +62,7 @@ impl Game {
                 | UiAction::ClosePreferences(_)
                 | UiAction::ElectionChoice(_)
                 | UiAction::CloseElection
+                | UiAction::CloseRanking
         );
         if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
             return;
@@ -702,6 +703,10 @@ impl Game {
             UiAction::CloseElection => {
                 self.election_seen = self.sim.last_election().map(|election| election.turn);
                 self.overlay.close(Overlay::Election);
+            }
+            UiAction::CloseRanking => {
+                self.overlay.close(Overlay::Ranking);
+                self.ranking_seen = true;
             }
             UiAction::ToggleDemographics => self.overlay.toggle(Overlay::Demographics),
             UiAction::ToggleStandings => {

@@ -261,6 +261,19 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// A finished game whose score is high or low.
+    pub(crate) fn finished(&mut self, well: bool) {
+        let sim = &mut self.0;
+        let total = if well { 6000 } else { 250 };
+        sim.nation_scores[HUMAN].history = vec![crate::sim::score::HistoryRecord {
+            year: 2050,
+            score: total,
+            power: 1,
+        }];
+        sim.nation_scores[HUMAN].totals = [0, i64::from(total), 0, 0];
+        sim.game_over = Some("The game is over.".to_owned());
+    }
+
     /// The United Nations at `stage`: the offer, the ballot or the results.
     pub(crate) fn election(&mut self, stage: usize) {
         let sim = &mut self.0;

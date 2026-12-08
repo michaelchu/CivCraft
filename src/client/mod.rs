@@ -59,6 +59,7 @@ mod fog;
 mod font;
 mod foreign_list;
 mod main_menu;
+mod ranking;
 mod standings;
 use foreign_list::ForeignTab;
 pub(crate) use main_menu::{AppRequest, MenuPage};
@@ -223,6 +224,7 @@ pub(crate) enum UiAction {
     ShowCityCulture(u32),
     ToggleForeignList,
     ToggleDemographics,
+    CloseRanking,
     ToggleStandings,
     ShowStandings(StandingsPage),
     ToggleStandingsMenu,
@@ -439,6 +441,9 @@ pub(crate) struct Game {
     election_choice: usize,
     /// The turn of the last election whose results were closed.
     election_seen: Option<i32>,
+    /// When the historical ranking came up, and whether it has been closed.
+    ranking_opened: f64,
+    ranking_seen: bool,
     /// The Trades tab's switch for lines between trading leaders.
     foreign_deal_lines: bool,
     unit_list_rival: usize,
@@ -545,6 +550,8 @@ impl Game {
             standings_menu: false,
             election_choice: 0,
             election_seen: seen_election,
+            ranking_opened: 0.0,
+            ranking_seen: false,
             foreign_deal_lines: true,
             unit_list_rival: 0,
             espionage: Default::default(),
@@ -906,6 +913,17 @@ impl Game {
             self.overlay = Overlay::Election;
             self.election_choice = 0;
         }
+        // A finished game closes with history's verdict, after any vote.
+        if self.overlay == Overlay::None
+            && !self.ranking_seen
+            && !self.turn_busy()
+            && !self.playback.pending()
+            && !self.election_due()
+            && self.sim.game_over_view().is_some()
+        {
+            self.overlay = Overlay::Ranking;
+            self.ranking_opened = get_time();
+        }
         // As in Civ III, the choice comes up by itself when the anarchy ends.
         if self.overlay == Overlay::None
             && self.selected_city.is_none()
@@ -934,6 +952,7 @@ impl Game {
             Overlay::Spaceship => return self.draw_spaceship(assets),
             Overlay::Standings => return self.draw_standings(assets),
             Overlay::Demographics => return self.draw_demographics(assets),
+            Overlay::Ranking => return self.draw_ranking_screen(assets),
             Overlay::Research => {
                 return self.with_advisor_tabs(assets, self.draw_research(&assets.research));
             }
@@ -1007,6 +1026,7 @@ impl Game {
         if let Some(game_over) = self.sim.game_over_view()
             && !self.playback.pending()
             && !self.election_due()
+            && self.ranking_seen
         {
             let w = 540.0_f32.min(screen_width() - 80.0);
             let rows = ((screen_height() - 165.0) / 24.0).max(1.0) as usize;

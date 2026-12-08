@@ -86,6 +86,8 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "un-ballot",
     "un-results",
     "demographics",
+    "ranking",
+    "ranking-low",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -307,6 +309,11 @@ impl Game {
             79 => {
                 self.sim.review_fixture().great_cities();
                 self.perform_action(UiAction::ToggleDemographics);
+            }
+            80 | 81 => {
+                self.sim.review_fixture().finished(scene == 80);
+                self.overlay = Overlay::Ranking;
+                self.ranking_opened = get_time() - 100.0;
             }
             76..=78 => {
                 self.sim.review_fixture().election(scene - 76);

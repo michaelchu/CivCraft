@@ -424,6 +424,10 @@ impl ClientSimulation {
         self.simulation.demographics_view(owner)
     }
 
+    pub(crate) fn historical_title(&self, owner: usize) -> usize {
+        self.simulation.historical_title(owner)
+    }
+
     pub(crate) fn standings_view(&self, owner: usize) -> super::StandingsView {
         self.simulation.standings_view(owner)
     }
