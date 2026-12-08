@@ -280,6 +280,7 @@ pub(crate) struct MinimapCityView {
 
 pub(crate) struct MinimapTileView {
     pub(crate) terrain: Terrain,
+    pub(crate) owner: Option<usize>,
     pub(crate) seen: bool,
     pub(crate) visible: bool,
 }

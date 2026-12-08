@@ -22,6 +22,7 @@ impl Simulation {
         let tile = known.unwrap_or_else(|| self.tile(x, y));
         MinimapTileView {
             terrain: tile.terrain,
+            owner: self.territory_border_owner_view(x, y),
             seen: known.is_some(),
             visible: tile.visible,
         }
