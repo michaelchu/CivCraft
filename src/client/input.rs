@@ -458,6 +458,7 @@ impl Game {
         }
 
         if self.selection.city.is_some() {
+            self.scroll_production_panel();
             if is_mouse_button_pressed(MouseButton::Left)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
             {
