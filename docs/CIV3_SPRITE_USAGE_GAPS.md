@@ -55,8 +55,8 @@ Both take their Modern Times art in the modern era.
 `Trajectory` is done: a bombarding unit's shot on a unit plays one of the four
 hit clips, taking turns, or `miss` on land and `water miss` at sea, with its
 sound. Shots at city buildings, population and tile improvements show nothing
-yet. `Fireworks` plays once over the player's city when We Love the King Day
-starts there. Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke`
+yet. `Fireworks` plays once over the player's capital when We Love the King Day
+starts in one of their cities, followed by a pop-up naming it. Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke`
 and `Plague`. Confirm the simulation has a matching event before
 wiring one up. `Plague` belongs to Conquests' scenario plagues, which CivCraft
 does not have; ordinary disease from terrain uses no animation here.

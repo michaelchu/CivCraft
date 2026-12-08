@@ -43,7 +43,7 @@ impl Simulation {
     /// Counts a turn of We Love the King Day, announcing its first.
     pub(in crate::sim) fn record_celebration(&mut self, index: usize, celebrating: bool) {
         let city = &self.cities[index];
-        let (id, owner, at) = (city.id, city.owner, (city.x, city.y));
+        let (id, owner) = (city.id, city.owner);
         if !celebrating {
             self.city_rapture.remove(&id);
             return;
@@ -54,6 +54,18 @@ impl Simulation {
         if *turns != 1 || owner != HUMAN {
             return;
         }
+        // The show is over the capital, whichever city is celebrating.
+        let city = &self.cities[index];
+        let at = self
+            .cities
+            .iter()
+            .find(|other| other.owner == owner && other.has_building(Building::PALACE))
+            .map_or((city.x, city.y), |capital| (capital.x, capital.y));
+        self.publish_visual_event(VisualEvent::Celebration {
+            x: at.0,
+            y: at.1,
+            city: name.clone(),
+        });
         self.add_contextual_notification(
             format!("{name} celebrates We Love the King Day."),
             notifications::NotificationCategory::City,
@@ -61,7 +73,6 @@ impl Simulation {
             Some(id),
             None,
         );
-        self.publish_visual_event(VisualEvent::Celebration { x: at.0, y: at.1 });
     }
 
     pub(in crate::sim) fn city_feelings(&self, city: &City, luxury: i32) -> (i32, i32, i32) {
@@ -507,5 +518,17 @@ mod celebration_tests {
         game.record_celebration(0, false);
         game.record_celebration(0, true);
         assert_eq!(notices(&game), 2);
+    }
+    #[test]
+    fn the_celebration_is_shown_over_the_capital_and_names_the_city() {
+        let mut game = city_of(6);
+        game.create_city(HUMAN, 30, 24);
+        game.enable_visual_events();
+        game.record_celebration(1, true);
+        let name = game.cities[1].name.clone();
+        assert!(matches!(
+            game.take_visual_events().front(),
+            Some(VisualEvent::Celebration { x: 20, y: 24, city }) if *city == name
+        ));
     }
 }

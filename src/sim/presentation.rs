@@ -64,10 +64,11 @@ pub(crate) struct AirMissionVisual {
 
 #[derive(Clone)]
 pub(crate) enum VisualEvent {
-    /// We Love the King Day starting in one of the player's cities.
+    /// We Love the King Day starting in the named city, shown at `x`, `y`.
     Celebration {
         x: i32,
         y: i32,
+        city: String,
     },
     Move {
         unit: Unit,
@@ -223,9 +224,12 @@ impl Simulation {
     fn presentation_event_view(&self, event: VisualEvent) -> PresentationEventView {
         let duration = event.duration();
         match event {
-            VisualEvent::Celebration { x, y } => {
-                PresentationEventView::Celebration { x, y, duration }
-            }
+            VisualEvent::Celebration { x, y, city } => PresentationEventView::Celebration {
+                x,
+                y,
+                city,
+                duration,
+            },
             VisualEvent::Move { unit, from, to } => PresentationEventView::Move {
                 unit: self.rendered_unit_override_view(&unit),
                 from,

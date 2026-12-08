@@ -72,6 +72,7 @@ pub(super) enum Overlay {
     Government,
     Election,
     Outbreak,
+    Celebration,
     Religion,
     Diplomacy,
     Espionage,
@@ -118,6 +119,7 @@ impl Overlay {
                 | Self::Election
                 | Self::Capture
                 | Self::Outbreak
+                | Self::Celebration
                 | Self::Religion
                 | Self::Diplomacy
                 | Self::Espionage

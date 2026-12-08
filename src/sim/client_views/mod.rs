@@ -329,6 +329,7 @@ pub(crate) enum PresentationEventView {
     Celebration {
         x: i32,
         y: i32,
+        city: String,
         duration: f64,
     },
     Move {
