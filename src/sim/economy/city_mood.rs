@@ -1,6 +1,7 @@
 //! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
 
-use super::{Building, City, EffectKind, Government, Simulation, ruleset};
+use super::{Building, City, EffectKind, Government, HUMAN, Simulation, ruleset};
+use crate::sim::{VisualEvent, notifications};
 
 #[derive(Clone, Copy)]
 struct CitizenFeelingCounts {
@@ -468,6 +469,7 @@ mod luxury_tests;
 #[cfg(test)]
 mod celebration_tests {
     use super::*;
+    use crate::sim::{HUMAN, VisualEvent};
 
     fn city_of(size: i32) -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
