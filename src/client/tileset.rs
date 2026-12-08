@@ -1703,6 +1703,13 @@ fn looping_frame(elapsed: f64, frame_seconds: f64, frame_count: usize) -> usize 
 /// Civ III's two fireworks clips: one bursts red, the other blue and white.
 const FIREWORKS_CLIPS: [&str; 2] = ["FireworksDefault", "Fireworks"];
 
+/// The two clips to alternate. A mod may bring only one, which then follows
+/// itself.
+fn taking_turns<T: Copy>(clips: [Option<T>; 2]) -> Option<[T; 2]> {
+    let either = clips[0].or(clips[1])?;
+    Some(clips.map(|clip| clip.unwrap_or(either)))
+}
+
 /// How far below their own place the bursts are drawn, in art pixels, so that
 /// they pop just over the buildings.
 const FIREWORKS_DROP: f32 = 32.0;
@@ -2443,10 +2450,9 @@ impl ArtTileset {
 
     /// Bursts that repeat over a celebrating city, with the clips' own pauses.
     pub(super) fn draw_fireworks(&self, elapsed: f64, center: Vec2, zoom: f32) {
-        let [Some(red), Some(blue)] = &self.fireworks else {
+        let Some(effects) = taking_turns(self.fireworks.each_ref().map(Option::as_ref)) else {
             return;
         };
-        let effects = [red, blue];
         let (clip, frame) = alternating_frame(
             elapsed,
             effects.map(|effect| (effect.frame_seconds, effect.frame_count)),
@@ -3583,6 +3589,15 @@ mod tests {
         assert_eq!(super::looping_frame(0.25, 0.1, 20), 2);
         assert_eq!(super::looping_frame(2.05, 0.1, 20), 0);
         assert_eq!(super::looping_frame(1.0, 0.0, 0), 0);
+    }
+
+    #[test]
+    fn a_lone_fireworks_clip_plays_by_itself() {
+        use super::taking_turns;
+        assert_eq!(taking_turns([Some(1), Some(2)]), Some([1, 2]));
+        assert_eq!(taking_turns([None, Some(2)]), Some([2, 2]));
+        assert_eq!(taking_turns([Some(1), None]), Some([1, 1]));
+        assert_eq!(taking_turns::<u8>([None, None]), None);
     }
 
     #[test]
