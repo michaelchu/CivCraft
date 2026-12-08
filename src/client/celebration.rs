@@ -26,6 +26,10 @@ fn report(city: &str, ended: bool) -> String {
     }
 }
 
+fn mood(ended: bool) -> usize {
+    if ended { SAD } else { HAPPY }
+}
+
 /// In the window's top right corner, below the room the head takes.
 fn place(window_width: f32, size: Vec2) -> Rect {
     Rect::new(
@@ -37,6 +41,44 @@ fn place(window_width: f32, size: Vec2) -> Rect {
 }
 
 impl Game {
+    pub(super) fn queue_celebrations<'a>(
+        &mut self,
+        events: impl IntoIterator<Item = &'a PresentationEventView>,
+    ) {
+        for event in events {
+            if let PresentationEventView::Celebration {
+                x, y, city, ended, ..
+            } = event
+            {
+                self.celebrations.push_back(Report {
+                    city: city.clone(),
+                    at: (*x, *y),
+                    ended: *ended,
+                });
+            }
+        }
+    }
+
+    /// Brings up the next report, with the view on its city, once nothing
+    /// else holds the screen.
+    pub(super) fn open_celebration(&mut self) {
+        if self.overlay == Overlay::None
+            && self.selected_city.is_none()
+            && !self.turn_busy()
+            && !self.playback.pending()
+            && let Some(&Report { at: (x, y), .. }) = self.celebrations.front()
+        {
+            self.overlay = Overlay::Celebration;
+            self.focus_camera_on(x, y);
+        }
+    }
+
+    pub(super) fn celebration_keys(&mut self, enter: bool, escape: bool) {
+        if enter || escape {
+            self.perform_action(UiAction::CloseCelebration);
+        }
+    }
+
     pub(super) fn draw_celebration(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(news) = self.celebrations.front() else {
             return vec![];
@@ -55,7 +97,7 @@ impl Game {
         let era = self.sim.government_view(HUMAN).map_or(0, |view| view.era);
         assets.domestic.draw_head(
             era,
-            if news.ended { SAD } else { HAPPY },
+            mood(news.ended),
             vec2(panel.right() - HEAD.x - MARGIN, panel.y - HEAD.y),
         );
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
@@ -81,5 +123,72 @@ mod tests {
     fn the_popup_sits_in_the_top_right_with_room_for_the_head() {
         let panel = place(1000.0, vec2(440.0, 120.0));
         assert_eq!((panel.right(), panel.y), (988.0, 122.0));
+    }
+    fn game_with(reports: &[(&str, (i32, i32), bool)]) -> Game {
+        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        game.perform_action(UiAction::DismissIntro);
+        let events: std::collections::VecDeque<_> = reports
+            .iter()
+            .map(
+                |&(city, (x, y), ended)| PresentationEventView::Celebration {
+                    x,
+                    y,
+                    city: city.into(),
+                    ended,
+                    duration: 0.0,
+                },
+            )
+            .collect();
+        game.queue_celebrations(&events);
+        game
+    }
+
+    fn view_of(game: &mut Game, (x, y): (i32, i32)) -> Vec2 {
+        game.focus_camera_on(x, y);
+        game.camera
+    }
+
+    #[test]
+    fn each_report_opens_in_turn_with_the_view_on_its_city() {
+        let (rome, veii) = ((20, 24), (40, 30));
+        let mut game = game_with(&[("Rome", rome, false), ("Veii", veii, true)]);
+        let expected = [rome, veii].map(|at| view_of(&mut game, at));
+        for (index, city) in ["Rome", "Veii"].into_iter().enumerate() {
+            game.open_celebration();
+            assert!(game.overlay == Overlay::Celebration);
+            assert_eq!(game.celebrations.front().unwrap().city, city);
+            assert_eq!(game.camera, expected[index]);
+            game.perform_action(UiAction::CloseCelebration);
+            assert!(game.overlay == Overlay::None);
+        }
+        game.open_celebration();
+        assert!(game.overlay == Overlay::None, "nothing left to report");
+    }
+
+    #[test]
+    fn a_report_waits_for_an_open_screen() {
+        let mut game = game_with(&[("Rome", (20, 24), false)]);
+        game.overlay = Overlay::Government;
+        game.open_celebration();
+        assert!(game.overlay == Overlay::Government);
+    }
+
+    #[test]
+    fn enter_or_escape_closes_a_report_and_other_keys_do_not() {
+        for (enter, escape) in [(true, false), (false, true)] {
+            let mut game = game_with(&[("Rome", (20, 24), false)]);
+            game.open_celebration();
+            game.celebration_keys(false, false);
+            assert!(game.overlay == Overlay::Celebration);
+            game.celebration_keys(enter, escape);
+            assert!(game.overlay == Overlay::None);
+            assert!(game.celebrations.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_advisor_is_happy_at_a_start_and_sad_at_an_end() {
+        assert_eq!(mood(false), HAPPY);
+        assert_eq!(mood(true), SAD);
     }
 }

@@ -108,6 +108,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "outbreak",
     "city-governor",
     "city-governor-production",
+    "celebration",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -411,6 +412,11 @@ impl Game {
                 self.focus_camera_on(20, 24);
                 return;
             }
+            97 => {
+                self.sim.review_fixture().celebrations();
+                self.zoom = 1.35;
+                return;
+            }
             93 => {
                 self.sim.review_fixture().special_units();
                 self.zoom = 2.0;
@@ -660,6 +666,37 @@ impl Game {
             }
             if phase == 9 {
                 sequence.check("report_dismissed", self.overlay == Overlay::None)?;
+            }
+            return Ok(phase == 6);
+        }
+        // Each report in turn: two starts, then one end.
+        if scene == 97 {
+            let report = self.celebrations.front();
+            let state = report.map(|report| (report.city.clone(), report.at, report.ended));
+            let open = self.overlay == Overlay::Celebration;
+            let step = match phase {
+                4 | 6 => Some(("first_start_reported", "Rome", false)),
+                7 => Some(("second_start_reported", "Veii", false)),
+                9 => Some(("end_reported", "Veii", true)),
+                _ => None,
+            };
+            if let Some((label, city, ended)) = step {
+                let Some((name, (x, y), was_ended)) = state else {
+                    sequence.check(label, false)?;
+                    return Ok(false);
+                };
+                sequence.check(label, open && name == city && was_ended == ended)?;
+                let view = self.camera;
+                self.focus_camera_on(x, y);
+                sequence.check("view_is_on_the_city", view.distance(self.camera) < 0.01)?;
+            }
+            if matches!(phase, 6 | 7 | 9) {
+                sequence.click(self, buttons, "close_report", |action| {
+                    matches!(action, UiAction::CloseCelebration)
+                })?;
+            }
+            if phase == 9 {
+                sequence.check("every_report_closed", self.celebrations.is_empty())?;
             }
             return Ok(phase == 6);
         }

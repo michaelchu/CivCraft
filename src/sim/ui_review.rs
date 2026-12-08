@@ -275,6 +275,17 @@ impl ReviewFixture<'_> {
         });
     }
 
+    /// Two cities start We Love the King Day and the second one's then ends,
+    /// leaving three reports and fireworks over the first.
+    pub(crate) fn celebrations(&mut self) {
+        self.sprite_gaps();
+        let sim = &mut self.0;
+        sim.enable_visual_events();
+        sim.record_celebration(0, true);
+        sim.record_celebration(1, true);
+        sim.record_celebration(1, false);
+    }
+
     /// Our own Worker and Leader above, a captured Worker and a Scientific
     /// Leader below.
     pub(crate) fn special_units(&mut self) {

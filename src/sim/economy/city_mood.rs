@@ -549,4 +549,66 @@ mod celebration_tests {
         game.record_celebration(1, false);
         assert!(game.take_visual_events().is_empty());
     }
+    #[test]
+    fn a_rival_celebrates_without_telling_us() {
+        let mut game = city_of(6);
+        game.create_city(1, 30, 24);
+        game.cities[1].size = 6;
+        game.enable_visual_events();
+        let before = game.notifications.len();
+        game.record_celebration(1, true);
+        assert!(
+            !game
+                .rendered_city_override_view(&game.cities[1])
+                .celebrating
+        );
+        game.record_celebration(1, false);
+        assert!(game.take_visual_events().is_empty());
+        assert_eq!(game.notifications.len(), before);
+    }
+
+    /// Whole turns, so that the end of turn has to do the reporting.
+    #[test]
+    fn real_turns_start_and_end_a_celebration() {
+        let mut game = city_of(6);
+        // A rival far away keeps the game from being won.
+        game.create_city(1, 50, 40);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        let city = &mut game.cities[0];
+        city.buildings
+            .extend([Building::TEMPLE, Building::CATHEDRAL, Building::COLOSSEUM]);
+        let (x, y) = (city.x, city.y);
+        for dy in -3..=3 {
+            for dx in -3..=3 {
+                if let Some((x, y)) = game.map_wrap.offset(x, y, dx, dy) {
+                    let tile = game.tile_mut(x, y);
+                    tile.terrain = Terrain::Grassland;
+                    tile.base_terrain = TerrainBase::Grassland;
+                    tile.irrigation = true;
+                    tile.road = true;
+                }
+            }
+        }
+        game.players[HUMAN].rates = [40, 0, 60];
+        game.enable_visual_events();
+        let reports = |game: &mut Simulation| -> Vec<bool> {
+            game.take_visual_events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    VisualEvent::Celebration { ended, .. } => Some(ended),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            assert!(game.apply(Command::EndTurn));
+            seen.extend(reports(&mut game));
+        }
+        assert_eq!(seen, [false], "one start over several happy turns");
+
+        game.cities[0].size = 5;
+        assert!(game.apply(Command::EndTurn));
+        assert_eq!(reports(&mut game), [true]);
+    }
 }

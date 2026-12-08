@@ -945,18 +945,9 @@ impl Game {
             incoming.retain(|event| animated(preferences, event, false));
             events.extend(incoming);
         }
+        self.queue_celebrations(&events);
         let now = get_time();
         for event in &events {
-            if let PresentationEventView::Celebration {
-                x, y, city, ended, ..
-            } = event
-            {
-                self.celebrations.push_back(celebration::Report {
-                    city: city.clone(),
-                    at: (*x, *y),
-                    ended: *ended,
-                });
-            }
             if let PresentationEventView::Fortify { unit, .. } = event {
                 self.fortify_animation_started_at.insert(unit.id, now);
             }
@@ -964,16 +955,7 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
-        // Each report in turn, with the view on its city.
-        if self.overlay == Overlay::None
-            && self.selected_city.is_none()
-            && !self.turn_busy()
-            && !self.playback.pending()
-            && let Some(&celebration::Report { at: (x, y), .. }) = self.celebrations.front()
-        {
-            self.focus_camera_on(x, y);
-            self.overlay = Overlay::Celebration;
-        }
+        self.open_celebration();
         // A captured city waits for its fate once the fight has played out.
         if self.overlay == Overlay::None
             && !self.turn_busy()

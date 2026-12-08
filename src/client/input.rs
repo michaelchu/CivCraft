@@ -125,9 +125,10 @@ impl Game {
         }
         // The map stays lit behind this one, but its keys must not reach it.
         if self.overlay == Overlay::Celebration {
-            if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
-                self.perform_action(UiAction::CloseCelebration);
-            }
+            self.celebration_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+            );
             return;
         }
         if self.overlay.is_council() {
