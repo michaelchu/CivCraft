@@ -14,7 +14,7 @@ use crate::{
 };
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -61,6 +61,8 @@ struct MemoData {
     pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
     overlap_maps: HashMap<OverlapMapKey, NormalPaths>,
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
+    /// Owner and origin tile of each ferry search in this advisor pass.
+    ferry_origins: HashSet<(usize, i32, i32)>,
 }
 
 impl AdvisorMemos {
@@ -125,6 +127,10 @@ impl AdvisorMemos {
     }
     pub(in crate::sim) fn remember_offensive_advice(&self, key: u32, value: CachedOffensiveAdvice) {
         self.0.borrow_mut().offensive_advice.insert(key, value);
+    }
+    /// Records a ferry-search origin; returns true the first time it is seen this pass.
+    pub(in crate::sim) fn note_ferry_origin(&self, key: (usize, i32, i32)) -> bool {
+        self.0.borrow_mut().ferry_origins.insert(key)
     }
     pub(in crate::sim) fn take_overlap_map(&self, key: OverlapMapKey) -> Option<NormalPaths> {
         self.0.borrow_mut().overlap_maps.remove(&key)
