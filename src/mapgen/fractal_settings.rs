@@ -45,7 +45,8 @@ impl FractalParameters {
         let divisions = match world.landform {
             Landform::Pangaea => 2,
             Landform::Continents => default_divisions,
-            Landform::Archipelago => default_divisions + 2,
+            // Fewer subdivisions leave most of the land in one mass.
+            Landform::Archipelago => default_divisions * 5,
         };
         Self {
             settings: base,
@@ -152,7 +153,7 @@ mod tests {
         let default_divisions = base().startpos.fractal_divisions(8);
         assert_eq!(divisions(Landform::Pangaea), 2);
         assert_eq!(divisions(Landform::Continents), default_divisions);
-        assert_eq!(divisions(Landform::Archipelago), default_divisions + 2);
+        assert_eq!(divisions(Landform::Archipelago), default_divisions * 5);
     }
 
     #[test]

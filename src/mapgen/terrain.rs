@@ -261,7 +261,7 @@ struct PatchGrowth<'a, Eligible> {
 // Finds a water threshold over the current scalar field. OpenSimplex keeps its
 // sampled 8-bit values; the Freeciv fractal path uses its CDF-adjusted values.
 // Water occupies heights strictly below the returned threshold.
-fn find_sea_level(heights: &[i32], percent_water: i32) -> i32 {
+pub(super) fn find_sea_level(heights: &[i32], percent_water: i32) -> i32 {
     let mut low = heights.iter().copied().min().unwrap_or(0);
     let mut high = heights.iter().copied().max().unwrap_or(0);
     let mut threshold = (low + high) / 2;

@@ -1685,3 +1685,107 @@ fn fractal_generator_uses_an_injected_ruleset() {
     };
     assert_ne!(terrain(&default_map), terrain(&injected_map));
 }
+
+#[test]
+fn generated_maps_match_the_chosen_landform() {
+    let mut misses = Vec::new();
+    for landform in [
+        Landform::Pangaea,
+        Landform::Continents,
+        Landform::Archipelago,
+    ] {
+        for (name, generator) in [
+            (
+                "fractal",
+                &FractalMapGenerator::default() as &dyn MapGenerator,
+            ),
+            ("opensimplex", &OpenSimplexMapGenerator),
+        ] {
+            for seed in 1..=8 {
+                let settings = WorldSettings {
+                    landform,
+                    ..Default::default()
+                };
+                let map = generate_for_map_size_with(generator, seed, MapSize::Tiny, settings);
+                let sizes = land_mass_sizes(&map);
+                let land: usize = sizes.iter().sum();
+                let scaled = |index: usize| sizes.get(index).map_or(0, |size| size * 100);
+                let fits = match landform {
+                    Landform::Pangaea => scaled(0) >= 80 * land,
+                    Landform::Continents => scaled(0) <= 70 * land && scaled(1) >= 15 * land,
+                    Landform::Archipelago => scaled(0) <= 35 * land,
+                };
+                if !fits {
+                    misses.push((name, landform, seed, sizes));
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:?}");
+}
+
+/// Land mass sizes of a finished map, largest first.
+fn land_mass_sizes(map: &GeneratedMap) -> Vec<usize> {
+    let generator = Generator {
+        wrap: map.map_wrap,
+        civilization_count: map.civilization_count,
+    };
+    let terrain: Vec<_> = map.tiles.iter().map(|tile| tile.terrain).collect();
+    let mut sizes: Vec<_> = generator
+        .components(&terrain, false)
+        .iter()
+        .map(Vec::len)
+        .collect();
+    sizes.sort_unstable_by(|a, b| b.cmp(a));
+    sizes
+}
+
+#[test]
+#[ignore = "explicit release landform-shape diagnostic"]
+fn landform_shape_census() {
+    for size in [MapSize::Tiny, MapSize::Standard, MapSize::Huge] {
+        for landform in [
+            Landform::Pangaea,
+            Landform::Continents,
+            Landform::Archipelago,
+        ] {
+            for name in ["fractal", "opensimplex"] {
+                for ocean_coverage in [
+                    OceanCoverage::Percent60,
+                    OceanCoverage::Percent70,
+                    OceanCoverage::Percent80,
+                ] {
+                    for seed in 1..=60_u64 {
+                        let settings = WorldSettings {
+                            landform,
+                            ocean_coverage,
+                            ..Default::default()
+                        };
+                        let map = std::panic::catch_unwind(|| {
+                            let generator: &dyn MapGenerator = if name == "fractal" {
+                                &FractalMapGenerator::default()
+                            } else {
+                                &OpenSimplexMapGenerator
+                            };
+                            generate_for_map_size_with(generator, seed, size, settings)
+                        });
+                        let Ok(map) = map else {
+                            println!(
+                                "SHAPE,{name}/{ocean_coverage:?},{size},{landform:?},{seed},PANIC"
+                            );
+                            continue;
+                        };
+                        let listed: Vec<_> = land_mass_sizes(&map)
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect();
+                        println!(
+                            "SHAPE,{name}/{ocean_coverage:?},{size},{landform:?},{seed},{}",
+                            listed.join(" ")
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
