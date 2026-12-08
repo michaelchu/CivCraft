@@ -181,6 +181,10 @@ impl super::Simulation {
             },
             1,
         );
+        self.ai
+            .advisor_cache
+            .memos()
+            .record_ferry_search(best.is_some());
         best
     }
 

@@ -775,12 +775,27 @@ impl Simulation {
             // kill_something_with performs its comparison BEFORE a ferry
             // replacement truncates want. Accept its final choice directly.
             let before_offense = military.map(|c| (c.production, c.want.to_bits()));
+            let memos = self.ai.advisor_cache.memos();
+            let was_cached =
+                self.ai.advisor_cache.active() && memos.offensive_advice(city.id).is_some();
+            let ferry_before = memos.ferry_search_totals();
             military = self.cached_offensive_advice(city, military).0;
+            let (searches, found) = memos.ferry_search_totals();
             if military.map(|c| (c.production, c.want.to_bits())) != before_offense {
                 stage = Some("offensive");
             } else {
                 self.trace
                     .count_operation("military.offensive_unchanged", 1);
+                let outcome = if was_cached {
+                    "military.unchanged.cache_hit"
+                } else if searches == ferry_before.0 {
+                    "military.unchanged.no_ferry_search"
+                } else if found > ferry_before.1 {
+                    "military.unchanged.ferry_found"
+                } else {
+                    "military.unchanged.ferry_not_found"
+                };
+                self.trace.count_operation(outcome, 1);
             }
             if let Some((kind, want)) = self.hunter_production_choice(city)
                 && want > 0.0
