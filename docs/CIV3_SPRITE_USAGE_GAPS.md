@@ -92,13 +92,16 @@ from `popup_textbubble`.
 
 ## Partly used folders
 
+Advisors, Terrain, interface, city screen and SpaceShip were recounted on
+2026-12-08; leaderheads and Units were not.
+
 | Folder | Loaded / installed | Notable unused files |
 | --- | --- | --- |
 | leaderheads | 31 / 324 at the audit | the end-of-game screens now load mood portraits too; not recounted |
-| Advisors | 16 / 66 | `wonders_background`, `hall_o_fame_background`, `*_all`, per-leader advisor sheets |
-| Terrain | 39 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
+| Advisors | 18 / 66 | `wonders_background`, `hall_o_fame_background`, `*_all`, per-leader advisor sheets |
+| Terrain | 42 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
 | interface | 20 / 32 | `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
-| city screen | 13 / 23 | fade bars, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
+| city screen | 12 / 23 | fade bars, `cityicons42x42`, `prodbuttonliteup`, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
 | SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
 | Units | 641 / 903 | see below |
 
