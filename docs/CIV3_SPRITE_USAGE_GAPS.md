@@ -18,7 +18,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-1,481 of 3,620 files are loaded.
+1,483 of 3,620 files are loaded.
 
 ## Work items
 
@@ -101,7 +101,7 @@ file names, how the art looks and the code, not from Civ III itself.
 
 | Item | Art | What it would add |
 | --- | --- | --- |
-| City screen | `queuebase`, `ProductionQueueBar`, `culture-cityUSE`, `luxuryicons_small` | Closer match to the original panels; needs a screenshot to confirm |
+| City screen | `queuebase`, `ProductionQueueBar` | Closer match to the original production queue; needs a screenshot to confirm |
 
 ### Needs a screen first
 
@@ -115,9 +115,11 @@ file names, how the art looks and the code, not from Civ III itself.
 
 - SpaceShip `cap_*`, `casing_*`, `ship_all`: possibly composite views.
 - `VictoryScreen/popup_textbubble`: where Civ III shows it is unknown.
-- `interface` frames, and `TileInfo` and `popupborders` in `Art`: a screenshot
+- `interface` frames, and `popupborders` in `Art`: a screenshot
   showing them in use would settle it.
 - `Terrain/waterfalls`: when Civ III draws it is unknown.
+- `city screen/culture-cityUSE`: a pale copy of the empty culture slot. Civ III
+  fills the bar with plain gold, as we do.
 - `city screen/ProdButtonLiteUp`: a plain panel. The production button already
   highlights from `ProdButton`.
 
@@ -132,8 +134,8 @@ file names, how the art looks and the code, not from Civ III itself.
 | Terrain | 42 / 60 | landmark, scenario and editor art; `polarICEcaps-final` left out on purpose; `waterfalls` (unsure) |
 | interface | 20 / 32 | see the lists above; mostly frames |
 | SpaceShip | 19 / 26 | unsure, above |
-| city screen | 13 / 23 | see the first list; also fade bars and `cityicons42x42` |
-| loose files in `Art` | 10 / 28 | older title art, palettes and frames |
+| city screen | 14 / 23 | see the first list; also fade bars and `cityicons42x42` |
+| loose files in `Art` | 11 / 28 | older title art, palettes and frames |
 | VictoryScreen | 10 / 11 | unsure, above |
 | Diplomacy | 6 / 7 | `mpcounter` (multiplayer) |
 | Animations | 14 / 21 | `Plague` (item 5) and default variants of clips we use |

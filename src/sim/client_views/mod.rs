@@ -312,6 +312,16 @@ pub(crate) struct RenderTileView {
     pub(crate) visible: bool,
 }
 
+/// One luxury reaching a city.
+#[derive(Clone)]
+pub(crate) struct CityLuxury {
+    pub(crate) resource: Resource,
+    pub(crate) name: &'static str,
+    pub(crate) copies: i32,
+    /// Citizens this one adds, which grows down the list with a Marketplace.
+    pub(crate) faces: i32,
+}
+
 /// What the Terrain Info card says about a tile.
 pub(crate) struct TileInfoView {
     /// The terrain, then its resource and whatever has been built there.
@@ -534,7 +544,7 @@ pub(crate) struct CityManagerView {
     pub(crate) rush_cost: Option<i32>,
     pub(crate) can_draft: bool,
     pub(crate) treasury: i32,
-    pub(crate) luxuries: Vec<(Resource, &'static str)>,
+    pub(crate) luxuries: Vec<CityLuxury>,
     pub(crate) buildings: Vec<BuildingProductionView>,
     pub(crate) units: Vec<UnitProductionView>,
     pub(crate) map_tiles: Vec<CityMapTileView>,

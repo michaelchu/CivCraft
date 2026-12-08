@@ -24,6 +24,8 @@ pub(super) struct CityScreenArt {
     /// Previous and next city.
     arrows: Texture2D,
     pub(super) close: Texture2D,
+    /// The eight luxuries' small icons.
+    luxuries: Texture2D,
     /// The Terrain Info card.
     pub(super) tile_info: Texture2D,
     build: Texture2D,
@@ -148,6 +150,7 @@ impl CityScreenArt {
             icons: art("city screen/CityIcons")?,
             arrows: art("city screen/cityMgmtButtons")?,
             close: art("city screen/XandView")?,
+            luxuries: art("city screen/luxuryicons_small")?,
             tile_info: crate::client::ui::art(&media.base_policy(), "TileInfo")?,
             build: art("city screen/ProdButton")?,
             queue: art("city screen/ProductionQueueBox")?,
@@ -196,6 +199,20 @@ const QUEUED_ROWS: usize = 5;
 fn queue_window(len: usize, first: usize) -> std::ops::Range<usize> {
     let first = first.min(len.saturating_sub(QUEUED_ROWS));
     first..len.min(first + QUEUED_ROWS)
+}
+
+/// A luxury's place along `luxuryicons_small.pcx`.
+fn luxury_cell(resource: Resource) -> f32 {
+    match resource {
+        Resource::Furs => 1.0,
+        Resource::Dyes => 2.0,
+        Resource::Incense => 3.0,
+        Resource::Spice => 4.0,
+        Resource::Ivory => 5.0,
+        Resource::Silk => 6.0,
+        Resource::Gems => 7.0,
+        _ => 0.0,
+    }
 }
 
 /// Cells of `CityIcons.pcx`.
@@ -684,20 +701,47 @@ impl Game {
         }
 
         text("LUXURIES", 162.0, 523.0, 13.0, DARK_INK);
-        for (index, &(resource, name)) in city.luxuries.iter().enumerate() {
-            let at = vec2(
-                174.0 + (index % 4) as f32 * 30.0,
-                546.0 + (index / 4) as f32 * 32.0,
+        // One column as in Civ III; past four, two without the copy counts.
+        let paired = city.luxuries.len() > 4;
+        for (index, luxury) in city.luxuries.iter().enumerate() {
+            let (column, row) = if paired {
+                (index / 4, index % 4)
+            } else {
+                (0, index)
+            };
+            let top = 530.0 + row as f32 * 19.0;
+            let mut left = 162.0 + column as f32 * 62.0;
+            let (icon_left, faces_left, step) = if paired {
+                (left, left + 18.0, 7.0)
+            } else {
+                text(
+                    &format!("({})", luxury.copies),
+                    left,
+                    top + 15.0,
+                    12.0,
+                    DARK_INK,
+                );
+                left += 20.0;
+                (left, left + 26.0, 15.0)
+            };
+            sprite(
+                &assets.city_screen.luxuries,
+                Rect::new(1.0 + 22.0 * luxury_cell(luxury.resource), 1.0, 21.0, 21.0),
+                origin + vec2(icon_left, top),
             );
-            assets
-                .art_tileset
-                .draw_resource(resource, origin + at, vec2(RESOURCE_BOX, 40.0));
-            let hit = Rect::new(origin.x + at.x - 15.0, origin.y + at.y - 16.0, 30.0, 32.0);
+            for face in 0..luxury.faces {
+                sprite(
+                    &assets.city_screen.icons,
+                    icon_source(icon::HAPPY),
+                    origin + vec2(faces_left - 7.0 + face as f32 * step, top - 5.0),
+                );
+            }
+            let hit = Rect::new(origin.x + icon_left, origin.y + top, 21.0, 19.0);
             if hit.contains(ui_pointer()) {
-                draw_city_tip(name, hit);
+                draw_city_tip(luxury.name, hit);
             }
         }
-        text("RELIGION", 162.0, 610.0, 13.0, DARK_INK);
+        text("RELIGION", 162.0, 624.0, 13.0, DARK_INK);
         for (index, share) in self
             .sim
             .city_faith_shares(city.id)
@@ -705,7 +749,7 @@ impl Game {
             .take(6)
             .enumerate()
         {
-            let y = 627.0 + index as f32 * 14.0;
+            let y = 641.0 + index as f32 * 14.0;
             let color = if share.dominant { DARK_INK } else { FAINT };
             let name = fit_text(&share.name, 12.0, 80.0);
             text(&name, 162.0, y, 12.0, color);

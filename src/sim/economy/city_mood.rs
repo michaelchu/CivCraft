@@ -454,7 +454,7 @@ impl Simulation {
 
 /// A Marketplace raises the worth of every second further luxury by one, giving
 /// 1, 2, 4, 6, 9, 12, 16 and 20 citizens for one through eight.
-fn luxury_faces(luxuries: i32, marketplace: bool) -> i32 {
+pub(in crate::sim) fn luxury_faces(luxuries: i32, marketplace: bool) -> i32 {
     if marketplace {
         (1..=luxuries).map(|nth| (nth + 1) / 2).sum()
     } else {
