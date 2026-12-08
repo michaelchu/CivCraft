@@ -146,7 +146,10 @@ impl Simulation {
         }
         drop(_profile);
         let _profile = profiler.scope("advisor.military_tech.offense");
-        for (tech, want) in self.offensive_advice_for_wonder_city(city, wonder_city).1 {
+        for (tech, want) in self
+            .offensive_advice_for_wonder_city(city, wonder_city, "research_goal")
+            .1
+        {
             self.add_ai_tech_want(city.owner, tech, want);
         }
         drop(_profile);

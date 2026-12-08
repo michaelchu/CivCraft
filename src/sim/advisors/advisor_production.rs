@@ -779,7 +779,9 @@ impl Simulation {
             let was_cached =
                 self.ai.advisor_cache.active() && memos.offensive_advice(city.id).is_some();
             let ferry_before = memos.ferry_search_totals();
-            military = self.cached_offensive_advice(city, military).0;
+            military = self
+                .cached_offensive_advice(city, military, "military_build")
+                .0;
             let (searches, found) = memos.ferry_search_totals();
             if military.map(|c| (c.production, c.want.to_bits())) != before_offense {
                 stage = Some("offensive");
