@@ -1459,7 +1459,7 @@ pub(super) struct ArtTileset {
     unit_cursor: UnitCursor,
     bomb_effect: Option<EffectAnimation>,
     trajectories: [Option<EffectAnimation>; 6],
-    fireworks: Option<EffectAnimation>,
+    fireworks: [Option<EffectAnimation>; 2],
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
     disorder_effect: Option<EffectAnimation>,
@@ -1698,6 +1698,26 @@ impl CityIcon {
 /// Which frame of a looping animation shows `elapsed` seconds into play.
 fn looping_frame(elapsed: f64, frame_seconds: f64, frame_count: usize) -> usize {
     (elapsed.max(0.0) / frame_seconds.max(0.001)) as usize % frame_count.max(1)
+}
+
+/// Civ III's two fireworks clips: one bursts red, the other blue and white.
+const FIREWORKS_CLIPS: [&str; 2] = ["FireworksDefault", "Fireworks"];
+
+/// How far below their own place the bursts are drawn, in art pixels, so that
+/// they pop just over the buildings.
+const FIREWORKS_DROP: f32 = 32.0;
+
+/// Which of two looping clips shows `elapsed` seconds into play, and which of
+/// its frames. Each is `(seconds per frame, frames)`; they take turns.
+fn alternating_frame(elapsed: f64, clips: [(f64, usize); 2]) -> (usize, usize) {
+    let lasts = clips.map(|(seconds, frames)| seconds * frames as f64);
+    let into = elapsed.max(0.0) % (lasts[0] + lasts[1]).max(0.001);
+    let (clip, into) = if into < lasts[0] {
+        (0, into)
+    } else {
+        (1, into - lasts[0])
+    };
+    (clip, looping_frame(into, clips[clip].0, clips[clip].1))
 }
 
 /// The decoder gives smoke pixels as see-through white, which suits gun
@@ -2278,12 +2298,15 @@ impl ArtTileset {
             EffectColors::Team(None),
             darken_smoke,
         )?;
-        let fireworks = load_optional_effect_animation(
-            &base_media,
-            "Art/Animations/Fireworks/Fireworks.flc",
-            EffectColors::Glow,
-            |_| {},
-        )?;
+        let mut fireworks: [Option<EffectAnimation>; 2] = Default::default();
+        for (effect, name) in fireworks.iter_mut().zip(FIREWORKS_CLIPS) {
+            *effect = load_optional_effect_animation(
+                &base_media,
+                &format!("Art/Animations/Fireworks/{name}.flc"),
+                EffectColors::Glow,
+                |_| {},
+            )?;
+        }
         // The trajectory clips come with Play the World.
         let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
         for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
@@ -2418,11 +2441,21 @@ impl ArtTileset {
         true
     }
 
-    /// Bursts that repeat over a celebrating city, with the clip's own pauses.
+    /// Bursts that repeat over a celebrating city, with the clips' own pauses.
     pub(super) fn draw_fireworks(&self, elapsed: f64, center: Vec2, zoom: f32) {
-        if let Some(effect) = self.fireworks.as_ref() {
-            Self::draw_looping(effect, elapsed, center, zoom);
-        }
+        let [Some(red), Some(blue)] = &self.fireworks else {
+            return;
+        };
+        let effects = [red, blue];
+        let (clip, frame) = alternating_frame(
+            elapsed,
+            effects.map(|effect| (effect.frame_seconds, effect.frame_count)),
+        );
+        let effect = effects[clip];
+        let center = center + vec2(0.0, FIREWORKS_DROP * WORLD_ART_SCALE * zoom);
+        // Aim at the middle of the frame's slot: draw_effect_animation floors.
+        let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
+        Self::draw_effect_animation(effect, 0, progress, center, zoom);
     }
 
     pub(super) fn draw_trajectory(
@@ -3550,6 +3583,16 @@ mod tests {
         assert_eq!(super::looping_frame(0.25, 0.1, 20), 2);
         assert_eq!(super::looping_frame(2.05, 0.1, 20), 0);
         assert_eq!(super::looping_frame(1.0, 0.0, 0), 0);
+    }
+
+    #[test]
+    fn two_clips_take_turns_each_at_its_own_pace() {
+        let clips = [(0.1, 10), (0.2, 5)];
+        assert_eq!(super::alternating_frame(0.05, clips), (0, 0));
+        assert_eq!(super::alternating_frame(0.95, clips), (0, 9));
+        assert_eq!(super::alternating_frame(1.05, clips), (1, 0));
+        assert_eq!(super::alternating_frame(1.95, clips), (1, 4));
+        assert_eq!(super::alternating_frame(2.05, clips), (0, 0));
     }
 
     #[test]
