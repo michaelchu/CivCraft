@@ -111,6 +111,33 @@ impl From<crate::world::GeneratedTile> for Tile {
 }
 
 impl Tile {
+    /// Removes one pillageable improvement or base.
+    pub(crate) fn remove_improvement(&mut self, target: crate::sim::PillageTarget) {
+        use crate::sim::PillageTarget as Target;
+        match target {
+            Target::Road => self.road = false,
+            Target::Railroad => self.railroad = false,
+            Target::Irrigation => self.irrigation = false,
+            Target::Farmland => self.farmland = false,
+            Target::Mine => self.mine = false,
+            Target::OilWell => self.oil_well = false,
+            Target::OilPlatform => self.oil_platform = false,
+            Target::Base(base) => self.base = base.underlying_after_removal(),
+        }
+    }
+
+    /// Strips every worker-built improvement, leaving bases and natural features.
+    #[cfg(test)]
+    pub(in crate::sim) fn clear_improvements(&mut self) {
+        self.road = false;
+        self.railroad = false;
+        self.irrigation = false;
+        self.farmland = false;
+        self.mine = false;
+        self.oil_well = false;
+        self.oil_platform = false;
+    }
+
     pub(crate) fn active_resource(&self) -> Option<Resource> {
         self.resource
             .filter(|resource| self.terrain.resource_options().contains(resource))

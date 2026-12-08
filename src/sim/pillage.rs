@@ -78,17 +78,7 @@ impl Simulation {
         if !self.pillage_target_present(x, y, target) {
             return;
         }
-        let tile = self.tile_mut(x, y);
-        match target {
-            PillageTarget::Road => tile.road = false,
-            PillageTarget::Railroad => tile.railroad = false,
-            PillageTarget::Irrigation => tile.irrigation = false,
-            PillageTarget::Farmland => tile.farmland = false,
-            PillageTarget::Mine => tile.mine = false,
-            PillageTarget::OilWell => tile.oil_well = false,
-            PillageTarget::OilPlatform => tile.oil_platform = false,
-            PillageTarget::Base(base) => tile.base = base.underlying_after_removal(),
-        }
+        self.tile_mut(x, y).remove_improvement(target);
         if owner == HUMAN {
             self.add_event(format!("Your unit pillaged {}.", target.name()));
         }

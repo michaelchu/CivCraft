@@ -33,32 +33,18 @@ impl Game {
             }
             return;
         }
-        if is_key_pressed(KeyCode::F1) {
-            self.perform_action(UiAction::ToggleCityList);
-            return;
-        }
-        if is_key_pressed(KeyCode::F2) {
-            self.perform_action(UiAction::ToggleTradeList);
-            return;
-        }
-        if is_key_pressed(KeyCode::F3) {
-            self.perform_action(UiAction::ToggleUnitList);
-            return;
-        }
-        if is_key_pressed(KeyCode::F4) {
-            self.perform_action(UiAction::ToggleForeignList);
-            return;
-        }
-        if is_key_pressed(KeyCode::F5) {
-            self.perform_action(UiAction::ToggleCultureList);
-            return;
-        }
-        if is_key_pressed(KeyCode::F8) {
-            self.perform_action(UiAction::ToggleStandings);
-            return;
-        }
-        if is_key_pressed(KeyCode::F11) {
-            self.perform_action(UiAction::ToggleDemographics);
+        // Function keys that open a list screen; the earlier entry wins when two land together.
+        const LIST_KEYS: [(KeyCode, UiAction); 7] = [
+            (KeyCode::F1, UiAction::ToggleCityList),
+            (KeyCode::F2, UiAction::ToggleTradeList),
+            (KeyCode::F3, UiAction::ToggleUnitList),
+            (KeyCode::F4, UiAction::ToggleForeignList),
+            (KeyCode::F5, UiAction::ToggleCultureList),
+            (KeyCode::F8, UiAction::ToggleStandings),
+            (KeyCode::F11, UiAction::ToggleDemographics),
+        ];
+        if let Some((_, action)) = LIST_KEYS.iter().find(|(key, _)| is_key_pressed(*key)) {
+            self.perform_action(action.clone());
             return;
         }
         if is_key_pressed(KeyCode::F6) {

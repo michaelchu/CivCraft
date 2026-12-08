@@ -13,6 +13,27 @@ pub(super) enum UnitClass {
     Helicopter,
     Missile,
 }
+
+impl UnitClass {
+    /// Every class paired with its ruleset name.
+    pub(super) const RULE_NAMES: [(UnitClass, &'static str); 8] = [
+        (UnitClass::Land, "Land"),
+        (UnitClass::SmallLand, "Small Land"),
+        (UnitClass::BigLand, "Big Land"),
+        (UnitClass::Sea, "Sea"),
+        (UnitClass::Trireme, "Trireme"),
+        (UnitClass::Air, "Air"),
+        (UnitClass::Helicopter, "Helicopter"),
+        (UnitClass::Missile, "Missile"),
+    ];
+
+    /// Finds a class by its ruleset name, ignoring case.
+    pub(super) fn from_rule_name(name: &str) -> Option<Self> {
+        Self::RULE_NAMES
+            .into_iter()
+            .find_map(|(class, rule)| rule.eq_ignore_ascii_case(name).then_some(class))
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // Preserve source unit flags even when their gameplay is not implemented yet.
 pub(super) enum UnitFlag {

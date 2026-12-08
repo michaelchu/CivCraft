@@ -513,19 +513,7 @@ impl MovementRules {
                 "no selected C2C3 class binding",
             )
         })?;
-        let class = [
-            (UnitClass::Land, "Land"),
-            (UnitClass::SmallLand, "Small Land"),
-            (UnitClass::BigLand, "Big Land"),
-            (UnitClass::Sea, "Sea"),
-            (UnitClass::Trireme, "Trireme"),
-            (UnitClass::Air, "Air"),
-            (UnitClass::Helicopter, "Helicopter"),
-            (UnitClass::Missile, "Missile"),
-        ]
-        .into_iter()
-        .find_map(|(class, name)| rule_name.eq_ignore_ascii_case(name).then_some(class));
-        class.ok_or_else(|| {
+        UnitClass::from_rule_name(&rule_name).ok_or_else(|| {
             invalid_field(
                 &format!("unit {kind:?}"),
                 "class",
@@ -1073,16 +1061,7 @@ mod tests {
         (Terrain::GrasslandShield, Some("Grassland")),
     ];
 
-    const UNIT_CLASS_ADAPTER: [(UnitClass, &str); 8] = [
-        (UnitClass::Land, "Land"),
-        (UnitClass::SmallLand, "Small Land"),
-        (UnitClass::BigLand, "Big Land"),
-        (UnitClass::Sea, "Sea"),
-        (UnitClass::Trireme, "Trireme"),
-        (UnitClass::Air, "Air"),
-        (UnitClass::Helicopter, "Helicopter"),
-        (UnitClass::Missile, "Missile"),
-    ];
+    const UNIT_CLASS_ADAPTER: [(UnitClass, &str); 8] = UnitClass::RULE_NAMES;
 
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]

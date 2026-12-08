@@ -85,17 +85,7 @@ fn terrain_bombard_defense(sim: &Simulation, x: i32, y: i32) -> i32 {
 }
 
 fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: PillageTarget) {
-    let tile = sim.tile_mut(x, y);
-    match target {
-        PillageTarget::Road => tile.road = false,
-        PillageTarget::Railroad => tile.railroad = false,
-        PillageTarget::Irrigation => tile.irrigation = false,
-        PillageTarget::Farmland => tile.farmland = false,
-        PillageTarget::Mine => tile.mine = false,
-        PillageTarget::OilWell => tile.oil_well = false,
-        PillageTarget::OilPlatform => tile.oil_platform = false,
-        PillageTarget::Base(base) => tile.base = base.underlying_after_removal(),
-    }
+    sim.tile_mut(x, y).remove_improvement(target);
 }
 
 fn city_object_bombard_defense(sim: &Simulation, city: &City, attacker: &Unit) -> i32 {

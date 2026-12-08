@@ -98,13 +98,7 @@ mod city_output_tests {
             tile.terrain = Terrain::Grassland;
             tile.resource = None;
             tile.owner = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.irrigation = false;
-            tile.farmland = false;
-            tile.mine = false;
-            tile.oil_well = false;
-            tile.oil_platform = false;
+            tile.clear_improvements();
             tile.river = false;
             tile.pollution = false;
             tile.fallout = false;

@@ -26,6 +26,7 @@ use std::sync::OnceLock;
 /// evaluation. `tile` is the position at which a prospective action or effect
 /// is evaluated, which may differ from the unit's current position for a
 /// projected movement or transport disembark.
+#[derive(Clone)]
 pub(crate) struct SimulationRequirementContext<'a> {
     simulation: &'a Simulation,
     owner: usize,
@@ -147,17 +148,14 @@ impl<'a> SimulationRequirementContext<'a> {
         Self::for_unit_at(simulation, unit, (unit.x, unit.y))
     }
 
-    pub(crate) fn for_unit_at(
-        simulation: &'a Simulation,
-        unit: &'a Unit,
-        tile: (i32, i32),
-    ) -> Self {
+    /// An empty context for `owner`; the constructors below fill in what they know.
+    fn base(simulation: &'a Simulation, owner: usize) -> Self {
         Self {
             simulation,
-            owner: unit.owner,
-            unit: Some(unit),
+            owner,
+            unit: None,
             city: None,
-            tile: Some(tile),
+            tile: None,
             tile_override: None,
             city_tile_center_override: None,
             building_override: None,
@@ -169,8 +167,21 @@ impl<'a> SimulationRequirementContext<'a> {
             granted_tech: None,
             celebrating: None,
             disordered: None,
-            native_unit_capabilities: native_unit_capabilities(unit.kind),
+            native_unit_capabilities: None,
             unbound_content_is_absent: false,
+        }
+    }
+
+    pub(crate) fn for_unit_at(
+        simulation: &'a Simulation,
+        unit: &'a Unit,
+        tile: (i32, i32),
+    ) -> Self {
+        Self {
+            unit: Some(unit),
+            tile: Some(tile),
+            native_unit_capabilities: native_unit_capabilities(unit.kind),
+            ..Self::base(simulation, unit.owner)
         }
     }
 
@@ -180,24 +191,8 @@ impl<'a> SimulationRequirementContext<'a> {
         tile: Option<(i32, i32)>,
     ) -> Self {
         Self {
-            simulation,
-            owner,
-            unit: None,
-            city: None,
             tile,
-            tile_override: None,
-            city_tile_center_override: None,
-            building_override: None,
-            relation_target: None,
-            output_type: None,
-            specialist: None,
-            action: None,
-            government: None,
-            granted_tech: None,
-            celebrating: None,
-            disordered: None,
-            native_unit_capabilities: None,
-            unbound_content_is_absent: false,
+            ..Self::base(simulation, owner)
         }
     }
 
@@ -207,24 +202,10 @@ impl<'a> SimulationRequirementContext<'a> {
         tile: Option<(i32, i32)>,
     ) -> Self {
         Self {
-            simulation,
-            owner: city.owner,
-            unit: None,
             city: Some(city),
             tile,
-            tile_override: None,
-            city_tile_center_override: None,
-            building_override: None,
-            relation_target: None,
-            output_type: None,
-            specialist: None,
-            action: None,
-            government: None,
-            granted_tech: None,
-            celebrating: None,
-            disordered: None,
-            native_unit_capabilities: None,
             unbound_content_is_absent: true,
+            ..Self::base(simulation, city.owner)
         }
     }
 
@@ -305,24 +286,8 @@ impl<'a> SimulationRequirementContext<'a> {
 
     fn at_tile(&self, tile: (i32, i32)) -> Self {
         Self {
-            simulation: self.simulation,
-            owner: self.owner,
-            unit: self.unit,
-            city: self.city,
             tile: Some(tile),
-            tile_override: self.tile_override,
-            city_tile_center_override: self.city_tile_center_override,
-            building_override: self.building_override,
-            relation_target: self.relation_target,
-            output_type: self.output_type.clone(),
-            specialist: self.specialist.clone(),
-            action: self.action.clone(),
-            government: self.government,
-            granted_tech: self.granted_tech,
-            celebrating: self.celebrating,
-            disordered: self.disordered,
-            native_unit_capabilities: self.native_unit_capabilities,
-            unbound_content_is_absent: self.unbound_content_is_absent,
+            ..self.clone()
         }
     }
 
@@ -2273,13 +2238,7 @@ mod tests {
         for tile in &mut game.tiles {
             tile.terrain = Terrain::Grassland;
             tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.irrigation = false;
-            tile.farmland = false;
-            tile.mine = false;
-            tile.oil_well = false;
-            tile.oil_platform = false;
+            tile.clear_improvements();
             tile.river = false;
             tile.resource = None;
             tile.owner = None;
