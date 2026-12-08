@@ -119,7 +119,6 @@ impl Overlay {
                 | Self::Election
                 | Self::Capture
                 | Self::Outbreak
-                | Self::Celebration
                 | Self::Religion
                 | Self::Diplomacy
                 | Self::Espionage

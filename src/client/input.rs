@@ -117,6 +117,13 @@ impl Game {
             }
             return;
         }
+        // The map stays lit behind this one, but its keys must not reach it.
+        if self.overlay == Overlay::Celebration {
+            if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
+                self.perform_action(UiAction::CloseCelebration);
+            }
+            return;
+        }
         if self.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
                 if self.diplomacy.amount.take().is_some() {
