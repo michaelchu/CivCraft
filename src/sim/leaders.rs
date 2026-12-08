@@ -2,7 +2,10 @@
 
 use super::exploration::IndexedExplorerQueue;
 use super::pf_actions::PfAction;
-use super::*;
+use super::{
+    City, EIGHT_WAY_DIRS, HUMAN, Pact, Production, Simulation, Unit, UnitKind,
+    campaign_move_fragments, lifecycle, military_observation,
+};
 use crate::rules::Genus;
 
 struct LeaderPaths {

@@ -1,5 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{BARBARIANS, Command, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 use super::*;
 
 fn world() -> Simulation {

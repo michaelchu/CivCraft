@@ -6,7 +6,6 @@ mod worker;
 use super::amb::read_amb_cues;
 use super::audio_assets::AudioAssetLoader;
 use super::media::MediaResolver;
-use super::*;
 use macroquad::audio::{PlaySoundParams, play_sound};
 use std::{
     collections::{HashMap, HashSet, VecDeque},

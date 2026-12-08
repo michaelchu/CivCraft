@@ -1,7 +1,10 @@
 //! Last observations are campaign state, not a second simulation.
 //! Native server/maphand.c copies the giver's private tile, while
 //! server/citytools.c::update_dumb_city retains public city graphics until seen again.
-use super::*;
+use super::{
+    BARBARIANS, Base, Building, City, EffectKind, HUMAN, Simulation, Tech, Tile, TreatyMap, Unit,
+    UnitKind,
+};
 use crate::rules::TechEra;
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::campaign_effect;

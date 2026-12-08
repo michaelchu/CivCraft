@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use super::terrain_work::neighbors;
-use super::*;
+use super::{Building, City, Contamination, HUMAN, Simulation};
 use crate::rules::Genus;
 use crate::rules::engine_rules::{Disaster, DisasterEffect, campaign_disasters, requirements_met};
 
@@ -140,6 +140,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Terrain;
     use super::*;
 
     fn disaster(id: &str) -> &'static Disaster {

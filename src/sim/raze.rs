@@ -1,6 +1,6 @@
 //! What a conqueror does with a city: keep it, or raze it and leave ruins.
 
-use super::*;
+use super::{BARBARIANS, Building, HUMAN, Simulation, UnitKind, lifecycle, notifications};
 use crate::rules::Genus;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -157,6 +157,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, Pact};
     use super::*;
 
     /// A size-`size` rival city just captured by us.

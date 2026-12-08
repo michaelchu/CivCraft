@@ -1,5 +1,5 @@
 //! Important financial losses; recording never changes debt resolution.
-use super::*;
+use super::{Simulation, trace};
 use serde::Serialize;
 
 #[derive(Serialize)]

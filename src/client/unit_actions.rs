@@ -1,7 +1,10 @@
 //! Unit-specific action availability and control construction.
 
 use super::hud::{ConsoleArt, HudIcon, button_state, draw_hud_card, draw_hud_icon};
-use super::*;
+use super::{
+    Color, Game, HUD_MARGIN, Production, Rect, UiAction, UnitKind, WHITE, WorkKind, draw_circle,
+    draw_text, fit_text, measure_cached, screen_height, screen_width, short_unit_name, ui_pointer,
+};
 use crate::client::ui::sprite;
 
 impl Game {

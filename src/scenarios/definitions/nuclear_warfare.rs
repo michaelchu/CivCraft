@@ -1,7 +1,8 @@
 //! Headless proof scenario for ICBM, Tactical Nuke, Cruise Missile, SDI
 //! Defense interception, and nuclear fallout creation across normal AI turns.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Checks, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

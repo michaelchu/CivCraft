@@ -5,7 +5,7 @@ use crate::sim::Government;
 
 impl WorldBuilder<'_> {
     pub(crate) fn clear_purchase_reserves(&mut self) {
-        self.game.ai_purchase_reserve.clear();
+        self.game.ai_memory.purchase_reserve.clear();
     }
 
     /// Start under an unlocked government without scheduling a revolution.

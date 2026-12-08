@@ -1,6 +1,6 @@
 //! Citizen nationality counts and population changes.
 
-use super::*;
+use super::{City, Simulation};
 
 impl City {
     pub(crate) fn domestic_citizens(&self) -> i32 {
@@ -148,6 +148,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::HUMAN;
     use super::*;
 
     #[test]

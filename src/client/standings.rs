@@ -5,7 +5,10 @@ use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::sprite_metadata::player_color;
-use super::*;
+use super::{
+    Assets, Color, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, draw_rectangle,
+    draw_rectangle_lines, draw_text, measure_cached, screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
 use crate::sim::{NationStanding, Race, StandingsView, year_label};
 use std::collections::HashMap;

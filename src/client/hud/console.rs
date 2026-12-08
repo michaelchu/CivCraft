@@ -3,7 +3,12 @@
 
 use super::super::asset_error::AssetResult;
 use super::super::media::MediaResolver;
-use super::*;
+use super::super::{
+    HUMAN, MouseButton, Texture2D, Vec2, is_mouse_button_down, ui_pointer, vec2, year_label,
+};
+use super::{
+    Assets, Game, Rect, UiAction, draw_text, fit_text, measure_cached, screen_height, screen_width,
+};
 use crate::client::ui::{DARK_INK, centred, sprite};
 
 pub(in crate::client) struct ConsoleArt {
@@ -335,6 +340,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{ClientSimulation, Command, TargetingMode};
     use super::*;
 
     #[test]

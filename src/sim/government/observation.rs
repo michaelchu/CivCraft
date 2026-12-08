@@ -1,5 +1,6 @@
 //! Passive government advice and adoption evidence. Never refresh the advisor here.
-use super::*;
+use super::super::trace;
+use super::{Government, Simulation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -53,7 +54,7 @@ impl Simulation {
     }
     pub(super) fn observe_government(&self, owner: usize) -> GovernmentSnapshot {
         let player = &self.players[owner];
-        let cache = self.ai_government_cache.get(&owner);
+        let cache = self.ai_memory.government_cache.get(&owner);
         GovernmentSnapshot {
             owner,
             name: player.name.clone(),
@@ -99,6 +100,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Tech;
     use super::*;
     #[test]
     fn political_observation_and_tracing_preserve_simulation_results() {
@@ -120,7 +122,7 @@ mod tests {
     #[test]
     fn observing_does_not_populate_or_refresh_advice() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.ai_government_cache.clear();
+        game.ai_memory.government_cache.clear();
         let rng = game.rng;
         let before = game.encode_campaign().unwrap();
         let observations = game.observe_governments();
@@ -130,16 +132,19 @@ mod tests {
                 .all(|p| p.evaluated_turn.is_none()
                     && p.candidates.iter().all(|c| c.score.is_none()))
         );
-        assert!(game.ai_government_cache.is_empty());
+        assert!(game.ai_memory.government_cache.is_empty());
         assert_eq!(rng, game.rng);
         game.observe_diplomacy();
         assert_eq!(before, game.encode_campaign().unwrap());
         game.refresh_government_advisor(1);
-        let evaluated = game.ai_government_cache[&1].evaluated_turn;
+        let evaluated = game.ai_memory.government_cache[&1].evaluated_turn;
         game.turn += 30;
         let observation = game.observe_government(1);
         assert_eq!(observation.evaluated_turn, Some(evaluated));
-        assert_eq!(game.ai_government_cache[&1].evaluated_turn, evaluated);
+        assert_eq!(
+            game.ai_memory.government_cache[&1].evaluated_turn,
+            evaluated
+        );
     }
     #[test]
     fn decisions_include_scores_and_actual_adoption_is_a_separate_event() {

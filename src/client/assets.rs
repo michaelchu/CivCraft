@@ -1,6 +1,6 @@
 //! Loading and preparing textures, sprites, and other renderer assets.
 
-use super::*;
+use super::{Conf, FilterMode, Texture2D, Tileset};
 use super::{
     asset_error::AssetResult,
     media::{AssetRoots, MediaResolver},

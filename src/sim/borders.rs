@@ -1,7 +1,7 @@
 //! Territory ownership and border interaction rules.
 
 use super::action_rules::SimulationRequirementContext;
-use super::*;
+use super::{City, EffectKind, HUMAN, MapWrap, Simulation};
 use crate::sim::culture::city_culture_border_radius;
 use std::collections::HashMap;
 
@@ -119,12 +119,13 @@ impl Simulation {
         });
         self.city_rapture
             .retain(|id, _| self.cities.iter().any(|city| city.id == *id));
-        self.ai_settlement_targets.retain(|id, reservation| {
+        self.ai_memory.settlement_targets.retain(|id, reservation| {
             self.units
                 .iter()
                 .any(|unit| unit.id == *id && unit.owner == reservation.owner)
         });
-        self.ai_ground_targets
+        self.ai_memory
+            .ground_targets
             .retain(|_, id| self.cities.iter().any(|city| city.id == *id));
 
         let sources: Vec<_> = self

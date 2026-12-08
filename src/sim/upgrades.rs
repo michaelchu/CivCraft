@@ -1,6 +1,6 @@
 //! Unit upgrade eligibility and costs.
 
-use super::*;
+use super::{Building, HUMAN, Simulation, Tech, Unit, UnitKind, percent_of};
 
 impl Simulation {
     pub(super) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
@@ -133,6 +133,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, Production, Terrain, lifecycle};
     use super::*;
 
     #[test]

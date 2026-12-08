@@ -108,6 +108,10 @@ pub(crate) use preferences_screen::Preferences;
 use preferences_screen::Toggle;
 pub(crate) use title_screen::{TitleChoice, capture_title_screen, title_screen};
 pub(crate) use ui::set_review_pointer;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "screen modules share these UI and topology names"
+)]
 use ui::*;
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
 
@@ -120,6 +124,10 @@ use crate::sim::{
 };
 #[cfg(test)]
 use crate::sim::{CombatVisual, VisualEvent};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "screen modules share these UI and topology names"
+)]
 use crate::world::topology::*;
 use font::draw_text;
 use macroquad::prelude::*;

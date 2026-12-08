@@ -1,5 +1,6 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
+use super::super::super::{BARBARIANS, Terrain};
 use super::*;
 
 impl super::Simulation {

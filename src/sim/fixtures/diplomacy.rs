@@ -7,7 +7,7 @@ impl WorldBuilder<'_> {
     pub(crate) fn clear_relationships(&mut self) {
         self.game.diplomacy.clear();
         self.game.vassalage = Default::default();
-        self.game.ai_war_plans.clear();
+        self.game.ai_memory.war_plans.clear();
     }
 
     /// Trust values are ordered by the two slots passed by the caller.
@@ -72,7 +72,7 @@ impl WorldBuilder<'_> {
     }
 
     pub(crate) fn immediate_war_plan(&mut self, owner: usize, target: usize) {
-        self.game.ai_war_plans.insert(
+        self.game.ai_memory.war_plans.insert(
             (owner, target),
             crate::sim::diplomacy::WarPlan {
                 countdown: 0,

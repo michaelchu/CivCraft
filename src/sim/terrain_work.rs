@@ -1,6 +1,8 @@
 //! Implements terrain work behavior within the sim subsystem.
 
-use super::*;
+#[cfg(test)]
+use super::{ISOHEX_DIRS, offset_native_by_map};
+use super::{Simulation, Terrain, Unit, WorkKind, lifecycle};
 
 #[cfg(test)]
 pub(super) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
@@ -149,6 +151,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
     use super::*;
 
     /// Mirrors the civ2civ3 ruleset behavior.

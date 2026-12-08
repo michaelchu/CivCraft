@@ -1,5 +1,6 @@
 //! Regression tests for economy behavior, including edge cases and interactions with the simulation.
 
+use super::super::{Base, Terrain, UnitKind, city_radius_order_key, offset_native_by_map};
 use super::*;
 use std::collections::HashSet;
 

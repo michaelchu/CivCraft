@@ -1,5 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{
+    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, diplomacy,
+    offset_native_by_map,
+};
 use super::*;
 
 fn remember_all_tiles_for_human(game: &mut Simulation) {
@@ -1883,7 +1887,7 @@ mod stealth_tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn native_bombard_units_use_installed_strength_rate_and_range_data() {
-        let one_attack = super::super::unit_catalog::UnitFlag::OneAttack;
+        let one_attack = crate::sim::unit_catalog::UnitFlag::OneAttack;
         assert_eq!(UnitKind::Bomber.fuel_capacity(), 1);
         assert_eq!(UnitKind::Bomber.bombard_rate(), 3);
         assert!(!UnitKind::Bomber.has_flag(one_attack));
@@ -2056,7 +2060,7 @@ mod stealth_tests {
         game.tile_mut(target.0, target.1).known_by.set(HUMAN, true);
         let id = game.spawn_unit(HUMAN, UnitKind::TacticalNuke, origin.0, origin.1);
         let nuke = game.unit_by_id(id).unwrap().clone();
-        assert!(UnitKind::TacticalNuke.has_flag(super::super::unit_catalog::UnitFlag::OneAttack));
+        assert!(UnitKind::TacticalNuke.has_flag(crate::sim::unit_catalog::UnitFlag::OneAttack));
         assert_eq!(UnitKind::TacticalNuke.operational_range(), 0);
         assert!(UnitKind::TacticalNuke.bombard_range() > 0);
         assert!(game.can_launch_nuclear_strike_at(&nuke, target.0, target.1));
@@ -2086,7 +2090,7 @@ mod stealth_tests {
             .find(|c| (c.x, c.y) == target)
             .unwrap()
             .id;
-        game.ai_ground_targets.insert(occupier, city);
+        game.ai_memory.ground_targets.insert(occupier, city);
         assert!(game.aircraft_target_value(&plane, target.0, target.1) > 0.0);
     }
     /// Mirrors the civ2civ3 ruleset behavior.
@@ -2817,7 +2821,7 @@ fn native_ai_evaluates_aircraft_production_during_war_plan_preparation() {
     assert!(game.aircraft_production_choice(&city).is_none());
 
     // With an active WarPlan against HUMAN, AI evaluates building aircraft in advance.
-    game.ai_war_plans.insert(
+    game.ai_memory.war_plans.insert(
         (1, HUMAN),
         diplomacy::WarPlan {
             countdown: 4,

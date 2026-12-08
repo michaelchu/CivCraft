@@ -2,7 +2,8 @@
 //! each later expansion, plus the Civ III contest where two borders meet: the
 //! nearer city owns a tile, and culture decides only equidistant tiles.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::Building,
     sim::{

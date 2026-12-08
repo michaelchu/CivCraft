@@ -1,6 +1,6 @@
 //! The question a captured city puts: install a governor, or raze it.
 
-use super::*;
+use super::{Assets, Game, HUMAN, Rect, UiAction};
 use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 
 /// A Civ III popup's text as lines: `^` starts one, brackets only mark

@@ -6,7 +6,9 @@ use super::advisors::AiBuildChoice;
 mod targeting;
 use super::normal_paths::NormalPaths;
 use super::unit_catalog::{UnitAiStrategy, UnitFlag};
-use super::*;
+use super::{
+    City, POWER_FACTOR, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments,
+};
 
 #[derive(Clone)]
 pub(in crate::sim) struct OffensiveTarget {
@@ -161,7 +163,7 @@ impl Simulation {
         unit: &Unit,
     ) -> std::collections::HashMap<u32, (i32, i32)> {
         let mut totals = std::collections::HashMap::new();
-        for (&id, &target) in &self.ai_ground_targets {
+        for (&id, &target) in &self.ai_memory.ground_targets {
             if id == unit.id && unit.id != 0 {
                 continue;
             }

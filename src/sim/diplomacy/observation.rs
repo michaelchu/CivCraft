@@ -1,5 +1,6 @@
 //! Read-only relationship state and structured diplomatic transitions.
-use super::*;
+use super::super::trace;
+use super::{BARBARIANS, Pact, Simulation, TreatyOffer, WarObjective, WarPlan, WarReason};
 use serde::Serialize;
 
 #[derive(Clone, Serialize)]
@@ -94,8 +95,16 @@ impl Simulation {
                 embassy: r.embassy,
                 offer: r.offer.clone(),
                 war_plans: [
-                    self.ai_war_plans.get(&(a, b)).copied().map(Into::into),
-                    self.ai_war_plans.get(&(b, a)).copied().map(Into::into),
+                    self.ai_memory
+                        .war_plans
+                        .get(&(a, b))
+                        .copied()
+                        .map(Into::into),
+                    self.ai_memory
+                        .war_plans
+                        .get(&(b, a))
+                        .copied()
+                        .map(Into::into),
                 ],
             })
             .collect()
@@ -146,6 +155,7 @@ impl WarReason {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Relation;
     use super::*;
 
     #[test]

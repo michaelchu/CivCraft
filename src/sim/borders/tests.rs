@@ -1,3 +1,4 @@
+use super::super::Terrain;
 use super::*;
 
 fn flat_game(terrain: Terrain) -> Simulation {

@@ -1,6 +1,7 @@
 //! Road requests for owned deposits needed by unfinished spaceship projects.
 
-use super::*;
+use super::super::{BARBARIANS, Tech, buildings, spaceship};
+use super::{HashSet, Simulation, WorkKind, WorkerRequest};
 use crate::rules::Requirement;
 use std::collections::VecDeque;
 

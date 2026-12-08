@@ -4,7 +4,10 @@ use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
-use super::*;
+use super::{
+    Assets, Color, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WORLD_ART_SCALE,
+    draw_rectangle_lines, screen_height, screen_width, vec2,
+};
 use crate::client::ui::{DARK_INK, centred, exit_box, sprite};
 use crate::sim::{DemographicsView, Statistic};
 

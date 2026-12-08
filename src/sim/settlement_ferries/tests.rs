@@ -1,5 +1,6 @@
 //! Regression tests for settlement ferries behavior, including edge cases and interactions with the simulation.
 
+use super::super::{Terrain, offset_native_by_map};
 use super::*;
 
 mod helpers;

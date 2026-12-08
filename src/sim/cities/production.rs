@@ -1,6 +1,10 @@
 //! City production selection, progress, and completion rules.
 
-use super::*;
+use super::super::{MapWrap, Production};
+use super::{
+    BARBARIANS, Building, City, EffectKind, Genus, HUMAN, Simulation, UnitKind, lifecycle,
+    percent_of, trace,
+};
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::economy::{
     CityForecast,
@@ -624,6 +628,8 @@ impl City {
 
 #[cfg(test)]
 mod upkeep_tests {
+    use super::super::super::Terrain;
+    use super::super::{Government, Tech};
     use super::*;
 
     fn flat_game() -> Simulation {

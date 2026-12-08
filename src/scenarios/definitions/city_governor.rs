@@ -8,6 +8,10 @@ use std::collections::BTreeSet;
 
 use super::{Check, Scenario, ScenarioRun};
 use crate::world::{GeneratedMap, TerrainBase};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "scenario fixtures use the whole simulation prelude"
+)]
 use crate::{sim::*, world::Terrain};
 
 pub(super) const GOVERNED: Scenario = Scenario::new(

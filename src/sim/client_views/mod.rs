@@ -1,6 +1,10 @@
 //! Read-only projections for client screens.
 
-use super::*;
+use super::{
+    Base, Building, CityGovernor, Contamination, Government, Pact, PillageTarget, Production,
+    Resource, Tech, Terrain, TerrainBase, TreatyOffer, UnitKind, UnitState, WorkKind,
+    notifications,
+};
 use crate::rules::TechEra;
 mod culture;
 mod demographics;
@@ -598,6 +602,7 @@ mod units;
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, HUMAN, Simulation, UnitOrder};
     use super::*;
 
     #[test]

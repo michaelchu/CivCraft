@@ -6,7 +6,8 @@
 
 use std::sync::OnceLock;
 
-use super::*;
+use super::super::{Terrain, Tile};
+use super::{Building, City, EffectKind, Government, Simulation, Tech};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::world::Resource;

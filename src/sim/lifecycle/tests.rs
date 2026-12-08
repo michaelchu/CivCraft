@@ -1,3 +1,4 @@
+use super::super::{Production, Resource, Terrain};
 use super::*;
 
 fn game() -> Simulation {

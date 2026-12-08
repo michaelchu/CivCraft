@@ -1,6 +1,6 @@
 //! The demographics screen and the five greatest cities.
 
-use super::super::*;
+use super::super::{BARBARIANS, Building, City, Production, Simulation, Tech};
 
 use super::RenderedCityView;
 
@@ -208,6 +208,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{HUMAN, Terrain};
     use super::*;
     use crate::sim::diplomacy::war_planning_game;
 

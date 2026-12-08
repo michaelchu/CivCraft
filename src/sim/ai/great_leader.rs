@@ -1,7 +1,8 @@
 //! AI use of Great Leaders: walk to a city whose building production a Leader
 //! can complete, then complete it. See the Great Leader design spec.
 
-use super::*;
+use super::super::Production;
+use super::{City, GotoTask, Simulation, Unit, military_observation};
 use crate::rules::Genus;
 
 impl Simulation {
@@ -117,6 +118,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{Building, Tech, Terrain};
+    use super::super::UnitKind;
     use super::*;
 
     fn game() -> Simulation {
@@ -283,7 +286,7 @@ mod tests {
         game.refresh_ai_guards();
         let defenders = game.assign_ai_city_defenders(1);
         assert!(!defenders.contains(&leader.id));
-        assert!(!game.ai_guard_targets.contains_key(&leader.id));
+        assert!(!game.ai_memory.guard_targets.contains_key(&leader.id));
         assert!(game.run_ai_great_leader(&leader));
         let after = game.unit_by_id(leader.id).unwrap();
         assert_eq!((after.x, after.y), (10, 24));

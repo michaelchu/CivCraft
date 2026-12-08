@@ -1,3 +1,7 @@
+use super::super::{
+    CityGovernor, Government, GovernorSettings, Pact, TreatyMap, TreatyOffer, UnitOrder, diplomacy,
+    fixtures, government, notifications, trade_routes,
+};
 use super::*;
 
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
@@ -137,7 +141,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     let mut government_scores = vec![0.0; Government::count()];
     government_scores[Government::REPUBLIC.index()] = 17.5;
-    game.ai_government_cache.insert(
+    game.ai_memory.government_cache.insert(
         1,
         government::GovernmentAdvisorCache {
             evaluated_turn: game.turn,
@@ -210,7 +214,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.players[HUMAN].research_saved, 53);
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
     assert_eq!(
-        loaded.ai_government_cache[&1].scores[Government::REPUBLIC.index()],
+        loaded.ai_memory.government_cache[&1].scores[Government::REPUBLIC.index()],
         17.5
     );
     assert_eq!(loaded.cities[0].history, 375);

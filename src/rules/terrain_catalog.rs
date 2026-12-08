@@ -51,16 +51,17 @@ impl TerrainSpec {
         if self.oceanic { "Oceanic" } else { "Land" }
     }
 
+    /// The impassable filler terrain, which has no works or extras.
+    pub(crate) fn is_inaccessible(&self) -> bool {
+        self.rule_name == "Inaccessible"
+    }
+
     pub(crate) fn pillage_time(&self) -> i32 {
-        if self.rule_name == "Inaccessible" {
-            0
-        } else {
-            1
-        }
+        if self.is_inaccessible() { 0 } else { 1 }
     }
 
     pub(crate) fn extra_removal_time(&self, extra_rule_name: &str) -> i32 {
-        if self.rule_name != "Inaccessible"
+        if !self.is_inaccessible()
             && (extra_rule_name.eq_ignore_ascii_case("Pollution")
                 || extra_rule_name.eq_ignore_ascii_case("Fallout"))
         {

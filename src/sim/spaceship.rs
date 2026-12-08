@@ -6,7 +6,7 @@
 //! launch as soon as the tenth part is built. There is no flight time or
 //! success roll.
 
-use super::*;
+use super::{Building, HUMAN, Simulation};
 
 pub(super) const SPACE_PART_PROJECTS: [(Building, usize); 10] = [
     (Building::SS_THRUSTERS, 1),
@@ -109,6 +109,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Command;
     use super::*;
 
     #[test]
@@ -153,6 +154,7 @@ mod tests {
 
 #[cfg(test)]
 mod capture_tests {
+    use super::super::{Pact, UnitKind};
     use super::*;
     use crate::sim::diplomacy::war_planning_game;
 
@@ -176,6 +178,7 @@ mod capture_tests {
 
 #[cfg(test)]
 mod view_tests {
+    use super::super::Production;
     use super::*;
 
     fn game() -> Simulation {

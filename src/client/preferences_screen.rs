@@ -3,7 +3,7 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::*;
+use super::{Color, Rect, Texture2D, UiAction, Vec2, draw_text, measure_cached, ui_pointer, vec2};
 use crate::client::ui::{DARK_INK, centred, sprite};
 
 pub(super) const SIZE: Vec2 = Vec2::new(1024.0, 768.0);

@@ -1,5 +1,9 @@
 //! Non-blocking playback of real simulation events; campaign state stays final.
-use super::*;
+use super::{
+    Assets, Base, Color, Game, HUMAN, PresentationEventView, RenderedCityView, RenderedUnitView,
+    TILE_W, Vec2, WORLD_ART_SCALE, WorkKind, draw_circle, draw_circle_lines, draw_line, get_time,
+    map_view, vec2, world,
+};
 use std::collections::{BTreeMap, VecDeque};
 
 const COMBAT_EXPLOSION_SECONDS: f64 = 0.100;
@@ -1088,6 +1092,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{CombatVisual, Command, UnitKind, VisualEvent};
     use super::*;
     use crate::sim::{Contamination, PillageTarget, Simulation};
 

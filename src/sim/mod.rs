@@ -26,6 +26,7 @@ mod caches;
 pub(crate) use advisors::AiBuildChoice;
 mod ai;
 mod ai_economy;
+mod ai_memory;
 mod ai_strategy;
 mod ai_traits;
 mod armies;
@@ -111,7 +112,6 @@ pub(crate) mod lifecycle;
 mod list_order;
 mod migration;
 mod movement;
-#[allow(dead_code)] // Shared ruleset adapter is introduced before call-site migration.
 mod movement_rules;
 mod notifications;
 mod presentation;
@@ -191,6 +191,10 @@ pub(crate) use governor::{CityGovernor, GovernorOrders, GovernorSettings};
 pub(crate) use governor_production::{
     CATEGORIES, FIRST_CATEGORY, GovernorSheet, ProductionOrders, ROWS, Scope,
 };
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the topology vocabulary is the sim-wide shared coordinate API"
+)]
 use topology::*;
 
 pub(crate) const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
@@ -323,24 +327,8 @@ pub(crate) struct Simulation {
     climate_pressure: [ClimatePressure; 2],
     climate_current: [i32; 2],
     observed_map: observed_map::ObservedMap,
-    ai_purchase_reserve: std::collections::BTreeMap<usize, i32>,
     city_founders: std::collections::BTreeMap<u32, usize>,
-    ai_war_plans: std::collections::BTreeMap<(usize, usize), diplomacy::WarPlan>,
-    ai_space_warnings: std::collections::BTreeMap<(usize, usize), i32>,
-    ai_free_bulbs: std::collections::BTreeMap<usize, i32>,
-    ai_tech_wants: std::collections::BTreeMap<usize, Vec<f32>>,
-    ai_ground_targets: std::collections::BTreeMap<u32, u32>,
-    ai_air_raid_turn: std::collections::BTreeMap<(usize, usize), i32>,
-    ai_city_bombed_turn: std::collections::BTreeMap<u32, i32>,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
-    ai_settlement_targets: std::collections::BTreeMap<u32, settlement::SettlementReservation>,
-    ai_relationship_memory:
-        std::collections::BTreeMap<(usize, usize), diplomacy::relationships::RelationshipMemory>,
-    ai_diplomatic_memory: std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticMemory>,
-    ai_diplomatic_intel: std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticIntel>,
-    ai_pending_war_targets: std::collections::BTreeMap<usize, usize>,
-    ai_guard_targets: std::collections::BTreeMap<u32, guards::GuardTarget>,
-    ai_unit_guards: std::collections::BTreeMap<u32, guards::GuardState>,
     city_governors: std::collections::BTreeMap<u32, CityGovernor>,
     production_governors: std::collections::BTreeMap<u32, ProductionOrders>,
     /// The order sheet cities founded from now on start with.
@@ -348,11 +336,10 @@ pub(crate) struct Simulation {
     city_rapture: std::collections::BTreeMap<u32, i32>,
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
-    ai_worker_tasks: std::collections::BTreeSet<u32>,
-    ai_ferries: ferries::FerryRegistry,
-    ai_government_cache: std::collections::BTreeMap<usize, government::GovernmentAdvisorCache>,
     diplomatic_contact_until: std::collections::BTreeMap<(usize, usize), i32>,
     founder_phase: bool,
+    /// Per-civilization AI plans, targets and diplomatic memory.
+    ai_memory: ai_memory::AiMemory,
     planning: ai::PlanningCaches,
     advisor_cache: advisors::AdvisorCaches,
     visibility_refresh: observed_map::VisibilityRefresh,
@@ -651,32 +638,15 @@ impl Simulation {
             climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
             climate_current: [0; 2],
             observed_map: Default::default(),
-            ai_purchase_reserve: Default::default(),
+            ai_memory: Default::default(),
             city_founders: Default::default(),
-            ai_war_plans: Default::default(),
-            ai_space_warnings: Default::default(),
-            ai_free_bulbs: Default::default(),
-            ai_tech_wants: Default::default(),
-            ai_ground_targets: Default::default(),
-            ai_air_raid_turn: Default::default(),
-            ai_city_bombed_turn: Default::default(),
             recon_revealed_tiles: Default::default(),
-            ai_settlement_targets: Default::default(),
-            ai_relationship_memory: Default::default(),
-            ai_diplomatic_memory: Default::default(),
-            ai_diplomatic_intel: Default::default(),
-            ai_pending_war_targets: Default::default(),
-            ai_guard_targets: Default::default(),
-            ai_unit_guards: Default::default(),
             city_governors: Default::default(),
             production_governors: Default::default(),
             governor_default: None,
             city_rapture: Default::default(),
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),
-            ai_worker_tasks: Default::default(),
-            ai_ferries: Default::default(),
-            ai_government_cache: Default::default(),
             diplomatic_contact_until: Default::default(),
             founder_phase: false,
             planning: Default::default(),

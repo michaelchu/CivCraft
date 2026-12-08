@@ -11,7 +11,7 @@
 //! here in the reference-compatible sequence. Save and unit tests behavior also
 //! depends on this ordering.
 
-use super::*;
+use super::{BARBARIANS, Building, EffectKind, HUMAN, Simulation, Tech, trace};
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::{
     EffectContext, EffectEvaluationError, Requirement, RequirementContext,
@@ -92,7 +92,7 @@ impl Simulation {
         self.run_ai_worker_phase(BARBARIANS);
         drop(_profile);
         let _profile = profiler.scope("turn.prune_and_trade_routes");
-        self.ai_free_bulbs.clear();
+        self.ai_memory.free_bulbs.clear();
         self.prune_ai_player_units();
         // Route connectivity is an actor-free CivCraft adapter for C2C3's
         // Caravan/Freight delivery step. Resolve it globally after all worker
@@ -392,6 +392,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{PLAYER_SLOTS, Pact, Terrain, UnitKind, year_label};
     use super::*;
 
     #[test]

@@ -4,7 +4,10 @@ use super::asset_error::AssetResult;
 use super::main_menu::MenuArt;
 use super::media::MediaResolver;
 use super::script_text;
-use super::*;
+use super::{
+    Color, KeyCode, Rect, UiAction, draw_line, draw_rectangle, draw_rectangle_lines, draw_text,
+    get_char_pressed, is_key_pressed, measure_cached, mouse_wheel, vec2,
+};
 use crate::client::ui::{DARK_INK, centred, dotted, popup_panel, vertical_scrollbar};
 use crate::sim::{SaveSummary, Simulation};
 use std::ops::Range;

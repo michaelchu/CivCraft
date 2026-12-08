@@ -1,6 +1,12 @@
 //! Keyboard and pointer input handling for the active game screen.
 
-use super::*;
+use super::{
+    AppRequest, Command, Game, HUMAN, KeyCode, LeftMapPress, MAP_W, MenuPage, MouseButton, Overlay,
+    Rect, StackMenu, TILE_H, TILE_W, TargetingMode, UiAction, Vec2, WorkKind, ZOOMED_IN,
+    ZOOMED_OUT, diamond_projection, is_key_down, is_key_pressed, is_mouse_button_down,
+    is_mouse_button_pressed, is_mouse_button_released, map_view, mouse_position, mouse_wheel,
+    native_to_map, preferences_screen, screen_height, screen_width, ui_pointer, vec2,
+};
 
 impl Game {
     pub(crate) fn handle_keyboard(&mut self) {

@@ -1,5 +1,6 @@
 //! Worker production choices use the existing campaign worker planner.
 
+use super::super::super::{Government, Resource, Terrain};
 use super::*;
 
 fn worker_advisor_city(food_positive: bool) -> (Simulation, u32) {

@@ -1,7 +1,8 @@
 //! Route construction and traversal helpers for the parent subsystem.
 
+use super::super::Pact;
 use super::super::pathfinding::reconstruct_path;
-use super::*;
+use super::{BinaryHeap, EIGHT_WAY_DIRS, Reverse, Simulation, Unit};
 
 type RouteSearchResult = (
     Vec<(i32, usize)>,

@@ -1,5 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
+use super::super::super::{
+    Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
+};
 use super::*;
 
 impl Simulation {
@@ -10,8 +13,8 @@ impl Simulation {
         relation.trust[1] = 6500;
         relation.offer = None;
         relation.cause_until[1] = 0;
-        self.ai_war_plans.retain(|&(owner, _), _| owner != 1);
-        if let Some(memory) = self.ai_diplomatic_memory.get_mut(&(1, HUMAN)) {
+        self.ai_memory.war_plans.retain(|&(owner, _), _| owner != 1);
+        if let Some(memory) = self.ai_memory.diplomatic_memory.get_mut(&(1, HUMAN)) {
             memory.asked_peace = 0;
             memory.asked_alliance = 0;
             memory.asked_ceasefire = 0;
@@ -33,8 +36,9 @@ impl Simulation {
         // Treat this as a fresh alliance contact so the AI's old war-target
         // ranking does not suppress the offer being tested.
         relation.first_contact = Some(self.turn);
-        self.ai_war_plans.remove(&(1, HUMAN));
-        self.ai_diplomatic_memory
+        self.ai_memory.war_plans.remove(&(1, HUMAN));
+        self.ai_memory
+            .diplomatic_memory
             .entry((1, HUMAN))
             .or_default()
             .asked_alliance = 0;
@@ -63,8 +67,8 @@ impl Simulation {
         relation.first_contact = Some(self.turn - 20);
         relation.trust = [-2000, 6500];
         relation.cause_until = [0; 2];
-        self.ai_war_plans.remove(&(1, 2));
-        self.ai_war_plans.remove(&(2, 1));
+        self.ai_memory.war_plans.remove(&(1, 2));
+        self.ai_memory.war_plans.remove(&(2, 1));
     }
 
     pub(crate) fn diplomacy_test_allied_trade_baseline(&self) -> Option<i32> {
@@ -82,7 +86,7 @@ impl Simulation {
             self.create_city(owner, x, y);
         }
         self.turn = 30;
-        self.ai_war_plans.clear();
+        self.ai_memory.war_plans.clear();
         self.make_diplomatic_contact(HUMAN, 1);
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.diplomacy.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
@@ -104,12 +108,12 @@ impl Simulation {
 
         // Test compensation independently of the preceding cancellation.
         // Recent betrayal is covered by the relationship-memory scenario.
-        self.ai_relationship_memory.remove(&(1, HUMAN));
+        self.ai_memory.relationship_memory.remove(&(1, HUMAN));
         let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
         relation.pact = Pact::Ceasefire;
         relation.until = self.turn + 16;
         relation.trust[1] = 1000;
-        self.ai_diplomatic_intel.clear();
+        self.ai_memory.diplomatic_intel.clear();
         self.players[HUMAN].gold = 2312;
         let mut alliance = TreatyOffer {
             pact: Some(Pact::Alliance),
@@ -124,7 +128,7 @@ impl Simulation {
         self.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
         let declared = self.players[1].government == Government::ANARCHY
             && self.at_war(1, HUMAN)
-            && !self.ai_pending_war_targets.contains_key(&1);
+            && !self.ai_memory.pending_war_targets.contains_key(&1);
         received && compensated && declared
     }
 
@@ -183,7 +187,7 @@ impl Simulation {
         self.decline_offer(1);
         self.advance_diplomatic_offers();
         let paced = self.pact_offer(1).is_none()
-            && self.ai_diplomatic_memory[&(1, HUMAN)].asked_peace == 11;
+            && self.ai_memory.diplomatic_memory[&(1, HUMAN)].asked_peace == 11;
         fogged && stealth && detected && offended && offered && paced
     }
 
@@ -228,7 +232,7 @@ impl Simulation {
         self.spaceship_fixture();
         self.advance_ai_war_plans();
         let warned = self.diplomacy[&(HUMAN, 1)].trust[1] == 4000
-            && self.ai_space_warnings[&(1, HUMAN)] >= 9
+            && self.ai_memory.space_warnings[&(1, HUMAN)] >= 9
             && !self.ai_on_war_footing(1)
             && self.allied(HUMAN, 1);
         self.advance_ai_war_plans();

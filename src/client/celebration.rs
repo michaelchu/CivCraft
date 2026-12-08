@@ -1,6 +1,6 @@
 //! The reports that We Love the King Day has started or ended in a city.
 
-use super::*;
+use super::{Assets, Game, HUMAN, Rect, UiAction, Vec2, screen_height, screen_width, vec2};
 use crate::client::script_text::{HAPPY, SAD};
 use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
 

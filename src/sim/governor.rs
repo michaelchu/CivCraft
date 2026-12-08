@@ -1,6 +1,6 @@
 //! Player controlled citizen assignments, based on Freeciv's CMA.
 
-use super::*;
+use super::{HUMAN, Simulation, trace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct GovernorSettings {
@@ -193,6 +193,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, Resource, Terrain, UnitKind};
     use super::*;
 
     #[test]

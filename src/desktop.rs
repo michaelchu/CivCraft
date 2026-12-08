@@ -9,7 +9,7 @@
 //! Keep mode validation and shared initialization here. Gameplay rules belong
 //! in `sim`, while rendering and user interaction belong in `client`.
 
-use crate::{client, ensure_parent, mapgen, sim, visual_test, world_setup::WorldSetup};
+use crate::{client, mapgen, paths::ensure_parent, sim, visual_test, world_setup::WorldSetup};
 
 use crate::client::{Assets, Game, MusicPlayer, UiAction, UnitSoundPlayer};
 use macroquad::prelude::*;
@@ -29,7 +29,7 @@ fn parsed_argument(args: &[String], flag: &str) -> Result<Option<String>, String
 
 /// Keeps what Play Last World starts again.
 fn remember_world(chosen: &client::NewGame) {
-    if let Err(error) = chosen.save(Path::new(crate::LAST_WORLD_PATH)) {
+    if let Err(error) = chosen.save(Path::new(crate::paths::LAST_WORLD_PATH)) {
         eprintln!("Could not remember this world. {error}");
     }
 }
@@ -184,7 +184,7 @@ pub async fn run_desktop() {
     let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
     let mut world = world;
     // Review runs neither read nor write what the player has set.
-    let preferences_path = Path::new(crate::PREFERENCES_PATH);
+    let preferences_path = Path::new(crate::paths::PREFERENCES_PATH);
     let mut preferences = if automated {
         client::Preferences::default()
     } else {

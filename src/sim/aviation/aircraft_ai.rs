@@ -1,6 +1,10 @@
 //! AI planning for aircraft missions and refueling.
 
-use super::*;
+use super::super::{EIGHT_WAY_DIRS, Production, combat_win_chance};
+use super::{
+    Base, City, Simulation, Unit, UnitKind, UnitOrder, is_air_superiority_unit,
+    military_observation,
+};
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
 type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
@@ -127,7 +131,8 @@ impl Simulation {
     pub(in crate::sim) fn observed_enemy_air_threat(&self, owner: usize) -> usize {
         let relevant_rival = |other: usize| {
             other != owner
-                && (self.at_war(owner, other) || self.ai_war_plans.contains_key(&(owner, other)))
+                && (self.at_war(owner, other)
+                    || self.ai_memory.war_plans.contains_key(&(owner, other)))
         };
         let visible_aircraft = self
             .units
@@ -142,7 +147,8 @@ impl Simulation {
             .filter(|&other| {
                 relevant_rival(other)
                     && self
-                        .ai_air_raid_turn
+                        .ai_memory
+                        .air_raid_turn
                         .get(&(owner, other))
                         .is_some_and(|&turn| self.turn - turn <= 12)
             })
@@ -158,7 +164,7 @@ impl Simulation {
             return 0.0;
         }
         let mut score = 0.0_f64;
-        if let Some(&bombed_turn) = self.ai_city_bombed_turn.get(&city.id) {
+        if let Some(&bombed_turn) = self.ai_memory.city_bombed_turn.get(&city.id) {
             let age = (self.turn - bombed_turn).max(0);
             if age <= 10 {
                 score += 4.0 - 0.2 * f64::from(age);
@@ -168,7 +174,10 @@ impl Simulation {
             if !enemy.kind.is_fixed_wing_aircraft()
                 || enemy.owner == city.owner
                 || !(self.at_war(city.owner, enemy.owner)
-                    || self.ai_war_plans.contains_key(&(city.owner, enemy.owner)))
+                    || self
+                        .ai_memory
+                        .war_plans
+                        .contains_key(&(city.owner, enemy.owner)))
                 || !self.unit_visible_to(city.owner, enemy)
             {
                 continue;
@@ -189,7 +198,8 @@ impl Simulation {
                 other.owner != city.owner
                     && self.at_war(city.owner, other.owner)
                     && self
-                        .ai_air_raid_turn
+                        .ai_memory
+                        .air_raid_turn
                         .get(&(city.owner, other.owner))
                         .is_some_and(|&turn| self.turn - turn <= 12)
                     && self.tile(other.x, other.y).known_by[city.owner]
@@ -279,7 +289,8 @@ impl Simulation {
             || (0..self.players.len())
                 .any(|other| other != city.owner && self.at_war(city.owner, other))
             || self
-                .ai_war_plans
+                .ai_memory
+                .war_plans
                 .keys()
                 .any(|&(planner, _)| planner == city.owner);
         if !has_war_or_plan {
@@ -366,7 +377,10 @@ impl Simulation {
             let max_reach = plane.kind.operational_range() + plane.kind.rebase_range();
             let has_planned_target = self.cities.iter().any(|other| {
                 other.owner != city.owner
-                    && self.ai_war_plans.contains_key(&(city.owner, other.owner))
+                    && self
+                        .ai_memory
+                        .war_plans
+                        .contains_key(&(city.owner, other.owner))
                     && self.tile(other.x, other.y).known_by[city.owner]
                     && self
                         .map_wrap
@@ -1099,7 +1113,8 @@ impl Simulation {
             return false;
         }
         let recently_bombed = self.city_at(position.0, position.1).is_some_and(|city| {
-            self.ai_city_bombed_turn
+            self.ai_memory
+                .city_bombed_turn
                 .get(&city.id)
                 .is_some_and(|&turn| self.turn - turn <= 10)
         });

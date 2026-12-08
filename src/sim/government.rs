@@ -1,7 +1,7 @@
 //! Government selection and government-dependent rules.
 pub(crate) mod observation;
 
-use super::*;
+use super::{BARBARIANS, Building, City, EffectKind, HUMAN, Simulation, Tech};
 use crate::rules::engine_rules::RulesetData;
 use crate::sim::action_rules::SimulationRequirementContext;
 use std::sync::OnceLock;
@@ -267,7 +267,7 @@ impl Simulation {
         player.revolution_target = None;
         player.revolution_turn = None;
         player.rates = rates_after_government_change(player.rates, government.max_rate());
-        self.ai_government_cache.remove(&owner);
+        self.ai_memory.government_cache.remove(&owner);
     }
 
     pub(crate) fn can_change_government(&self, owner: usize, target: Government) -> bool {

@@ -5,7 +5,10 @@ use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text::{self, Line};
-use super::*;
+use super::{
+    Assets, Color, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, clear_background,
+    draw_text, draw_texture, mouse_position, mouse_wheel, screen_height, screen_width, vec2,
+};
 use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite, vertical_scrollbar, wrap};
 use crate::sim::{TradeAdvice, TradePartner, TradeView};
 use crate::world::Resource;

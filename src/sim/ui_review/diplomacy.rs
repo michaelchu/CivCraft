@@ -1,6 +1,7 @@
 //! Diplomacy state used only by screenshot review.
 
-use super::*;
+use super::super::TreatyMap;
+use super::{HUMAN, PLAYER_COUNT, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::diplomacy::Concessions;
 
 /// Controlled war-ending scenario for the diplomacy interaction gallery.

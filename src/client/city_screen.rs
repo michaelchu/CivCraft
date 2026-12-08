@@ -7,7 +7,13 @@ use super::hud::button_state;
 use super::map_overlays::draw_health_segments;
 use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
-use super::*;
+use super::{
+    Assets, BLACK, Building, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode,
+    Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_rectangle,
+    draw_rectangle_lines, draw_text, draw_texture_ex, draw_ui_button, fit_text, is_key_down,
+    measure_cached, measure_text, research_art, screen_height, screen_width, ui_pointer, vec2,
+    year_label,
+};
 use crate::client::ui::{DARK_INK, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
 use std::collections::HashMap;

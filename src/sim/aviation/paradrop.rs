@@ -1,6 +1,7 @@
 //! Paratrooper launch and landing rules.
 
-use super::*;
+use super::super::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
+use super::{City, HUMAN, Simulation, Unit, UnitKind, UnitState, military_observation};
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
     crate::sim::action_rules::unit_paratroopers_range(kind)

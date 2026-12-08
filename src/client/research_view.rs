@@ -2,7 +2,13 @@
 
 use super::research_art::{ResearchArt, icon_key};
 use super::research_tree::{MAX_CARD_ICONS, SCREEN_SIZE};
-use super::*;
+use super::{
+    Building, ClientSimulation, Color, DrawTextureParams, Game, Government, HUMAN, MouseButton,
+    RESEARCH_AGES, Rect, Requirement, Tech, Texture2D, UiAction, Vec2, WHITE, clear_background,
+    draw_rectangle, draw_rectangle_lines, draw_text, draw_texture, draw_texture_ex,
+    is_mouse_button_down, is_mouse_button_pressed, measure_cached, mouse_position, screen_height,
+    screen_width, text_in, vec2,
+};
 use crate::client::ui::{INK, exit_box, speech_bubble};
 
 /// Top-left of the science screen, which never scales with the window.
@@ -402,6 +408,7 @@ fn research_unlock_detail(tech: Tech) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ResearchTree;
     use super::*;
     use crate::rules::TechEra;
 

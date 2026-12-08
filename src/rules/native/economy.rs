@@ -1,6 +1,6 @@
 //! City economy and resource yield overrides.
 
-use super::*;
+use super::OnceLock;
 
 pub(crate) struct EconomyCatalog {
     pub(crate) city: NativeCityEconomy,

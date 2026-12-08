@@ -1,6 +1,11 @@
 //! Implements ground invasion behavior within the ai subsystem.
 
-use super::*;
+use super::super::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments, normal_paths};
+#[cfg(test)]
+use super::super::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
+#[cfg(test)]
+use super::UnitKind;
+use super::{City, GotoTask, POWER_FACTOR, Simulation, Unit, diplomacy};
 
 pub(in crate::sim) type SharedInvasionSupport =
     std::sync::Arc<std::collections::BTreeMap<u32, (i32, i32)>>;
@@ -57,9 +62,11 @@ impl Simulation {
                     return false;
                 };
                 if attacking && offensive {
-                    self.ai_ground_targets.insert(actor.id, objective.city);
+                    self.ai_memory
+                        .ground_targets
+                        .insert(actor.id, objective.city);
                 } else {
-                    self.ai_ground_targets.remove(&actor.id);
+                    self.ai_memory.ground_targets.remove(&actor.id);
                 }
                 self.unit_goto_tiles.insert(actor.id, goal);
                 self.follow_ground_invasion_path(actor.id, &path);
@@ -75,7 +82,9 @@ impl Simulation {
                     let Some((path, _)) = routes.path(self, goal.0, goal.1) else {
                         return false;
                     };
-                    self.ai_ground_targets.insert(actor.id, objective.city);
+                    self.ai_memory
+                        .ground_targets
+                        .insert(actor.id, objective.city);
                     self.unit_goto_tiles.insert(actor.id, goal);
                     self.follow_ground_invasion_path(actor.id, &path);
                     return true;
@@ -93,7 +102,7 @@ impl Simulation {
                     let Some((path, _)) = routes.path(self, port.0, port.1) else {
                         return false;
                     };
-                    self.ai_ground_targets.remove(&actor.id);
+                    self.ai_memory.ground_targets.remove(&actor.id);
                     self.unit_goto_tiles.insert(actor.id, port);
                     self.follow_ground_invasion_path(actor.id, &path);
                 }
@@ -125,7 +134,7 @@ impl Simulation {
     pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (u32, u32, u32) {
         self.units.clear();
         self.cities.clear();
-        self.ai_ground_targets.clear();
+        self.ai_memory.ground_targets.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Grassland;
             tile.river = false;
@@ -287,7 +296,7 @@ impl Simulation {
             } else {
                 continue;
             };
-            if let Some(&city_id) = self.ai_ground_targets.get(&actor.id)
+            if let Some(&city_id) = self.ai_memory.ground_targets.get(&actor.id)
                 && let Some(&index) = target_index.get(&city_id)
             {
                 result[index].0 += attacks;
@@ -320,7 +329,8 @@ impl Simulation {
     ) -> std::collections::HashMap<u32, super::super::offense::OffensiveTarget> {
         let mut missions = std::collections::HashMap::new();
         let valid: std::collections::HashSet<_> = self
-            .ai_ground_targets
+            .ai_memory
+            .ground_targets
             .iter()
             .filter_map(|(&id, &target)| {
                 let actor = self.unit_by_id(id)?;
@@ -335,7 +345,9 @@ impl Simulation {
                 (self.at_war(actor.owner, city.owner) && (invader || ferry)).then_some(id)
             })
             .collect();
-        self.ai_ground_targets.retain(|id, _| valid.contains(id));
+        self.ai_memory
+            .ground_targets
+            .retain(|id, _| valid.contains(id));
         if !(0..self.players.len()).any(|other| self.at_war(owner, other)) {
             return missions;
         }
@@ -353,7 +365,7 @@ impl Simulation {
                 .collect();
         for boat in boats {
             if let Some((_, city)) = self.passenger_assault_order(&boat) {
-                self.ai_ground_targets.insert(boat.id, city.id);
+                self.ai_memory.ground_targets.insert(boat.id, city.id);
                 continue;
             }
             let troops: Vec<_> = self
@@ -376,9 +388,9 @@ impl Simulation {
                         .map(|c| c.id)
                 });
             if let Some(target) = target {
-                self.ai_ground_targets.insert(boat.id, target);
+                self.ai_memory.ground_targets.insert(boat.id, target);
             } else {
-                self.ai_ground_targets.remove(&boat.id);
+                self.ai_memory.ground_targets.remove(&boat.id);
             }
         }
         let actors: Vec<_> = self
@@ -403,7 +415,7 @@ impl Simulation {
         }
         for unit in actors {
             if reserved.contains(&unit.id) {
-                self.ai_ground_targets.remove(&unit.id);
+                self.ai_memory.ground_targets.remove(&unit.id);
                 continue;
             }
             let (outputs, average) = production.get_or_init(|| {
@@ -427,9 +439,9 @@ impl Simulation {
                 &self.assigned_attack_strength(&unit),
             );
             if let Some(city) = target.as_ref().and_then(|target| target.city) {
-                self.ai_ground_targets.insert(unit.id, city);
+                self.ai_memory.ground_targets.insert(unit.id, city);
             } else {
-                self.ai_ground_targets.remove(&unit.id);
+                self.ai_memory.ground_targets.remove(&unit.id);
             }
             if let Some(target) = target {
                 missions.insert(unit.id, target);

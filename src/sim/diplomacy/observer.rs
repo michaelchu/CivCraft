@@ -1,6 +1,6 @@
 //! Diplomatic observation and evaluation of other players.
 
-use super::*;
+use super::{Simulation, Unit};
 
 impl Simulation {
     pub(super) fn diplomatic_military_force(&self, observer: usize, owner: usize) -> i64 {
@@ -38,6 +38,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{Terrain, UnitKind};
+    use super::super::{HUMAN, Pact};
     use super::*;
 
     fn observers() -> Simulation {

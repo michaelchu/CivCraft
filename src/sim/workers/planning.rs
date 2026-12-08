@@ -1,6 +1,7 @@
 //! Candidate scoring and plan construction for the parent automation system.
 
-use super::*;
+use super::super::{ACTIVITY_FACTOR, City, Contamination, Tile, map_to_native, native_to_map};
+use super::{BTreeMap, Simulation, Terrain, Unit, WorkKind, WorkerRequest};
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
 pub(super) const ACTIVITIES: &[WorkKind] = &[

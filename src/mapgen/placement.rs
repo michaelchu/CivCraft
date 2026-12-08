@@ -1,7 +1,11 @@
 //! Resource, hut, and starting-location placement during world generation.
 
 use super::temperature::TemperatureMap;
-use super::*;
+use super::{
+    BoundedRandom, COLD, GameRng, GeneratedTile, Generator, HutPlacementSettings,
+    MapGenerationSettings, OceanDepthSettings, StartPositionScoringSettings, Terrain,
+    TerrainMapgenProperties, filtered_rand_map_pos, random_tile, rank_field,
+};
 use crate::world::Resource;
 
 /// Freeciv's `startpos.c::get_tile_value` starts with native terrain output,
@@ -800,6 +804,7 @@ fn is_stable_land(generator: &Generator, tiles: &[GeneratedTile], tile: usize) -
 
 #[cfg(test)]
 mod tests {
+    use super::super::{MapWrap, TerrainBase};
     use super::*;
 
     #[derive(Default)]
