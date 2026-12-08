@@ -2,6 +2,10 @@
 use super::{Check, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::world::GeneratedMap;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "scenario fixtures use the whole simulation prelude"
+)]
 use crate::{
     rules::{Building, Tech},
     sim::*,

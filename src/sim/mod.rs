@@ -190,6 +190,10 @@ pub(crate) use governor::{CityGovernor, GovernorOrders, GovernorSettings};
 pub(crate) use governor_production::{
     CATEGORIES, FIRST_CATEGORY, GovernorSheet, ProductionOrders, ROWS, Scope,
 };
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the topology vocabulary is the sim-wide shared coordinate API"
+)]
 use topology::*;
 
 pub(crate) const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;

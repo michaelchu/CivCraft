@@ -3,6 +3,7 @@
 // The headless runner exposes the same engine without the desktop command
 // surface. Keep the dead-code lint active in the default, full build.
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#![warn(clippy::wildcard_imports)]
 
 mod analytics;
 #[cfg(feature = "desktop")]

@@ -15,6 +15,10 @@
 
 use crate::random::GameRng;
 pub(crate) use crate::world::{GeneratedMap, GeneratedTile};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "generator stages share the world topology vocabulary"
+)]
 use crate::world::{Terrain, TerrainBase, topology::*};
 use defaults::{
     HutPlacementSettings, MapGenerationSettings, OceanDepthSettings, StartPositionScoringSettings,
