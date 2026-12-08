@@ -27,6 +27,26 @@ fn parsed_argument(args: &[String], flag: &str) -> Result<Option<String>, String
         .ok_or_else(|| format!("{flag} requires a value"))
 }
 
+/// The review scene `--ui-watch` leaves on screen to be watched and clicked.
+fn watched_scene(
+    watch: bool,
+    scene: Option<&str>,
+    other_mode: bool,
+) -> Result<Option<usize>, String> {
+    if !watch {
+        return Ok(None);
+    }
+    if other_mode {
+        return Err("--ui-watch must run without --ui-review, --screenshot or --smoke-test".into());
+    }
+    let name = scene.ok_or("--ui-watch requires --ui-scene")?;
+    client::UI_REVIEW_SCENES
+        .iter()
+        .position(|known| *known == name)
+        .map(Some)
+        .ok_or_else(|| format!("Unknown UI scene: {name}"))
+}
+
 /// Keeps what Play Last World starts again.
 fn remember_world(chosen: &client::NewGame) {
     if let Err(error) = chosen.save(Path::new(crate::paths::LAST_WORLD_PATH)) {
@@ -115,8 +135,17 @@ pub async fn run_desktop() {
         eprintln!("--ui-review must run separately from --screenshot");
         std::process::exit(2);
     }
-    if single_scene.is_some() && ui_review.is_none() {
-        eprintln!("--ui-scene requires --ui-review");
+    let watched = watched_scene(
+        env::args().any(|arg| arg == "--ui-watch"),
+        single_scene.as_deref(),
+        smoke_test || screenshot_path.is_some() || ui_review.is_some(),
+    )
+    .unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(2);
+    });
+    if single_scene.is_some() && ui_review.is_none() && watched.is_none() {
+        eprintln!("--ui-scene requires --ui-review or --ui-watch");
         std::process::exit(2);
     }
     if smoke_test && (screenshot_path.is_some() || ui_review.is_some()) {
@@ -144,7 +173,9 @@ pub async fn run_desktop() {
     } else {
         (0..client::UI_REVIEW_SCENES.len()).collect()
     };
-    let automated = smoke_test || screenshot_path.is_some() || ui_review.is_some();
+    // Watching counts too: it must not read or write what the player has set.
+    let automated =
+        smoke_test || screenshot_path.is_some() || ui_review.is_some() || watched.is_some();
     if screenshot_path.is_some() || ui_review.is_some() {
         // Configure readback on the render thread before any screenshot frame.
         unsafe { get_internal_gl().quad_context.enable_screen_readback() };
@@ -272,6 +303,14 @@ pub async fn run_desktop() {
             .baseline_setup(started.elapsed().as_secs_f64() * 1000.0);
         sources
     });
+    if let Some(scene) = watched {
+        let sources = game.ui_review_sources();
+        game.prepare_ui_review(scene, &sources);
+        // Give the scene the real mouse back.
+        client::set_review_pointer(None);
+        watch_scene(&mut game, &assets, &mut unit_sounds).await;
+        return;
+    }
     let mut saved_preferences = game.preferences;
     let mut sequence = client::UiReviewSequence::default();
     let mut changed_page = false;
@@ -666,9 +705,54 @@ pub async fn run_desktop() {
     }
 }
 
+/// Plays the scene on screen until the window or the game is closed.
+async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSoundPlayer) {
+    let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
+    loop {
+        if let Err(error) = game.poll_background_turn(assets) {
+            game.notify_important(format!("Turn failed. {error}"));
+        }
+        if !game.turn_busy() {
+            game.handle_keyboard();
+            game.handle_mouse(&buttons);
+        }
+        if let Some(client::AppRequest::Quit) = game.app_request.take() {
+            return;
+        }
+        buttons = game.draw(assets);
+        let sounds = game
+            .take_unit_sound_requests()
+            .into_iter()
+            .filter_map(|request| {
+                assets
+                    .unit_sound_path(request.kind, request.dress, &request.action)
+                    .map(|path| (path, request.delay_seconds))
+            })
+            .collect::<Vec<_>>();
+        unit_sounds
+            .update(
+                sounds,
+                game.preferences.effects().0,
+                game.preferences.effects().1,
+            )
+            .await;
+        next_frame().await;
+    }
+}
+
 #[cfg(test)]
 mod argument_tests {
     use super::*;
+
+    #[test]
+    fn watching_needs_one_scene_and_no_other_automated_mode() {
+        assert_eq!(watched_scene(false, None, false), Ok(None));
+        let first = client::UI_REVIEW_SCENES[0];
+        assert_eq!(watched_scene(true, Some(first), false), Ok(Some(0)));
+        assert!(watched_scene(true, None, false).is_err());
+        assert!(watched_scene(true, Some("no-such-scene"), false).is_err());
+        assert!(watched_scene(true, Some(first), true).is_err());
+    }
 
     #[test]
     fn autosave_is_opt_in_and_requires_an_explicit_boolean() {
