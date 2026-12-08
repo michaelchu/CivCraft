@@ -1,6 +1,7 @@
 # Civilization III sprite usage gaps
 
-Audit date: 2026-12-07, at `9bf39773`. A work list of installed art that
+Audit date: 2026-12-07, at `9bf39773`; work items and folder notes updated
+through `2eb4ba13`. A work list of installed art that
 CivCraft does not load, and of art it asks for but cannot find.
 
 ## Method and limits
@@ -18,7 +19,8 @@ The loading code in `src/client` and the unit INI files were matched against the
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-About 1,079 of 3,620 files are loaded.
+About 1,079 of 3,620 files were loaded at the audit. Neither that total nor the
+counts below have been redone since, except where a note says so.
 
 ## Work items
 
@@ -42,8 +44,9 @@ their position.
 
 A walled town (size 6 or less) draws from its culture's `*WALL` sheet, and a
 razed or size-1 conquered city leaves `destroy` ruins until a city is founded
-there. Still not loaded from `Cities/`: `airAndHarb`, `barracks` and
-`city icons`.
+there. City banners use the capital star and espionage shield from
+`city icons`. Still not loaded from `Cities/`: `airAndHarb` and `barracks`.
+A Civ III screenshot is needed to place them.
 
 ### 4. Era looks for Workers and Settlers — done
 
@@ -68,7 +71,9 @@ clips are read. The unlettered base-game file is the leader's own age.
 ## Art for screens that are not built
 
 These follow the screen, not a sprite task. See
-[CIV3_UI_OPEN_ITEMS.md](CIV3_UI_OPEN_ITEMS.md).
+[CIV3_UI_OPEN_ITEMS.md](CIV3_UI_OPEN_ITEMS.md). The ranking and end-of-game
+screens are now built: all of `RankView` is loaded, and `VictoryScreen` apart
+from `popup_textbubble`.
 
 | Folder | Loaded / installed |
 | --- | --- |
@@ -77,9 +82,7 @@ These follow the screen, not a sprite task. See
 | PalaceView | 0 / 118 |
 | Wonder Splash | 0 / 41 |
 | Credits | 0 / 27 |
-| RankView | 0 / 20 |
 | Multiplayer | 0 / 14 |
-| VictoryScreen | 0 / 11 |
 | EraSplash | 0 / 4 |
 | Replay | 0 / 3 |
 | Scenario Mgmt | 0 / 2 |
@@ -88,8 +91,8 @@ These follow the screen, not a sprite task. See
 
 | Folder | Loaded / installed | Notable unused files |
 | --- | --- | --- |
-| leaderheads | 31 / 324 | only still portraits are shown |
-| Advisors | 16 / 66 | `demographics`, `wonders_background`, `hall_o_fame_background`, `*_all`, per-leader advisor sheets |
+| leaderheads | 31 / 324 at the audit | the end-of-game screens now load mood portraits too; not recounted |
+| Advisors | 16 / 66 | `wonders_background`, `hall_o_fame_background`, `*_all`, per-leader advisor sheets |
 | Terrain | 39 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
 | interface | 19 / 32 | `combobuttons`, `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
 | city screen | 11 / 23 | fade bars, `governorback`, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
