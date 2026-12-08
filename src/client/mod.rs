@@ -284,6 +284,8 @@ pub(crate) enum UiAction {
     ToggleForeignDeals,
     SelectListedUnit(u32, i32, i32),
     ShowRivalArmy(usize),
+    /// Puts this row first in one side of the Military Advisor.
+    ScrollUnitList(usize, usize),
     ToggleReligion,
     ReligionCity(usize),
     ReligionFoundingChoice,

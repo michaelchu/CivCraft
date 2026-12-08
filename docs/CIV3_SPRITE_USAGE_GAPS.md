@@ -18,7 +18,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-1,478 of 3,620 files are loaded.
+1,480 of 3,620 files are loaded.
 
 ## Work items
 
@@ -94,20 +94,48 @@ from `popup_textbubble`.
 
 ## Partly used folders
 
-| Folder | Loaded / installed | Notable unused files |
+Each folder's unused files were checked on 2026-12-08. The verdicts come from
+file names, how the art looks and the code, not from Civ III itself.
+
+### Possible work on screens we have
+
+| Item | Art | What it would add |
 | --- | --- | --- |
-| leaderheads | 279 / 324 | `*_CULTB`, Hannibal's `HA__*` set, most of Charles V's victory pictures, the `heart tiny` ones |
-| Advisors | 48 / 66 | `wonders_background`, `wondersbox*`, `hall_o_fame_background`, `militarynav`, `domestic*` buttons, Charles V's advisor sheet |
+| City screen | `ProdButtonLiteUp`, `Popheadhilite` | Hover highlights |
+| City screen | `queuebase`, `ProductionQueueBar`, `culture-cityUSE`, `luxuryicons_small` | Closer match to the original panels; needs a screenshot to confirm |
+
+### Needs a screen first
+
+- Wonders screen: `Advisors/wonders_background`, `wondersBOX*`,
+  `interface/wondersEye`.
+- Hall of Fame (listed on the title menu, not enabled):
+  `Advisors/hall_o_fame_background`.
+- City View and Civilopedia: the eye icons and `interface/menuPedia`.
+
+### Unsure
+
+- SpaceShip `cap_*`, `casing_*`, `ship_all`: possibly composite views.
+- `VictoryScreen/popup_textbubble`: where Civ III shows it is unknown.
+- `interface` frames, and `TileInfo` and `popupborders` in `Art`: a screenshot
+  showing them in use would settle it.
+- `Terrain/waterfalls`: when Civ III draws it is unknown.
+
+### Counts
+
+| Folder | Loaded / installed | Why the rest is unused |
+| --- | --- | --- |
+| leaderheads | 279 / 324 | Charles V is not in the game; the rest are variants (`*_CULTB`, `HA__*`, `heart tiny`) |
+| Advisors | 50 / 66 | see the lists above; also Charles V's sheet and other spare controls |
 | Flics | 124 / 266 | leader clips other than the forward ones |
-| Tech Chooser | 84 / 309 | no gap: the large version of each technology icon we use, and Conquests scenario technologies |
-| Terrain | 42 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
-| interface | 20 / 32 | `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
-| SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
-| city screen | 12 / 23 | fade bars, `cityicons42x42`, `prodbuttonliteup`, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
-| loose files in `Art` | 10 / 28 | title screens, `cursor`, `popupborders`, `progressbar`, `tileinfo` |
-| VictoryScreen | 10 / 11 | `popup_textbubble` |
-| Diplomacy | 6 / 7 | `mpcounter` |
-| Animations | 14 / 21 | item 5, and the default bomb, disorder, SAM and SDI clips |
+| Tech Chooser | 84 / 309 | large versions of the icons we use, and Conquests scenario technologies |
+| Terrain | 42 / 60 | landmark, scenario and editor art; `polarICEcaps-final` left out on purpose; `waterfalls` (unsure) |
+| interface | 20 / 32 | see the lists above; mostly frames |
+| SpaceShip | 19 / 26 | unsure, above |
+| city screen | 12 / 23 | see the first list; also fade bars and `cityicons42x42` |
+| loose files in `Art` | 10 / 28 | older title art, palettes and frames |
+| VictoryScreen | 10 / 11 | unsure, above |
+| Diplomacy | 6 / 7 | `mpcounter` (multiplayer) |
+| Animations | 14 / 21 | `Plague` (item 5) and default variants of clips we use |
 | WorldSetup, PlayerSetup | 12 / 13 | `CustomLeadButton` (no custom leader screen); counted from `new_game_art.rs`, as no screenshot scene opens these |
 | Units | 670 / 903 | see below |
 
@@ -115,4 +143,5 @@ from `popup_textbubble`.
 
 40 unit folders are unused: the 32 king units, Holy Relic, Hussar, Inquisitor,
 Ninja, Princess, Shogun, The King and WWII Paratrooper. None of them is in the
-roster, and every roster unit has an art folder.
+roster, and every roster unit has an art folder. 53 other unused files sit inside folders in
+use.

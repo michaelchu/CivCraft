@@ -858,6 +858,7 @@ impl Game {
                 self.select_unit_group(vec![id], Some(id));
                 self.focus_camera_on(x, y);
             }
+            UiAction::ScrollUnitList(side, first) => self.unit_list_scroll[side] = first,
             UiAction::ShowRivalArmy(index) => {
                 self.unit_list_rival = index;
                 self.unit_list_scroll[1] = 0;

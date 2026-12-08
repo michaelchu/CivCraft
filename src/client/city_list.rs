@@ -12,13 +12,15 @@ use super::{
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, screen_height, screen_width, text_in, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{INK, button_state, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
 
 pub(super) struct DomesticArt {
     screen: Texture2D,
     icons: Texture2D,
+    /// The slider buttons: minus over plus, in three states.
+    plus_minus: Texture2D,
     heads: Texture2D,
     advisor: Texture2D,
     speech: Texture2D,
@@ -34,6 +36,7 @@ impl DomesticArt {
         Ok(Self {
             screen: art("Advisors/domestic", &[])?,
             icons: keyed("Advisors/domestic_icons")?,
+            plus_minus: keyed("Advisors/domestic_plusminus")?,
             heads: keyed("SmallHeads/popHeads")?,
             advisor: keyed("SmallHeads/popupDOMESTIC")?,
             speech: crate::client::ui::speech_art(media)?,
@@ -89,6 +92,8 @@ const COLUMNS: [(f32, f32, f32); 6] = [
 
 const SLIDER_LEFT: f32 = 572.0;
 const SLIDER_STEP: f32 = 17.0;
+/// Left edge of the slider buttons, past the percentage.
+const BUTTON_LEFT: f32 = 797.0;
 
 impl Game {
     pub(super) fn scroll_city_list(&mut self) {
@@ -274,6 +279,21 @@ impl Game {
             );
             if view.rates_locked {
                 continue;
+            }
+            // Plus over minus, each moving the rate one step.
+            for (change, top, source_top, height) in [(10, -12.0, 9.0, 12.0), (-10, 4.0, 1.0, 7.0)]
+            {
+                let at = vec2(origin.x + BUTTON_LEFT, y + top);
+                let hit = Rect::new(at.x - 1.0, at.y - 2.0, 13.0, height + 4.0);
+                let state = button_state(hit);
+                sprite(
+                    &art.plus_minus,
+                    Rect::new(1.0 + 12.0 * state, source_top, 11.0, height),
+                    at,
+                );
+                let rate = (view.rates[index] + change).clamp(0, view.max_rate);
+                let rates = rebalanced_rates(view.rates, view.max_rate, index, rate);
+                actions.push((hit, UiAction::SetRates(rates)));
             }
             for tick in 0..=10 {
                 let hit = Rect::new(

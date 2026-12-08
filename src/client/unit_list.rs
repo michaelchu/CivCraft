@@ -10,14 +10,17 @@ use super::{
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, screen_height, screen_width, text_in, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{INK, button_state, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
+use std::f32::consts::FRAC_PI_2;
 
 pub(super) struct MilitaryArt {
     screen: Texture2D,
     advisor: Texture2D,
     speech: Texture2D,
     exit: Texture2D,
+    /// A right-pointing arrow in three states, turned to scroll the lists.
+    arrows: Texture2D,
 }
 
 impl MilitaryArt {
@@ -28,6 +31,7 @@ impl MilitaryArt {
             advisor: crate::client::ui::art(media, "SmallHeads/popupMILITARY")?,
             speech: crate::client::ui::speech_art(media)?,
             exit: crate::client::ui::exit_art(media)?,
+            arrows: crate::client::ui::art(media, "Advisors/militaryNAV")?,
         })
     }
 }
@@ -259,13 +263,29 @@ impl Game {
             }
         }
         if rows.len() > ROWS {
-            let shown = format!(
-                "Rows {}-{} of {}  (mouse wheel)",
-                first + 1,
-                first + ROWS,
-                rows.len()
-            );
+            let last = rows.len() - ROWS;
+            let shown = format!("Rows {}-{} of {}", first + 1, first + ROWS, rows.len());
             draw_text(&shown, left, origin.y + 326.0, 14.0, INK);
+            // Up, then down.
+            for (x, turn, target) in [
+                (150.0, -FRAC_PI_2, first.saturating_sub(1)),
+                (178.0, FRAC_PI_2, (first + 1).min(last)),
+            ] {
+                let centre = vec2(left + x, origin.y + 321.0);
+                let hit = Rect::new(centre.x - 12.0, centre.y - 10.0, 24.0, 20.0);
+                draw_texture_ex(
+                    &assets.military.arrows,
+                    centre.x - 5.5,
+                    centre.y - 10.0,
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(Rect::new(1.0 + 12.0 * button_state(hit), 13.0, 11.0, 20.0)),
+                        rotation: turn,
+                        ..Default::default()
+                    },
+                );
+                actions.push((hit, UiAction::ScrollUnitList(side, target)));
+            }
         }
     }
 }
