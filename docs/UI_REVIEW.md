@@ -157,6 +157,15 @@ For a quick on-demand check, select a scene by name:
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-negotiation --ui-scene diplomacy-negotiation
 ```
 
+To watch a scene instead, leave out `--ui-review` and add `--ui-watch`. The
+window stays open on the scene's starting setup, animations play, and the mouse
+works. Steps that the review itself clicks through are not replayed. Nothing is
+captured or checked.
+
+```sh
+./target/release/civcraft --seed 42 --ui-scene celebration --ui-watch
+```
+
 Every scene produces its primary screenshot. A `-next.png` is saved only after a control changes the page or campaign state; the runner verifies that the captured pixels changed too. Managed screenshots from an earlier run are cleared before capture, so old pages cannot masquerade as new results. Autosaves are disabled and, except for the go-to hover scenario, the gallery parks its virtual cursor outside the UI to keep captures independent of the OS pointer. Normal interactive play keeps its actual mouse hover behavior.
 
 `report.json` lists screenshots, assertions, optional baseline similarities,
