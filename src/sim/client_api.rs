@@ -367,6 +367,10 @@ impl ClientSimulation {
         self.simulation.render_tile_view(x, y)
     }
 
+    pub(crate) fn tile_info_view(&self, x: i32, y: i32) -> Option<Vec<String>> {
+        self.simulation.tile_info_view(x, y)
+    }
+
     pub(crate) fn minimap_tile_view(&self, x: i32, y: i32) -> MinimapTileView {
         self.simulation.minimap_tile_view(x, y)
     }

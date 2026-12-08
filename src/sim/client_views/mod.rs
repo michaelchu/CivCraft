@@ -63,6 +63,8 @@ pub(crate) struct UnitContextView {
     pub(crate) moves: (String, i32),
     /// Free to join a stack move.
     pub(crate) can_march: bool,
+    /// Fortifying, fortified or on sentry duty.
+    pub(crate) resting: bool,
 }
 
 /// Research progress and goal for a single player.

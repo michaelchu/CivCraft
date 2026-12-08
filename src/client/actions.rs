@@ -459,6 +459,22 @@ impl Game {
                     self.select_unit_group(vec![id], Some(id));
                 }
             }
+            UiAction::ShowTerrainInfo => {
+                if let Some(menu) = &mut self.stack_menu {
+                    menu.terrain_info = true;
+                }
+            }
+            UiAction::WakeUnit(id) => {
+                self.sim.apply(Command::Wake(id));
+                self.select_unit_group(vec![id], Some(id));
+            }
+            UiAction::FortifyUnits(ids) => {
+                for id in ids {
+                    self.sim.apply(Command::Fortify(id));
+                }
+                self.stack_menu = None;
+                self.select_next_unit();
+            }
             UiAction::ShowCityInfo(city_id) => {
                 self.show_city_info(city_id);
             }

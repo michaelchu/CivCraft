@@ -44,6 +44,8 @@ pub(crate) enum Command {
     Fortify(u32),
     FormArmy(u32),
     Sentry(u32),
+    /// Ends fortifying or sentry duty.
+    Wake(u32),
     Automate(u32),
     Produce(u32, Production),
     RushProduction(u32),
@@ -166,6 +168,7 @@ impl Simulation {
             | Fortify(id)
             | FormArmy(id)
             | Sentry(id)
+            | Wake(id)
             | Automate(id)
             | HomeCity(id)
             | UpgradeUnit { unit_id: id, .. }
@@ -236,6 +239,7 @@ impl Simulation {
             Fortify(id) => self.fortify_unit(id),
             FormArmy(id) => self.form_army(id),
             Sentry(id) => self.set_unit_sentry(id),
+            Wake(id) => self.wake_unit(id),
             Automate(id) => {
                 let unit = &mut self.units[unit_index.unwrap()];
                 if !unit.automated && !unit.kind.can_automate() {

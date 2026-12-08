@@ -21,6 +21,17 @@ impl Simulation {
         true
     }
 
+    pub(in crate::sim) fn wake_unit(&mut self, unit_id: u32) -> bool {
+        let Some(unit) = self.units.iter_mut().find(|unit| unit.id == unit_id) else {
+            return false;
+        };
+        if unit.state == UnitState::Idle {
+            return false;
+        }
+        unit.state = UnitState::Idle;
+        true
+    }
+
     pub(in crate::sim) fn wake_neighbor_sentries(&mut self, unit_id: u32) {
         let Some(moving) = self.unit_by_id(unit_id).cloned() else {
             return;
@@ -69,6 +80,22 @@ mod tests {
     use super::super::super::Pact;
     use super::super::{HUMAN, MoveResult, Terrain, UnitKind, WorkKind};
     use super::*;
+
+    #[test]
+    fn waking_a_resting_unit_leaves_it_idle() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 20);
+        for state in [
+            UnitState::Fortifying,
+            UnitState::Fortified,
+            UnitState::Sentry,
+        ] {
+            game.units.iter_mut().find(|u| u.id == id).unwrap().state = state;
+            assert!(game.wake_unit(id));
+            assert_eq!(game.unit_by_id(id).unwrap().state, UnitState::Idle);
+        }
+        assert!(!game.wake_unit(id));
+    }
 
     fn place_sentry(game: &mut Simulation, at: (i32, i32)) -> u32 {
         let id = game.spawn_unit(1, UnitKind::Warrior, at.0, at.1);

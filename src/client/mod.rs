@@ -363,6 +363,9 @@ pub(crate) enum UiAction {
     SelectUnitStack(Vec<u32>),
     SelectSameUnitType(Vec<u32>),
     ShowCityInfo(u32),
+    ShowTerrainInfo,
+    WakeUnit(u32),
+    FortifyUnits(Vec<u32>),
 }
 
 /// Preserve ascending-ID cycling without allocating and sorting candidate lists.
@@ -496,6 +499,9 @@ struct LeftMapPress {
 
 struct StackMenu {
     position: Vec2,
+    tile: (i32, i32),
+    /// The menu has been swapped for what Terrain Info says.
+    terrain_info: bool,
     units: Vec<u32>,
     city_id: Option<u32>,
     scroll_offset: usize,

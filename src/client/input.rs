@@ -527,7 +527,10 @@ impl Game {
                 action @ (UiAction::SelectUnit(_)
                 | UiAction::SelectUnitStack(_)
                 | UiAction::SelectSameUnitType(_)
-                | UiAction::ShowCityInfo(_)),
+                | UiAction::ShowCityInfo(_)
+                | UiAction::ShowTerrainInfo
+                | UiAction::WakeUnit(_)
+                | UiAction::FortifyUnits(_)),
             ) => self.perform_action(action),
             _ => self.stack_menu = None,
         }
@@ -541,39 +544,42 @@ impl Game {
             && Self::ui_action_at(mouse, buttons).is_none()
     }
 
-    /// A right click cancels any press or drag and may open a stack menu.
+    /// A right click cancels any press or drag and may open the map menu.
     /// Returns true when it opened one.
     fn handle_map_right_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
         self.pointer.left_press = None;
         self.pointer.goto_drag_unit = None;
         self.pointer.dragging = false;
         self.stack_menu = None;
-        if self.targeting != TargetingMode::None || !self.over_open_map(mouse, buttons) {
+        if self.targeting != TargetingMode::None
+            || self.selected_city.is_some()
+            || !self.over_open_map(mouse, buttons)
+        {
             return false;
         }
         let Some((x, y)) = self.screen_to_world(mouse) else {
             return false;
         };
-        if let Some(city_id) = self.sim.human_city_at_view(x, y) {
-            self.stack_menu = Some(StackMenu {
-                position: mouse,
-                units: self.garrison_unit_ids_at(x, y),
-                city_id: Some(city_id),
-                scroll_offset: 0,
-            });
-            return true;
+        let city_id = self.sim.human_city_at_view(x, y);
+        let units = if city_id.is_some() {
+            self.garrison_unit_ids_at(x, y)
+        } else {
+            let units = self.sim.human_units_at_view(x, y);
+            units.into_iter().map(|unit| unit.id).collect()
+        };
+        // An unexplored empty tile has nothing to offer.
+        if units.is_empty() && self.sim.tile_info_view(x, y).is_none() {
+            return false;
         }
-        let units = self.sim.human_units_at_view(x, y);
-        if units.len() > 1 {
-            self.stack_menu = Some(StackMenu {
-                position: mouse,
-                units: units.into_iter().map(|unit| unit.id).collect(),
-                city_id: None,
-                scroll_offset: 0,
-            });
-            return true;
-        }
-        false
+        self.stack_menu = Some(StackMenu {
+            position: mouse,
+            tile: (x, y),
+            terrain_info: false,
+            units,
+            city_id,
+            scroll_offset: 0,
+        });
+        true
     }
 
     /// Dragging with the middle button scrolls the map.
