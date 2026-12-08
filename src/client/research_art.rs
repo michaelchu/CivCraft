@@ -15,6 +15,9 @@ pub(crate) struct ResearchArt {
     pub(super) icons: HashMap<usize, Texture2D>,
     /// Small unit and building icons by `icon_key` of their names.
     pub(super) unlocks: HashMap<String, Texture2D>,
+    /// Where each unit's icon sits on `unit_sheet`.
+    pub(super) unit_cells: HashMap<String, Rect>,
+    pub(super) unit_sheet: std::path::PathBuf,
     /// Science advisor portraits: eras are rows, moods are columns.
     pub(super) advisor: Texture2D,
     pub(super) speech: Texture2D,
@@ -121,8 +124,9 @@ impl ResearchArt {
         let mut unlocks = HashMap::new();
         // Units come from the transparent sheet; the Civilopedia icons are
         // boxed in white.
-        let sheet = media.resolve("Art/Units/units_32.pcx")?;
-        let sheet = crate::client::ui::pcx_image(&sheet, &crate::client::ui::KEYS)?;
+        let unit_sheet = media.resolve("Art/Units/units_32.pcx")?;
+        let sheet = crate::client::ui::pcx_image(&unit_sheet, &crate::client::ui::KEYS)?;
+        let mut unit_cells = HashMap::new();
         // Conquests lists everything; older indexes fill any gaps.
         let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
             Some(found) => Some(found),
@@ -163,7 +167,9 @@ impl ResearchArt {
                         .find(|&&(expansion, _)| expansion == name)
                         .map(|&(_, cell)| cell)
                         .or_else(|| small.and_then(|path| leading_number(path)));
-                    if let Some(icon) = cell.and_then(|cell| sheet_icon(&sheet, cell)) {
+                    if let Some(rect) = cell.and_then(|cell| sheet_cell(&sheet, cell)) {
+                        unit_cells.insert(icon_key(name), rect);
+                        let icon = crate::client::ui::upload(&sheet.sub_image(rect));
                         unlocks.insert(icon_key(name), icon);
                     }
                 } else if let Some(path) = small
@@ -183,6 +189,8 @@ impl ResearchArt {
             boxes: texture(&media.resolve("Art/Advisors/techboxes.pcx")?)?,
             icons: loaded,
             unlocks,
+            unit_cells,
+            unit_sheet,
             advisor: keyed(&media.resolve("Art/SmallHeads/popupSCIENCE.pcx")?)?,
             speech: keyed(&media.resolve("Art/Advisors/dialogbox.pcx")?)?,
             button: keyed(&media.resolve("Art/Tech Chooser/scienceNAV.pcx")?)?,
@@ -203,14 +211,13 @@ fn leading_number(path: &str) -> Option<usize> {
 }
 
 /// A cell of `units_32.pcx`: 32 pixels square, with a one pixel rule between.
-fn sheet_icon(sheet: &Image, number: usize) -> Option<Texture2D> {
+fn sheet_cell(sheet: &Image, number: usize) -> Option<Rect> {
     let columns = (usize::from(sheet.width) - 1) / 33;
     let (x, y) = (1 + 33 * (number % columns), 1 + 33 * (number / columns));
     if y + 32 > usize::from(sheet.height) {
         return None;
     }
-    let cell = sheet.sub_image(Rect::new(x as f32, y as f32, 32.0, 32.0));
-    Some(crate::client::ui::upload(&cell))
+    Some(Rect::new(x as f32, y as f32, 32.0, 32.0))
 }
 
 fn texture(path: &std::path::Path) -> AssetResult<Texture2D> {

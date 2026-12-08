@@ -120,7 +120,8 @@ impl Game {
         centred("Available Leader", at(669.0, 130.0), 15, INK);
         match view.leader {
             Some(leader) => {
-                draw_small_unit(assets, "Leader", at(669.0, 160.0));
+                let palette = self.sim.player_team_palette_view(HUMAN);
+                draw_small_unit(assets, "Leader", palette, at(669.0, 160.0));
                 centred(leader, at(669.0, 197.0), 15, INK);
             }
             None => centred("None", at(669.0, 170.0), 15, INK),
@@ -244,7 +245,8 @@ impl Game {
             let step = (ICON_SPAN / group.units.len().min(ICONS_PER_ROW) as f32).min(32.0);
             for (index, unit) in units.iter().enumerate() {
                 let centre = vec2(left + 126.0 + index as f32 * step, y).floor();
-                draw_small_unit(assets, group.name, centre);
+                let palette = self.sim.player_team_palette_view(army.owner);
+                draw_small_unit(assets, group.name, palette, centre);
                 if side == 0 {
                     // Later icons cover earlier ones, as they are drawn.
                     let hit = Rect::new(centre.x - 16.0, centre.y - 16.0, 32.0, 32.0);
@@ -264,15 +266,24 @@ impl Game {
     }
 }
 
-/// A unit's small picture from Civ III's icon sheet, at its own size.
-pub(super) fn draw_small_unit(assets: &Assets, name: &str, centre: Vec2) {
-    if let Some(icon) = assets.research.unlocks.get(&icon_key(name)) {
+/// A unit's small picture from Civ III's icon sheet, at its own size and in
+/// its owner's colour.
+pub(super) fn draw_small_unit(assets: &Assets, name: &str, palette: Option<u8>, centre: Vec2) {
+    let key = icon_key(name);
+    let colored = assets.research.unit_cells.get(&key).and_then(|&cell| {
+        let sheet = &assets.research.unit_sheet;
+        let texture = assets.art_tileset.team_icon_sheet(sheet, palette?)?;
+        Some((texture, Some(cell)))
+    });
+    let plain = || Some((assets.research.unlocks.get(&key)?.clone(), None));
+    if let Some((texture, source)) = colored.or_else(plain) {
         draw_texture_ex(
-            icon,
+            &texture,
             (centre.x - 16.0).floor(),
             (centre.y - 16.0).floor(),
             WHITE,
             DrawTextureParams {
+                source,
                 dest_size: Some(vec2(32.0, 32.0)),
                 ..Default::default()
             },
@@ -288,6 +299,7 @@ mod tests {
     fn a_large_group_wraps_and_keeps_every_unit() {
         let units = (0..300).map(|id| ListedUnit { id, x: 0, y: 0 }).collect();
         let army = ArmyView {
+            owner: HUMAN,
             civilization: "Romans".to_owned(),
             government: "Despotism",
             groups: vec![UnitGroup {

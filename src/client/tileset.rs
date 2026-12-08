@@ -1067,6 +1067,31 @@ pub(super) fn decode_pcx(bytes: &[u8], transparent_indices: &[u8]) -> AssetResul
     })
 }
 
+/// Whether a palette entry of Civ III's unit art holds the team colour.
+pub(super) fn is_team_entry(index: u8) -> bool {
+    index < 16 || (index < 64 && index.is_multiple_of(2))
+}
+
+/// A picture with its team entries taken from `team`.
+fn team_colored(picture: &DecodedPcx, team: &UnitTeamPalette) -> Image {
+    let mut bytes = Vec::with_capacity(picture.indices.len() * 4);
+    for &index in &picture.indices {
+        let palette = if is_team_entry(index) {
+            team
+        } else {
+            &picture.palette
+        };
+        let [red, green, blue] = palette[usize::from(index)];
+        let clear = DEFAULT_PCX_TRANSPARENT_INDICES.contains(&index);
+        bytes.extend_from_slice(&[red, green, blue, if clear { 0 } else { 255 }]);
+    }
+    Image {
+        width: picture.width,
+        height: picture.height,
+        bytes,
+    }
+}
+
 fn decode_pcx_palette(bytes: &[u8]) -> Result<UnitTeamPalette, String> {
     if bytes.len() < 897 || bytes[bytes.len() - 769] != 0x0c {
         return Err("PCX is missing its 256-color palette".into());
@@ -1425,6 +1450,8 @@ pub(super) struct ArtTileset {
     optional_improvements: HashMap<&'static str, Texture2D>,
     unit_art: RefCell<HashMap<String, UnitArt>>,
     unit_team_palettes: Vec<UnitTeamPalette>,
+    /// The unit icon sheet in each team colour drawn so far.
+    team_icon_sheets: RefCell<HashMap<u8, Texture2D>>,
     unit_cursor: UnitCursor,
     bomb_effect: Option<EffectAnimation>,
     sam_effect: Option<EffectAnimation>,
@@ -2241,6 +2268,7 @@ impl ArtTileset {
             optional_improvements,
             unit_art: RefCell::default(),
             unit_team_palettes,
+            team_icon_sheets: RefCell::default(),
             unit_cursor,
             bomb_effect,
             sam_effect,
@@ -2452,6 +2480,20 @@ impl ArtTileset {
 
     pub(super) fn city_texture(&self, style: &str) -> &Texture2D {
         self.cities.get(style).unwrap_or(&self.cities["european"])
+    }
+
+    /// The unit icon sheet at `path` in a team's colour.
+    pub(super) fn team_icon_sheet(&self, path: &Path, palette_index: u8) -> Option<Texture2D> {
+        if let Some(sheet) = self.team_icon_sheets.borrow().get(&palette_index) {
+            return Some(sheet.clone());
+        }
+        let team = self.unit_team_palettes.get(usize::from(palette_index))?;
+        let picture = decode_pcx_indexed(&fs::read(path).ok()?).ok()?;
+        let texture = super::ui::upload(&team_colored(&picture, team));
+        self.team_icon_sheets
+            .borrow_mut()
+            .insert(palette_index, texture.clone());
+        Some(texture)
     }
 
     pub(super) fn draw_territory_border(
@@ -4049,5 +4091,28 @@ mod territory_alignment_tests {
                 [0, 0, 0, 0],
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod team_icon_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_team_ramp_of_a_picture_takes_the_team_colour() {
+        let palette = [[10, 20, 30]; 256];
+        let picture = DecodedPcx {
+            width: 5,
+            height: 1,
+            indices: vec![0, 15, 16, 17, 255],
+            palette,
+        };
+        let image = team_colored(&picture, &[[1, 2, 3]; 256]);
+        let pixels: Vec<_> = image.bytes.chunks(4).collect();
+        assert_eq!(pixels[0], [1, 2, 3, 255]);
+        assert_eq!(pixels[1], [1, 2, 3, 255]);
+        assert_eq!(pixels[2], [1, 2, 3, 255]);
+        assert_eq!(pixels[3], [10, 20, 30, 255]);
+        assert_eq!(pixels[4][3], 0);
     }
 }

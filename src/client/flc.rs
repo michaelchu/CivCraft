@@ -375,7 +375,7 @@ impl Flic {
         );
         for (index, &palette_index) in indices.iter().enumerate() {
             let color = palette[usize::from(palette_index)];
-            if palette_index < 16 || (palette_index < 64 && palette_index % 2 == 0) {
+            if super::tileset::is_team_entry(palette_index) {
                 if let Some(team_palette) = team_palette {
                     let team_color = team_palette[usize::from(palette_index)];
                     base.get_image_data_mut()[index] =

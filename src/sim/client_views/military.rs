@@ -14,6 +14,7 @@ pub(crate) struct UnitGroup {
 }
 
 pub(crate) struct ArmyView {
+    pub(crate) owner: usize,
     pub(crate) civilization: String,
     pub(crate) government: &'static str,
     pub(crate) groups: Vec<UnitGroup>,
@@ -66,6 +67,7 @@ impl Simulation {
         }
         let player = &self.players[owner];
         ArmyView {
+            owner,
             civilization: player.name.clone(),
             government: player.government.name(),
             groups,

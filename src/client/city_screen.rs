@@ -696,7 +696,8 @@ impl Game {
         let count = garrison.len() as i32;
         for (x, (id, view)) in spread(296.0, 460.0, 32.0, 32.0, count).zip(units) {
             let centre = origin + vec2(x + 14.0, 746.0);
-            draw_small_unit(assets, view.kind.name(), centre);
+            let palette = self.sim.player_team_palette_view(view.owner);
+            draw_small_unit(assets, view.kind.name(), palette, centre);
             let height = match view.max_hp {
                 ..=6 => 4.0,
                 7..=12 => 2.0,
