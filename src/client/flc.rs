@@ -409,6 +409,31 @@ impl Flic {
             .map(|(base, _)| base)
     }
 
+    /// Light such as fireworks: every pixel takes its frame's own colour, and
+    /// the blend ranges only set how solid it is.
+    pub(super) fn glow_atlas(&self) -> Result<Image, String> {
+        // The ordinary atlas already lays out the frames and their alpha.
+        let mut atlas = self.team_color_atlas(&self.palette)?;
+        let frame_columns = self.animations[0].len().min(4096 / self.width);
+        let frame_rows = self.animations[0].len().div_ceil(frame_columns);
+        let atlas_width = self.width * frame_columns;
+        let pixels = atlas.get_image_data_mut();
+        for (direction, frames) in self.animations.iter().enumerate() {
+            for (frame_index, frame) in frames.iter().enumerate() {
+                let palette = &self.frame_palettes[direction][frame_index];
+                let frame_x = (frame_index % frame_columns) * self.width;
+                let frame_y = (direction * frame_rows + frame_index / frame_columns) * self.height;
+                for (y, row) in frame.chunks_exact(self.width).enumerate() {
+                    let start = (frame_y + y) * atlas_width + frame_x;
+                    for (x, &index) in row.iter().enumerate() {
+                        pixels[start + x][..3].copy_from_slice(&palette[usize::from(index)]);
+                    }
+                }
+            }
+        }
+        Ok(atlas)
+    }
+
     fn image_atlases_with_team_palette(
         &self,
         team_palette: Option<&[[u8; 3]; 256]>,
@@ -722,5 +747,15 @@ mod tests {
         assert_eq!(base.get_image_data()[4], [0, 0, 0, 0]);
         assert_eq!(tint.get_image_data()[0], [255, 255, 255, 255]);
         assert_eq!(tint.get_image_data()[4], [255, 255, 255, 255]);
+    }
+    #[test]
+    fn a_glow_atlas_colours_the_blend_range_from_each_frames_palette() {
+        let mut flic = decode_flic(&fixture()).unwrap();
+        flic.animations[0] = vec![vec![229; 4], vec![3; 4]];
+        flic.frame_palettes[0][0][229] = [255, 35, 29];
+        flic.frame_palettes[0][1][3] = [10, 20, 30];
+        let atlas = flic.glow_atlas().unwrap();
+        assert_eq!(atlas.get_image_data()[0], [255, 35, 29, 85]);
+        assert_eq!(atlas.get_image_data()[4], [10, 20, 30, 255]);
     }
 }

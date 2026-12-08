@@ -386,12 +386,7 @@ impl Simulation {
             let initial_celebrating = self.base_city_celebrating(&snapshot) && forecast.happy;
             let current_celebrating =
                 self.base_city_celebrating(&self.cities[index]) && post_build_happy;
-            if initial_celebrating || current_celebrating {
-                let rapture = self.city_rapture.entry(city_id).or_default();
-                *rapture = rapture.wrapping_add(1);
-            } else {
-                self.city_rapture.remove(&city_id);
-            }
+            self.record_celebration(index, initial_celebrating || current_celebrating);
             self.cities[index].was_happy = forecast.happy || post_build_happy;
             let sickened = self.check_city_disease(index);
             let populated = self.cities[index].clone();

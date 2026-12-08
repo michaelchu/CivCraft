@@ -18,7 +18,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-1,461 of 3,620 files are loaded.
+1,462 of 3,620 files are loaded.
 
 ## Work items
 
@@ -55,8 +55,9 @@ Both take their Modern Times art in the modern era.
 `Trajectory` is done: a bombarding unit's shot on a unit plays one of the four
 hit clips, taking turns, or `miss` on land and `water miss` at sea, with its
 sound. Shots at city buildings, population and tile improvements show nothing
-yet. Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke`,
-`Plague` and `Fireworks`. Confirm the simulation has a matching event before
+yet. `Fireworks` repeats over each of the player's cities holding We Love the King
+Day. Its start and end each get a pop-up, with the view on that city. Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke`
+and `Plague`. Confirm the simulation has a matching event before
 wiring one up. `Plague` belongs to Conquests' scenario plagues, which CivCraft
 does not have; ordinary disease from terrain uses no animation here.
 
@@ -107,7 +108,7 @@ from `popup_textbubble`.
 | loose files in `Art` | 10 / 28 | title screens, `cursor`, `popupborders`, `progressbar`, `tileinfo` |
 | VictoryScreen | 10 / 11 | `popup_textbubble` |
 | Diplomacy | 6 / 7 | `mpcounter` |
-| Animations | 11 / 21 | item 5, and the default bomb, disorder, SAM and SDI clips |
+| Animations | 12 / 21 | item 5, and the default bomb, disorder, SAM and SDI clips |
 | WorldSetup, PlayerSetup | 0 / 13 | not examined |
 | Units | 670 / 903 | see below |
 

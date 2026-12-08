@@ -65,9 +65,11 @@ impl Game {
         centred(title, vec2(title_x, panel.y + 30.0), 24, INK);
         popup_text(panel, &lines);
         if advisor {
-            assets
-                .domestic
-                .draw_head(view.era, panel.point() + vec2(WIDTH - 156.0, 6.0));
+            assets.domestic.draw_head(
+                view.era,
+                crate::client::script_text::HAPPY,
+                panel.point() + vec2(WIDTH - 156.0, 6.0),
+            );
         }
         let action = |index| match picked {
             Some(_) => UiAction::GovernmentChoice(index),

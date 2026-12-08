@@ -1459,6 +1459,7 @@ pub(super) struct ArtTileset {
     unit_cursor: UnitCursor,
     bomb_effect: Option<EffectAnimation>,
     trajectories: [Option<EffectAnimation>; 6],
+    fireworks: Option<EffectAnimation>,
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
     disorder_effect: Option<EffectAnimation>,
@@ -1716,6 +1717,8 @@ enum EffectColors<'a> {
     Team(Option<&'a [[u8; 3]; 256]>),
     /// From the clip itself.
     Own,
+    /// From each frame's palette, for light that changes colour.
+    Glow,
 }
 
 fn load_optional_effect_animation(
@@ -1731,19 +1734,13 @@ fn load_optional_effect_animation(
         .map_err(|error| AssetError::io("read animation", &found.path, error))?;
     let flic =
         super::flc::decode_flic(&bytes).map_err(|error| AssetError::decode(&found.path, error))?;
-    let palette = match colors {
-        EffectColors::Team(palette) => palette,
-        EffectColors::Own => Some(&flic.palette),
-    };
-    let mut image = if let Some(palette) = palette {
-        flic.team_color_atlas(palette)
-            .map_err(|error| AssetError::decode(&found.path, error))?
-    } else {
-        let (base, _) = flic
-            .image_atlases()
-            .map_err(|error| AssetError::decode(&found.path, error))?;
-        base
-    };
+    let mut image = match colors {
+        EffectColors::Team(Some(palette)) => flic.team_color_atlas(palette),
+        EffectColors::Team(None) => flic.image_atlases().map(|(base, _)| base),
+        EffectColors::Own => flic.team_color_atlas(&flic.palette),
+        EffectColors::Glow => flic.glow_atlas(),
+    }
+    .map_err(|error| AssetError::decode(&found.path, error))?;
     adjust(&mut image);
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest);
@@ -2281,6 +2278,12 @@ impl ArtTileset {
             EffectColors::Team(None),
             darken_smoke,
         )?;
+        let fireworks = load_optional_effect_animation(
+            &base_media,
+            "Art/Animations/Fireworks/Fireworks.flc",
+            EffectColors::Glow,
+            |_| {},
+        )?;
         // The trajectory clips come with Play the World.
         let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
         for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
@@ -2312,6 +2315,7 @@ impl ArtTileset {
             unit_cursor,
             bomb_effect,
             trajectories,
+            fireworks,
             sam_effect,
             sdi_effect,
             disorder_effect,
@@ -2375,6 +2379,10 @@ impl ArtTileset {
         let Some(effect) = self.disorder_effect.as_ref() else {
             return;
         };
+        Self::draw_looping(effect, elapsed, center, zoom);
+    }
+
+    fn draw_looping(effect: &EffectAnimation, elapsed: f64, center: Vec2, zoom: f32) {
         let frame = looping_frame(elapsed, effect.frame_seconds, effect.frame_count);
         // Aim at the middle of the frame's slot: draw_effect_animation floors.
         let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
@@ -2408,6 +2416,13 @@ impl ArtTileset {
         };
         Self::draw_effect_animation(effect, facing, progress, center, zoom);
         true
+    }
+
+    /// Bursts that repeat over a celebrating city, with the clip's own pauses.
+    pub(super) fn draw_fireworks(&self, elapsed: f64, center: Vec2, zoom: f32) {
+        if let Some(effect) = self.fireworks.as_ref() {
+            Self::draw_looping(effect, elapsed, center, zoom);
+        }
     }
 
     pub(super) fn draw_trajectory(
