@@ -228,6 +228,7 @@ pub(crate) enum UiAction {
     CloseRanking,
     SavesPick(usize),
     SavesStep(i32),
+    SavesScroll(i32),
     SavesAccept,
     SavesCancel,
     ToggleStandings,

@@ -65,6 +65,7 @@ impl Game {
                 | UiAction::CloseRanking
                 | UiAction::SavesPick(_)
                 | UiAction::SavesStep(_)
+                | UiAction::SavesScroll(_)
                 | UiAction::SavesAccept
                 | UiAction::SavesCancel
         );
@@ -99,6 +100,7 @@ impl Game {
             UiAction::LoadGame => self.open_load_dialog(),
             UiAction::SavesPick(_)
             | UiAction::SavesStep(_)
+            | UiAction::SavesScroll(_)
             | UiAction::SavesAccept
             | UiAction::SavesCancel => self.use_save_dialog(action),
             UiAction::Preference(change) => self.preferences.apply(change),

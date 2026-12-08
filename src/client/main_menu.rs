@@ -106,6 +106,11 @@ impl MenuArt {
     }
 
     /// The round button before a choice.
+    /// Civ III's scrollbar pieces.
+    pub(super) fn scroll_sheet(&self) -> &Texture2D {
+        &self.preferences.scroll
+    }
+
     pub(super) fn orb(&self, centre: Vec2, lit: bool) {
         sprite(
             &self.orbs,

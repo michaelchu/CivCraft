@@ -196,7 +196,7 @@ pub(super) struct PreferencesArt {
     background: Texture2D,
     /// Empty, hovered and ticked.
     checks: Texture2D,
-    scroll: Texture2D,
+    pub(super) scroll: Texture2D,
     words: Words,
 }
 

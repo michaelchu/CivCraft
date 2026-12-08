@@ -6,6 +6,7 @@ use super::government_view::dotted;
 use super::main_menu::MenuArt;
 use super::media::MediaResolver;
 use super::script_text;
+use super::trade_list::vertical_scrollbar;
 use super::*;
 use crate::sim::{SaveSummary, Simulation};
 use std::ops::Range;
@@ -204,6 +205,15 @@ impl SaveDialog {
         self.pick(self.picked.saturating_add_signed(by as isize));
     }
 
+    /// Moves the list under its scrollbar; the pick stays on screen.
+    pub(super) fn scroll(&mut self, by: i32) {
+        let last = self.entries.len().saturating_sub(ROWS);
+        self.first = self.first.saturating_add_signed(by as isize).min(last);
+        let bottom = self.visible().end.saturating_sub(1);
+        self.picked = self.picked.clamp(self.first, bottom.max(self.first));
+        self.trouble.clear();
+    }
+
     /// The O button, or Enter.
     pub(super) fn accept(&mut self) -> Outcome {
         match &mut self.page {
@@ -259,6 +269,7 @@ impl SaveDialog {
         match action {
             UiAction::SavesPick(index) => self.pick(index),
             UiAction::SavesStep(by) => self.step(by),
+            UiAction::SavesScroll(by) => self.scroll(by),
             UiAction::SavesAccept => return self.accept(),
             UiAction::SavesCancel => return self.cancel(),
             _ => {}
@@ -279,9 +290,13 @@ impl SaveDialog {
             self.backspace();
         }
         let wheel = mouse_wheel().1;
-        if is_key_pressed(KeyCode::Up) || wheel > 0.0 {
+        if wheel > 0.0 {
+            Some(UiAction::SavesScroll(-1))
+        } else if wheel < 0.0 {
+            Some(UiAction::SavesScroll(1))
+        } else if is_key_pressed(KeyCode::Up) {
             Some(UiAction::SavesStep(-1))
-        } else if is_key_pressed(KeyCode::Down) || wheel < 0.0 {
+        } else if is_key_pressed(KeyCode::Down) {
             Some(UiAction::SavesStep(1))
         } else if is_key_pressed(KeyCode::Enter) {
             Some(UiAction::SavesAccept)
@@ -352,37 +367,21 @@ impl SaveDialog {
                         WIDTH - 36.0,
                         ROW - 2.0,
                     );
-                    art.orb(
-                        vec2(row.x + 16.0, row.center().y),
-                        row.contains(ui_pointer()),
-                    );
-                    let name = fitted(&self.entries[index].name, row.w - 40.0);
-                    draw_text(&name, row.x + 34.0, row.y + 18.0, 18.0, INK);
+                    let name = fitted(&self.entries[index].name, row.w - 12.0);
+                    draw_text(&name, row.x + 8.0, row.y + 18.0, 18.0, INK);
                     if index == self.picked {
-                        dotted(Rect::new(row.x + 30.0, row.y, row.w - 30.0, row.h));
+                        dotted(row);
                     }
                     actions.push((row, UiAction::SavesPick(index)));
                 }
-                let above = self.first > 0;
-                let below = self.visible().end < self.entries.len();
-                // The font has no arrows, so the scroll marks are drawn.
-                for (shown, point, y, by) in [
-                    (above, -1.0, 44.0, -(ROWS as i32)),
-                    (below, 1.0, 44.0 + (rows - 1) as f32 * ROW, ROWS as i32),
-                ] {
-                    if !shown {
-                        continue;
-                    }
-                    let button = Rect::new(panel.right() - 26.0, panel.y + y, 20.0, 22.0);
-                    let middle = button.center();
-                    draw_triangle(
-                        middle + vec2(-6.0, -4.0 * point),
-                        middle + vec2(6.0, -4.0 * point),
-                        middle + vec2(0.0, 5.0 * point),
-                        INK,
-                    );
-                    actions.push((button, UiAction::SavesStep(by)));
-                }
+                vertical_scrollbar(
+                    art.scroll_sheet(),
+                    vec2(panel.right() - 22.0, panel.y + 44.0),
+                    rows as f32 * ROW - 2.0,
+                    (self.first, self.entries.len(), ROWS),
+                    &mut actions,
+                    |up| UiAction::SavesScroll(if up { -1 } else { 1 }),
+                );
                 let foot = fitted(&self.trouble, WIDTH - 90.0);
                 line(&foot, height - 18.0);
             }
@@ -566,6 +565,21 @@ mod tests {
         dialog.pick(0);
         assert!(matches!(dialog.accept(), Outcome::Stay));
         assert!(matches!(dialog.accept(), Outcome::Load(_)));
+    }
+
+    #[test]
+    fn the_scrollbar_moves_the_list_and_takes_the_pick_along() {
+        let dir = folder("bar");
+        for age in 0..14 {
+            write(&dir, &format!("{age:02}.save"), age + 1);
+        }
+        let mut dialog = SaveDialog::loading(&dir);
+        dialog.scroll(2);
+        assert_eq!((dialog.visible(), dialog.picked), (2..12, 2));
+        dialog.scroll(99);
+        assert_eq!((dialog.visible(), dialog.picked), (4..14, 4));
+        dialog.scroll(-99);
+        assert_eq!((dialog.visible(), dialog.picked), (0..10, 4));
     }
 
     #[test]

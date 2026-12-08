@@ -100,42 +100,37 @@ const BAR_BOTTOM: f32 = 705.0;
 const ARROW: f32 = 10.0;
 
 /// How far down its track the thumb sits.
-fn thumb_offset(first: usize, count: usize, rows: usize) -> f32 {
-    let travel = BAR_BOTTOM - BAR_TOP - 3.0 * ARROW;
+fn thumb_offset(first: usize, count: usize, rows: usize, height: f32) -> f32 {
+    let travel = height - 3.0 * ARROW;
     travel * first as f32 / count.saturating_sub(rows).max(1) as f32
 }
 
-/// A scrollbar for a column with more entries than rows.
-fn scrollbar(
-    art: &TradeArt,
-    origin: Vec2,
-    column: usize,
-    first: usize,
-    count: usize,
-    rows: usize,
+/// Civ III's list scrollbar, for a list with more entries than rows. `list` is
+/// the first row shown, the entries and the rows; `step` is what an arrow asks.
+pub(super) fn vertical_scrollbar(
+    sheet: &Texture2D,
+    at: Vec2,
+    height: f32,
+    (first, count, rows): (usize, usize, usize),
     actions: &mut Vec<(Rect, UiAction)>,
+    step: impl Fn(bool) -> UiAction,
 ) {
     if count <= rows {
         return;
     }
-    let x = origin.x + BARS[column];
-    let top = origin.y + BAR_TOP;
-    let bottom = origin.y + BAR_BOTTOM - ARROW;
+    let (x, top) = (at.x, at.y);
+    let bottom = top + height - ARROW;
     // The track is tiled: stretching it turns its grain into stripes.
     let mut y = top + ARROW;
     while y < bottom {
         let height = (bottom - y).min(20.0);
-        sprite(
-            &art.scroll,
-            Rect::new(10.0, 139.0, ARROW, height),
-            vec2(x, y),
-        );
+        sprite(sheet, Rect::new(10.0, 139.0, ARROW, height), vec2(x, y));
         y += height;
     }
     draw_texture_ex(
-        &art.scroll,
+        sheet,
         x,
-        top + ARROW + thumb_offset(first, count, rows),
+        top + ARROW + thumb_offset(first, count, rows, height),
         WHITE,
         DrawTextureParams {
             source: Some(Rect::new(46.0, 139.0, 20.0, 20.0)),
@@ -149,12 +144,32 @@ fn scrollbar(
         let hover = hit.contains(Vec2::from(mouse_position()));
         let source_x = if hover { 131.0 } else { 118.0 };
         sprite(
-            &art.scroll,
+            sheet,
             Rect::new(source_x, source_y, ARROW, ARROW),
             hit.point(),
         );
-        actions.push((hit, UiAction::TradeScroll(column, up)));
+        actions.push((hit, step(up)));
     }
+}
+
+/// The scrollbar of one of this screen's columns.
+fn scrollbar(
+    art: &TradeArt,
+    origin: Vec2,
+    column: usize,
+    first: usize,
+    count: usize,
+    rows: usize,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    vertical_scrollbar(
+        &art.scroll,
+        origin + vec2(BARS[column], BAR_TOP),
+        BAR_BOTTOM - BAR_TOP,
+        (first, count, rows),
+        actions,
+        |up| UiAction::TradeScroll(column, up),
+    );
 }
 
 /// The size `draw_resource` needs to draw a 49 pixel icon unscaled and centred:
@@ -328,8 +343,8 @@ mod tests {
 
     #[test]
     fn the_thumb_runs_from_the_top_of_its_track_to_the_bottom() {
-        assert_eq!(thumb_offset(0, 25, 21), 0.0);
+        assert_eq!(thumb_offset(0, 25, 21, BAR_BOTTOM - BAR_TOP), 0.0);
         let end = BAR_BOTTOM - BAR_TOP - 3.0 * ARROW;
-        assert_eq!(thumb_offset(4, 25, 21), end);
+        assert_eq!(thumb_offset(4, 25, 21, BAR_BOTTOM - BAR_TOP), end);
     }
 }
