@@ -1,6 +1,6 @@
 //! Rendering of cities, units, and other world entities.
 
-use super::super::tileset::CityIcon;
+use super::super::tileset::{CityIcon, city_picture};
 use super::*;
 
 /// Civ III FLIC direction row 2 faces southeast, toward the lower right.
@@ -27,44 +27,14 @@ impl Game {
         center: Vec2,
         zoom: f32,
     ) {
-        self.draw_city_sprite(
-            assets,
-            city.size,
-            city.art_style,
-            city.art_era,
-            city.civilization_id.as_deref(),
-            city.disorder,
-            center,
-            zoom,
-        );
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "City rendering combines city appearance with viewport geometry."
-    )]
-    fn draw_city_sprite(
-        &self,
-        assets: &Assets,
-        size: i32,
-        style: u8,
-        era: u8,
-        civilization_id: Option<&str>,
-        disorder: bool,
-        center: Vec2,
-        zoom: f32,
-    ) {
         let world_zoom = zoom;
         let zoom = zoom * WORLD_ART_SCALE;
-        // Civ III sheets are four eras by three population bands.
-        let col = match size {
-            1..=6 => 0,
-            7..=12 => 1,
-            _ => 2,
-        };
-        let row = i32::from(era.min(3));
-        let texture = assets.art_tileset.city_texture_at(style, civilization_id);
-        let source = Rect::new(col as f32 * 167.0, row as f32 * 95.0, 167.0, 95.0);
+        let picture = city_picture(city.size, city.art_era, city.walled);
+        let texture = assets.art_tileset.city_texture_at(
+            city.art_style,
+            city.civilization_id.as_deref(),
+            picture.walls,
+        );
         // Draw the source frame at native size, scaled only by world zoom.
         let (city_w, city_h) = (167.0 * zoom, 95.0 * zoom);
         let position = centered_sprite_position(center, city_w, city_h);
@@ -75,11 +45,11 @@ impl Game {
             WHITE,
             DrawTextureParams {
                 dest_size: Some(vec2(city_w, city_h)),
-                source: Some(source),
+                source: Some(picture.source),
                 ..Default::default()
             },
         );
-        if disorder {
+        if city.disorder {
             assets
                 .art_tileset
                 .draw_disorder_smoke(get_time(), center, world_zoom);

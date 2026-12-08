@@ -6,7 +6,7 @@
 //! without a binding here is rejected when its catalog loads.
 
 /// Art folder and installation label for a unit. Folders default to the unit
-/// name; a `|`-separated list gives one variant per era (Leader, Army).
+/// name; a `|`-separated list gives one variant per era (Leader, Army, Worker, Settler).
 pub(super) fn unit_art(id: &str, name: &str) -> (String, String) {
     let folder = match id {
         "modern_paratrooper" => "Paratrooper",
@@ -15,6 +15,8 @@ pub(super) fn unit_art(id: &str, name: &str) -> (String, String) {
             "Leader Ancient Times|Leader Middle Ages|Leader Industrial Ages|Leader Modern Times"
         }
         "army" => "Army Ancient Times|Army Middle Ages|Army Industrial Ages|Army Modern Times",
+        "worker" => "Worker|Worker|Worker|Worker Modern Times",
+        "settler" => "Settler|Settler|Settler|Settler Modern Times",
         "numidian_mercenary" => "Libyan Mercenary",
         "hwach_a" => "Hwacha",
         "three_man_chariot" => "Three Man Chariot",
@@ -22,7 +24,7 @@ pub(super) fn unit_art(id: &str, name: &str) -> (String, String) {
         _ => name,
     };
     let root = match id {
-        "leader" | "army" => "base|base|base|base",
+        "leader" | "army" | "worker" | "settler" => "base|base|base|base",
         "keshik" | "conquistador" | "berserk" | "sipahi" | "gallic_swordsman" | "ansar_warrior"
         | "numidian_mercenary" | "hwach_a" | "medieval_infantry" | "guerilla" => "ptw",
         "enkidu_warrior" | "three_man_chariot" | "carrack" | "swiss_mercenary" | "trebuchet"
@@ -198,4 +200,18 @@ pub(super) fn civilization_art(id: &str) -> Option<CivilizationArt> {
         city_style,
         culture_group_index,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unit_art;
+
+    #[test]
+    fn workers_and_settlers_change_their_look_in_modern_times() {
+        for (id, name) in [("worker", "Worker"), ("settler", "Settler")] {
+            let (folder, root) = unit_art(id, name);
+            assert_eq!(folder, format!("{name}|{name}|{name}|{name} Modern Times"));
+            assert_eq!(root, "base|base|base|base");
+        }
+    }
 }

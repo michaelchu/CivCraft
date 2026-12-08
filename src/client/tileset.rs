@@ -134,7 +134,6 @@ fn building_source(kind: TerrainBuilding) -> Rect {
     let (col, row) = match kind {
         TerrainBuilding::Fortress => (0, 0),
         TerrainBuilding::Mine => (2, 1),
-        TerrainBuilding::BarbarianCamp => (2, 0),
     };
     Rect::new(
         (col * WIDTH) as f32,
@@ -259,6 +258,42 @@ fn bonus_grassland_variant(x: i32, y: i32) -> usize {
     (value % BONUS_GRASSLAND_VARIANTS as u64) as usize
 }
 
+/// A village's picture, fixed by where it stands.
+fn village_source(x: i32, y: i32) -> Rect {
+    // The sheet is three across with its ninth cell empty.
+    let cell = (x.wrapping_mul(7).wrapping_add(y.wrapping_mul(3))).rem_euclid(8) as usize;
+    Rect::new(
+        ((cell % 3) * WIDTH) as f32,
+        ((cell / 3) * HEIGHT) as f32,
+        WIDTH as f32,
+        HEIGHT as f32,
+    )
+}
+
+/// Which part of a city sheet shows a city, and whether it is the walled one.
+pub(super) struct CityPicture {
+    pub(super) walls: bool,
+    pub(super) source: Rect,
+}
+
+/// City sheets are four eras by three sizes. Walls only show around a town.
+pub(super) fn city_picture(size: i32, era: u8, walled: bool) -> CityPicture {
+    let column = match size {
+        ..=6 => 0,
+        7..=12 => 1,
+        _ => 2,
+    };
+    CityPicture {
+        walls: walled && column == 0,
+        source: Rect::new(
+            column as f32 * 167.0,
+            f32::from(era.min(3)) * 95.0,
+            167.0,
+            95.0,
+        ),
+    }
+}
+
 /// What to draw for irrigated or farmed land.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum FieldArt {
@@ -339,7 +374,6 @@ fn shadow_pixel(shadow: [u8; 4]) -> [u8; 4] {
 pub(super) enum TerrainBuilding {
     Fortress,
     Mine,
-    BarbarianCamp,
 }
 
 pub(crate) enum Tileset {
@@ -463,6 +497,12 @@ impl Theme {
                                 | "city-european"
                                 | "city-middle_eastern"
                                 | "city-roman"
+                                | "city-wall-asian"
+                                | "city-wall-american"
+                                | "city-wall-european"
+                                | "city-wall-middle_eastern"
+                                | "city-wall-roman"
+                                | "goody-huts"
                                 | "territory"
                         )
                 };
@@ -1363,6 +1403,8 @@ pub(super) struct ArtTileset {
     roads: Option<Texture2D>,
     railroads: Option<Texture2D>,
     terrain_buildings: Option<Texture2D>,
+    villages: Option<Texture2D>,
+    city_walls: HashMap<&'static str, Texture2D>,
     pollution: Option<Texture2D>,
     craters: Option<Texture2D>,
     optional_improvements: HashMap<&'static str, Texture2D>,
@@ -1942,6 +1984,8 @@ impl ArtTileset {
             (384, 256),
             &mut fallback_theme,
         )?;
+        let villages =
+            improvement_texture("goody-huts", "goodyhuts", (384, 192), &mut fallback_theme)?;
         let pollution =
             improvement_texture("pollution", "pollution", (640, 320), &mut fallback_theme)?;
         let craters = improvement_texture("craters", "craters", (640, 320), &mut fallback_theme)?;
@@ -2021,6 +2065,18 @@ impl ArtTileset {
             texture.set_filter(FilterMode::Nearest);
             ResourceArt { texture, present }
         });
+        let mut city_walls = HashMap::new();
+        for (style, file) in CITY_STYLES {
+            let wall = format!("{}WALL", file.trim_start_matches('r'));
+            let key = format!("city-wall-{style}");
+            let default = format!("Cities/{wall}.pcx");
+            if let Some(mut image) = theme.image(&key, &default, (167, 380), false)? {
+                prepare_keyed_overlay(&mut image);
+                let texture = Texture2D::from_image(&image);
+                texture.set_filter(FilterMode::Nearest);
+                city_walls.insert(style, texture);
+            }
+        }
         let mut cities = HashMap::new();
         for (style, file) in CITY_STYLES {
             let key = format!("city-{style}");
@@ -2153,6 +2209,8 @@ impl ArtTileset {
             roads,
             railroads,
             terrain_buildings,
+            villages,
+            city_walls,
             pollution,
             craters,
             optional_improvements,
@@ -2398,18 +2456,37 @@ impl ArtTileset {
         self.animation_pacing.fidget(kind)
     }
 
-    pub(super) fn city_texture_at(&self, style: u8, civilization_id: Option<&str>) -> &Texture2D {
+    /// The sheet for a city: its walled one if asked and the art has it.
+    pub(super) fn city_texture_at(
+        &self,
+        style: u8,
+        civilization_id: Option<&str>,
+        walls: bool,
+    ) -> &Texture2D {
         if let Some(civilization) = civilization_id.and_then(crate::rules::civilizations::by_id)
             && let Some(style) =
                 civilization_city_style(&civilization.name, &self.civilization_city_styles)
         {
-            return self.city_texture(style);
+            return self.walled_or_open(style, walls);
         }
         let style = ["asian", "american", "european", "middle_eastern", "roman"]
             .get(style as usize)
             .copied()
             .unwrap_or("european");
-        self.city_texture(style)
+        self.walled_or_open(style, walls)
+    }
+
+    fn walled_or_open(&self, style: &str, walls: bool) -> &Texture2D {
+        match self.city_walls.get(style) {
+            Some(texture) if walls => texture,
+            _ => self.city_texture(style),
+        }
+    }
+
+    pub(super) fn draw_village(&self, x: i32, y: i32, center: Vec2, size: Vec2) {
+        if let Some(texture) = &self.villages {
+            draw_sprite(texture, center, size, village_source(x, y));
+        }
     }
 
     fn unit_animation_role(&self, kind: UnitKind, era: usize) -> String {
@@ -3221,6 +3298,34 @@ fn draw_sprite(texture: &Texture2D, center: Vec2, size: Vec2, source: Rect) {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn villages_vary_across_the_eight_pictures_of_their_sheet() {
+        let cells: std::collections::HashSet<(i32, i32)> = (0..20)
+            .flat_map(|x| (0..20).map(move |y| super::village_source(x, y)))
+            .map(|cell| (cell.x as i32 / 128, cell.y as i32 / 64))
+            .collect();
+        assert_eq!(cells.len(), 8);
+        assert!(
+            cells
+                .iter()
+                .all(|&(x, y)| x < 3 && y < 3 && (x, y) != (2, 2))
+        );
+        assert_eq!(super::village_source(3, 4), super::village_source(3, 4));
+    }
+
+    #[test]
+    fn only_a_walled_town_shows_its_walls() {
+        let town = super::city_picture(6, 2, true);
+        assert!(town.walls);
+        assert_eq!(town.source, Rect::new(0.0, 190.0, 167.0, 95.0));
+        assert!(!super::city_picture(6, 2, false).walls);
+        let city = super::city_picture(7, 2, true);
+        assert!(!city.walls);
+        assert_eq!(city.source, Rect::new(167.0, 190.0, 167.0, 95.0));
+        assert_eq!(super::city_picture(13, 9, false).source.x, 334.0);
+        assert_eq!(super::city_picture(13, 9, false).source.y, 285.0);
+    }
+
+    #[test]
     fn farmland_without_its_own_art_shows_irrigation() {
         use super::FieldArt;
         let none = |_: &str| false;
@@ -3522,7 +3627,8 @@ mod tests {
         }
         let mut paths = std::collections::HashMap::new();
         super::load_campaign_unit_ini_paths(&install, &mut paths).unwrap();
-        assert_eq!(paths.len(), 98); // 90 ordinary identities plus four Leader and Army eras.
+        // One per identity, plus three later eras for each of four with era art.
+        assert_eq!(paths.len(), 104);
         for ini in paths.values() {
             assert_eq!(std::fs::read_to_string(ini).unwrap(), "selected");
         }

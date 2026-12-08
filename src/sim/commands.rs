@@ -31,6 +31,7 @@ pub(crate) enum Command {
     HoldElection(bool),
     /// The vote for Secretary-General; none abstains.
     Vote(Option<usize>),
+    Retire,
     GoTo(u32, i32, i32),
     GoToGroup(Vec<u32>, i32, i32),
     Connect(u32, i32, i32),
@@ -184,6 +185,7 @@ impl Simulation {
             LaunchSpaceship(owner) => self.launch_spaceship(owner),
             HoldElection(hold) => self.answer_election_offer(hold),
             Vote(choice) => self.cast_vote(choice),
+            Retire => self.retire(),
             MoveByDirection(id, direction) => {
                 self.try_move_unit(id, direction) != MoveResult::Blocked
             }

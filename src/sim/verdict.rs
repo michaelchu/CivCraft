@@ -12,6 +12,8 @@ pub(crate) enum VictoryKind {
     Space,
     /// The turns ran out.
     Score,
+    /// We gave up.
+    Retired,
     /// We were wiped off the map.
     Elimination,
 }
@@ -48,6 +50,12 @@ impl Simulation {
             self.game_over = Some(message);
             self.game_result = Some(GameResult { kind, winner });
         }
+    }
+
+    pub(super) fn retire(&mut self) -> bool {
+        let ends = self.game_over.is_none();
+        self.finish_game(VictoryKind::Retired, None, "You have retired.".to_owned());
+        ends
     }
 
     pub(crate) fn verdict_view(&self) -> Option<VerdictView> {
@@ -96,6 +104,15 @@ mod tests {
         // The winner heads the faces around a beaten player.
         assert_eq!(verdict.rivals[0].owner, 1);
         assert!(verdict.rivals.iter().all(|rival| rival.owner != HUMAN));
+    }
+
+    #[test]
+    fn retiring_ends_the_game_as_a_loss() {
+        let mut game = game();
+        assert!(game.apply(super::super::Command::Retire));
+        let verdict = game.verdict_view().unwrap();
+        assert_eq!((verdict.kind, verdict.won), (VictoryKind::Retired, false));
+        assert!(!game.apply(super::super::Command::Retire));
     }
 
     #[test]

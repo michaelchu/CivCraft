@@ -289,11 +289,9 @@ impl<'a> WorldPainter<'a> {
             None => {}
         }
         if tile.hut {
-            assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::BarbarianCamp,
-                geometry.center,
-                geometry.size(),
-            );
+            assets
+                .art_tileset
+                .draw_village(x, y, geometry.center, geometry.size());
         }
         if let Some(resource) = tile.resource {
             assets

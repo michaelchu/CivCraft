@@ -81,6 +81,8 @@ impl Game {
                 Some(UiAction::MenuPage(MenuPage::Preferences))
             } else if shift && is_key_pressed(KeyCode::Q) {
                 Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::NewGame)))
+            } else if is_key_pressed(KeyCode::Q) {
+                Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Retire)))
             } else {
                 None
             };

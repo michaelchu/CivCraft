@@ -216,6 +216,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
+            walled: city.buildings.contains(&Building::CITY_WALLS),
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
             espionage: self.shows_espionage_shield(city),

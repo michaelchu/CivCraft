@@ -95,7 +95,11 @@ impl Game {
             }
             UiAction::Confirmed(request) => {
                 self.overlay.close(Overlay::Menu);
-                self.app_request = Some(request);
+                if request == AppRequest::Retire {
+                    self.sim.apply(Command::Retire);
+                } else {
+                    self.app_request = Some(request);
+                }
             }
             UiAction::SaveGame => self.open_save_dialog(),
             UiAction::LoadGame => self.open_load_dialog(),

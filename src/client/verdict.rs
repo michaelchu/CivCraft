@@ -14,8 +14,8 @@ const SMALL: Vec2 = Vec2::new(120.0, 150.0);
 const LARGE: Vec2 = Vec2::new(200.0, 240.0);
 /// Civ III's `#LABELS` lines with which rivals mock a beaten player.
 const TAUNTS: std::ops::RangeInclusive<usize> = 623..=638;
-/// The one among them meant for a player who gave up.
-const RETIRING: usize = 633;
+/// The lines meant for a player who gave up.
+const RETIRING: [usize; 4] = [633, 639, 640, 642];
 const INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
 const BUBBLE_LINE: f32 = 16.0;
 
@@ -28,7 +28,7 @@ fn backdrop(won: bool, kind: VictoryKind) -> &'static str {
         Culture => "culture_victory",
         Diplomatic => "diplomatic_victory",
         Space => "space_victory",
-        Score | Elimination => "histograph_victory",
+        Score | Retired | Elimination => "histograph_victory",
     }
 }
 
@@ -92,8 +92,12 @@ fn rival_slots(won: bool, count: usize) -> Vec<Vec2> {
 }
 
 /// Which line a rival says; `seed` keeps it the same while the picture is up.
-fn taunt_line(seed: usize, owner: usize) -> usize {
-    let lines: Vec<usize> = TAUNTS.filter(|&line| line != RETIRING).collect();
+fn taunt_line(kind: VictoryKind, seed: usize, owner: usize) -> usize {
+    let lines: Vec<usize> = if kind == VictoryKind::Retired {
+        RETIRING.to_vec()
+    } else {
+        TAUNTS.filter(|line| !RETIRING.contains(line)).collect()
+    };
     lines[(seed + owner * 7) % lines.len()]
 }
 
@@ -231,7 +235,7 @@ impl Game {
             }
         }
         if let Some((owner, at)) = speaker {
-            let line = taunt_line(self.world_seed() as usize % 1000, owner);
+            let line = taunt_line(kind, self.world_seed() as usize % 1000, owner);
             if let Some(words) = art.labels.get(line) {
                 art.say(words, at + vec2(23.0, 30.0), origin);
             }
@@ -291,11 +295,20 @@ mod tests {
     }
 
     #[test]
+    fn a_quitter_is_mocked_for_running_away() {
+        assert_eq!(backdrop(false, VictoryKind::Retired), "defeat");
+        for seed in 0..20 {
+            assert!(RETIRING.contains(&taunt_line(VictoryKind::Retired, seed, 2)));
+        }
+    }
+
+    #[test]
     fn each_rival_has_a_taunt_of_their_own() {
-        let first = taunt_line(40, 1);
+        let line = |seed, owner| taunt_line(VictoryKind::Score, seed, owner);
+        let first = line(40, 1);
         assert!(TAUNTS.contains(&first));
-        assert_ne!(first, taunt_line(40, 2));
-        assert!((0..60).all(|seed| TAUNTS.contains(&taunt_line(seed, 3))));
-        assert!((0..60).all(|seed| taunt_line(seed, 3) != RETIRING));
+        assert_ne!(first, line(40, 2));
+        assert!((0..60).all(|seed| TAUNTS.contains(&line(seed, 3))));
+        assert!((0..60).all(|seed| !RETIRING.contains(&line(seed, 3))));
     }
 }

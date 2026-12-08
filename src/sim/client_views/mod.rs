@@ -481,6 +481,7 @@ pub(crate) struct RenderedCityView {
     pub(crate) art_style: u8,
     pub(crate) art_era: u8,
     pub(crate) disorder: bool,
+    pub(crate) walled: bool,
     pub(crate) capital: bool,
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or
     /// a rival's capital we have an embassy or a spy in.

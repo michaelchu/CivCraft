@@ -405,7 +405,8 @@ pub async fn run_desktop() {
                 }
                 buttons.clear();
             }
-            None => {}
+            // Handled by the game itself.
+            Some(client::AppRequest::Retire) | None => {}
         }
 
         let music_cue = game

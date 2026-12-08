@@ -33,21 +33,20 @@ no farmland or oil pictures, so farmland draws as irrigation and oil wells and
 platforms draw as the mine. A theme's own image for any of the five still wins.
 The `improvements` screenshot scene shows them.
 
-### 2. Villages use the barbarian camp sprite — open
+### 2. Villages use the barbarian camp sprite — done
 
-`painter.rs` draws `tile.hut` with `TerrainBuilding::BarbarianCamp`.
-`Terrain/goodyhuts.pcx` is never loaded.
+Villages draw from the eight pictures of `Terrain/goodyhuts.pcx`, chosen by
+their position.
 
-### 3. City walls and city markers — open
+### 3. City walls and city markers — walls done, markers open
 
-Not loaded from `Cities/`: `AMERWALL`, `ASIANWALL`, `EUROWALL`, `MIDEASTWALL`,
-`ROMANWALL`, `airAndHarb`, `barracks`, `destroy`, `city icons`.
+A walled town (size 6 or less) draws from its culture's `*WALL` sheet. Still not
+loaded from `Cities/`: `airAndHarb`, `barracks`, `destroy` (city ruins, which the
+simulation does not keep) and `city icons`.
 
-### 4. Era looks for Workers and Settlers — open
+### 4. Era looks for Workers and Settlers — done
 
-`Units/Worker Modern Times` and `Units/Settler Modern Times` are unused.
-`unit_art` in `src/rules/native/bindings.rs` already lists per-era folders for
-Leader and Army.
+Both take their Modern Times art in the modern era.
 
 ### 5. Unused effect animations — open
 

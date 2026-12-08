@@ -253,6 +253,39 @@ impl ReviewFixture<'_> {
         set(0, 3, |tile| tile.base = Some(Base::Airbase));
     }
 
+    /// Walled towns and a walled city, a spread of villages, and a Worker and
+    /// Settler of modern times.
+    pub(crate) fn sprite_gaps(&mut self) {
+        ui_review_terrain_layers(self.0, false);
+        let sim = &mut self.0;
+        sim.units.clear();
+        sim.cities.clear();
+        for tile in &mut sim.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+            tile.river = false;
+            tile.river_edges = 0;
+            tile.road = false;
+        }
+        let at = |dx, dy| offset_native_by_map(20, 24, dx, dy);
+        for (dx, size) in [(-3, 3), (0, 5), (3, 9)] {
+            let (x, y) = at(dx, -2);
+            sim.create_city(HUMAN, x, y);
+            let city = sim.cities.last_mut().unwrap();
+            city.size = size;
+            city.buildings.push(crate::rules::Building::CITY_WALLS);
+        }
+        for dx in [-3, -1, 1, 3] {
+            let (x, y) = at(dx, 1);
+            sim.tile_mut(x, y).hut = true;
+        }
+        sim.players[HUMAN].known = crate::rules::Tech::all().collect();
+        for (dx, kind) in [(-1, UnitKind::Worker), (1, UnitKind::Settler)] {
+            let (x, y) = at(dx, 3);
+            sim.spawn_unit(HUMAN, kind, x, y);
+        }
+    }
+
     /// Cities of several sizes, the first of them full of wonders.
     pub(crate) fn great_cities(&mut self) {
         use crate::rules::{Building, Genus};

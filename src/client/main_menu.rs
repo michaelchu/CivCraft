@@ -12,6 +12,8 @@ use super::*;
 pub(crate) enum AppRequest {
     NewGame,
     Quit,
+    /// Ends the game as it stands.
+    Retire,
     /// Back to the title screen, once a game is over.
     MainMenu,
 }
@@ -216,6 +218,7 @@ impl Game {
             MenuPage::Preferences => "",
             MenuPage::Confirm(AppRequest::NewGame) => "Start a new game?",
             MenuPage::Confirm(AppRequest::Quit) => "Quit the game?",
+            MenuPage::Confirm(AppRequest::Retire) => "Are you ready to retire?",
             MenuPage::Confirm(AppRequest::MainMenu) => "Return to the main menu?",
         };
         centred(title, vec2(panel.center().x, panel.y + 36.0), 28, INK);
@@ -251,8 +254,12 @@ impl Game {
                     page(MenuPage::Confirm(AppRequest::NewGame)),
                 );
                 entry(2, "Preferences", "(Ctrl-P)", page(MenuPage::Preferences));
-                // There is no score screen to retire to yet.
-                entry(3, "Retire", "(Ctrl-Q)", None);
+                entry(
+                    3,
+                    "Retire",
+                    "(Ctrl-Q)",
+                    page(MenuPage::Confirm(AppRequest::Retire)),
+                );
                 entry(4, "Save Game", "(Ctrl-S)", Some(UiAction::SaveGame));
                 entry(
                     5,
@@ -385,6 +392,20 @@ mod tests {
         assert_eq!(game.app_request, None);
         game.perform_action(UiAction::Confirmed(AppRequest::Quit));
         assert_eq!(game.app_request, Some(AppRequest::Quit));
+        assert_eq!(game.overlay, Overlay::None);
+    }
+
+    #[test]
+    fn retiring_asks_first_and_then_ends_the_game() {
+        let mut game =
+            Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        game.perform_action(UiAction::DismissIntro);
+        game.perform_action(UiAction::ToggleMenu);
+        game.perform_action(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Retire)));
+        assert!(!game.sim.is_over());
+        game.perform_action(UiAction::Confirmed(AppRequest::Retire));
+        assert!(game.sim.is_over());
+        assert_eq!(game.app_request, None);
         assert_eq!(game.overlay, Overlay::None);
     }
 
