@@ -258,72 +258,18 @@ impl Simulation {
         if self.advisor_cache.active() || self.imported_resources(city.owner).contains(&resource) {
             return self.connected_resources(city).contains(&resource);
         }
-        let mut reached = vec![false; self.tiles.len()];
-        let mut queue = std::collections::VecDeque::new();
-        let start_index = self.map_wrap.index(city.x, city.y);
-        reached[start_index] = true;
-        queue.push_back((city.x, city.y));
-
-        let mut sea_network_expanded = false;
-        let mut air_network_expanded = false;
-        let has_sea_port = |candidate: &City| candidate.has_building(Building::HARBOR);
-
-        while let Some((x, y)) = queue.pop_front() {
-            let tile = self.tile(x, y);
-            // City tiles are unique, so the indexed lookup (O(1) while an
-            // advisor or planning index is active) matches the old scan.
-            let hub = self
-                .city_at_cached(x, y)
-                .filter(|candidate| candidate.owner == city.owner);
+        let mut connected = false;
+        self.walk_resource_network(city, |_, _, tile, hub| {
             if tile.owner == Some(city.owner)
-                && (tile.road || hub.is_some())
+                && (tile.road || hub)
                 && tile.active_resource() == Some(resource)
             {
-                return true;
+                connected = true;
+                return std::ops::ControlFlow::Break(());
             }
-            if (!sea_network_expanded || !air_network_expanded)
-                && let Some(hub) = hub
-            {
-                if !sea_network_expanded && has_sea_port(hub) {
-                    sea_network_expanded = true;
-                    for peer in self
-                        .cities
-                        .iter()
-                        .filter(|peer| peer.owner == city.owner && has_sea_port(peer))
-                    {
-                        let idx = self.map_wrap.index(peer.x, peer.y);
-                        if !reached[idx] {
-                            reached[idx] = true;
-                            queue.push_back((peer.x, peer.y));
-                        }
-                    }
-                }
-                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
-                    air_network_expanded = true;
-                    for peer in self.cities.iter().filter(|peer| {
-                        peer.owner == city.owner && peer.has_building(Building::AIRPORT)
-                    }) {
-                        let idx = self.map_wrap.index(peer.x, peer.y);
-                        if !reached[idx] {
-                            reached[idx] = true;
-                            queue.push_back((peer.x, peer.y));
-                        }
-                    }
-                }
-            }
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                let index = self.map_wrap.index(nx, ny);
-                let next = self.tile(nx, ny);
-                if next.owner.is_none_or(|owner| owner == city.owner)
-                    && next.road
-                    && !reached[index]
-                {
-                    reached[index] = true;
-                    queue.push_back((nx, ny));
-                }
-            }
-        }
-        false
+            std::ops::ControlFlow::Continue(())
+        });
+        connected
     }
 
     /// Every resource on the city's trade network. While advisors run, the
@@ -367,25 +313,8 @@ impl Simulation {
         city: &City,
     ) -> (Vec<(Resource, i32)>, Vec<bool>) {
         let mut found: Vec<(Resource, i32)> = Vec::new();
-        let mut reached = vec![false; self.tiles.len()];
-        let mut queue = std::collections::VecDeque::new();
-        let start_index = self.map_wrap.index(city.x, city.y);
-        reached[start_index] = true;
-        queue.push_back((city.x, city.y));
-
-        let mut sea_network_expanded = false;
-        let mut air_network_expanded = false;
-        let has_sea_port = |candidate: &City| candidate.has_building(Building::HARBOR);
-
-        while let Some((x, y)) = queue.pop_front() {
-            let tile = self.tile(x, y);
-            // City tiles are unique, so the indexed lookup (O(1) while an
-            // advisor or planning index is active) matches the old scan.
-            let hub = self
-                .city_at_cached(x, y)
-                .filter(|candidate| candidate.owner == city.owner);
-            if ((x, y) == (city.x, city.y)
-                || tile.owner == Some(city.owner) && (tile.road || hub.is_some()))
+        let reached = self.walk_resource_network(city, |x, y, tile, hub| {
+            if ((x, y) == (city.x, city.y) || tile.owner == Some(city.owner) && (tile.road || hub))
                 && let Some(resource) = tile.active_resource()
             {
                 match found.iter_mut().find(|(known, _)| *known == resource) {
@@ -393,28 +322,51 @@ impl Simulation {
                     None => found.push((resource, 1)),
                 }
             }
-            if (!sea_network_expanded || !air_network_expanded)
-                && let Some(hub) = hub
-            {
-                if !sea_network_expanded && has_sea_port(hub) {
-                    sea_network_expanded = true;
+            std::ops::ControlFlow::Continue(())
+        });
+        (found, reached)
+    }
+
+    /// Breadth-first walk of a city's trade network: roads on tiles its owner
+    /// holds or nobody owns, jumping between the owner's Harbors and between
+    /// its Airports. `visit` gets each reached tile, whether one of the owner's
+    /// cities stands on it, and may stop the walk early. Returns the tiles
+    /// reached so far, indexed by `map_wrap.index`.
+    fn walk_resource_network(
+        &self,
+        city: &City,
+        mut visit: impl FnMut(i32, i32, &crate::sim::Tile, bool) -> std::ops::ControlFlow<()>,
+    ) -> Vec<bool> {
+        let mut reached = vec![false; self.tiles.len()];
+        let mut queue = std::collections::VecDeque::new();
+        reached[self.map_wrap.index(city.x, city.y)] = true;
+        queue.push_back((city.x, city.y));
+
+        let mut sea_network_expanded = false;
+        let mut air_network_expanded = false;
+        while let Some((x, y)) = queue.pop_front() {
+            // City tiles are unique, so the indexed lookup (O(1) while an
+            // advisor or planning index is active) matches the old scan.
+            let hub = self
+                .city_at_cached(x, y)
+                .filter(|candidate| candidate.owner == city.owner);
+            if visit(x, y, self.tile(x, y), hub.is_some()).is_break() {
+                break;
+            }
+            if let Some(hub) = hub {
+                for (expanded, building) in [
+                    (&mut sea_network_expanded, Building::HARBOR),
+                    (&mut air_network_expanded, Building::AIRPORT),
+                ] {
+                    if *expanded || !hub.has_building(building) {
+                        continue;
+                    }
+                    *expanded = true;
                     for peer in self
                         .cities
                         .iter()
-                        .filter(|peer| peer.owner == city.owner && has_sea_port(peer))
+                        .filter(|peer| peer.owner == city.owner && peer.has_building(building))
                     {
-                        let idx = self.map_wrap.index(peer.x, peer.y);
-                        if !reached[idx] {
-                            reached[idx] = true;
-                            queue.push_back((peer.x, peer.y));
-                        }
-                    }
-                }
-                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
-                    air_network_expanded = true;
-                    for peer in self.cities.iter().filter(|peer| {
-                        peer.owner == city.owner && peer.has_building(Building::AIRPORT)
-                    }) {
                         let idx = self.map_wrap.index(peer.x, peer.y);
                         if !reached[idx] {
                             reached[idx] = true;
@@ -435,7 +387,7 @@ impl Simulation {
                 }
             }
         }
-        (found, reached)
+        reached
     }
 
     // common/city.c:can_city_build_unit_later deliberately ignores the
