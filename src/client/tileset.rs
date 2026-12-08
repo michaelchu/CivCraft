@@ -1470,6 +1470,8 @@ pub(super) struct ArtTileset {
     river_mountain: Texture2D,
     movement_indicators: Texture2D,
     city_icons: Texture2D,
+    air_and_harbor_markers: Texture2D,
+    barracks_marker: Texture2D,
     resources: Option<ResourceArt>,
     cities: HashMap<&'static str, Texture2D>,
     territory: TerritoryArt,
@@ -1692,6 +1694,35 @@ pub(super) enum CityIcon {
 impl CityIcon {
     fn source(self) -> Rect {
         Rect::new(1.0 + 19.0 * self as u8 as f32, 1.0, 18.0, 18.0)
+    }
+}
+
+/// The map markers beside a city, from `airAndHarb.pcx` and `barracks.pcx`.
+#[derive(Clone, Copy)]
+pub(super) enum CityMarker {
+    Harbor,
+    Barracks,
+    Airport,
+}
+
+impl CityMarker {
+    /// The marker's middle, in art pixels from the city's tile center, as
+    /// measured from Civ III screenshots.
+    fn offset(self) -> Vec2 {
+        match self {
+            Self::Harbor => vec2(-64.0, 28.0),
+            Self::Barracks => vec2(64.0, 6.0),
+            Self::Airport => vec2(64.0, 26.0),
+        }
+    }
+
+    /// The marker's cell in its sheet, inside the one-pixel grid.
+    fn source(self) -> Rect {
+        let left = match self {
+            Self::Harbor => 27.0,
+            Self::Barracks | Self::Airport => 1.0,
+        };
+        Rect::new(left, 1.0, 25.0, 17.0)
     }
 }
 
@@ -2147,6 +2178,18 @@ impl ArtTileset {
             .map_err(|error| AssetError::decode(&icons_path, error))?;
         let city_icons = Texture2D::from_image(&icons_image);
         city_icons.set_filter(FilterMode::Nearest);
+        let marker_sheet = |name: &str| {
+            let path = theme.media.resolve(name)?;
+            let bytes =
+                fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
+            let image = decode_pcx(&bytes, &DEFAULT_PCX_TRANSPARENT_INDICES)
+                .map_err(|error| AssetError::decode(&path, error))?;
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest);
+            Ok::<_, AssetError>(texture)
+        };
+        let air_and_harbor_markers = marker_sheet("Art/Cities/airAndHarb.pcx")?;
+        let barracks_marker = marker_sheet("Art/Cities/barracks.pcx")?;
         let resources = theme.image("resources", "resources.png", (300, 300), false)?;
         let shadows = theme.image(
             "resource-shadows",
@@ -2356,6 +2399,8 @@ impl ArtTileset {
             river_mountain,
             movement_indicators,
             city_icons,
+            air_and_harbor_markers,
+            barracks_marker,
             resources,
             cities,
             territory,
@@ -2429,6 +2474,29 @@ impl ArtTileset {
             DrawTextureParams {
                 dest_size: Some(vec2(size, size)),
                 source: Some(icon.source()),
+                ..Default::default()
+            },
+        );
+    }
+
+    /// A marker beside the city whose tile center is `center`. `scale` is the
+    /// screen pixels per art pixel.
+    pub(super) fn draw_city_marker(&self, marker: CityMarker, center: Vec2, scale: f32) {
+        let texture = match marker {
+            CityMarker::Barracks => &self.barracks_marker,
+            CityMarker::Harbor | CityMarker::Airport => &self.air_and_harbor_markers,
+        };
+        let source = marker.source();
+        let size = source.size() * scale;
+        let position = center + marker.offset() * scale - size * 0.5;
+        draw_texture_ex(
+            texture,
+            position.x,
+            position.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(size),
+                source: Some(source),
                 ..Default::default()
             },
         );

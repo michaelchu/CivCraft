@@ -1,6 +1,6 @@
 //! Rendering of cities, units, and other world entities.
 
-use super::super::tileset::{CityIcon, city_picture};
+use super::super::tileset::{CityIcon, CityMarker, city_picture};
 use super::super::{
     Assets, BLACK, Color, DrawTextureParams, Game, RenderedCityView, TextDimensions, WHITE,
     draw_diamond_lines, draw_ellipse, draw_ellipse_lines, draw_line, draw_rectangle,
@@ -54,6 +54,14 @@ impl Game {
                 ..Default::default()
             },
         );
+        let markers = [
+            (city.harbor, CityMarker::Harbor),
+            (city.barracks, CityMarker::Barracks),
+            (city.airport, CityMarker::Airport),
+        ];
+        for (_, marker) in markers.into_iter().filter(|(shown, _)| *shown) {
+            assets.art_tileset.draw_city_marker(marker, center, zoom);
+        }
         if city.celebrating {
             assets
                 .art_tileset

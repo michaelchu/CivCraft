@@ -18,7 +18,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-1,462 of 3,620 files are loaded.
+1,464 of 3,620 files are loaded.
 
 ## Work items
 
@@ -38,13 +38,13 @@ The `improvements` screenshot scene shows them.
 Villages draw from the eight pictures of `Terrain/goodyhuts.pcx`, chosen by
 their position.
 
-### 3. City walls and city markers — walls and ruins done, markers open
+### 3. City walls and city markers — done
 
 A walled town (size 6 or less) draws from its culture's `*WALL` sheet, and a
 razed or size-1 conquered city leaves `destroy` ruins until a city is founded
 there. City banners use the capital star and espionage shield from
-`city icons`. Still not loaded from `Cities/`: `airAndHarb` and `barracks`.
-A Civ III screenshot is needed to place them.
+`city icons`. A city with a Harbor, Barracks or Airport wears that marker from
+`airAndHarb` or `barracks` beside it, placed from Civ III screenshots.
 
 ### 4. Era looks for Workers and Settlers — done
 
@@ -104,7 +104,6 @@ from `popup_textbubble`.
 | Terrain | 42 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
 | interface | 20 / 32 | `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
 | SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
-| Cities | 12 / 14 | `airAndHarb`, `barracks` (item 3) |
 | city screen | 12 / 23 | fade bars, `cityicons42x42`, `prodbuttonliteup`, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
 | loose files in `Art` | 10 / 28 | title screens, `cursor`, `popupborders`, `progressbar`, `tileinfo` |
 | VictoryScreen | 10 / 11 | `popup_textbubble` |
@@ -113,7 +112,7 @@ from `popup_textbubble`.
 | WorldSetup, PlayerSetup | 0 / 13 | not examined |
 | Units | 670 / 903 | see below |
 
-`SmallHeads`, `RankView` and `Espionage` are fully loaded.
+`Cities`, `SmallHeads`, `RankView` and `Espionage` are fully loaded.
 
 40 unit folders are unused: the 32 king units, Holy Relic, Hussar, Inquisitor,
 Ninja, Princess, Shogun, The King and WWII Paratrooper. None of them is in the

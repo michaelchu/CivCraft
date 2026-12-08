@@ -223,6 +223,9 @@ impl Simulation {
             disorder: observed.disorder,
             celebrating: city.owner == HUMAN && self.city_rapture.contains_key(&city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
+            harbor: city.buildings.contains(&Building::HARBOR),
+            barracks: city.buildings.contains(&Building::BARRACKS),
+            airport: city.buildings.contains(&Building::AIRPORT),
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
             espionage: self.shows_espionage_shield(city),

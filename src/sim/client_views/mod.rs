@@ -538,6 +538,10 @@ pub(crate) struct RenderedCityView {
     /// One of ours holding We Love the King Day.
     pub(crate) celebrating: bool,
     pub(crate) walled: bool,
+    /// Buildings Civ III marks beside the city on the map.
+    pub(crate) harbor: bool,
+    pub(crate) barracks: bool,
+    pub(crate) airport: bool,
     pub(crate) capital: bool,
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or
     /// a rival's capital we have an embassy or a spy in.
