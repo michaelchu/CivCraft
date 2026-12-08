@@ -10,9 +10,22 @@ pub(crate) struct CombatVisual {
     /// False while an Army changes members within the same battle.
     pub(crate) battle_ended: bool,
     pub(crate) city: Option<City>,
-    /// The Conquests PRTO Bombard Effects flag requests a target explosion
-    /// effect even when bombardment does not kill the selected unit.
-    pub(crate) bombard_effects: bool,
+    /// How a bombarding shot lands, for units the Conquests PRTO Bombard
+    /// Effects flag marks.
+    pub(crate) trajectory: Option<Trajectory>,
+}
+
+/// Which of Civ III's `Animations/Trajectory` clips shows a shot landing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Trajectory {
+    /// One of the hit clips, in the order they take turns.
+    Hit(u8),
+    MissLand,
+    MissWater,
+}
+
+impl Trajectory {
+    pub(crate) const HIT_CLIPS: u8 = 4;
 }
 
 #[derive(Clone)]
@@ -143,7 +156,11 @@ impl VisualEvent {
             Self::Combat(combat) => {
                 combat.hp.len().saturating_sub(1).max(1) as f64 * 0.5
                     + 0.5
-                    + if combat.bombard_effects { 0.100 } else { 0.0 }
+                    + if combat.trajectory.is_some() {
+                        0.100
+                    } else {
+                        0.0
+                    }
             }
             Self::AirMission(mission) => {
                 let (fly, action, outcome) = mission.default_timings();
@@ -156,6 +173,21 @@ impl VisualEvent {
 pub(super) struct VisualEvents {
     pub(super) enabled: bool,
     queue: VecDeque<VisualEvent>,
+    hits: u8,
+}
+
+impl VisualEvents {
+    pub(super) fn next_trajectory(&mut self, hit: bool, water: bool) -> Trajectory {
+        if hit {
+            let clip = self.hits;
+            self.hits = (clip + 1) % Trajectory::HIT_CLIPS;
+            Trajectory::Hit(clip)
+        } else if water {
+            Trajectory::MissWater
+        } else {
+            Trajectory::MissLand
+        }
+    }
 }
 impl Simulation {
     pub(crate) fn enable_visual_events(&mut self) {
@@ -238,11 +270,15 @@ impl Simulation {
                         .city
                         .as_ref()
                         .map(|city| self.rendered_city_override_view(city)),
-                    bombard_effects: combat.bombard_effects,
+                    trajectory: combat.trajectory,
                     battle_ended: combat.battle_ended,
                     round_durations,
                     result_duration: 0.5,
-                    impact_duration: if combat.bombard_effects { 0.100 } else { 0.0 },
+                    impact_duration: if combat.trajectory.is_some() {
+                        0.100
+                    } else {
+                        0.0
+                    },
                     duration,
                 }))
             }
@@ -428,7 +464,7 @@ mod tests {
             defender,
             hp: vec![(10, 10)],
             city: None,
-            bombard_effects: false,
+            trajectory: None,
             battle_ended: true,
         }));
         let PresentationEventView::Combat(combat) = sim.presentation_event_view_for_test(event)
@@ -847,5 +883,22 @@ mod tests {
             saw_sdi,
             "expected SDI Defense to emit intercepted NuclearStrike visual"
         );
+    }
+}
+
+#[cfg(test)]
+mod trajectory_tests {
+    use super::{Trajectory, VisualEvents};
+
+    #[test]
+    fn hits_take_turns_and_misses_follow_the_terrain() {
+        let mut events = VisualEvents::default();
+        let hits: Vec<_> = (0..5)
+            .map(|_| events.next_trajectory(true, false))
+            .collect();
+        assert_eq!(hits, [0, 1, 2, 3, 0].map(Trajectory::Hit));
+        assert_eq!(events.next_trajectory(false, false), Trajectory::MissLand);
+        assert_eq!(events.next_trajectory(false, true), Trajectory::MissWater);
+        assert_eq!(events.next_trajectory(true, true), Trajectory::Hit(1));
     }
 }

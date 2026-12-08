@@ -939,7 +939,7 @@ impl Simulation {
                         attacker: a,
                         defender: d,
                         city: self.city_at(nx, ny).cloned(),
-                        bombard_effects: false,
+                        trajectory: None,
                         battle_ended: false,
                     },
                 }
@@ -1030,7 +1030,7 @@ impl Simulation {
                     defender: defender.clone(),
                     hp,
                     city: self.city_at(nx, ny).cloned(),
-                    bombard_effects: false,
+                    trajectory: None,
                     battle_ended: true,
                 },
             )));

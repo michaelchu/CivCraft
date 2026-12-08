@@ -1454,6 +1454,7 @@ pub(super) struct ArtTileset {
     team_icon_sheets: RefCell<HashMap<u8, Texture2D>>,
     unit_cursor: UnitCursor,
     bomb_effect: Option<EffectAnimation>,
+    trajectories: [Option<EffectAnimation>; 6],
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
     disorder_effect: Option<EffectAnimation>,
@@ -1645,6 +1646,17 @@ struct UnitCursor {
     frame_duration_seconds: f32,
 }
 
+/// The hit clips in the order they take turns, then the two misses.
+const TRAJECTORY_CLIPS: [&str; 6] = ["hit", "hit2", "hit3", "hit5", "miss", "water miss"];
+
+fn trajectory_clip(trajectory: crate::sim::Trajectory) -> usize {
+    match trajectory {
+        crate::sim::Trajectory::Hit(clip) => usize::from(clip % crate::sim::Trajectory::HIT_CLIPS),
+        crate::sim::Trajectory::MissLand => 4,
+        crate::sim::Trajectory::MissWater => 5,
+    }
+}
+
 /// Civ III effect animation data.
 struct EffectAnimation {
     texture: Texture2D,
@@ -1693,20 +1705,33 @@ fn darken_smoke(image: &mut Image) {
     }
 }
 
+/// Where an effect takes the palette entries that unit art tints.
+#[derive(Clone, Copy)]
+enum EffectColors<'a> {
+    /// From a team palette, or left see-through when there is none.
+    Team(Option<&'a [[u8; 3]; 256]>),
+    /// From the clip itself.
+    Own,
+}
+
 fn load_optional_effect_animation(
     media: &super::media::MediaResolver,
     relative_path: &str,
-    default_palette: Option<&[[u8; 3]; 256]>,
+    colors: EffectColors,
     adjust: fn(&mut Image),
 ) -> AssetResult<Option<EffectAnimation>> {
-    let Some(found) = media.base_policy().lookup(relative_path)? else {
+    let Some(found) = media.lookup(relative_path)? else {
         return Ok(None);
     };
     let bytes = fs::read(&found.path)
         .map_err(|error| AssetError::io("read animation", &found.path, error))?;
     let flic =
         super::flc::decode_flic(&bytes).map_err(|error| AssetError::decode(&found.path, error))?;
-    let mut image = if let Some(palette) = default_palette {
+    let palette = match colors {
+        EffectColors::Team(palette) => palette,
+        EffectColors::Own => Some(&flic.palette),
+    };
+    let mut image = if let Some(palette) = palette {
         flic.team_color_atlas(palette)
             .map_err(|error| AssetError::decode(&found.path, error))?
     } else {
@@ -2227,30 +2252,41 @@ impl ArtTileset {
             frame_duration_seconds: (cursor_flic.animation_speed as f32 / 1000.0).max(0.001),
         };
         let default_team_palette = unit_team_palettes.first();
+        let base_media = theme.media.base_policy();
         let bomb_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/Bombs/Bomb.flc",
-            default_team_palette,
+            EffectColors::Team(default_team_palette),
             |_| {},
         )?;
         let sam_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/SAM/SamAttackA.flc",
-            default_team_palette,
+            EffectColors::Team(default_team_palette),
             |_| {},
         )?;
         let sdi_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/SDI/Laser.flc",
-            default_team_palette,
+            EffectColors::Team(default_team_palette),
             |_| {},
         )?;
         let disorder_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/Disorder/CivilDisorder.flc",
-            None,
+            EffectColors::Team(None),
             darken_smoke,
         )?;
+        // The trajectory clips come with Play the World.
+        let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
+        for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
+            *effect = load_optional_effect_animation(
+                &theme.media,
+                &format!("Art/Animations/Trajectory/{name}.flc"),
+                EffectColors::Own,
+                |_| {},
+            )?;
+        }
         Ok(Self {
             art,
             atlas: RefCell::default(),
@@ -2271,6 +2307,7 @@ impl ArtTileset {
             team_icon_sheets: RefCell::default(),
             unit_cursor,
             bomb_effect,
+            trajectories,
             sam_effect,
             sdi_effect,
             disorder_effect,
@@ -2369,6 +2406,29 @@ impl ArtTileset {
         true
     }
 
+    pub(super) fn draw_trajectory(
+        &self,
+        trajectory: crate::sim::Trajectory,
+        progress: f32,
+        center: Vec2,
+        zoom: f32,
+    ) -> bool {
+        let Some(effect) = self.trajectories[trajectory_clip(trajectory)].as_ref() else {
+            return false;
+        };
+        Self::draw_effect_animation(effect, 0, progress, center, zoom);
+        true
+    }
+
+    pub(super) fn trajectory_duration_seconds(
+        &self,
+        trajectory: crate::sim::Trajectory,
+    ) -> Option<f64> {
+        self.trajectories[trajectory_clip(trajectory)]
+            .as_ref()
+            .map(|effect| effect.duration_seconds)
+    }
+
     pub(super) fn draw_sam_effect(
         &self,
         facing: u8,
@@ -2381,12 +2441,6 @@ impl ArtTileset {
         };
         Self::draw_effect_animation(effect, facing, progress, center, zoom);
         true
-    }
-
-    pub(super) fn bomb_effect_duration_seconds(&self) -> Option<f64> {
-        self.bomb_effect
-            .as_ref()
-            .map(|effect| effect.duration_seconds)
     }
 
     pub(super) fn sam_effect_duration_seconds(&self) -> Option<f64> {

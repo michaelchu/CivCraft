@@ -1699,13 +1699,18 @@ impl Simulation {
                         air_bombard_defender = Some((target.clone(), target.hp, hp));
                     }
                 } else {
+                    let water = self.tile(x, y).terrain.is_water();
+                    let trajectory = attacker
+                        .kind
+                        .has_bombard_effects()
+                        .then(|| self.visual_events.next_trajectory(dealt > 0, water));
                     self.publish_visual_event(VisualEvent::Combat(Box::new(
                         presentation::CombatVisual {
                             attacker: attacker.clone(),
                             defender: target.clone(),
                             hp: hp_steps,
                             city: self.city_at(x, y).cloned(),
-                            bombard_effects: attacker.kind.has_bombard_effects(),
+                            trajectory,
                             battle_ended: true,
                         },
                     )));

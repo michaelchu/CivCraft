@@ -1371,7 +1371,8 @@ fn bombard_uses_native_range_and_unit_mapping() {
     assert_eq!(game.unit_by_id(artillery).unwrap().moves_left, 0);
     assert!(matches!(
         game.take_visual_events().front(),
-        Some(VisualEvent::Combat(combat)) if combat.bombard_effects
+        Some(VisualEvent::Combat(combat))
+            if combat.trajectory == Some(crate::sim::Trajectory::Hit(0))
     ));
 }
 

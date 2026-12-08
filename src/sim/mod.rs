@@ -115,9 +115,9 @@ mod movement;
 mod movement_rules;
 mod notifications;
 mod presentation;
-pub(crate) use presentation::VisualEvent;
 #[cfg(test)]
 pub(crate) use presentation::{AirMissionVisual, AirMissionVisualKind, CombatVisual};
+pub(crate) use presentation::{Trajectory, VisualEvent};
 mod normal_paths;
 mod observed_map;
 mod pathfinding;

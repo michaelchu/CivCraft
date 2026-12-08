@@ -405,7 +405,7 @@ pub(crate) struct CombatPresentationView {
     pub(crate) hp: Vec<(i32, i32)>,
     pub(crate) battle_ended: bool,
     pub(crate) city: Option<RenderedCityView>,
-    pub(crate) bombard_effects: bool,
+    pub(crate) trajectory: Option<crate::sim::Trajectory>,
     /// Client may replace these defaults with the resolved source clip timings.
     pub(crate) round_durations: Vec<f64>,
     pub(crate) result_duration: f64,
