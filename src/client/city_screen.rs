@@ -195,7 +195,9 @@ mod icon {
     pub(super) const FOOD: u32 = 6;
     pub(super) const SHIELD_SLOT: u32 = 8;
     pub(super) const FOOD_SLOT: u32 = 9;
+    pub(super) const POLLUTION: u32 = 11;
     pub(super) const HAPPY: u32 = 12;
+    pub(super) const POLICE: u32 = 19;
     pub(super) const MAP_SHIELD: u32 = 20;
     pub(super) const MAP_COIN: u32 = 21;
     pub(super) const MAP_FOOD: u32 = 22;
@@ -677,14 +679,14 @@ impl Game {
         }
 
         text("POLLUTION", 162.0, 727.0, 13.0, DARK_INK);
-        let disease = f64::from(self.sim.city_disease_view(city.id)) / 10.0;
-        text(
-            &format!("Disease risk {disease:.1}%"),
-            162.0,
-            750.0,
-            12.0,
-            DARK_INK,
-        );
+        let signs = self.sim.city_pollution_view(city.id);
+        for x in spread(162.0, 130.0, 30.0, 30.0, signs) {
+            sprite(
+                &assets.city_screen.icons,
+                icon_source(icon::POLLUTION),
+                origin + vec2(x, 737.0),
+            );
+        }
 
         text("GARRISON", 304.0, 727.0, 13.0, DARK_INK);
         let garrison = self.sim.human_units_at_view(city.x, city.y);
@@ -712,7 +714,7 @@ impl Game {
                     centre.y - 19.0,
                     WHITE,
                     DrawTextureParams {
-                        source: Some(icon_source(icon::HAPPY)),
+                        source: Some(icon_source(icon::POLICE)),
                         dest_size: Some(vec2(20.0, 20.0)),
                         ..Default::default()
                     },

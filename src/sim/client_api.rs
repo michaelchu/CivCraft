@@ -258,8 +258,8 @@ impl ClientSimulation {
         self.simulation.city_has_resource_view(city_id, resource)
     }
 
-    pub(crate) fn city_disease_view(&self, city_id: u32) -> i32 {
-        self.simulation.city_disease_view(city_id)
+    pub(crate) fn city_pollution_view(&self, city_id: u32) -> i32 {
+        self.simulation.city_pollution_view(city_id)
     }
 
     pub(crate) fn city_manager_view(&self, city_id: u32) -> Option<Rc<CityManagerView>> {

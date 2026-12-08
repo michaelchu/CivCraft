@@ -8,10 +8,11 @@ impl Simulation {
             .is_some_and(|city| self.resource_connected_to_city(city, resource))
     }
 
-    /// Chance of disease this turn, per thousand.
-    pub(crate) fn city_disease_view(&self, city_id: u32) -> i32 {
-        self.city_by_id(city_id)
-            .map_or(0, |city| self.city_disease_risk(city))
+    /// Chance of new pollution this turn, per hundred: one warning sign each.
+    pub(crate) fn city_pollution_view(&self, city_id: u32) -> i32 {
+        self.city_by_id(city_id).map_or(0, |city| {
+            self.pollution_risk(city, self.city_forecast(city).shields)
+        })
     }
 
     pub(crate) fn city_manager_view(&self, city_id: u32) -> Option<CityManagerView> {
