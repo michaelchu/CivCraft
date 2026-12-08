@@ -224,7 +224,6 @@ pub(crate) struct City {
     /// Temporarily unhappy citizens produced by failed propaganda attempts.
     #[serde(default)]
     pub(in crate::sim) confused_citizens: i32,
-    pub(in crate::sim) last_plague: Option<i32>,
     /// Freeciv cumulative city culture history.
     pub(in crate::sim) history: i32,
     /// Civ III culture-source age and ownership, saved as an appended campaign
@@ -288,7 +287,6 @@ impl City {
             anarchy: 0,
             confused_citizens: 0,
             drafts: Vec::new(),
-            last_plague: None,
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),

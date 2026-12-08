@@ -253,6 +253,24 @@ impl ReviewFixture<'_> {
         set(0, 3, |tile| tile.base = Some(Base::Airbase));
     }
 
+    /// A city of ours that disease has just struck.
+    pub(crate) fn outbreak(&mut self) {
+        self.sprite_gaps();
+        let sim = &mut self.0;
+        sim.units.clear();
+        let at = offset_native_by_map(20, 24, 0, -2);
+        let city_id = sim
+            .cities
+            .iter()
+            .find(|city| (city.x, city.y) == at)
+            .expect("the sprite-gap fixture has a city there")
+            .id;
+        sim.outbreaks.push(crate::sim::Outbreak {
+            city_id,
+            terrain: Terrain::Jungle,
+        });
+    }
+
     /// Our own Worker and Leader above, a captured Worker and a Scientific
     /// Leader below.
     pub(crate) fn special_units(&mut self) {

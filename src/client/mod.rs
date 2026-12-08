@@ -53,6 +53,7 @@ mod demographics;
 mod diamond_geometry;
 mod diamond_projection;
 mod diplomacy_screen;
+mod disease;
 mod election;
 mod espionage_view;
 mod flc;
@@ -241,6 +242,9 @@ pub(crate) enum UiAction {
     ElectionChoice(usize),
     CaptureChoice(usize),
     AnswerCapture(bool),
+    OutbreakChoice(usize),
+    /// Close the disease report, going to the city when true.
+    AnswerOutbreak(bool),
     HoldElection(bool),
     CastVote(Option<usize>),
     CloseElection,
@@ -452,6 +456,7 @@ pub(crate) struct Game {
     standings_menu: bool,
     election_choice: usize,
     capture_choice: usize,
+    outbreak_choice: usize,
     /// The turn of the last election whose results were closed.
     election_seen: Option<i32>,
     /// When the historical ranking came up, and whether it has been closed.
@@ -565,6 +570,7 @@ impl Game {
             standings_menu: false,
             election_choice: 0,
             capture_choice: 0,
+            outbreak_choice: 1,
             election_seen: seen_election,
             ranking_opened: 0.0,
             ranking_seen: false,
@@ -736,6 +742,7 @@ impl Game {
             || !self.playback.is_idle()
             || self.sim.is_over()
             || self.sim.capture_decision().is_some()
+            || self.sim.outbreak().is_some()
         {
             return false;
         }
@@ -941,6 +948,16 @@ impl Game {
         if self.overlay == Overlay::None
             && self.selected_city.is_none()
             && !self.turn_busy()
+            && !self.playback.pending()
+            && self.sim.outbreak().is_some()
+        {
+            self.overlay = Overlay::Outbreak;
+            // Civ III starts on "Continue".
+            self.outbreak_choice = 1;
+        }
+        if self.overlay == Overlay::None
+            && self.selected_city.is_none()
+            && !self.turn_busy()
             && self.election_due()
         {
             self.overlay = Overlay::Election;
@@ -1027,6 +1044,7 @@ impl Game {
             Overlay::Government => return self.draw_government(assets),
             Overlay::Election => return self.draw_election(assets),
             Overlay::Capture => return self.draw_capture(assets),
+            Overlay::Outbreak => return self.draw_outbreak(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),

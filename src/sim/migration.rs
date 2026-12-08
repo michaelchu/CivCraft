@@ -243,7 +243,7 @@ impl Simulation {
                 Genus::SmallWonder | Genus::GreatWonder
             )
         });
-        let illness = self.city_illness(city, forecast.shields);
+        let illness = self.city_disease_risk(city);
         let migration_pct = self.city_rule_effect(
             city,
             EffectKind::MigrationPct,

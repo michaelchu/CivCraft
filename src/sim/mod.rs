@@ -73,10 +73,12 @@ pub(crate) use notifications::{Notification, NotificationPriority};
 mod combat_rules;
 mod commands;
 mod diplomacy;
+mod disease;
 #[cfg(feature = "desktop")]
 pub(crate) use diplomacy::VassalTerms;
 #[cfg(any(test, feature = "scenarios"))]
 pub(crate) use diplomacy::{VassalKind, WarObjectiveKind};
+pub(crate) use disease::Outbreak;
 mod tech_trade;
 mod trade_routes;
 #[cfg(test)]
@@ -104,7 +106,6 @@ mod draft;
 mod ferries;
 mod fuel_paths;
 mod great_leader;
-mod illness;
 mod leaders;
 pub(crate) mod lifecycle;
 mod list_order;
@@ -313,6 +314,7 @@ pub(crate) struct Simulation {
     game_over: Option<String>,
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
+    outbreaks: Vec<Outbreak>,
     climate_pressure: [ClimatePressure; 2],
     climate_current: [i32; 2],
     observed_map: observed_map::ObservedMap,
@@ -637,6 +639,7 @@ impl Simulation {
             game_over: None,
             game_result: None,
             conquests: Default::default(),
+            outbreaks: Default::default(),
             climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
             climate_current: [0; 2],
             observed_map: Default::default(),

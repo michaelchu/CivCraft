@@ -78,6 +78,7 @@ pub(crate) enum UnitRemoval {
     CargoLost,
     Nuclear,
     Attrition,
+    Disease,
     FuelExhausted,
     CityLost,
     Expelled,

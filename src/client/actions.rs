@@ -705,6 +705,15 @@ impl Game {
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
             UiAction::ElectionChoice(index) => self.election_choice = index,
             UiAction::CaptureChoice(index) => self.capture_choice = index,
+            UiAction::OutbreakChoice(index) => self.outbreak_choice = index,
+            UiAction::AnswerOutbreak(zoom) => {
+                let outbreak = self.sim.outbreak();
+                self.sim.apply(Command::DismissOutbreak);
+                self.overlay.close(Overlay::Outbreak);
+                if zoom && let Some(outbreak) = outbreak {
+                    self.show_city_info(outbreak.city_id);
+                }
+            }
             UiAction::AnswerCapture(raze) => {
                 self.sim.apply(Command::AnswerCapture(raze));
                 self.overlay.close(Overlay::Capture);

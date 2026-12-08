@@ -119,7 +119,7 @@ impl Simulation {
             trade += i64::from(forecast.trade);
             shields += i64::from(forecast.shields);
             surplus += i64::from(forecast.food_surplus(city.size, forecast.support.food));
-            illness += i64::from(self.city_illness(city, forecast.shields));
+            illness += i64::from(self.city_disease_risk(city));
             pollution += i64::from(self.pollution_risk(city, forecast.shields));
             watered += i64::from(city.has_building(Building::AQUEDUCT));
             cities += 1;
@@ -232,7 +232,9 @@ mod tests {
     #[test]
     fn less_disease_ranks_higher() {
         let mut game = war_planning_game();
+        let (x, y) = (game.cities[0].x, game.cities[0].y);
         game.cities[0].size = 12;
+        game.tile_mut(x, y).terrain = Terrain::Jungle;
         let view = game.demographics_view(HUMAN);
         let disease = view.figure(Statistic::Disease);
         assert!(disease.value > 0);

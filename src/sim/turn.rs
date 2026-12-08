@@ -112,6 +112,7 @@ impl Simulation {
             let treasury = self.players[owner].gold;
             let income = self.process_player_cities(owner);
             self.finish_player_national_activities(owner, income);
+            self.check_unit_disease(owner);
             let banks = self
                 .cities
                 .iter()

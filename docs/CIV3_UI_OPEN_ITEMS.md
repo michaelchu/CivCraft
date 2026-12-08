@@ -33,7 +33,7 @@ The screen cannot match until the simulation has these.
 
 - City screen: the eye button is not drawn; no founding date, corruption or waste icons, strategic resource
   counts, or upkeep and culture per improvement; shows size, not population; the
-  pollution box shows plague risk; religion sits under the luxuries; the
+  pollution box shows disease risk; religion sits under the luxuries; the
   governor opens the old panel.
 - Trade Advisor: no "More" link or land and sea route notes, and no button of its
   own (F2 or the advisor faces).

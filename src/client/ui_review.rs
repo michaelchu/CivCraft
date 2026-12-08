@@ -100,6 +100,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "capture-city",
     "ruins",
     "special-units",
+    "outbreak",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -407,6 +408,14 @@ impl Game {
                 self.sim.review_fixture().special_units();
                 self.zoom = 2.0;
                 self.focus_camera_on(20, 24);
+                return;
+            }
+            94 => {
+                self.sim.review_fixture().outbreak();
+                self.zoom = 1.35;
+                self.focus_camera_on(20, 24);
+                self.overlay = Overlay::Outbreak;
+                self.outbreak_choice = 1;
                 return;
             }
             91 | 92 => {

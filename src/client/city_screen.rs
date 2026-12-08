@@ -660,9 +660,9 @@ impl Game {
         }
 
         text("POLLUTION", 162.0, 727.0, 13.0, INK);
-        let plague = f64::from(self.sim.city_illness_view(city.id)) / 10.0;
+        let disease = f64::from(self.sim.city_disease_view(city.id)) / 10.0;
         text(
-            &format!("Plague risk {plague:.1}%"),
+            &format!("Disease risk {disease:.1}%"),
             162.0,
             750.0,
             12.0,

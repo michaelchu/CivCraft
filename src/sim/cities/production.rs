@@ -385,13 +385,10 @@ impl Simulation {
                 self.city_rapture.remove(&city_id);
             }
             self.cities[index].was_happy = forecast.happy || post_build_happy;
-            let illness_shields = production_forecast
-                .as_ref()
-                .map_or(forecast.shields, |updated| updated.shields);
-            let plague = self.check_city_plague(index, illness_shields);
+            let sickened = self.check_city_disease(index);
             let populated = self.cities[index].clone();
-            let refreshed = shield_refreshed || refreshed || plague;
-            let growth_forecast = if plague {
+            let refreshed = shield_refreshed || refreshed || sickened;
+            let growth_forecast = if sickened {
                 Some(self.city_forecast(&populated))
             } else {
                 production_forecast
@@ -485,7 +482,7 @@ impl Simulation {
                 let income_refreshed = refreshed
                     || growth != Growth::Unchanged
                     || matches!(finished, Some((Production::Unit(_), _)));
-                let income = if plague || growth != Growth::Unchanged {
+                let income = if sickened || growth != Growth::Unchanged {
                     self.city_forecast(city)
                 } else {
                     growth_forecast.unwrap_or(forecast)

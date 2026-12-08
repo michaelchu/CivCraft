@@ -56,7 +56,8 @@ Both take their Modern Times art in the modern era.
 
 Under `Animations/`: `Eruption`, `Smolder/volcano smoke`, `Plague`,
 `Fireworks`, `Trajectory/*`. Confirm the simulation has a matching event before
-wiring one up.
+wiring one up. `Plague` belongs to Conquests' scenario plagues, which CivCraft
+does not have; ordinary disease from terrain uses no animation here.
 
 ### 6. Optional unit looks — done
 

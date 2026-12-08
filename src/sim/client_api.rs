@@ -259,8 +259,8 @@ impl ClientSimulation {
         self.simulation.city_has_resource_view(city_id, resource)
     }
 
-    pub(crate) fn city_illness_view(&self, city_id: u32) -> i32 {
-        self.simulation.city_illness_view(city_id)
+    pub(crate) fn city_disease_view(&self, city_id: u32) -> i32 {
+        self.simulation.city_disease_view(city_id)
     }
 
     pub(crate) fn city_manager_view(&self, city_id: u32) -> Option<Rc<CityManagerView>> {
@@ -398,6 +398,10 @@ impl ClientSimulation {
 
     pub(crate) fn music_cue_view(&self, owner: usize) -> Option<MusicCueView> {
         self.simulation.music_cue_view(owner)
+    }
+
+    pub(crate) fn outbreak(&self) -> Option<super::Outbreak> {
+        self.simulation.outbreak()
     }
 
     pub(crate) fn capture_decision(&self) -> Option<super::CaptureDecision> {

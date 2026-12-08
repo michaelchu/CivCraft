@@ -5,22 +5,6 @@ use super::super::villages::BARBARIAN_ONSET;
 use super::*;
 
 impl Simulation {
-    pub(crate) fn run_plague_test(&mut self, protected: bool) -> i32 {
-        let index = self
-            .cities
-            .iter()
-            .position(|city| city.owner == HUMAN)
-            .unwrap();
-        let city = &mut self.cities[index];
-        city.size = 9;
-        if protected {
-            city.buildings.push(Building::AQUEDUCT);
-        }
-        self.set_random_seed(92); // Native C oracle: plague roll 27/1000.
-        self.check_city_plague(index, 0);
-        self.cities[index].size
-    }
-
     pub(crate) fn run_disaster_test(&mut self, nuclear: bool) -> bool {
         let index = self
             .cities

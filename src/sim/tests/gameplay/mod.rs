@@ -68,10 +68,9 @@ mod ai_integration_tests {
     }
 
     #[test]
-    fn native_seeds_preserve_sam_plague_and_disaster_scenario_preconditions() {
+    fn native_seeds_preserve_sam_and_disaster_scenario_preconditions() {
         let fresh = || Simulation::new(crate::mapgen::generate(42));
         let mut defense = Vec::new();
-        let mut sizes = Vec::new();
         for protected in [false, true] {
             let mut game = fresh();
             let (bomber, defender) = game.sam_battery_fixture(protected);
@@ -83,21 +82,11 @@ mod ai_integration_tests {
                 defender.y,
                 attacker.kind,
             ));
-            let mut game = fresh();
-            let settler = game
-                .units
-                .iter()
-                .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
-                .unwrap()
-                .clone();
-            game.create_city(HUMAN, settler.x, settler.y);
-            sizes.push(game.run_plague_test(protected));
         }
         assert!(
             defense[1] > defense[0],
             "SAM Battery should increase defense against aircraft"
         );
-        assert_eq!(sizes, [8, 9]);
         for nuclear in [false, true] {
             let mut game = fresh();
             let settler = game

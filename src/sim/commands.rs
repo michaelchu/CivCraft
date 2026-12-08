@@ -34,6 +34,7 @@ pub(crate) enum Command {
     Retire,
     /// Whether to raze the city just captured.
     AnswerCapture(bool),
+    DismissOutbreak,
     GoTo(u32, i32, i32),
     GoToGroup(Vec<u32>, i32, i32),
     Connect(u32, i32, i32),
@@ -189,6 +190,7 @@ impl Simulation {
             Vote(choice) => self.cast_vote(choice),
             Retire => self.retire(),
             AnswerCapture(raze) => self.answer_capture(raze),
+            DismissOutbreak => self.dismiss_outbreak(),
             MoveByDirection(id, direction) => {
                 self.try_move_unit(id, direction) != MoveResult::Blocked
             }

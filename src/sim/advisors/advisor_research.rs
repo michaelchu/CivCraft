@@ -350,13 +350,8 @@ impl Simulation {
             let value = match effect.kind {
                 // Freeciv's WAG: one unit of value per city per radius amount.
                 EffectKind::CityVisionRadiusSq | EffectKind::UnitVisionRadiusSq => amount,
-                // C2C3 sets illness_on=TRUE. daieffects.c uses the city's
-                // current illness before the candidate tech's health bonus.
-                EffectKind::HealthPct => {
-                    // The selected C2C3 game.ruleset sets illness_on=TRUE.
-                    let illness = self.city_illness(city, self.city_forecast(city).shields);
-                    5 + (amount / 5) * illness
-                }
+                // Disease follows the terrain, which no health effect changes.
+                EffectKind::HealthPct => 0,
                 EffectKind::MakeContent => {
                     let luxury = self.city_forecast(city).luxury;
                     let max_converted = self.city_min_unhappy_after_effect_stage(city, luxury);

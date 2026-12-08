@@ -124,27 +124,6 @@ impl Simulation {
             .sum()
     }
 
-    #[cfg(test)]
-    pub(super) fn building_health_want(&self, city: &City, building: Building) -> f64 {
-        self.building_health_want_with_shields(city, building, self.city_forecast(city).shields)
-    }
-
-    fn building_health_want_with_shields(
-        &self,
-        city: &City,
-        building: Building,
-        shields: i32,
-    ) -> f64 {
-        let amount = match building {
-            Building::AQUEDUCT => 30,
-            _ => 0,
-        };
-        if amount == 0 {
-            return 0.0;
-        }
-        f64::from(5 + (amount / 5) * self.city_illness(city, shields))
-    }
-
     pub(super) fn defense_effect_context(&self, city: &City) -> DefenseEffectContext {
         // advdata.c labels land AND ocean components, then records hostile
         // cities on continents and offensive sea-capable units on oceans.
@@ -311,7 +290,6 @@ impl Simulation {
                 forecast.food - city.size * Self::citizen_food_cost() - forecast.support.food,
             ))
             + self.building_happiness_want_with_luxury(city, building, forecast.luxury)
-            + self.building_health_want_with_shields(city, building, forecast.shields)
             + if building == Building::SAM_BATTERY
                 && !self.units.iter().any(|u| {
                     u.owner != city.owner
@@ -486,9 +464,7 @@ impl Simulation {
                         .filter(|unit| (unit.x, unit.y) == (city.x, city.y))
                         .count() as i32
             }
-            Building::CURE_FOR_CANCER => {
-                5 * count + 2 * self.city_illness(city, self.city_forecast(city).shields)
-            }
+            Building::CURE_FOR_CANCER => 5 * count,
             _ => 0,
         });
         if building == Building::APOLLO_PROGRAM {

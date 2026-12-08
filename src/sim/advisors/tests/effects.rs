@@ -15,7 +15,6 @@ fn aqueduct_health_has_value_and_science_fraction_is_preserved() {
     game.cities.clear();
     game.create_city(1, 10, 24);
     let city = &game.cities[0];
-    assert_eq!(game.building_health_want(city, Building::AQUEDUCT), 5.0);
     let mut redundant = city.clone();
     redundant.buildings.push(Building::AQUEDUCT);
     assert_eq!(
@@ -52,7 +51,7 @@ fn science_priority_truncates_to_twenty_one_before_source_float_accumulation() {
 
 /// Mirrors Freeciv behavior.
 #[test]
-fn research_effect_wants_use_reference_vision_and_illness_formulas() {
+fn research_effect_wants_use_reference_vision_formulas() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -72,11 +71,8 @@ fn research_effect_wants_use_reference_vision_and_illness_formulas() {
         5 * 14 / 8
     );
 
-    // C2C3 game.ruleset enables illness. Health_Pct is valued as
-    // c*5 + (amount/5)*current_illness before the candidate health effect.
-    let illness = game.city_illness(&city, game.city_forecast(&city).shields);
-    let expected = (5 + (30 / 5) * illness) * 14 / 8;
-    assert_eq!(game.city_tech_effect_want(&city, Tech::MEDICINE), expected);
+    // Health effects are worth nothing: disease follows the terrain.
+    assert_eq!(game.city_tech_effect_want(&city, Tech::MEDICINE), 0);
 }
 
 #[test]
