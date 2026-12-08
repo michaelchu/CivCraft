@@ -806,322 +806,395 @@ pub(crate) fn selected_building_is_obsolete(
 
 impl RequirementContext for SimulationRequirementContext<'_> {
     fn is_present(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let unsupported = || Self::unsupported(requirement);
+        use RequirementRange as Range;
+        let range = requirement.range;
+        let tile_scoped = matches!(range, Range::Tile | Range::Adjacent | Range::CAdjacent);
         match requirement.kind {
-            RequirementKind::Action if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                Ok(self
-                    .action
-                    .as_deref()
-                    .is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
-            }
+            RequirementKind::Action if range == Range::Local => self.action_present(requirement),
             RequirementKind::Building
-                if matches!(
-                    requirement.range,
-                    RequirementRange::City | RequirementRange::Player | RequirementRange::World
-                ) =>
+                if matches!(range, Range::City | Range::Player | Range::World) =>
             {
                 self.building_present(requirement)
             }
             RequirementKind::BuildingFlag
-                if matches!(
-                    requirement.range,
-                    RequirementRange::City | RequirementRange::Player | RequirementRange::World
-                ) =>
+                if matches!(range, Range::City | Range::Player | Range::World) =>
             {
                 self.building_flag_present(requirement)
             }
-            RequirementKind::BuildingGenus if requirement.range == RequirementRange::Local => {
+            RequirementKind::BuildingGenus if range == Range::Local => {
                 self.building_genus_present(requirement)
             }
-            RequirementKind::Tech
-                if matches!(
-                    requirement.range,
-                    RequirementRange::Player | RequirementRange::World
-                ) =>
-            {
+            RequirementKind::Tech if matches!(range, Range::Player | Range::World) => {
                 self.tech_present(requirement)
             }
-            RequirementKind::Gov if requirement.range == RequirementRange::Player => {
-                let name = Self::string_name(requirement)?;
-                let government = self
-                    .government
-                    .unwrap_or(self.simulation.players[self.owner].government);
-                Ok(government
-                    .rule_name()
-                    .is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
+            RequirementKind::Gov if range == Range::Player => self.gov_present(requirement),
+            RequirementKind::GovFlag if range == Range::Player => {
+                self.gov_flag_present(requirement)
             }
-            RequirementKind::GovFlag if requirement.range == RequirementRange::Player => {
-                let name = Self::string_name(requirement)?;
-                let government = self
-                    .government
-                    .unwrap_or(self.simulation.players[self.owner].government);
-                Ok(government.has_flag(name))
+            RequirementKind::OutputType if range == Range::Local => {
+                Self::local_name_matches(requirement, self.output_type.as_deref())
             }
-            RequirementKind::OutputType if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                Ok(self
-                    .output_type
-                    .as_deref()
-                    .is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
+            RequirementKind::Specialist if range == Range::Local => {
+                Self::local_name_matches(requirement, self.specialist.as_deref())
             }
-            RequirementKind::Specialist if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                Ok(self
-                    .specialist
-                    .as_deref()
-                    .is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
+            RequirementKind::MinSize if range == Range::City => self.min_size_present(requirement),
+            RequirementKind::CityStatus if range == Range::City => {
+                self.city_status_present(requirement)
             }
-            RequirementKind::MinSize if requirement.range == RequirementRange::City => {
-                let city = self
-                    .city
-                    .or_else(|| self.tile.and_then(|(x, y)| self.simulation.city_at(x, y)));
-                let Some(city) = city else {
-                    return Ok(false);
-                };
-                let minimum = match &requirement.name {
-                    RequirementValue::String(value) => value.parse::<i32>().ok(),
-                    RequirementValue::Integer(value) => i32::try_from(*value).ok(),
-                    _ => None,
-                }
-                .ok_or_else(unsupported)?;
-                Ok(city.size >= minimum)
+            RequirementKind::CityTile if range == Range::Tile => {
+                self.city_tile_present(requirement)
             }
-            RequirementKind::CityStatus if requirement.range == RequirementRange::City => {
-                let name = Self::string_name(requirement)?;
-                if name.eq_ignore_ascii_case("celebration") {
-                    Ok(self.celebrating.unwrap_or(false))
-                } else if name.eq_ignore_ascii_case("disorder") {
-                    Ok(self.disordered.unwrap_or(false))
-                } else {
-                    Err(unsupported())
-                }
+            RequirementKind::Ai if range == Range::Player => Self::ai_present(requirement),
+            RequirementKind::UnitType if range == Range::Local => {
+                self.unit_type_present(requirement)
             }
-            RequirementKind::CityTile if requirement.range == RequirementRange::Tile => {
-                let name = Self::string_name(requirement)?;
-                let tile = self.tile.ok_or_else(unsupported)?;
-                if name.eq_ignore_ascii_case("center") {
-                    if let Some((_, is_city_center)) = self
-                        .city_tile_center_override
-                        .filter(|(position, _)| *position == tile)
-                    {
-                        Ok(is_city_center)
-                    } else {
-                        let city = self
-                            .city
-                            .or_else(|| self.simulation.city_at(tile.0, tile.1));
-                        Ok(city.is_some_and(|city| (city.x, city.y) == tile))
-                    }
-                } else if name.eq_ignore_ascii_case("claimed") {
-                    // common/requirements.c::is_citytile_req_active defines
-                    // CITYT_CLAIMED as tile ownership being present, including
-                    // the negated/unclaimed form used by C2C3 paradrop.
-                    Ok(self.tile_state(tile).owner.is_some())
-                } else {
-                    Err(unsupported())
-                }
+            RequirementKind::UnitClass if range == Range::Local => {
+                self.unit_class_present(requirement)
             }
-            RequirementKind::Ai if requirement.range == RequirementRange::Player => {
-                let name = Self::string_name(requirement)?;
-                // CivCraft has no difficulty tier; the campaign uses the
-                // normal rules and does not enable these Freeciv cheats.
-                if name.eq_ignore_ascii_case("cheating") || name.eq_ignore_ascii_case("restricted")
-                {
-                    Ok(false)
-                } else {
-                    Err(unsupported())
-                }
-            }
-            RequirementKind::UnitType if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                if let Some(native) = self.native_unit_capabilities {
-                    return Ok(native.id.eq_ignore_ascii_case(name)
-                        || (name.eq_ignore_ascii_case("Nuclear")
-                            && native
-                                .flags
-                                .iter()
-                                .any(|flag| flag.eq_ignore_ascii_case("Nuclear"))));
-                }
-                if !name.eq_ignore_ascii_case("Nuclear") {
-                    return Err(unsupported());
-                }
-                // C2C3's single Nuclear type corresponds to both Civ III
-                // nuclear identities; no other roster unit is inferred from
-                // similarly named missiles or unit flags.
-                Ok(self.unit.is_some_and(|unit| unit.kind.is_nuclear_weapon()))
-            }
-            RequirementKind::UnitClass if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                let Some(unit) = self.unit else {
-                    return Ok(false);
-                };
-                Ok(Self::unit_class_rule_name(unit.kind, requirement)?.eq_ignore_ascii_case(name))
-            }
-            RequirementKind::UnitClassFlag if requirement.range == RequirementRange::Local => {
+            RequirementKind::UnitClassFlag if range == Range::Local => {
                 let name = Self::string_name(requirement)?;
                 let Some(unit) = self.unit else {
                     return Ok(false);
                 };
                 self.unit_class_flag(unit.kind, name, requirement)
             }
-            RequirementKind::UnitTypeFlag if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                if let Some(native) = self.native_unit_capabilities {
-                    return Ok(native
-                        .flags
-                        .iter()
-                        .any(|flag| flag.eq_ignore_ascii_case(name)));
-                }
-                let Some(unit) = self.unit else {
-                    return Ok(false);
-                };
-                unit_type_flag(unit.kind, name).ok_or_else(unsupported)
+            RequirementKind::UnitTypeFlag if range == Range::Local => {
+                self.unit_type_flag_present(requirement)
             }
-            RequirementKind::Terrain if requirement.range == RequirementRange::Tile => {
-                let tile = self.tile.ok_or_else(unsupported)?;
-                let actual = self.tile_state(tile).terrain;
-                let Some(actual_name) = actual.engine_rule_name() else {
-                    return Ok(false);
-                };
-                match requirement.resolved {
-                    Some(ResolvedRequirementValue::Terrain(expected)) => {
-                        let expected_name = expected.engine_rule_name().ok_or_else(unsupported)?;
-                        Ok(actual_name.eq_ignore_ascii_case(expected_name))
-                    }
-                    _ => Ok(actual_name.eq_ignore_ascii_case(Self::string_name(requirement)?)),
-                }
+            RequirementKind::Terrain if range == Range::Tile => self.terrain_present(requirement),
+            RequirementKind::TerrainClass if tile_scoped => self.terrain_class_present(requirement),
+            RequirementKind::TerrainFlag if range == Range::Tile => {
+                self.terrain_flag_present(requirement)
             }
-            RequirementKind::TerrainClass
-                if matches!(
-                    requirement.range,
-                    RequirementRange::Tile
-                        | RequirementRange::Adjacent
-                        | RequirementRange::CAdjacent
-                ) =>
-            {
-                let name = Self::string_name(requirement)?;
-                let rules = super::movement_rules::MovementRules::campaign();
-                for tile in self.tile_positions(requirement)? {
-                    let class = rules
-                        .terrain_class(self.tile_state(tile).terrain)
-                        .map_err(|_| unsupported())?;
-                    if class.eq_ignore_ascii_case(name) {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            }
-            RequirementKind::TerrainFlag if requirement.range == RequirementRange::Tile => {
-                let tile = self.tile.ok_or_else(unsupported)?;
-                let terrain = self.tile_state(tile).terrain;
-                // Volcano has a land class but no C2C3 terrain flags.
-                if terrain == Terrain::Volcano {
-                    return Ok(false);
-                }
-                super::movement_rules::MovementRules::campaign()
-                    .terrain_has_named_flag(terrain, Self::string_name(requirement)?)
-                    .map_err(|_| unsupported())
-            }
-            RequirementKind::TerrainAlter if requirement.range == RequirementRange::Tile => {
+            RequirementKind::TerrainAlter if range == Range::Tile => {
                 self.terrain_alter(requirement)
             }
-            RequirementKind::NationGroup if requirement.range == RequirementRange::Player => {
-                let name = Self::string_name(requirement)?;
-                if !name.eq_ignore_ascii_case("Barbarian") {
-                    return Err(unsupported());
-                }
-                Ok(self.owner == super::BARBARIANS)
+            RequirementKind::NationGroup if range == Range::Player => {
+                self.nation_group_present(requirement)
             }
-            RequirementKind::Nation if requirement.range == RequirementRange::Player => {
-                let name = Self::string_name(requirement)?;
-                if !name.eq_ignore_ascii_case("Animal Kingdom") {
-                    return Err(unsupported());
-                }
-                // The campaign uses the fixed Civ III roster and has no
-                // Animal Kingdom nation. Its barbarian player is distinct
-                // from Freeciv's Animal Kingdom nation as well.
-                Ok(false)
+            RequirementKind::Nation if range == Range::Player => Self::nation_present(requirement),
+            RequirementKind::Extra => self.extra_requirement_present(requirement),
+            RequirementKind::ExtraFlag if tile_scoped => self.extra_flag_present(requirement),
+            RequirementKind::Activity if range == Range::Local => {
+                self.activity_present(requirement)
             }
-            RequirementKind::Extra => {
-                let name = Self::string_name(requirement)?;
-                let extra = CampaignExtra::find(name);
-                let present =
-                    |tile| extra.is_some_and(|extra| (extra.present)(self.tile_state(tile)));
-                match requirement.range {
-                    RequirementRange::Adjacent | RequirementRange::CAdjacent => {
-                        Ok(self.tile_positions(requirement)?.into_iter().any(present))
-                    }
-                    _ => Ok(present(self.tile.ok_or_else(unsupported)?)),
-                }
-            }
-            RequirementKind::ExtraFlag
-                if matches!(
-                    requirement.range,
-                    RequirementRange::Tile
-                        | RequirementRange::Adjacent
-                        | RequirementRange::CAdjacent
-                ) =>
-            {
-                self.extra_flag_present(requirement)
-            }
-            RequirementKind::Activity if requirement.range == RequirementRange::Local => {
-                let name = Self::string_name(requirement)?;
-                let Some(unit) = self.unit else {
-                    return Ok(false);
-                };
-                if name.eq_ignore_ascii_case("fortified") {
-                    Ok(unit.state == UnitState::Fortified)
-                } else {
-                    Err(unsupported())
-                }
-            }
-            RequirementKind::UnitState if requirement.range == RequirementRange::Local => {
-                self.unit_state(requirement)
-            }
-            RequirementKind::MinMoveFrags if requirement.range == RequirementRange::Local => {
-                let threshold = match &requirement.name {
-                    RequirementValue::String(value) => value.parse::<i32>().ok(),
-                    RequirementValue::Integer(value) => i32::try_from(*value).ok(),
-                    _ => None,
-                }
-                .ok_or_else(unsupported)?;
+            RequirementKind::UnitState if range == Range::Local => self.unit_state(requirement),
+            RequirementKind::MinMoveFrags if range == Range::Local => {
+                let threshold: i32 = Self::numeric_value(requirement)?;
                 Ok(self.unit.is_some_and(|unit| unit.moves_left >= threshold))
             }
-            RequirementKind::MaxUnitsOnTile if requirement.range == RequirementRange::Tile => {
-                let tile = self.tile.ok_or_else(unsupported)?;
-                let maximum = match &requirement.name {
-                    RequirementValue::String(value) => value.parse::<usize>().ok(),
-                    RequirementValue::Integer(value) => usize::try_from(*value).ok(),
-                    _ => None,
-                }
-                .ok_or_else(unsupported)?;
-                let ignore_non_defending_air = self.action.as_deref().is_some_and(|action| {
-                    matches!(
-                        action,
-                        "Conquer City Shrink" | "Conquer City Shrink 2" | "Unit Move"
-                    )
-                });
-                let count = self
-                    .simulation
-                    .units
-                    .iter()
-                    .filter(|unit| {
-                        (unit.x, unit.y) == tile
-                            && !(ignore_non_defending_air && unit.kind.is_fixed_wing_aircraft())
-                    })
-                    .count();
-                // common/requirements.c::is_maxtotalunitsontile_req_active
-                // compares the total tile-unit count with this maximum.
-                Ok(count <= maximum)
+            RequirementKind::MaxUnitsOnTile if range == Range::Tile => {
+                self.max_units_on_tile_present(requirement)
             }
-            RequirementKind::DiplRel if requirement.range == RequirementRange::Local => {
+            RequirementKind::DiplRel if range == Range::Local => {
                 self.diplomatic_relation(requirement)
             }
-            RequirementKind::DiplRelTileOther if requirement.range == RequirementRange::Local => {
+            RequirementKind::DiplRelTileOther if range == Range::Local => {
                 self.diplomatic_relation_tile_other(requirement)
             }
-            _ => Err(unsupported()),
+            _ => Err(Self::unsupported(requirement)),
         }
+    }
+}
+
+/// Per-kind evaluators behind [`RequirementContext::is_present`].
+impl SimulationRequirementContext<'_> {
+    /// Parse a numeric requirement value given as a string or an integer.
+    fn numeric_value<T: std::str::FromStr + TryFrom<i64>>(
+        requirement: &Requirement,
+    ) -> Result<T, RequirementEvaluationError> {
+        match &requirement.name {
+            RequirementValue::String(value) => value.parse::<T>().ok(),
+            RequirementValue::Integer(value) => T::try_from(*value).ok(),
+            _ => None,
+        }
+        .ok_or_else(|| Self::unsupported(requirement))
+    }
+
+    /// Whether a local requirement's name equals the context's actual value.
+    fn local_name_matches(
+        requirement: &Requirement,
+        actual: Option<&str>,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        Ok(actual.is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
+    }
+
+    fn action_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        Self::local_name_matches(requirement, self.action.as_deref())
+    }
+
+    fn effective_government(&self) -> super::Government {
+        self.government
+            .unwrap_or(self.simulation.players[self.owner].government)
+    }
+
+    fn gov_present(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        Ok(self
+            .effective_government()
+            .rule_name()
+            .is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
+    }
+
+    fn gov_flag_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        Ok(self.effective_government().has_flag(name))
+    }
+
+    fn min_size_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let city = self
+            .city
+            .or_else(|| self.tile.and_then(|(x, y)| self.simulation.city_at(x, y)));
+        let Some(city) = city else {
+            return Ok(false);
+        };
+        let minimum: i32 = Self::numeric_value(requirement)?;
+        Ok(city.size >= minimum)
+    }
+
+    fn city_status_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        if name.eq_ignore_ascii_case("celebration") {
+            Ok(self.celebrating.unwrap_or(false))
+        } else if name.eq_ignore_ascii_case("disorder") {
+            Ok(self.disordered.unwrap_or(false))
+        } else {
+            Err(Self::unsupported(requirement))
+        }
+    }
+
+    fn city_tile_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
+        if name.eq_ignore_ascii_case("center") {
+            if let Some((_, is_city_center)) = self
+                .city_tile_center_override
+                .filter(|(position, _)| *position == tile)
+            {
+                Ok(is_city_center)
+            } else {
+                let city = self
+                    .city
+                    .or_else(|| self.simulation.city_at(tile.0, tile.1));
+                Ok(city.is_some_and(|city| (city.x, city.y) == tile))
+            }
+        } else if name.eq_ignore_ascii_case("claimed") {
+            // common/requirements.c::is_citytile_req_active defines
+            // CITYT_CLAIMED as tile ownership being present, including
+            // the negated/unclaimed form used by C2C3 paradrop.
+            Ok(self.tile_state(tile).owner.is_some())
+        } else {
+            Err(Self::unsupported(requirement))
+        }
+    }
+
+    fn ai_present(requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        // CivCraft has no difficulty tier; the campaign uses the
+        // normal rules and does not enable these Freeciv cheats.
+        if name.eq_ignore_ascii_case("cheating") || name.eq_ignore_ascii_case("restricted") {
+            Ok(false)
+        } else {
+            Err(Self::unsupported(requirement))
+        }
+    }
+
+    fn unit_type_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        if let Some(native) = self.native_unit_capabilities {
+            return Ok(native.id.eq_ignore_ascii_case(name)
+                || (name.eq_ignore_ascii_case("Nuclear")
+                    && native
+                        .flags
+                        .iter()
+                        .any(|flag| flag.eq_ignore_ascii_case("Nuclear"))));
+        }
+        if !name.eq_ignore_ascii_case("Nuclear") {
+            return Err(Self::unsupported(requirement));
+        }
+        // C2C3's single Nuclear type corresponds to both Civ III
+        // nuclear identities; no other roster unit is inferred from
+        // similarly named missiles or unit flags.
+        Ok(self.unit.is_some_and(|unit| unit.kind.is_nuclear_weapon()))
+    }
+
+    fn unit_class_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        let Some(unit) = self.unit else {
+            return Ok(false);
+        };
+        Ok(Self::unit_class_rule_name(unit.kind, requirement)?.eq_ignore_ascii_case(name))
+    }
+
+    fn unit_type_flag_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        if let Some(native) = self.native_unit_capabilities {
+            return Ok(native
+                .flags
+                .iter()
+                .any(|flag| flag.eq_ignore_ascii_case(name)));
+        }
+        let Some(unit) = self.unit else {
+            return Ok(false);
+        };
+        unit_type_flag(unit.kind, name).ok_or_else(|| Self::unsupported(requirement))
+    }
+
+    fn terrain_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
+        let actual = self.tile_state(tile).terrain;
+        let Some(actual_name) = actual.engine_rule_name() else {
+            return Ok(false);
+        };
+        match requirement.resolved {
+            Some(ResolvedRequirementValue::Terrain(expected)) => {
+                let expected_name = expected
+                    .engine_rule_name()
+                    .ok_or_else(|| Self::unsupported(requirement))?;
+                Ok(actual_name.eq_ignore_ascii_case(expected_name))
+            }
+            _ => Ok(actual_name.eq_ignore_ascii_case(Self::string_name(requirement)?)),
+        }
+    }
+
+    fn terrain_class_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        let rules = super::movement_rules::MovementRules::campaign();
+        for tile in self.tile_positions(requirement)? {
+            let class = rules
+                .terrain_class(self.tile_state(tile).terrain)
+                .map_err(|_| Self::unsupported(requirement))?;
+            if class.eq_ignore_ascii_case(name) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn terrain_flag_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
+        let terrain = self.tile_state(tile).terrain;
+        // Volcano has a land class but no C2C3 terrain flags.
+        if terrain == Terrain::Volcano {
+            return Ok(false);
+        }
+        super::movement_rules::MovementRules::campaign()
+            .terrain_has_named_flag(terrain, Self::string_name(requirement)?)
+            .map_err(|_| Self::unsupported(requirement))
+    }
+
+    fn nation_group_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        if !name.eq_ignore_ascii_case("Barbarian") {
+            return Err(Self::unsupported(requirement));
+        }
+        Ok(self.owner == super::BARBARIANS)
+    }
+
+    fn nation_present(requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        if !name.eq_ignore_ascii_case("Animal Kingdom") {
+            return Err(Self::unsupported(requirement));
+        }
+        // The campaign uses the fixed Civ III roster and has no
+        // Animal Kingdom nation. Its barbarian player is distinct
+        // from Freeciv's Animal Kingdom nation as well.
+        Ok(false)
+    }
+
+    fn extra_requirement_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        let extra = CampaignExtra::find(name);
+        let present = |tile| extra.is_some_and(|extra| (extra.present)(self.tile_state(tile)));
+        match requirement.range {
+            RequirementRange::Adjacent | RequirementRange::CAdjacent => {
+                Ok(self.tile_positions(requirement)?.into_iter().any(present))
+            }
+            _ => Ok(present(
+                self.tile.ok_or_else(|| Self::unsupported(requirement))?,
+            )),
+        }
+    }
+
+    fn activity_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let name = Self::string_name(requirement)?;
+        let Some(unit) = self.unit else {
+            return Ok(false);
+        };
+        if name.eq_ignore_ascii_case("fortified") {
+            Ok(unit.state == UnitState::Fortified)
+        } else {
+            Err(Self::unsupported(requirement))
+        }
+    }
+
+    fn max_units_on_tile_present(
+        &self,
+        requirement: &Requirement,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
+        let maximum: usize = Self::numeric_value(requirement)?;
+        let ignore_non_defending_air = self.action.as_deref().is_some_and(|action| {
+            matches!(
+                action,
+                "Conquer City Shrink" | "Conquer City Shrink 2" | "Unit Move"
+            )
+        });
+        let count = self
+            .simulation
+            .units
+            .iter()
+            .filter(|unit| {
+                (unit.x, unit.y) == tile
+                    && !(ignore_non_defending_air && unit.kind.is_fixed_wing_aircraft())
+            })
+            .count();
+        // common/requirements.c::is_maxtotalunitsontile_req_active
+        // compares the total tile-unit count with this maximum.
+        Ok(count <= maximum)
     }
 }
 
