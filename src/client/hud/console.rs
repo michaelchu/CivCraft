@@ -115,13 +115,6 @@ impl Game {
             frame.point(),
         );
         self.draw_minimap();
-        self.draw_letter(
-            art,
-            "G",
-            frame.point() + vec2(8.0, 58.0),
-            Some(UiAction::ToggleCityList),
-            actions,
-        );
         // The frame, but not the map, swallows clicks.
         for part in [
             Rect::new(frame.x, frame.y, frame.w, map.y - frame.y),
@@ -136,6 +129,14 @@ impl Game {
         ] {
             actions.push((part, UiAction::BlockMapClick));
         }
+        // Listed after the frame so that the button on it wins.
+        self.draw_letter(
+            art,
+            "G",
+            frame.point() + vec2(8.0, 58.0),
+            Some(UiAction::ToggleCityList),
+            actions,
+        );
     }
 
     /// A small square button with a letter. One with no screen behind it is

@@ -801,7 +801,7 @@ impl Game {
                             .is_some_and(|(_, said)| *said == Said::Short),
                 )?;
                 sequence.click(self, buttons, "open_our_gold", |action| {
-                    matches!(action, UiAction::DiplomacyGroup(HUMAN, 3))
+                    matches!(action, UiAction::DiplomacyGroup(HUMAN, 5))
                 })?;
             } else if phase == 3 {
                 sequence.click(self, buttons, "choose_lump_sum", |action| {

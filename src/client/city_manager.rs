@@ -14,6 +14,9 @@ impl Game {
         let right = rect.right() - 22.0;
         let toggle = Rect::new(right - 126.0, rect.y + 166.0, 126.0, 26.0);
         let can_control = state.active || self.city_governor_preview.is_some();
+        let close = Rect::new(toggle.x, toggle.y - 32.0, toggle.w, toggle.h);
+        draw_ui_button(close, "Close", true, false);
+        actions.push((close, UiAction::CityGovernorPage));
         draw_ui_button(
             toggle,
             if state.active {
