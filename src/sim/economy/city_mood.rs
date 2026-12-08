@@ -40,28 +40,39 @@ impl Simulation {
         )
     }
 
-    /// Counts a turn of We Love the King Day, announcing its first.
+    /// Counts a turn of We Love the King Day, announcing its start and end.
     pub(in crate::sim) fn record_celebration(&mut self, index: usize, celebrating: bool) {
+        let id = self.cities[index].id;
+        if celebrating {
+            let turns = self.city_rapture.entry(id).or_default();
+            *turns = turns.wrapping_add(1);
+            if *turns == 1 {
+                self.announce_celebration(index, false);
+            }
+        } else if self.city_rapture.remove(&id).is_some() {
+            self.announce_celebration(index, true);
+        }
+    }
+
+    fn announce_celebration(&mut self, index: usize, ended: bool) {
         let city = &self.cities[index];
-        let (id, owner) = (city.id, city.owner);
-        if !celebrating {
-            self.city_rapture.remove(&id);
+        if city.owner != HUMAN {
             return;
         }
-        let name = city.name.clone();
-        let turns = self.city_rapture.entry(id).or_default();
-        *turns = turns.wrapping_add(1);
-        if *turns != 1 || owner != HUMAN {
-            return;
-        }
-        let at = (self.cities[index].x, self.cities[index].y);
+        let (id, x, y, name) = (city.id, city.x, city.y, city.name.clone());
         self.publish_visual_event(VisualEvent::Celebration {
-            x: at.0,
-            y: at.1,
+            x,
+            y,
             city: name.clone(),
+            ended,
         });
+        let text = if ended {
+            format!("We Love the King Day has ended in {name}.")
+        } else {
+            format!("{name} celebrates We Love the King Day.")
+        };
         self.add_contextual_notification(
-            format!("{name} celebrates We Love the King Day."),
+            text,
             notifications::NotificationCategory::City,
             notifications::NotificationPriority::Important,
             Some(id),
@@ -502,7 +513,7 @@ mod celebration_tests {
         let notices = |game: &Simulation| {
             game.notifications
                 .iter()
-                .filter(|notice| notice.text.contains("We Love the King"))
+                .filter(|notice| notice.text.contains("celebrates We Love"))
                 .count()
         };
         game.record_celebration(0, true);
@@ -522,7 +533,18 @@ mod celebration_tests {
         let name = game.cities[1].name.clone();
         assert!(matches!(
             game.take_visual_events().front(),
-            Some(VisualEvent::Celebration { x: 30, y: 24, city }) if *city == name
+            Some(VisualEvent::Celebration { x: 30, y: 24, city, ended: false }) if *city == name
         ));
+        let view = |game: &Simulation| game.rendered_city_override_view(&game.cities[1]);
+        assert!(view(&game).celebrating);
+
+        game.record_celebration(1, false);
+        assert!(!view(&game).celebrating);
+        assert!(matches!(
+            game.take_visual_events().front(),
+            Some(VisualEvent::Celebration { ended: true, .. })
+        ));
+        game.record_celebration(1, false);
+        assert!(game.take_visual_events().is_empty());
     }
 }

@@ -465,8 +465,8 @@ pub(crate) struct Game {
     election_choice: usize,
     capture_choice: usize,
     outbreak_choice: usize,
-    /// Cities whose We Love the King Day we have yet to report.
-    celebrations: std::collections::VecDeque<String>,
+    /// Starts and ends of We Love the King Day we have yet to report.
+    celebrations: std::collections::VecDeque<celebration::Report>,
     /// The turn of the last election whose results were closed.
     election_seen: Option<i32>,
     /// When the historical ranking came up, and whether it has been closed.
@@ -939,8 +939,15 @@ impl Game {
         }
         let now = get_time();
         for event in &events {
-            if let PresentationEventView::Celebration { city, .. } = event {
-                self.celebrations.push_back(city.clone());
+            if let PresentationEventView::Celebration {
+                x, y, city, ended, ..
+            } = event
+            {
+                self.celebrations.push_back(celebration::Report {
+                    city: city.clone(),
+                    at: (*x, *y),
+                    ended: *ended,
+                });
             }
             if let PresentationEventView::Fortify { unit, .. } = event {
                 self.fortify_animation_started_at.insert(unit.id, now);
@@ -949,13 +956,14 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
-        // The pop-up follows the fireworks, so that it does not cover them.
+        // Each report in turn, with the view on its city.
         if self.overlay == Overlay::None
             && self.selected_city.is_none()
             && !self.turn_busy()
             && !self.playback.pending()
-            && !self.celebrations.is_empty()
+            && let Some(&celebration::Report { at: (x, y), .. }) = self.celebrations.front()
         {
+            self.focus_camera_on(x, y);
             self.overlay = Overlay::Celebration;
         }
         // A captured city waits for its fate once the fight has played out.

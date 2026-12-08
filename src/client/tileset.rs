@@ -1744,11 +1744,6 @@ fn load_optional_effect_animation(
     let frame_count = flic.animations[0].len().max(1);
     let frame_columns = frame_count.min((4096 / flic.width.max(1)).max(1));
     let frame_rows = frame_count.div_ceil(frame_columns);
-    // The fireworks file ends in seconds of empty frames.
-    let frame_count = match colors {
-        EffectColors::Glow => flic.lit_frames(),
-        _ => frame_count,
-    };
     // Civ III's Bombs.INI and Sam.INI both use Normal Speed=175 / Timing=0.5s.
     // Scale raw FLC frame delay into a crisp 0.55..=0.85s visual clip.
     let raw_seconds = (flic.animation_speed as f64 / 1000.0) * frame_count as f64;
@@ -2380,6 +2375,10 @@ impl ArtTileset {
         let Some(effect) = self.disorder_effect.as_ref() else {
             return;
         };
+        Self::draw_looping(effect, elapsed, center, zoom);
+    }
+
+    fn draw_looping(effect: &EffectAnimation, elapsed: f64, center: Vec2, zoom: f32) {
         let frame = looping_frame(elapsed, effect.frame_seconds, effect.frame_count);
         // Aim at the middle of the frame's slot: draw_effect_animation floors.
         let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
@@ -2415,17 +2414,11 @@ impl ArtTileset {
         true
     }
 
-    pub(super) fn draw_fireworks(&self, progress: f32, center: Vec2, zoom: f32) {
+    /// Bursts that repeat over a celebrating city, with the clip's own pauses.
+    pub(super) fn draw_fireworks(&self, elapsed: f64, center: Vec2, zoom: f32) {
         if let Some(effect) = self.fireworks.as_ref() {
-            Self::draw_effect_animation(effect, 0, progress, center, zoom);
+            Self::draw_looping(effect, elapsed, center, zoom);
         }
-    }
-
-    /// The bursts at the clip's own pace, unlike the brisker effects.
-    pub(super) fn fireworks_duration_seconds(&self) -> Option<f64> {
-        self.fireworks
-            .as_ref()
-            .map(|effect| effect.frame_seconds * effect.frame_count as f64)
     }
 
     pub(super) fn draw_trajectory(

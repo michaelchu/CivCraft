@@ -64,11 +64,12 @@ pub(crate) struct AirMissionVisual {
 
 #[derive(Clone)]
 pub(crate) enum VisualEvent {
-    /// We Love the King Day starting in the named city, shown at `x`, `y`.
+    /// We Love the King Day starting or ending in the named city at `x`, `y`.
     Celebration {
         x: i32,
         y: i32,
         city: String,
+        ended: bool,
     },
     Move {
         unit: Unit,
@@ -152,8 +153,8 @@ impl VisualEvent {
     pub(crate) fn duration(&self) -> f64 {
         match self {
             Self::Move { .. } => 0.030, // native smooth_move_unit_msec
-            // The client replaces this with the fireworks clip's length.
-            Self::Celebration { .. } => 0.5,
+            // A report, not an animation.
+            Self::Celebration { .. } => 0.0,
             Self::WorkStarted { .. } | Self::Fortify { .. } | Self::EnterHut { .. } => 0.0,
             // The original Settler, Worker, ICBM, and Tactical Nuke INIs use
             // a 0.5 second CAPTURE action; for nuclear units this is launch.
@@ -224,10 +225,11 @@ impl Simulation {
     fn presentation_event_view(&self, event: VisualEvent) -> PresentationEventView {
         let duration = event.duration();
         match event {
-            VisualEvent::Celebration { x, y, city } => PresentationEventView::Celebration {
+            VisualEvent::Celebration { x, y, city, ended } => PresentationEventView::Celebration {
                 x,
                 y,
                 city,
+                ended,
                 duration,
             },
             VisualEvent::Move { unit, from, to } => PresentationEventView::Move {

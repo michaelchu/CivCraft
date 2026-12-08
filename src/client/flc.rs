@@ -409,14 +409,6 @@ impl Flic {
             .map(|(base, _)| base)
     }
 
-    /// The frames up to the last with anything in it; index 255 is clear.
-    pub(super) fn lit_frames(&self) -> usize {
-        self.animations[0]
-            .iter()
-            .rposition(|frame| frame.iter().any(|&index| index != 255))
-            .map_or(1, |last| last + 1)
-    }
-
     /// Light such as fireworks: every pixel takes its frame's own colour, and
     /// the blend ranges only set how solid it is.
     pub(super) fn glow_atlas(&self) -> Result<Image, String> {
@@ -765,11 +757,5 @@ mod tests {
         let atlas = flic.glow_atlas().unwrap();
         assert_eq!(atlas.get_image_data()[0], [255, 35, 29, 85]);
         assert_eq!(atlas.get_image_data()[4], [10, 20, 30, 255]);
-    }
-    #[test]
-    fn lit_frames_stop_at_the_last_one_showing_anything() {
-        let mut flic = decode_flic(&fixture()).unwrap();
-        flic.animations[0] = vec![vec![255; 4], vec![3; 4], vec![255; 4]];
-        assert_eq!(flic.lit_frames(), 2);
     }
 }

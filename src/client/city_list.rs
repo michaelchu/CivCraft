@@ -52,11 +52,16 @@ impl DomesticArt {
         self.popups.get(tag)
     }
 
-    /// The advisor's head in the era's dress.
-    pub(super) fn draw_head(&self, era: usize, at: Vec2) {
+    /// The advisor's head in the era's dress, wearing one of the sheet's moods.
+    pub(super) fn draw_head(&self, era: usize, mood: usize, at: Vec2) {
         sprite(
             &self.advisor,
-            Rect::new(1.0, era as f32 * 150.0 + 40.0, 149.0, 110.0),
+            Rect::new(
+                1.0 + mood as f32 * 150.0,
+                era as f32 * 150.0 + 40.0,
+                149.0,
+                110.0,
+            ),
             at,
         );
     }

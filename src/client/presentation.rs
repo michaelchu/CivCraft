@@ -109,11 +109,7 @@ pub(super) fn configure_event_combat_timing(
 ) {
     use super::tileset::UnitArtAction::*;
     match event {
-        PresentationEventView::Celebration { duration, .. } => {
-            if let Some(seconds) = art.fireworks_duration_seconds() {
-                *duration = seconds;
-            }
-        }
+        PresentationEventView::Celebration { .. } => {}
         PresentationEventView::Combat(combat) => {
             combat.round_durations = (0..combat.hp.len().saturating_sub(1).max(1))
                 .map(|round| {
@@ -983,11 +979,6 @@ impl Game {
                 view.zoom,
             );
             return;
-        }
-        if let PresentationEventView::Celebration { x, y, .. } = event {
-            assets
-                .art_tileset
-                .draw_fireworks(self.playback.progress(), project(*x, *y), view.zoom);
         }
         for (unit, phase) in self.playback.active() {
             let center = match event {

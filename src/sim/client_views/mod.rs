@@ -330,6 +330,7 @@ pub(crate) enum PresentationEventView {
         x: i32,
         y: i32,
         city: String,
+        ended: bool,
         duration: f64,
     },
     Move {
@@ -515,6 +516,8 @@ pub(crate) struct RenderedCityView {
     pub(crate) art_style: u8,
     pub(crate) art_era: u8,
     pub(crate) disorder: bool,
+    /// One of ours holding We Love the King Day.
+    pub(crate) celebrating: bool,
     pub(crate) walled: bool,
     pub(crate) capital: bool,
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or

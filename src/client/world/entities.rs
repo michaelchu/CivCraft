@@ -49,6 +49,11 @@ impl Game {
                 ..Default::default()
             },
         );
+        if city.celebrating {
+            assets
+                .art_tileset
+                .draw_fireworks(get_time(), center, world_zoom);
+        }
         if city.disorder {
             assets
                 .art_tileset
