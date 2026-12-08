@@ -132,11 +132,12 @@ impl Simulation {
     }
 
     pub(crate) fn strategic_priorities(&self, owner: usize) -> StrategicPriorities {
-        match self.advisor_cache.memos().strategic_priorities(owner) {
+        match self.ai.advisor_cache.memos().strategic_priorities(owner) {
             Some(Some(priorities)) => priorities,
             Some(None) => {
                 let priorities = self.strategic_priorities_uncached(owner);
-                self.advisor_cache
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_strategic_priorities(owner, priorities);
                 priorities
@@ -188,7 +189,8 @@ impl Simulation {
             })
             .count();
         let preparing = self
-            .ai_memory
+            .ai
+            .memory
             .war_plans
             .iter()
             .any(|(&(planner, target), plan)| {

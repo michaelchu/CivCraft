@@ -59,15 +59,16 @@ impl Simulation {
     }
 
     fn cached_offensive_output(&self, city: &City) -> i32 {
-        if self.advisor_cache.active() {
-            self.advisor_cache.memos().offensive_output(city.id)
+        if self.ai.advisor_cache.active() {
+            self.ai.advisor_cache.memos().offensive_output(city.id)
         } else {
             None
         }
         .unwrap_or_else(|| {
             let output = self.offensive_production_output(city);
-            if self.advisor_cache.active() {
-                self.advisor_cache
+            if self.ai.advisor_cache.active() {
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_offensive_output(city.id, output);
             }
@@ -76,7 +77,7 @@ impl Simulation {
     }
 
     fn offensive_production_output(&self, city: &City) -> i32 {
-        let cached = self.advisor_cache.memos().average_production(city.owner);
+        let cached = self.ai.advisor_cache.memos().average_production(city.owner);
         let average = cached.unwrap_or_else(|| {
             let mut count = 0;
             let mut total = 0;
@@ -85,8 +86,9 @@ impl Simulation {
                 total += self.city_forecast(other).shield_surplus();
             }
             let average = total / count.max(1);
-            if self.advisor_cache.active() {
-                self.advisor_cache
+            if self.ai.advisor_cache.active() {
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_average_production(city.owner, average);
             }
@@ -163,7 +165,7 @@ impl Simulation {
         unit: &Unit,
     ) -> std::collections::HashMap<u32, (i32, i32)> {
         let mut totals = std::collections::HashMap::new();
-        for (&id, &target) in &self.ai_memory.ground_targets {
+        for (&id, &target) in &self.ai.memory.ground_targets {
             if id == unit.id && unit.id != 0 {
                 continue;
             }
@@ -317,8 +319,9 @@ impl Simulation {
         prior: Option<AiBuildChoice>,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>, bool) {
         self.trace.count_operation("offensive_advice.calls", 1);
-        let cache_enabled = self.advisor_cache.active();
-        if cache_enabled && let Some(result) = self.advisor_cache.memos().offensive_advice(city.id)
+        let cache_enabled = self.ai.advisor_cache.active();
+        if cache_enabled
+            && let Some(result) = self.ai.advisor_cache.memos().offensive_advice(city.id)
         {
             self.trace.count_operation("offensive_advice.cache_hit", 1);
             return result;
@@ -327,8 +330,9 @@ impl Simulation {
             self.trace.count_operation("offensive_advice.cache_miss", 1);
         }
         let result = self.offensive_advice_with_prior(city, prior);
-        if self.advisor_cache.active() {
-            self.advisor_cache
+        if self.ai.advisor_cache.active() {
+            self.ai
+                .advisor_cache
                 .memos()
                 .remember_offensive_advice(city.id, result.clone());
         }
@@ -538,7 +542,7 @@ impl Simulation {
                     }
                 }
             }
-            if self.advisor_cache.active()
+            if self.ai.advisor_cache.active()
                 && let (Some(boat), Some(fmap)) = (target.ferry.as_ref(), ferry_path.take())
             {
                 let key = (
@@ -550,7 +554,7 @@ impl Simulation {
                     boat.hp,
                     boat.veteran,
                 );
-                self.advisor_cache.memos().return_overlap_map(key, fmap);
+                self.ai.advisor_cache.memos().return_overlap_map(key, fmap);
             }
             if selected.want > choice.map_or(0.0, |old| old.want) {
                 if target.new_ferry {

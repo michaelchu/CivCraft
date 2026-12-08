@@ -154,13 +154,14 @@ impl Simulation {
                 .filter_map(|id| self.unit_by_id(*id))
                 .any(predicate);
         }
-        if !self.advisor_cache.active() {
+        if !self.ai.advisor_cache.active() {
             return self
                 .units
                 .iter()
                 .any(|unit| (unit.x, unit.y) == (x, y) && predicate(unit));
         }
-        self.advisor_cache
+        self.ai
+            .advisor_cache
             .any_unit_at(self.map_wrap.index(x, y), &self.units, predicate)
     }
 
@@ -169,8 +170,9 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn city_at_cached(&self, x: i32, y: i32) -> Option<&City> {
-        if self.advisor_cache.active() {
+        if self.ai.advisor_cache.active() {
             let index = self
+                .ai
                 .advisor_cache
                 .city_index_at(self.map_wrap.index(x, y))?;
             self.cities.get(index)
@@ -185,28 +187,29 @@ impl Simulation {
         y: i32,
         predicate: impl Fn(&City) -> bool,
     ) -> bool {
-        if !self.advisor_cache.active() {
+        if !self.ai.advisor_cache.active() {
             return self
                 .cities
                 .iter()
                 .any(|city| (city.x, city.y) == (x, y) && predicate(city));
         }
-        self.advisor_cache
+        self.ai
+            .advisor_cache
             .city_index_at(self.map_wrap.index(x, y))
             .is_some_and(|index| predicate(&self.cities[index]))
     }
 
     pub(in crate::sim) fn advisor_continent_labels(&self) -> std::sync::Arc<[usize]> {
-        if self.advisor_cache.active() {
-            self.advisor_cache.continent_labels()
+        if self.ai.advisor_cache.active() {
+            self.ai.advisor_cache.continent_labels()
         } else {
             self.continent_labels()
         }
     }
 
     pub(in crate::sim) fn advisor_sea_regions(&self) -> std::sync::Arc<[usize]> {
-        if self.advisor_cache.active()
-            && let Some(labels) = self.advisor_cache.sea_region_labels(self.cities.len())
+        if self.ai.advisor_cache.active()
+            && let Some(labels) = self.ai.advisor_cache.sea_region_labels(self.cities.len())
         {
             return labels;
         }
@@ -239,7 +242,7 @@ impl Simulation {
         if first_bound > limit {
             return None;
         }
-        if self.advisor_cache.threats().enabled() {
+        if self.ai.advisor_cache.threats().enabled() {
             let goal = self.map_wrap.index(city.x, city.y);
             let key = DangerRouteKey {
                 owner: unit.owner,
@@ -248,7 +251,7 @@ impl Simulation {
                 allowance,
             };
             let tile_count = self.tiles.len();
-            return self.advisor_cache.threats().with_routes(|cache| {
+            return self.ai.advisor_cache.threats().with_routes(|cache| {
                 if let Some(costs) = cache.maps.get(&key) {
                     self.trace.count_operation("ai.danger_route.cache_hits", 1);
                     let spent = costs[goal];
@@ -401,13 +404,14 @@ impl Simulation {
     }
 
     pub(super) fn city_danger_arrival(&self, unit: &Unit, city: &City) -> Option<i32> {
-        if self.advisor_cache.threats().enabled() {
+        if self.ai.advisor_cache.threats().enabled() {
             let key = (unit.id, city.id);
-            if let Some(turns) = self.advisor_cache.threats().arrivals.borrow().get(&key) {
+            if let Some(turns) = self.ai.advisor_cache.threats().arrivals.borrow().get(&key) {
                 return *turns;
             }
             let turns = self.city_danger_arrival_uncached(unit, city);
-            self.advisor_cache
+            self.ai
+                .advisor_cache
                 .threats()
                 .arrivals
                 .borrow_mut()
@@ -479,9 +483,9 @@ impl Simulation {
     pub(in crate::sim) fn advisor_guard_city_assessment(&self, city: &City) -> GuardCityAssessment {
         let _profile = self.trace.profiler().scope("advisor.guard_city_assessment");
         self.trace.count_operation("guard_assessment.calls", 1);
-        let cache_enabled = self.advisor_cache.active();
+        let cache_enabled = self.ai.advisor_cache.active();
         if cache_enabled
-            && let Some(assessment) = self.advisor_cache.memos().guard_assessment(city.id)
+            && let Some(assessment) = self.ai.advisor_cache.memos().guard_assessment(city.id)
         {
             self.trace.count_operation("guard_assessment.cache_hit", 1);
             return assessment;
@@ -492,7 +496,8 @@ impl Simulation {
         let danger = self.advisor_guard_city_danger(city);
         let result = self.advisor_guard_city_assessment_with_danger(city, danger);
         if cache_enabled {
-            self.advisor_cache
+            self.ai
+                .advisor_cache
                 .memos()
                 .remember_guard_assessment(city.id, result);
         }
@@ -528,22 +533,23 @@ impl Simulation {
     /// route maps is shared across the cities instead of a goal-directed
     /// search per enemy unit and city.
     pub(in crate::sim) fn prefill_guard_dangers(&self, owner: usize) {
-        if self.advisor_cache.threats().enabled() {
+        if self.ai.advisor_cache.threats().enabled() {
             return;
         }
-        self.advisor_cache.threats().begin();
-        self.advisor_cache
+        self.ai.advisor_cache.threats().begin();
+        self.ai
+            .advisor_cache
             .threats()
             .sync_shared_routes(|| self.danger_route_signature());
         for city in self.cities.iter().filter(|city| city.owner == owner) {
             self.advisor_guard_city_danger(city);
         }
-        self.advisor_cache.threats().clear();
+        self.ai.advisor_cache.threats().clear();
     }
 
     fn advisor_guard_city_danger(&self, city: &City) -> super::planning::GuardDanger {
         let _profile = self.trace.profiler().scope("advisor.guard_city_danger");
-        self.planning.guard_danger().get_or_init(city.id, || {
+        self.ai.planning.guard_danger().get_or_init(city.id, || {
             let mut result = super::planning::GuardDanger {
                 danger: 0,
                 urgency: 0,
@@ -795,7 +801,7 @@ impl Simulation {
             if occupiers_only && !unit.kind.can_occupy_city() && !carries_occupiers {
                 return None;
             }
-            let turns = if unit.transport.is_none() && !self.advisor_cache.threats().enabled() {
+            let turns = if unit.transport.is_none() && !self.ai.advisor_cache.threats().enabled() {
                 let profile = (
                     unit.owner,
                     unit.kind.index(),

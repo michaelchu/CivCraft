@@ -16,7 +16,8 @@ impl Simulation {
         if !self.players[owner].ai {
             return 0.0;
         }
-        self.ai_memory
+        self.ai
+            .memory
             .tech_wants
             .get(&owner)
             .and_then(|wants| wants.get(tech.0))
@@ -25,14 +26,16 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn clear_ai_tech_wants(&mut self, owner: usize) {
-        self.ai_memory
+        self.ai
+            .memory
             .tech_wants
             .insert(owner, vec![0.0; Tech::storage_len()]);
     }
 
     pub(in crate::sim) fn add_ai_tech_want(&mut self, owner: usize, tech: Tech, want: f32) {
         let wants = self
-            .ai_memory
+            .ai
+            .memory
             .tech_wants
             .entry(owner)
             .or_insert_with(|| vec![0.0; Tech::storage_len()]);
@@ -164,7 +167,7 @@ impl Simulation {
             preview.record_ai_military_tech_wants(&city);
         }
         preview.record_ai_tech_effect_wants(owner);
-        preview.ai_memory.tech_wants.remove(&owner).unwrap()
+        preview.ai.memory.tech_wants.remove(&owner).unwrap()
     }
 
     pub(in crate::sim) fn advisor_city_output(&self, city: &City, granted: Option<Tech>) -> i32 {
@@ -172,14 +175,15 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn cached_advisor_city_output(&self, city: &City) -> i32 {
-        if self.advisor_cache.active()
-            && let Some(output) = self.advisor_cache.memos().advisor_city_output(city.id)
+        if self.ai.advisor_cache.active()
+            && let Some(output) = self.ai.advisor_cache.memos().advisor_city_output(city.id)
         {
             return output;
         }
         let output = self.advisor_city_output(city, None);
-        if self.advisor_cache.active() {
-            self.advisor_cache
+        if self.ai.advisor_cache.active() {
+            self.ai
+                .advisor_cache
                 .memos()
                 .remember_advisor_city_output(city.id, output);
         }
@@ -408,9 +412,10 @@ impl Simulation {
             })
             .collect();
         let cached = self
+            .ai
             .advisor_cache
             .active()
-            .then(|| self.advisor_cache.memos().unit_class_totals(owner))
+            .then(|| self.ai.advisor_cache.memos().unit_class_totals(owner))
             .flatten();
         let classes = cached.unwrap_or_else(|| {
             let mut classes = std::collections::BTreeMap::new();
@@ -419,8 +424,9 @@ impl Simulation {
                 *classes.entry(class).or_default() += 1;
             }
             let classes = std::sync::Arc::new(classes);
-            if self.advisor_cache.active() {
-                self.advisor_cache
+            if self.ai.advisor_cache.active() {
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_unit_class_totals(owner, classes.clone());
             }
@@ -445,7 +451,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn record_ai_tech_effect_wants(&mut self, owner: usize) {
-        self.advisor_cache.memos().clear_unit_class_totals(owner);
+        self.ai.advisor_cache.memos().clear_unit_class_totals(owner);
         let cities: Vec<_> = self.player_cities_ordered(owner).cloned().collect();
         let baselines = cities
             .iter()

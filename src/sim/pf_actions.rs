@@ -225,8 +225,8 @@ impl Simulation {
             seen,
             city_attack,
         );
-        if self.advisor_cache.active()
-            && let Some(action) = self.advisor_cache.memos().pf_action(key)
+        if self.ai.advisor_cache.active()
+            && let Some(action) = self.ai.advisor_cache.memos().pf_action(key)
         {
             self.trace.count_operation("pf_actions.cache_hits", 1);
             return action;
@@ -254,8 +254,11 @@ impl Simulation {
                 PfAction::None
             }
         };
-        if self.advisor_cache.active() {
-            self.advisor_cache.memos().remember_pf_action(key, action);
+        if self.ai.advisor_cache.active() {
+            self.ai
+                .advisor_cache
+                .memos()
+                .remember_pf_action(key, action);
         }
         action
     }

@@ -94,7 +94,8 @@ impl Simulation {
     }
 
     fn relationship_memory(&self, owner: usize, other: usize) -> RelationshipMemory {
-        self.ai_memory
+        self.ai
+            .memory
             .relationship_memory
             .get(&(owner, other))
             .copied()
@@ -115,7 +116,8 @@ impl Simulation {
         }
     }
     pub(in crate::sim) fn valid_relationship_memory(&self) -> bool {
-        self.ai_memory
+        self.ai
+            .memory
             .relationship_memory
             .iter()
             .all(|(&(owner, other), memory)| {
@@ -205,7 +207,8 @@ impl Simulation {
             }
             _ => unreachable!("unknown relationship incident"),
         }
-        self.ai_memory
+        self.ai
+            .memory
             .relationship_memory
             .insert((observer, other), memory);
         let snapshot = self.observe_relationship(observer, other);

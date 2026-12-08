@@ -325,7 +325,7 @@ impl Simulation {
             return "already_founded";
         }
         let cities = self.cities_owned_by(owner).count().max(1);
-        if self.ai_memory.tech_wants.get(&owner).is_some_and(|wants| {
+        if self.ai.memory.tech_wants.get(&owner).is_some_and(|wants| {
             wants
                 .iter()
                 .any(|v| *v >= cities as f32 * rules().ai.research_native_priority_per_city as f32)

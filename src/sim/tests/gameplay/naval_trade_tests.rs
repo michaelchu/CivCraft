@@ -30,7 +30,8 @@ impl Simulation {
         self.spawn_unit(1, UnitKind::Warrior, x, y);
         let target = self.spawn_unit(HUMAN, UnitKind::Battleship, tx, ty);
         self.units.last_mut().unwrap().hp = 1;
-        self.previous_naval_positions
+        self.ai
+            .previous_naval_positions
             .insert(target, offset_native_by_map(x, y, 5, 0));
         self.players[1]
             .known
@@ -72,7 +73,8 @@ impl Simulation {
             .unwrap();
         // dai_hunter_manage only pursues a faster target when the target's
         // observed last position forms an intercept vector (dist1 < dist2).
-        self.previous_naval_positions
+        self.ai
+            .previous_naval_positions
             .insert(target, offset_native_by_map(sx, sy, 2, 0));
         self.spawn_unit(HUMAN, UnitKind::Fighter, x, y);
         self.units.last_mut().unwrap().transport = Some(target);
@@ -105,7 +107,7 @@ impl Simulation {
     pub(crate) fn ai_ferry_registry_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.ai_memory.ferries = Default::default();
+        self.ai.memory.ferries = Default::default();
         self.flatten_terrain(Terrain::Sea);
         let ship = self.spawn_unit(1, UnitKind::Transport, 10, 24);
         let first = self.spawn_unit(1, UnitKind::Settler, 10, 24);
@@ -133,6 +135,6 @@ impl Simulation {
             && released
             && appointed
             && death_released
-            && self.ai_memory.ferries.valid(&self.units)
+            && self.ai.memory.ferries.valid(&self.units)
     }
 }

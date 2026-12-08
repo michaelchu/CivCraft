@@ -59,7 +59,7 @@ fn hunter_assigns_same_tile_missiles_only_when_a_real_hunt_begins() {
         sim.unit_by_id(hunter).unwrap().y,
     );
     let intercept = offset_native_by_map(hunter_position.0, hunter_position.1, 2, 0);
-    sim.previous_naval_positions.insert(target, intercept);
+    sim.ai.previous_naval_positions.insert(target, intercept);
     sim.cities.clear();
     sim.units
         .iter_mut()
@@ -102,8 +102,8 @@ fn selected_ruleset_hunter_role_dispatches_existing_hunter_management() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.cities.clear();
-    sim.hunter_targets.clear();
-    sim.previous_naval_positions.clear();
+    sim.ai.hunter_targets.clear();
+    sim.ai.previous_naval_positions.clear();
     for player in &mut sim.players {
         player.ai = false;
     }
@@ -114,16 +114,17 @@ fn selected_ruleset_hunter_role_dispatches_existing_hunter_management() {
     let far = offset_native_by_map(start.0, start.1, 5, 0);
     let hunter = sim.spawn_unit(1, UnitKind::Horseman, start.0, start.1);
     let target = sim.spawn_unit(HUMAN, UnitKind::Cavalry, far.0, far.1);
-    sim.previous_naval_positions
+    sim.ai
+        .previous_naval_positions
         .insert(target, offset_native_by_map(start.0, start.1, 10, 0));
     assert!(sim.apply(Command::EndTurn));
     let position = sim.unit_by_id(hunter).map(|unit| (unit.x, unit.y));
     assert!(
-        sim.hunter_targets.contains_key(&hunter)
+        sim.ai.hunter_targets.contains_key(&hunter)
             || position.is_some_and(|position| position != start),
         "a ruleset Hunter-role unit should enter hunter planning"
     );
-    assert_eq!(sim.previous_naval_positions.get(&target), Some(&far));
+    assert_eq!(sim.ai.previous_naval_positions.get(&target), Some(&far));
 }
 
 #[test]
@@ -138,17 +139,17 @@ fn hunter_stack_uses_native_prepend_order_and_keeps_raw_original_threat() {
         .clone();
     let target = sim.unit_by_id(carrier).unwrap().clone();
     let intercept = offset_native_by_map(hunter.x, hunter.y, 2, 0);
-    sim.previous_naval_positions.insert(carrier, intercept);
+    sim.ai.previous_naval_positions.insert(carrier, intercept);
     let second = sim.spawn_unit(HUMAN, UnitKind::Carrier, target.x, target.y);
     sim.units.iter_mut().find(|u| u.id == second).unwrap().hp = target.hp;
-    sim.previous_naval_positions.insert(second, intercept);
+    sim.ai.previous_naval_positions.insert(second, intercept);
     assert_eq!(
         sim.hunter_target(&hunter, &Default::default()).map(|v| v.0),
         Some(second)
     );
     // Original is compared without distance discount. The first unit in
     // the same stack therefore cannot displace the previous target.
-    sim.hunter_targets.insert(hunter_id, carrier);
+    sim.ai.hunter_targets.insert(hunter_id, carrier);
     assert_eq!(
         sim.hunter_target(&hunter, &Default::default()).map(|v| v.0),
         Some(carrier)
@@ -195,7 +196,8 @@ fn active_hunter_passes_over_a_cheap_ship_for_a_carrier() {
     game.tile_mut(x, y).terrain = Terrain::Sea;
     let transport = game.spawn_unit(HUMAN, UnitKind::Transport, x, y);
     game.units.last_mut().unwrap().hp = 1;
-    game.previous_naval_positions
+    game.ai
+        .previous_naval_positions
         .insert(carrier, offset_native_by_map(sub.x, sub.y, 2, 0));
     assert_eq!(
         game.hunter_target(&sub, &Default::default())
@@ -217,7 +219,7 @@ fn normal_targets_handicap_suppresses_hunter_and_ammunition_production() {
 fn distant_ground_missions_do_not_assume_a_one_way_air_sortie_is_recoverable() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, fighter, city) = game.ai_ground_invasion_fixture();
-    assert_eq!(game.ai_memory.ground_targets.get(&infantry), Some(&city));
+    assert_eq!(game.ai.memory.ground_targets.get(&infantry), Some(&city));
     let target = game.city_by_id(city).unwrap();
     let unit = game.unit_by_id(infantry).unwrap();
     assert!(
@@ -247,7 +249,7 @@ fn distant_ground_missions_do_not_assume_a_one_way_air_sortie_is_recoverable() {
 fn local_occupation_marks_only_undefended_cities_and_obeys_actual_movement_radius() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, _, city) = game.ai_ground_invasion_fixture();
-    game.ai_memory.ground_targets.clear();
+    game.ai.memory.ground_targets.clear();
     let target = game.city_by_id(city).unwrap().clone();
     let adjacent = offset_native_by_map(target.x, target.y, -1, 0);
     let unit = game.units.iter_mut().find(|u| u.id == infantry).unwrap();
@@ -273,7 +275,7 @@ fn indexed_invasion_markers_keep_allied_cargo_and_exclude_the_live_attacker() {
         .find(|unit| unit.id == cargo)
         .unwrap()
         .transport = Some(boat);
-    game.ai_memory.ground_targets.insert(boat, city);
+    game.ai.memory.ground_targets.insert(boat, city);
 
     let support = |game: &Simulation, except| {
         game.invasion_support(1, game.city_by_id(city).unwrap(), except)
@@ -297,7 +299,7 @@ fn indexed_invasion_markers_keep_allied_cargo_and_exclude_the_live_attacker() {
     assert_eq!(support(&game, boat), excluding_boat);
     game.end_ai_advisor_cache();
     game.list_order.end_planning();
-    game.ai_memory.ground_targets.remove(&boat);
+    game.ai.memory.ground_targets.remove(&boat);
     assert_eq!(game.offensive_invasion_support(1)[&city], excluding_boat);
 }
 
@@ -306,11 +308,11 @@ fn peace_and_defensive_reservations_cancel_ground_missions() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, _, city) = game.ai_ground_invasion_fixture();
     game.refresh_ground_invasions(1, &[infantry].into_iter().collect());
-    assert!(!game.ai_memory.ground_targets.contains_key(&infantry));
-    game.ai_memory.ground_targets.insert(infantry, city);
+    assert!(!game.ai.memory.ground_targets.contains_key(&infantry));
+    game.ai.memory.ground_targets.insert(infantry, city);
     game.sign_pact(1, HUMAN, Pact::Peace);
     game.refresh_ground_invasions(1, &Default::default());
-    assert!(!game.ai_memory.ground_targets.contains_key(&infantry));
+    assert!(!game.ai.memory.ground_targets.contains_key(&infantry));
     let target = game.city_by_id(city).unwrap();
     assert_eq!(game.invasion_support(1, target, 0), (0, 0));
 }
@@ -322,7 +324,7 @@ fn defended_overseas_force_keeps_its_invasion_until_capture() {
         result,
         (true, true, true),
         "plans{:?} units{:?} cities{:?}",
-        game.ai_memory.ground_targets,
+        game.ai.memory.ground_targets,
         game.units
             .iter()
             .map(|u| (u.id, u.owner, u.kind, u.x, u.y, u.hp, u.transport))
@@ -391,7 +393,7 @@ fn military_pickup_preserves_a_civilian_boss_until_released() {
             .is_none()
     );
     assert_eq!(
-        game.ai_memory.ferries.boats[&boat].state,
+        game.ai.memory.ferries.boats[&boat].state,
         ferries::FerryState::Assigned(reserved_passenger)
     );
     game.release_ai_ferry(reserved_passenger);
@@ -400,7 +402,7 @@ fn military_pickup_preserves_a_civilian_boss_until_released() {
             .contains(&boat)
     );
     assert_eq!(
-        game.ai_memory.ferries.boats[&boat].state,
+        game.ai.memory.ferries.boats[&boat].state,
         ferries::FerryState::Assigned(soldier)
     );
 }
@@ -435,7 +437,7 @@ fn worker_transport_dispatch_keeps_its_passenger_and_booking_without_ferry_manag
             .any(|u| u.id == passenger && u.transport == Some(boat))
     );
     assert_eq!(
-        game.ai_memory.ferries.boats[&boat].state,
+        game.ai.memory.ferries.boats[&boat].state,
         ferries::FerryState::Assigned(passenger)
     );
 }
@@ -444,9 +446,10 @@ fn worker_transport_dispatch_keeps_its_passenger_and_booking_without_ferry_manag
 fn military_delivery_releases_the_persisted_ferry_boss() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     assert_eq!(game.overseas_assault_test(false), (true, true, true));
-    assert!(!game.ai_memory.ferries.boats.is_empty());
+    assert!(!game.ai.memory.ferries.boats.is_empty());
     assert!(
-        game.ai_memory
+        game.ai
+            .memory
             .ferries
             .boats
             .values()

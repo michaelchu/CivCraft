@@ -115,7 +115,8 @@ impl Simulation {
             relation.until = 0;
             for pair in [(a, b), (b, a)] {
                 let memory = self
-                    .ai_memory
+                    .ai
+                    .memory
                     .diplomatic_memory
                     .entry(pair)
                     .or_insert_with(|| DiplomaticMemory::for_pair(pair.0, pair.1));

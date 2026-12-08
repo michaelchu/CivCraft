@@ -48,7 +48,7 @@ impl Simulation {
         y: i32,
         context: &CitySiteSearchContext<'_>,
     ) -> Option<CitySite> {
-        let cacheable = self.advisor_cache.active()
+        let cacheable = self.ai.advisor_cache.active()
             && matches!(founder.id, 0 | u32::MAX)
             && !self.units.iter().any(|unit| unit.id == founder.id);
         if !cacheable {
@@ -56,6 +56,7 @@ impl Simulation {
         }
         let index = self.map_wrap.index(x, y);
         if let Some(cached) = self
+            .ai
             .advisor_cache
             .memos()
             .virtual_city_site(founder.owner, index)
@@ -66,7 +67,7 @@ impl Simulation {
         self.trace
             .count_operation("settlement.site_cache_misses", 1);
         let result = self.city_site_result_impl(founder.owner, x, y, context);
-        self.advisor_cache.memos().remember_virtual_city_site(
+        self.ai.advisor_cache.memos().remember_virtual_city_site(
             founder.owner,
             index,
             self.tiles.len(),
@@ -82,12 +83,13 @@ impl Simulation {
         y: i32,
         government: Government,
     ) -> (i32, i32, i32) {
-        if !self.advisor_cache.active() && !self.founder_phase {
+        if !self.ai.advisor_cache.active() && !self.founder_phase {
             return self.city_tile_yields_under_government(city, x, y, false, None, government);
         }
         let owner = city.owner;
         let index = self.map_wrap.index(x, y);
         if let Some(output) = self
+            .ai
             .advisor_cache
             .memos()
             .virtual_city_tile_yield(owner, government, index)
@@ -99,24 +101,21 @@ impl Simulation {
         self.trace
             .count_operation("settlement.tile_yield_cache_misses", 1);
         let output = self.city_tile_yields_under_government(city, x, y, false, None, government);
-        self.advisor_cache.memos().remember_virtual_city_tile_yield(
-            owner,
-            government,
-            index,
-            self.tiles.len(),
-            output,
-        );
+        self.ai
+            .advisor_cache
+            .memos()
+            .remember_virtual_city_tile_yield(owner, government, index, self.tiles.len(), output);
         output
     }
 
     pub(super) fn clear_founder_phase_maps(&mut self) {
-        self.advisor_cache.clear_founder_maps();
+        self.ai.advisor_cache.clear_founder_maps();
     }
 
     pub(super) fn settlement_citymap(&self, owner: usize, except: Option<u32>) -> Vec<i32> {
-        let cache = self.founder_phase || self.advisor_cache.active();
+        let cache = self.founder_phase || self.ai.advisor_cache.active();
         let cached = cache
-            .then(|| self.advisor_cache.memos().settlement_base())
+            .then(|| self.ai.advisor_cache.memos().settlement_base())
             .flatten();
         let mut map = cached.unwrap_or_else(|| {
             let mut map = vec![0; self.tiles.len()];
@@ -133,13 +132,14 @@ impl Simulation {
                 map[self.map_wrap.index(city.x, city.y)] = -1;
             }
             if cache {
-                self.advisor_cache
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_settlement_base(map.clone());
             }
             map
         });
-        for (&id, reservation) in &self.ai_memory.settlement_targets {
+        for (&id, reservation) in &self.ai.memory.settlement_targets {
             if reservation.owner != owner
                 || Some(id) == except
                 || !self
@@ -169,7 +169,8 @@ impl Simulation {
 
     pub(super) fn prune_settlement_reservations(&mut self, owner: usize) {
         let invalid: Vec<_> = self
-            .ai_memory
+            .ai
+            .memory
             .settlement_targets
             .iter()
             .filter_map(|(&id, reservation)| {
@@ -180,14 +181,15 @@ impl Simulation {
             })
             .collect();
         for id in invalid {
-            self.ai_memory.settlement_targets.remove(&id);
+            self.ai.memory.settlement_targets.remove(&id);
             self.unit_goto_tiles.remove(&id);
-            self.ai_memory.worker_tasks.remove(&id);
+            self.ai.memory.worker_tasks.remove(&id);
         }
         // citymap_turn_init rebuilds future centers and crowding, but the
         // extra first-worker reservation exists only in the assignment turn.
         for reservation in self
-            .ai_memory
+            .ai
+            .memory
             .settlement_targets
             .values_mut()
             .filter(|entry| entry.owner == owner)
@@ -252,9 +254,9 @@ impl Simulation {
                     first_worker_tile: site.worker,
                 },
             );
-            self.ai_memory.worker_tasks.remove(&founder.id);
+            self.ai.memory.worker_tasks.remove(&founder.id);
             self.unit_goto_tiles.insert(founder.id, destination);
-            self.ai_memory.settlement_targets.insert(
+            self.ai.memory.settlement_targets.insert(
                 founder.id,
                 SettlementReservation {
                     owner: founder.owner,
@@ -282,13 +284,13 @@ impl Simulation {
         founder: &Unit,
         improvement: f32,
     ) -> bool {
-        if let Some(reservation) = self.ai_memory.settlement_targets.get(&founder.id).copied() {
+        if let Some(reservation) = self.ai.memory.settlement_targets.get(&founder.id).copied() {
             if reservation.owner != founder.owner
                 || !self.can_found_at(reservation.destination.0, reservation.destination.1)
             {
-                self.ai_memory.settlement_targets.remove(&founder.id);
+                self.ai.memory.settlement_targets.remove(&founder.id);
                 self.unit_goto_tiles.remove(&founder.id);
-                self.ai_memory.worker_tasks.remove(&founder.id);
+                self.ai.memory.worker_tasks.remove(&founder.id);
                 self.release_ai_ferry(founder.id);
                 return true; // daisettler.c BUILD_CITY cancels without same-turn recursion.
             }
@@ -316,7 +318,7 @@ impl Simulation {
                     && (unit.x, unit.y) == reservation.destination
             }) {
                 self.found_city(founder.id);
-                self.ai_memory.settlement_targets.remove(&founder.id);
+                self.ai.memory.settlement_targets.remove(&founder.id);
             }
             return true;
         }
@@ -352,7 +354,7 @@ impl Simulation {
                 unit.id == founder.id && unit.moves_left > 0 && (unit.x, unit.y) == destination
             }) {
                 self.found_city(founder.id);
-                self.ai_memory.settlement_targets.remove(&founder.id);
+                self.ai.memory.settlement_targets.remove(&founder.id);
             }
             true
         } else {
@@ -375,14 +377,15 @@ impl Simulation {
         self.trace.count_operation("settlement.site_searches", 1);
         let government = self.ai_goal_government(founder.owner);
         let reservations = self.settlement_citymap(founder.owner, Some(founder.id));
-        let cache_spacing = self.founder_phase || self.advisor_cache.active();
+        let cache_spacing = self.founder_phase || self.ai.advisor_cache.active();
         let cached = cache_spacing
-            .then(|| self.advisor_cache.memos().settlement_spacing())
+            .then(|| self.ai.advisor_cache.memos().settlement_spacing())
             .flatten();
         let city_distance_blocked = cached.unwrap_or_else(|| {
             let spacing: std::sync::Arc<[bool]> = self.city_distance_blocked_map().into();
             if cache_spacing {
-                self.advisor_cache
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_settlement_spacing(spacing.clone());
             }

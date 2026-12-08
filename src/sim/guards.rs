@@ -23,7 +23,8 @@ pub(super) enum GuardState {
 
 impl Simulation {
     pub(super) fn ai_guard_state(&self, charge: u32) -> GuardState {
-        self.ai_memory
+        self.ai
+            .memory
             .unit_guards
             .get(&charge)
             .copied()
@@ -32,25 +33,26 @@ impl Simulation {
 
     pub(super) fn clear_ai_guard(&mut self, charge: u32) {
         if let GuardState::Assigned(guard) = self.ai_guard_state(charge)
-            && self.ai_memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
+            && self.ai.memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
         {
-            self.ai_memory.guard_targets.remove(&guard);
+            self.ai.memory.guard_targets.remove(&guard);
         }
-        self.ai_memory.unit_guards.remove(&charge);
+        self.ai.memory.unit_guards.remove(&charge);
     }
 
     pub(super) fn clear_ai_charge(&mut self, guard: u32) {
-        if let Some(GuardTarget::Unit(charge)) = self.ai_memory.guard_targets.remove(&guard)
+        if let Some(GuardTarget::Unit(charge)) = self.ai.memory.guard_targets.remove(&guard)
             && self.ai_guard_state(charge) == GuardState::Assigned(guard)
         {
-            self.ai_memory.unit_guards.remove(&charge);
+            self.ai.memory.unit_guards.remove(&charge);
         }
     }
 
     pub(super) fn request_ai_guard(&mut self, charge: u32) {
         self.clear_ai_guard(charge);
         if self.units.iter().any(|u| u.id == charge) {
-            self.ai_memory
+            self.ai
+                .memory
                 .unit_guards
                 .insert(charge, GuardState::Wanted);
         }
@@ -79,11 +81,12 @@ impl Simulation {
         self.clear_ai_charge(guard);
         if let GuardTarget::Unit(charge) = target {
             self.clear_ai_guard(charge);
-            self.ai_memory
+            self.ai
+                .memory
                 .unit_guards
                 .insert(charge, GuardState::Assigned(guard));
         }
-        self.ai_memory.guard_targets.insert(guard, target);
+        self.ai.memory.guard_targets.insert(guard, target);
         true
     }
 
@@ -93,7 +96,8 @@ impl Simulation {
     }
 
     pub(super) fn validate_ai_guards(&self) -> bool {
-        self.ai_memory
+        self.ai
+            .memory
             .guard_targets
             .iter()
             .all(|(&guard, &target)| {
@@ -115,11 +119,11 @@ impl Simulation {
                         .any(|c| c.id == id && c.owner == actor.owner),
                 }
             })
-            && self.ai_memory.unit_guards.iter().all(|(&charge, &state)| {
+            && self.ai.memory.unit_guards.iter().all(|(&charge, &state)| {
                 self.units.iter().any(|u| u.id == charge)
                     && match state {
                         GuardState::Assigned(id) => {
-                            self.ai_memory.guard_targets.get(&id)
+                            self.ai.memory.guard_targets.get(&id)
                                 == Some(&GuardTarget::Unit(charge))
                         }
                         _ => true,
@@ -129,7 +133,8 @@ impl Simulation {
 
     pub(super) fn refresh_ai_guards(&mut self) {
         let invalid: Vec<_> = self
-            .ai_memory
+            .ai
+            .memory
             .guard_targets
             .iter()
             .filter_map(|(&guard, &target)| {
@@ -148,13 +153,13 @@ impl Simulation {
         for guard in invalid {
             self.clear_ai_charge(guard);
         }
-        self.ai_memory.unit_guards.retain(|&charge, state| {
+        self.ai.memory.unit_guards.retain(|&charge, state| {
             self.units.iter().any(|u| u.id == charge)
                 && match *state {
                     GuardState::None => false,
                     GuardState::Wanted => true,
                     GuardState::Assigned(guard) => {
-                        self.ai_memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
+                        self.ai.memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
                     }
                 }
         });
@@ -313,13 +318,15 @@ impl Simulation {
 
     fn ai_charge_goal(&self, charge: &Unit) -> Option<(i32, i32)> {
         self.unit_goto_tiles.get(&charge.id).copied().or_else(|| {
-            self.ai_memory
+            self.ai
+                .memory
                 .ground_targets
                 .get(&charge.id)
                 .and_then(|id| self.city_by_id(*id))
                 .map(|c| (c.x, c.y))
                 .or_else(|| {
-                    self.ai_memory
+                    self.ai
+                        .memory
                         .settlement_targets
                         .get(&charge.id)
                         .map(|t| t.destination)
@@ -644,9 +651,9 @@ impl Simulation {
             return false;
         }
         if actor.transport.is_some() {
-            return self.ai_memory.guard_targets.contains_key(&id);
+            return self.ai.memory.guard_targets.contains_key(&id);
         }
-        if let Some(target) = self.ai_memory.guard_targets.get(&id).copied() {
+        if let Some(target) = self.ai.memory.guard_targets.get(&id).copied() {
             let keep = match target {
                 GuardTarget::Unit(charge) => self.unit_by_id(charge).is_some_and(|u| {
                     u.owner == actor.owner
@@ -665,13 +672,13 @@ impl Simulation {
                 self.unit_goto_tiles.remove(&id);
             }
         }
-        if !self.ai_memory.guard_targets.contains_key(&id)
+        if !self.ai.memory.guard_targets.contains_key(&id)
             && actor.hp * 4 >= actor.max_hit_points()
             && Self::guard_defender_role(actor.kind)
             && let Some((target, _)) = self.look_for_ai_charge(&actor)
         {
             self.assign_ai_guard(id, target);
-            self.ai_memory.ground_targets.remove(&id);
+            self.ai.memory.ground_targets.remove(&id);
             let goal = match target {
                 GuardTarget::Unit(charge) => self.unit_by_id(charge).map(|u| (u.x, u.y)),
                 GuardTarget::City(city) => self.city_by_id(city).map(|c| (c.x, c.y)),
@@ -680,7 +687,7 @@ impl Simulation {
                 self.unit_goto_tiles.insert(id, goal);
             }
         }
-        let Some(target) = self.ai_memory.guard_targets.get(&id).copied() else {
+        let Some(target) = self.ai.memory.guard_targets.get(&id).copied() else {
             return false;
         };
         if actor.kind.fuel_capacity() > 0 {

@@ -119,7 +119,7 @@ impl Achievement {
 
 impl Simulation {
     pub(super) fn continent_labels(&self) -> std::sync::Arc<[usize]> {
-        self.planning.continents(&self.tiles, self.map_wrap)
+        self.ai.planning.continents(&self.tiles, self.map_wrap)
     }
 
     fn map_known_at_percent(&self, owner: usize, percent: i32) -> bool {

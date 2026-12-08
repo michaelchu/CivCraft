@@ -296,8 +296,9 @@ impl super::Simulation {
                             boat.hp,
                             boat.veteran,
                         );
-                        if self.advisor_cache.active()
-                            && let Some(cached) = self.advisor_cache.memos().take_overlap_map(key)
+                        if self.ai.advisor_cache.active()
+                            && let Some(cached) =
+                                self.ai.advisor_cache.memos().take_overlap_map(key)
                         {
                             cached
                         } else {
@@ -374,7 +375,7 @@ impl super::Simulation {
                     }
                 }
                 let _score_profile = profiler.scope("offense.target_search.city_scoring");
-                let (defender, vulnerability) = if virtual_unit && self.advisor_cache.active() {
+                let (defender, vulnerability) = if virtual_unit && self.ai.advisor_cache.active() {
                     let key = (
                         enemy.id,
                         seed.owner,
@@ -383,7 +384,7 @@ impl super::Simulation {
                         turns <= 1,
                         virtual_unit,
                     );
-                    if let Some(cached) = self.advisor_cache.memos().anticipated_defender(key) {
+                    if let Some(cached) = self.ai.advisor_cache.memos().anticipated_defender(key) {
                         cached
                     } else {
                         let defender =
@@ -398,7 +399,8 @@ impl super::Simulation {
                             )
                         });
                         let entry = (defender, vulnerability);
-                        self.advisor_cache
+                        self.ai
+                            .advisor_cache
                             .memos()
                             .remember_anticipated_defender(key, entry.clone());
                         entry
@@ -558,7 +560,7 @@ impl super::Simulation {
         let keep_ferry_map =
             virtual_unit && best.as_ref().is_some_and(|target| target.ferry.is_some());
         if !keep_ferry_map
-            && self.advisor_cache.active()
+            && self.ai.advisor_cache.active()
             && let (Some(boat), Some(fmap)) = (ferry.as_ref(), ferry_map.take())
         {
             let key = (
@@ -570,7 +572,7 @@ impl super::Simulation {
                 boat.hp,
                 boat.veteran,
             );
-            self.advisor_cache.memos().return_overlap_map(key, fmap);
+            self.ai.advisor_cache.memos().return_overlap_map(key, fmap);
         }
         if !virtual_unit && let Some(target) = best.as_mut() {
             let goal = target

@@ -289,7 +289,8 @@ impl Simulation {
                 continue;
             }
             let memory = self
-                .ai_memory
+                .ai
+                .memory
                 .diplomatic_memory
                 .entry(key)
                 .or_insert_with(|| DiplomaticMemory::for_pair(key.0, key.1));
@@ -302,8 +303,8 @@ impl Simulation {
         if made_peace && previous.is_some() {
             self.break_alliances_by_peace(a, b);
         }
-        self.ai_memory.war_plans.remove(&(a, b));
-        self.ai_memory.war_plans.remove(&(b, a));
+        self.ai.memory.war_plans.remove(&(a, b));
+        self.ai.memory.war_plans.remove(&(b, a));
         if matches!(proposed, Pact::Peace | Pact::Armistice) {
             let mut returned_to_normalcy = Vec::new();
             for owner in [a, b] {

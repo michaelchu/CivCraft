@@ -129,14 +129,15 @@ impl Simulation {
     }
 
     pub(crate) fn observed_air_raid_turn(&self, victim: usize, attacker: usize) -> Option<i32> {
-        self.ai_memory
+        self.ai
+            .memory
             .air_raid_turn
             .get(&(victim, attacker))
             .copied()
     }
 
     pub(crate) fn city_bombed_turn(&self, city_id: u32) -> Option<i32> {
-        self.ai_memory.city_bombed_turn.get(&city_id).copied()
+        self.ai.memory.city_bombed_turn.get(&city_id).copied()
     }
 
     fn rebase_carrier_at(&self, unit: &Unit, x: i32, y: i32) -> Option<u32> {
@@ -197,7 +198,7 @@ impl Simulation {
         if !self.can_begin_rebase(unit) {
             return Vec::new();
         }
-        let static_sites = self.planning.airfields(&self.tiles, self.map_wrap);
+        let static_sites = self.ai.planning.airfields(&self.tiles, self.map_wrap);
         let mut bases: Vec<_> = self
             .cities
             .iter()
@@ -1218,11 +1219,12 @@ impl Simulation {
         city_id: Option<u32>,
     ) {
         if victim_owner != attacker_owner {
-            self.ai_memory
+            self.ai
+                .memory
                 .air_raid_turn
                 .insert((victim_owner, attacker_owner), self.turn);
             if let Some(cid) = city_id {
-                self.ai_memory.city_bombed_turn.insert(cid, self.turn);
+                self.ai.memory.city_bombed_turn.insert(cid, self.turn);
             }
         }
     }
@@ -1324,7 +1326,7 @@ impl Simulation {
                 value +=
                     0.25 * (0.25 * f64::from((city.size - 1).max(0)) + 0.5 * improvements as f64);
             }
-            if self.ai_memory.ground_targets.iter().any(|(&id, &target)| {
+            if self.ai.memory.ground_targets.iter().any(|(&id, &target)| {
                 target == city.id
                     && self
                         .unit_by_id(id)
@@ -1366,7 +1368,7 @@ impl Simulation {
             }
             if let Some(city) = hostile_city
                 && city.has_building(crate::rules::Building::SAM_BATTERY)
-                && self.ai_memory.city_bombed_turn.contains_key(&city.id)
+                && self.ai.memory.city_bombed_turn.contains_key(&city.id)
             {
                 let sam_factor = if attacker.kind.is_stealth_aircraft() {
                     0.95
@@ -1449,7 +1451,7 @@ impl Simulation {
             if boss.kind.fuel_capacity() == 0 {
                 return (false, done);
             }
-            if boss.moves_left > 0 && !self.ai_memory.guard_targets.contains_key(&boss.id) {
+            if boss.moves_left > 0 && !self.ai.memory.guard_targets.contains_key(&boss.id) {
                 self.run_ai_strike_aircraft(&boss);
             }
             let Some(ship) = self

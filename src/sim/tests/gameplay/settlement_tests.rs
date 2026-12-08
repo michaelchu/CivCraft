@@ -99,7 +99,7 @@ impl Simulation {
     pub(crate) fn ai_settlement_goal_government_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.ai_memory.settlement_targets.clear();
+        self.ai.memory.settlement_targets.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Plains;
             tile.resource = Some(Resource::Wheat);
@@ -179,8 +179,8 @@ impl Simulation {
     pub(crate) fn settlement_reservation_order_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.ai_memory.settlement_targets.clear();
-        self.ai_memory.government_cache.clear();
+        self.ai.memory.settlement_targets.clear();
+        self.ai.memory.government_cache.clear();
         self.city_rapture.clear();
         self.players[1].government = Government::COMMUNISM;
         for tile in &mut self.tiles {
@@ -233,7 +233,8 @@ impl Simulation {
             .is_none();
         self.reserve_settlement_site(&founder, home);
         let stored = self
-            .ai_memory
+            .ai
+            .memory
             .settlement_targets
             .get(&id)
             .is_some_and(|reservation| {

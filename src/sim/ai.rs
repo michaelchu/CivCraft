@@ -24,6 +24,21 @@ pub(super) use ground_invasion::SharedInvasionSupport;
 mod hunter;
 mod planning;
 pub(super) use planning::{MovementConnectivity, PlanningCaches};
+
+/// Everything the AI carries between turns.
+#[derive(Clone, Default)]
+pub(in crate::sim) struct AiState {
+    /// Per-civilization AI plans, targets and diplomatic memory.
+    pub(in crate::sim) memory: super::ai_memory::AiMemory,
+    /// Reconstructible caches for the planning passes.
+    pub(in crate::sim) planning: PlanningCaches,
+    /// Per-pass memoization while advisors run.
+    pub(in crate::sim) advisor_cache: super::advisors::AdvisorCaches,
+    /// Which unit each naval hunter is chasing.
+    pub(in crate::sim) hunter_targets: std::collections::HashMap<u32, u32>,
+    /// Where each hunted ship stood last turn.
+    pub(in crate::sim) previous_naval_positions: std::collections::HashMap<u32, (i32, i32)>,
+}
 mod space_race;
 mod unit_automation;
 
@@ -145,12 +160,12 @@ impl Simulation {
                     || unit.kind.is_naval()
                     || unit.kind.is_aircraft()
                     || unit.transport.is_some()
-                    || self.ai_memory.guard_targets.contains_key(&unit.id)
-                    || self.ai_memory.ground_targets.contains_key(&unit.id)
-                    || self.ai_memory.settlement_targets.contains_key(&unit.id)
-                    || self.hunter_targets.contains_key(&unit.id)
-                    || self.ai_memory.ferries.passengers.contains_key(&unit.id)
-                    || self.ai_memory.ferries.boats.contains_key(&unit.id)
+                    || self.ai.memory.guard_targets.contains_key(&unit.id)
+                    || self.ai.memory.ground_targets.contains_key(&unit.id)
+                    || self.ai.memory.settlement_targets.contains_key(&unit.id)
+                    || self.ai.hunter_targets.contains_key(&unit.id)
+                    || self.ai.memory.ferries.passengers.contains_key(&unit.id)
+                    || self.ai.memory.ferries.boats.contains_key(&unit.id)
                 {
                     return None;
                 }
@@ -211,7 +226,7 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.tech_and_registries");
         let _profile = profiler.scope("ai.first_activity.tech_wants");
-        let owns_advisor_cache = !self.advisor_cache.active();
+        let owns_advisor_cache = !self.ai.advisor_cache.active();
         if owns_advisor_cache {
             self.begin_ai_advisor_cache();
         }
@@ -339,7 +354,7 @@ impl Simulation {
         let mut ferry_managed = std::collections::HashSet::new();
         drop(_profile);
         let _profile = profiler.scope("ai.units");
-        self.planning.begin_units();
+        self.ai.planning.begin_units();
         self.prefill_guard_dangers(owner);
         let want_turn_summary = owner != BARBARIANS
             && self
@@ -428,7 +443,7 @@ impl Simulation {
                 }
                 let _profile = profiler.scope("ai.units.assigned_guard");
                 let guarded =
-                    self.ai_memory.guard_targets.contains_key(&id) && self.run_ai_guard(id);
+                    self.ai.memory.guard_targets.contains_key(&id) && self.run_ai_guard(id);
                 drop(_profile);
                 if guarded {
                     break 'dispatch "guard";
@@ -467,7 +482,7 @@ impl Simulation {
                 if unit.kind.is_naval()
                     && unit.kind != UnitKind::Submarine
                     && unit.kind.transport_capacity() > 0
-                    && !self.hunter_targets.contains_key(&id)
+                    && !self.ai.hunter_targets.contains_key(&id)
                 {
                     let _profile = profiler.scope("ai.units.source_ferry");
                     let (handled, done) = self.run_source_air_ferry(&unit);
@@ -539,7 +554,7 @@ impl Simulation {
                                 .get(&id)
                                 .is_some_and(|target| self.run_ground_mission(&unit, target))
                             {
-                                self.ai_memory.ground_targets.remove(&id);
+                                self.ai.memory.ground_targets.remove(&id);
                                 self.unit_goto_tiles.remove(&id);
                                 self.run_auto_explorer(id);
                                 break 'dispatch "fallback_explore";
@@ -678,7 +693,8 @@ impl Simulation {
 
     pub(super) fn prune_ai_player_units(&mut self) {
         let alive: std::collections::HashSet<_> = self.units.iter().map(|u| u.id).collect();
-        self.ai_memory
+        self.ai
+            .memory
             .ground_targets
             .retain(|id, _| alive.contains(id));
     }

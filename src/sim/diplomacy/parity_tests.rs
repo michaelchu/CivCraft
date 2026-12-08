@@ -160,7 +160,7 @@ fn technology_clauses_append_remove_and_execute_atomically() {
 #[test]
 fn treaty_expiry_and_ai_diplomacy_run_at_separate_boundaries() {
     let mut game = war_planning_game();
-    game.ai_memory.war_plans.insert(
+    game.ai.memory.war_plans.insert(
         (1, HUMAN),
         WarPlan {
             countdown: 0,
@@ -204,14 +204,15 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
         relation.until = 0;
         relation.trust = [3000; 2];
     }
-    game.ai_memory
+    game.ai
+        .memory
         .diplomatic_memory
         .entry((HUMAN, 2))
         .or_default()
         .spam = 0;
     game.make_diplomatic_contact(HUMAN, 2);
     game.make_diplomatic_contact(1, 2);
-    game.ai_memory.war_plans.insert(
+    game.ai.memory.war_plans.insert(
         (1, 2),
         WarPlan {
             countdown: 0,

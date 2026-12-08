@@ -6,12 +6,12 @@ fn city_fixture(size: i32) -> (Simulation, u32) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    game.ai_memory.ground_targets.clear();
-    game.ai_memory.settlement_targets.clear();
-    game.ai_memory.guard_targets.clear();
-    game.ai_memory.unit_guards.clear();
-    game.hunter_targets.clear();
-    game.ai_memory.ferries = Default::default();
+    game.ai.memory.ground_targets.clear();
+    game.ai.memory.settlement_targets.clear();
+    game.ai.memory.guard_targets.clear();
+    game.ai.memory.unit_guards.clear();
+    game.ai.hunter_targets.clear();
+    game.ai.memory.ferries = Default::default();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.resource = None;
@@ -94,7 +94,8 @@ fn city_defender_emergency_can_take_over_an_existing_guard_role() {
     game.create_city(1, 18, 24);
     let other_city = game.cities[1].id;
     let defender = game.spawn_unit(1, UnitKind::Warrior, x, y);
-    game.ai_memory
+    game.ai
+        .memory
         .guard_targets
         .insert(defender, crate::sim::guards::GuardTarget::City(other_city));
     add_danger(&mut game, x, y);
@@ -102,7 +103,7 @@ fn city_defender_emergency_can_take_over_an_existing_guard_role() {
     let selected = game.assign_ai_city_defenders(1);
 
     assert!(selected.contains(&defender));
-    assert!(!game.ai_memory.guard_targets.contains_key(&defender));
+    assert!(!game.ai.memory.guard_targets.contains_key(&defender));
 }
 
 #[test]
@@ -168,7 +169,7 @@ fn hunter_role_runs_before_assigned_city_defense() {
     game.run_ai_player(1);
 
     assert!(
-        game.hunter_targets.contains_key(&hunter)
+        game.ai.hunter_targets.contains_key(&hunter)
             || game
                 .unit_by_id(hunter)
                 .is_some_and(|unit| (unit.x, unit.y) != start)

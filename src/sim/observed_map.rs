@@ -172,17 +172,23 @@ impl Simulation {
         &self,
         observer: usize,
     ) -> (std::sync::Arc<[bool]>, std::sync::Arc<[bool]>) {
-        if self.advisor_cache.active() {
+        if self.ai.advisor_cache.active() {
             let revision = (
                 self.list_order.tile_revision(),
                 self.units.len(),
                 self.cities.len(),
             );
-            if let Some(layers) = self.advisor_cache.memos().sight_layers(observer, revision) {
+            if let Some(layers) = self
+                .ai
+                .advisor_cache
+                .memos()
+                .sight_layers(observer, revision)
+            {
                 return layers;
             }
             let layers = self.build_observer_sight_layers(observer);
-            self.advisor_cache
+            self.ai
+                .advisor_cache
                 .memos()
                 .remember_sight_layers(observer, revision, layers.clone());
             return layers;
@@ -191,7 +197,7 @@ impl Simulation {
     }
 
     pub(crate) fn has_main_sight_at(&self, observer: usize, x: i32, y: i32) -> bool {
-        if self.advisor_cache.active() {
+        if self.ai.advisor_cache.active() {
             let index = self.map_wrap.index(x, y);
             return self.observer_sight_layers(observer).0[index];
         }
@@ -224,7 +230,7 @@ impl Simulation {
 
     pub(crate) fn unit_is_visible_from_sources(&self, observer: usize, target: &Unit) -> bool {
         let requires_detection = self.unit_vision_layer_for(target.kind).requires_detection();
-        if self.advisor_cache.active() {
+        if self.ai.advisor_cache.active() {
             let index = self.map_wrap.index(target.x, target.y);
             let (main, stealth) = self.observer_sight_layers(observer);
             return main[index]

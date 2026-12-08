@@ -198,7 +198,7 @@ impl WorldBuilder<'_> {
         self.game.cities.clear();
         self.game.diplomacy.relations.clear();
         self.game.diplomacy.vassalage = Default::default();
-        self.game.ai_memory.war_plans.clear();
+        self.game.ai.memory.war_plans.clear();
         for player in &mut self.game.players {
             player.ai = false;
         }

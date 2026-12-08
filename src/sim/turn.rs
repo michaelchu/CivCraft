@@ -105,7 +105,7 @@ impl Simulation {
         self.run_ai_worker_phase(BARBARIANS);
         drop(_profile);
         let _profile = profiler.scope("turn.prune_and_trade_routes");
-        self.ai_memory.free_bulbs.clear();
+        self.ai.memory.free_bulbs.clear();
         self.prune_ai_player_units();
         // Route connectivity is an actor-free CivCraft adapter for C2C3's
         // Caravan/Freight delivery step. Resolve it globally after all worker
@@ -221,14 +221,14 @@ impl Simulation {
         self.refresh_city_governors();
         // Historical field name is retained for save compatibility; hunter
         // interception needs previous positions of land and sea units alike.
-        self.previous_naval_positions = self
+        self.ai.previous_naval_positions = self
             .units
             .iter()
             .map(|unit| (unit.id, (unit.x, unit.y)))
             .collect();
-        self.hunter_targets.retain(|hunter, target| {
-            self.previous_naval_positions.contains_key(hunter)
-                && self.previous_naval_positions.contains_key(target)
+        self.ai.hunter_targets.retain(|hunter, target| {
+            self.ai.previous_naval_positions.contains_key(hunter)
+                && self.ai.previous_naval_positions.contains_key(target)
         });
         drop(_profile);
         self.trace.phase(trace::Phase::TurnEnd);

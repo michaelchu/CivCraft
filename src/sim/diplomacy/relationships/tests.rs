@@ -8,10 +8,10 @@ fn plans_and_senate_refusals_do_not_earn_ally_support() {
     game.set_scenario_diplomacy(1, 2, Pact::Alliance, 1, [6000; 2]);
     game.set_scenario_diplomacy(HUMAN, 2, Pact::War, 1, [0; 2]);
     game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Alliance);
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
     game.players[1].government = Government::DEMOCRACY;
     assert!(!game.cancel_pact(1, HUMAN));
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
 }
 
 #[test]
@@ -89,16 +89,16 @@ fn offers_and_gifts_do_not_create_completed_exchange_memory() {
     game.remember_completed_trade(HUMAN, 1, &offer);
     offer.terms[1].gold = 10;
     game.remember_completed_trade(HUMAN, 1, &offer);
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
     offer.terms[1].gold = 0;
     offer.terms[1].technology = Some(Tech::IRON_WORKING);
     assert!(!game.execute_offer(HUMAN, 1, &offer));
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
     offer.terms[0].gold = 0;
     game.remember_completed_trade(HUMAN, 1, &offer);
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
     game.begin_ai_war_plan(1, HUMAN, 5, WarReason::Alliance);
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
 }
 
 #[test]
@@ -141,7 +141,8 @@ fn relationship_memory_survives_saves_and_rejects_corrupt_history() {
         loaded.encode_campaign().unwrap()
     );
     let memory = game
-        .ai_memory
+        .ai
+        .memory
         .relationship_memory
         .get_mut(&(1, HUMAN))
         .unwrap();
@@ -149,7 +150,8 @@ fn relationship_memory_survives_saves_and_rejects_corrupt_history() {
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     let memory = game
-        .ai_memory
+        .ai
+        .memory
         .relationship_memory
         .get_mut(&(1, HUMAN))
         .unwrap();

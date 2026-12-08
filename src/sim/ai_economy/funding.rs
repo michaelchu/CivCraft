@@ -73,7 +73,7 @@ impl Simulation {
         // Diplomacy asks this outside any advisor pass. Share guard
         // assessments, threat routes and defender choices across the
         // owner's cities the way the other advisor entry points do.
-        let owns_advisor_cache = !self.advisor_cache.active();
+        let owns_advisor_cache = !self.ai.advisor_cache.active();
         if owns_advisor_cache {
             self.begin_ai_advisor_cache();
         }

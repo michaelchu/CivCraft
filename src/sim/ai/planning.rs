@@ -227,7 +227,8 @@ impl MovementConnectivity {
 
 impl Simulation {
     pub(in crate::sim) fn sea_region_labels(&self) -> Arc<[usize]> {
-        self.planning
+        self.ai
+            .planning
             .sea_regions(&self.tiles, &self.cities, self.map_wrap)
     }
 
@@ -309,11 +310,11 @@ impl Simulation {
         self.sync_list_order();
         self.list_order
             .begin_planning(&self.units, &self.cities, self.map_wrap);
-        self.planning.begin();
+        self.ai.planning.begin();
     }
 
     pub(super) fn end_ai_planning(&mut self) {
-        self.planning.finish();
+        self.ai.planning.finish();
         self.list_order.end_planning();
     }
 }

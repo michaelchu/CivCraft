@@ -10,7 +10,8 @@ fn spatial_queries_refresh_outside_planning_and_between_players() {
     let index = game.map_wrap.index(point.0, point.1);
     assert_eq!(game.continent_labels()[index], 0);
     assert!(
-        game.planning
+        game.ai
+            .planning
             .airfields(&game.tiles, game.map_wrap)
             .is_empty()
     );
@@ -18,7 +19,7 @@ fn spatial_queries_refresh_outside_planning_and_between_players() {
     game.tile_mut(point.0, point.1).base = Some(Base::Airstrip);
     assert_ne!(game.continent_labels()[index], 0);
     assert_eq!(
-        &*game.planning.airfields(&game.tiles, game.map_wrap),
+        &*game.ai.planning.airfields(&game.tiles, game.map_wrap),
         &[point]
     );
 
@@ -26,7 +27,7 @@ fn spatial_queries_refresh_outside_planning_and_between_players() {
     let labels = game.continent_labels();
     assert!(Arc::ptr_eq(&labels, &game.continent_labels()));
     assert_eq!(
-        &*game.planning.airfields(&game.tiles, game.map_wrap),
+        &*game.ai.planning.airfields(&game.tiles, game.map_wrap),
         &[point]
     );
     game.end_ai_planning();
@@ -35,7 +36,8 @@ fn spatial_queries_refresh_outside_planning_and_between_players() {
     game.begin_ai_planning();
     assert_eq!(game.continent_labels()[index], 0);
     assert!(
-        game.planning
+        game.ai
+            .planning
             .airfields(&game.tiles, game.map_wrap)
             .is_empty()
     );
@@ -61,7 +63,7 @@ fn unit_planning_freezes_enemy_danger_but_recomputes_garrison_defense() {
     game.units[enemy_index].kind = UnitKind::Worker;
     assert_eq!(game.advisor_guard_city_assessment(&city).danger, 0);
     game.units[enemy_index].kind = UnitKind::Warrior;
-    game.planning.begin_units();
+    game.ai.planning.begin_units();
     let initial = game.advisor_guard_city_assessment(&city);
     assert!(initial.danger > 0);
     assert_eq!(initial.defense, 0);
@@ -75,7 +77,7 @@ fn unit_planning_freezes_enemy_danger_but_recomputes_garrison_defense() {
 
     assert_eq!(game.advisor_guard_city_assessment(&city).danger, 0);
     game.begin_ai_planning();
-    game.planning.begin_units();
+    game.ai.planning.begin_units();
     assert_eq!(game.advisor_guard_city_assessment(&city).danger, 0);
     game.end_ai_planning();
 }
@@ -98,10 +100,11 @@ fn planning_cache_population_and_clone_cleanup_preserve_campaign_and_future_turn
     game.begin_ai_planning();
     let labels = game.continent_labels();
     let airfields = game
+        .ai
         .planning
         .airfields(&game.tiles, game.map_wrap)
         .into_owned();
-    game.planning.begin_units();
+    game.ai.planning.begin_units();
     for city in &game.cities {
         game.advisor_guard_city_assessment(city);
     }
@@ -110,7 +113,7 @@ fn planning_cache_population_and_clone_cleanup_preserve_campaign_and_future_turn
     clone.end_ai_planning();
     assert!(Arc::ptr_eq(&labels, &game.continent_labels()));
     assert_eq!(
-        &*game.planning.airfields(&game.tiles, game.map_wrap),
+        &*game.ai.planning.airfields(&game.tiles, game.map_wrap),
         airfields
     );
     assert_eq!(bincode::serialize(&game.observed_map).unwrap(), memory);

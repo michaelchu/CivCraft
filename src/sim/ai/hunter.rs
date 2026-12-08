@@ -34,6 +34,7 @@ impl Simulation {
         // veterancy and positional effects affect PF, but not this decision.
         if hunter.kind.stats().moves < target.kind.stats().moves
             && !self
+                .ai
                 .previous_naval_positions
                 .get(&target.id)
                 .is_some_and(|&(x, y)| {
@@ -114,9 +115,9 @@ impl Simulation {
         let mut sim = self.clone();
         sim.units.clear();
         sim.cities.clear();
-        sim.hunter_targets.clear();
-        sim.previous_naval_positions.clear();
-        sim.ai_memory.ground_targets.clear();
+        sim.ai.hunter_targets.clear();
+        sim.ai.previous_naval_positions.clear();
+        sim.ai.memory.ground_targets.clear();
         sim.sign_pact(1, HUMAN, Pact::War);
         for tile in &mut sim.tiles {
             tile.terrain = Terrain::Grassland;
@@ -140,7 +141,8 @@ impl Simulation {
         for _ in 0..4 {
             sim.spawn_unit(HUMAN, UnitKind::Cavalry, far.0, far.1);
         }
-        sim.previous_naval_positions
+        sim.ai
+            .previous_naval_positions
             .insert(far_id, offset_native_by_map(start.0, start.1, 10, 0));
         let hunter = sim
             .units
@@ -196,7 +198,7 @@ impl Simulation {
         let target = speed.spawn_unit(HUMAN, UnitKind::Cavalry, far.0, far.1);
         let mut fast = speed.units.iter().find(|u| u.id == target).unwrap().clone();
         fast.hp = 1;
-        speed.previous_naval_positions.insert(target, far);
+        speed.ai.previous_naval_positions.insert(target, far);
         let base_speed = speed.hunter_candidate_value(&hunter, &fast, 6).is_none()
             && speed.unit_move_rate(&fast) <= speed.unit_move_rate(&hunter);
         (land, normal_omni, gameloss, base_speed)
@@ -209,6 +211,7 @@ impl Simulation {
     ) -> Option<(u32, i32, i32)> {
         use crate::sim::unit_catalog::UnitFlag;
         let original = self
+            .ai
             .hunter_targets
             .get(&hunter.id)
             .and_then(|id| self.unit_by_id(*id));
@@ -255,12 +258,12 @@ impl Simulation {
         claimed: &mut std::collections::HashSet<u32>,
     ) -> i32 {
         let Some((target, x, y)) = self.hunter_target(hunter, claimed) else {
-            if self.hunter_targets.remove(&hunter.id).is_some() {
+            if self.ai.hunter_targets.remove(&hunter.id).is_some() {
                 self.unit_goto_tiles.remove(&hunter.id);
             }
             return 0;
         };
-        self.hunter_targets.insert(hunter.id, target);
+        self.ai.hunter_targets.insert(hunter.id, target);
         claimed.insert(target);
         self.clear_ai_charge(hunter.id);
         self.unit_goto_tiles.insert(hunter.id, (x, y));
@@ -272,7 +275,7 @@ impl Simulation {
                 missile.owner == hunter.owner
                     && missile.kind.is_missile()
                     && missile.transport.is_none()
-                    && !self.ai_memory.guard_targets.contains_key(&missile.id)
+                    && !self.ai.memory.guard_targets.contains_key(&missile.id)
             })
             .map(|missile| missile.id)
             .collect();
@@ -293,7 +296,7 @@ impl Simulation {
             }
         }
         if !self.units.iter().any(|unit| unit.id == target) {
-            self.hunter_targets.remove(&hunter.id);
+            self.ai.hunter_targets.remove(&hunter.id);
             self.unit_goto_tiles.remove(&hunter.id);
             claimed.remove(&target);
             return -1;

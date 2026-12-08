@@ -8,9 +8,9 @@ impl super::Simulation {
     pub(crate) fn ai_tax_manager_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.ai_memory.war_plans.clear();
-        self.ai_memory.purchase_reserve.clear();
-        self.ai_memory.government_cache.clear();
+        self.ai.memory.war_plans.clear();
+        self.ai.memory.purchase_reserve.clear();
+        self.ai.memory.government_cache.clear();
         self.city_rapture.clear();
         self.players[1].known.clear();
         self.players[1].government = Government::DESPOTISM;
@@ -48,7 +48,7 @@ impl super::Simulation {
         self.players[1].gold = self.strategic_priorities(1).gold_reserve;
         self.choose_ai_rates(1);
         let ordinary = self.players[1].rates == [60, 40, 0];
-        self.ai_memory.purchase_reserve.insert(1, 100);
+        self.ai.memory.purchase_reserve.insert(1, 100);
         self.players[1].rates = [60, 40, 0];
         self.choose_ai_rates(1);
         let refill = self.players[1].rates[1] >= 50 && self.ai_projected_income(1) >= 0;
@@ -58,7 +58,7 @@ impl super::Simulation {
         let rich = self.players[1].rates == [60, 40, 0];
         self.spawn_unit(HUMAN, UnitKind::Warrior, 35, 35);
         self.make_diplomatic_contact(1, HUMAN);
-        self.ai_memory.war_plans.insert(
+        self.ai.memory.war_plans.insert(
             (1, HUMAN),
             diplomacy::WarPlan {
                 countdown: 1,
@@ -71,7 +71,7 @@ impl super::Simulation {
         self.choose_ai_rates(1);
         // A funded preparation without an outstanding purchase keeps science.
         let war = self.players[1].rates == [60, 40, 0];
-        self.ai_memory.war_plans.clear();
+        self.ai.memory.war_plans.clear();
         self.players[1].researching = Tech::FUTURE;
         self.players[1].rates = [60, 40, 0];
         self.choose_ai_rates(1);
@@ -95,8 +95,8 @@ impl super::Simulation {
         self.cities[0].worked_tiles.pop();
         self.cities[0].specialists = [1, 0, 0];
         self.units.retain(|unit| unit.kind == UnitKind::Warrior);
-        self.ai_memory.guard_targets.clear();
-        self.ai_memory.unit_guards.clear();
+        self.ai.memory.guard_targets.clear();
+        self.ai.memory.unit_guards.clear();
         self.players[1].known.extend(
             Tech::all()
                 .filter(|tech| matches!(tech.name(), "Alphabet" | "Literature" | "Currency")),

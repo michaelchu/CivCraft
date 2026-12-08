@@ -226,7 +226,8 @@ impl super::Simulation {
 
     pub(super) fn refresh_government_advisor(&mut self, owner: usize) {
         if self
-            .ai_memory
+            .ai
+            .memory
             .government_cache
             .get(&owner)
             .is_some_and(|cache| {
@@ -235,7 +236,7 @@ impl super::Simulation {
         {
             return;
         }
-        let old = self.ai_memory.government_cache.get(&owner).map_or_else(
+        let old = self.ai.memory.government_cache.get(&owner).map_or_else(
             || vec![0.0; Government::count()],
             |cache| cache.scores.clone(),
         );
@@ -245,7 +246,7 @@ impl super::Simulation {
             .iter()
             .filter(|city| city.owner == owner)
             .count() as i32;
-        self.ai_memory.government_cache.insert(
+        self.ai.memory.government_cache.insert(
             owner,
             GovernmentAdvisorCache {
                 evaluated_turn: self.turn,
@@ -367,7 +368,7 @@ impl super::Simulation {
                 .copied()
                 .filter(|&g| self.government_revolution_unhappiness(owner, g) > 0)
                 .collect();
-            if let Some(cache) = self.ai_memory.government_cache.get_mut(&owner) {
+            if let Some(cache) = self.ai.memory.government_cache.get_mut(&owner) {
                 for government in blocked {
                     if let Some(score) = cache.scores.get_mut(government.index()) {
                         *score = 0.0;
@@ -399,7 +400,7 @@ impl super::Simulation {
             return;
         }
         let (_, mut government, _) =
-            self.government_goals(owner, &self.ai_memory.government_cache[&owner].scores);
+            self.government_goals(owner, &self.ai.memory.government_cache[&owner].scores);
         let anarchy = self.players[owner].government == Government::during_revolution();
         let outcome = if anarchy && !self.government_choice_due(owner) {
             "deferred"
@@ -447,7 +448,7 @@ impl super::Simulation {
         }
         self.refresh_government_advisor(owner);
         let (goal, _, value) =
-            self.government_goals(owner, &self.ai_memory.government_cache[&owner].scores);
+            self.government_goals(owner, &self.ai.memory.government_cache[&owner].scores);
         let required = goal.requirement()?;
         if value <= 0.0 || self.has_tech(owner, required) {
             return None;
@@ -467,7 +468,7 @@ impl super::Simulation {
         // Freeciv's settler reads adv->goal.govt.gov. The reevaluation date
         // schedules the government advisor; settlement queries between that
         // date and the advisor phase still use its last published assessment.
-        if let Some(cache) = self.ai_memory.government_cache.get(&owner)
+        if let Some(cache) = self.ai.memory.government_cache.get(&owner)
             && cache.evaluated_turn <= self.turn
         {
             return self.government_goals(owner, &cache.scores).0;
@@ -478,7 +479,7 @@ impl super::Simulation {
         let mut scratch = self.clone();
         scratch.refresh_government_advisor(owner);
         scratch
-            .government_goals(owner, &scratch.ai_memory.government_cache[&owner].scores)
+            .government_goals(owner, &scratch.ai.memory.government_cache[&owner].scores)
             .0
     }
 
@@ -496,7 +497,7 @@ impl super::Simulation {
     pub(crate) fn ai_government_cache_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.ai_memory.government_cache.clear();
+        self.ai.memory.government_cache.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Plains;
             tile.resource = Some(Resource::Wheat);
@@ -515,26 +516,26 @@ impl super::Simulation {
         self.players[1].rates = [60, 40, 0];
         self.turn = 0;
         self.refresh_government_advisor(1);
-        let before = self.ai_memory.government_cache[&1].clone();
+        let before = self.ai.memory.government_cache[&1].clone();
         let wanted = self
             .government_research_want(1)
             .is_some_and(|(goal, _)| goal == Tech::MONARCHY);
         self.players[1].known.push(Tech::MONARCHY);
         let available = self
-            .government_goals(1, &self.ai_memory.government_cache[&1].scores)
+            .government_goals(1, &self.ai.memory.government_cache[&1].scores)
             .1
             == Government::MONARCHY
             && self.government_research_want(1).is_none()
-            && self.ai_memory.government_cache[&1].evaluated_turn == 0;
+            && self.ai.memory.government_cache[&1].evaluated_turn == 0;
         self.cities[0].size = 8;
         self.reconcile_city_workers();
         self.turn = before.next_evaluation - 1;
         self.refresh_government_advisor(1);
-        let held = self.ai_memory.government_cache[&1].scores == before.scores;
+        let held = self.ai.memory.government_cache[&1].scores == before.scores;
         self.turn += 1;
         self.refresh_government_advisor(1);
-        let recomputed = self.ai_memory.government_cache[&1].evaluated_turn == self.turn
-            && self.ai_memory.government_cache[&1].scores != before.scores;
+        let recomputed = self.ai.memory.government_cache[&1].evaluated_turn == self.turn
+            && self.ai.memory.government_cache[&1].scores != before.scores;
         wanted
             && available
             && held
@@ -580,7 +581,7 @@ mod ruleset_government_tests {
         // Without Monarchy's technology, the preference does not exclude it.
         assert_eq!(game.government_goals(1, &scores).1, Government::DESPOTISM);
         game.players[1].known.push(Tech::MONARCHY);
-        game.ai_memory.government_cache.insert(
+        game.ai.memory.government_cache.insert(
             1,
             GovernmentAdvisorCache {
                 evaluated_turn: game.turn,
@@ -782,14 +783,14 @@ mod ruleset_government_tests {
         game.cities[0].anarchy = tolerance;
         game.choose_ai_government(1);
         assert_eq!(
-            game.ai_memory.government_cache[&1].scores[Government::REPUBLIC.index()],
+            game.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
             0.0
         );
         // The next honest evaluation recomputes Republic from the real city.
-        game.turn = game.ai_memory.government_cache[&1].next_evaluation;
+        game.turn = game.ai.memory.government_cache[&1].next_evaluation;
         game.cities[0].anarchy = 0;
         game.refresh_government_advisor(1);
-        assert!(game.ai_memory.government_cache[&1].scores[Government::REPUBLIC.index()] > 0.0);
+        assert!(game.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()] > 0.0);
     }
 
     #[test]

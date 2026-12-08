@@ -108,7 +108,7 @@ impl Simulation {
         self.diplomacy.deals.next_id += 1;
         deal.id = self.diplomacy.deals.next_id;
         self.diplomacy.deals.deals.push(deal);
-        self.advisor_cache.memos().clear_connected_resources();
+        self.ai.advisor_cache.memos().clear_connected_resources();
         self.diplomacy.deals.next_id
     }
 
@@ -177,7 +177,7 @@ impl Simulation {
             return;
         };
         let deal = self.diplomacy.deals.deals.remove(index);
-        self.advisor_cache.memos().clear_connected_resources();
+        self.ai.advisor_cache.memos().clear_connected_resources();
         if let Some(breaker) = breaker
             && self.turn - deal.started < DEAL_TURNS
         {

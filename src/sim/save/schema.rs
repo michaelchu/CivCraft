@@ -7,7 +7,8 @@ use super::super::{
     trade_routes,
 };
 use super::super::{
-    diplomacy::DiplomacyState, governor::Governors, ids::Ids, random_state::RandomState,
+    ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
+    random_state::RandomState,
 };
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap};
@@ -115,11 +116,13 @@ impl<'a> SavedCampaign<'a> {
                 nation_scores: Cow::Borrowed(&game.nation_scores),
                 united_nations: Cow::Borrowed(&game.diplomacy.united_nations),
                 hunter_targets: game
+                    .ai
                     .hunter_targets
                     .iter()
                     .map(|(&id, &value)| (id, value))
                     .collect(),
                 previous_naval_positions: game
+                    .ai
                     .previous_naval_positions
                     .iter()
                     .map(|(&id, &value)| (id, value))
@@ -147,23 +150,23 @@ impl<'a> SavedCampaign<'a> {
                 climate_pressure: Cow::Borrowed(&game.climate_pressure),
             },
             ai: SavedAi {
-                ai_purchase_reserve: Cow::Borrowed(&game.ai_memory.purchase_reserve),
+                ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
                 city_founders: Cow::Borrowed(&game.city_founders),
-                ai_war_plans: Cow::Borrowed(&game.ai_memory.war_plans),
-                ai_space_warnings: Cow::Borrowed(&game.ai_memory.space_warnings),
-                ai_free_bulbs: Cow::Borrowed(&game.ai_memory.free_bulbs),
-                ai_ground_targets: Cow::Borrowed(&game.ai_memory.ground_targets),
-                ai_settlement_targets: Cow::Borrowed(&game.ai_memory.settlement_targets),
-                ai_diplomatic_memory: Cow::Borrowed(&game.ai_memory.diplomatic_memory),
-                ai_relationship_memory: Cow::Borrowed(&game.ai_memory.relationship_memory),
-                ai_ferries: Cow::Borrowed(&game.ai_memory.ferries),
-                ai_government_cache: Cow::Borrowed(&game.ai_memory.government_cache),
+                ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
+                ai_space_warnings: Cow::Borrowed(&game.ai.memory.space_warnings),
+                ai_free_bulbs: Cow::Borrowed(&game.ai.memory.free_bulbs),
+                ai_ground_targets: Cow::Borrowed(&game.ai.memory.ground_targets),
+                ai_settlement_targets: Cow::Borrowed(&game.ai.memory.settlement_targets),
+                ai_diplomatic_memory: Cow::Borrowed(&game.ai.memory.diplomatic_memory),
+                ai_relationship_memory: Cow::Borrowed(&game.ai.memory.relationship_memory),
+                ai_ferries: Cow::Borrowed(&game.ai.memory.ferries),
+                ai_government_cache: Cow::Borrowed(&game.ai.memory.government_cache),
                 diplomatic_contact_until: Cow::Borrowed(&game.diplomacy.contact_until),
             },
             world: SavedWorld {
                 climate_current: game.climate_current,
-                ai_guard_targets: Cow::Borrowed(&game.ai_memory.guard_targets),
-                ai_unit_guards: Cow::Borrowed(&game.ai_memory.unit_guards),
+                ai_guard_targets: Cow::Borrowed(&game.ai.memory.guard_targets),
+                ai_unit_guards: Cow::Borrowed(&game.ai.memory.unit_guards),
                 city_governors: Cow::Borrowed(&game.governors.cities),
                 production_governors: Cow::Borrowed(&game.governors.production),
                 governor_default: game.governors.default,
@@ -193,8 +196,6 @@ impl<'a> SavedCampaign<'a> {
             completed_wonders: core.completed_wonders.into_owned(),
             spaceships: core.spaceships.into_owned(),
             nation_scores: core.nation_scores.into_owned(),
-            hunter_targets: core.hunter_targets.into_iter().collect(),
-            previous_naval_positions: core.previous_naval_positions.into_iter().collect(),
             diplomacy: DiplomacyState {
                 relations: core.diplomacy.into_owned(),
                 deals: core.deals.into_owned(),
@@ -248,19 +249,24 @@ impl<'a> SavedCampaign<'a> {
             list_order: world.list_order,
             cargo_order: world.cargo_order,
             observed_map: world.observed_map.into_owned(),
-            ai_memory: super::super::ai_memory::AiMemory {
-                purchase_reserve: ai.ai_purchase_reserve.into_owned(),
-                war_plans: ai.ai_war_plans.into_owned(),
-                space_warnings: ai.ai_space_warnings.into_owned(),
-                free_bulbs: ai.ai_free_bulbs.into_owned(),
-                ground_targets: ai.ai_ground_targets.into_owned(),
-                settlement_targets: ai.ai_settlement_targets.into_owned(),
-                diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),
-                relationship_memory: ai.ai_relationship_memory.into_owned(),
-                ferries: ai.ai_ferries.into_owned(),
-                government_cache: ai.ai_government_cache.into_owned(),
-                guard_targets: world.ai_guard_targets.into_owned(),
-                unit_guards: world.ai_unit_guards.into_owned(),
+            ai: AiState {
+                memory: super::super::ai_memory::AiMemory {
+                    purchase_reserve: ai.ai_purchase_reserve.into_owned(),
+                    war_plans: ai.ai_war_plans.into_owned(),
+                    space_warnings: ai.ai_space_warnings.into_owned(),
+                    free_bulbs: ai.ai_free_bulbs.into_owned(),
+                    ground_targets: ai.ai_ground_targets.into_owned(),
+                    settlement_targets: ai.ai_settlement_targets.into_owned(),
+                    diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),
+                    relationship_memory: ai.ai_relationship_memory.into_owned(),
+                    ferries: ai.ai_ferries.into_owned(),
+                    government_cache: ai.ai_government_cache.into_owned(),
+                    guard_targets: world.ai_guard_targets.into_owned(),
+                    unit_guards: world.ai_unit_guards.into_owned(),
+                    ..Default::default()
+                },
+                hunter_targets: core.hunter_targets.into_iter().collect(),
+                previous_naval_positions: core.previous_naval_positions.into_iter().collect(),
                 ..Default::default()
             },
             ..Simulation::default()

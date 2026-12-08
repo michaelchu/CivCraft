@@ -294,8 +294,6 @@ pub(crate) struct Simulation {
     completed_wonders: Vec<Building>,
     spaceships: Vec<Spaceship>,
     nation_scores: Vec<NationScore>,
-    hunter_targets: std::collections::HashMap<u32, u32>,
-    previous_naval_positions: std::collections::HashMap<u32, (i32, i32)>,
     diplomacy: diplomacy::DiplomacyState,
     apollo_completed: bool,
     /// Technologies ever discovered by any civilization, including advances
@@ -333,10 +331,8 @@ pub(crate) struct Simulation {
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
     founder_phase: bool,
-    /// Per-civilization AI plans, targets and diplomatic memory.
-    ai_memory: ai_memory::AiMemory,
-    planning: ai::PlanningCaches,
-    advisor_cache: advisors::AdvisorCaches,
+    /// What the AI remembers, plans and has cached.
+    ai: ai::AiState,
     visibility_refresh: observed_map::VisibilityRefresh,
 }
 
@@ -568,8 +564,6 @@ impl Simulation {
             completed_wonders: Vec::new(),
             spaceships: vec![Spaceship::default(); players.len()],
             nation_scores: vec![NationScore::default(); players.len()],
-            hunter_targets: Default::default(),
-            previous_naval_positions: Default::default(),
             diplomacy: Default::default(),
             apollo_completed: false,
             global_advances,
@@ -634,7 +628,6 @@ impl Simulation {
             climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
             climate_current: [0; 2],
             observed_map: Default::default(),
-            ai_memory: Default::default(),
             city_founders: Default::default(),
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),
@@ -643,8 +636,7 @@ impl Simulation {
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),
             founder_phase: false,
-            planning: Default::default(),
-            advisor_cache: Default::default(),
+            ai: Default::default(),
             visibility_refresh: Default::default(),
         };
         for owner in 0..civilization_count {

@@ -28,14 +28,15 @@ fn reinforcement_keeps_hostile_routes_but_refreshes_friendly_defense() {
     let assessment = game.advisor_guard_city_assessment(&city);
     assert!(assessment.danger > 0);
     assert_eq!(assessment.defense, 0);
-    let sizes = game.advisor_cache.threats().sizes();
+    let sizes = game.ai.advisor_cache.threats().sizes();
     assert!(sizes.0 > 0 && sizes.1 > 0 && sizes.2 > 0);
 
     game.end_ai_advisor_cache_preserving_threat_routes();
-    assert!(!game.advisor_cache.active());
-    assert!(game.advisor_cache.threats().enabled());
+    assert!(!game.ai.advisor_cache.active());
+    assert!(game.ai.advisor_cache.threats().enabled());
     assert!(
-        game.advisor_cache
+        game.ai
+            .advisor_cache
             .memos()
             .guard_assessment(city_id)
             .is_none()
@@ -43,16 +44,16 @@ fn reinforcement_keeps_hostile_routes_but_refreshes_friendly_defense() {
     game.spawn_unit(1, UnitKind::Warrior, city.x, city.y);
     assert!(game.advisor_guard_city_assessment(&city).defense > 0);
     assert_eq!(game.city_danger_arrival(&enemy, &city), uncached);
-    assert_eq!(game.advisor_cache.threats().sizes(), sizes);
+    assert_eq!(game.ai.advisor_cache.threats().sizes(), sizes);
 
     game.clear_ai_threat_route_cache();
-    assert!(!game.advisor_cache.threats().enabled());
-    assert_eq!(game.advisor_cache.threats().sizes(), (0, 0, 0));
+    assert!(!game.ai.advisor_cache.threats().enabled());
+    assert_eq!(game.ai.advisor_cache.threats().sizes(), (0, 0, 0));
     game.begin_ai_advisor_cache();
     assert_eq!(game.city_danger_arrival(&enemy, &city), uncached);
     game.end_ai_advisor_cache();
-    assert!(!game.advisor_cache.active());
-    assert_eq!(game.advisor_cache.threats().sizes(), (0, 0, 0));
+    assert!(!game.ai.advisor_cache.active());
+    assert_eq!(game.ai.advisor_cache.threats().sizes(), (0, 0, 0));
 }
 
 #[test]
@@ -100,10 +101,11 @@ fn active_advisor_caches_clone_independently_and_leave_saves_and_future_turns_un
     assert_eq!(warm.encode_campaign().unwrap(), saved);
     let mut cold = warm.clone();
     cold.end_ai_advisor_cache();
-    assert!(warm.advisor_cache.active());
+    assert!(warm.ai.advisor_cache.active());
     assert!(Arc::ptr_eq(&labels, &warm.advisor_continent_labels()));
     assert!(
-        warm.advisor_cache
+        warm.ai
+            .advisor_cache
             .memos()
             .guard_assessment(city.id)
             .is_some()
@@ -118,8 +120,8 @@ fn active_advisor_caches_clone_independently_and_leave_saves_and_future_turns_un
     warm.save_campaign(&path).unwrap();
     let mut loaded = Simulation::load_campaign(&path).unwrap();
     std::fs::remove_file(path).unwrap();
-    assert!(!loaded.advisor_cache.active());
-    assert_eq!(loaded.advisor_cache.threats().sizes(), (0, 0, 0));
+    assert!(!loaded.ai.advisor_cache.active());
+    assert_eq!(loaded.ai.advisor_cache.threats().sizes(), (0, 0, 0));
     for _ in 0..2 {
         warm.simulate_turn();
         cold.simulate_turn();

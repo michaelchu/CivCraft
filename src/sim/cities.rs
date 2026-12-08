@@ -116,7 +116,7 @@ impl Simulation {
             .unit_removed(self.turn, &unit, lifecycle::UnitRemoval::FoundedCity);
         self.units.remove(index);
         self.discard_unit_ai(unit_id);
-        self.ai_memory.settlement_targets.remove(&unit_id);
+        self.ai.memory.settlement_targets.remove(&unit_id);
         let name = self.create_city(unit.owner, unit.x, unit.y);
         let city = self.cities.last_mut().unwrap();
         city.add_citizen_nationality(unit.nationality, 1);

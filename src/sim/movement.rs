@@ -585,10 +585,11 @@ impl Simulation {
         y: i32,
         observed: bool,
     ) -> bool {
-        if self.advisor_cache.active() {
+        if self.ai.advisor_cache.active() {
             let index = self.map_wrap.index(x, y);
             let visibility = usize::from(observed);
             if let Some(controlled) = self
+                .ai
                 .advisor_cache
                 .memos()
                 .zone_control(owner, visibility, index)
@@ -600,7 +601,7 @@ impl Simulation {
             self.trace
                 .count_operation("movement.route_zoc_cache_misses", 1);
             let controlled = self.enemy_zoc_controls_tile_uncached(owner, x, y, observed);
-            self.advisor_cache.memos().remember_zone_control(
+            self.ai.advisor_cache.memos().remember_zone_control(
                 owner,
                 visibility,
                 index,
@@ -1396,7 +1397,7 @@ impl Simulation {
         unit.automated = false;
         unit.order = None;
         unit.clear_work();
-        self.ai_memory.worker_tasks.remove(&id);
+        self.ai.memory.worker_tasks.remove(&id);
         self.follow_player_goto(id, (x, y), path);
         true
     }

@@ -351,7 +351,7 @@ impl Simulation {
             return;
         }
         let researched = self.players[owner].research;
-        let free = self.ai_memory.free_bulbs.get(&owner).copied().unwrap_or(0);
+        let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
         let penalty = (researched - free).max(0);
         // daitech.c:dai_manage_tech compares the per-city gain with invested
         // bulbs, and refuses to abandon a project already near completion.
@@ -372,8 +372,8 @@ impl Simulation {
     /// memoized per (owner, goal).
     pub(super) fn research_path_cost(&self, owner: usize, goal: Tech) -> i32 {
         let key = (owner, goal.0);
-        let cache_enabled = self.advisor_cache.active();
-        if cache_enabled && let Some(cost) = self.advisor_cache.memos().research_path_cost(key) {
+        let cache_enabled = self.ai.advisor_cache.active();
+        if cache_enabled && let Some(cost) = self.ai.advisor_cache.memos().research_path_cost(key) {
             return cost;
         }
         let cost = self
@@ -383,7 +383,8 @@ impl Simulation {
             .map(|required| self.target_cost(owner, required))
             .sum();
         if cache_enabled {
-            self.advisor_cache
+            self.ai
+                .advisor_cache
                 .memos()
                 .remember_research_path_cost(key, cost);
         }
@@ -685,7 +686,8 @@ impl Simulation {
         self.invalidate_stable_city_advice_for_owner(owner);
         let was_researching = self.players[owner].researching == tech;
         if self.players[owner].ai && was_researching {
-            self.ai_memory
+            self.ai
+                .memory
                 .free_bulbs
                 .insert(owner, self.players[owner].research);
         }
@@ -738,7 +740,7 @@ impl Simulation {
             self.players[owner].research_goal = Tech::UNSET;
         }
         if self.players[owner].ai && was_researching {
-            let free = self.ai_memory.free_bulbs.get(&owner).copied().unwrap_or(0);
+            let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
             let next = self.post_discovery_ai_target(owner);
             self.choose_research_tech(owner, next, free);
         }

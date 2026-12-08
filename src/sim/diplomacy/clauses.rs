@@ -243,7 +243,8 @@ impl Simulation {
     /// an embargo of an enemy, Mutual Protection, then Right of Passage.
     pub(super) fn advance_clause_negotiation(&mut self, owner: usize, other: usize) -> bool {
         let memory = self
-            .ai_memory
+            .ai
+            .memory
             .diplomatic_memory
             .entry((owner, other))
             .or_insert_with(|| DiplomaticMemory::for_pair(owner, other));
@@ -314,7 +315,7 @@ impl Simulation {
         else {
             return false;
         };
-        if let Some(memory) = self.ai_memory.diplomatic_memory.get_mut(&(owner, other)) {
+        if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(owner, other)) {
             memory.asked_clause_after = self.turn.saturating_add(CLAUSE_ASK_TURNS);
         }
         self.send_ai_negotiated_offer(owner, other, &offer, "treaty_clause");

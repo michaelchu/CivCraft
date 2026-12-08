@@ -119,12 +119,13 @@ impl Simulation {
         });
         self.city_rapture
             .retain(|id, _| self.cities.iter().any(|city| city.id == *id));
-        self.ai_memory.settlement_targets.retain(|id, reservation| {
+        self.ai.memory.settlement_targets.retain(|id, reservation| {
             self.units
                 .iter()
                 .any(|unit| unit.id == *id && unit.owner == reservation.owner)
         });
-        self.ai_memory
+        self.ai
+            .memory
             .ground_targets
             .retain(|_, id| self.cities.iter().any(|city| city.id == *id));
 

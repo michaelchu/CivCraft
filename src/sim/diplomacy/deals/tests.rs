@@ -527,7 +527,7 @@ fn meeting_lists_spare_resources_only_between_connected_capitals() {
     for (x, y) in route_between_capitals(&game) {
         game.tile_mut(x, y).road = false;
     }
-    game.advisor_cache.memos().clear_connected_resources();
+    game.ai.advisor_cache.memos().clear_connected_resources();
     let view = game.diplomacy_meeting_view(1, None).unwrap();
     assert!(view.sides[0].luxuries.is_empty());
 }

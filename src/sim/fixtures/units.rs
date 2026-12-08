@@ -48,7 +48,7 @@ impl WorldBuilder<'_> {
             self.game.unit_by_id(id).is_some(),
             "fixture unit must exist"
         );
-        self.game.previous_naval_positions.insert(id, position);
+        self.game.ai.previous_naval_positions.insert(id, position);
     }
 
     pub(crate) fn unit_home_city(&mut self, unit_id: u32, home: u32) {

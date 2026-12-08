@@ -11,7 +11,8 @@ fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
     let (x, y) = (20, 20);
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.create_city(1, x, y);
-    game.ai_memory
+    game.ai
+        .memory
         .tech_wants
         .insert(1, game.advisor_tech_wants(1));
     let peaceful_price = game
@@ -26,7 +27,8 @@ fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
             .unwrap(),
         peaceful_price
     );
-    game.ai_memory
+    game.ai
+        .memory
         .tech_wants
         .insert(1, game.advisor_tech_wants(1));
     assert!(
@@ -289,7 +291,7 @@ fn scoped_threat_cache_preserves_arrivals_across_multiple_cities() {
     let cached = arrivals(&game);
     let repeated = arrivals(&game);
     // Stacked warriors share a map. Warriors at both positions share step costs.
-    assert_eq!(game.advisor_cache.threats().route_sizes(), (3, 2));
+    assert_eq!(game.ai.advisor_cache.threats().route_sizes(), (3, 2));
     game.end_ai_advisor_cache();
 
     assert_eq!(cached, uncached);
@@ -315,7 +317,7 @@ fn naval_threat_map_can_attack_a_coastal_city_but_cannot_route_through_it() {
     assert_eq!(arrivals(), [Some(0), None]);
     game.begin_ai_advisor_cache();
     assert_eq!(arrivals(), [Some(0), None]);
-    assert_eq!(game.advisor_cache.threats().route_sizes(), (1, 1));
+    assert_eq!(game.ai.advisor_cache.threats().route_sizes(), (1, 1));
 }
 
 #[test]
@@ -344,7 +346,7 @@ fn danger_route_bound_keeps_rail_routes_at_the_horizon_across_wrap() {
     game.begin_ai_advisor_cache();
     assert_eq!(game.danger_route_turns(&inside, city), Some(3));
     assert_eq!(game.danger_route_turns(&outside, city), None);
-    assert_eq!(game.advisor_cache.threats().route_sizes(), (1, 1));
+    assert_eq!(game.ai.advisor_cache.threats().route_sizes(), (1, 1));
 }
 
 #[test]

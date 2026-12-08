@@ -267,7 +267,7 @@ impl Simulation {
         player.revolution_target = None;
         player.revolution_turn = None;
         player.rates = rates_after_government_change(player.rates, government.max_rate());
-        self.ai_memory.government_cache.remove(&owner);
+        self.ai.memory.government_cache.remove(&owner);
     }
 
     pub(crate) fn can_change_government(&self, owner: usize, target: Government) -> bool {

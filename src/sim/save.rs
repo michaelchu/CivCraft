@@ -125,7 +125,8 @@ impl Simulation {
         }
         game.rebuild_observed_city_index();
         if game
-            .ai_memory
+            .ai
+            .memory
             .purchase_reserve
             .iter()
             .any(|(&owner, &price)| owner >= game.players.len() || price <= 0)
@@ -138,7 +139,8 @@ impl Simulation {
             return Err(invalid("Invalid city founder"));
         }
         if game
-            .ai_memory
+            .ai
+            .memory
             .war_plans
             .iter()
             .any(|(&(owner, rival), plan)| {
@@ -156,7 +158,8 @@ impl Simulation {
             return Err(invalid("Invalid AI war plan"));
         }
         if game
-            .ai_memory
+            .ai
+            .memory
             .space_warnings
             .iter()
             .any(|(&(owner, rival), &timer)| {
@@ -171,21 +174,23 @@ impl Simulation {
             return Err(invalid("Invalid AI space warning"));
         }
         if game
-            .ai_memory
+            .ai
+            .memory
             .free_bulbs
             .keys()
             .any(|&owner| owner >= game.players.len() || owner == BARBARIANS)
         {
             return Err(invalid("Invalid AI free research bulbs"));
         }
-        if game.ai_memory.ground_targets.iter().any(|(&unit, &city)| {
+        if game.ai.memory.ground_targets.iter().any(|(&unit, &city)| {
             !game.units.iter().any(|actor| actor.id == unit)
                 || !game.cities.iter().any(|target| target.id == city)
         }) {
             return Err(invalid("Invalid AI ground mission"));
         }
         if game
-            .ai_memory
+            .ai
+            .memory
             .settlement_targets
             .iter()
             .any(|(&unit, reservation)| {
@@ -208,7 +213,8 @@ impl Simulation {
             return Err(invalid("Invalid relationship history"));
         }
         if game
-            .ai_memory
+            .ai
+            .memory
             .diplomatic_memory
             .keys()
             .any(|&(owner, rival)| {
@@ -221,7 +227,7 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI diplomatic memory"));
         }
-        if game.ai_memory.diplomatic_memory.values().any(|memory| {
+        if game.ai.memory.diplomatic_memory.values().any(|memory| {
             memory.spam < 0
                 || memory.asked_peace < 0
                 || memory.asked_alliance < 0
@@ -229,11 +235,12 @@ impl Simulation {
         }) {
             return Err(invalid("Invalid AI diplomatic timers"));
         }
-        if !game.ai_memory.ferries.valid(&game.units) {
+        if !game.ai.memory.ferries.valid(&game.units) {
             return Err(invalid("Invalid AI ferry registry"));
         }
         if game
-            .ai_memory
+            .ai
+            .memory
             .government_cache
             .iter()
             .any(|(&owner, cache)| {

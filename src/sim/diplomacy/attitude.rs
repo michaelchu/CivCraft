@@ -32,11 +32,12 @@ impl Simulation {
                 cache.insert((owner, other), intel);
             }
         }
-        self.ai_memory.diplomatic_intel = cache;
+        self.ai.memory.diplomatic_intel = cache;
     }
 
     pub(super) fn diplomatic_intel(&self, owner: usize, other: usize) -> DiplomaticIntel {
-        self.ai_memory
+        self.ai
+            .memory
             .diplomatic_intel
             .get(&(owner, other))
             .copied()

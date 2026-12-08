@@ -51,8 +51,9 @@ impl Simulation {
     ) -> Option<(Tech, i32)> {
         let cache_key = (city.id, attacker.index());
         self.trace.count_operation("counter_defender.calls", 1);
-        let cache_enabled = self.advisor_cache.active();
-        if cache_enabled && let Some(goal) = self.advisor_cache.memos().counter_defender(cache_key)
+        let cache_enabled = self.ai.advisor_cache.active();
+        if cache_enabled
+            && let Some(goal) = self.ai.advisor_cache.memos().counter_defender(cache_key)
         {
             self.trace.count_operation("counter_defender.cache_hit", 1);
             return goal.map(|(tech, halve)| (tech, if halve { want / 2 } else { want }));
@@ -66,7 +67,7 @@ impl Simulation {
         // Buildability and the research goal depend on the city and unit
         // type only; the attacker changes just the defense rating.
         let facts = (cache_enabled)
-            .then(|| self.advisor_cache.memos().counter_candidates(city.id))
+            .then(|| self.ai.advisor_cache.memos().counter_candidates(city.id))
             .flatten()
             .unwrap_or_else(|| {
                 let facts: std::sync::Arc<[_]> = UnitKind::all()
@@ -87,7 +88,8 @@ impl Simulation {
                     })
                     .collect();
                 if cache_enabled {
-                    self.advisor_cache
+                    self.ai
+                        .advisor_cache
                         .memos()
                         .remember_counter_candidates(city.id, facts.clone());
                 }
@@ -119,8 +121,9 @@ impl Simulation {
         // No supplied unit has a building prerequisite: the native
         // utype_needs_improvement branch cannot run for this fixed ruleset.
         let goal = choose_counter_goal(&candidates);
-        if self.advisor_cache.active() {
-            self.advisor_cache
+        if self.ai.advisor_cache.active() {
+            self.ai
+                .advisor_cache
                 .memos()
                 .remember_counter_defender(cache_key, goal);
         }

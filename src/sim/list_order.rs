@@ -421,8 +421,8 @@ impl Simulation {
                 .collect::<Vec<_>>()
                 .into_iter();
         }
-        if self.advisor_cache.active()
-            && let Some(units) = self.advisor_cache.ordered_owner_units(
+        if self.ai.advisor_cache.active()
+            && let Some(units) = self.ai.advisor_cache.ordered_owner_units(
                 owner,
                 self.list_order.tile_revision(),
                 &self.units,
@@ -455,9 +455,9 @@ impl Simulation {
                 .collect::<Vec<_>>()
                 .into_iter();
         }
-        let indexed_units = if self.advisor_cache.active() {
+        let indexed_units = if self.ai.advisor_cache.active() {
             let tile_index = self.map_wrap.index(x, y);
-            self.advisor_cache.ordered_tile_units(
+            self.ai.advisor_cache.ordered_tile_units(
                 tile_index,
                 self.list_order.tile_revision(),
                 &self.units,

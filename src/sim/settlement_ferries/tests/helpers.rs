@@ -7,10 +7,10 @@ impl super::Simulation {
     pub(crate) fn ai_guard_ferry_capacity_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.ai_memory.settlement_targets.clear();
-        self.ai_memory.guard_targets.clear();
-        self.ai_memory.unit_guards.clear();
-        self.ai_memory.ferries = Default::default();
+        self.ai.memory.settlement_targets.clear();
+        self.ai.memory.guard_targets.clear();
+        self.ai.memory.unit_guards.clear();
+        self.ai.memory.ferries = Default::default();
         self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Sea);
         let home = (10, 24);
@@ -43,7 +43,8 @@ impl super::Simulation {
             .is_some_and(|plan| plan.destination == island)
             && !actual.contains_key(&small)
             && self
-                .ai_memory
+                .ai
+                .memory
                 .settlement_targets
                 .get(&founder)
                 .is_some_and(|target| target.destination == island);
@@ -52,7 +53,8 @@ impl super::Simulation {
             .dispatch_settlement_ferries(1, &no_reserved_defenders)
             .is_empty()
             && self
-                .ai_memory
+                .ai
+                .memory
                 .settlement_targets
                 .get(&founder)
                 .is_some_and(|target| target.destination == island)

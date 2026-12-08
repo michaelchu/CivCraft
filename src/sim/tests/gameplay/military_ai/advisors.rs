@@ -8,11 +8,11 @@ impl Simulation {
         game.units.clear();
         game.cities.clear();
         game.diplomacy.relations.clear();
-        game.ai_memory.ground_targets.clear();
-        game.ai_memory.guard_targets.clear();
-        game.ai_memory.unit_guards.clear();
+        game.ai.memory.ground_targets.clear();
+        game.ai.memory.guard_targets.clear();
+        game.ai.memory.unit_guards.clear();
         game.unit_goto_tiles.clear();
-        game.ai_memory.ferries = Default::default();
+        game.ai.memory.ferries = Default::default();
         game.players[1].known = vec![Tech::BRONZE_WORKING, Tech::THE_WHEEL];
         game.players[1].government = Government::DESPOTISM;
         game.players[1].rates = [40, 60, 0];

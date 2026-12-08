@@ -399,7 +399,8 @@ fn ai_conqueror_requests_capitulation_before_a_routine_ceasefire() {
     let mut game = fixture();
     game.players[0].ai = true;
     game.sign_pact(0, 1, Pact::War);
-    game.ai_memory
+    game.ai
+        .memory
         .diplomatic_memory
         .entry((0, 1))
         .or_default()

@@ -1231,6 +1231,7 @@ impl Simulation {
         // same read-only spatial indexes used by the regular advisor pass.
         preview.begin_ai_advisor_cache();
         preview
+            .ai
             .advisor_cache
             .memos()
             .remember_strategic_priorities_for_preview();

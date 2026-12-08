@@ -12,7 +12,11 @@ type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
 impl Simulation {
     fn aircraft_production_denominator(&self, plane: &Unit) -> i32 {
         // Same owner average the offense advisor memoizes for the pass.
-        let cached = self.advisor_cache.memos().average_production(plane.owner);
+        let cached = self
+            .ai
+            .advisor_cache
+            .memos()
+            .average_production(plane.owner);
         let average = cached.unwrap_or_else(|| {
             let mut total = 0;
             let mut count = 0;
@@ -23,8 +27,9 @@ impl Simulation {
                 }
             }
             let average = total / count.max(1);
-            if self.advisor_cache.active() {
-                self.advisor_cache
+            if self.ai.advisor_cache.active() {
+                self.ai
+                    .advisor_cache
                     .memos()
                     .remember_average_production(plane.owner, average);
             }
@@ -132,7 +137,7 @@ impl Simulation {
         let relevant_rival = |other: usize| {
             other != owner
                 && (self.at_war(owner, other)
-                    || self.ai_memory.war_plans.contains_key(&(owner, other)))
+                    || self.ai.memory.war_plans.contains_key(&(owner, other)))
         };
         let visible_aircraft = self
             .units
@@ -147,7 +152,8 @@ impl Simulation {
             .filter(|&other| {
                 relevant_rival(other)
                     && self
-                        .ai_memory
+                        .ai
+                        .memory
                         .air_raid_turn
                         .get(&(owner, other))
                         .is_some_and(|&turn| self.turn - turn <= 12)
@@ -164,7 +170,7 @@ impl Simulation {
             return 0.0;
         }
         let mut score = 0.0_f64;
-        if let Some(&bombed_turn) = self.ai_memory.city_bombed_turn.get(&city.id) {
+        if let Some(&bombed_turn) = self.ai.memory.city_bombed_turn.get(&city.id) {
             let age = (self.turn - bombed_turn).max(0);
             if age <= 10 {
                 score += 4.0 - 0.2 * f64::from(age);
@@ -175,7 +181,8 @@ impl Simulation {
                 || enemy.owner == city.owner
                 || !(self.at_war(city.owner, enemy.owner)
                     || self
-                        .ai_memory
+                        .ai
+                        .memory
                         .war_plans
                         .contains_key(&(city.owner, enemy.owner)))
                 || !self.unit_visible_to(city.owner, enemy)
@@ -198,7 +205,8 @@ impl Simulation {
                 other.owner != city.owner
                     && self.at_war(city.owner, other.owner)
                     && self
-                        .ai_memory
+                        .ai
+                        .memory
                         .air_raid_turn
                         .get(&(city.owner, other.owner))
                         .is_some_and(|&turn| self.turn - turn <= 12)
@@ -289,7 +297,8 @@ impl Simulation {
             || (0..self.players.len())
                 .any(|other| other != city.owner && self.at_war(city.owner, other))
             || self
-                .ai_memory
+                .ai
+                .memory
                 .war_plans
                 .keys()
                 .any(|&(planner, _)| planner == city.owner);
@@ -378,7 +387,8 @@ impl Simulation {
             let has_planned_target = self.cities.iter().any(|other| {
                 other.owner != city.owner
                     && self
-                        .ai_memory
+                        .ai
+                        .memory
                         .war_plans
                         .contains_key(&(city.owner, other.owner))
                     && self.tile(other.x, other.y).known_by[city.owner]
@@ -439,7 +449,7 @@ impl Simulation {
     fn best_bombard_value_from(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
         // Production advice scores the same hypothetical plane from the same
         // forward bases for many cities in one advisor pass.
-        if plane.id != 0 || !self.advisor_cache.active() {
+        if plane.id != 0 || !self.ai.advisor_cache.active() {
             return self.best_bombard_value_from_uncached(plane, bx, by);
         }
         let key = (
@@ -450,11 +460,12 @@ impl Simulation {
             bx,
             by,
         );
-        if let Some(value) = self.advisor_cache.memos().bombard_value(key) {
+        if let Some(value) = self.ai.advisor_cache.memos().bombard_value(key) {
             return value;
         }
         let value = self.best_bombard_value_from_uncached(plane, bx, by);
-        self.advisor_cache
+        self.ai
+            .advisor_cache
             .memos()
             .remember_bombard_value(key, value);
         value
@@ -888,7 +899,7 @@ impl Simulation {
             }
             return;
         }
-        let static_sites = self.planning.airfields(&self.tiles, self.map_wrap);
+        let static_sites = self.ai.planning.airfields(&self.tiles, self.map_wrap);
         let mut bases: Vec<_> = self
             .cities
             .iter()
@@ -1067,7 +1078,8 @@ impl Simulation {
             return false;
         }
         let recently_bombed = self.city_at(position.0, position.1).is_some_and(|city| {
-            self.ai_memory
+            self.ai
+                .memory
                 .city_bombed_turn
                 .get(&city.id)
                 .is_some_and(|&turn| self.turn - turn <= 10)

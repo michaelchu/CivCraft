@@ -32,7 +32,7 @@ fn concrete_ally_aid_executes_atomically_without_spending_donor_reserves() {
     assert_eq!(gold, game.players[HUMAN].gold + game.players[1].gold);
     assert!(game.players[HUMAN].gold >= game.diplomatic_trade_reserve(HUMAN));
     assert_eq!(game.diplomatic_aid_allowance(HUMAN, 1), 0);
-    assert!(game.ai_memory.relationship_memory.is_empty());
+    assert!(game.ai.memory.relationship_memory.is_empty());
 }
 
 #[test]

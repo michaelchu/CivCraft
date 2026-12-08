@@ -648,7 +648,8 @@ impl Simulation {
         let strongest = [(violator, victim), (victim, violator)]
             .iter()
             .filter_map(|key| {
-                self.ai_memory
+                self.ai
+                    .memory
                     .diplomatic_memory
                     .get(key)
                     .map(|memory| memory.strongest_pact)

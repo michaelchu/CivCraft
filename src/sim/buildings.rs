@@ -120,7 +120,7 @@ impl Simulation {
         city.buildings.retain(|&built| built != building);
         city.forget_culture_building(building);
         city.sold_building = true;
-        self.advisor_cache.memos().clear_connected_resources();
+        self.ai.advisor_cache.memos().clear_connected_resources();
         self.players[owner].gold += price;
         let message = format!(
             "{} sold {} for {price} gold.",
@@ -212,7 +212,7 @@ impl Simulation {
         city: &City,
         kinds: impl IntoIterator<Item = UnitKind>,
     ) -> Vec<UnitKind> {
-        if self.advisor_cache.active() {
+        if self.ai.advisor_cache.active() {
             return kinds
                 .into_iter()
                 .filter(|&kind| self.unit_buildable(city, kind))
@@ -255,7 +255,8 @@ impl Simulation {
             return true;
         }
         // The early-exit search below knows nothing of imports.
-        if self.advisor_cache.active() || self.imported_resources(city.owner).contains(&resource) {
+        if self.ai.advisor_cache.active() || self.imported_resources(city.owner).contains(&resource)
+        {
             return self.connected_resources(city).contains(&resource);
         }
         let mut connected = false;
@@ -275,10 +276,10 @@ impl Simulation {
     /// Every resource on the city's trade network. While advisors run, the
     /// network is flooded once per city and pass instead of once per question.
     pub(in crate::sim) fn connected_resources(&self, city: &City) -> std::sync::Arc<[Resource]> {
-        if !self.advisor_cache.active() {
+        if !self.ai.advisor_cache.active() {
             return self.city_connected_resources(city).into();
         }
-        let memos = self.advisor_cache.memos();
+        let memos = self.ai.advisor_cache.memos();
         memos.connected_resources(city.id).unwrap_or_else(|| {
             let connected: std::sync::Arc<[Resource]> = self.city_connected_resources(city).into();
             memos.remember_connected_resources(city.id, connected.clone());
@@ -576,7 +577,7 @@ impl Simulation {
             .unwrap();
         city.buildings.push(building);
         city.record_culture_building(building, owner, self.year);
-        self.advisor_cache.memos().clear_connected_resources();
+        self.ai.advisor_cache.memos().clear_connected_resources();
         if matches!(
             building,
             Building::GREAT_LIBRARY | Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
