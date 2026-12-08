@@ -12,7 +12,7 @@ The screen cannot match until the simulation has these.
   Advisor are not checked against the original.
 - Military Alliance terms beyond declaring war (the 20 turns, a separate peace
   breaking it) follow players' knowledge, not Civ III's text.
-- Diplomacy screen: the advisor's other news pop-ups; The new groups' icons are guessed rows of
+- Diplomacy screen: the advisor's other news pop-ups. The new groups' icons are guessed rows of
   `diplo_icons.pcx` (1 alliances, 2 embargoes, 4 contacts) and unchecked.
 - The Trade Advisor does
   not yet give Civ III's advice to sign an embargo (`TRADEADVICEEMBARGO` in
