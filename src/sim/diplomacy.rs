@@ -530,7 +530,9 @@ impl Simulation {
         }
         relation.trust = trust;
     }
+}
 
+impl Simulation {
     fn scenario_contact_mut(&mut self, first: usize, second: usize) -> &mut Relation {
         assert!(
             first != second && first < self.civilization_count && second < self.civilization_count
@@ -557,9 +559,7 @@ impl Simulation {
     pub(super) fn grant_scenario_embassy(&mut self, holder: usize, host: usize) {
         self.scenario_contact_mut(holder, host).embassy[usize::from(holder > host)] = true;
     }
-}
 
-impl Simulation {
     /// Returns a treaty only after first contact. Freeciv's no-contact
     /// diplomatic state is distinct from an explicit war despite both using
     /// `Pact::War` as this model's default storage value.
