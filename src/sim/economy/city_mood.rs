@@ -54,13 +54,7 @@ impl Simulation {
         if *turns != 1 || owner != HUMAN {
             return;
         }
-        // The show is over the capital, whichever city is celebrating.
-        let city = &self.cities[index];
-        let at = self
-            .cities
-            .iter()
-            .find(|other| other.owner == owner && other.has_building(Building::PALACE))
-            .map_or((city.x, city.y), |capital| (capital.x, capital.y));
+        let at = (self.cities[index].x, self.cities[index].y);
         self.publish_visual_event(VisualEvent::Celebration {
             x: at.0,
             y: at.1,
@@ -520,7 +514,7 @@ mod celebration_tests {
         assert_eq!(notices(&game), 2);
     }
     #[test]
-    fn the_celebration_is_shown_over_the_capital_and_names_the_city() {
+    fn the_celebration_is_shown_over_its_own_city() {
         let mut game = city_of(6);
         game.create_city(HUMAN, 30, 24);
         game.enable_visual_events();
@@ -528,7 +522,7 @@ mod celebration_tests {
         let name = game.cities[1].name.clone();
         assert!(matches!(
             game.take_visual_events().front(),
-            Some(VisualEvent::Celebration { x: 20, y: 24, city }) if *city == name
+            Some(VisualEvent::Celebration { x: 30, y: 24, city }) if *city == name
         ));
     }
 }

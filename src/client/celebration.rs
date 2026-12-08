@@ -1,4 +1,4 @@
-//! The report that one of our cities is celebrating We Love the King Day.
+//! The one report of the cities that started We Love the King Day this turn.
 
 use super::*;
 use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
@@ -8,9 +8,13 @@ const HEAD: Vec2 = vec2(149.0, 110.0);
 const MARGIN: f32 = 12.0;
 
 /// Our own words: Civ III has only a short map message for this.
-fn report(city: &str) -> String {
+fn report(cities: &[String]) -> String {
+    let names = match cities {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => cities.concat(),
+    };
     format!(
-        "Splendid news! The people of {city} adore your rule and have filled \
+        "Splendid news! The people of {names} adore your rule and have filled \
          the streets to celebrate We Love the King Day!"
     )
 }
@@ -27,10 +31,11 @@ fn place(window_width: f32, size: Vec2) -> Rect {
 
 impl Game {
     pub(super) fn draw_celebration(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(city) = self.celebrations.front() else {
+        if self.celebrations.is_empty() {
             return vec![];
-        };
-        let text = wrap(&report(city), 16, POPUP_TEXT_WIDTH);
+        }
+        let cities: Vec<_> = self.celebrations.iter().cloned().collect();
+        let text = wrap(&report(&cities), 16, POPUP_TEXT_WIDTH);
         let size = vec2(POPUP_TEXT_WIDTH + 24.0, 96.0 + text.len() as f32 * 19.0);
         let panel = place(screen_width(), size);
         assets.menu.frame(panel);
@@ -59,8 +64,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_report_names_the_city() {
-        assert!(report("Veii").contains("The people of Veii adore your rule"));
+    fn one_report_names_every_celebrating_city() {
+        let names =
+            |cities: &[&str]| report(&cities.iter().map(|c| c.to_string()).collect::<Vec<_>>());
+        assert!(names(&["Veii"]).contains("The people of Veii adore your rule"));
+        assert!(names(&["Rome", "Veii"]).contains("of Rome and Veii adore"));
+        assert!(names(&["Rome", "Veii", "Antium"]).contains("of Rome, Veii and Antium adore"));
     }
 
     #[test]

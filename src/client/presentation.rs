@@ -242,7 +242,6 @@ pub(super) struct Playback {
     front_sound_started: bool,
     sound_requests: VecDeque<super::unit_sound::UnitSoundRequest>,
     pub(super) review_progress: Option<f32>,
-    celebration_seen: bool,
 }
 impl Playback {
     pub(super) fn update(
@@ -284,7 +283,6 @@ impl Playback {
             }
             self.started += event.duration();
             self.events.pop_front();
-            self.celebration_seen = false;
             changed = true;
             self.front_sound_started = false;
         }
@@ -301,7 +299,6 @@ impl Playback {
         self.city_overrides.clear();
         self.sound_requests.clear();
         self.front_sound_started = false;
-        self.celebration_seen = false;
         self.review_progress = None;
     }
     fn progress(&self) -> f32 {
@@ -395,13 +392,6 @@ impl Playback {
         self.events.is_empty()
     }
 
-    /// Where to look when fireworks begin, asked once as they start.
-    pub(super) fn starting_celebration(&mut self) -> Option<(i32, i32)> {
-        let Some(&PresentationEventView::Celebration { x, y, .. }) = self.events.front() else {
-            return None;
-        };
-        (!std::mem::replace(&mut self.celebration_seen, true)).then_some((x, y))
-    }
     pub(super) fn active(&self) -> Vec<(RenderedUnitView, Vec2)> {
         let Some(event) = self.events.front() else {
             return Vec::new();

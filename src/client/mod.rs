@@ -949,9 +949,6 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
-        if let Some((x, y)) = self.playback.starting_celebration() {
-            self.focus_camera_on(x, y);
-        }
         // The pop-up follows the fireworks, so that it does not cover them.
         if self.overlay == Overlay::None
             && self.selected_city.is_none()

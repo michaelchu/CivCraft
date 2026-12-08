@@ -732,7 +732,7 @@ impl Game {
             UiAction::CaptureChoice(index) => self.capture_choice = index,
             UiAction::OutbreakChoice(index) => self.outbreak_choice = index,
             UiAction::CloseCelebration => {
-                self.celebrations.pop_front();
+                self.celebrations.clear();
                 self.overlay.close(Overlay::Celebration);
             }
             UiAction::AnswerOutbreak(zoom) => {
