@@ -687,3 +687,23 @@ fn climate_state_survives_save_and_reload() {
     );
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn volcano_warnings_and_outbreak_reports_survive_save_and_reload() {
+    let path = temporary_save("save-volcano-outbreak");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 20);
+    // A volcano smoking on its last turn erupts on the next check after reload.
+    game.tile_mut(20, 24).terrain = crate::sim::Terrain::Volcano;
+    game.volcanoes.warn((20, 24), 2);
+    let outbreak = crate::sim::Outbreak {
+        city_id: game.cities[0].id,
+        terrain: crate::sim::Terrain::Jungle,
+    };
+    game.outbreaks.report(outbreak);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(loaded.volcanoes.warnings().get(&(20, 24)), Some(&2));
+    assert_eq!(loaded.outbreak(), Some(outbreak));
+    fs::remove_file(path).unwrap();
+}

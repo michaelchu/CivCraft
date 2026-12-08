@@ -92,6 +92,12 @@ contaminated-tile counts from the last environmental update. Both are saved. The
 save format keeps them in separate places, so the state is rebuilt from the two
 parts on load.
 
+## Volcano warnings and outbreak reports
+
+`sim/volcanoes::VolcanoState` owns the smoking volcanoes and the turns left
+before each erupts. `sim/disease::OutbreakReports` owns the outbreaks the player
+has not yet read, oldest first. Both are saved.
+
 ## Durable knowledge and scheduled decisions
 
 `observed_map` contains remembered player knowledge and remains in campaign

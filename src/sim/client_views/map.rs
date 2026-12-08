@@ -46,7 +46,7 @@ impl Simulation {
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
-            smoking: self.tile(x, y).visible && self.smoking_volcanoes.contains_key(&(x, y)),
+            smoking: self.tile(x, y).visible && self.volcanoes.is_smoking((x, y)),
             base: tile.base,
             mine: tile.mine,
             oil_well: tile.oil_well,

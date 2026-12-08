@@ -3,6 +3,7 @@
 //! the adjacent land tiles, leaving pollution.
 
 use super::{HUMAN, Simulation, Terrain, VisualEvent, lifecycle};
+use std::collections::BTreeMap;
 
 /// A volcano erupts about once in this many game years.
 const ERUPTION_PERIOD_YEARS: i32 = 5_000;
@@ -14,6 +15,29 @@ const LAVA_PERCENT: i32 = 50;
 /// The share of its citizens a struck city loses, never its last one.
 const CITY_LOSS_DIVISOR: i32 = 3;
 
+/// Volcanoes giving warning, with the turns left before each erupts.
+#[derive(Clone, Default)]
+pub(super) struct VolcanoState {
+    smoking: BTreeMap<(i32, i32), i32>,
+}
+
+impl VolcanoState {
+    pub(super) fn restore(smoking: BTreeMap<(i32, i32), i32>) -> Self {
+        Self { smoking }
+    }
+    /// Every warning, for saving.
+    pub(super) fn warnings(&self) -> &BTreeMap<(i32, i32), i32> {
+        &self.smoking
+    }
+    pub(super) fn is_smoking(&self, at: (i32, i32)) -> bool {
+        self.smoking.contains_key(&at)
+    }
+    #[cfg(test)]
+    pub(super) fn warn(&mut self, at: (i32, i32), turns: i32) {
+        self.smoking.insert(at, turns);
+    }
+}
+
 impl Simulation {
     pub(super) fn check_volcanoes(&mut self) {
         let years = self.years_this_turn();
@@ -22,7 +46,7 @@ impl Simulation {
                 if self.tile(x, y).terrain != Terrain::Volcano {
                     continue;
                 }
-                if let Some(turns) = self.smoking_volcanoes.get_mut(&(x, y)) {
+                if let Some(turns) = self.volcanoes.smoking.get_mut(&(x, y)) {
                     *turns -= 1;
                     if *turns <= 0 {
                         self.erupt(x, y);
@@ -30,7 +54,7 @@ impl Simulation {
                 } else if self.rand_below(ERUPTION_PERIOD_YEARS) < years {
                     if self.rand_below(100) < WARNING_PERCENT {
                         let turns = WARNING_TURNS + self.rand_below(2);
-                        self.smoking_volcanoes.insert((x, y), turns);
+                        self.volcanoes.smoking.insert((x, y), turns);
                         if self.tile(x, y).visible {
                             self.add_event("A volcano has begun to smoke.".to_owned());
                         }
@@ -43,7 +67,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn erupt(&mut self, x: i32, y: i32) {
-        self.smoking_volcanoes.remove(&(x, y));
+        self.volcanoes.smoking.remove(&(x, y));
         let land: Vec<(i32, i32)> = self
             .map_wrap
             .tiles_within_steps(x, y, 1)
@@ -153,12 +177,12 @@ mod tests {
     #[test]
     fn a_smoking_volcano_erupts_when_its_warning_runs_out() {
         let (mut sim, at, around) = volcano();
-        sim.smoking_volcanoes.insert(at, 2);
+        sim.volcanoes.warn(at, 2);
         sim.check_volcanoes();
-        assert_eq!(sim.smoking_volcanoes.get(&at), Some(&1));
+        assert_eq!(sim.volcanoes.warnings().get(&at), Some(&1));
         assert!(!around.iter().any(|&(x, y)| sim.tile(x, y).pollution));
         sim.check_volcanoes();
-        assert!(!sim.smoking_volcanoes.contains_key(&at));
+        assert!(!sim.volcanoes.is_smoking(at));
         assert!(around.iter().any(|&(x, y)| sim.tile(x, y).pollution));
     }
 }

@@ -146,7 +146,7 @@ impl<'a> SavedCampaign<'a> {
                 game_over: Cow::Borrowed(&game.game_over),
                 game_result: game.game_result,
                 conquests: Cow::Borrowed(&game.conquests),
-                outbreaks: Cow::Borrowed(&game.outbreaks),
+                outbreaks: Cow::Borrowed(game.outbreaks.unread()),
                 climate_pressure: Cow::Borrowed(game.climate.pressure()),
             },
             ai: SavedAi {
@@ -171,7 +171,7 @@ impl<'a> SavedCampaign<'a> {
                 production_governors: Cow::Borrowed(&game.governors.production),
                 governor_default: game.governors.default,
                 city_rapture: Cow::Borrowed(&game.city_rapture),
-                smoking_volcanoes: Cow::Borrowed(&game.smoking_volcanoes),
+                smoking_volcanoes: Cow::Borrowed(game.volcanoes.warnings()),
                 unit_goto_tiles: Cow::Borrowed(&game.unit_goto_tiles),
                 list_order,
                 native_random: game.random.native.clone(),
@@ -234,7 +234,7 @@ impl<'a> SavedCampaign<'a> {
             game_over: core.game_over.into_owned(),
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
-            outbreaks: core.outbreaks.into_owned(),
+            outbreaks: super::super::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
             climate: ClimateState::restore(
                 core.climate_pressure.into_owned(),
                 world.climate_current,
@@ -246,7 +246,9 @@ impl<'a> SavedCampaign<'a> {
                 default: world.governor_default,
             },
             city_rapture: world.city_rapture.into_owned(),
-            smoking_volcanoes: world.smoking_volcanoes.into_owned(),
+            volcanoes: super::super::volcanoes::VolcanoState::restore(
+                world.smoking_volcanoes.into_owned(),
+            ),
             unit_goto_tiles: world.unit_goto_tiles.into_owned(),
             list_order: world.list_order,
             cargo_order: world.cargo_order,

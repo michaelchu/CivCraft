@@ -269,7 +269,7 @@ impl ReviewFixture<'_> {
             .find(|city| (city.x, city.y) == at)
             .expect("the sprite-gap fixture has a city there")
             .id;
-        sim.outbreaks.push(crate::sim::Outbreak {
+        sim.outbreaks.report(crate::sim::Outbreak {
             city_id,
             terrain: Terrain::Jungle,
         });

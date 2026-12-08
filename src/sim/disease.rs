@@ -15,6 +15,30 @@ pub(crate) struct Outbreak {
     pub(crate) terrain: Terrain,
 }
 
+/// Outbreaks waiting to be read, oldest first.
+#[derive(Clone, Default)]
+pub(super) struct OutbreakReports {
+    unread: Vec<Outbreak>,
+}
+
+impl OutbreakReports {
+    pub(super) fn restore(unread: Vec<Outbreak>) -> Self {
+        Self { unread }
+    }
+    /// Every unread report, for saving.
+    pub(super) fn unread(&self) -> &[Outbreak] {
+        &self.unread
+    }
+    pub(super) fn report(&mut self, outbreak: Outbreak) {
+        self.unread.push(outbreak);
+    }
+    /// Drops the first report equal to `shown`.
+    fn dismiss(&mut self, shown: Outbreak) {
+        let at = self.unread.iter().position(|other| *other == shown);
+        self.unread.remove(at.expect("the outbreak is listed"));
+    }
+}
+
 impl Simulation {
     /// Whether standing or working at `(x, y)` risks disease for `owner`.
     fn unhealthy(&self, owner: usize, x: i32, y: i32) -> Option<Terrain> {
@@ -58,7 +82,7 @@ impl Simulation {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));
             if !self.players[HUMAN].ai {
-                self.outbreaks.push(Outbreak { city_id, terrain });
+                self.outbreaks.report(Outbreak { city_id, terrain });
             }
         }
         self.remove_citizen_nationalities(index, 1);
@@ -112,6 +136,7 @@ impl Simulation {
             return None;
         }
         self.outbreaks
+            .unread()
             .iter()
             .copied()
             .find(|outbreak| self.city_index_by_id(outbreak.city_id).is_some())
@@ -121,8 +146,7 @@ impl Simulation {
         let Some(shown) = self.outbreak() else {
             return false;
         };
-        let at = self.outbreaks.iter().position(|other| *other == shown);
-        self.outbreaks.remove(at.expect("the outbreak is listed"));
+        self.outbreaks.dismiss(shown);
         true
     }
 }

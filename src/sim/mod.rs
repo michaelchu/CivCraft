@@ -80,6 +80,7 @@ pub(crate) use diplomacy::VassalTerms;
 #[cfg(any(test, feature = "scenarios"))]
 pub(crate) use diplomacy::{VassalKind, WarObjectiveKind};
 pub(crate) use disease::Outbreak;
+use disease::OutbreakReports;
 mod tech_trade;
 mod trade_routes;
 #[cfg(test)]
@@ -180,6 +181,7 @@ pub(crate) use verdict::{GameResult, VerdictView, VictoryKind};
 mod veterancy;
 mod villages;
 mod volcanoes;
+use volcanoes::VolcanoState;
 mod war_weariness;
 mod workers;
 mod worklist;
@@ -318,15 +320,14 @@ pub(crate) struct Simulation {
     game_over: Option<String>,
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
-    outbreaks: Vec<Outbreak>,
+    outbreaks: OutbreakReports,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     city_founders: std::collections::BTreeMap<u32, usize>,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
     governors: governor::Governors,
     city_rapture: std::collections::BTreeMap<u32, i32>,
-    /// Volcanoes giving warning, with the turns left before each erupts.
-    smoking_volcanoes: std::collections::BTreeMap<(i32, i32), i32>,
+    volcanoes: VolcanoState,
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
     founder_phase: bool,
@@ -630,7 +631,7 @@ impl Simulation {
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),
             city_rapture: Default::default(),
-            smoking_volcanoes: Default::default(),
+            volcanoes: Default::default(),
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),
             founder_phase: false,
