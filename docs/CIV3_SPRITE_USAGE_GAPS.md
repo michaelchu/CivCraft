@@ -25,22 +25,13 @@ About 1,079 of 3,620 files are loaded.
 Claim an item by editing its status in your pull request. Items are independent,
 but most of 1–4 touch `src/client/tileset.rs` and `src/client/world/`.
 
-### 1. Improvements that draw nothing (bug) — open
+### 1. Improvements that draw nothing (bug) — done
 
-`OPTIONAL_IMPROVEMENTS` in `src/client/tileset.rs` asks for `Terrain/farmland`,
-`oil-well`, `oil-platform`, `airstrip` and `airbase`. None is in the
-installation, so `draw_optional_improvement` returns `false` and
-`src/client/world/painter.rs` ignores it.
-
-- Farmland also suppresses the irrigation under it.
-- An oil well also suppresses the mine.
-- Oil platform, airstrip and airbase tiles show no improvement.
-
-Candidate art: `Terrain/x_airfields and detect.pcx` (and its `_shadow` file)
-for airstrip and airbase. No dedicated farmland or oil file was identified;
-choose a visible fallback. Keep theme overrides for these roles working.
-
-Done when each of the five is visible on the map.
+Airstrips and airbases use the first two cells of
+`Terrain/x_airfields and detect.pcx` with its shadow file. The installation has
+no farmland or oil pictures, so farmland draws as irrigation and oil wells and
+platforms draw as the mine. A theme's own image for any of the five still wins.
+The `improvements` screenshot scene shows them.
 
 ### 2. Villages use the barbarian camp sprite — open
 

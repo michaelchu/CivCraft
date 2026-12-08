@@ -222,6 +222,37 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// Farmland, oil works and both airfields on open ground, with irrigation
+    /// and a mine beside them to compare.
+    pub(crate) fn improvements(&mut self) {
+        ui_review_terrain_layers(self.0, false);
+        let sim = &mut self.0;
+        sim.units.clear();
+        sim.cities.clear();
+        for tile in &mut sim.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+            tile.river = false;
+            tile.river_edges = 0;
+            tile.road = false;
+        }
+        let mut set = |dx, dy, change: fn(&mut crate::sim::Tile)| {
+            let (x, y) = offset_native_by_map(20, 24, dx, dy);
+            change(sim.tile_mut(x, y));
+        };
+        set(-2, -1, |tile| tile.irrigation = true);
+        set(0, -1, |tile| tile.farmland = true);
+        set(2, -1, |tile| tile.mine = true);
+        set(-2, 1, |tile| tile.oil_well = true);
+        set(0, 1, |tile| {
+            tile.terrain = Terrain::Coast;
+            tile.base_terrain = TerrainBase::Coast;
+            tile.oil_platform = true;
+        });
+        set(2, 1, |tile| tile.base = Some(Base::Airstrip));
+        set(0, 3, |tile| tile.base = Some(Base::Airbase));
+    }
+
     /// Cities of several sizes, the first of them full of wonders.
     pub(crate) fn great_cities(&mut self) {
         use crate::rules::{Building, Genus};

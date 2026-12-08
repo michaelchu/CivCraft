@@ -1,5 +1,6 @@
 //! Dedicated Civ III world painter and ordered map passes.
 
+use super::super::tileset::{DigArt, FieldArt, dig_art, field_art};
 use super::*;
 use crate::sim::{Base, RenderTileView, RenderedUnitView, UnitState, WorkKind};
 
@@ -275,24 +276,17 @@ impl<'a> WorldPainter<'a> {
                 geometry.size(),
             );
         }
-        if tile.oil_platform {
-            assets.art_tileset.draw_optional_improvement(
-                "oil-platform",
-                geometry.center,
-                geometry.size(),
-            );
-        } else if tile.oil_well {
-            assets.art_tileset.draw_optional_improvement(
-                "oil-well",
-                geometry.center,
-                geometry.size(),
-            );
-        } else if tile.mine {
-            assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::Mine,
-                geometry.center,
-                geometry.size(),
-            );
+        let art = &assets.art_tileset;
+        match dig_art(tile.oil_platform, tile.oil_well, tile.mine, |role| {
+            art.has_optional_improvement(role)
+        }) {
+            Some(DigArt::Themed(role)) => {
+                art.draw_optional_improvement(role, geometry.center, geometry.size());
+            }
+            Some(DigArt::Mine) => {
+                art.draw_terrain_building(TerrainBuilding::Mine, geometry.center, geometry.size());
+            }
+            None => {}
         }
         if tile.hut {
             assets.art_tileset.draw_terrain_building(
@@ -388,20 +382,20 @@ impl<'a> WorldPainter<'a> {
         let TileGeometry { center, .. } = geometry;
         let tile = game.sim.render_tile_view(x, y);
         if !has_city {
-            if tile.farmland {
-                self.assets.art_tileset.draw_optional_improvement(
-                    "farmland",
-                    center,
-                    geometry.size(),
-                );
-            } else if tile.irrigation {
+            let art = &self.assets.art_tileset;
+            let field = field_art(tile.farmland, tile.irrigation, |role| {
+                art.has_optional_improvement(role)
+            });
+            if let Some(FieldArt::Themed(role)) = field {
+                art.draw_optional_improvement(role, center, geometry.size());
+            } else if field == Some(FieldArt::Irrigation) {
                 let wrap = game.sim.map_wrap();
                 let diagonal_directions = [7, 1, 5, 3]; // NW, NE, SW, SE
                 let diagonals = diagonal_directions.map(|direction| {
                     wrap.eight_way_neighbor(x, y, direction)
                         .is_some_and(|(nx, ny)| {
                             let neighbor = game.sim.render_tile_view(nx, ny);
-                            neighbor.seen && neighbor.irrigation
+                            neighbor.seen && (neighbor.irrigation || neighbor.farmland)
                         })
                 });
                 let index = irrigation_sprite_index(diagonals);

@@ -259,6 +259,82 @@ fn bonus_grassland_variant(x: i32, y: i32) -> usize {
     (value % BONUS_GRASSLAND_VARIANTS as u64) as usize
 }
 
+/// What to draw for irrigated or farmed land.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum FieldArt {
+    Themed(&'static str),
+    Irrigation,
+}
+
+/// What to draw for a tile that is dug or drilled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum DigArt {
+    Themed(&'static str),
+    Mine,
+}
+
+/// The installation has no farmland picture, so only a theme can supply one.
+pub(super) fn field_art(
+    farmland: bool,
+    irrigation: bool,
+    themed: impl Fn(&str) -> bool,
+) -> Option<FieldArt> {
+    if farmland && themed("farmland") {
+        Some(FieldArt::Themed("farmland"))
+    } else {
+        (farmland || irrigation).then_some(FieldArt::Irrigation)
+    }
+}
+
+/// The installation has no oil pictures either; the mine stands in for them.
+pub(super) fn dig_art(
+    platform: bool,
+    well: bool,
+    mine: bool,
+    themed: impl Fn(&str) -> bool,
+) -> Option<DigArt> {
+    let oil = if platform {
+        Some("oil-platform")
+    } else {
+        well.then_some("oil-well")
+    };
+    match oil {
+        Some(role) if themed(role) => Some(DigArt::Themed(role)),
+        Some(_) => Some(DigArt::Mine),
+        None => mine.then_some(DigArt::Mine),
+    }
+}
+
+/// One cell from the top row of the airfields sheet, drawn over its shadow.
+fn airfield_cell(sheet: &Image, shadows: Option<&Image>, column: u16) -> Image {
+    let mut cell =
+        Image::gen_image_color(WIDTH as u16, HEIGHT as u16, Color::from_rgba(0, 0, 0, 0));
+    let left = usize::from(column) * WIDTH;
+    let width = WIDTH;
+    for (index, pixel) in cell.get_image_data_mut().iter_mut().enumerate() {
+        let (x, y) = (left + index % width, index / width);
+        let source = sheet.get_image_data()[y * sheet.width() + x];
+        if source[3] != 0 {
+            *pixel = source;
+        } else if let Some(shadows) = shadows {
+            *pixel = shadow_pixel(shadows.get_image_data()[y * shadows.width() + x]);
+        }
+    }
+    cell
+}
+
+/// Civ III stores the shadow mask in green. The red channel carries inverse
+/// opacity, so it is drawn as a neutral black shadow.
+fn shadow_pixel(shadow: [u8; 4]) -> [u8; 4] {
+    let opacity = 255u8.saturating_sub(shadow[0]);
+    [
+        0,
+        0,
+        0,
+        ((u16::from(opacity) * u16::from(shadow[3])) / 255) as u8,
+    ]
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum TerrainBuilding {
     Fortress,
@@ -1883,6 +1959,17 @@ impl ArtTileset {
                 optional_improvements.insert(role, texture);
             }
         }
+        let airfields = theme_or_default_airfields(&theme, &mut fallback_theme, media)?;
+        if let Some((sheet, shadows)) = airfields {
+            for (column, role) in ["airstrip", "airbase"].into_iter().enumerate() {
+                optional_improvements.entry(role).or_insert_with(|| {
+                    let cell = airfield_cell(&sheet, shadows.as_ref(), column as u16);
+                    let texture = Texture2D::from_image(&cell);
+                    texture.set_filter(FilterMode::Nearest);
+                    texture
+                });
+            }
+        }
         let river_texture = |key, file| -> AssetResult<Texture2D> {
             let image = required(key, file, (512, 256))?;
             let texture = Texture2D::from_image(&image);
@@ -2788,6 +2875,10 @@ impl ArtTileset {
         true
     }
 
+    pub(super) fn has_optional_improvement(&self, role: &str) -> bool {
+        self.optional_improvements.contains_key(role)
+    }
+
     /// Optional one-cell Civ III mod art for improvements not present in the
     /// original game or selected theme terrain sheet.
     pub(super) fn draw_optional_improvement(
@@ -3020,6 +3111,30 @@ impl ArtTileset {
     }
 }
 
+/// The sheet and its shadows, from the theme or else the original art.
+fn theme_or_default_airfields(
+    theme: &Theme,
+    fallback: &mut Option<Theme>,
+    media: &MediaResolver,
+) -> AssetResult<Option<(Image, Option<Image>)>> {
+    const SIZE: (u16, u16) = (2 * WIDTH as u16, HEIGHT as u16);
+    const SHEET: &str = "Terrain/x_airfields and detect.pcx";
+    const SHADOWS: &str = "Terrain/X_AIRfields and detect_shadow.pcx";
+    let mut source = theme;
+    if theme.image("airfields", SHEET, SIZE, false)?.is_none() {
+        if fallback.is_none() {
+            *fallback = Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
+        }
+        source = fallback.as_ref().expect("fallback theme was just read");
+    }
+    let Some(mut sheet) = source.image("airfields", SHEET, SIZE, false)? else {
+        return Ok(None);
+    };
+    prepare_keyed_overlay(&mut sheet);
+    let shadows = source.image("airfield-shadows", SHADOWS, SIZE, false)?;
+    Ok(Some((sheet, shadows)))
+}
+
 fn prepare_keyed_overlay(image: &mut Image) {
     for pixel in image.get_image_data_mut() {
         let magenta = pixel[0] > 200 && pixel[1] < 40 && pixel[2] > 200;
@@ -3082,16 +3197,7 @@ fn prepare_resource_sheet(image: &mut Image, shadows: Option<&Image>) -> [[bool;
                 present[y / 50][x / 50] = true;
             } else if let Some(shadows) = shadows {
                 let shadow = shadows.get_image_data()[y * shadows.width() + x];
-                // Civ III stores the shadow mask in green. The red channel
-                // carries inverse opacity, so draw it as a neutral black
-                // shadow instead of tinting the resource sprite green.
-                let opacity = 255u8.saturating_sub(shadow[0]);
-                pixel.copy_from_slice(&[
-                    0,
-                    0,
-                    0,
-                    ((u16::from(opacity) * u16::from(shadow[3])) / 255) as u8,
-                ]);
+                *pixel = shadow_pixel(shadow);
             }
         }
     }
@@ -3114,6 +3220,57 @@ fn draw_sprite(texture: &Texture2D, center: Vec2, size: Vec2, source: Rect) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn farmland_without_its_own_art_shows_irrigation() {
+        use super::FieldArt;
+        let none = |_: &str| false;
+        assert_eq!(
+            super::field_art(true, false, none),
+            Some(FieldArt::Irrigation)
+        );
+        assert_eq!(
+            super::field_art(false, true, none),
+            Some(FieldArt::Irrigation)
+        );
+        assert_eq!(
+            super::field_art(true, true, |role| role == "farmland"),
+            Some(FieldArt::Themed("farmland"))
+        );
+        assert_eq!(super::field_art(false, false, none), None);
+    }
+
+    #[test]
+    fn oil_works_without_their_own_art_show_the_mine() {
+        use super::DigArt;
+        let none = |_: &str| false;
+        assert_eq!(super::dig_art(false, true, false, none), Some(DigArt::Mine));
+        assert_eq!(super::dig_art(true, false, false, none), Some(DigArt::Mine));
+        assert_eq!(super::dig_art(false, false, true, none), Some(DigArt::Mine));
+        assert_eq!(
+            super::dig_art(true, false, false, |_| true),
+            Some(DigArt::Themed("oil-platform"))
+        );
+        assert_eq!(
+            super::dig_art(false, true, true, |_| true),
+            Some(DigArt::Themed("oil-well"))
+        );
+        assert_eq!(super::dig_art(false, false, false, none), None);
+    }
+
+    #[test]
+    fn an_airfield_cell_is_cut_from_the_sheet_over_its_shadow() {
+        let mut sheet = Image::gen_image_color(256, 64, Color::from_rgba(0, 0, 0, 0));
+        sheet.get_image_data_mut()[128] = [9, 8, 7, 255];
+        let mut shadows = Image::gen_image_color(256, 64, Color::from_rgba(0, 0, 0, 0));
+        shadows.get_image_data_mut()[128] = [0, 255, 0, 255];
+        shadows.get_image_data_mut()[129] = [55, 255, 0, 255];
+        let cell = super::airfield_cell(&sheet, Some(&shadows), 1);
+        assert_eq!((cell.width(), cell.height()), (128, 64));
+        assert_eq!(cell.get_image_data()[0], [9, 8, 7, 255]);
+        assert_eq!(cell.get_image_data()[1], [0, 0, 0, 200]);
+        assert_eq!(cell.get_image_data()[2][3], 0);
+    }
+
     #[test]
     fn disorder_smoke_turns_dark_and_keeps_its_shape_and_fire() {
         let mut image = Image::gen_image_color(2, 1, Color::from_rgba(255, 255, 255, 128));
