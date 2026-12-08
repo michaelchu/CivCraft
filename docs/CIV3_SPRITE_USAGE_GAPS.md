@@ -18,7 +18,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-1,466 of 3,620 files are loaded.
+1,478 of 3,620 files are loaded.
 
 ## Work items
 
@@ -100,7 +100,7 @@ from `popup_textbubble`.
 | leaderheads | 279 / 324 | `*_CULTB`, Hannibal's `HA__*` set, most of Charles V's victory pictures, the `heart tiny` ones |
 | Advisors | 48 / 66 | `wonders_background`, `wondersbox*`, `hall_o_fame_background`, `militarynav`, `domestic*` buttons, Charles V's advisor sheet |
 | Flics | 124 / 266 | leader clips other than the forward ones |
-| Tech Chooser | 84 / 309 | not examined |
+| Tech Chooser | 84 / 309 | no gap: the large version of each technology icon we use, and Conquests scenario technologies |
 | Terrain | 42 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
 | interface | 20 / 32 | `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
 | SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
@@ -109,7 +109,7 @@ from `popup_textbubble`.
 | VictoryScreen | 10 / 11 | `popup_textbubble` |
 | Diplomacy | 6 / 7 | `mpcounter` |
 | Animations | 14 / 21 | item 5, and the default bomb, disorder, SAM and SDI clips |
-| WorldSetup, PlayerSetup | 0 / 13 | not examined |
+| WorldSetup, PlayerSetup | 12 / 13 | `CustomLeadButton` (no custom leader screen); counted from `new_game_art.rs`, as no screenshot scene opens these |
 | Units | 670 / 903 | see below |
 
 `Cities`, `SmallHeads`, `RankView` and `Espionage` are fully loaded.
