@@ -94,35 +94,39 @@ impl Game {
     /// screen.
     pub(super) fn open_era_splash(&mut self, now: f64) {
         if self.overlay != Overlay::None
-            || self.selected_city.is_some()
+            || self.selection.city.is_some()
             || self.turn_busy()
             || self.playback.pending()
         {
             return;
         }
         let era = self.human_era();
-        if era <= self.seen_era {
+        if era <= self.ceremonies.seen_era {
             return;
         }
-        self.era_splash = Some(Splash {
-            from: self.seen_era,
+        self.ceremonies.era_splash = Some(Splash {
+            from: self.ceremonies.seen_era,
             to: era,
             picked: PLAY,
             opened_at: now,
         });
-        self.seen_era = era;
+        self.ceremonies.seen_era = era;
         self.overlay = Overlay::EraSplash;
-        self.era_sound_due = true;
+        self.ceremonies.era_sound_due = true;
     }
 
     pub(super) fn pick_era_choice(&mut self, choice: usize) {
-        if let Some(splash) = &mut self.era_splash {
+        if let Some(splash) = &mut self.ceremonies.era_splash {
             splash.picked = choice;
         }
     }
 
     pub(super) fn close_era_splash(&mut self, accept: bool) {
-        let picked = self.era_splash.take().map(|splash| splash.picked);
+        let picked = self
+            .ceremonies
+            .era_splash
+            .take()
+            .map(|splash| splash.picked);
         self.overlay.close(Overlay::EraSplash);
         if accept && picked == Some(BIG_PICTURE) {
             self.perform_action(UiAction::OpenResearch);
@@ -138,7 +142,7 @@ impl Game {
     }
 
     pub(super) fn draw_era_splash(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(splash) = self.era_splash else {
+        let Some(splash) = self.ceremonies.era_splash else {
             return vec![];
         };
         let line = words(
@@ -214,7 +218,7 @@ mod tests {
     /// The same, with the advance not yet shown.
     fn advanced_to_modern() -> Game {
         let mut game = modern_game();
-        game.seen_era = TechEra::Ancient;
+        game.ceremonies.seen_era = TechEra::Ancient;
         game
     }
 
@@ -225,7 +229,7 @@ mod tests {
         game.perform_action(UiAction::DismissIntro);
         game.open_era_splash(0.0);
         assert_eq!(game.overlay, Overlay::None);
-        assert_eq!(game.seen_era, TechEra::Modern);
+        assert_eq!(game.ceremonies.seen_era, TechEra::Modern);
     }
 
     #[test]
@@ -233,7 +237,7 @@ mod tests {
         let mut game = advanced_to_modern();
         game.open_era_splash(3.0);
         assert_eq!(game.overlay, Overlay::EraSplash);
-        let splash = game.era_splash.unwrap();
+        let splash = game.ceremonies.era_splash.unwrap();
         assert_eq!(
             (splash.from, splash.to, splash.picked),
             (TechEra::Ancient, TechEra::Modern, PLAY)

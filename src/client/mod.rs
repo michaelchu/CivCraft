@@ -62,6 +62,7 @@ mod flc;
 mod fog;
 mod font;
 mod foreign_list;
+mod game_state;
 mod leader_clips;
 mod list_state;
 mod main_menu;
@@ -411,11 +412,6 @@ fn next_unit_id(
 
 pub(crate) struct Game {
     pub(crate) sim: ClientSimulation,
-    background_turn: Option<crate::background::Task<crate::sim::CompletedTurn>>,
-    preparing_turn: Option<turn_processing::TurnPreparation>,
-    prepared_events: std::collections::VecDeque<PresentationEventView>,
-    pending_autosave: Option<Vec<u8>>,
-    pending_notices: Vec<(String, bool)>,
     minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     religion: government_view::ReligionScreen,
     last_notification_id: u64,
@@ -424,31 +420,12 @@ pub(crate) struct Game {
     pub(crate) preferences: Preferences,
     /// What X on the Preferences screen goes back to.
     preferences_before: Preferences,
-    /// Whether a unit was waiting for orders when last looked at.
-    had_units_to_order: bool,
     /// Set for the program's loop to act on.
     pub(crate) app_request: Option<AppRequest>,
-    pub(crate) selected_unit: Option<u32>,
-    pub(crate) selected_units: Vec<u32>,
-    selected_city: Option<u32>,
-    /// The city the arrows above the info box last showed.
-    viewed_city: Option<u32>,
-    waiting_units: std::collections::BTreeSet<u32>,
-    /// Units dismissed with Skip Turn; they are not offered again until the next turn.
-    skipped_units: std::collections::BTreeSet<u32>,
-    pending_city_view: Option<u32>,
     action_page: usize,
-    city_buildings_page: usize,
-    /// The building the player is being asked about selling.
-    pending_sale: Option<Building>,
-    worklist_page: Option<usize>,
-    /// The first queued entry shown in the city screen's queue panel.
-    queued_first: usize,
     /// The row picked in "Government Types".
     government_choice: usize,
-    governor_draft: Option<city_manager::GovernorDraft>,
-    camera: Vec2,
-    zoom: f32,
+    map_camera: game_state::MapCamera,
     targeting: TargetingMode,
     overlay: Overlay,
     espionage: espionage_view::Choices,
@@ -464,32 +441,18 @@ pub(crate) struct Game {
     foreign: foreign_list::ForeignScreen,
     standings_page: StandingsPage,
     standings_menu: bool,
-    election_choice: usize,
-    capture_choice: usize,
-    outbreak_choice: usize,
-    /// Starts and ends of We Love the King Day we have yet to report.
-    celebrations: std::collections::VecDeque<celebration::Report>,
-    /// The latest era whose arrival has been shown, or needs no showing.
-    seen_era: crate::rules::TechEra,
-    era_splash: Option<era_splash::Splash>,
-    era_sound_due: bool,
-    /// The turn of the last election whose results were closed.
-    election_seen: Option<i32>,
-    /// When the historical ranking came up, and whether it has been closed.
-    ranking_opened: f64,
-    ranking_seen: bool,
-    verdict_seen: bool,
     save_dialog: Option<saves::SaveDialog>,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
-    unit_sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
-    pending_sound_unit: Option<u32>,
-    fidget_sound_cycle: Option<(u32, i64)>,
-    fortify_animation_started_at: std::collections::HashMap<u32, f64>,
     pointer: input::PointerState,
     /// Where the last map drawn put each espionage shield, and whose it is.
     espionage_badges: std::cell::RefCell<Vec<(Rect, usize)>>,
     stack_menu: Option<StackMenu>,
+    turn_flow: game_state::TurnFlow,
+    selection: game_state::Selection,
+    city_panel: game_state::CityPanel,
+    ceremonies: game_state::Ceremonies,
+    unit_audio: game_state::UnitAudio,
 }
 
 struct LeftMapPress {
@@ -536,11 +499,31 @@ impl Game {
             .unwrap_or(0);
         Self {
             sim,
-            background_turn: None,
-            preparing_turn: None,
-            prepared_events: Default::default(),
-            pending_autosave: None,
-            pending_notices: Vec::new(),
+            turn_flow: Default::default(),
+            selection: game_state::Selection {
+                unit: selected_unit,
+                units: selected_unit.into_iter().collect(),
+                city: None,
+                viewed_city: None,
+                waiting: Default::default(),
+                skipped: Default::default(),
+                had_units_to_order: false,
+            },
+            city_panel: Default::default(),
+            ceremonies: game_state::Ceremonies {
+                celebrations: Default::default(),
+                seen_era,
+                era_splash: None,
+                era_sound_due: false,
+                election_seen: seen_election,
+                ranking_opened: 0.0,
+                ranking_seen: false,
+                verdict_seen: false,
+                election_choice: 0,
+                capture_choice: 0,
+                outbreak_choice: 1,
+            },
+            unit_audio: Default::default(),
             minimap_cache: Default::default(),
             religion: Default::default(),
             last_notification_id,
@@ -548,41 +531,19 @@ impl Game {
             menu_page: MenuPage::Main,
             preferences: Preferences::default(),
             preferences_before: Preferences::default(),
-            had_units_to_order: false,
             app_request: None,
-            selected_unit,
-            selected_units: selected_unit.into_iter().collect(),
-            selected_city: None,
-            viewed_city: None,
-            waiting_units: Default::default(),
-            skipped_units: Default::default(),
-            pending_city_view: None,
             action_page: 0,
-            city_buildings_page: 0,
-            pending_sale: None,
-            worklist_page: None,
-            queued_first: 0,
             government_choice: 0,
-            governor_draft: None,
-            camera: vec2(x as f32, y as f32),
-            zoom: START_ZOOM,
+            map_camera: game_state::MapCamera {
+                position: vec2(x as f32, y as f32),
+                zoom: START_ZOOM,
+            },
             targeting: TargetingMode::None,
             overlay: Overlay::None,
             lists: Default::default(),
             foreign: Default::default(),
             standings_page: StandingsPage::Score,
             standings_menu: false,
-            election_choice: 0,
-            capture_choice: 0,
-            outbreak_choice: 1,
-            celebrations: Default::default(),
-            seen_era,
-            era_splash: None,
-            era_sound_due: false,
-            election_seen: seen_election,
-            ranking_opened: 0.0,
-            ranking_seen: false,
-            verdict_seen: false,
             save_dialog: None,
             espionage: Default::default(),
             space_race_shown: false,
@@ -592,10 +553,6 @@ impl Game {
             research_tree: research_tree::shared_tree(),
             hud_elements_drawn: 0,
             playback: Default::default(),
-            unit_sound_requests: Default::default(),
-            pending_sound_unit: None,
-            fidget_sound_cycle: None,
-            fortify_animation_started_at: Default::default(),
             pointer: Default::default(),
             espionage_badges: Default::default(),
             stack_menu: None,
@@ -620,7 +577,7 @@ impl Game {
 
     pub(super) fn notify(&mut self, message: impl Into<String>) {
         if self.turn_busy() {
-            self.pending_notices.push((message.into(), false));
+            self.turn_flow.pending_notices.push((message.into(), false));
         } else {
             self.sim.notify(message);
         }
@@ -628,7 +585,7 @@ impl Game {
 
     pub(super) fn notify_important(&mut self, message: impl Into<String>) {
         if self.turn_busy() {
-            self.pending_notices.push((message.into(), true));
+            self.turn_flow.pending_notices.push((message.into(), true));
         } else {
             self.sim.notify_important(message);
         }
@@ -636,17 +593,17 @@ impl Game {
 
     fn found_city(&mut self, id: u32) -> bool {
         if self.sim.apply(Command::FoundCity(id)) {
-            if self.selected_unit == Some(id) {
-                self.pending_sound_unit = Some(id);
+            if self.selection.unit == Some(id) {
+                self.unit_audio.pending_sound_unit = Some(id);
             }
             self.set_unit_selection(Vec::new(), None);
-            self.city_buildings_page = 0;
-            self.pending_sale = None;
-            self.worklist_page = None;
-            self.queued_first = 0;
-            self.governor_draft = None;
-            self.selected_city = None;
-            self.pending_city_view = self.sim.newest_city_id_view();
+            self.city_panel.buildings_page = 0;
+            self.city_panel.pending_sale = None;
+            self.city_panel.worklist_page = None;
+            self.city_panel.queued_first = 0;
+            self.city_panel.governor_draft = None;
+            self.selection.city = None;
+            self.city_panel.pending_city_view = self.sim.newest_city_id_view();
             true
         } else {
             false
@@ -662,10 +619,11 @@ impl Game {
             if Some((x, y)) != previous {
                 self.focus_camera_on(x, y);
             }
-        } else if self.selected_unit == Some(id) {
-            let active = self.selected_unit;
+        } else if self.selection.unit == Some(id) {
+            let active = self.selection.unit;
             let remaining = self
-                .selected_units
+                .selection
+                .units
                 .iter()
                 .copied()
                 .filter(|selected| *selected != id)
@@ -682,55 +640,57 @@ impl Game {
                 unique.push(id);
             }
         }
-        self.selected_unit = active
+        self.selection.unit = active
             .filter(|id| unique.contains(id))
             .or_else(|| unique.first().copied());
-        self.selected_units = unique;
+        self.selection.units = unique;
     }
 
     pub(super) fn select_unit_group(&mut self, ids: Vec<u32>, active: Option<u32>) {
         self.set_unit_selection(ids, active);
-        for id in &self.selected_units {
-            self.waiting_units.remove(id);
-            self.skipped_units.remove(id);
+        for id in &self.selection.units {
+            self.selection.waiting.remove(id);
+            self.selection.skipped.remove(id);
         }
         self.action_page = 0;
-        self.selected_city = None;
+        self.selection.city = None;
         self.stack_menu = None;
     }
 
     pub(super) fn show_city_info(&mut self, city_id: u32) {
-        if let Some(unit_id) = self.selected_unit.take() {
-            self.waiting_units.insert(unit_id);
+        if let Some(unit_id) = self.selection.unit.take() {
+            self.selection.waiting.insert(unit_id);
         }
-        self.city_buildings_page = 0;
-        self.pending_sale = None;
-        self.worklist_page = None;
-        self.queued_first = 0;
-        self.governor_draft = None;
+        self.city_panel.buildings_page = 0;
+        self.city_panel.pending_sale = None;
+        self.city_panel.worklist_page = None;
+        self.city_panel.queued_first = 0;
+        self.city_panel.governor_draft = None;
         self.action_page = 0;
-        self.selected_city = Some(city_id);
+        self.selection.city = Some(city_id);
         self.set_unit_selection(Vec::new(), None);
         self.stack_menu = None;
     }
 
     fn sync_unit_selection(&mut self) {
-        self.selected_units.retain(|id| self.sim.is_human_unit(*id));
-        if let Some(active) = self.selected_unit {
-            if !self.selected_units.contains(&active) {
+        self.selection
+            .units
+            .retain(|id| self.sim.is_human_unit(*id));
+        if let Some(active) = self.selection.unit {
+            if !self.selection.units.contains(&active) {
                 if self.sim.is_human_unit(active) {
-                    self.selected_units = vec![active];
+                    self.selection.units = vec![active];
                 } else {
-                    self.selected_unit = self.selected_units.first().copied();
+                    self.selection.unit = self.selection.units.first().copied();
                 }
             }
         } else {
-            self.selected_unit = self.selected_units.first().copied();
+            self.selection.unit = self.selection.units.first().copied();
         }
     }
 
     fn selected_city_index(&self) -> Option<usize> {
-        let id = self.selected_city?;
+        let id = self.selection.city?;
         self.sim.city_exists(id).then_some(0)
     }
 
@@ -740,7 +700,7 @@ impl Game {
         // Whatever is up holds the turn open until it is closed.
         if self.turn_busy()
             || self.overlay != Overlay::None
-            || self.selected_city.is_some()
+            || self.selection.city.is_some()
             || !self.playback.is_idle()
             || self.sim.is_over()
             || self.sim.capture_decision().is_some()
@@ -749,7 +709,7 @@ impl Game {
             return false;
         }
         let has_units = self.sim.selectable_unit_ids_view().next().is_some();
-        let had_units = std::mem::replace(&mut self.had_units_to_order, has_units);
+        let had_units = std::mem::replace(&mut self.selection.had_units_to_order, has_units);
         had_units && !has_units && !self.preferences.is_on(Toggle::AlwaysWait)
     }
 
@@ -769,20 +729,20 @@ impl Game {
     }
 
     fn select_next_unit(&mut self) {
-        let current = self.selected_unit.unwrap_or(0);
+        let current = self.selection.unit.unwrap_or(0);
         let (next, reset_waiting) = next_unit_id(
             self.sim
                 .selectable_unit_ids_view()
-                .filter(|id| !self.skipped_units.contains(id)),
+                .filter(|id| !self.selection.skipped.contains(id)),
             current,
-            &self.waiting_units,
+            &self.selection.waiting,
         );
         if reset_waiting {
-            self.waiting_units.clear();
+            self.selection.waiting.clear();
         }
         self.action_page = 0;
         self.set_unit_selection(next.into_iter().collect(), next);
-        self.selected_city = None;
+        self.selection.city = None;
         if let Some(id) = next
             && let Some((x, y)) = self.sim.unit_position_view(id)
         {
@@ -805,7 +765,7 @@ impl Game {
     }
 
     fn sentry_selected_unit(&mut self) {
-        if let Some(id) = self.selected_unit
+        if let Some(id) = self.selection.unit
             && let Some(view) = self.sim.unit_action_view(id)
             && self.sim.apply(Command::Sentry(id))
         {
@@ -816,7 +776,7 @@ impl Game {
 
     /// Fortified, working and carried units stay behind.
     fn select_stack(&mut self, same_type: bool) {
-        let Some(active) = self.selected_unit else {
+        let Some(active) = self.selection.unit else {
             return;
         };
         let Some((x, y)) = self.sim.unit_position_view(active) else {
@@ -856,6 +816,7 @@ impl Game {
             return;
         }
         let current = self
+            .selection
             .viewed_city
             .and_then(|id| cities.iter().position(|city| city.id == id));
         let next = match current {
@@ -863,7 +824,7 @@ impl Game {
             None => 0,
         };
         let city = &cities[next];
-        self.viewed_city = Some(city.id);
+        self.selection.viewed_city = Some(city.id);
         self.focus_camera_on(city.x, city.y);
         if step == 0 {
             self.show_city_info(city.id);
@@ -874,10 +835,11 @@ impl Game {
         let ids: Vec<u32> = self
             .sim
             .selectable_unit_ids_view()
-            .filter(|id| !self.skipped_units.contains(id))
+            .filter(|id| !self.selection.skipped.contains(id))
             .collect();
         let current = self
-            .selected_unit
+            .selection
+            .unit
             .and_then(|id| ids.iter().position(|&other| other == id));
         let next = match current {
             Some(index) => ids[(index as i32 + step).rem_euclid(ids.len() as i32) as usize],
@@ -894,16 +856,16 @@ impl Game {
     }
 
     fn skip_selected_unit(&mut self) {
-        if let Some(id) = self.selected_unit {
-            self.skipped_units.insert(id);
-            self.waiting_units.remove(&id);
+        if let Some(id) = self.selection.unit {
+            self.selection.skipped.insert(id);
+            self.selection.waiting.remove(&id);
             self.select_next_unit();
         }
     }
 
     fn wait_selected_unit(&mut self) {
-        if let Some(id) = self.selected_unit {
-            self.waiting_units.insert(id);
+        if let Some(id) = self.selection.unit {
+            self.selection.waiting.insert(id);
             self.select_next_unit();
         }
     }
@@ -915,12 +877,15 @@ impl Game {
         self.sync_unit_selection();
         self.normalize_camera();
         let sound_unit = if self.turn_busy() {
-            self.selected_unit
+            self.selection.unit
         } else {
-            self.pending_sound_unit.take().or(self.selected_unit)
+            self.unit_audio
+                .pending_sound_unit
+                .take()
+                .or(self.selection.unit)
         };
         // What the turn prepared moved by itself; the rest the player ordered.
-        let mut events = std::mem::take(&mut self.prepared_events);
+        let mut events = std::mem::take(&mut self.turn_flow.prepared_events);
         let preferences = self.preferences;
         events.retain(|event| animated(preferences, event, true));
         if !self.turn_busy() {
@@ -933,17 +898,19 @@ impl Game {
         let now = get_time();
         for event in &events {
             if let PresentationEventView::Fortify { unit, .. } = event {
-                self.fortify_animation_started_at.insert(unit.id, now);
+                self.unit_audio.fortify_started_at.insert(unit.id, now);
             }
         }
         self.playback.update(events, now, sound_unit);
-        self.unit_sound_requests
+        self.unit_audio
+            .sound_requests
             .extend(self.playback.take_sound_requests());
         self.open_era_splash(now);
         self.open_celebration();
-        if std::mem::take(&mut self.era_sound_due) {
+        if std::mem::take(&mut self.ceremonies.era_sound_due) {
             // The effects player takes unit cues; this one names no real unit.
-            self.unit_sound_requests
+            self.unit_audio
+                .sound_requests
                 .push_back(unit_sound::UnitSoundRequest {
                     #[cfg(test)]
                     unit_id: 0,
@@ -963,45 +930,45 @@ impl Game {
             && self.sim.capture_decision().is_some()
         {
             self.overlay = Overlay::Capture;
-            self.capture_choice = 0;
+            self.ceremonies.capture_choice = 0;
         }
         if self.overlay == Overlay::None
-            && self.selected_city.is_none()
+            && self.selection.city.is_none()
             && !self.turn_busy()
             && !self.playback.pending()
             && self.sim.outbreak().is_some()
         {
             self.overlay = Overlay::Outbreak;
             // Civ III starts on "Continue".
-            self.outbreak_choice = 1;
+            self.ceremonies.outbreak_choice = 1;
         }
         if self.overlay == Overlay::None
-            && self.selected_city.is_none()
+            && self.selection.city.is_none()
             && !self.turn_busy()
             && self.election_due()
         {
             self.overlay = Overlay::Election;
-            self.election_choice = 0;
+            self.ceremonies.election_choice = 0;
         }
         // A finished game closes with its picture and then history's verdict,
         // after any vote.
         if self.overlay == Overlay::None
-            && !self.ranking_seen
+            && !self.ceremonies.ranking_seen
             && !self.turn_busy()
             && !self.playback.pending()
             && !self.election_due()
             && self.sim.is_over()
         {
-            if self.verdict_seen {
+            if self.ceremonies.verdict_seen {
                 self.overlay = Overlay::Ranking;
-                self.ranking_opened = get_time();
+                self.ceremonies.ranking_opened = get_time();
             } else {
                 self.overlay = Overlay::Verdict;
             }
         }
         // As in Civ III, the choice comes up by itself when the anarchy ends.
         if self.overlay == Overlay::None
-            && self.selected_city.is_none()
+            && self.selection.city.is_none()
             && !self.turn_busy()
             && self
                 .sim
@@ -1013,12 +980,12 @@ impl Game {
         if !self.turn_busy() && !self.overlay.hides_map() && self.overlay != Overlay::Intro {
             self.queue_fidget_sound(assets);
         } else {
-            self.fidget_sound_cycle = None;
+            self.unit_audio.fidget_cycle = None;
         }
         if !self.playback.pending()
-            && let Some(city) = self.pending_city_view.take()
+            && let Some(city) = self.city_panel.pending_city_view.take()
         {
-            self.selected_city = Some(city);
+            self.selection.city = Some(city);
         }
         self.show_new_spaceship_parts();
         clear_background(Color::from_rgba(7, 20, 31, 255));
@@ -1113,19 +1080,19 @@ impl Game {
     }
 
     fn queue_fidget_sound(&mut self, assets: &Assets) {
-        let Some(id) = self.selected_unit else {
-            self.fidget_sound_cycle = None;
+        let Some(id) = self.selection.unit else {
+            self.unit_audio.fidget_cycle = None;
             return;
         };
         let Some(unit) = self.sim.unit_fidget_view(id) else {
-            self.fidget_sound_cycle = None;
+            self.unit_audio.fidget_cycle = None;
             return;
         };
         if self.playback.is_active(id)
             || unit.working
             || !matches!(unit.state, UnitState::Idle | UnitState::Sentry)
         {
-            self.fidget_sound_cycle = None;
+            self.unit_audio.fidget_cycle = None;
             return;
         }
         let pacing = assets.art_tileset.fidget_pacing(unit.kind);
@@ -1137,8 +1104,9 @@ impl Game {
         let cycle = (now / period).floor() as i64;
         let phase = now.rem_euclid(period);
         let cycle_key = (unit.id, cycle);
-        if phase < pacing.play_seconds && self.fidget_sound_cycle != Some(cycle_key) {
-            self.unit_sound_requests
+        if phase < pacing.play_seconds && self.unit_audio.fidget_cycle != Some(cycle_key) {
+            self.unit_audio
+                .sound_requests
                 .push_back(unit_sound::UnitSoundRequest {
                     #[cfg(test)]
                     unit_id: unit.id,
@@ -1147,12 +1115,12 @@ impl Game {
                     action: "FIDGET".to_owned(),
                     delay_seconds: 0.0,
                 });
-            self.fidget_sound_cycle = Some(cycle_key);
+            self.unit_audio.fidget_cycle = Some(cycle_key);
         }
     }
 
     pub(crate) fn take_unit_sound_requests(&mut self) -> Vec<unit_sound::UnitSoundRequest> {
-        self.unit_sound_requests.drain(..).collect()
+        self.unit_audio.sound_requests.drain(..).collect()
     }
 }
 
@@ -1348,8 +1316,8 @@ mod tests {
             .map(|unit| unit.id)
             .expect("garrisoned unit");
 
-        game.selected_city = None;
-        game.selected_unit = Some(garrison);
+        game.selection.city = None;
+        game.selection.unit = Some(garrison);
         assert!(
             game.sim
                 .review_simulation()
@@ -1362,8 +1330,8 @@ mod tests {
         );
         game.select_at(city.x, city.y);
 
-        assert_eq!(game.selected_city, None);
-        assert_eq!(game.selected_unit, Some(garrison));
+        assert_eq!(game.selection.city, None);
+        assert_eq!(game.selection.unit, Some(garrison));
         let waited = game
             .sim
             .review_simulation()
@@ -1386,7 +1354,7 @@ mod tests {
             .find(|unit| unit.owner == HUMAN && unit.moves_left > 0)
             .map(|unit| unit.id)
             .expect("human unit with movement remaining");
-        game.selected_unit = Some(unit_id);
+        game.selection.unit = Some(unit_id);
 
         let wrap = game.map_wrap();
         let empty = (0..wrap.height())
@@ -1399,7 +1367,7 @@ mod tests {
 
         game.select_at(empty.0, empty.1);
 
-        assert_eq!(game.selected_unit, None);
+        assert_eq!(game.selection.unit, None);
         let waited = game
             .sim
             .review_simulation()
@@ -1409,7 +1377,7 @@ mod tests {
             .unwrap();
         assert!(waited.moves_left > 0);
         assert_eq!(waited.state, UnitState::Idle);
-        assert!(game.waiting_units.contains(&unit_id));
+        assert!(game.selection.waiting.contains(&unit_id));
     }
 
     #[test]
@@ -1418,11 +1386,11 @@ mod tests {
         let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
         units.sort_unstable();
         assert!(units.len() >= 2);
-        game.selected_unit = Some(units[0]);
+        game.selection.unit = Some(units[0]);
 
         game.wait_selected_unit();
-        assert_eq!(game.selected_unit, Some(units[1]));
-        assert!(game.waiting_units.contains(&units[0]));
+        assert_eq!(game.selection.unit, Some(units[1]));
+        assert!(game.selection.waiting.contains(&units[0]));
         assert!(
             game.sim
                 .unit_moves_left_view(units[0])
@@ -1430,8 +1398,8 @@ mod tests {
         );
 
         game.wait_selected_unit();
-        assert_eq!(game.selected_unit, Some(units[0]));
-        assert!(game.waiting_units.is_empty());
+        assert_eq!(game.selection.unit, Some(units[0]));
+        assert!(game.selection.waiting.is_empty());
     }
 
     #[test]
@@ -1440,25 +1408,25 @@ mod tests {
         let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
         units.sort_unstable();
         assert!(units.len() >= 2);
-        game.selected_unit = Some(units[0]);
+        game.selection.unit = Some(units[0]);
 
         game.skip_selected_unit();
-        assert!(game.skipped_units.contains(&units[0]));
-        assert_eq!(game.selected_unit, Some(units[1]));
+        assert!(game.selection.skipped.contains(&units[0]));
+        assert_eq!(game.selection.unit, Some(units[1]));
 
         // Cycling never brings the skipped unit back, even when it is the only
         // one left that Wait would have offered again.
         for unit in &units[1..] {
-            game.selected_unit = Some(*unit);
+            game.selection.unit = Some(*unit);
             game.skip_selected_unit();
         }
-        assert_eq!(game.selected_unit, None);
+        assert_eq!(game.selection.unit, None);
         game.cycle_unit(1);
-        assert_eq!(game.selected_unit, None);
+        assert_eq!(game.selection.unit, None);
 
         // Choosing a skipped unit by hand takes it back.
         game.select_unit_group(vec![units[0]], Some(units[0]));
-        assert!(!game.skipped_units.contains(&units[0]));
-        assert_eq!(game.selected_unit, Some(units[0]));
+        assert!(!game.selection.skipped.contains(&units[0]));
+        assert_eq!(game.selection.unit, Some(units[0]));
     }
 }

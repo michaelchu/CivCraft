@@ -132,7 +132,8 @@ impl Game {
                 UiAction::SelectUnitStack(menu.units.clone()),
             ));
             if let Some(kind) = self
-                .selected_unit
+                .selection
+                .unit
                 .filter(|id| menu.units.contains(id))
                 .and_then(|id| self.sim.unit_kind_view(id))
             {

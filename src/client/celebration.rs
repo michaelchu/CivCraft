@@ -53,7 +53,7 @@ impl Game {
                 x, y, city, ended, ..
             } = event
             {
-                self.celebrations.push_back(Report {
+                self.ceremonies.celebrations.push_back(Report {
                     city: city.clone(),
                     at: (*x, *y),
                     ended: *ended,
@@ -66,10 +66,10 @@ impl Game {
     /// else holds the screen.
     pub(super) fn open_celebration(&mut self) {
         if self.overlay == Overlay::None
-            && self.selected_city.is_none()
+            && self.selection.city.is_none()
             && !self.turn_busy()
             && !self.playback.pending()
-            && let Some(&Report { at: (x, y), .. }) = self.celebrations.front()
+            && let Some(&Report { at: (x, y), .. }) = self.ceremonies.celebrations.front()
         {
             self.overlay = Overlay::Celebration;
             self.focus_camera_on(x, y);
@@ -83,7 +83,7 @@ impl Game {
     }
 
     pub(super) fn draw_celebration(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(news) = self.celebrations.front() else {
+        let Some(news) = self.ceremonies.celebrations.front() else {
             return vec![];
         };
         let text = wrap(&report(&news.city, news.ended), 16, POPUP_TEXT_WIDTH);
@@ -148,7 +148,7 @@ mod tests {
 
     fn view_of(game: &mut Game, (x, y): (i32, i32)) -> Vec2 {
         game.focus_camera_on(x, y);
-        game.camera
+        game.map_camera.position
     }
 
     #[test]
@@ -159,8 +159,8 @@ mod tests {
         for (index, city) in ["Rome", "Veii"].into_iter().enumerate() {
             game.open_celebration();
             assert!(game.overlay == Overlay::Celebration);
-            assert_eq!(game.celebrations.front().unwrap().city, city);
-            assert_eq!(game.camera, expected[index]);
+            assert_eq!(game.ceremonies.celebrations.front().unwrap().city, city);
+            assert_eq!(game.map_camera.position, expected[index]);
             game.perform_action(UiAction::CloseCelebration);
             assert!(game.overlay == Overlay::None);
         }
@@ -185,7 +185,7 @@ mod tests {
             assert!(game.overlay == Overlay::Celebration);
             game.celebration_keys(enter, escape);
             assert!(game.overlay == Overlay::None);
-            assert!(game.celebrations.is_empty());
+            assert!(game.ceremonies.celebrations.is_empty());
         }
     }
 

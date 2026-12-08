@@ -41,7 +41,8 @@ impl Game {
         available: impl FnOnce(&crate::sim::UnitActionView) -> bool,
     ) {
         let available = self
-            .selected_unit
+            .selection
+            .unit
             .and_then(|id| self.sim.unit_action_view(id))
             .is_some_and(|view| available(&view));
         self.targeting = mode.when(available);
@@ -73,7 +74,7 @@ impl Game {
                 | UiAction::SavesAccept
                 | UiAction::SavesCancel
         );
-        if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
+        if (self.turn_busy() && !always) || self.city_panel.pending_city_view.is_some() {
             return;
         }
         if self.sim.is_over()
@@ -127,32 +128,33 @@ impl Game {
                 self.sim.apply(Command::SetRates(rates));
             }
             UiAction::CityGovernorPage => {
-                self.governor_draft = self
-                    .selected_city
+                self.city_panel.governor_draft = self
+                    .selection
+                    .city
                     .and_then(|id| self.sim.city_manager_view(id))
                     .map(|city| city_manager::GovernorDraft::new(city.sheet));
             }
             UiAction::GovernorList(row) => {
-                if let Some(draft) = &mut self.governor_draft {
+                if let Some(draft) = &mut self.city_panel.governor_draft {
                     draft.open = row;
                 }
             }
-            UiAction::GovernorChoice(draft) => self.governor_draft = Some(*draft),
+            UiAction::GovernorChoice(draft) => self.city_panel.governor_draft = Some(*draft),
             UiAction::GovernorTab(production) => {
-                if let Some(draft) = &mut self.governor_draft {
+                if let Some(draft) = &mut self.city_panel.governor_draft {
                     draft.production_page = production;
                     draft.open = None;
                 }
             }
             UiAction::GovernorDefault => {
-                if let Some(draft) = &mut self.governor_draft {
+                if let Some(draft) = &mut self.city_panel.governor_draft {
                     draft.default_for_new = !draft.default_for_new;
                 }
             }
             UiAction::CloseGovernor(accept) => {
-                if let Some(draft) = self.governor_draft.take()
+                if let Some(draft) = self.city_panel.governor_draft.take()
                     && accept
-                    && let Some(city_id) = self.selected_city
+                    && let Some(city_id) = self.selection.city
                 {
                     self.sim.apply(Command::OrderGovernor {
                         city_id,
@@ -184,7 +186,7 @@ impl Game {
                 });
             }
             UiAction::Disband(city) => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::Disband {
                         unit_id: id,
                         city_id: city,
@@ -194,7 +196,7 @@ impl Game {
                 }
             }
             UiAction::UpgradeUnit(target, price) => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::UpgradeUnit {
                         unit_id: id,
                         target,
@@ -203,14 +205,14 @@ impl Game {
                 }
             }
             UiAction::FormArmy => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::FormArmy(id))
                 {
                     self.select_next_unit();
                 }
             }
             UiAction::CompleteProduction(city) => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::CompleteProduction {
                         unit_id: id,
                         city_id: city,
@@ -220,17 +222,17 @@ impl Game {
                 }
             }
             UiAction::CancelUnitOrder => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::CancelOrder(id));
                 }
             }
             UiAction::AirSuperiority => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::AirSuperiority(id));
                 }
             }
             UiAction::Airlift(city) => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::Airlift(id, city))
                     && let Some(unit) = self.sim.unit_action_view(id)
                 {
@@ -238,7 +240,7 @@ impl Game {
                 }
             }
             UiAction::JoinCity(city) => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::JoinCity {
                         unit_id: id,
                         city_id: city,
@@ -248,62 +250,62 @@ impl Game {
                 }
             }
             UiAction::BoardOrDeboard => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::BoardOrDeboard(id));
                 }
             }
             UiAction::UnloadAll => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::UnloadAll(id))
                 {
                     self.select_next_unit();
                 }
             }
             UiAction::HomeCity => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::HomeCity(id));
                 }
             }
             UiAction::FoundCity => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.found_city(id);
                 }
             }
             UiAction::Road => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
                     self.sim.apply(Command::Work(id, view.road_work));
                 }
             }
             UiAction::Irrigate => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
                     self.sim.apply(Command::Work(id, view.irrigation_work));
                 }
             }
             UiAction::TerrainWork(kind) => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::Work(id, kind));
                 }
             }
             UiAction::Mine => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
                     self.sim.apply(Command::Work(id, view.mine_work));
                 }
             }
             UiAction::Fortify => {
-                if let Some(id) = self.selected_unit
+                if let Some(id) = self.selection.unit
                     && self.sim.apply(Command::Fortify(id))
                 {
                     self.select_next_unit();
                 }
             }
             UiAction::Automate => {
-                if let Some(id) = self.selected_unit {
+                if let Some(id) = self.selection.unit {
                     self.sim.apply(Command::Automate(id));
                 }
             }
@@ -319,7 +321,7 @@ impl Game {
             }
             UiAction::ParadropTo(x, y) => {
                 if self.targeting == TargetingMode::Paradrop
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                 {
                     self.move_selected(Command::Paradrop(id, x, y), id);
                 }
@@ -330,7 +332,7 @@ impl Game {
             }
             UiAction::CaptureUnitsTo(x, y) => {
                 if self.targeting == TargetingMode::CaptureUnits
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                 {
                     self.move_selected(Command::CaptureUnits(id, x, y), id);
                 }
@@ -358,7 +360,7 @@ impl Game {
             }
             UiAction::BombardTo(x, y) => {
                 if let TargetingMode::Bombard { precision, auto } = self.targeting {
-                    if let Some(id) = self.selected_unit {
+                    if let Some(id) = self.selection.unit {
                         let command = match (precision, auto) {
                             (true, true) => Command::AutoPrecisionBombard(id, x, y),
                             (true, false) => Command::PrecisionBombard(id, x, y),
@@ -375,7 +377,7 @@ impl Game {
             }
             UiAction::RebaseTo(x, y) => {
                 if self.targeting == TargetingMode::Rebase
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                     && self.move_selected(Command::Rebase(id, x, y), id)
                 {
                     self.focus_camera_on(x, y);
@@ -387,7 +389,7 @@ impl Game {
             }
             UiAction::ReconTo(x, y) => {
                 if self.targeting == TargetingMode::Recon
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                 {
                     self.move_selected(Command::Recon(id, x, y), id);
                 }
@@ -395,7 +397,7 @@ impl Game {
             }
             UiAction::NuclearStrikeTo(x, y) => {
                 if self.targeting == TargetingMode::NuclearStrike
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                     && self.sim.apply(Command::NuclearStrike(id, x, y))
                 {
                     self.select_next_unit();
@@ -410,7 +412,7 @@ impl Game {
             }
             UiAction::ConnectTo(x, y) => {
                 if self.targeting == TargetingMode::Connect
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                     && self.move_selected(Command::Connect(id, x, y), id)
                 {
                     self.select_next_unit();
@@ -422,7 +424,7 @@ impl Game {
             }
             UiAction::PatrolTo(x, y) => {
                 if self.targeting == TargetingMode::Patrol
-                    && let Some(id) = self.selected_unit
+                    && let Some(id) = self.selection.unit
                     && self.move_selected(Command::Patrol(id, x, y), id)
                 {
                     self.select_next_unit();
@@ -448,7 +450,7 @@ impl Game {
             }
             UiAction::EndTurn => self.start_background_turn(),
             UiAction::CloseCity => {
-                self.selected_city = None;
+                self.selection.city = None;
             }
             UiAction::SelectUnit(id) => {
                 if self
@@ -482,7 +484,7 @@ impl Game {
                 self.select_unit_group(ids, None);
             }
             UiAction::SelectSameUnitType(ids) => {
-                let active = self.selected_unit.filter(|id| ids.contains(id));
+                let active = self.selection.unit.filter(|id| ids.contains(id));
                 self.select_unit_group(ids, active);
             }
             UiAction::BeginGoto => self.toggle_goto(),
@@ -511,17 +513,17 @@ impl Game {
                 self.sim.apply(Command::SellBuilding(id, building));
             }
             UiAction::Produce(kind) => {
-                if let Some(id) = self.selected_city {
+                if let Some(id) = self.selection.city {
                     self.sim.apply(Command::Produce(id, kind));
                 }
             }
             UiAction::ActionPage(page) => self.action_page = page,
-            UiAction::CityBuildingsPage(page) => self.city_buildings_page = page,
+            UiAction::CityBuildingsPage(page) => self.city_panel.buildings_page = page,
             UiAction::ViewCity(step) => {
-                self.queued_first = 0;
-                self.viewed_city = self.selected_city;
+                self.city_panel.queued_first = 0;
+                self.selection.viewed_city = self.selection.city;
                 self.cycle_city(step);
-                if let Some(id) = self.viewed_city {
+                if let Some(id) = self.selection.viewed_city {
                     self.show_city_info(id);
                 }
             }
@@ -530,14 +532,14 @@ impl Game {
                 self.perform_action(UiAction::Specialist(id, job, -1));
                 self.perform_action(UiAction::Specialist(id, (job + 1) % 3, 1));
             }
-            UiAction::AskSellBuilding(building) => self.pending_sale = Some(building),
-            UiAction::CloseSaleQuestion => self.pending_sale = None,
-            UiAction::WorklistPage(page) => self.worklist_page = page,
-            UiAction::QueuedPage(first) => self.queued_first = first,
+            UiAction::AskSellBuilding(building) => self.city_panel.pending_sale = Some(building),
+            UiAction::CloseSaleQuestion => self.city_panel.pending_sale = None,
+            UiAction::WorklistPage(page) => self.city_panel.worklist_page = page,
+            UiAction::QueuedPage(first) => self.city_panel.queued_first = first,
             UiAction::EditWorklist(id, edit) => {
                 // Show what was just added.
                 if matches!(edit, crate::sim::WorklistEdit::Append(_)) {
-                    self.queued_first = usize::MAX;
+                    self.city_panel.queued_first = usize::MAX;
                 }
                 self.sim.apply(Command::EditWorklist { city_id: id, edit });
             }
@@ -802,14 +804,14 @@ impl Game {
     fn perform_dialog_action(&mut self, action: UiAction) {
         match action {
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
-            UiAction::ElectionChoice(index) => self.election_choice = index,
-            UiAction::CaptureChoice(index) => self.capture_choice = index,
-            UiAction::OutbreakChoice(index) => self.outbreak_choice = index,
+            UiAction::ElectionChoice(index) => self.ceremonies.election_choice = index,
+            UiAction::CaptureChoice(index) => self.ceremonies.capture_choice = index,
+            UiAction::OutbreakChoice(index) => self.ceremonies.outbreak_choice = index,
             UiAction::PickEraChoice(choice) => self.pick_era_choice(choice),
             UiAction::AcceptEraSplash => self.close_era_splash(true),
             UiAction::CloseEraSplash => self.close_era_splash(false),
             UiAction::CloseCelebration => {
-                self.celebrations.pop_front();
+                self.ceremonies.celebrations.pop_front();
                 self.overlay.close(Overlay::Celebration);
             }
             UiAction::AnswerOutbreak(zoom) => {
@@ -833,16 +835,17 @@ impl Game {
                 self.overlay.close(Overlay::Election);
             }
             UiAction::CloseElection => {
-                self.election_seen = self.sim.last_election().map(|election| election.turn);
+                self.ceremonies.election_seen =
+                    self.sim.last_election().map(|election| election.turn);
                 self.overlay.close(Overlay::Election);
             }
             UiAction::CloseVerdict => {
                 self.overlay.close(Overlay::Verdict);
-                self.verdict_seen = true;
+                self.ceremonies.verdict_seen = true;
             }
             UiAction::CloseRanking => {
                 self.overlay.close(Overlay::Ranking);
-                self.ranking_seen = true;
+                self.ceremonies.ranking_seen = true;
                 self.app_request = Some(AppRequest::MainMenu);
             }
             UiAction::ToggleDemographics => self.overlay.toggle(Overlay::Demographics),

@@ -267,7 +267,8 @@ impl Game {
 
     pub(super) fn draw_city_manager(&self, assets: &Assets, actions: &mut Vec<(Rect, UiAction)>) {
         let Some(city) = self
-            .selected_city
+            .selection
+            .city
             .and_then(|id| self.sim.city_manager_view(id))
         else {
             return;
@@ -297,13 +298,13 @@ impl Game {
         self.draw_city_stores(art, &city, row, origin);
         self.draw_city_lists(assets, &city, origin, actions);
         self.draw_production_button(assets, &city, row, origin, actions);
-        if let Some(first) = self.worklist_page {
+        if let Some(first) = self.city_panel.worklist_page {
             self.draw_production_queue(assets, &city, origin, first, actions);
         }
-        if let Some(building) = self.pending_sale {
+        if let Some(building) = self.city_panel.pending_sale {
             self.draw_sale_question(&city, building, origin, actions);
         }
-        if let Some(draft) = self.governor_draft
+        if let Some(draft) = self.city_panel.governor_draft
             && city.owner == HUMAN
         {
             actions.clear();
@@ -677,7 +678,7 @@ impl Game {
         let built: Vec<_> = city.buildings.iter().filter(|item| item.built).collect();
         const ROWS: usize = 7;
         let pages = built.len().div_ceil(ROWS).max(1);
-        let page = self.city_buildings_page.min(pages - 1);
+        let page = self.city_panel.buildings_page.min(pages - 1);
         for (index, item) in built.iter().skip(page * ROWS).take(ROWS).enumerate() {
             let y = 530.0 + index as f32 * 31.0;
             let hit = Rect::new(origin.x + 4.0, origin.y + y, 148.0, 31.0);
@@ -830,7 +831,7 @@ impl Game {
             DARK_INK,
         );
         if city.owner == HUMAN {
-            let open = self.worklist_page.is_none();
+            let open = self.city_panel.worklist_page.is_none();
             actions.push((hit, UiAction::WorklistPage(open.then_some(0))));
         }
     }
@@ -858,7 +859,7 @@ impl Game {
             12,
             DARK_INK,
         );
-        let window = queue_window(city.worklist.len(), self.queued_first);
+        let window = queue_window(city.worklist.len(), self.city_panel.queued_first);
         for (x, label, target, enabled) in [
             (
                 8.0,

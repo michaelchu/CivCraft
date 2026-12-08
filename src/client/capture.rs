@@ -64,9 +64,9 @@ impl Game {
             &city,
             &text,
             &labels,
-            self.capture_choice,
+            self.ceremonies.capture_choice,
             UiAction::CaptureChoice,
-            UiAction::AnswerCapture(self.capture_choice == 1),
+            UiAction::AnswerCapture(self.ceremonies.capture_choice == 1),
         )
     }
 }
