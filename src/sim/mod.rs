@@ -152,7 +152,7 @@ mod unit_recovery;
 use climate::{ClimatePressure, ClimateState};
 pub(crate) use pillage::PillageTarget;
 pub(crate) use pollution::Contamination;
-use spaceship::Spaceship;
+use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
 pub(crate) mod drive;
 #[cfg(any(test, feature = "scenarios"))]
@@ -294,10 +294,9 @@ pub(crate) struct Simulation {
     caches: caches::QueryCaches,
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
-    spaceships: Vec<Spaceship>,
+    space_race: SpaceRace,
     nation_scores: Vec<NationScore>,
     diplomacy: diplomacy::DiplomacyState,
-    apollo_completed: bool,
     /// Technologies ever discovered by any civilization, including advances
     /// later lost to upkeep. Freeciv's `survives=true, range=World` checks use
     /// this monotonic campaign history.
@@ -562,10 +561,9 @@ impl Simulation {
             caches: Default::default(),
             trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
-            spaceships: vec![Spaceship::default(); players.len()],
+            space_race: SpaceRace::new(players.len()),
             nation_scores: vec![NationScore::default(); players.len()],
             diplomacy: Default::default(),
-            apollo_completed: false,
             global_advances,
             players,
             government_adoptions: vec![0; Government::count()],

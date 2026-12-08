@@ -44,10 +44,56 @@ impl Spaceship {
     }
 }
 
+/// Every civilization's ship, and whether the Apollo Program has opened the race.
+#[derive(Clone, Default)]
+pub(super) struct SpaceRace {
+    /// One per player, in player slot order.
+    ships: Vec<Spaceship>,
+    apollo_completed: bool,
+}
+
+impl SpaceRace {
+    pub(super) fn new(players: usize) -> Self {
+        Self::restore(vec![Spaceship::default(); players], false)
+    }
+    pub(super) fn restore(ships: Vec<Spaceship>, apollo_completed: bool) -> Self {
+        Self {
+            ships,
+            apollo_completed,
+        }
+    }
+    pub(super) fn ships(&self) -> &[Spaceship] {
+        &self.ships
+    }
+    pub(super) fn ship(&self, owner: usize) -> &Spaceship {
+        &self.ships[owner]
+    }
+    pub(super) fn add_part(&mut self, owner: usize, part: usize) {
+        self.ships[owner].add_part(part);
+    }
+    /// Gives a civilization created during play its own empty ship.
+    pub(super) fn add_player(&mut self) {
+        self.ships.push(Spaceship::default());
+    }
+    fn scrap(&mut self, owner: usize) {
+        self.ships[owner] = Spaceship::default();
+    }
+    pub(super) fn apollo_completed(&self) -> bool {
+        self.apollo_completed
+    }
+    pub(super) fn complete_apollo(&mut self) {
+        self.apollo_completed = true;
+    }
+    #[cfg(test)]
+    pub(super) fn reset_apollo(&mut self) {
+        self.apollo_completed = false;
+    }
+}
+
 impl Simulation {
     pub(crate) fn spaceship_status(&self, owner: usize) -> Option<String> {
-        let ship = &self.spaceships[owner];
-        (self.apollo_completed || ship.started()).then(|| {
+        let ship = self.space_race.ship(owner);
+        (self.space_race.apollo_completed || ship.started()).then(|| {
             format!(
                 "Spaceship parts: {} / {}",
                 ship.parts_built(),
@@ -61,19 +107,22 @@ impl Simulation {
             .iter()
             .enumerate()
             .map(|(part, &(building, _))| {
-                (building.data().name, self.spaceships[owner].built[part] > 0)
+                (
+                    building.data().name,
+                    self.space_race.ship(owner).built[part] > 0,
+                )
             })
             .collect()
     }
 
     #[cfg(any(test, feature = "scenarios"))]
     pub(crate) fn spaceship_progress(&self, owner: usize) -> [usize; 10] {
-        self.spaceships[owner].built
+        self.space_race.ship(owner).built
     }
 
     /// Records a finished part. A computer player launches with its tenth.
     pub(super) fn complete_space_part(&mut self, owner: usize, part: usize) {
-        self.spaceships[owner].add_part(part);
+        self.space_race.add_part(owner, part);
         if self.players[owner].ai {
             self.launch_spaceship(owner);
         }
@@ -81,15 +130,15 @@ impl Simulation {
 
     /// Scraps every part built so far.
     pub(super) fn destroy_spaceship(&mut self, owner: usize) {
-        if self.spaceships[owner].started() && owner == HUMAN {
+        if self.space_race.ship(owner).started() && owner == HUMAN {
             self.add_event("Our spaceship was destroyed with our capital.".to_owned());
         }
-        self.spaceships[owner] = Spaceship::default();
+        self.space_race.scrap(owner);
     }
 
     /// Sends a finished ship on its way, which wins the space race.
     pub(super) fn launch_spaceship(&mut self, owner: usize) -> bool {
-        let launches = self.spaceships[owner].complete()
+        let launches = self.space_race.ship(owner).complete()
             && self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
             && self.player_alive(owner)
             && self.game_over.is_none();
@@ -171,7 +220,7 @@ mod capture_tests {
 
             game.capture_city_if_needed(attacker, x, y);
 
-            assert_eq!(game.spaceships[HUMAN].parts_built(), 0, "size {size}");
+            assert_eq!(game.space_race.ship(HUMAN).parts_built(), 0, "size {size}");
         }
     }
 }

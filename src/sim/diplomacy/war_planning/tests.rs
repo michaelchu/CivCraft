@@ -292,8 +292,8 @@ fn space_race_leader_keeps_its_own_victory_strategy() {
     let mut game = war_planning_game();
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
     // AI 1 is the first player to start a spaceship (human has none).
-    game.spaceships[1].add_part(0);
-    game.spaceships[2].add_part(0);
+    game.space_race.add_part(1, 0);
+    game.space_race.add_part(2, 0);
     game.sign_pact(1, 2, Pact::Peace);
     game.diplomacy
         .relations
@@ -312,7 +312,7 @@ fn spaceship_warnings_repeat_only_after_the_reference_cooldown() {
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
     relation.trust[1] = 9000;
-    game.spaceships[HUMAN].add_part(0);
+    game.space_race.add_part(HUMAN, 0);
     game.advance_ai_war_plans();
     game.advance_diplomatic_offers();
     let cooldown = game.ai.memory.space_warnings[&(1, HUMAN)];
@@ -337,7 +337,7 @@ fn senate_in_anarchy_aborts_revolution_and_war_tantrum_uses_native_love() {
     game.cities[0].buildings.push(Building::UNITED_NATIONS);
     game.completed_wonders.push(Building::UNITED_NATIONS);
     game.completed_wonders.push(Building::MANHATTAN_PROJECT);
-    game.apollo_completed = false;
+    game.space_race.reset_apollo();
     game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
     assert_eq!(game.players[1].government, Government::DEMOCRACY);
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);

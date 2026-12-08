@@ -487,7 +487,8 @@ impl<'a> SimulationRequirementContext<'a> {
                 // separately because its catalog classifies Apollo as a
                 // Small Wonder.
                 Ok(self.simulation.completed_wonders.contains(&building)
-                    || (building == Building::APOLLO_PROGRAM && self.simulation.apollo_completed))
+                    || (building == Building::APOLLO_PROGRAM
+                        && self.simulation.space_race.apollo_completed()))
             }
             RequirementRange::World => Ok(hypothetical_here
                 || self
@@ -2818,7 +2819,7 @@ mod tests {
                 .unwrap()
         );
 
-        game.apollo_completed = true;
+        game.space_race.complete_apollo();
         let context =
             SimulationRequirementContext::for_player_at(&game, crate::sim::HUMAN, Some((x, y)));
         assert!(

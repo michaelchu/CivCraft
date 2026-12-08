@@ -707,3 +707,17 @@ fn volcano_warnings_and_outbreak_reports_survive_save_and_reload() {
     assert_eq!(loaded.outbreak(), Some(outbreak));
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn space_race_progress_survives_save_and_reload() {
+    let path = temporary_save("save-space-race");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.space_race.complete_apollo();
+    game.space_race.add_part(1, 3);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert!(loaded.space_race.apollo_completed());
+    assert_eq!(loaded.spaceship_progress(1), game.spaceship_progress(1));
+    assert_eq!(loaded.spaceship_progress(1)[3], 1);
+    fs::remove_file(path).unwrap();
+}

@@ -627,7 +627,7 @@ impl Simulation {
     /// A ship that can still win the game; none while the space race is off.
     pub(super) fn ai_space_threat(&self, owner: usize) -> bool {
         self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
-            && self.spaceships[owner].started()
+            && self.space_race.ship(owner).started()
     }
 
     pub(in crate::sim) fn ai_space_race_leader(&self) -> Option<usize> {
@@ -636,7 +636,7 @@ impl Simulation {
             .filter(|&owner| self.ai_space_threat(owner))
             .max_by_key(|&owner| {
                 (
-                    self.spaceships[owner].parts_built(),
+                    self.space_race.ship(owner).parts_built(),
                     std::cmp::Reverse(owner),
                 )
             })

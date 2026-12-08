@@ -2,7 +2,7 @@
 
 use super::{
     BARBARIANS, Building, City, EffectKind, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS,
-    Player, Simulation, Spaceship, Tech, TreatyMap, lifecycle, research_observation,
+    Player, Simulation, Tech, TreatyMap, lifecycle, research_observation,
 };
 use crate::rules::engine_rules::RulesetData;
 
@@ -163,7 +163,7 @@ impl Simulation {
             .cloned()
             .unwrap_or_else(|| vec![0.0; Tech::storage_len()]);
         self.ai.memory.tech_wants.insert(rebel, wants);
-        self.spaceships.push(Spaceship::default());
+        self.space_race.add_player();
         self.nation_scores.push(NationScore::default());
         self.transfer_map_observations(owner, rebel, TreatyMap::World, |_| true);
 

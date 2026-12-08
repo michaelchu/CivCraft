@@ -319,7 +319,7 @@ impl Simulation {
         if !(PLAYER_COUNT + 1..=PLAYER_SLOTS).contains(&players)
             || self.tiles.len() != topology.tile_count()
             || self.nation_scores.len() != players
-            || self.spaceships.len() != players
+            || self.space_race.ships().len() != players
             || self.turn < 1
             || notification_ids.len() != self.notifications.len()
             || notification_ids.contains(&0)

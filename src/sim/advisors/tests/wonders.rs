@@ -116,7 +116,7 @@ fn wonder_city_requires_a_helper_cluster_and_rejects_immediate_danger() {
             .as_deref(),
         Some("Needs the Apollo Program")
     );
-    game.apollo_completed = true;
+    game.space_race.complete_apollo();
     game.tile_mut(10, 24).resource = Some(Resource::Aluminum);
     let city = game.cities[0].clone();
     assert_eq!(game.building_blocker(&city, Building::SS_THRUSTERS), None);
@@ -137,7 +137,7 @@ fn productive_wonder_city_retains_project_and_suppresses_space_parts() {
             .as_deref(),
         Some("Needs the Apollo Program")
     );
-    game.apollo_completed = true;
+    game.space_race.complete_apollo();
     game.tile_mut(10, 24).resource = Some(Resource::Aluminum);
     let city = game.cities[0].clone();
     assert_eq!(game.building_blocker(&city, Building::SS_THRUSTERS), None);
@@ -150,11 +150,11 @@ fn space_parts_need_a_competitive_empire_or_an_active_race() {
     game.cities.clear();
     game.create_city(1, 10, 24);
     game.players[1].known = Tech::all().collect();
-    game.apollo_completed = true;
+    game.space_race.complete_apollo();
     game.tile_mut(10, 24).resource = Some(Resource::Aluminum);
     let city = game.cities[0].clone();
     assert_eq!(game.building_blocker(&city, Building::SS_THRUSTERS), None);
-    game.spaceships[1].built[0] = 1;
+    game.space_race.add_part(1, 0);
     assert_eq!(
         game.building_blocker(&city, Building::SS_THRUSTERS)
             .as_deref(),

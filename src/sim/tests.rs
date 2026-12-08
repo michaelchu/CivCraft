@@ -678,7 +678,7 @@ fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
         ..Default::default()
     };
     let mut game = Simulation::new_chosen(map, &Default::default(), rules);
-    game.spaceships[HUMAN].add_part(0);
+    game.space_race.add_part(HUMAN, 0);
     assert_eq!(game.ai_space_race_leader(), None);
     game.create_city(1, 10, 24);
     let city = game.cities.last().unwrap();

@@ -2,9 +2,9 @@
 
 use super::super::{
     Building, City, CityGovernor, ClimatePressure, ClimateState, GameRng, Government,
-    GovernorSheet, MapWrap, NationScore, Player, ProductionOrders, Simulation, Spaceship, Tech,
-    Tile, Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
-    religion, settlement, trade_routes,
+    GovernorSheet, MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace,
+    Spaceship, Tech, Tile, Unit, diplomacy, ferries, government, guards, list_order, notifications,
+    observed_map, religion, settlement, trade_routes,
 };
 use super::super::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
@@ -112,7 +112,7 @@ impl<'a> SavedCampaign<'a> {
                 cities: Cow::Borrowed(&game.cities),
                 trade_routes: Cow::Borrowed(&game.trade_routes),
                 completed_wonders: Cow::Borrowed(&game.completed_wonders),
-                spaceships: Cow::Borrowed(&game.spaceships),
+                spaceships: Cow::Borrowed(game.space_race.ships()),
                 nation_scores: Cow::Borrowed(&game.nation_scores),
                 united_nations: Cow::Borrowed(&game.diplomacy.united_nations),
                 hunter_targets: game
@@ -131,7 +131,7 @@ impl<'a> SavedCampaign<'a> {
                 vassalage: Cow::Borrowed(&game.diplomacy.vassalage),
                 deals: Cow::Borrowed(&game.diplomacy.deals),
                 religion: Cow::Borrowed(&game.religion),
-                apollo_completed: game.apollo_completed,
+                apollo_completed: game.space_race.apollo_completed(),
                 global_advances: Cow::Borrowed(&game.global_advances),
                 players: Cow::Borrowed(&game.players),
                 government_adoptions: Cow::Borrowed(&game.government_adoptions),
@@ -194,7 +194,7 @@ impl<'a> SavedCampaign<'a> {
             cities: core.cities.into_owned(),
             trade_routes: core.trade_routes.into_owned(),
             completed_wonders: core.completed_wonders.into_owned(),
-            spaceships: core.spaceships.into_owned(),
+            space_race: SpaceRace::restore(core.spaceships.into_owned(), core.apollo_completed),
             nation_scores: core.nation_scores.into_owned(),
             diplomacy: DiplomacyState {
                 relations: core.diplomacy.into_owned(),
@@ -204,7 +204,6 @@ impl<'a> SavedCampaign<'a> {
                 contact_until: ai.diplomatic_contact_until.into_owned(),
             },
             religion: core.religion.into_owned(),
-            apollo_completed: core.apollo_completed,
             global_advances: core.global_advances.into_owned(),
             players: core.players.into_owned(),
             government_adoptions: {
