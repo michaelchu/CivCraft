@@ -111,7 +111,6 @@ pub(crate) mod lifecycle;
 mod list_order;
 mod migration;
 mod movement;
-#[allow(dead_code)] // Shared ruleset adapter is introduced before call-site migration.
 mod movement_rules;
 mod notifications;
 mod presentation;
