@@ -106,6 +106,7 @@ mod unit_sound;
 mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::{NewGame, choose_new_game};
+mod popups;
 mod preferences_screen;
 mod title_screen;
 pub(crate) use preferences_screen::Preferences;
@@ -872,8 +873,9 @@ impl Game {
 }
 
 impl Game {
-    /// Draws the current frame and returns the interactive control hit boxes.
-    pub(crate) fn draw(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    /// Advances the screen by one frame before it is drawn: takes in what
+    /// happened, queues its sounds and opens whatever is due.
+    pub(crate) fn update(&mut self, assets: &Assets) {
         self.sync_unit_selection();
         self.normalize_camera();
         let sound_unit = if self.turn_busy() {
@@ -905,8 +907,7 @@ impl Game {
         self.unit_audio
             .sound_requests
             .extend(self.playback.take_sound_requests());
-        self.open_era_splash(now);
-        self.open_celebration();
+        self.open_due_popup(now);
         if std::mem::take(&mut self.ceremonies.era_sound_due) {
             // The effects player takes unit cues; this one names no real unit.
             self.unit_audio
@@ -923,60 +924,6 @@ impl Game {
                     delay_seconds: 0.0,
                 });
         }
-        // A captured city waits for its fate once the fight has played out.
-        if self.overlay == Overlay::None
-            && !self.turn_busy()
-            && !self.playback.pending()
-            && self.sim.capture_decision().is_some()
-        {
-            self.overlay = Overlay::Capture;
-            self.ceremonies.capture_choice = 0;
-        }
-        if self.overlay == Overlay::None
-            && self.selection.city.is_none()
-            && !self.turn_busy()
-            && !self.playback.pending()
-            && self.sim.outbreak().is_some()
-        {
-            self.overlay = Overlay::Outbreak;
-            // Civ III starts on "Continue".
-            self.ceremonies.outbreak_choice = 1;
-        }
-        if self.overlay == Overlay::None
-            && self.selection.city.is_none()
-            && !self.turn_busy()
-            && self.election_due()
-        {
-            self.overlay = Overlay::Election;
-            self.ceremonies.election_choice = 0;
-        }
-        // A finished game closes with its picture and then history's verdict,
-        // after any vote.
-        if self.overlay == Overlay::None
-            && !self.ceremonies.ranking_seen
-            && !self.turn_busy()
-            && !self.playback.pending()
-            && !self.election_due()
-            && self.sim.is_over()
-        {
-            if self.ceremonies.verdict_seen {
-                self.overlay = Overlay::Ranking;
-                self.ceremonies.ranking_opened = get_time();
-            } else {
-                self.overlay = Overlay::Verdict;
-            }
-        }
-        // As in Civ III, the choice comes up by itself when the anarchy ends.
-        if self.overlay == Overlay::None
-            && self.selection.city.is_none()
-            && !self.turn_busy()
-            && self
-                .sim
-                .government_view(HUMAN)
-                .is_some_and(|view| view.choice_due)
-        {
-            self.overlay = Overlay::Government;
-        }
         if !self.turn_busy() && !self.overlay.hides_map() && self.overlay != Overlay::Intro {
             self.queue_fidget_sound(assets);
         } else {
@@ -988,6 +935,10 @@ impl Game {
             self.selection.city = Some(city);
         }
         self.show_new_spaceship_parts();
+    }
+
+    /// Draws the current frame and returns the interactive control hit boxes.
+    pub(crate) fn draw(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         clear_background(Color::from_rgba(7, 20, 31, 255));
         self.hud_elements_drawn = 0;
         match self.overlay {

@@ -386,6 +386,7 @@ pub async fn run_desktop() {
         // Review phases advance only once per scripted action. Keep rendering
         // while an asynchronous turn finishes, without repeating that action.
         if ui_review.is_some() && was_processing_turn {
+            game.update(&assets);
             buttons = game.draw(&assets);
             if !automated {
                 game.end_turn_if_done();
@@ -517,6 +518,7 @@ pub async fn run_desktop() {
             }
         }
         let draw_started = ui_profile.as_ref().map(|_| std::time::Instant::now());
+        game.update(&assets);
         buttons = game.draw(&assets);
         let sound_requests = game
             .take_unit_sound_requests()
@@ -719,6 +721,7 @@ async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSou
         if let Some(client::AppRequest::Quit) = game.app_request.take() {
             return;
         }
+        game.update(assets);
         buttons = game.draw(assets);
         let sounds = game
             .take_unit_sound_requests()

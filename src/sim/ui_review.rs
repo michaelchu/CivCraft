@@ -275,6 +275,16 @@ impl ReviewFixture<'_> {
         });
     }
 
+    /// The player's anarchy has ended and no government has been chosen.
+    #[cfg(test)]
+    pub(crate) fn anarchy_over(&mut self) {
+        let turn = self.0.turn;
+        let player = &mut self.0.players[HUMAN];
+        player.revolution_turn = Some(turn);
+        player.government = crate::sim::Government::during_revolution();
+        player.revolution_target = None;
+    }
+
     /// The player knows every advance before the modern era.
     pub(crate) fn modern_era(&mut self) {
         self.0.players[HUMAN].known = crate::rules::Tech::all()
