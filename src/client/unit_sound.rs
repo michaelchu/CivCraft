@@ -1,12 +1,12 @@
 //! Unit sound lookup and playback, kept separate from simulation and drawing.
 use super::asset_error::AssetResult;
-use crate::sim::UnitDress;
+use crate::sim::{UnitDress, UnitKind};
 mod worker;
 
-use super::amb::read_amb_cues;
 use super::audio_assets::AudioAssetLoader;
 use super::media::MediaResolver;
 use macroquad::audio::{PlaySoundParams, play_sound};
+use macroquad::time::get_time;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},

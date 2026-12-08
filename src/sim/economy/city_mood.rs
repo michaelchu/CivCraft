@@ -469,7 +469,8 @@ mod luxury_tests;
 #[cfg(test)]
 mod celebration_tests {
     use super::*;
-    use crate::sim::{HUMAN, VisualEvent};
+    use crate::sim::{Command, HUMAN, VisualEvent};
+    use crate::world::{Terrain, TerrainBase};
 
     fn city_of(size: i32) -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());

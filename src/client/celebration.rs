@@ -1,8 +1,11 @@
 //! The reports that We Love the King Day has started or ended in a city.
 
-use super::{Assets, Game, HUMAN, Rect, UiAction, Vec2, screen_height, screen_width, vec2};
+use super::{
+    Assets, Game, HUMAN, Overlay, Rect, UiAction, Vec2, screen_height, screen_width, vec2,
+};
 use crate::client::script_text::{HAPPY, SAD};
 use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
+use crate::sim::PresentationEventView;
 
 /// The advisor's head, which stands on top of the popup's right end.
 const HEAD: Vec2 = vec2(149.0, 110.0);
