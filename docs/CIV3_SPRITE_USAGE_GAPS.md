@@ -97,8 +97,8 @@ from `popup_textbubble`.
 | leaderheads | 31 / 324 at the audit | the end-of-game screens now load mood portraits too; not recounted |
 | Advisors | 16 / 66 | `wonders_background`, `hall_o_fame_background`, `*_all`, per-leader advisor sheets |
 | Terrain | 39 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
-| interface | 19 / 32 | `combobuttons`, `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
-| city screen | 12 / 23 | fade bars, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
+| interface | 20 / 32 | `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
+| city screen | 13 / 23 | fade bars, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
 | SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
 | Units | 641 / 903 | see below |
 
