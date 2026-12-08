@@ -717,6 +717,22 @@ impl<'a> WorldPainter<'a> {
                 );
             }
         }
+        // The team ring shows under each unit that has no selection marker or
+        // playback of its own.
+        if game
+            .preferences
+            .is_on(crate::client::preferences_screen::Toggle::TeamDisc)
+        {
+            for &(x, y, center) in &order {
+                if let Some((unit, _)) = stacks.get(&(x, y))
+                    && Some(unit.id) != game.selection.unit
+                    && !game.selection.units.contains(&unit.id)
+                    && !game.playback.is_active(unit.id)
+                {
+                    game.draw_team_disc(assets, unit.owner, center, view.zoom);
+                }
+            }
+        }
         for &(x, y, center) in &order {
             let tile = game.sim.render_tile_view(x, y);
             if tile.seen

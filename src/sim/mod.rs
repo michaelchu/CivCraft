@@ -273,9 +273,6 @@ pub(crate) enum MoveResult {
     Blocked,
 }
 
-/// Complete mutable campaign state and the operations that advance its rules.
-///
-/// The save module defines the disk representation and initializes derived state on load.
 /// Preferences the client passes in for our own cities; both are off by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct HumanBuildPreferences {
@@ -285,6 +282,9 @@ pub(crate) struct HumanBuildPreferences {
     pub(crate) repeat_units: bool,
 }
 
+/// Complete mutable campaign state and the operations that advance its rules.
+///
+/// The save module defines the disk representation and initializes derived state on load.
 #[derive(Clone, Default)]
 pub(crate) struct Simulation {
     pub(crate) trace: trace::Collector,

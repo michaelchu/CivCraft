@@ -35,6 +35,8 @@ pub(crate) struct Preferences {
     build_orders: bool,
     capital_governor_default: bool,
     repeat_units: bool,
+    #[serde(default = "on")]
+    team_disc: bool,
 }
 
 fn on() -> bool {
@@ -61,6 +63,7 @@ pub(crate) enum Toggle {
     BuildOrders,
     CapitalGovernorDefault,
     RepeatUnits,
+    TeamDisc,
 }
 
 impl Default for Preferences {
@@ -84,6 +87,7 @@ impl Default for Preferences {
             build_orders: true,
             capital_governor_default: false,
             repeat_units: false,
+            team_disc: true,
         }
     }
 }
@@ -135,6 +139,7 @@ impl Preferences {
             Toggle::BuildOrders => &mut self.build_orders,
             Toggle::CapitalGovernorDefault => &mut self.capital_governor_default,
             Toggle::RepeatUnits => &mut self.repeat_units,
+            Toggle::TeamDisc => &mut self.team_disc,
         }
     }
 
@@ -238,6 +243,7 @@ fn box_change(word: usize) -> Option<Change> {
         10 => Toggle::BuildOrders,
         2 => Toggle::CapitalGovernorDefault,
         29 => Toggle::RepeatUnits,
+        22 => Toggle::TeamDisc,
         _ => return None,
     };
     Some(Change::Toggle(toggle))
@@ -412,6 +418,7 @@ mod tests {
             (6, Toggle::WonderPopup),
             (7, Toggle::DisorderPopup),
             (10, Toggle::BuildOrders),
+            (22, Toggle::TeamDisc),
         ] {
             assert_eq!(box_change(word), Some(Change::Toggle(toggle)));
             assert!(preferences.is_on(toggle));

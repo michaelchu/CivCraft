@@ -1457,6 +1457,8 @@ pub(super) struct ArtTileset {
     /// The unit icon sheet in each team colour drawn so far.
     team_icon_sheets: RefCell<HashMap<u8, Texture2D>>,
     unit_cursor: UnitCursor,
+    /// The team-colour ring under units, as a white mask to tint.
+    team_disc: Texture2D,
     bomb_effect: Option<EffectAnimation>,
     trajectories: [Option<EffectAnimation>; 6],
     fireworks: [Option<EffectAnimation>; 2],
@@ -2272,6 +2274,38 @@ fn load_unit_animation_sources(theme: &Theme) -> AssetResult<UnitAnimationSource
     })
 }
 
+/// The ring's palette entry in the interface sheet, and the sheet rectangle
+/// (left, top, width, height) that holds one full ring.
+const TEAM_DISC_RING: u8 = 247;
+const TEAM_DISC_RECT: (usize, usize, usize, usize) = (291, 173, 64, 28);
+
+/// The team-colour ring from the interface sheet, as white where the ring is
+/// so that the owner's colour can tint it.
+fn load_team_disc(theme: &Theme) -> AssetResult<Texture2D> {
+    let path = theme.media.base_policy().resolve("Art/Cursor.pcx")?;
+    let bytes = fs::read(&path).map_err(|error| AssetError::io("read art", &path, error))?;
+    let sheet = decode_pcx_indexed(&bytes)?;
+    let (left, top, width, height) = TEAM_DISC_RECT;
+    let stride = usize::from(sheet.width);
+    let mut data = Vec::with_capacity(width * height * 4);
+    for y in top..top + height {
+        for x in left..left + width {
+            let on = sheet.indices[y * stride + x] == TEAM_DISC_RING;
+            data.extend_from_slice(if on {
+                &[255, 255, 255, 255]
+            } else {
+                &[0, 0, 0, 0]
+            });
+        }
+    }
+    let image = Image {
+        width: width as u16,
+        height: height as u16,
+        bytes: data,
+    };
+    Ok(super::ui::upload(&image))
+}
+
 fn load_unit_cursor(theme: &Theme) -> AssetResult<UnitCursor> {
     let cursor_path = theme
         .media
@@ -2488,6 +2522,7 @@ impl ArtTileset {
             sounds: unit_sound_sources,
         } = load_unit_animation_sources(&theme)?;
         let unit_cursor = load_unit_cursor(&theme)?;
+        let team_disc = load_team_disc(&theme)?;
         let EffectArt {
             bomb_effect,
             sam_effect,
@@ -2517,6 +2552,7 @@ impl ArtTileset {
             unit_team_palettes,
             team_icon_sheets: RefCell::default(),
             unit_cursor,
+            team_disc,
             bomb_effect,
             trajectories,
             fireworks,
@@ -2744,6 +2780,22 @@ impl ArtTileset {
         self.sdi_effect
             .as_ref()
             .map(|effect| effect.duration_seconds)
+    }
+
+    /// Draws the team-colour ring centred on a tile.
+    pub(super) fn draw_team_disc(&self, center: Vec2, zoom: f32, color: Color) {
+        let scale = WORLD_ART_SCALE * zoom;
+        let size = vec2(TEAM_DISC_RECT.2 as f32, TEAM_DISC_RECT.3 as f32) * scale;
+        draw_texture_ex(
+            &self.team_disc,
+            center.x - size.x * 0.5,
+            center.y - size.y * 0.5,
+            color,
+            DrawTextureParams {
+                dest_size: Some(size),
+                ..Default::default()
+            },
+        );
     }
 
     pub(super) fn draw_unit_cursor(&self, center: Vec2, zoom: f32) {
