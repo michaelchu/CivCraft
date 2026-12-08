@@ -9,6 +9,7 @@ impl Simulation {
 
     pub(in crate::sim) fn diplomatic_love(&self, owner: usize, other: usize) -> i32 {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(owner, other))
             .map_or(0, |relation| {
                 relation.trust[usize::from(owner > other)] / 10
@@ -28,7 +29,8 @@ impl Simulation {
                 || self.has_embassy(owner, other)
                 || self.has_embassy(other, owner)
                 || self
-                    .diplomatic_contact_until
+                    .diplomacy
+                    .contact_until
                     .get(&Self::relation_key(owner, other))
                     .copied()
                     .is_some_and(|until| self.turn < until))
@@ -65,6 +67,7 @@ impl Simulation {
         }
         let first_contact = self
             .diplomacy
+            .relations
             .get(&Self::relation_key(a, b))
             .is_none_or(|relation| relation.first_contact.is_none());
         self.initialize_diplomatic_contact(a, b);
@@ -83,8 +86,9 @@ impl Simulation {
         if self.player_has_no_diplomacy(a) || self.player_has_no_diplomacy(b) {
             return;
         }
-        let first_turn = self.diplomacy[&Self::relation_key(a, b)].first_contact == Some(self.turn);
-        self.diplomatic_contact_until.insert(
+        let first_turn =
+            self.diplomacy.relations[&Self::relation_key(a, b)].first_contact == Some(self.turn);
+        self.diplomacy.contact_until.insert(
             Self::relation_key(a, b),
             self.turn.saturating_add(20 + i32::from(first_turn)),
         );
@@ -94,6 +98,7 @@ impl Simulation {
         let key = Self::relation_key(a, b);
         if self
             .diplomacy
+            .relations
             .get(&key)
             .is_some_and(|relation| relation.first_contact.is_some())
         {
@@ -103,7 +108,7 @@ impl Simulation {
         // peace, with the existing low initial trust, rather than at war.
         // No_Diplomacy players (including barbarians) remain hostile.
         let peaceful_contact = !self.player_has_no_diplomacy(a) && !self.player_has_no_diplomacy(b);
-        let relation = self.diplomacy.entry(key).or_default();
+        let relation = self.diplomacy.relations.entry(key).or_default();
         relation.first_contact = Some(self.turn);
         if peaceful_contact && relation.pact == Pact::War {
             relation.pact = Pact::Peace;
@@ -124,14 +129,15 @@ impl Simulation {
         for owner in [a, b] {
             if owner != BARBARIANS && self.players[owner].ai {
                 let adjustment = (2 - self.rand_below(5)) * 10;
-                self.diplomacy.get_mut(&key).unwrap().trust[usize::from(owner == key.1)] +=
-                    adjustment;
+                self.diplomacy.relations.get_mut(&key).unwrap().trust
+                    [usize::from(owner == key.1)] += adjustment;
             }
         }
     }
 
     pub(crate) fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(owner, other))
             .is_some_and(|relation| relation.embassy[usize::from(owner > other)])
     }
@@ -145,7 +151,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn clear_outgoing_embassies(&mut self, owner: usize) {
-        for (&(a, b), relation) in &mut self.diplomacy {
+        for (&(a, b), relation) in &mut self.diplomacy.relations {
             if owner == a {
                 relation.embassy[0] = false;
             } else if owner == b {

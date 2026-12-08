@@ -9,7 +9,7 @@ use super::*;
 fn expired_ceasefire_retains_zero_countdown_and_suppresses_offers_as_in_reference() {
     let mut game = war_planning_game();
     game.players[HUMAN].ai = true;
-    let relation = game.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::Ceasefire;
     relation.until = game.turn;
     relation.trust = [10_000; 2];
@@ -41,7 +41,11 @@ fn expired_ceasefire_retains_zero_countdown_and_suppresses_offers_as_in_referenc
 fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
     let mut game = war_planning_game();
     game.players[HUMAN].ai = true;
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().first_contact = Some(game.turn - 10);
+    game.diplomacy
+        .relations
+        .get_mut(&(HUMAN, 1))
+        .unwrap()
+        .first_contact = Some(game.turn - 10);
     game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
     game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
     assert!(game.at_war(1, HUMAN));
@@ -78,7 +82,7 @@ fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
 #[test]
 fn fresh_casus_belli_starts_the_short_revenge_countdown() {
     let mut game = war_planning_game();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -1;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -1;
     game.record_provocation(1, HUMAN);
     game.advance_ai_war_plans();
     let plan = game.ai_memory.war_plans[&(1, HUMAN)];
@@ -174,27 +178,31 @@ fn hatred_prepares_war_and_stubbornness_expires_separately() {
         game.advance_ai_war_plans();
     }
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
     assert!(game.pact_refusal(1, HUMAN, Pact::Ceasefire).is_none());
 }
 
 #[test]
 fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
     let mut game = war_planning_game();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 3000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 3000;
     game.sign_pact(1, 2, Pact::Alliance);
-    assert!(!game.diplomacy.contains_key(&(HUMAN, 2)));
+    assert!(!game.diplomacy.relations.contains_key(&(HUMAN, 2)));
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    game.diplomacy.entry((HUMAN, 2)).or_default().first_contact = Some(1);
+    game.diplomacy
+        .relations
+        .entry((HUMAN, 2))
+        .or_default()
+        .first_contact = Some(1);
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert!(matches!(
         game.ai_memory.war_plans[&(1, HUMAN)].reason,
         WarReason::Alliance
     ));
-    game.diplomacy.remove(&(HUMAN, 2));
+    game.diplomacy.relations.remove(&(HUMAN, 2));
     game.ai_memory
         .war_plans
         .get_mut(&(1, HUMAN))
@@ -209,9 +217,13 @@ fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
 #[test]
 fn war_against_an_allys_enemy_is_aborted_when_the_obligation_ends() {
     let mut game = war_planning_game();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 3000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 3000;
     game.sign_pact(1, 2, Pact::Alliance);
-    game.diplomacy.entry((HUMAN, 2)).or_default().first_contact = Some(1);
+    game.diplomacy
+        .relations
+        .entry((HUMAN, 2))
+        .or_default()
+        .first_contact = Some(1);
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert!(matches!(
@@ -234,16 +246,20 @@ fn war_against_an_allys_enemy_is_aborted_when_the_obligation_ends() {
 #[test]
 fn war_preparation_and_hostile_alliances_block_peacetime_love() {
     let mut game = war_planning_game();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1000;
     game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Hatred);
     game.advance_ai_love();
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 960);
+    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 960);
     game.ai_memory.war_plans.clear();
     game.sign_pact(HUMAN, 2, Pact::Alliance);
-    game.diplomacy.entry((1, 2)).or_default().first_contact = Some(1);
+    game.diplomacy
+        .relations
+        .entry((1, 2))
+        .or_default()
+        .first_contact = Some(1);
     game.refresh_diplomatic_intelligence();
     game.advance_ai_love();
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 920);
+    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 920);
 }
 
 #[test]
@@ -253,7 +269,7 @@ fn aggression_threshold_matches_reference_clipping_and_love_rounding() {
     assert_eq!(aggression_war_threshold(2501), 2000);
     assert!(aggression_war_threshold(30) < aggression_war_threshold(90));
     let mut game = war_planning_game();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -2291;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -2291;
     game.advance_ai_war_plans();
     assert!(game.ai_on_war_footing(1));
 }
@@ -267,12 +283,16 @@ fn spaceship_construction_warns_before_launch_without_breaking_alliance() {
 #[test]
 fn space_race_leader_keeps_its_own_victory_strategy() {
     let mut game = war_planning_game();
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
     // AI 1 is the first player to start a spaceship (human has none).
     game.spaceships[1].add_part(0);
     game.spaceships[2].add_part(0);
     game.sign_pact(1, 2, Pact::Peace);
-    game.diplomacy.get_mut(&(1, 2)).unwrap().first_contact = Some(game.turn);
+    game.diplomacy
+        .relations
+        .get_mut(&(1, 2))
+        .unwrap()
+        .first_contact = Some(game.turn);
     game.advance_ai_war_plans();
     assert!(!game.ai_memory.space_warnings.contains_key(&(1, 2)));
     assert_eq!(game.ai_war_countdown(1, 2), -1);
@@ -282,7 +302,7 @@ fn space_race_leader_keeps_its_own_victory_strategy() {
 #[test]
 fn spaceship_warnings_repeat_only_after_the_reference_cooldown() {
     let mut game = war_planning_game();
-    let relation = game.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
     relation.trust[1] = 9000;
     game.spaceships[HUMAN].add_part(0);
@@ -290,16 +310,16 @@ fn spaceship_warnings_repeat_only_after_the_reference_cooldown() {
     game.advance_diplomatic_offers();
     let cooldown = game.ai_memory.space_warnings[&(1, HUMAN)];
     assert!((9..=14).contains(&cooldown));
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 8000);
+    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 8000);
     for _ in 0..cooldown {
         game.advance_ai_war_plans();
         game.advance_diplomatic_offers();
     }
     assert_eq!(game.ai_memory.space_warnings[&(1, HUMAN)], 0);
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 8000);
+    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 8000);
     game.advance_ai_war_plans();
     game.advance_diplomatic_offers();
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 7000);
+    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 7000);
 }
 
 #[test]
@@ -318,10 +338,10 @@ fn senate_in_anarchy_aborts_revolution_and_war_tantrum_uses_native_love() {
     assert_eq!(game.pact(1, HUMAN), Pact::Peace);
     game.cities[0].buildings.clear();
     game.players[1].government = Government::DESPOTISM;
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1234;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1234;
     game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
     assert!(game.at_war(1, HUMAN));
-    assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], -1260);
+    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], -1260);
 }
 
 #[test]
@@ -506,7 +526,11 @@ fn alliance_and_space_wars_stage_during_countdown_without_blocking_declaration()
         game.spawn_unit(1, UnitKind::Spearman, 12, 24);
         if matches!(reason, WarReason::Alliance) {
             game.sign_pact(1, 2, Pact::Alliance);
-            game.diplomacy.entry((HUMAN, 2)).or_default().first_contact = Some(1);
+            game.diplomacy
+                .relations
+                .entry((HUMAN, 2))
+                .or_default()
+                .first_contact = Some(1);
             game.sign_pact(HUMAN, 2, Pact::War);
             game.refresh_diplomatic_intelligence();
         }

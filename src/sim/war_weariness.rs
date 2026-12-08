@@ -34,6 +34,7 @@ impl Simulation {
             return 0;
         }
         self.diplomacy
+            .relations
             .iter()
             .filter(|((a, b), relation)| relation.pact == Pact::War && (*a == owner || *b == owner))
             .filter_map(|(_, relation)| {
@@ -75,7 +76,7 @@ mod tests {
     use super::*;
 
     fn at_war(game: &mut Simulation, aggressor: Option<usize>, since: i32) {
-        let relation = game.diplomacy.entry((HUMAN, 1)).or_default();
+        let relation = game.diplomacy.relations.entry((HUMAN, 1)).or_default();
         relation.pact = Pact::War;
         relation.war_since = Some(since);
         relation.war_aggressor = aggressor;
@@ -137,7 +138,7 @@ mod tests {
         assert_eq!(game.war_weariness_points(HUMAN), 0);
         game.players[HUMAN].government = Government::DEMOCRACY;
         assert!(game.war_weariness_points(HUMAN) > 0);
-        game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
+        game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
         assert_eq!(game.war_weariness_points(HUMAN), 0);
     }
 
@@ -165,7 +166,7 @@ mod tests {
         game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 0, [0, 0]);
         game.turn = 7;
         assert!(game.cancel_pact(HUMAN, 1));
-        let relation = &game.diplomacy[&(HUMAN, 1)];
+        let relation = &game.diplomacy.relations[&(HUMAN, 1)];
         assert_eq!(relation.pact, Pact::War);
         assert_eq!(
             (relation.war_since, relation.war_aggressor),
@@ -187,11 +188,11 @@ mod tests {
             0,
             "no weariness in a ceasefire"
         );
-        let until = game.diplomacy[&(HUMAN, 1)].until;
+        let until = game.diplomacy.relations[&(HUMAN, 1)].until;
         game.turn = until;
         game.advance_diplomacy();
         assert_eq!(game.pact(HUMAN, 1), Pact::War, "the ceasefire expired");
-        let relation = &game.diplomacy[&(HUMAN, 1)];
+        let relation = &game.diplomacy.relations[&(HUMAN, 1)];
         assert_eq!(
             (relation.war_since, relation.war_aggressor),
             (Some(1), Some(HUMAN)),
@@ -212,7 +213,7 @@ mod tests {
         at_war(&mut game, Some(HUMAN), 1);
         game.sign_pact(HUMAN, 1, Pact::Ceasefire);
         game.sign_pact(HUMAN, 1, Pact::Peace);
-        let relation = &game.diplomacy[&(HUMAN, 1)];
+        let relation = &game.diplomacy.relations[&(HUMAN, 1)];
         assert_eq!((relation.war_since, relation.war_aggressor), (None, None));
     }
 
@@ -226,7 +227,7 @@ mod tests {
         assert_ne!(calm, weary);
         let lavish = game.city_feelings(&game.cities[0], 1000);
         let calm_lavish = {
-            game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
+            game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
             game.city_feelings(&game.cities[0], 1000)
         };
         assert_ne!(lavish, calm_lavish, "weariness survives luxury");

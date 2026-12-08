@@ -2184,9 +2184,9 @@ mod stealth_tests {
         game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
         game.tile_mut(target.0, target.1).owner = Some(1);
         game.turn += 30;
-        game.diplomatic_contact_until.clear();
+        game.diplomacy.contact_until.clear();
         assert!(game.airlift(visitor, arrival_city));
-        let contact_after_airlift = game.diplomatic_contact_until.clone();
+        let contact_after_airlift = game.diplomacy.contact_until.clone();
         assert!(
             contact_after_airlift
                 .get(&(HUMAN, 1))
@@ -2211,14 +2211,14 @@ mod stealth_tests {
             game.try_bombard(&aircraft, target.0, target.1),
             MoveResult::Fought
         );
-        assert_eq!(game.diplomatic_contact_until, contact_after_airlift);
+        assert_eq!(game.diplomacy.contact_until, contact_after_airlift);
         game.sign_pact(HUMAN, 1, Pact::Peace);
-        game.diplomatic_contact_until.clear();
+        game.diplomacy.contact_until.clear();
         assert_eq!(
             game.try_bombard(&aircraft, target.0, target.1),
             MoveResult::Blocked
         );
-        assert!(game.diplomatic_contact_until.is_empty());
+        assert!(game.diplomacy.contact_until.is_empty());
     }
 
     #[test]
@@ -2235,11 +2235,12 @@ mod stealth_tests {
         game.tile_mut(landing.0, landing.1).seen = true;
         remember_all_tiles_for_human(&mut game);
         game.turn += 30;
-        game.diplomatic_contact_until.clear();
+        game.diplomacy.contact_until.clear();
         assert!(game.paradrop(troop, landing.0, landing.1));
         assert!(!game.units.iter().any(|u| u.id == troop));
         assert!(
-            game.diplomatic_contact_until
+            game.diplomacy
+                .contact_until
                 .get(&(HUMAN, 1))
                 .is_some_and(|until| *until > game.turn)
         );

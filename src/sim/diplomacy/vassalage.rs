@@ -46,7 +46,11 @@ pub(in crate::sim) struct VassalState {
 
 impl Simulation {
     pub(crate) fn vassal_master(&self, owner: usize) -> Option<usize> {
-        self.vassalage.agreements.get(&owner).map(|a| a.master)
+        self.diplomacy
+            .vassalage
+            .agreements
+            .get(&owner)
+            .map(|a| a.master)
     }
 
     pub(crate) fn same_vassal_group(&self, a: usize, b: usize) -> bool {
@@ -74,7 +78,7 @@ impl Simulation {
     }
 
     pub(crate) fn vassal_independence_reason(&self, vassal: usize) -> Option<&'static str> {
-        let a = self.vassalage.agreements.get(&vassal)?;
+        let a = self.diplomacy.vassalage.agreements.get(&vassal)?;
         if !self.player_alive(a.master) {
             return Some("master_eliminated");
         }
@@ -158,7 +162,7 @@ impl Simulation {
     }
 
     pub(crate) fn vassal_status(&self, owner: usize) -> Option<String> {
-        let a = self.vassalage.agreements.get(&owner)?;
+        let a = self.diplomacy.vassalage.agreements.get(&owner)?;
         let eligibility = match self.vassal_independence_reason(owner) {
             Some(_) => "May seek independence",
             None => "Bound by agreement",
@@ -194,6 +198,7 @@ impl Simulation {
             || self.vassal_master(a).is_some()
             || self.vassal_master(b).is_some()
             || self
+                .diplomacy
                 .vassalage
                 .agreements
                 .values()
@@ -240,6 +245,7 @@ impl Simulation {
             }
             let until = if matches!(desired, Pact::Ceasefire | Pact::Armistice) {
                 self.diplomacy
+                    .relations
                     .get(&Self::relation_key(terms.master, third))
                     .map_or(0, |r| r.until)
             } else {
@@ -249,6 +255,7 @@ impl Simulation {
                 if self.contacted_pact(member, third) != Some(desired)
                     || self
                         .diplomacy
+                        .relations
                         .get(&Self::relation_key(member, third))
                         .is_some_and(|r| r.until != until)
                 {
@@ -285,7 +292,7 @@ impl Simulation {
         changes: super::transitions::PactChanges,
     ) {
         let vassal = if terms.master == a { b } else { a };
-        self.vassalage.agreements.insert(
+        self.diplomacy.vassalage.agreements.insert(
             vassal,
             VassalAgreement {
                 master: terms.master,
@@ -328,10 +335,10 @@ impl Simulation {
 
     pub(super) fn end_vassalage(&mut self, vassal: usize, reason: &'static str) {
         let old_group = self.diplomatic_group(vassal);
-        let Some(a) = self.vassalage.agreements.remove(&vassal) else {
+        let Some(a) = self.diplomacy.vassalage.agreements.remove(&vassal) else {
             return;
         };
-        self.vassalage.offer_after.insert(
+        self.diplomacy.vassalage.offer_after.insert(
             Self::relation_key(a.master, vassal),
             self.turn + policy().negotiation_cooldown_turns,
         );
@@ -353,6 +360,7 @@ impl Simulation {
 
     pub(in crate::sim) fn advance_vassalage(&mut self) {
         let eligibility: Vec<_> = self
+            .diplomacy
             .vassalage
             .agreements
             .iter()
@@ -362,7 +370,8 @@ impl Simulation {
             })
             .collect();
         for (v, master, reason) in eligibility {
-            self.vassalage
+            self.diplomacy
+                .vassalage
                 .agreements
                 .get_mut(&v)
                 .expect("agreement exists")
@@ -377,6 +386,7 @@ impl Simulation {
             );
         }
         let ended: Vec<_> = self
+            .diplomacy
             .vassalage
             .agreements
             .iter()
@@ -408,7 +418,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn valid_vassalage(&self) -> bool {
-        self.vassalage.agreements.iter().all(|(&v, a)| {
+        self.diplomacy.vassalage.agreements.iter().all(|(&v, a)| {
             v < self.civilization_count
                 && v < self.players.len()
                 && a.master < self.civilization_count
@@ -421,27 +431,31 @@ impl Simulation {
                 && (1..=self.turn).contains(&a.started)
                 && a.starting_land <= self.tiles.len()
                 && self.contacted_pact(v, a.master) == Some(Pact::Peace)
-                && self.diplomacy[&Self::relation_key(v, a.master)].until == 0
+                && self.diplomacy.relations[&Self::relation_key(v, a.master)].until == 0
                 && (0..self.civilization_count).all(|third| {
                     third == v
                         || third == a.master
                         || !self.player_alive(third)
                         || if self.same_vassal_group(v, third) {
                             self.contacted_pact(v, third) == Some(Pact::Peace)
-                                && self.diplomacy[&Self::relation_key(v, third)].until == 0
+                                && self.diplomacy.relations[&Self::relation_key(v, third)].until
+                                    == 0
                         } else {
                             self.contacted_pact(v, third) == self.contacted_pact(a.master, third)
                                 && self
                                     .diplomacy
+                                    .relations
                                     .get(&Self::relation_key(v, third))
                                     .map(|r| r.until)
                                     == self
                                         .diplomacy
+                                        .relations
                                         .get(&Self::relation_key(a.master, third))
                                         .map(|r| r.until)
                         }
                 })
         }) && self
+            .diplomacy
             .vassalage
             .offer_after
             .iter()

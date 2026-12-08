@@ -7,7 +7,7 @@ use super::*;
 
 impl Simulation {
     pub(crate) fn diplomacy_test_friendship(&mut self) {
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         // Keep the AI above the native alliance clause threshold after
         // multi-turn scenarios have recorded earlier war incidents.
         relation.trust[1] = 6500;
@@ -29,7 +29,7 @@ impl Simulation {
     }
 
     pub(crate) fn diplomacy_test_alliance_offer_setup(&mut self) {
-        let relation = self.diplomacy.entry((HUMAN, 1)).or_default();
+        let relation = self.diplomacy.relations.entry((HUMAN, 1)).or_default();
         relation.trust[1] = 10000;
         relation.cause_until[1] = 0;
         relation.offer = None;
@@ -61,7 +61,7 @@ impl Simulation {
         }
         self.make_diplomatic_contact(1, 2);
         self.sign_pact(1, 2, Pact::Peace);
-        let relation = self.diplomacy.get_mut(&(1, 2)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(1, 2)).unwrap();
         relation.pact = Pact::Peace;
         relation.until = 0;
         relation.first_contact = Some(self.turn - 20);
@@ -89,9 +89,9 @@ impl Simulation {
         self.ai_memory.war_plans.clear();
         self.make_diplomatic_contact(HUMAN, 1);
         self.sign_pact(HUMAN, 1, Pact::Peace);
-        self.diplomacy.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
+        self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
         self.sign_pact(1, 2, Pact::Alliance);
-        self.diplomacy.entry((HUMAN, 2)).or_default().pact = Pact::War;
+        self.diplomacy.relations.entry((HUMAN, 2)).or_default().pact = Pact::War;
         self.players[HUMAN].known = vec![Tech::POTTERY];
         self.players[1].known.clear();
         self.players[2].known.clear();
@@ -102,14 +102,14 @@ impl Simulation {
             && self.execute_offer(HUMAN, 1, &gift)
             && self.has_tech(1, Tech::POTTERY);
 
-        self.diplomacy.get_mut(&(HUMAN, 2)).unwrap().pact = Pact::Peace;
+        self.diplomacy.relations.get_mut(&(HUMAN, 2)).unwrap().pact = Pact::Peace;
         self.sign_pact(HUMAN, 1, Pact::Alliance);
         self.cancel_pact(HUMAN, 1);
 
         // Test compensation independently of the preceding cancellation.
         // Recent betrayal is covered by the relationship-memory scenario.
         self.ai_memory.relationship_memory.remove(&(1, HUMAN));
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.pact = Pact::Ceasefire;
         relation.until = self.turn + 16;
         relation.trust[1] = 1000;
@@ -142,11 +142,15 @@ impl Simulation {
         }
         self.sign_pact(HUMAN, 1, Pact::Ceasefire);
         self.make_diplomatic_contact(HUMAN, 1);
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.until = self.turn + 4;
         relation.trust[1] = 4000;
         self.sign_pact(HUMAN, 2, Pact::Alliance);
-        self.diplomacy.entry((1, 2)).or_default().first_contact = Some(1);
+        self.diplomacy
+            .relations
+            .entry((1, 2))
+            .or_default()
+            .first_contact = Some(1);
         self.refresh_diplomatic_intelligence();
         let remembered = self.diplomatic_intel(1, HUMAN).allied_with_enemy == Some(2);
         let broken = self.apply(Command::CancelPact(2));
@@ -175,11 +179,11 @@ impl Simulation {
         self.spawn_unit(1, UnitKind::Destroyer, 21, 23);
         let detected = self.unit_visible_to(1, self.unit_by_id(hidden).unwrap());
         self.make_diplomatic_contact(HUMAN, 1);
-        self.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
+        self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
         self.record_diplomatic_incident(HUMAN, Some(1), DiplomaticIncident::Theft, false);
-        let offended = self.diplomacy[&(HUMAN, 1)].trust[1] == -1420;
+        let offended = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1420;
         self.sign_pact(HUMAN, 1, Pact::Ceasefire);
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.until = self.turn + 4;
         relation.trust[1] = 3000;
         self.advance_diplomatic_offers();
@@ -200,22 +204,26 @@ impl Simulation {
         }
         self.turn = 30;
         self.sign_pact(HUMAN, 1, Pact::Peace);
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.pact = Pact::Peace;
         relation.until = 0;
         relation.first_contact = Some(1);
         relation.trust[1] = 1000;
         self.advance_ai_love();
-        let growth = self.diplomacy[&(HUMAN, 1)].trust[1] == 1100;
+        let growth = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 1100;
         self.record_provocation(1, HUMAN);
         self.advance_ai_love();
-        let resentment = self.diplomacy[&(HUMAN, 1)].trust[1] == -1200;
-        self.diplomacy.get_mut(&(HUMAN, 1)).unwrap().cause_until[1] = 0;
+        let resentment = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1200;
+        self.diplomacy
+            .relations
+            .get_mut(&(HUMAN, 1))
+            .unwrap()
+            .cause_until[1] = 0;
         self.players[HUMAN].gold = 1000;
         let mut gift = TreatyOffer::default();
         gift.terms[0].gold = 110;
         let accepted = self.execute_offer(HUMAN, 1, &gift);
-        growth && resentment && accepted && self.diplomacy[&(HUMAN, 1)].trust[1] == -200
+        growth && resentment && accepted && self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -200
     }
 
     pub(crate) fn ai_space_strategy_test(&mut self) -> bool {
@@ -226,17 +234,17 @@ impl Simulation {
         }
         self.turn = 30;
         self.sign_pact(HUMAN, 1, Pact::Alliance);
-        let relation = self.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.first_contact = Some(self.turn);
         relation.trust[1] = 5000;
         self.spaceship_fixture();
         self.advance_ai_war_plans();
-        let warned = self.diplomacy[&(HUMAN, 1)].trust[1] == 4000
+        let warned = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000
             && self.ai_memory.space_warnings[&(1, HUMAN)] >= 9
             && !self.ai_on_war_footing(1)
             && self.allied(HUMAN, 1);
         self.advance_ai_war_plans();
-        let quiet = self.diplomacy[&(HUMAN, 1)].trust[1] == 4000;
+        let quiet = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000;
         warned && quiet
     }
 
@@ -263,6 +271,7 @@ impl Simulation {
         let mut capital_offer = offer.clone();
         capital_offer.terms[1] = capital_offer.terms[1].with_city(capital);
         self.diplomacy
+            .relations
             .entry(Self::relation_key(HUMAN, 1))
             .or_default()
             .pact = Pact::War;
@@ -358,7 +367,7 @@ impl Simulation {
         observed[1][self.map_wrap.index(point.0, point.1)] = true;
         self.remember_render_map(&observed);
         let key = (HUMAN, 1);
-        self.diplomacy.entry(key).or_default().pact = Pact::War;
+        self.diplomacy.relations.entry(key).or_default().pact = Pact::War;
         self.players[HUMAN].known.clear();
         self.players[1].known.clear();
         self.players[HUMAN].gold = 20_000;

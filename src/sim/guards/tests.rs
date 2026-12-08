@@ -6,7 +6,7 @@ fn game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    game.diplomacy.clear();
+    game.diplomacy.relations.clear();
     game.ai_memory.guard_targets.clear();
     game.ai_memory.unit_guards.clear();
     for tile in &mut game.tiles {

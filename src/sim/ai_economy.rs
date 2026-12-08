@@ -214,7 +214,7 @@ impl Simulation {
     fn tax_phase_fixture(&mut self, size: i32, warriors: i32, rates: [i32; 3], gold: i32) {
         self.units.clear();
         self.cities.clear();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         self.ai_memory.government_cache.clear();
         self.ai_memory.war_plans.clear();
         self.ai_memory.purchase_reserve.clear();

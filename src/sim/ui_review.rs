@@ -674,7 +674,7 @@ pub(crate) fn ui_review_observed_map_valid(sim: &Simulation, reobserved: bool) -
 
 pub(crate) fn ui_review_first_contact(sim: &mut Simulation) {
     sim.clear_notifications();
-    sim.diplomacy.remove(&(HUMAN, 1));
+    sim.diplomacy.relations.remove(&(HUMAN, 1));
     sim.make_diplomatic_contact(HUMAN, 1);
 }
 

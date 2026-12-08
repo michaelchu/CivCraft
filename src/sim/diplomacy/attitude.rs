@@ -45,6 +45,7 @@ impl Simulation {
 
     pub(crate) fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(owner, other))
             .is_some_and(|relation| relation.first_contact.is_some() && relation.pact == Pact::War)
     }
@@ -139,6 +140,7 @@ impl Simulation {
             }
             let excuse = self
                 .diplomacy
+                .relations
                 .get(&Self::relation_key(owner, third))
                 .is_some_and(|relation| {
                     relation.cause_until[usize::from(owner > third)] > self.turn
@@ -187,7 +189,7 @@ impl Simulation {
     pub(super) fn advance_ai_love(&mut self) {
         // dai_diplomacy_begin_new_phase runs before diplomatic actions.
         // Native love is integer [-1000,1000]; UI trust is ten times love.
-        let pairs: Vec<_> = self.diplomacy.keys().copied().collect();
+        let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
         let mut outputs = Default::default();
         let desires: std::collections::BTreeMap<_, _> = (0..self.players.len())
             .map(|owner| {
@@ -198,6 +200,7 @@ impl Simulation {
                         || !self.player_alive(other)
                         || self
                             .diplomacy
+                            .relations
                             .get(&Self::relation_key(owner, other))
                             .is_none_or(|relation| relation.first_contact.is_none())
                     {
@@ -220,7 +223,7 @@ impl Simulation {
                     continue;
                 }
                 let side = usize::from(owner > other);
-                let relation = &self.diplomacy[&(a, b)];
+                let relation = &self.diplomacy.relations[&(a, b)];
                 let mut love = relation.trust[side] / 10;
                 let provoked = relation.cause_until[side] > self.turn;
                 let contacted = relation.first_contact.is_some();
@@ -291,7 +294,8 @@ impl Simulation {
                     love += self.relationship_attitude_bonus(owner, other);
                 }
                 love = (f64::from(love) * 0.96) as i32;
-                self.diplomacy.get_mut(&(a, b)).unwrap().trust[side] = love.clamp(-1000, 1000) * 10;
+                self.diplomacy.relations.get_mut(&(a, b)).unwrap().trust[side] =
+                    love.clamp(-1000, 1000) * 10;
             }
         }
     }

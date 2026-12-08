@@ -39,5 +39,5 @@ fn presets_initialize_roster_knowledge_calendar_entities_and_diplomacy() {
     );
     assert_eq!(game.unit_by_id(ship).unwrap().owner, 1);
     assert_eq!(game.pact(0, 1), Pact::Peace);
-    assert_eq!(game.diplomacy[&(0, 1)].trust, [5000, 3000]);
+    assert_eq!(game.diplomacy.relations[&(0, 1)].trust, [5000, 3000]);
 }

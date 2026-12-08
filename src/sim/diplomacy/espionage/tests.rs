@@ -19,6 +19,7 @@ pub(super) fn espionage_game() -> Simulation {
         .for_each(|city| city.buildings.push(Building::INTELLIGENCE_AGENCY));
     game.make_diplomatic_contact(HUMAN, 1);
     game.diplomacy
+        .relations
         .get_mut(&Simulation::relation_key(HUMAN, 1))
         .unwrap()
         .pact = Pact::Peace;
@@ -28,6 +29,7 @@ pub(super) fn espionage_game() -> Simulation {
 fn set_embassy(game: &mut Simulation, owner: usize, opponent: usize) {
     let direction = usize::from(owner > opponent);
     game.diplomacy
+        .relations
         .entry(Simulation::relation_key(owner, opponent))
         .or_default()
         .embassy[direction] = true;
@@ -72,7 +74,8 @@ fn a_planted_spy_can_steal_technology_and_discovery_removes_it_and_starts_ai_war
     set_embassy(&mut base, HUMAN, 1);
     base.players[1].known.push(Tech::ALPHABET);
     base.players[1].known.push(Tech::POTTERY);
-    base.diplomacy.get_mut(&(HUMAN, 1)).unwrap().spy[0] = Some(SpyAsset { veteran: false });
+    base.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().spy[0] =
+        Some(SpyAsset { veteran: false });
 
     let mut stolen_technology = false;
     for seed in 0..256 {
@@ -98,14 +101,14 @@ fn a_planted_spy_can_steal_technology_and_discovery_removes_it_and_starts_ai_war
     for seed in 0..256 {
         let mut game = base.clone();
         game.set_random_seed(seed);
-        game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -1_000;
+        game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -1_000;
         game.perform_espionage(
             1,
             EspionageMission::StealTechnology,
             None,
             EspionageRisk::Immediate,
         );
-        let relation = &game.diplomacy[&(HUMAN, 1)];
+        let relation = &game.diplomacy.relations[&(HUMAN, 1)];
         if relation.spy[0].is_none() {
             assert!(relation.trust[1] < -1_000);
             assert!(relation.cause_until[1] > game.turn);
@@ -145,7 +148,7 @@ fn ai_can_establish_embassies_and_plant_spies_through_the_shared_mission_rules()
         let mut game = base.clone();
         game.set_random_seed(seed);
         game.run_ai_espionage(1);
-        if game.diplomacy[&(HUMAN, 1)].spy[1].is_some() {
+        if game.diplomacy.relations[&(HUMAN, 1)].spy[1].is_some() {
             planted = true;
             break;
         }
@@ -156,7 +159,8 @@ fn ai_can_establish_embassies_and_plant_spies_through_the_shared_mission_rules()
     for seed in 0..256 {
         let mut game = base.clone();
         game.players[HUMAN].known.push(Tech::ALPHABET);
-        game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().spy[1] = Some(SpyAsset { veteran: false });
+        game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().spy[1] =
+            Some(SpyAsset { veteran: false });
         game.set_random_seed(seed);
         if game.perform_espionage_for(
             1,
@@ -180,7 +184,7 @@ fn ai_can_establish_embassies_and_plant_spies_through_the_shared_mission_rules()
 fn failed_plant_lockout_decays_once_per_turn_and_embassies_reopen_after_peace() {
     let mut game = espionage_game();
     set_embassy(&mut game, HUMAN, 1);
-    let relation = game.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.failed_spy_plant_turn[0] = Some(game.turn);
     relation.pact = Pact::War;
     assert!(game.has_real_embassy(HUMAN, 1));
@@ -188,20 +192,21 @@ fn failed_plant_lockout_decays_once_per_turn_and_embassies_reopen_after_peace() 
 
     game.advance_diplomacy();
     assert_eq!(
-        game.diplomacy[&(HUMAN, 1)].failed_spy_plant_turn[0],
+        game.diplomacy.relations[&(HUMAN, 1)].failed_spy_plant_turn[0],
         Some(game.turn)
     );
     game.turn += 1;
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
     assert!(game.has_embassy(HUMAN, 1));
 
     let mut expired = false;
     for seed in 0..256 {
         let mut candidate = game.clone();
-        candidate.turn = candidate.diplomacy[&(HUMAN, 1)].failed_spy_plant_turn[0].unwrap() + 1;
+        candidate.turn =
+            candidate.diplomacy.relations[&(HUMAN, 1)].failed_spy_plant_turn[0].unwrap() + 1;
         candidate.set_random_seed(seed);
         candidate.advance_diplomacy();
-        if candidate.diplomacy[&(HUMAN, 1)].failed_spy_plant_turn[0].is_none() {
+        if candidate.diplomacy.relations[&(HUMAN, 1)].failed_spy_plant_turn[0].is_none() {
             expired = true;
             break;
         }

@@ -45,9 +45,9 @@ fn aid_requires_need_trust_surplus_and_canonical_acceptance() {
     game.players[HUMAN].gold = game.diplomatic_trade_reserve(HUMAN);
     assert_eq!(game.diplomatic_aid_allowance(HUMAN, 1), 0);
     game.players[HUMAN].gold = 2000;
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 1000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 1000;
     assert_eq!(game.diplomatic_aid_allowance(HUMAN, 1), 0);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
     game.cities
         .iter_mut()
         .find(|city| city.owner == 1)
@@ -62,7 +62,7 @@ fn ai_requests_from_human_wait_for_approval_and_keep_pair_cooldown() {
     let mut game = fixture();
     game.players[HUMAN].ai = false;
     // Requests use the AI's trust, not an invented human preference score.
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 0;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 0;
     let gold = game.players[HUMAN].gold;
     game.advance_proactive_trades_for(1);
     let offer = game.treaty_offer(1).unwrap();

@@ -46,7 +46,7 @@ impl Simulation {
     }
 
     pub(crate) fn election_question(&self) -> Option<&ElectionQuestion> {
-        self.united_nations.waiting.as_ref()
+        self.diplomacy.united_nations.waiting.as_ref()
     }
 
     pub(crate) fn nation_name(&self, owner: usize) -> String {
@@ -62,13 +62,13 @@ impl Simulation {
     }
 
     pub(crate) fn last_election(&self) -> Option<&Election> {
-        self.united_nations.last.as_ref()
+        self.diplomacy.united_nations.last.as_ref()
     }
 
     /// Offers or holds an election when one is due.
     pub(super) fn advance_united_nations(&mut self) {
         // A question left unanswered is a refusal or an abstention.
-        match self.united_nations.waiting.take() {
+        match self.diplomacy.united_nations.waiting.take() {
             Some(ElectionQuestion::Ballot(candidates)) => self.hold_election(&candidates, None),
             Some(ElectionQuestion::Hold) | None => {}
         }
@@ -78,13 +78,13 @@ impl Simulation {
         let Some(owner) = self.united_nations_owner() else {
             return;
         };
-        if owner == BARBARIANS || self.turn < self.united_nations.next_turn {
+        if owner == BARBARIANS || self.turn < self.diplomacy.united_nations.next_turn {
             return;
         }
-        self.united_nations.next_turn = self.turn + INTERVAL;
+        self.diplomacy.united_nations.next_turn = self.turn + INTERVAL;
         let human = !self.players[HUMAN].ai && self.player_alive(HUMAN);
         if human && owner == HUMAN {
-            self.united_nations.waiting = Some(ElectionQuestion::Hold);
+            self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Hold);
             return;
         }
         let candidates = self.election_candidates(owner);
@@ -92,7 +92,7 @@ impl Simulation {
             return;
         }
         if human {
-            self.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
+            self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
         } else {
             self.hold_election(&candidates, None);
         }
@@ -100,14 +100,14 @@ impl Simulation {
 
     /// The human owner's answer to holding an election.
     pub(super) fn answer_election_offer(&mut self, hold: bool) -> bool {
-        if self.united_nations.waiting != Some(ElectionQuestion::Hold) {
+        if self.diplomacy.united_nations.waiting != Some(ElectionQuestion::Hold) {
             return false;
         }
-        self.united_nations.waiting = None;
+        self.diplomacy.united_nations.waiting = None;
         if hold {
             let candidates = self.election_candidates(HUMAN);
             if candidates.len() >= 2 {
-                self.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
+                self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
             }
         }
         true
@@ -115,13 +115,15 @@ impl Simulation {
 
     /// The human's vote, which closes the ballot.
     pub(super) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
-        let Some(ElectionQuestion::Ballot(candidates)) = self.united_nations.waiting.clone() else {
+        let Some(ElectionQuestion::Ballot(candidates)) =
+            self.diplomacy.united_nations.waiting.clone()
+        else {
             return false;
         };
         if choice.is_some_and(|choice| !candidates.contains(&choice)) {
             return false;
         }
-        self.united_nations.waiting = None;
+        self.diplomacy.united_nations.waiting = None;
         self.hold_election(&candidates, choice);
         true
     }
@@ -176,7 +178,7 @@ impl Simulation {
                     return None;
                 }
                 let key = Self::relation_key(voter, candidate);
-                let relation = self.diplomacy.get(&key)?;
+                let relation = self.diplomacy.relations.get(&key)?;
                 let love = relation.trust[usize::from(voter == key.1)] / 10;
                 (love >= -100).then_some((love, candidate))
             })
@@ -213,7 +215,7 @@ impl Simulation {
                 ),
             );
         }
-        self.united_nations.last = Some(Election {
+        self.diplomacy.united_nations.last = Some(Election {
             turn: self.turn,
             votes,
             winner,
@@ -267,7 +269,7 @@ mod tests {
         game.advance_united_nations();
         game.answer_election_offer(true);
         let voters = game.voters().count();
-        for relation in game.diplomacy.values_mut() {
+        for relation in game.diplomacy.relations.values_mut() {
             relation.trust = [-10_000, -10_000];
         }
         assert!(game.cast_vote(Some(HUMAN)));
@@ -285,7 +287,7 @@ mod tests {
             game.make_diplomatic_contact(HUMAN, rival);
             game.sign_pact(HUMAN, rival, Pact::Peace);
             let key = Simulation::relation_key(HUMAN, rival);
-            game.diplomacy.get_mut(&key).unwrap().trust = [5_000, 5_000];
+            game.diplomacy.relations.get_mut(&key).unwrap().trust = [5_000, 5_000];
         }
         game.advance_united_nations();
         game.answer_election_offer(true);

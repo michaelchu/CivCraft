@@ -87,8 +87,13 @@ impl Simulation {
         let key = Self::relation_key(master, vassal);
         if master == vassal
             || !self.diplomatic_meeting_possible(vassal, master)
-            || self.diplomacy.get(&key).is_some_and(|r| r.offer.is_some())
             || self
+                .diplomacy
+                .relations
+                .get(&key)
+                .is_some_and(|r| r.offer.is_some())
+            || self
+                .diplomacy
                 .vassalage
                 .offer_after
                 .get(&key)
@@ -130,7 +135,11 @@ impl Simulation {
                 return false;
             }
         } else {
-            self.diplomacy.get_mut(&key).expect("contact exists").offer = Some(offer.clone());
+            self.diplomacy
+                .relations
+                .get_mut(&key)
+                .expect("contact exists")
+                .offer = Some(offer.clone());
             self.trace_diplomacy(
                 vassal,
                 master,
@@ -145,7 +154,8 @@ impl Simulation {
                 terms.kind.name()
             ));
         }
-        self.vassalage
+        self.diplomacy
+            .vassalage
             .offer_after
             .insert(key, self.turn + policy().negotiation_cooldown_turns);
         true

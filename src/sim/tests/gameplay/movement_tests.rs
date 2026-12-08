@@ -340,7 +340,7 @@ impl Simulation {
     pub(crate) fn native_movement_rules_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);
         let home = (10, 24);
         let dest = offset_native_by_map(home.0, home.1, 1, 0);

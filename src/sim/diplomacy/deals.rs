@@ -105,16 +105,17 @@ impl Concessions {
 impl Simulation {
     /// Records a deal under a fresh id.
     pub(in crate::sim) fn add_deal(&mut self, mut deal: Deal) -> u32 {
-        self.deals.next_id += 1;
-        deal.id = self.deals.next_id;
-        self.deals.deals.push(deal);
+        self.diplomacy.deals.next_id += 1;
+        deal.id = self.diplomacy.deals.next_id;
+        self.diplomacy.deals.deals.push(deal);
         self.advisor_cache.memos().clear_connected_resources();
-        self.deals.next_id
+        self.diplomacy.deals.next_id
     }
 
     pub(crate) fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
         let key = Self::relation_key(a, b);
-        self.deals
+        self.diplomacy
+            .deals
             .deals
             .iter()
             .filter(move |deal| deal.parties == key)
@@ -123,7 +124,7 @@ impl Simulation {
     /// Resources `owner` is receiving from other civilizations.
     pub(in crate::sim) fn imported_resources(&self, owner: usize) -> Vec<Resource> {
         let mut found = Vec::new();
-        for deal in &self.deals.deals {
+        for deal in &self.diplomacy.deals.deals {
             let from = match deal.parties {
                 (a, _) if a == owner => 1,
                 (_, b) if b == owner => 0,
@@ -142,6 +143,7 @@ impl Simulation {
     /// deals bring in, less what they already pay out.
     pub(crate) fn spare_income(&self, owner: usize) -> i32 {
         let from_deals: i32 = self
+            .diplomacy
             .deals
             .deals
             .iter()
@@ -151,16 +153,30 @@ impl Simulation {
                 _ => 0,
             })
             .sum();
-        (self.deals.income.get(&owner).copied().unwrap_or(0) + from_deals).max(0)
+        (self
+            .diplomacy
+            .deals
+            .income
+            .get(&owner)
+            .copied()
+            .unwrap_or(0)
+            + from_deals)
+            .max(0)
     }
 
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
     /// party at fault, if either is.
     pub(in crate::sim) fn end_deal(&mut self, id: u32, end: DealEnd, breaker: Option<usize>) {
-        let Some(index) = self.deals.deals.iter().position(|deal| deal.id == id) else {
+        let Some(index) = self
+            .diplomacy
+            .deals
+            .deals
+            .iter()
+            .position(|deal| deal.id == id)
+        else {
             return;
         };
-        let deal = self.deals.deals.remove(index);
+        let deal = self.diplomacy.deals.deals.remove(index);
         self.advisor_cache.memos().clear_connected_resources();
         if let Some(breaker) = breaker
             && self.turn - deal.started < DEAL_TURNS
@@ -196,7 +212,7 @@ impl Simulation {
 
     /// Peacefully ends one of `owner`'s deals once its term is over.
     pub(in crate::sim) fn cancel_deal(&mut self, owner: usize, id: u32) -> bool {
-        let cancellable = self.deals.deals.iter().any(|deal| {
+        let cancellable = self.diplomacy.deals.deals.iter().any(|deal| {
             deal.id == id
                 && (deal.parties.0 == owner || deal.parties.1 == owner)
                 && self.turn - deal.started >= DEAL_TURNS
@@ -229,6 +245,7 @@ impl Simulation {
         [a, b].into_iter().enumerate().find_map(|(side, seller)| {
             deal.resources[side].iter().find_map(|&resource| {
                 let claimed = self
+                    .diplomacy
                     .deals
                     .deals
                     .iter()
@@ -249,14 +266,19 @@ impl Simulation {
     /// can no longer run, then pays what they owe.
     pub(in crate::sim) fn advance_deals_for(&mut self, owner: usize) {
         let dead: Vec<u32> = self
+            .diplomacy
             .deals
             .deals
             .iter()
             .filter(|deal| !self.player_alive(deal.parties.0) || !self.player_alive(deal.parties.1))
             .map(|deal| deal.id)
             .collect();
-        self.deals.deals.retain(|deal| !dead.contains(&deal.id));
+        self.diplomacy
+            .deals
+            .deals
+            .retain(|deal| !dead.contains(&deal.id));
         let mine: Vec<u32> = self
+            .diplomacy
             .deals
             .deals
             .iter()
@@ -264,7 +286,14 @@ impl Simulation {
             .map(|deal| deal.id)
             .collect();
         for id in mine {
-            let Some(deal) = self.deals.deals.iter().find(|deal| deal.id == id).cloned() else {
+            let Some(deal) = self
+                .diplomacy
+                .deals
+                .deals
+                .iter()
+                .find(|deal| deal.id == id)
+                .cloned()
+            else {
                 continue;
             };
             if let Some(end) = self.deal_lapse(&deal) {
@@ -373,7 +402,8 @@ impl Simulation {
     pub(crate) fn passage_granted(&self, giver: usize, mover: usize) -> bool {
         let key = Self::relation_key(giver, mover);
         let side = usize::from(giver == key.1);
-        self.deals
+        self.diplomacy
+            .deals
             .deals
             .iter()
             .any(|deal| deal.parties == key && deal.passage[side])
@@ -382,7 +412,8 @@ impl Simulation {
     /// Whether a Mutual Protection pact binds the two.
     pub(crate) fn protection_between(&self, a: usize, b: usize) -> bool {
         let key = Self::relation_key(a, b);
-        self.deals
+        self.diplomacy
+            .deals
             .deals
             .iter()
             .any(|deal| deal.parties == key && deal.protection)
@@ -398,7 +429,7 @@ impl Simulation {
     /// other. Whoever makes it early is remembered for it by the partner.
     pub(super) fn break_alliances_by_peace(&mut self, a: usize, b: usize) {
         let mut betrayals = Vec::new();
-        for deal in &mut self.deals.deals {
+        for deal in &mut self.diplomacy.deals.deals {
             for (peacemaker, target) in [(a, b), (b, a)] {
                 let partner = match deal.parties {
                     (first, second) if first == peacemaker => second,
@@ -426,7 +457,7 @@ impl Simulation {
 
     /// Whether `embargoer` has promised to stop trading with `target`.
     fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
-        self.deals.deals.iter().any(|deal| {
+        self.diplomacy.deals.deals.iter().any(|deal| {
             (deal.parties.0 == embargoer && deal.embargo[0].contains(&target))
                 || (deal.parties.1 == embargoer && deal.embargo[1].contains(&target))
         })
@@ -440,6 +471,7 @@ impl Simulation {
     /// The protectors a victim's Mutual Protection pacts call on.
     pub(super) fn protectors_of(&self, victim: usize) -> Vec<usize> {
         let mut found: Vec<usize> = self
+            .diplomacy
             .deals
             .deals
             .iter()
@@ -529,7 +561,7 @@ impl Simulation {
 
     /// Notes what a turn of its own earned `owner`, before deal payments.
     pub(in crate::sim) fn record_turn_income(&mut self, owner: usize, income: i32) {
-        self.deals.income.insert(owner, income);
+        self.diplomacy.deals.income.insert(owner, income);
     }
 
     /// Starts the deal for an accepted offer's per-turn items, if it has any.
@@ -553,7 +585,8 @@ impl Simulation {
 
     /// Gold `owner` has promised to pay each turn.
     pub(in crate::sim) fn gold_promised(&self, owner: usize) -> i32 {
-        self.deals
+        self.diplomacy
+            .deals
             .deals
             .iter()
             .map(|deal| {
@@ -571,6 +604,7 @@ impl Simulation {
     /// Gold per turn coming in from deals, less what goes out.
     pub(in crate::sim) fn net_deal_gold(&self, owner: usize) -> i32 {
         let others: i32 = self
+            .diplomacy
             .deals
             .deals
             .iter()
@@ -605,6 +639,7 @@ impl Simulation {
     /// Copies free to sell: one is always kept and each export uses another.
     pub(crate) fn spare_copies(&self, owner: usize, resource: Resource) -> i32 {
         let exported = self
+            .diplomacy
             .deals
             .deals
             .iter()

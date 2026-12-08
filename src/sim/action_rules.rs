@@ -740,7 +740,7 @@ impl<'a> SimulationRequirementContext<'a> {
         // at least once. If diplomacy begins pruning those entries, it needs
         // a separate persistent first-contact query for this universal.
         let met = same
-            || self.simulation.diplomatic_contact_until.contains_key(&key)
+            || self.simulation.diplomacy.contact_until.contains_key(&key)
             || self.simulation.has_embassy(owner, other)
             || self.simulation.has_embassy(other, owner)
             || self.simulation.pact(owner, other) != Pact::War;

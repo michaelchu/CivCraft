@@ -515,7 +515,7 @@ impl Simulation {
         if self.players[other].ai {
             self.execute_offer(key.0, key.1, offer);
         } else {
-            self.diplomacy.get_mut(&key).unwrap().offer = Some(offer.clone());
+            self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer.clone());
             self.add_event(format!("{} proposes a treaty.", self.players[owner].name));
         }
     }

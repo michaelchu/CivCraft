@@ -77,6 +77,7 @@ impl Simulation {
                 || self.allied(giver, third)
                 || !self
                     .diplomacy
+                    .relations
                     .contains_key(&Self::relation_key(giver, third))
         })
     }

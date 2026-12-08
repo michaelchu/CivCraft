@@ -246,7 +246,8 @@ impl Simulation {
             return Err(invalid("Invalid AI government cache"));
         }
         if game
-            .diplomatic_contact_until
+            .diplomacy
+            .contact_until
             .keys()
             .any(|&(a, b)| a >= b || b >= game.players.len() || a == BARBARIANS || b == BARBARIANS)
         {
@@ -398,9 +399,14 @@ impl Simulation {
                     || player.known.iter().any(|&item| !tech(item))
                     || player.history < 0
             })
-            || self.diplomacy.keys().any(|&(a, b)| a >= b || b >= players)
             || self
                 .diplomacy
+                .relations
+                .keys()
+                .any(|&(a, b)| a >= b || b >= players)
+            || self
+                .diplomacy
+                .relations
                 .values()
                 .filter_map(|r| r.offer.as_ref())
                 .any(|offer| {

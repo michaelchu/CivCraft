@@ -18,7 +18,7 @@ fn fixture() -> Simulation {
     game.players[1].known.push(writing());
     game.players[HUMAN].gold = 5000;
     game.players[1].gold = 0;
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
     game
 }
 
@@ -78,7 +78,7 @@ fn military_exports_and_committed_hostility_are_rejected() {
     game.players[1]
         .known
         .extend([Tech::BRONZE_WORKING, Tech::IRON_WORKING]);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
     assert_eq!(
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")
@@ -95,7 +95,7 @@ fn pending_human_offers_and_player_treasury_are_not_overwritten() {
         pact: Some(Pact::Alliance),
         ..Default::default()
     };
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().offer = Some(offer.clone());
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().offer = Some(offer.clone());
     let gold = game.players[HUMAN].gold;
     game.advance_diplomatic_offers_for(1);
     assert_eq!(game.treaty_offer(1), Some(offer));

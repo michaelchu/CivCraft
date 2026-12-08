@@ -12,8 +12,8 @@ mod tests {
         game.units.clear();
         game.cities.clear();
         game.trade_routes.clear();
-        game.diplomacy.clear();
-        game.diplomatic_contact_until.clear();
+        game.diplomacy.relations.clear();
+        game.diplomacy.contact_until.clear();
         for tile in &mut game.tiles {
             tile.terrain = Terrain::Grassland;
             tile.resource = None;

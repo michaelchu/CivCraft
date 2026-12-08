@@ -19,7 +19,7 @@ fn audit_reference_armistice_preserves_civilian_units() {
     assert!(game.unit_by_id(worker).unwrap().kind.is_civilian());
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.tile_mut(12, 23).owner = Some(1);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().until = game.turn;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().until = game.turn;
     game.advance_diplomacy();
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert!(game.unit_by_id(warrior).is_none());
@@ -35,7 +35,7 @@ fn audit_reference_seamap_uses_recipients_city_count() {
     let mut game = peaceful_fixture();
     game.create_city(HUMAN, 4, 20);
     game.create_city(HUMAN, 4, 24);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
     let give = Concessions::default().set_map(Some(TreatyMap::Sea));
     let actual = game
         .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::Peace)
@@ -54,7 +54,7 @@ fn audit_reference_seamap_uses_recipients_city_count() {
 fn audit_reference_worldmap_cost_doubles_during_ceasefire() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::Ceasefire);
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
     let give = Concessions::default().set_map(Some(TreatyMap::World));
     let actual = game
         .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::Ceasefire)
@@ -92,7 +92,7 @@ fn audit_matching_first_contact_without_visual_preemption() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::Alliance);
     game.sign_pact(1, 2, Pact::Alliance);
-    game.diplomacy.remove(&(HUMAN, 2));
+    game.diplomacy.relations.remove(&(HUMAN, 2));
     game.make_diplomatic_contact(HUMAN, 2);
     assert_eq!(game.pact(HUMAN, 2), Pact::Peace);
 }
@@ -194,7 +194,7 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
     game.sign_pact(HUMAN, 2, Pact::Peace);
     game.sign_pact(1, 2, Pact::Peace);
     for pair in [(HUMAN, 1), (HUMAN, 2), (1, 2)] {
-        let relation = game.diplomacy.get_mut(&pair).unwrap();
+        let relation = game.diplomacy.relations.get_mut(&pair).unwrap();
         relation.first_contact = Some(game.turn);
         relation.pact = if pair == (HUMAN, 1) {
             Pact::Alliance

@@ -14,9 +14,15 @@ impl Simulation {
     pub(super) fn diplomatic_group(&self, owner: usize) -> Vec<usize> {
         let master = self.vassal_master(owner).unwrap_or(owner);
         std::iter::once(master)
-            .chain(self.vassalage.agreements.iter().filter_map(|(&vassal, a)| {
-                (a.master == master && self.player_alive(vassal)).then_some(vassal)
-            }))
+            .chain(
+                self.diplomacy
+                    .vassalage
+                    .agreements
+                    .iter()
+                    .filter_map(|(&vassal, a)| {
+                        (a.master == master && self.player_alive(vassal)).then_some(vassal)
+                    }),
+            )
             .collect()
     }
 
@@ -42,6 +48,7 @@ impl Simulation {
                     && (self.contacted_pact(first, second) != Some(pact)
                         || self
                             .diplomacy
+                            .relations
                             .get(&Self::relation_key(first, second))
                             .is_some_and(|r| r.until != until))
                 {

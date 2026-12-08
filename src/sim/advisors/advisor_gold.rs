@@ -788,7 +788,7 @@ mod strategy_spending_tests {
         let mut base = Simulation::new(crate::test_support::seeded_map());
         base.units.clear();
         base.cities.clear();
-        base.diplomacy.clear();
+        base.diplomacy.relations.clear();
         base.ai_memory.war_plans.clear();
         base.players[1]
             .known
@@ -842,7 +842,7 @@ mod payment_tests {
         let mut base = Simulation::new(crate::test_support::seeded_map());
         base.units.clear();
         base.cities.clear();
-        base.diplomacy.clear();
+        base.diplomacy.relations.clear();
         base.ai_memory.war_plans.clear();
         base.players[1]
             .known
@@ -882,7 +882,7 @@ mod payment_tests {
     fn the_income_forecast_counts_deal_payments() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
-        game.diplomacy.clear();
+        game.diplomacy.relations.clear();
         game.create_city(1, 12, 24);
         let before = game.ai_projected_income(1);
         game.promise_gold_per_turn(1, HUMAN, 5);

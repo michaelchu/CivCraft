@@ -55,6 +55,7 @@ impl Simulation {
     pub(crate) fn observe_diplomacy(&self) -> Vec<DiplomacySnapshot> {
         let mut pairs: Vec<_> = self
             .diplomacy
+            .relations
             .iter()
             .filter(|&(&(a, b), _)| {
                 [a, b]
@@ -73,7 +74,8 @@ impl Simulation {
                 first_contact: r.first_contact,
                 pact: r.first_contact.map(|_| r.pact),
                 vassalage: [a, b].into_iter().find_map(|v| {
-                    self.vassalage
+                    self.diplomacy
+                        .vassalage
                         .agreements
                         .get(&v)
                         .filter(|agreement| [a, b].contains(&agreement.master))
@@ -245,9 +247,9 @@ mod tests {
     #[test]
     fn uncontacted_storage_is_not_reported_as_war_and_order_is_stable() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.diplomacy.clear();
-        game.diplomacy.insert((2, 3), Relation::default());
-        game.diplomacy.insert((1, 2), Relation::default());
+        game.diplomacy.relations.clear();
+        game.diplomacy.relations.insert((2, 3), Relation::default());
+        game.diplomacy.relations.insert((1, 2), Relation::default());
         let pairs = game.observe_diplomacy();
         assert_eq!(pairs[0].players, [1, 2]);
         assert!(pairs.iter().all(|p| p.pact.is_none()));

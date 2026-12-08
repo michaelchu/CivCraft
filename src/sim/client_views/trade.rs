@@ -61,7 +61,7 @@ impl Simulation {
             .flat_map(|&(resource, copies)| std::iter::repeat_n(resource, copies as usize))
             .collect();
         let (mut imports, mut exports) = (Vec::new(), Vec::new());
-        for deal in &self.deals.deals {
+        for deal in &self.diplomacy.deals.deals {
             let ours = match deal.parties {
                 (a, _) if a == owner => 0,
                 (_, b) if b == owner => 1,

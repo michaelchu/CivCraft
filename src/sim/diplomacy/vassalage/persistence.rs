@@ -4,7 +4,7 @@ use super::{BARBARIANS, Simulation};
 
 impl Simulation {
     pub(in crate::sim) fn validate_vassal_offers(&self) -> Result<(), &'static str> {
-        for (&pair, relation) in &self.diplomacy {
+        for (&pair, relation) in &self.diplomacy.relations {
             let Some(offer) = relation.offer.as_ref() else {
                 continue;
             };

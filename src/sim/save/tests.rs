@@ -72,7 +72,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .set_city(Some(city_ids[1]))
         .set_map(Some(TreatyMap::World))
         .set_map(Some(TreatyMap::Sea));
-    game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().offer = Some(TreatyOffer {
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().offer = Some(TreatyOffer {
         terms: [pending_terms, diplomacy::Concessions::default()],
         ..TreatyOffer::default()
     });
@@ -235,6 +235,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(
         loaded
             .diplomacy
+            .relations
             .get(&(HUMAN, 1))
             .and_then(|relation| relation.offer.as_ref())
             .map(|offer| offer.terms[0].cities().to_vec()),
@@ -243,6 +244,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(
         loaded
             .diplomacy
+            .relations
             .get(&(HUMAN, 1))
             .and_then(|relation| relation.offer.as_ref())
             .map(|offer| offer.terms[0].maps().collect::<Vec<_>>()),
@@ -474,7 +476,11 @@ fn multiple_pending_technology_clauses_round_trip() {
         .add_technology(Tech::ALPHABET)
         .add_technology(Tech::POTTERY)
         .add_technology(Tech::MONARCHY);
-    game.diplomacy.entry((HUMAN, 1)).or_default().offer = Some(TreatyOffer {
+    game.diplomacy
+        .relations
+        .entry((HUMAN, 1))
+        .or_default()
+        .offer = Some(TreatyOffer {
         terms: [terms.clone(), diplomacy::Concessions::default()],
         ..TreatyOffer::default()
     });
@@ -482,7 +488,11 @@ fn multiple_pending_technology_clauses_round_trip() {
     let loaded = Simulation::load_campaign(&path).unwrap();
     fs::remove_file(path).unwrap();
     assert_eq!(
-        loaded.diplomacy[&(HUMAN, 1)].offer.as_ref().unwrap().terms[0],
+        loaded.diplomacy.relations[&(HUMAN, 1)]
+            .offer
+            .as_ref()
+            .unwrap()
+            .terms[0],
         terms
     );
     assert_eq!(
@@ -497,7 +507,11 @@ fn rejects_duplicate_extra_treaty_technologies() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let mut terms = diplomacy::Concessions::default().add_technology(Tech::ALPHABET);
     terms.additional_technologies.push(Tech::ALPHABET);
-    game.diplomacy.entry((HUMAN, 1)).or_default().offer = Some(TreatyOffer {
+    game.diplomacy
+        .relations
+        .entry((HUMAN, 1))
+        .or_default()
+        .offer = Some(TreatyOffer {
         terms: [terms, diplomacy::Concessions::default()],
         ..TreatyOffer::default()
     });
@@ -572,7 +586,12 @@ fn corrupt_vassal_master_is_rejected_by_loader() {
     world.finish();
     let offer = game.vassal_offer_view(1).unwrap();
     assert!(game.propose_treaty(1, offer));
-    game.vassalage.agreements.get_mut(&1).unwrap().master = 1;
+    game.diplomacy
+        .vassalage
+        .agreements
+        .get_mut(&1)
+        .unwrap()
+        .master = 1;
     let path = temporary_save("invalid-vassal-master");
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
@@ -588,6 +607,7 @@ fn corrupt_pending_vassal_participants_are_rejected() {
         world.finish();
         game.advance_diplomatic_offers_for(1);
         game.diplomacy
+            .relations
             .get_mut(&(0, 1))
             .unwrap()
             .offer

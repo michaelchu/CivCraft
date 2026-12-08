@@ -9,6 +9,7 @@ pub(crate) fn ui_review_compensation_negotiation(sim: &mut Simulation, other: us
     sim.players[HUMAN].gold = 250;
     let relation = sim
         .diplomacy
+        .relations
         .get_mut(&Simulation::relation_key(HUMAN, other))
         .expect("the diplomacy fixture establishes contact");
     relation.pact = Pact::Ceasefire;
@@ -30,6 +31,7 @@ pub(crate) fn ui_review_offer(sim: &mut Simulation) -> TreatyOffer {
         terms: [terms.clone(), terms],
     };
     sim.diplomacy
+        .relations
         .get_mut(&Simulation::relation_key(HUMAN, 1))
         .unwrap()
         .offer = Some(offer.clone());
@@ -42,6 +44,7 @@ pub(crate) fn ui_review_contacts(sim: &mut Simulation) {
         // Established peace lets the gallery exercise city purchase controls.
         let relation = sim
             .diplomacy
+            .relations
             .get_mut(&Simulation::relation_key(HUMAN, other))
             .unwrap();
         relation.pact = Pact::Peace;

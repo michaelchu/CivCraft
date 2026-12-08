@@ -219,7 +219,7 @@ mod tests {
         let mut game = Simulation::new(crate::mapgen::generate(42));
         game.units.clear();
         game.cities.clear();
-        game.diplomacy.clear();
+        game.diplomacy.relations.clear();
         for y in 18..=22 {
             for x in 4..=22 {
                 let tile = game.tile_mut(x, y);

@@ -38,7 +38,7 @@ fn movement_game() -> (Simulation, u32) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    game.diplomacy.clear();
+    game.diplomacy.relations.clear();
     game.observed_map = Default::default();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;

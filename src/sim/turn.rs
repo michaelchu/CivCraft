@@ -391,7 +391,7 @@ impl Simulation {
                 super::VictoryKind::Conquest,
                 victor,
                 if ai_only {
-                    if self.vassalage.agreements.is_empty() {
+                    if self.diplomacy.vassalage.agreements.is_empty() {
                         "One civilization remains.".to_owned()
                     } else {
                         "One independent civilization remains.".to_owned()
@@ -504,13 +504,13 @@ mod tests {
         let mut relation = crate::sim::diplomacy::Relation::default();
         relation.pact = Pact::Ceasefire;
         relation.until = starting_turn + 1;
-        game.diplomacy.insert((HUMAN, 1), relation);
+        game.diplomacy.relations.insert((HUMAN, 1), relation);
 
         game.advance_turn_clock();
 
         assert_eq!(game.turn, starting_turn + 1);
         assert_eq!(game.year, starting_year + 50);
-        assert_eq!(game.diplomacy[&(HUMAN, 1)].pact, Pact::Ceasefire);
+        assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].pact, Pact::Ceasefire);
     }
 
     #[test]

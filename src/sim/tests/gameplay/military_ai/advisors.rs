@@ -7,7 +7,7 @@ impl Simulation {
         let mut game = self.clone();
         game.units.clear();
         game.cities.clear();
-        game.diplomacy.clear();
+        game.diplomacy.relations.clear();
         game.ai_memory.ground_targets.clear();
         game.ai_memory.guard_targets.clear();
         game.ai_memory.unit_guards.clear();
@@ -56,7 +56,7 @@ impl Simulation {
         let mut game = self.clone();
         game.units.clear();
         game.cities.clear();
-        game.diplomacy.clear();
+        game.diplomacy.relations.clear();
         game.players[1].known.clear();
         game.flatten_terrain(Terrain::Grassland);
         game.create_city(1, 10, 24);
@@ -79,7 +79,7 @@ impl Simulation {
     pub(crate) fn native_defensive_effects_test(&mut self) -> (bool, bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);
         self.create_city(1, 10, 24);
         self.cities[0].buildings.retain(|&b| b != Building::PALACE);
@@ -132,7 +132,7 @@ impl Simulation {
     pub(crate) fn native_city_defense_advisor_test(&mut self) -> (bool, bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);
         self.players[1].known = vec![Tech::BRONZE_WORKING];
         self.players[1].government = Government::DESPOTISM;

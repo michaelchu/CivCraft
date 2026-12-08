@@ -9,7 +9,7 @@ impl super::Simulation {
     pub(crate) fn ai_worker_planning_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Grassland;
             tile.resource = None;

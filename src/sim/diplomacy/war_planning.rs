@@ -540,6 +540,7 @@ impl Simulation {
                 || self.ai_war_countdown(owner, other) >= 0
                 || self
                     .diplomacy
+                    .relations
                     .get(&Self::relation_key(owner, other))
                     .is_none_or(|relation| relation.first_contact.is_none()))
     }
@@ -566,6 +567,7 @@ impl Simulation {
             return true;
         }
         self.diplomacy
+            .relations
             .get(&Self::relation_key(owner, other))
             .is_none_or(|relation| {
                 let direction = usize::from(owner > other);
@@ -649,7 +651,7 @@ impl Simulation {
         }
         let map_size = self.map_size_factor();
         let space_leader = self.ai_space_race_leader();
-        let pairs: Vec<_> = self.diplomacy.keys().copied().collect();
+        let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
         if owner == BARBARIANS || !self.players[owner].ai || !self.player_alive(owner) {
             return;
         }
@@ -666,13 +668,13 @@ impl Simulation {
                 (target != BARBARIANS
                     && !self.same_vassal_group(owner, target)
                     && self.player_alive(target)
-                    && self.diplomacy[&(a, b)].first_contact.is_some())
+                    && self.diplomacy.relations[&(a, b)].first_contact.is_some())
                 .then_some(target)
             })
             .collect();
 
         for &target in &contacts {
-            let relation = &self.diplomacy[&Self::relation_key(owner, target)];
+            let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
             let side = usize::from(owner > target);
             if !self.at_war(owner, target)
                 && relation.trust[side] < 0
@@ -701,6 +703,7 @@ impl Simulation {
                         let side = usize::from(owner > target);
                         let relation = self
                             .diplomacy
+                            .relations
                             .get_mut(&Self::relation_key(owner, target))
                             .unwrap();
                         relation.trust[side] = (relation.trust[side] - 1000).max(-10_000);
@@ -728,11 +731,11 @@ impl Simulation {
             .iter()
             .copied()
             .filter(|&target| {
-                let relation = &self.diplomacy[&Self::relation_key(owner, target)];
+                let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
                 !self.at_war(owner, target) && self.turn - relation.first_contact.unwrap() > 15
             })
             .min_by_key(|&target| {
-                self.diplomacy[&Self::relation_key(owner, target)].trust
+                self.diplomacy.relations[&Self::relation_key(owner, target)].trust
                     [usize::from(owner > target)]
                     - (self.relationship_war_adjustment(owner, target)
                         - self.religion_attitude(owner, target) * 10)
@@ -747,12 +750,13 @@ impl Simulation {
             && !strategy.preparing
             && strategy.can_start_optional_war(extra_wars)
             && let Some(target) = target
-            && self.diplomacy[&Self::relation_key(owner, target)].trust[usize::from(owner > target)]
+            && self.diplomacy.relations[&Self::relation_key(owner, target)].trust
+                [usize::from(owner > target)]
                 < war_threshold
                     + (self.relationship_war_adjustment(owner, target)
                         - self.religion_attitude(owner, target) * 10)
         {
-            let relation = &self.diplomacy[&Self::relation_key(owner, target)];
+            let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
             let reason = if relation.cause_until[usize::from(owner > target)] > self.turn {
                 WarReason::Excuse
             } else {
@@ -975,6 +979,7 @@ impl Simulation {
         }
         let relation = self
             .diplomacy
+            .relations
             .get_mut(&Self::relation_key(owner, target))
             .unwrap();
         let trust = &mut relation.trust[usize::from(owner > target)];
@@ -1012,7 +1017,7 @@ pub(in crate::sim) fn war_planning_game() -> Simulation {
     }
     game.turn = 30;
     game.sign_pact(HUMAN, 1, Pact::Peace);
-    let relation = game.diplomacy.get_mut(&(HUMAN, 1)).unwrap();
+    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::Peace;
     relation.until = 0;
     relation.first_contact = Some(1);

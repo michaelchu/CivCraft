@@ -742,8 +742,8 @@ mod tests {
         game.units.clear();
         game.cities.clear();
         game.trade_routes.clear();
-        game.diplomacy.clear();
-        game.diplomatic_contact_until.clear();
+        game.diplomacy.relations.clear();
+        game.diplomacy.contact_until.clear();
         game.create_city(0, 5, 20);
         game.create_city(1, 20, 20);
         for city in &mut game.cities {
@@ -840,6 +840,7 @@ mod tests {
     fn no_contact_remains_international_even_with_default_relation_storage() {
         let mut game = route_test_game();
         game.diplomacy
+            .relations
             .entry(Simulation::relation_key(0, 1))
             .or_default();
         let continents = game.continent_labels();

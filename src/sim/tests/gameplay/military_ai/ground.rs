@@ -101,7 +101,7 @@ impl Simulation {
     pub(crate) fn ai_fortifications_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);
         let (x, y) = (10, 24);
         let (nx, ny) = offset_native_by_map(x, y, 1, 0);

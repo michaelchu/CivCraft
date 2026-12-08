@@ -383,11 +383,11 @@ impl Simulation {
                 continue;
             }
             let key = Self::relation_key(owner, other);
-            let relation = &self.diplomacy[&key];
+            let relation = &self.diplomacy.relations[&key];
             if relation.offer_after > self.turn || relation.offer.is_some() {
                 continue;
             }
-            self.diplomacy.get_mut(&key).unwrap().offer_after =
+            self.diplomacy.relations.get_mut(&key).unwrap().offer_after =
                 self.turn.saturating_add(policy().cadence_turns);
             if self.advance_need_negotiation(owner, other, false) || self.at_war(owner, other) {
                 continue;

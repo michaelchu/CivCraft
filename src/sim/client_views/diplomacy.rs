@@ -153,6 +153,7 @@ impl Simulation {
         // Their side of the relationship, in tenths of attitude points.
         let love = self
             .diplomacy
+            .relations
             .get(&Self::relation_key(HUMAN, owner))
             .map_or(0, |relation| relation.trust[1] / 10);
         match love {

@@ -140,7 +140,10 @@ impl Simulation {
             .map(|owner| {
                 let contacted = self.contacted_pact(HUMAN, owner).is_some();
                 let at_war = self.at_war(HUMAN, owner);
-                let relation = self.diplomacy.get(&Self::relation_key(HUMAN, owner));
+                let relation = self
+                    .diplomacy
+                    .relations
+                    .get(&Self::relation_key(HUMAN, owner));
                 let direction = 0;
                 let has_spy = relation.is_some_and(|relation| relation.spy[direction].is_some());
                 let military_plans_active = relation
@@ -245,6 +248,7 @@ impl Simulation {
         }
         let spy = self
             .diplomacy
+            .relations
             .get(&Self::relation_key(HUMAN, city.owner))
             .is_some_and(|relation| relation.spy[0].is_some());
         city.has_building(Building::PALACE) && (spy || self.has_embassy(HUMAN, city.owner))
@@ -274,7 +278,7 @@ impl Simulation {
             let at_war = self.at_war(actor, opponent);
             let relation_key = Self::relation_key(actor, opponent);
             let direction = usize::from(actor > opponent);
-            let relation = self.diplomacy.get(&relation_key);
+            let relation = self.diplomacy.relations.get(&relation_key);
             let spy = relation.is_some_and(|relation| relation.spy[direction].is_some());
             let failed_plant = relation
                 .is_some_and(|relation| relation.failed_spy_plant_turn[direction].is_some());
@@ -388,6 +392,7 @@ impl Simulation {
             let reverse = usize::from(opponent > actor);
             if self
                 .diplomacy
+                .relations
                 .get(&relation_key)
                 .is_some_and(|relation| relation.spy[reverse].is_some())
             {
@@ -453,6 +458,7 @@ impl Simulation {
         let embassy = !at_war && self.has_embassy(actor, opponent);
         let spy = self
             .diplomacy
+            .relations
             .get(&relation_key)
             .and_then(|relation| relation.spy[direction]);
         let target = city_id.and_then(|id| self.cities.iter().find(|city| city.id == id));
@@ -477,7 +483,11 @@ impl Simulation {
             if !self.spend_espionage_gold(actor, cost) {
                 return fail(self, "Your treasury cannot cover the embassy cost.");
             }
-            self.diplomacy.entry(relation_key).or_default().embassy[direction] = true;
+            self.diplomacy
+                .relations
+                .entry(relation_key)
+                .or_default()
+                .embassy[direction] = true;
             self.add_espionage_event(
                 actor,
                 opponent,
@@ -506,6 +516,7 @@ impl Simulation {
             }
             if self
                 .diplomacy
+                .relations
                 .get(&relation_key)
                 .and_then(|relation| relation.failed_spy_plant_turn[direction])
                 .is_some()
@@ -524,7 +535,7 @@ impl Simulation {
                 Government::COMMUNISM | Government::FASCISM
             );
             let success = self.rand_below(100) < if veteran { 60 } else { 50 };
-            let relation = self.diplomacy.entry(relation_key).or_default();
+            let relation = self.diplomacy.relations.entry(relation_key).or_default();
             if success {
                 relation.spy[direction] = Some(SpyAsset { veteran });
                 relation.failed_spy_plant_turn[direction] = None;
@@ -611,7 +622,11 @@ impl Simulation {
         let escaped = self.rand_below(100) < escape_chance;
         let succeeded = escaped && self.rand_below(100) < 80;
         if !escaped {
-            self.diplomacy.entry(relation_key).or_default().spy[direction] = None;
+            self.diplomacy
+                .relations
+                .entry(relation_key)
+                .or_default()
+                .spy[direction] = None;
             self.record_espionage_discovery(opponent, actor);
             let loss = if spy.is_some() {
                 "Your Spy was lost."
@@ -691,6 +706,7 @@ impl Simulation {
             }
             EspionageMission::StealMilitaryPlans => {
                 self.diplomacy
+                    .relations
                     .entry(relation_key)
                     .or_default()
                     .military_plans_until[direction] = self.turn.saturating_add(1);
@@ -717,7 +733,7 @@ impl Simulation {
             }
             EspionageMission::ExposeEnemySpy => {
                 let reverse = usize::from(opponent > actor);
-                if let Some(relation) = self.diplomacy.get_mut(&relation_key) {
+                if let Some(relation) = self.diplomacy.relations.get_mut(&relation_key) {
                     if relation.spy[reverse].is_some() {
                         relation.spy[reverse] = None;
                         self.add_espionage_event(
@@ -987,6 +1003,7 @@ impl Simulation {
         game.players[HUMAN].gold = 1_000_000;
         let relation = game
             .diplomacy
+            .relations
             .entry(Self::relation_key(HUMAN, 1))
             .or_default();
         relation.embassy[0] = embassy;
@@ -1055,7 +1072,7 @@ mod shield_tests {
         assert_eq!(shields(&sim), [true, false]);
 
         let key = Simulation::relation_key(HUMAN, 1);
-        sim.diplomacy.entry(key).or_default().embassy[0] = true;
+        sim.diplomacy.relations.entry(key).or_default().embassy[0] = true;
         assert!(sim.cities[1].has_building(Building::PALACE));
         assert_eq!(shields(&sim), [true, true]);
     }

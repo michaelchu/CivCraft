@@ -5,8 +5,8 @@ use crate::sim::Pact;
 
 impl WorldBuilder<'_> {
     pub(crate) fn clear_relationships(&mut self) {
-        self.game.diplomacy.clear();
-        self.game.vassalage = Default::default();
+        self.game.diplomacy.relations.clear();
+        self.game.diplomacy.vassalage = Default::default();
         self.game.ai_memory.war_plans.clear();
     }
 
@@ -53,6 +53,7 @@ impl WorldBuilder<'_> {
         let relation = self
             .game
             .diplomacy
+            .relations
             .get_mut(&(first.min(second), first.max(second)))
             .expect("fixture relationship exists");
         relation.pact = pact;
@@ -62,6 +63,7 @@ impl WorldBuilder<'_> {
     pub(crate) fn treaty_expiry(&mut self, first: usize, second: usize, until: i32) {
         self.game
             .diplomacy
+            .relations
             .get_mut(&(first.min(second), first.max(second)))
             .expect("fixture relationship exists")
             .until = until;

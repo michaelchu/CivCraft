@@ -10,6 +10,7 @@ use super::{
 impl Simulation {
     pub(crate) fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(HUMAN, other))
             .and_then(|relation| relation.offer.clone())
     }
@@ -132,6 +133,7 @@ impl Simulation {
         let key = Self::relation_key(seller, buyer);
         let trust = self
             .diplomacy
+            .relations
             .get(&key)
             .map_or(0, |relation| relation.trust[usize::from(seller != key.0)]);
         match map {
@@ -257,7 +259,7 @@ impl Simulation {
         if let Some(pact) = offer.pact {
             self.sign_pact(a, b, pact);
         }
-        let relation = self.diplomacy.entry(key).or_default();
+        let relation = self.diplomacy.relations.entry(key).or_default();
         relation.offer = None;
         for (index, (giver, receiver)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
             let terms = &offer.terms[index];
@@ -294,7 +296,7 @@ impl Simulation {
                 .count() as i64;
             let gain = (balance / (cities * 10 + 1)).min(30 * 150) * 100;
             let side = usize::from(owner > if owner == key.0 { key.1 } else { key.0 });
-            let love = &mut self.diplomacy.get_mut(&key).unwrap().trust[side];
+            let love = &mut self.diplomacy.relations.get_mut(&key).unwrap().trust[side];
             *love = (i64::from(*love) + gain).min(i64::from(i32::MAX)) as i32;
         }
         true
@@ -398,6 +400,7 @@ impl Simulation {
             || (stance == Pact::War
                 && self
                     .diplomacy
+                    .relations
                     .contains_key(&Self::relation_key(owner, other)))
         {
             return true;
@@ -411,11 +414,13 @@ impl Simulation {
                 && self.at_war(owner, third)
                 && self
                     .diplomacy
+                    .relations
                     .contains_key(&Self::relation_key(owner, third))
         });
         has_hostile_ally
             || self
                 .diplomacy
+                .relations
                 .get(&Self::relation_key(owner, other))
                 .is_none_or(|relation| {
                     let side = usize::from(owner > other);
@@ -481,7 +486,11 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn decline_offer(&mut self, other: usize) -> bool {
-        let Some(relation) = self.diplomacy.get_mut(&Self::relation_key(HUMAN, other)) else {
+        let Some(relation) = self
+            .diplomacy
+            .relations
+            .get_mut(&Self::relation_key(HUMAN, other))
+        else {
             return false;
         };
         let offer = relation.offer.take();
@@ -519,6 +528,7 @@ impl Simulation {
                     && self.player_alive(other)
                     && (self
                         .diplomacy
+                        .relations
                         .get(&Self::relation_key(owner, other))
                         .is_some_and(|relation| relation.first_contact.is_some())
                         || self.has_embassy(owner, other)
@@ -531,7 +541,11 @@ impl Simulation {
             .iter()
             .copied()
             .filter(|&other| {
-                let Some(relation) = self.diplomacy.get(&Self::relation_key(owner, other)) else {
+                let Some(relation) = self
+                    .diplomacy
+                    .relations
+                    .get(&Self::relation_key(owner, other))
+                else {
                     return false;
                 };
                 relation.first_contact.is_some()
@@ -540,7 +554,8 @@ impl Simulation {
                     && relation.trust[usize::from(owner > other)] < 10_000
             })
             .min_by_key(|&other| {
-                self.diplomacy[&Self::relation_key(owner, other)].trust[usize::from(owner > other)]
+                self.diplomacy.relations[&Self::relation_key(owner, other)].trust
+                    [usize::from(owner > other)]
             });
         for other in contacts {
             if (Some(other) == target && !self.allied(owner, other))
@@ -550,6 +565,7 @@ impl Simulation {
                 continue;
             }
             self.diplomacy
+                .relations
                 .entry(Self::relation_key(owner, other))
                 .or_default();
             let memory = self
@@ -565,7 +581,7 @@ impl Simulation {
                 *warning = warning.saturating_sub(1).max(0);
             }
             // A pending offer must not freeze unrelated diplomatic timers.
-            if self.diplomacy[&Self::relation_key(owner, other)]
+            if self.diplomacy.relations[&Self::relation_key(owner, other)]
                 .offer
                 .as_ref()
                 .is_some_and(|o| o.vassalage.is_some())
@@ -573,7 +589,7 @@ impl Simulation {
                 continue;
             }
             if !self.players[other].ai
-                && self.diplomacy[&Self::relation_key(owner, other)]
+                && self.diplomacy.relations[&Self::relation_key(owner, other)]
                     .offer
                     .is_some()
             {
@@ -666,7 +682,7 @@ impl Simulation {
                 Some(&offer),
             );
             if !self.players[other].ai {
-                self.diplomacy.get_mut(&key).unwrap().offer = Some(offer.clone());
+                self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer.clone());
                 let what = pact.name().to_lowercase();
                 self.add_event(format!("{} offers {what}.", self.players[owner].name));
             } else {

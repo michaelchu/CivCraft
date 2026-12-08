@@ -277,7 +277,7 @@ impl Simulation {
         if forced || self.supporting_ally_against(owner, other) {
             return false;
         }
-        let relation = &self.diplomacy[&Self::relation_key(owner, other)];
+        let relation = &self.diplomacy.relations[&Self::relation_key(owner, other)];
         if relation.cause_until[usize::from(owner > other)] > self.turn {
             return false;
         }

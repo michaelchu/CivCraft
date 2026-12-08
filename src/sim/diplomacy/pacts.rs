@@ -11,6 +11,7 @@ const DEFAULT_ARMISTICE_LENGTH: i32 = 16;
 impl Simulation {
     pub(crate) fn pact(&self, a: usize, b: usize) -> Pact {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(a, b))
             .map_or(Pact::War, |relation| relation.pact)
     }
@@ -44,6 +45,7 @@ impl Simulation {
 
     pub(crate) fn pact_turns(&self, a: usize, b: usize) -> i32 {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(a, b))
             .map_or(0, |relation| (relation.until - self.turn).max(0))
     }
@@ -69,6 +71,7 @@ impl Simulation {
             && self.player_effect(owner, EffectKind::NoAnarchy) <= 0
             && self
                 .diplomacy
+                .relations
                 .get(&Self::relation_key(owner, other))
                 .is_none_or(|relation| {
                     relation.cause_until[usize::from(owner > other)] <= self.turn
@@ -141,6 +144,7 @@ impl Simulation {
         let empty = Relation::default();
         let relation = self
             .diplomacy
+            .relations
             .get(&Self::relation_key(receiver, proposer))
             .unwrap_or(&empty);
         if relation.first_contact.is_none() && !self.diplomatic_meeting_possible(receiver, proposer)
@@ -163,6 +167,7 @@ impl Simulation {
         let empty = Relation::default();
         let relation = self
             .diplomacy
+            .relations
             .get(&Self::relation_key(owner, other))
             .unwrap_or(&empty);
         let love = self.diplomatic_love(owner, other);
@@ -257,7 +262,11 @@ impl Simulation {
         if proposed == Pact::War {
             self.end_deals_between(a, b, None);
         }
-        let relation = self.diplomacy.entry(Self::relation_key(a, b)).or_default();
+        let relation = self
+            .diplomacy
+            .relations
+            .entry(Self::relation_key(a, b))
+            .or_default();
         if proposed == Pact::War && relation.pact != Pact::War {
             relation.war_since = Some(self.turn);
             relation.war_aggressor = None;
@@ -392,6 +401,7 @@ impl Simulation {
         }
         let relation = self
             .diplomacy
+            .relations
             .get_mut(&Self::relation_key(owner, other))
             .unwrap();
         relation.pact = if pact == Pact::Alliance {

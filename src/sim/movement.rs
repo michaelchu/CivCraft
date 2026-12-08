@@ -1366,7 +1366,7 @@ impl Simulation {
             self.nation_scores[owner].units_killed += count;
         }
         drop(_profile);
-        let _profile = profiler.scope("movement.execute.enter_tile.diplomacy");
+        let _profile = profiler.scope("movement.execute.enter_tile.diplomacy.relations");
         self.refresh_diplomatic_contact_at(owner, nx, ny);
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.village");

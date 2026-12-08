@@ -147,7 +147,7 @@ fn selling_wine() -> TreatyOffer {
 #[test]
 fn accepted_offer_records_one_deal() {
     let mut game = trading_game(2);
-    game.deals.income.insert(1, 5);
+    game.diplomacy.deals.income.insert(1, 5);
     let gold = [game.players[0].gold, game.players[1].gold];
     let mut offer = selling_wine();
     offer.terms[1] = Concessions::default().set_gold_per_turn(5);
@@ -165,7 +165,7 @@ fn mixed_offer_moves_one_off_items_at_once() {
     let mut game = trading_game(1);
     game.players[HUMAN].known.clear();
     game.players[1].known = vec![Tech::ALPHABET];
-    game.deals.income.insert(HUMAN, 5);
+    game.diplomacy.deals.income.insert(HUMAN, 5);
     let mut offer = paying(5);
     offer.terms[1] = Concessions::default().add_technology(Tech::ALPHABET);
     assert!(game.execute_offer(HUMAN, 1, &offer));
@@ -176,7 +176,7 @@ fn mixed_offer_moves_one_off_items_at_once() {
 #[test]
 fn cannot_promise_more_than_spare_income() {
     let mut game = trading_game(1);
-    game.deals.income.insert(HUMAN, 5);
+    game.diplomacy.deals.income.insert(HUMAN, 5);
     assert!(game.execute_offer(HUMAN, 1, &paying(5)));
     assert_eq!(game.spare_income(HUMAN), 0);
     assert!(!game.execute_offer(HUMAN, 1, &paying(1)));
@@ -211,9 +211,9 @@ fn no_per_turn_deals_at_war() {
 #[test]
 fn processing_a_turn_records_income() {
     let mut game = trading_game(1);
-    game.deals.income.insert(HUMAN, -999);
+    game.diplomacy.deals.income.insert(HUMAN, -999);
     game.end_turn();
-    assert_ne!(game.deals.income[&HUMAN], -999);
+    assert_ne!(game.diplomacy.deals.income[&HUMAN], -999);
 }
 
 /// Player 0 pays player 1 five gold a turn.
@@ -400,8 +400,8 @@ fn balance(game: &Simulation, give: &Concessions, receive: &Concessions) -> Opti
 #[test]
 fn gold_per_turn_is_valued_over_the_term() {
     let mut game = trading_game(1);
-    game.deals.income.insert(HUMAN, 10);
-    game.deals.income.insert(1, 10);
+    game.diplomacy.deals.income.insert(HUMAN, 10);
+    game.diplomacy.deals.income.insert(1, 10);
     let none = Concessions::default();
     assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(60));
     assert_eq!(balance(&game, &gold_each_turn(4), &none), Some(-80));
@@ -415,7 +415,7 @@ fn luxury_value_counts_cities_and_unrest() {
     let expected = 40 + 40 * i64::from(unhappy + angry);
     assert_eq!(game.resource_value(1, Resource::Wine), expected);
     let wine = Concessions::default().add_resource(Resource::Wine);
-    game.deals.income.insert(1, 1000);
+    game.diplomacy.deals.income.insert(1, 1000);
     let pay = i32::try_from(expected / 20).unwrap();
     assert_eq!(
         balance(&game, &gold_each_turn(pay), &wine),
@@ -454,7 +454,7 @@ fn bonus_resources_cannot_be_traded() {
 #[test]
 fn distrusted_side_cannot_pay_over_time_but_can_swap_once() {
     let mut game = witnessed_deal();
-    game.deals.income.insert(HUMAN, 20);
+    game.diplomacy.deals.income.insert(HUMAN, 20);
     game.players[HUMAN].gold = 0;
     game.advance_deals_for(HUMAN);
     assert!(game.promise_distrusted(1, HUMAN));
@@ -468,8 +468,8 @@ fn market(copies: i32) -> Simulation {
     game.players[HUMAN].ai = true;
     game.players[1].ai = true;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
-    game.deals.income.insert(HUMAN, 10);
-    game.deals.income.insert(1, 10);
+    game.diplomacy.deals.income.insert(HUMAN, 10);
+    game.diplomacy.deals.income.insert(1, 10);
     game
 }
 
@@ -536,7 +536,7 @@ fn meeting_lists_spare_resources_only_between_connected_capitals() {
 fn meeting_lists_running_deals_with_turns_left() {
     let mut game = trading_game(2);
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [0; 2]);
-    game.deals.income.insert(1, 5);
+    game.diplomacy.deals.income.insert(1, 5);
     let mut offer = selling_wine();
     offer.terms[1] = Concessions::default().set_gold_per_turn(5);
     assert!(game.execute_offer(HUMAN, 1, &offer));
@@ -555,7 +555,7 @@ fn asking_for_gold() -> (Simulation, TreatyOffer) {
     game.players[1].ai = true;
     game.players[HUMAN].gold = 40;
     game.players[1].gold = 500;
-    game.deals.income.insert(HUMAN, 20);
+    game.diplomacy.deals.income.insert(HUMAN, 20);
     let mut wanted = TreatyOffer::default();
     wanted.terms[1].gold = 100;
     (game, wanted)

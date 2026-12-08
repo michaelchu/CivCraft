@@ -3,6 +3,19 @@
 use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Tile, Unit};
 
 pub(in crate::sim) use deals::DealState;
+
+/// Everything the campaign records about how civilizations relate: pacts and
+/// contact, standing treaties, vassalage and the United Nations.
+#[derive(Clone, Default)]
+pub(in crate::sim) struct DiplomacyState {
+    /// Each pair's pact and history, keyed with the lower slot first.
+    pub(in crate::sim) relations: std::collections::BTreeMap<(usize, usize), Relation>,
+    pub(in crate::sim) deals: DealState,
+    pub(in crate::sim) vassalage: vassalage::VassalState,
+    pub(in crate::sim) united_nations: super::united_nations::UnitedNations,
+    /// The turn until which each pair stays in diplomatic contact.
+    pub(in crate::sim) contact_until: std::collections::BTreeMap<(usize, usize), i32>,
+}
 pub(crate) use deals::DealVerdict;
 mod attitude;
 mod clauses;
@@ -504,6 +517,7 @@ impl Simulation {
         );
         let relation = self
             .diplomacy
+            .relations
             .entry(Self::relation_key(first, second))
             .or_default();
         if pact == Pact::Peace {
@@ -521,7 +535,10 @@ impl Simulation {
         assert!(
             first != second && first < self.civilization_count && second < self.civilization_count
         );
-        let relation = self.diplomacy.get_mut(&Self::relation_key(first, second));
+        let relation = self
+            .diplomacy
+            .relations
+            .get_mut(&Self::relation_key(first, second));
         relation
             .filter(|relation| relation.first_contact.is_some())
             .expect("set up diplomatic contact before granting scenario access")
@@ -532,6 +549,7 @@ impl Simulation {
         self.has_embassy(owner, other)
             || self
                 .diplomacy
+                .relations
                 .get(&Self::relation_key(owner, other))
                 .is_some_and(|relation| relation.spy[usize::from(owner > other)].is_some())
     }
@@ -547,6 +565,7 @@ impl Simulation {
     /// `Pact::War` as this model's default storage value.
     pub(crate) fn contacted_pact(&self, a: usize, b: usize) -> Option<Pact> {
         self.diplomacy
+            .relations
             .get(&Self::relation_key(a, b))
             .filter(|relation| relation.first_contact.is_some())
             .map(|relation| relation.pact)
@@ -603,6 +622,7 @@ impl Simulation {
             };
             let relation = self
                 .diplomacy
+                .relations
                 .entry(Self::relation_key(receiver, violator))
                 .or_default();
             let love = &mut relation.trust[usize::from(receiver > violator)];
@@ -652,6 +672,7 @@ impl Simulation {
                 };
             let relation = self
                 .diplomacy
+                .relations
                 .entry(Self::relation_key(receiver, violator))
                 .or_default();
             let trust = &mut relation.trust[usize::from(receiver > violator)];
@@ -668,6 +689,7 @@ impl Simulation {
             self.initialize_diplomatic_contact(victim, offender);
             let relation = self
                 .diplomacy
+                .relations
                 .entry(Self::relation_key(victim, offender))
                 .or_default();
             relation.first_contact.get_or_insert(self.turn);
@@ -679,6 +701,7 @@ impl Simulation {
         self.record_provocation(victim, offender);
         if let Some(relation) = self
             .diplomacy
+            .relations
             .get_mut(&Self::relation_key(victim, offender))
         {
             relation.cause_until[usize::from(victim > offender)] = self.turn + 3;
@@ -728,6 +751,7 @@ impl Simulation {
         let turn = self.turn;
         let failed_plant_flags: Vec<_> = self
             .diplomacy
+            .relations
             .iter()
             .flat_map(|(&key, relation)| {
                 (0..2).filter_map(move |side| {
@@ -739,13 +763,13 @@ impl Simulation {
             .collect();
         for (key, side) in failed_plant_flags {
             if self.rand_below(3) == 0
-                && let Some(relation) = self.diplomacy.get_mut(&key)
+                && let Some(relation) = self.diplomacy.relations.get_mut(&key)
             {
                 relation.failed_spy_plant_turn[side] = None;
             }
         }
         let mut transitions = Vec::new();
-        for (&(a, b), relation) in &mut self.diplomacy {
+        for (&(a, b), relation) in &mut self.diplomacy.relations {
             if relation.until > 0 && relation.until <= self.turn {
                 let previous = relation.pact;
                 relation.pact = if relation.pact == Pact::Armistice {

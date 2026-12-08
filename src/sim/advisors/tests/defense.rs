@@ -258,7 +258,7 @@ fn direct_attack_forecasts_use_attack_stats_and_sam_excludes_missiles() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    game.diplomacy.clear();
+    game.diplomacy.relations.clear();
     game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.sign_pact(1, HUMAN, Pact::War);

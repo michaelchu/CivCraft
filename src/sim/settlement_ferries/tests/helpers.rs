@@ -11,7 +11,7 @@ impl super::Simulation {
         self.ai_memory.guard_targets.clear();
         self.ai_memory.unit_guards.clear();
         self.ai_memory.ferries = Default::default();
-        self.diplomacy.clear();
+        self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Sea);
         let home = (10, 24);
         let island = offset_native_by_map(home.0, home.1, 8, 0);
