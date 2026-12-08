@@ -82,6 +82,11 @@ impl Game {
         {
             return;
         }
+        self.perform_menu_action(action);
+    }
+
+    /// Menus, preferences and the city governor.
+    fn perform_menu_action(&mut self, action: UiAction) {
         match action {
             UiAction::BlockMapClick => {}
             UiAction::DismissIntro => self.overlay.close(Overlay::Intro),
@@ -157,6 +162,13 @@ impl Game {
                     });
                 }
             }
+            other => self.perform_unit_action(other),
+        }
+    }
+
+    /// Unit orders, selection and terrain work.
+    fn perform_unit_action(&mut self, action: UiAction) {
+        match action {
             UiAction::WorkCityTile(city, x, y) => {
                 self.sim.apply(Command::WorkCityTile {
                     city_id: city,
@@ -452,6 +464,13 @@ impl Game {
                     self.sim.apply(Command::Automate(id));
                 }
             }
+            other => self.perform_city_screen_action(other),
+        }
+    }
+
+    /// The city screen, worklists and purchases.
+    fn perform_city_screen_action(&mut self, action: UiAction) {
+        match action {
             UiAction::DraftCitizen(id) => {
                 self.sim.apply(Command::Draft(id));
             }
@@ -492,6 +511,13 @@ impl Game {
                 }
                 self.sim.apply(Command::EditWorklist { city_id: id, edit });
             }
+            other => self.perform_diplomacy_action(other),
+        }
+    }
+
+    /// Espionage and the diplomacy screen.
+    fn perform_diplomacy_action(&mut self, action: UiAction) {
+        match action {
             UiAction::ToggleDiplomacy => {
                 self.overlay.toggle(Overlay::Diplomacy);
                 let target = self.first_leader();
@@ -644,6 +670,13 @@ impl Game {
                 self.diplomacy.page = diplomacy_screen::DiplomacyPage::Talk;
                 self.diplomacy.say(other, Said::Declined);
             }
+            other => self.perform_religion_action(other),
+        }
+    }
+
+    /// Religion and government.
+    fn perform_religion_action(&mut self, action: UiAction) {
+        match action {
             UiAction::ToggleReligion => {
                 self.overlay.toggle(Overlay::Religion);
                 self.religion_draft = None;
@@ -730,6 +763,13 @@ impl Game {
                 self.dragging = false;
                 self.trade_scroll = [0; 3];
             }
+            other => self.perform_dialog_action(other),
+        }
+    }
+
+    /// Dialogs, rankings, foreign lists and research.
+    fn perform_dialog_action(&mut self, action: UiAction) {
+        match action {
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
             UiAction::ElectionChoice(index) => self.election_choice = index,
             UiAction::CaptureChoice(index) => self.capture_choice = index,
@@ -841,6 +881,7 @@ impl Game {
                 self.research_inspected = Some(goal);
                 self.sim.apply(Command::Research(goal));
             }
+            _ => unreachable!("every UiAction belongs to exactly one handler group"),
         }
     }
 }
