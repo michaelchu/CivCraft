@@ -1,6 +1,7 @@
 //! Revolt risk and uprising resolution.
 
-use super::{villages::BARBARIAN_ONSET, *};
+use super::villages::BARBARIAN_ONSET;
+use super::{BARBARIANS, HUMAN, Simulation, Terrain, UnitKind};
 use crate::rules::game_rules::Barbarians;
 
 #[derive(Clone, Copy)]
@@ -202,6 +203,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::Tech;
 
     #[test]
     fn advanced_raiders_use_the_native_configured_unit() {

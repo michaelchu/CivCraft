@@ -1,5 +1,5 @@
 //! City-bar timing mirrors common/city.c's turns_to_build/turns_to_grow.
-use super::*;
+use super::TILE_H;
 
 pub(super) fn label_top(center_y: f32, zoom: f32) -> f32 {
     // Keep a stable anchor with or without focus: the complete tile-sized
@@ -9,6 +9,7 @@ pub(super) fn label_top(center_y: f32, zoom: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{MAX_ZOOM, START_ZOOM, ZOOMED_IN, ZOOMED_OUT};
     use super::*;
     #[test]
     fn city_label_clears_the_selection_footprint_at_every_supported_zoom() {

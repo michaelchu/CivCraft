@@ -2,7 +2,7 @@
 //! Advisor's government box, or Shift+G, asks whether to revolt. When the
 //! anarchy ends the "Government Types" popup takes the choice.
 
-use super::super::*;
+use super::super::{Assets, Game, HUMAN, Rect, UiAction, vec2};
 use crate::client::ui::{INK, centred, choice_rows, choices_height, popup_panel, popup_text, wrap};
 
 const WIDTH: f32 = 360.0;
@@ -65,9 +65,11 @@ impl Game {
         centred(title, vec2(title_x, panel.y + 30.0), 24, INK);
         popup_text(panel, &lines);
         if advisor {
-            assets
-                .domestic
-                .draw_head(view.era, panel.point() + vec2(WIDTH - 156.0, 6.0));
+            assets.domestic.draw_head(
+                view.era,
+                crate::client::script_text::HAPPY,
+                panel.point() + vec2(WIDTH - 156.0, 6.0),
+            );
         }
         let action = |index| match picked {
             Some(_) => UiAction::GovernmentChoice(index),

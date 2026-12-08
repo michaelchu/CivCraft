@@ -1,5 +1,5 @@
 //! Shared expansion of a diplomatic transition across master/vassal groups.
-use super::*;
+use super::{Pact, Simulation};
 
 #[derive(Clone, Copy)]
 pub(super) struct PactChange {

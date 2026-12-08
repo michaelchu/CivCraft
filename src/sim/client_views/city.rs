@@ -1,6 +1,10 @@
 //! City management and city context projections.
 
-use super::*;
+use super::super::{Simulation, WORKLIST_LIMIT};
+use super::{
+    Building, BuildingProductionView, CityManagerView, CityMapTileView, CityWorklistItemView,
+    Production, Resource, UnitKind, UnitProductionView,
+};
 
 impl Simulation {
     pub(crate) fn city_has_resource_view(&self, city_id: u32, resource: Resource) -> bool {
@@ -163,6 +167,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod city_luxury_tests {
+    use super::super::super::HUMAN;
+    use super::super::Terrain;
     use super::*;
 
     #[test]

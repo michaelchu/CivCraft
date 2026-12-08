@@ -3,7 +3,11 @@ use super::asset_error::{AssetError, AssetResult};
 use super::media::MediaResolver;
 #[cfg(all(test, feature = "desktop-audio"))]
 use super::media::resolve_case_insensitive_path;
-use super::*;
+use super::{
+    BLANK, Color, DrawTextureParams, FilterMode, Game, Image, ImageFormat, Mesh, Rect,
+    RenderedUnitView, Resource, Terrain, Texture2D, UnitKind, Vec2, Vertex, WHITE, WORLD_ART_SCALE,
+    draw_mesh, draw_texture_ex, get_time, vec2,
+};
 use crate::sim::{UnitDress, UnitLook};
 use crate::{sim::RenderTileView, world::TerrainBase};
 use std::{
@@ -1454,6 +1458,8 @@ pub(super) struct ArtTileset {
     team_icon_sheets: RefCell<HashMap<u8, Texture2D>>,
     unit_cursor: UnitCursor,
     bomb_effect: Option<EffectAnimation>,
+    trajectories: [Option<EffectAnimation>; 6],
+    fireworks: [Option<EffectAnimation>; 2],
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
     disorder_effect: Option<EffectAnimation>,
@@ -1645,6 +1651,17 @@ struct UnitCursor {
     frame_duration_seconds: f32,
 }
 
+/// The hit clips in the order they take turns, then the two misses.
+const TRAJECTORY_CLIPS: [&str; 6] = ["hit", "hit2", "hit3", "hit5", "miss", "water miss"];
+
+fn trajectory_clip(trajectory: crate::sim::Trajectory) -> usize {
+    match trajectory {
+        crate::sim::Trajectory::Hit(clip) => usize::from(clip % crate::sim::Trajectory::HIT_CLIPS),
+        crate::sim::Trajectory::MissLand => 4,
+        crate::sim::Trajectory::MissWater => 5,
+    }
+}
+
 /// Civ III effect animation data.
 struct EffectAnimation {
     texture: Texture2D,
@@ -1683,6 +1700,26 @@ fn looping_frame(elapsed: f64, frame_seconds: f64, frame_count: usize) -> usize 
     (elapsed.max(0.0) / frame_seconds.max(0.001)) as usize % frame_count.max(1)
 }
 
+/// Civ III's two fireworks clips: one bursts red, the other blue and white.
+const FIREWORKS_CLIPS: [&str; 2] = ["FireworksDefault", "Fireworks"];
+
+/// How far below their own place the bursts are drawn, in art pixels, so that
+/// they pop just over the buildings.
+const FIREWORKS_DROP: f32 = 32.0;
+
+/// Which of two looping clips shows `elapsed` seconds into play, and which of
+/// its frames. Each is `(seconds per frame, frames)`; they take turns.
+fn alternating_frame(elapsed: f64, clips: [(f64, usize); 2]) -> (usize, usize) {
+    let lasts = clips.map(|(seconds, frames)| seconds * frames as f64);
+    let into = elapsed.max(0.0) % (lasts[0] + lasts[1]).max(0.001);
+    let (clip, into) = if into < lasts[0] {
+        (0, into)
+    } else {
+        (1, into - lasts[0])
+    };
+    (clip, looping_frame(into, clips[clip].0, clips[clip].1))
+}
+
 /// The decoder gives smoke pixels as see-through white, which suits gun
 /// smoke. Civ III burns a rioting city with dark smoke.
 fn darken_smoke(image: &mut Image) {
@@ -1693,28 +1730,37 @@ fn darken_smoke(image: &mut Image) {
     }
 }
 
+/// Where an effect takes the palette entries that unit art tints.
+#[derive(Clone, Copy)]
+enum EffectColors<'a> {
+    /// From a team palette, or left see-through when there is none.
+    Team(Option<&'a [[u8; 3]; 256]>),
+    /// From the clip itself.
+    Own,
+    /// From each frame's palette, for light that changes colour.
+    Glow,
+}
+
 fn load_optional_effect_animation(
     media: &super::media::MediaResolver,
     relative_path: &str,
-    default_palette: Option<&[[u8; 3]; 256]>,
+    colors: EffectColors,
     adjust: fn(&mut Image),
 ) -> AssetResult<Option<EffectAnimation>> {
-    let Some(found) = media.base_policy().lookup(relative_path)? else {
+    let Some(found) = media.lookup(relative_path)? else {
         return Ok(None);
     };
     let bytes = fs::read(&found.path)
         .map_err(|error| AssetError::io("read animation", &found.path, error))?;
     let flic =
         super::flc::decode_flic(&bytes).map_err(|error| AssetError::decode(&found.path, error))?;
-    let mut image = if let Some(palette) = default_palette {
-        flic.team_color_atlas(palette)
-            .map_err(|error| AssetError::decode(&found.path, error))?
-    } else {
-        let (base, _) = flic
-            .image_atlases()
-            .map_err(|error| AssetError::decode(&found.path, error))?;
-        base
-    };
+    let mut image = match colors {
+        EffectColors::Team(Some(palette)) => flic.team_color_atlas(palette),
+        EffectColors::Team(None) => flic.image_atlases().map(|(base, _)| base),
+        EffectColors::Own => flic.team_color_atlas(&flic.palette),
+        EffectColors::Glow => flic.glow_atlas(),
+    }
+    .map_err(|error| AssetError::decode(&found.path, error))?;
     adjust(&mut image);
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest);
@@ -2227,30 +2273,50 @@ impl ArtTileset {
             frame_duration_seconds: (cursor_flic.animation_speed as f32 / 1000.0).max(0.001),
         };
         let default_team_palette = unit_team_palettes.first();
+        let base_media = theme.media.base_policy();
         let bomb_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/Bombs/Bomb.flc",
-            default_team_palette,
+            EffectColors::Team(default_team_palette),
             |_| {},
         )?;
         let sam_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/SAM/SamAttackA.flc",
-            default_team_palette,
+            EffectColors::Team(default_team_palette),
             |_| {},
         )?;
         let sdi_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/SDI/Laser.flc",
-            default_team_palette,
+            EffectColors::Team(default_team_palette),
             |_| {},
         )?;
         let disorder_effect = load_optional_effect_animation(
-            &theme.media,
+            &base_media,
             "Art/Animations/Disorder/CivilDisorder.flc",
-            None,
+            EffectColors::Team(None),
             darken_smoke,
         )?;
+        let mut fireworks: [Option<EffectAnimation>; 2] = Default::default();
+        for (effect, name) in fireworks.iter_mut().zip(FIREWORKS_CLIPS) {
+            *effect = load_optional_effect_animation(
+                &base_media,
+                &format!("Art/Animations/Fireworks/{name}.flc"),
+                EffectColors::Glow,
+                |_| {},
+            )?;
+        }
+        // The trajectory clips come with Play the World.
+        let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
+        for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
+            *effect = load_optional_effect_animation(
+                &theme.media,
+                &format!("Art/Animations/Trajectory/{name}.flc"),
+                EffectColors::Own,
+                |_| {},
+            )?;
+        }
         Ok(Self {
             art,
             atlas: RefCell::default(),
@@ -2271,6 +2337,8 @@ impl ArtTileset {
             team_icon_sheets: RefCell::default(),
             unit_cursor,
             bomb_effect,
+            trajectories,
+            fireworks,
             sam_effect,
             sdi_effect,
             disorder_effect,
@@ -2334,6 +2402,10 @@ impl ArtTileset {
         let Some(effect) = self.disorder_effect.as_ref() else {
             return;
         };
+        Self::draw_looping(effect, elapsed, center, zoom);
+    }
+
+    fn draw_looping(effect: &EffectAnimation, elapsed: f64, center: Vec2, zoom: f32) {
         let frame = looping_frame(elapsed, effect.frame_seconds, effect.frame_count);
         // Aim at the middle of the frame's slot: draw_effect_animation floors.
         let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
@@ -2369,6 +2441,46 @@ impl ArtTileset {
         true
     }
 
+    /// Bursts that repeat over a celebrating city, with the clips' own pauses.
+    pub(super) fn draw_fireworks(&self, elapsed: f64, center: Vec2, zoom: f32) {
+        let [Some(red), Some(blue)] = &self.fireworks else {
+            return;
+        };
+        let effects = [red, blue];
+        let (clip, frame) = alternating_frame(
+            elapsed,
+            effects.map(|effect| (effect.frame_seconds, effect.frame_count)),
+        );
+        let effect = effects[clip];
+        let center = center + vec2(0.0, FIREWORKS_DROP * WORLD_ART_SCALE * zoom);
+        // Aim at the middle of the frame's slot: draw_effect_animation floors.
+        let progress = (frame as f32 + 0.5) / effect.frame_count as f32;
+        Self::draw_effect_animation(effect, 0, progress, center, zoom);
+    }
+
+    pub(super) fn draw_trajectory(
+        &self,
+        trajectory: crate::sim::Trajectory,
+        progress: f32,
+        center: Vec2,
+        zoom: f32,
+    ) -> bool {
+        let Some(effect) = self.trajectories[trajectory_clip(trajectory)].as_ref() else {
+            return false;
+        };
+        Self::draw_effect_animation(effect, 0, progress, center, zoom);
+        true
+    }
+
+    pub(super) fn trajectory_duration_seconds(
+        &self,
+        trajectory: crate::sim::Trajectory,
+    ) -> Option<f64> {
+        self.trajectories[trajectory_clip(trajectory)]
+            .as_ref()
+            .map(|effect| effect.duration_seconds)
+    }
+
     pub(super) fn draw_sam_effect(
         &self,
         facing: u8,
@@ -2381,12 +2493,6 @@ impl ArtTileset {
         };
         Self::draw_effect_animation(effect, facing, progress, center, zoom);
         true
-    }
-
-    pub(super) fn bomb_effect_duration_seconds(&self) -> Option<f64> {
-        self.bomb_effect
-            .as_ref()
-            .map(|effect| effect.duration_seconds)
     }
 
     pub(super) fn sam_effect_duration_seconds(&self) -> Option<f64> {
@@ -3382,6 +3488,7 @@ fn draw_sprite(texture: &Texture2D, center: Vec2, size: Vec2, source: Rect) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{BLACK, BLUE, DARKBLUE, GREEN};
     #[test]
     fn villages_vary_across_the_eight_pictures_of_their_sheet() {
         let cells: std::collections::HashSet<(i32, i32)> = (0..20)
@@ -3476,6 +3583,16 @@ mod tests {
         assert_eq!(super::looping_frame(0.25, 0.1, 20), 2);
         assert_eq!(super::looping_frame(2.05, 0.1, 20), 0);
         assert_eq!(super::looping_frame(1.0, 0.0, 0), 0);
+    }
+
+    #[test]
+    fn two_clips_take_turns_each_at_its_own_pace() {
+        let clips = [(0.1, 10), (0.2, 5)];
+        assert_eq!(super::alternating_frame(0.05, clips), (0, 0));
+        assert_eq!(super::alternating_frame(0.95, clips), (0, 9));
+        assert_eq!(super::alternating_frame(1.05, clips), (1, 0));
+        assert_eq!(super::alternating_frame(1.95, clips), (1, 4));
+        assert_eq!(super::alternating_frame(2.05, clips), (0, 0));
     }
 
     #[test]
@@ -4038,6 +4155,7 @@ mod tests {
 
 #[cfg(test)]
 mod territory_alignment_tests {
+    use super::super::{TILE_H, TILE_W};
     use super::*;
 
     #[test]

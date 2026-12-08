@@ -3,7 +3,10 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::*;
+use super::{
+    Assets, BLACK, Color, EspionageMission, EspionageRisk, Game, Rect, Texture2D, UiAction, Vec2,
+    WHITE, draw_rectangle, draw_text, screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::{DARK_INK, centred, popup_panel, sprite, wrap};
 use crate::sim::EspionageRivalView;
 
@@ -439,6 +442,7 @@ fn draw_report(assets: &Assets, report: &[String]) -> Vec<(Rect, UiAction)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Overlay;
     use super::*;
 
     #[test]

@@ -1,10 +1,13 @@
 //! Default-AI GOTO profiles and native PF_NORMAL iteration. Fuelled actors
 //! use PF_FUEL; human
 //! click routes deliberately remain a separate client policy.
+use super::exploration::IndexedExplorerQueue;
 use super::movement::PathZone;
 use super::movement_rules::{MovementRules, campaign_move_fragments};
 use super::pf_actions::PfAction;
-use super::*;
+use super::{
+    BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
+};
 
 const NATIVE: u8 = 1;
 const CITY: u8 = 2;
@@ -36,77 +39,6 @@ enum Style {
     FerrySearch,
 }
 
-/// Indexed heap for normal path maps. Freeciv's map_index_pq replaces a
-/// queued tile directly; ExplorerQueue::put otherwise scans the heap to find
-/// that tile, making each decrease-key linear in the frontier size.
-#[derive(Clone, Default)]
-struct NormalPathQueue {
-    heap: Vec<(i64, usize)>,
-    positions: Vec<usize>,
-}
-
-impl NormalPathQueue {
-    fn new(tile_count: usize) -> Self {
-        Self {
-            heap: vec![(0, 0)],
-            positions: vec![0; tile_count],
-        }
-    }
-
-    fn insert(&mut self, cost: i64, tile: usize) {
-        debug_assert_eq!(self.positions[tile], 0);
-        self.put(cost, tile);
-    }
-
-    fn put(&mut self, cost: i64, tile: usize) {
-        let mut index = self.positions[tile];
-        if index == 0 {
-            self.heap.push((i64::MAX, tile));
-            index = self.heap.len() - 1;
-        } else if cost >= self.heap[index].0 {
-            return;
-        }
-        while index > 1 && self.heap[index / 2].0 > cost {
-            let parent = index / 2;
-            self.heap[index] = self.heap[parent];
-            self.positions[self.heap[index].1] = index;
-            index = parent;
-        }
-        self.heap[index] = (cost, tile);
-        self.positions[tile] = index;
-    }
-
-    fn pop(&mut self) -> Option<(i64, usize)> {
-        if self.heap.len() <= 1 {
-            return None;
-        }
-        let first = self.heap[1];
-        let last = self.heap.pop().expect("nonempty path queue");
-        self.positions[first.1] = 0;
-        if self.heap.len() > 1 {
-            let mut index = 1;
-            while index * 2 < self.heap.len() {
-                let mut child = index * 2;
-                if child + 1 < self.heap.len() && self.heap[child + 1].0 < self.heap[child].0 {
-                    child += 1;
-                }
-                if self.heap[child].0 >= last.0 {
-                    break;
-                }
-                self.heap[index] = self.heap[child];
-                self.positions[self.heap[index].1] = index;
-                index = child;
-            }
-            self.heap[index] = last;
-            self.positions[last.1] = index;
-        }
-        Some(first)
-    }
-
-    fn frontier_len(&self) -> usize {
-        self.heap.len().saturating_sub(1)
-    }
-}
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TilePolicy {
     Default,
@@ -179,7 +111,7 @@ pub(in crate::sim) struct NormalPaths {
     peace_mask: u64,
     risk: bool,
     nodes: Vec<Node>,
-    queue: NormalPathQueue,
+    queue: IndexedExplorerQueue,
     yielded_start: bool,
     heuristic_goal: Option<usize>,
     /// Order the frontier by distance to `heuristic_goal` alone. Only valid
@@ -314,7 +246,7 @@ impl NormalPaths {
             peace_mask,
             risk,
             nodes: vec![Node::default(); sim.tiles.len()],
-            queue: NormalPathQueue::new(sim.tiles.len()),
+            queue: IndexedExplorerQueue::new(sim.tiles.len()),
             yielded_start: false,
             heuristic_goal: None,
             reachability_only: false,
@@ -1071,6 +1003,7 @@ mod tests;
 
 #[cfg(test)]
 mod selected_rules_tests {
+    use super::super::{HUMAN, Terrain};
     use super::*;
 
     fn world() -> Simulation {

@@ -1,6 +1,9 @@
 //! Civ III's City Governor popup, shown over the city screen.
 
-use super::*;
+use super::{
+    Assets, Color, Game, Rect, UiAction, Vec2, draw_rectangle, draw_rectangle_lines, draw_text,
+    screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::{DARK_INK, centred, sprite, wrap};
 use crate::sim::{CATEGORIES, FIRST_CATEGORY, GovernorSheet, ROWS, Scope};
 

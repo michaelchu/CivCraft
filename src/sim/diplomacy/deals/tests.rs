@@ -1,3 +1,5 @@
+use super::super::super::Terrain;
+use super::super::{VassalKind, VassalTerms};
 use super::*;
 use crate::sim::commands::Command;
 use crate::sim::diplomacy::war_planning_game;

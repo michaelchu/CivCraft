@@ -4,7 +4,7 @@ mod cache;
 pub(in crate::sim) use cache::MovementCache;
 
 use super::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
-use super::*;
+use super::{Base, Simulation, Tile, Unit, UnitKind};
 
 impl UnitKind {
     // IgZOC and absence of UCF_ZOC are separate native exemptions.
@@ -333,6 +333,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::super::movement_rules::{RoadMoveMode, RoadType};
+    use super::super::{HUMAN, Terrain};
     use super::*;
 
     /// Mirrors the civ2civ3 ruleset behavior.

@@ -1,6 +1,6 @@
 //! Diplomatic contact creation and contact-state transitions.
 
-use super::*;
+use super::{BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Simulation};
 
 impl Simulation {
     pub(in crate::sim) fn player_has_no_diplomacy(&self, owner: usize) -> bool {
@@ -110,7 +110,8 @@ impl Simulation {
             relation.until = 0;
             for pair in [(a, b), (b, a)] {
                 let memory = self
-                    .ai_diplomatic_memory
+                    .ai_memory
+                    .diplomatic_memory
                     .entry(pair)
                     .or_insert_with(|| DiplomaticMemory::for_pair(pair.0, pair.1));
                 if Self::pact_rank(memory.strongest_pact) < Self::pact_rank(Pact::Peace) {

@@ -1,6 +1,7 @@
 //! An optional war against a defended city, using only units built in play.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

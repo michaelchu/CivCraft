@@ -1,6 +1,6 @@
 //! Unit catalog accessors over the static Civ2Civ3 metadata.
 pub(super) use super::unit_catalog_data::{UnitAiStrategy, UnitClass, UnitFlag};
-use super::*;
+use super::{Government, UnitKind};
 
 impl UnitKind {
     pub(super) fn unit_class(self) -> UnitClass {
@@ -48,6 +48,7 @@ impl UnitKind {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Resource, Simulation, Tech};
     use super::*;
 
     #[test]

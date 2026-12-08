@@ -1,5 +1,5 @@
 //! Explicit influence setup for short normal-turn religion scenarios.
-use super::*;
+use super::WorldBuilder;
 use crate::sim::religion::{CityFaith, ReligionId};
 use std::collections::BTreeMap;
 impl WorldBuilder<'_> {

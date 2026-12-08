@@ -1,6 +1,8 @@
 //! Implements hunter behavior within the ai subsystem.
 
-use super::*;
+#[cfg(test)]
+use super::super::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
+use super::{City, Simulation, Unit, UnitKind, combat_win_chance};
 
 impl Simulation {
     pub(super) fn hunter_juiciness(&self, target: &Unit) -> (i32, i32) {
@@ -114,7 +116,7 @@ impl Simulation {
         sim.cities.clear();
         sim.hunter_targets.clear();
         sim.previous_naval_positions.clear();
-        sim.ai_ground_targets.clear();
+        sim.ai_memory.ground_targets.clear();
         sim.sign_pact(1, HUMAN, Pact::War);
         for tile in &mut sim.tiles {
             tile.terrain = Terrain::Grassland;
@@ -270,7 +272,7 @@ impl Simulation {
                 missile.owner == hunter.owner
                     && missile.kind.is_missile()
                     && missile.transport.is_none()
-                    && !self.ai_guard_targets.contains_key(&missile.id)
+                    && !self.ai_memory.guard_targets.contains_key(&missile.id)
             })
             .map(|missile| missile.id)
             .collect();

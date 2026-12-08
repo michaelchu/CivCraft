@@ -1,26 +1,24 @@
 # Civilization III sprite usage gaps
 
-Audit date: 2026-12-07, at `9bf39773`; work items and folder notes updated
-through `2eb4ba13`. A work list of installed art that
-CivCraft does not load, and of art it asks for but cannot find.
+Counted 2026-12-08. A work list of installed art that CivCraft does not load,
+and of art it asks for but cannot find.
 
 ## Method and limits
 
-The loading code in `src/client` and the unit INI files were matched against the
-`.pcx` and `.flc` files in a local installation. A file counts once across base,
-`civ3PTW` and `Conquests`.
+Run the screenshot mode with `CIVCRAFT_MEDIA_TRACE=1` and keep its error output.
+It logs every file the game resolves. Those paths were matched against the
+`.pcx` and `.flc` files in the `Art` folders of a local installation. A file
+counts once across base, `civ3PTW` and `Conquests`.
 
-- This is a static reading of the code, not a runtime trace. Treat counts as
-  close, not exact.
-- `Tech Chooser` counts every indexed advance and building icon, so it is an
-  upper bound.
-- Sounds, the 1,828 art files outside the `Art` folders (mostly scenario packs)
-  and unused cells inside loaded sheets were not audited.
+- "Loaded" means the game asked for the file while starting or while drawing
+  those scenes. A file that is only requested in play outside them would be
+  missed, and a requested file is not proof that it is drawn.
+- Sounds, art outside the `Art` folders (mostly scenario packs) and unused cells
+  inside loaded sheets were not audited.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-About 1,079 of 3,620 files were loaded at the audit. Neither that total nor the
-counts below have been redone since, except where a note says so.
+1,462 of 3,620 files are loaded.
 
 ## Work items
 
@@ -54,8 +52,12 @@ Both take their Modern Times art in the modern era.
 
 ### 5. Unused effect animations — open
 
-Under `Animations/`: `Eruption`, `Smolder/volcano smoke`, `Plague`,
-`Fireworks`, `Trajectory/*`. Confirm the simulation has a matching event before
+`Trajectory` is done: a bombarding unit's shot on a unit plays one of the four
+hit clips, taking turns, or `miss` on land and `water miss` at sea, with its
+sound. Shots at city buildings, population and tile improvements show nothing
+yet. `Fireworks` repeats over each of the player's cities holding We Love the King
+Day. Its start and end each get a pop-up, with the view on that city. Still unused under `Animations/`: `Eruption`, `Smolder/volcano smoke`
+and `Plague`. Confirm the simulation has a matching event before
 wiring one up. `Plague` belongs to Conquests' scenario plagues, which CivCraft
 does not have; ordinary disease from terrain uses no animation here.
 
@@ -94,15 +96,24 @@ from `popup_textbubble`.
 
 | Folder | Loaded / installed | Notable unused files |
 | --- | --- | --- |
-| leaderheads | 31 / 324 at the audit | the end-of-game screens now load mood portraits too; not recounted |
-| Advisors | 16 / 66 | `wonders_background`, `hall_o_fame_background`, `*_all`, per-leader advisor sheets |
-| Terrain | 39 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
-| interface | 19 / 32 | `combobuttons`, `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
-| city screen | 12 / 23 | fade bars, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
+| leaderheads | 279 / 324 | `*_CULTB`, Hannibal's `HA__*` set, most of Charles V's victory pictures, the `heart tiny` ones |
+| Advisors | 48 / 66 | `wonders_background`, `wondersbox*`, `hall_o_fame_background`, `militarynav`, `domestic*` buttons, Charles V's advisor sheet |
+| Flics | 124 / 266 | leader clips other than the forward ones |
+| Tech Chooser | 84 / 309 | not examined |
+| Terrain | 42 / 60 | landmark sheets (`l*`, `lm*`), `waterfalls`, `startloc`, `x_victory`, `editfog`, `polarICEcaps-final` (left out on purpose) |
+| interface | 20 / 32 | `combotopbar`, `gameend`, `globalwarming`, `menupedia`, `infobox*`, `box trans*`, `camprec`, `wonderseye` |
 | SpaceShip | 19 / 26 | `cap_*`, `casing_all`, `casing_front`, `casing_back_topA`/`B`, `ship_all` |
-| Units | 641 / 903 | see below |
+| Cities | 12 / 14 | `airAndHarb`, `barracks` (item 3) |
+| city screen | 12 / 23 | fade bars, `cityicons42x42`, `prodbuttonliteup`, `luxuryicons_small`, `popheadhilite`, `ProductionQueueBar`, `queuebase`, `culture-cityuse` |
+| loose files in `Art` | 10 / 28 | title screens, `cursor`, `popupborders`, `progressbar`, `tileinfo` |
+| VictoryScreen | 10 / 11 | `popup_textbubble` |
+| Diplomacy | 6 / 7 | `mpcounter` |
+| Animations | 12 / 21 | item 5, and the default bomb, disorder, SAM and SDI clips |
+| WorldSetup, PlayerSetup | 0 / 13 | not examined |
+| Units | 670 / 903 | see below |
 
-44 unit folders are unused. Besides those in item 4, they are the king
-units, Holy Relic, Hussar, Inquisitor, Ninja, Princess, Shogun, The King and
-WWII Paratrooper, none of which is in the roster. Every roster unit has an art
-folder.
+`SmallHeads`, `RankView` and `Espionage` are fully loaded.
+
+40 unit folders are unused: the 32 king units, Holy Relic, Hussar, Inquisitor,
+Ninja, Princess, Shogun, The King and WWII Paratrooper. None of them is in the
+roster, and every roster unit has an art folder.

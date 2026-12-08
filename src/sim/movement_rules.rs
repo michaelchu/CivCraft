@@ -543,6 +543,7 @@ impl MovementRules {
             .with_unit(kind))
     }
 
+    #[cfg(test)]
     /// Combine the selected ruleset's class behavior with an individual
     /// unit-level ZOC exemption from Civ III's source catalog. Freeciv's
     /// `IgZOC` is a unit-type flag, not a unit-class flag.
@@ -697,6 +698,10 @@ pub(super) struct TerrainActivityTimes {
     pub(super) transform: i32,
 }
 
+#[allow(
+    dead_code,
+    reason = "complete Freeciv terrain-flag vocabulary; the rules read a subset"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TerrainFlag {
     CanHaveRiver,
@@ -714,6 +719,7 @@ pub(super) enum TerrainFlag {
 }
 
 impl TerrainFlag {
+    #[cfg(test)]
     const ALL: [Self; 12] = [
         Self::CanHaveRiver,
         Self::FreshWater,
@@ -837,6 +843,7 @@ impl UnitClassMovementData {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct UnitMovementData {
     pub(super) class: UnitClassMovementData,
@@ -844,6 +851,10 @@ pub(super) struct UnitMovementData {
     pub(super) ignores_zoc: bool,
 }
 
+#[allow(
+    dead_code,
+    reason = "Maglev is a Freeciv road type kept for the full vocabulary"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RoadType {
     Road,
@@ -907,10 +918,6 @@ fn road_move_mode_applies(mode: RoadMoveMode, cardinal: bool) -> bool {
 pub(super) enum MovementRulesError {
     UnsupportedTerrain(Terrain),
     MissingRecord {
-        namespace: String,
-        rule_name: String,
-    },
-    DuplicateRecord {
         namespace: String,
         rule_name: String,
     },
@@ -1030,16 +1037,6 @@ fn campaign_road(name: &str) -> Result<&'static RoadRule, MovementRulesError> {
     })
 }
 
-fn checked_i32(section: &str, key: &str, value: i64) -> Result<i32, MovementRulesError> {
-    i32::try_from(value).map_err(|_| {
-        invalid_field(
-            section,
-            key,
-            format!("integer is outside i32 range: {value}"),
-        )
-    })
-}
-
 fn has_flag(flags: &[String], expected: &str) -> bool {
     flags.iter().any(|flag| flag.eq_ignore_ascii_case(expected))
 }
@@ -1085,17 +1082,6 @@ mod tests {
         (UnitClass::Air, "Air"),
         (UnitClass::Helicopter, "Helicopter"),
         (UnitClass::Missile, "Missile"),
-    ];
-
-    type ActivityTimeField = (&'static str, fn(TerrainActivityTimes) -> i32);
-    const ACTIVITY_TIME_FIELDS: [ActivityTimeField; 7] = [
-        ("base_time", |times| times.base),
-        ("road_time", |times| times.road),
-        ("irrigation_time", |times| times.irrigation),
-        ("mining_time", |times| times.mining),
-        ("cultivate_time", |times| times.cultivate),
-        ("plant_time", |times| times.plant),
-        ("transform_time", |times| times.transform),
     ];
 
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.

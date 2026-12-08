@@ -7,7 +7,11 @@ use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
-use super::*;
+use super::{
+    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
+    clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
+    mouse_wheel, screen_height, screen_width, text_in, vec2,
+};
 use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
@@ -52,11 +56,16 @@ impl DomesticArt {
         self.popups.get(tag)
     }
 
-    /// The advisor's head in the era's dress.
-    pub(super) fn draw_head(&self, era: usize, at: Vec2) {
+    /// The advisor's head in the era's dress, wearing one of the sheet's moods.
+    pub(super) fn draw_head(&self, era: usize, mood: usize, at: Vec2) {
         sprite(
             &self.advisor,
-            Rect::new(1.0, era as f32 * 150.0 + 40.0, 149.0, 110.0),
+            Rect::new(
+                1.0 + mood as f32 * 150.0,
+                era as f32 * 150.0 + 40.0,
+                149.0,
+                110.0,
+            ),
             at,
         );
     }
@@ -203,7 +212,7 @@ impl Game {
             let (column, row) = match citizen {
                 Citizen::Content => (person, view.era * 4),
                 Citizen::Happy => (person, view.era * 4 + 1),
-                Citizen::Angry => (person, view.era * 4 + 2),
+                Citizen::Angry | Citizen::Resister(_) => (person, view.era * 4 + 2),
                 Citizen::Unhappy => (person, view.era * 4 + 3),
                 // Specialists have one man and one woman for each era.
                 Citizen::Entertainer => (view.era + 5 * (person % 2), 16),

@@ -5,7 +5,10 @@ use super::asset_error::{AssetError, AssetResult};
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
-use super::*;
+use super::{
+    Assets, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, get_time, screen_height, screen_width,
+    vec2,
+};
 use crate::client::ui::{DARK_INK, centred, exit_box, sprite};
 
 const TITLES: usize = 14;

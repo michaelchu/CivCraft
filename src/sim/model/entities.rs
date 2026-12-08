@@ -263,6 +263,9 @@ pub(crate) struct City {
     /// Turns on which citizens were drafted, while still resented.
     #[serde(default)]
     pub(in crate::sim) drafts: Vec<i32>,
+    /// Citizens refusing to work after a capture, by nationality.
+    #[serde(default)]
+    pub(in crate::sim) resisters: Vec<(usize, i32)>,
 }
 
 impl City {
@@ -287,6 +290,7 @@ impl City {
             anarchy: 0,
             confused_citizens: 0,
             drafts: Vec::new(),
+            resisters: Vec::new(),
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),

@@ -1,5 +1,6 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
+use super::super::super::{Resource, Terrain, offset_native_by_map};
 use super::*;
 
 #[test]
@@ -56,8 +57,8 @@ fn production_defender_requires_defense_role_and_is_stable_under_training() {
     };
     let untrained = choose(&game);
     assert!(
-        super::super::action_rules::unit_has_role(untrained, "DefendGood")
-            || super::super::action_rules::unit_has_role(untrained, "DefendOk")
+        crate::sim::action_rules::unit_has_role(untrained, "DefendGood")
+            || crate::sim::action_rules::unit_has_role(untrained, "DefendOk")
     );
     game.cities[0].buildings.push(Building::BARRACKS);
     assert_eq!(
@@ -67,8 +68,8 @@ fn production_defender_requires_defense_role_and_is_stable_under_training() {
     );
     let is_source_defender = |game: &Simulation| {
         let kind = choose(game);
-        super::super::action_rules::unit_has_role(kind, "DefendGood")
-            || super::super::action_rules::unit_has_role(kind, "DefendOk")
+        crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+            || crate::sim::action_rules::unit_has_role(kind, "DefendOk")
     };
     // Knight is an imported Offense-role unit and is not a source defender.
     game.players[1].known.push(Tech::CHIVALRY);

@@ -1,6 +1,7 @@
 //! Civilization catalog schema, validation and accessor.
 
-use super::*;
+use super::{OnceLock, validate_ids};
+use serde::Deserialize;
 
 #[allow(
     dead_code,

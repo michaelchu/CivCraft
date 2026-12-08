@@ -1,6 +1,6 @@
 //! Disease from flood plains, jungle and marsh.
 
-use super::*;
+use super::{BARBARIANS, City, HUMAN, Simulation, Tech, Terrain, UnitState, lifecycle};
 use serde::{Deserialize, Serialize};
 
 /// Chance per thousand each turn that one unhealthy tile worked strikes a city.
@@ -129,6 +129,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, UnitKind, offset_native_by_map};
     use super::*;
 
     /// A city of ours with a jungle, a flood plain and a marsh being worked.

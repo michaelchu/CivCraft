@@ -32,8 +32,12 @@ The screen cannot match until the simulation has these.
 ## Differences from Civ III
 
 - City screen: the eye button is not drawn; no founding date, corruption or waste icons, strategic resource
-  counts, or upkeep and culture per improvement; shows size, not population; the
-  pollution box shows disease risk; religion sits under the luxuries.
+  counts, or upkeep and culture per improvement; shows size, not population;
+  religion sits under the luxuries. The pollution box draws one sign for each
+  percent chance of new pollution, which is our own scale.
+- Resistance: the chances to resist and to be put down are our own. Resisters
+  use the angry faces, the notices are in our words, and computer players do not
+  garrison a city to end it.
 - City Governor: managed production is our own chooser. It shares turns between
   the kinds (Often counts double) and picks a kind's strongest unit, or else its
   cheapest building. It does not guess from past orders, and never builds

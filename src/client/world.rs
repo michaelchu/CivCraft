@@ -3,7 +3,9 @@
 use super::diamond_geometry::{
     CELL_H as DIAMOND_CELL_H, CELL_W as DIAMOND_CELL_W, DiamondGeometry,
 };
-use super::*;
+use super::{
+    HUMAN, MapWrap, Rect, RenderedUnitView, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, city_bar, vec2,
+};
 #[cfg(test)]
 use crate::sim::Simulation;
 mod painter;
@@ -18,6 +20,7 @@ fn render_neighbor(wrap: MapWrap, x: i32, y: i32, dx: i32, dy: i32) -> Option<(i
 
 #[cfg(test)]
 mod infrastructure_tests {
+    use super::super::{Game, fog};
     use super::*;
     #[test]
     fn decorative_edge_water_inherits_fog_without_extending_playable_geometry() {
@@ -121,6 +124,7 @@ fn visible_world_tiles(
 }
 #[cfg(test)]
 mod visibility_tests {
+    use super::super::{MAP_H, MAP_W, MAX_ZOOM, START_ZOOM, ZOOMED_OUT};
     use super::*;
     #[test]
     fn row_culling_preserves_original_tiles_and_painter_order_at_wrap_and_poles() {
@@ -182,6 +186,7 @@ fn unit_draw_priority(unit: &RenderedUnitView, selected: Option<u32>) -> u8 {
 
 #[cfg(test)]
 mod representative_tests {
+    use super::super::UnitKind;
     use super::*;
     #[test]
     fn reference_stack_order_prefers_focus_then_owned_transports_then_owned_units() {

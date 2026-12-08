@@ -1,6 +1,11 @@
 //! Unit action, selection, and context projections.
 
-use super::*;
+use super::super::{HUMAN, Simulation, Unit, UnitOrder};
+use super::{
+    Base, Contamination, PillageTarget, RenderedUnitView, SelectableUnitView, UnitActionView,
+    UnitCityActionView, UnitContextView, UnitDress, UnitFidgetView, UnitKind, UnitLook, UnitState,
+    WorkKind,
+};
 
 impl Simulation {
     pub(crate) fn unit_action_view(&self, id: u32) -> Option<UnitActionView> {

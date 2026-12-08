@@ -1,6 +1,6 @@
 //! Sentry wake-up when a non-allied unit comes into sight.
 
-use super::*;
+use super::{Simulation, UnitState};
 
 impl Simulation {
     pub(in crate::sim) fn set_unit_sentry(&mut self, unit_id: u32) -> bool {
@@ -66,6 +66,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::Pact;
+    use super::super::{HUMAN, MoveResult, Terrain, UnitKind, WorkKind};
     use super::*;
 
     fn flat_map() -> Simulation {

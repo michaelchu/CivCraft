@@ -1,6 +1,10 @@
 //! Religion uses shared strategic goals and only own or public information.
 use super::super::ai_strategy::StrategicPriorities;
-use super::*;
+use super::super::{Building, Pact, ai_traits};
+use super::{
+    BTreeMap, City, FaithDefinition, FaithPolicy, Simulation, Tech, definition, rules, trace,
+};
+use serde::Serialize;
 
 struct GoalContext {
     shared: StrategicPriorities,
@@ -321,7 +325,7 @@ impl Simulation {
             return "already_founded";
         }
         let cities = self.cities_owned_by(owner).count().max(1);
-        if self.ai_tech_wants.get(&owner).is_some_and(|wants| {
+        if self.ai_memory.tech_wants.get(&owner).is_some_and(|wants| {
             wants
                 .iter()
                 .any(|v| *v >= cities as f32 * rules().ai.research_native_priority_per_city as f32)
@@ -492,6 +496,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{Government, UnitKind, trade_routes};
+    use super::super::HUMAN;
     use super::*;
     use crate::sim::fixtures::WorldBuilder;
     fn pair() -> (Simulation, u32, u32) {
@@ -648,6 +654,7 @@ mod tests {
 
 #[cfg(test)]
 mod research_selection_tests {
+    use super::super::HUMAN;
     use super::*;
     use crate::sim::fixtures::WorldBuilder;
     #[test]

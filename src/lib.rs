@@ -3,6 +3,7 @@
 // The headless runner exposes the same engine without the desktop command
 // surface. Keep the dead-code lint active in the default, full build.
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#![warn(clippy::wildcard_imports)]
 
 mod analytics;
 #[cfg(feature = "desktop")]
@@ -14,6 +15,7 @@ mod desktop;
 mod headless;
 mod map_palette;
 mod mapgen;
+mod paths;
 mod random;
 mod rules;
 mod scenarios;
@@ -32,20 +34,6 @@ pub use headless::run_cli as run_headless_cli;
 #[cfg(feature = "desktop")]
 pub fn desktop_window_conf() -> macroquad::prelude::Conf {
     client::window_conf()
-}
-
-#[cfg(feature = "desktop")]
-pub(crate) const PREFERENCES_PATH: &str = "civcraft-preferences.json";
-pub(crate) const LAST_WORLD_PATH: &str = "civcraft-last-world.json";
-
-#[cfg(feature = "desktop")]
-/// Creates the parent directory for an output path when one is specified.
-pub(crate) fn ensure_parent(path: &str) {
-    if let Some(parent) = std::path::Path::new(path).parent()
-        && !parent.as_os_str().is_empty()
-    {
-        let _ = std::fs::create_dir_all(parent);
-    }
 }
 
 #[cfg(test)]

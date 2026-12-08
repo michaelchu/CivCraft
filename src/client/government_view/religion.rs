@@ -1,5 +1,8 @@
 //! Religion management lives beside government, with independent commands.
-use super::*;
+use super::super::{
+    GOLD, Game, LIGHTGRAY, Rect, UiAction, WHITE, draw_ui_button, panel_close_rect, panel_frame,
+    panel_text, screen_height, screen_width, text_in,
+};
 use crate::sim::FaithPolicy;
 
 impl Game {
@@ -186,6 +189,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::HUMAN;
     use super::*;
     #[test]
     fn faith_and_policy_drafts_require_confirmation() {

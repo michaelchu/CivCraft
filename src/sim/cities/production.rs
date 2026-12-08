@@ -1,6 +1,10 @@
 //! City production selection, progress, and completion rules.
 
-use super::*;
+use super::super::{MapWrap, Production};
+use super::{
+    BARBARIANS, Building, City, EffectKind, Genus, HUMAN, Simulation, UnitKind, lifecycle,
+    percent_of, trace,
+};
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::economy::{
     CityForecast,
@@ -265,6 +269,7 @@ impl Simulation {
                 let replacement = self.choose_ai_production(owner, city_id);
                 self.cities[index].production = replacement;
             }
+            self.quell_resistance(index);
             let before_shield_upkeep = self.cities[index].clone();
             let before_shield_forecast = self.city_forecast(&before_shield_upkeep);
             let Some(shield_surplus) =
@@ -381,12 +386,7 @@ impl Simulation {
             let initial_celebrating = self.base_city_celebrating(&snapshot) && forecast.happy;
             let current_celebrating =
                 self.base_city_celebrating(&self.cities[index]) && post_build_happy;
-            if initial_celebrating || current_celebrating {
-                let rapture = self.city_rapture.entry(city_id).or_default();
-                *rapture = rapture.wrapping_add(1);
-            } else {
-                self.city_rapture.remove(&city_id);
-            }
+            self.record_celebration(index, initial_celebrating || current_celebrating);
             self.cities[index].was_happy = forecast.happy || post_build_happy;
             let sickened = self.check_city_disease(index);
             let populated = self.cities[index].clone();
@@ -628,6 +628,8 @@ impl City {
 
 #[cfg(test)]
 mod upkeep_tests {
+    use super::super::super::Terrain;
+    use super::super::{Government, Tech};
     use super::*;
 
     fn flat_game() -> Simulation {

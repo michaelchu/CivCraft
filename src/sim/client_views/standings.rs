@@ -1,6 +1,6 @@
 //! The histograph and the victory status screen.
 
-use super::super::*;
+use super::super::Simulation;
 
 /// One civilization's column of the histograph.
 pub(crate) struct NationStanding {
@@ -158,7 +158,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::super::HUMAN;
     use crate::sim::diplomacy::war_planning_game;
 
     #[test]

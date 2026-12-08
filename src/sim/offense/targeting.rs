@@ -1,6 +1,10 @@
 //! Implements targeting behavior within the offense subsystem.
 
-use super::*;
+use super::super::UnitState;
+use super::{
+    City, NormalPaths, OffensivePlan, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
+    campaign_move_fragments, kill_desire,
+};
 
 impl super::Simulation {
     pub(in crate::sim) fn offensive_beachhead(

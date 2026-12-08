@@ -1,6 +1,9 @@
 //! Building completion, availability, and effects.
 
-use super::*;
+use super::{
+    BARBARIANS, Building, City, HUMAN, Production, Resource, Simulation, Tech, Terrain, UnitKind,
+    spaceship, trace,
+};
 use crate::rules::{Genus, Requirement};
 
 /// The resource a building `Resource` requirement index names; the order is
@@ -31,7 +34,8 @@ impl Simulation {
     }
 
     pub(crate) fn rush_cost(&self, city: &City) -> Option<i32> {
-        if city.founded_turn == self.turn
+        if city.resisting() > 0
+            || city.founded_turn == self.turn
             || city.bought_production
             || !self.can_produce(city, city.production)
         {
@@ -666,6 +670,7 @@ pub(super) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Command;
     use super::*;
 
     fn building(name: &str) -> Building {
@@ -887,6 +892,7 @@ mod tests {
 
 #[cfg(test)]
 mod transaction_tests {
+    use super::super::Command;
     use super::*;
 
     #[test]

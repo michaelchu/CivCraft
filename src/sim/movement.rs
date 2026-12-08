@@ -11,7 +11,10 @@
 //! different points, so avoid treating `moves_left` as a simple per-frame cap.
 
 use super::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
-use super::*;
+use super::{
+    City, EIGHT_WAY_DIRS, EffectKind, HUMAN, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
+    UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
+};
 use std::collections::BTreeMap;
 
 type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
@@ -1393,7 +1396,7 @@ impl Simulation {
         unit.automated = false;
         unit.order = None;
         unit.clear_work();
-        self.ai_worker_tasks.remove(&id);
+        self.ai_memory.worker_tasks.remove(&id);
         self.follow_player_goto(id, (x, y), path);
         true
     }

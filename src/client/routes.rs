@@ -1,5 +1,9 @@
 //! Civ III goto preview drawn with native map geometry.
-use super::*;
+use super::{
+    Assets, Color, Game, GotoPoint, GotoPreview, TILE_H, TILE_W, TargetingMode, WHITE,
+    draw_diamond, draw_diamond_lines, draw_line, draw_text, get_internal_gl, map_view,
+    screen_dpi_scale, ui_pointer, vec2,
+};
 
 impl Game {
     pub(super) fn goto_preview(&self) -> Option<std::rc::Rc<GotoPreview>> {

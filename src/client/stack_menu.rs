@@ -1,6 +1,9 @@
 //! Map context menus for city garrisons and unit stacks.
 
-use super::*;
+use super::{
+    Color, Game, Rect, UiAction, UnitKind, draw_line, draw_rectangle, draw_rectangle_lines,
+    draw_text, draw_ui_button, screen_height, screen_width,
+};
 
 const MENU_WIDTH: f32 = 224.0;
 const MENU_HEADER_HEIGHT: f32 = 28.0;

@@ -1,6 +1,6 @@
 //! Settlement AI, Great Leader, village, barbarian and citizen rules.
 
-use super::*;
+use super::{OnceLock, units};
 
 pub(crate) struct SettlementCatalog {
     pub(crate) barbarians: NativeBarbarianUnits,
@@ -22,6 +22,7 @@ pub(crate) struct NativeCitizenRules {
     pub(crate) partisans_pct: i32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NativeSettlementAi {
     pub(crate) food_priority: i32,
     pub(crate) shield_priority: i32,
@@ -47,6 +48,7 @@ pub(crate) struct NativeSettlementAi {
     pub(crate) ferry_tech_want: i32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NativeGreatLeaderRules {
     pub(crate) cities_per_army: usize,
     pub(crate) attack_denominator: i32,

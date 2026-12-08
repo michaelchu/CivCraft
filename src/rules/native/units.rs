@@ -1,6 +1,9 @@
 //! Unit catalog schema, validation and accessor.
 
-use super::*;
+use super::{
+    CivilizationCatalog, OnceLock, TechnologyCatalog, civilizations, technologies, validate_ids,
+};
+use serde::Deserialize;
 
 #[allow(
     dead_code,

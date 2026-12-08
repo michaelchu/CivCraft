@@ -1,7 +1,13 @@
 //! Advisor scoring of city production choices.
 
 use super::super::workers::WorkMap;
-use super::*;
+use super::super::{
+    EffectKind, Government, Unit, buildings, combat_win_chance, military_observation, percent_of,
+};
+use super::{
+    AiBuildChoice, BARBARIANS, Building, City, DOMESTIC_WANT_MAX, FOOD_WEIGHT, Genus,
+    GuardCityAssessment, MILITARY_EMERGENCY_WANT, POWER_FACTOR, Production, Simulation, UnitKind,
+};
 
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;

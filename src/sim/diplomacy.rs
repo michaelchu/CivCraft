@@ -1,6 +1,6 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
-use super::*;
+use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Tile, Unit};
 
 pub(in crate::sim) use deals::DealState;
 pub(crate) use deals::DealVerdict;
@@ -628,7 +628,8 @@ impl Simulation {
         let strongest = [(violator, victim), (victim, violator)]
             .iter()
             .filter_map(|key| {
-                self.ai_diplomatic_memory
+                self.ai_memory
+                    .diplomatic_memory
                     .get(key)
                     .map(|memory| memory.strongest_pact)
             })

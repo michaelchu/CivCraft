@@ -4,7 +4,9 @@ use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
 use super::pathfinding::reconstruct_path_to_root;
 pub(super) mod observations;
 
-use super::*;
+use super::{
+    City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, city_radius_order_key, trace,
+};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct SettlementReservation {
@@ -137,7 +139,7 @@ impl Simulation {
             }
             map
         });
-        for (&id, reservation) in &self.ai_settlement_targets {
+        for (&id, reservation) in &self.ai_memory.settlement_targets {
             if reservation.owner != owner
                 || Some(id) == except
                 || !self
@@ -167,7 +169,8 @@ impl Simulation {
 
     pub(super) fn prune_settlement_reservations(&mut self, owner: usize) {
         let invalid: Vec<_> = self
-            .ai_settlement_targets
+            .ai_memory
+            .settlement_targets
             .iter()
             .filter_map(|(&id, reservation)| {
                 let valid_unit = self.units.iter().any(|unit| {
@@ -177,14 +180,15 @@ impl Simulation {
             })
             .collect();
         for id in invalid {
-            self.ai_settlement_targets.remove(&id);
+            self.ai_memory.settlement_targets.remove(&id);
             self.unit_goto_tiles.remove(&id);
-            self.ai_worker_tasks.remove(&id);
+            self.ai_memory.worker_tasks.remove(&id);
         }
         // citymap_turn_init rebuilds future centers and crowding, but the
         // extra first-worker reservation exists only in the assignment turn.
         for reservation in self
-            .ai_settlement_targets
+            .ai_memory
+            .settlement_targets
             .values_mut()
             .filter(|entry| entry.owner == owner)
         {
@@ -248,9 +252,9 @@ impl Simulation {
                     first_worker_tile: site.worker,
                 },
             );
-            self.ai_worker_tasks.remove(&founder.id);
+            self.ai_memory.worker_tasks.remove(&founder.id);
             self.unit_goto_tiles.insert(founder.id, destination);
-            self.ai_settlement_targets.insert(
+            self.ai_memory.settlement_targets.insert(
                 founder.id,
                 SettlementReservation {
                     owner: founder.owner,
@@ -278,13 +282,13 @@ impl Simulation {
         founder: &Unit,
         improvement: f32,
     ) -> bool {
-        if let Some(reservation) = self.ai_settlement_targets.get(&founder.id).copied() {
+        if let Some(reservation) = self.ai_memory.settlement_targets.get(&founder.id).copied() {
             if reservation.owner != founder.owner
                 || !self.can_found_at(reservation.destination.0, reservation.destination.1)
             {
-                self.ai_settlement_targets.remove(&founder.id);
+                self.ai_memory.settlement_targets.remove(&founder.id);
                 self.unit_goto_tiles.remove(&founder.id);
-                self.ai_worker_tasks.remove(&founder.id);
+                self.ai_memory.worker_tasks.remove(&founder.id);
                 self.release_ai_ferry(founder.id);
                 return true; // daisettler.c BUILD_CITY cancels without same-turn recursion.
             }
@@ -312,7 +316,7 @@ impl Simulation {
                     && (unit.x, unit.y) == reservation.destination
             }) {
                 self.found_city(founder.id);
-                self.ai_settlement_targets.remove(&founder.id);
+                self.ai_memory.settlement_targets.remove(&founder.id);
             }
             return true;
         }
@@ -348,7 +352,7 @@ impl Simulation {
                 unit.id == founder.id && unit.moves_left > 0 && (unit.x, unit.y) == destination
             }) {
                 self.found_city(founder.id);
-                self.ai_settlement_targets.remove(&founder.id);
+                self.ai_memory.settlement_targets.remove(&founder.id);
             }
             true
         } else {

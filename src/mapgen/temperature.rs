@@ -4,7 +4,7 @@
 //! temperature categories. Terrain placement consumes those categories, not
 //! the intermediate values.
 
-use super::*;
+use super::{Generator, MapGenerationSettings};
 
 /// Freeciv's MAX_COLATITUDE.
 const MAX_COLATITUDE: i32 = 1000;
@@ -189,6 +189,7 @@ pub(super) fn temperature_thresholds(temperature: i32, tile_count: usize) -> (i3
 
 #[cfg(test)]
 mod tests {
+    use super::super::MapWrap;
     use super::*;
 
     fn generator(wrap: MapWrap) -> Generator {

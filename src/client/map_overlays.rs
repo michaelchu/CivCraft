@@ -1,5 +1,8 @@
 //! Native vector overlays for units on the world map.
-use super::*;
+use super::{
+    Assets, BLACK, Color, Game, HUMAN, RenderedUnitView, UnitState, Vec2, WHITE, draw_rectangle,
+    draw_rectangle_lines, vec2,
+};
 
 /// A unit's remaining hit points as a column rising from `foot`, coloured by
 /// how many are left.

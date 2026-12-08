@@ -5,7 +5,10 @@ use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
-use super::*;
+use super::{
+    Assets, DrawTextureParams, Game, Rect, Texture2D, UiAction, Vec2, WHITE, draw_text,
+    draw_texture, draw_texture_ex, screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::{DARK_INK, exit_box, sprite, wrap};
 use crate::sim::VictoryKind;
 use std::collections::HashMap;

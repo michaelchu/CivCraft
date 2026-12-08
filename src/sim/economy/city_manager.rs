@@ -1,9 +1,13 @@
 //! Automated city worker assignment and production management.
 
+use super::super::{GovernorSettings, MapWrap, city_radius_order_key};
 use super::ruleset::{
     CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache, GoldUpkeepStyle,
 };
-use super::*;
+use super::{
+    City, CityForecast, CityManagerCandidateOutputs, CityManagerMoodCache, EffectKind, Government,
+    HUMAN, Simulation,
+};
 use crate::sim::upkeep::UnitUpkeep;
 
 // common/aicore/cm.c:estimate_fitness and compare_tile_type_by_fitness.
@@ -269,7 +273,7 @@ impl Simulation {
     ) -> Option<City> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("city_manager.arrange");
-        let citizens = city.size.max(0) as usize;
+        let citizens = (city.size - city.resisting()).max(0) as usize;
         let mut city_tiles: Vec<_> = self.map_city_radius(city).collect();
         // common/city.c:compare_iter_index defines reproducible city indices.
         city_tiles.sort_by_key(|&(dx, dy, _, _)| city_radius_order_key(dx, dy));
@@ -680,7 +684,7 @@ impl Simulation {
             counts: vec![0; lattice.production.len()],
             prerequisites_filled: vec![0; lattice.production.len()],
             production: if emergency { [-CM_INFINITY; 6] } else { [0; 6] },
-            idle: city.size.max(0),
+            idle: (city.size - city.resisting()).max(0),
         };
         let mut best = current.clone();
         let mut best_fitness = (false, -i64::from(CM_INFINITY));
@@ -892,7 +896,7 @@ impl Simulation {
 
 impl City {
     pub(crate) fn tile_workers(&self) -> i32 {
-        (self.size - self.specialists.iter().sum::<i32>()).max(0)
+        (self.size - self.resisting() - self.specialists.iter().sum::<i32>()).max(0)
     }
 
     pub(in crate::sim) fn remove_specialists(&mut self, mut excess: i32) {
@@ -1184,6 +1188,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod trade_cache_tests {
+    use super::super::super::{Terrain, offset_native_by_map};
+    use super::super::Building;
     use super::*;
 
     #[test]

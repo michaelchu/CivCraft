@@ -1,5 +1,6 @@
 //! Bounded directional history of actual diplomatic cooperation and breaches.
-use super::*;
+use super::super::trace;
+use super::{BARBARIANS, Pact, Simulation, TreatyOffer};
 use crate::rules::native::RelationshipPolicy;
 use serde::{Deserialize, Serialize};
 
@@ -93,7 +94,8 @@ impl Simulation {
     }
 
     fn relationship_memory(&self, owner: usize, other: usize) -> RelationshipMemory {
-        self.ai_relationship_memory
+        self.ai_memory
+            .relationship_memory
             .get(&(owner, other))
             .copied()
             .unwrap_or_else(|| RelationshipMemory::new(self.turn))
@@ -113,7 +115,8 @@ impl Simulation {
         }
     }
     pub(in crate::sim) fn valid_relationship_memory(&self) -> bool {
-        self.ai_relationship_memory
+        self.ai_memory
+            .relationship_memory
             .iter()
             .all(|(&(owner, other), memory)| {
                 owner < self.players.len()
@@ -202,7 +205,8 @@ impl Simulation {
             }
             _ => unreachable!("unknown relationship incident"),
         }
-        self.ai_relationship_memory
+        self.ai_memory
+            .relationship_memory
             .insert((observer, other), memory);
         let snapshot = self.observe_relationship(observer, other);
         self.trace.emit(

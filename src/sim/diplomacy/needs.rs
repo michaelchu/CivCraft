@@ -1,6 +1,7 @@
 //! Bounded negotiations over existing gold, information and peace clauses.
+use super::super::trace;
 use super::deals::DEAL_TURNS;
-use super::*;
+use super::{Concessions, Pact, Resource, Simulation, TreatyMap, TreatyOffer};
 use crate::rules::native::NegotiationPolicy;
 use serde::Serialize;
 

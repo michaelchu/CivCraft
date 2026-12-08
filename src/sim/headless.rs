@@ -1,6 +1,6 @@
 //! Small control surface for deterministic, headless campaign runs.
 
-use super::*;
+use super::Simulation;
 
 impl Simulation {
     /// Treat every active civilization as computer controlled for simulation runs.

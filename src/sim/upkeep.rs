@@ -1,6 +1,6 @@
 //! Unit support and upkeep calculations.
 
-use super::*;
+use super::{City, EffectKind, Government, HUMAN, Simulation, Unit, lifecycle, trace};
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::action_rules::SimulationRequirementContext;
 use std::sync::OnceLock;
@@ -411,6 +411,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::UnitKind;
     use super::*;
 
     #[test]

@@ -6,7 +6,7 @@
 //! population. The caller is responsible for invoking this only for the
 //! `"conquest"` transfer reason and only if the city survived conquest.
 
-use super::*;
+use super::{City, EffectKind, HUMAN, Simulation, UnitKind, UnitState, city_radius_order_key};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PartisanCitizenSettings {
@@ -137,6 +137,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{BARBARIANS, Base, Government, Tech, Terrain};
     use super::*;
 
     fn captured_city_fixture() -> (Simulation, usize) {

@@ -1,8 +1,13 @@
 //! Unit exploration and frontier target selection.
 
+#[cfg(test)]
+use super::action_rules;
 use super::movement_rules::MovementRules;
 use super::pathfinding::reconstruct_path;
-use super::*;
+use super::{
+    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, HUMAN, MoveResult, POWER_FACTOR, Simulation,
+    Terrain, Unit, UnitKind, UnitState, campaign_move_fragments, percent_of,
+};
 
 const BEST_NORMAL: i32 = 60_900;
 const HUT_SCORE: i32 = BEST_NORMAL + 2;
@@ -87,6 +92,8 @@ impl ExplorerQueue {
 }
 
 /// Indexed heap for searches where each tile has exactly one queued entry.
+/// Shared by the explorer, guard, leader and normal path-finding searches.
+#[derive(Clone, Default)]
 /// Freeciv's PF_NORMAL queue uses map_index_pq_replace for decrease-key;
 /// ExplorerQueue::put must retain its linear lookup for fuel searches, whose
 /// waited queue can contain multiple entries for one tile.
@@ -101,6 +108,11 @@ impl IndexedExplorerQueue {
             heap: vec![(0, 0)],
             positions: vec![0; tile_count],
         }
+    }
+
+    pub(super) fn insert(&mut self, cost: i64, tile: usize) {
+        debug_assert_eq!(self.positions[tile], 0);
+        self.put(cost, tile);
     }
 
     pub(super) fn put(&mut self, cost: i64, tile: usize) {

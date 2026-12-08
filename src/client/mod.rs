@@ -48,6 +48,7 @@ mod script_text;
 mod trade_list;
 use diplomacy_screen::windows_1252;
 mod capture;
+mod celebration;
 mod demographics;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
@@ -107,6 +108,10 @@ pub(crate) use preferences_screen::Preferences;
 use preferences_screen::Toggle;
 pub(crate) use title_screen::{TitleChoice, capture_title_screen, title_screen};
 pub(crate) use ui::set_review_pointer;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "screen modules share these UI and topology names"
+)]
 use ui::*;
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
 
@@ -119,6 +124,10 @@ use crate::sim::{
 };
 #[cfg(test)]
 use crate::sim::{CombatVisual, VisualEvent};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "screen modules share these UI and topology names"
+)]
 use crate::world::topology::*;
 use font::draw_text;
 use macroquad::prelude::*;
@@ -252,6 +261,7 @@ pub(crate) enum UiAction {
     OutbreakChoice(usize),
     /// Close the disease report, going to the city when true.
     AnswerOutbreak(bool),
+    CloseCelebration,
     HoldElection(bool),
     CastVote(Option<usize>),
     CloseElection,
@@ -463,6 +473,8 @@ pub(crate) struct Game {
     election_choice: usize,
     capture_choice: usize,
     outbreak_choice: usize,
+    /// Starts and ends of We Love the King Day we have yet to report.
+    celebrations: std::collections::VecDeque<celebration::Report>,
     /// The turn of the last election whose results were closed.
     election_seen: Option<i32>,
     /// When the historical ranking came up, and whether it has been closed.
@@ -576,6 +588,7 @@ impl Game {
             election_choice: 0,
             capture_choice: 0,
             outbreak_choice: 1,
+            celebrations: Default::default(),
             election_seen: seen_election,
             ranking_opened: 0.0,
             ranking_seen: false,
@@ -932,6 +945,7 @@ impl Game {
             incoming.retain(|event| animated(preferences, event, false));
             events.extend(incoming);
         }
+        self.queue_celebrations(&events);
         let now = get_time();
         for event in &events {
             if let PresentationEventView::Fortify { unit, .. } = event {
@@ -941,6 +955,7 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
+        self.open_celebration();
         // A captured city waits for its fate once the fight has played out.
         if self.overlay == Overlay::None
             && !self.turn_busy()
@@ -1050,6 +1065,7 @@ impl Game {
             Overlay::Election => return self.draw_election(assets),
             Overlay::Capture => return self.draw_capture(assets),
             Overlay::Outbreak => return self.draw_outbreak(assets),
+            Overlay::Celebration => return self.draw_celebration(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),

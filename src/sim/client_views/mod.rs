@@ -1,6 +1,10 @@
 //! Read-only projections for client screens.
 
-use super::*;
+use super::{
+    Base, Building, CityGovernor, Contamination, Government, Pact, PillageTarget, Production,
+    Resource, Tech, Terrain, TerrainBase, TreatyOffer, UnitKind, UnitState, WorkKind,
+    notifications,
+};
 use crate::rules::TechEra;
 mod culture;
 mod demographics;
@@ -326,6 +330,13 @@ pub(crate) struct MusicCueView {
 /// entity records with the same projections used by the normal world painter.
 #[derive(Clone)]
 pub(crate) enum PresentationEventView {
+    Celebration {
+        x: i32,
+        y: i32,
+        city: String,
+        ended: bool,
+        duration: f64,
+    },
     Move {
         unit: RenderedUnitView,
         from: (i32, i32),
@@ -405,7 +416,7 @@ pub(crate) struct CombatPresentationView {
     pub(crate) hp: Vec<(i32, i32)>,
     pub(crate) battle_ended: bool,
     pub(crate) city: Option<RenderedCityView>,
-    pub(crate) bombard_effects: bool,
+    pub(crate) trajectory: Option<crate::sim::Trajectory>,
     /// Client may replace these defaults with the resolved source clip timings.
     pub(crate) round_durations: Vec<f64>,
     pub(crate) result_duration: f64,
@@ -416,7 +427,8 @@ pub(crate) struct CombatPresentationView {
 impl PresentationEventView {
     pub(crate) fn duration(&self) -> f64 {
         match self {
-            Self::Move { duration, .. }
+            Self::Celebration { duration, .. }
+            | Self::Move { duration, .. }
             | Self::Capture { duration, .. }
             | Self::FoundCity { duration, .. }
             | Self::WorkStarted { duration, .. }
@@ -429,6 +441,7 @@ impl PresentationEventView {
 
     pub(crate) fn actors(&self) -> impl Iterator<Item = &RenderedUnitView> {
         match self {
+            Self::Celebration { .. } => [None, None],
             Self::Move { unit, .. }
             | Self::Capture { unit, .. }
             | Self::FoundCity { unit, .. }
@@ -507,6 +520,8 @@ pub(crate) struct RenderedCityView {
     pub(crate) art_style: u8,
     pub(crate) art_era: u8,
     pub(crate) disorder: bool,
+    /// One of ours holding We Love the King Day.
+    pub(crate) celebrating: bool,
     pub(crate) walled: bool,
     pub(crate) capital: bool,
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or
@@ -587,6 +602,7 @@ mod units;
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, HUMAN, Simulation, UnitOrder};
     use super::*;
 
     #[test]

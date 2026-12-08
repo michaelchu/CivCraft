@@ -1,6 +1,7 @@
 //! Building catalog schema, requirement resolution and accessors.
 
-use super::*;
+use super::{OnceLock, TechnologyCatalog, technologies, validate_ids};
+use serde::Deserialize;
 
 /// Resource names a building requirement may target, in resolved-index order.
 const RESOURCE_TARGETS: [&str; 9] = [

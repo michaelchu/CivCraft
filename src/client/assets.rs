@@ -1,6 +1,6 @@
 //! Loading and preparing textures, sprites, and other renderer assets.
 
-use super::*;
+use super::{Conf, FilterMode, Texture2D, Tileset};
 use super::{
     asset_error::AssetResult,
     media::{AssetRoots, MediaResolver},
@@ -119,9 +119,10 @@ pub(crate) struct Assets {
     pub(super) diplomacy: super::diplomacy_screen::DiplomacyArt,
     pub(super) source_fog: Texture2D,
     pub(super) hut_sound: Option<std::path::PathBuf>,
-    pub(super) bomb_sound: Option<std::path::PathBuf>,
     pub(super) sam_sound: Option<std::path::PathBuf>,
     pub(super) sdi_sound: Option<std::path::PathBuf>,
+    /// A bombarding shot landing: a hit, a miss on land and one in water.
+    pub(super) trajectory_sounds: [Option<std::path::PathBuf>; 3],
 }
 
 impl Assets {
@@ -134,14 +135,23 @@ impl Assets {
         if action.eq_ignore_ascii_case("HUT") {
             return self.hut_sound.clone();
         }
-        if action.eq_ignore_ascii_case("BOMB_EFFECT") {
-            return self.bomb_sound.clone();
-        }
         if action.eq_ignore_ascii_case("SAM_EFFECT") {
             return self.sam_sound.clone();
         }
         if action.eq_ignore_ascii_case("SDI_EFFECT") {
             return self.sdi_sound.clone();
+        }
+        for (name, sound) in [
+            "TRAJECTORY_HIT",
+            "TRAJECTORY_MISS_LAND",
+            "TRAJECTORY_MISS_WATER",
+        ]
+        .into_iter()
+        .zip(&self.trajectory_sounds)
+        {
+            if action.eq_ignore_ascii_case(name) {
+                return sound.clone();
+            }
         }
         self.art_tileset
             .unit_sound_source(kind, dress, action)
@@ -169,11 +179,6 @@ impl Assets {
             .media
             .lookup("Sounds/Hut.wav")?
             .map(|found| found.path);
-        let bomb_sound = context
-            .media
-            .base_policy()
-            .lookup("Art/Animations/Bombs/Bomb.wav")?
-            .map(|found| found.path);
         let sam_sound = context
             .media
             .base_policy()
@@ -184,6 +189,16 @@ impl Assets {
             .base_policy()
             .lookup("Art/Animations/SDI/Laser.wav")?
             .map(|found| found.path);
+        let mut trajectory_sounds: [Option<std::path::PathBuf>; 3] = Default::default();
+        for (sound, name) in trajectory_sounds
+            .iter_mut()
+            .zip(["Hit", "MissLand", "MissWater"])
+        {
+            *sound = context
+                .media
+                .lookup(&format!("Art/Animations/Trajectory/{name}.wav"))?
+                .map(|found| found.path);
+        }
         let research = super::research_art::ResearchArt::load(&context.media)?;
         let domestic = super::city_list::DomesticArt::load(&context.media)?;
         let military = super::unit_list::MilitaryArt::load(&context.media)?;
@@ -222,9 +237,9 @@ impl Assets {
             research,
             source_fog,
             hut_sound,
-            bomb_sound,
             sam_sound,
             sdi_sound,
+            trajectory_sounds,
         })
     }
 }

@@ -1,5 +1,6 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
+use super::super::super::{HUMAN, Resource, Terrain, offset_native_by_map};
 use super::*;
 
 #[test]
@@ -10,7 +11,9 @@ fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
     let (x, y) = (20, 20);
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.create_city(1, x, y);
-    game.ai_tech_wants.insert(1, game.advisor_tech_wants(1));
+    game.ai_memory
+        .tech_wants
+        .insert(1, game.advisor_tech_wants(1));
     let peaceful_price = game
         .tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING)
         .unwrap();
@@ -23,7 +26,9 @@ fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
             .unwrap(),
         peaceful_price
     );
-    game.ai_tech_wants.insert(1, game.advisor_tech_wants(1));
+    game.ai_memory
+        .tech_wants
+        .insert(1, game.advisor_tech_wants(1));
     assert!(
         game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING)
             .unwrap()
@@ -101,8 +106,8 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
     assert!(
         game.production_city_defender(city, 100)
             .is_some_and(
-                |kind| super::super::action_rules::unit_has_role(kind, "DefendGood")
-                    || super::super::action_rules::unit_has_role(kind, "DefendOk")
+                |kind| crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+                    || crate::sim::action_rules::unit_has_role(kind, "DefendOk")
             )
     );
 }

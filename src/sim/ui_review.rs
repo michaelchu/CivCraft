@@ -1,5 +1,9 @@
 //! Deterministic data for the opt-in UI screenshot gallery; never used in play.
-use super::*;
+use super::{
+    Base, Building, City, Command, HUMAN, ISOHEX_DIRS, PLAYER_COUNT, Pact, Production, Resource,
+    Simulation, Tech, Terrain, TerrainBase, TreatyOffer, Unit, UnitKind, UnitState, VisualEvent,
+    WorkKind, offset_native_by_map,
+};
 mod diplomacy;
 
 #[cfg(test)]
@@ -269,6 +273,17 @@ impl ReviewFixture<'_> {
             city_id,
             terrain: Terrain::Jungle,
         });
+    }
+
+    /// Two cities start We Love the King Day and the second one's then ends,
+    /// leaving three reports and fireworks over the first.
+    pub(crate) fn celebrations(&mut self) {
+        self.sprite_gaps();
+        let sim = &mut self.0;
+        sim.enable_visual_events();
+        sim.record_celebration(0, true);
+        sim.record_celebration(1, true);
+        sim.record_celebration(1, false);
     }
 
     /// Our own Worker and Leader above, a captured Worker and a Scientific
@@ -1268,7 +1283,7 @@ fn ui_review_terrain_biomes(sim: &mut Simulation) {
 
 /// Place every known resource in view for sprite review.
 pub(crate) fn ui_review_resource_shadows(sim: &mut Simulation) {
-    use Resource::*;
+    use super::Resource::*;
 
     ui_review_terrain_layers(sim, false);
     let land_resources = [

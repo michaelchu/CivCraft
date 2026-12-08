@@ -1,5 +1,6 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
+use super::super::super::{Government, Terrain};
 use super::*;
 
 #[test]

@@ -1,6 +1,6 @@
 //! Citizen nationality counts and population changes.
 
-use super::*;
+use super::{City, Simulation};
 
 impl City {
     pub(crate) fn domestic_citizens(&self) -> i32 {
@@ -32,6 +32,7 @@ impl City {
         let old_owner = self.owner;
         let domestic = self.domestic_citizens();
         self.owner = new_owner;
+        self.resisters.clear();
         self.foreign_citizens
             .retain(|&(nation, _)| nation != new_owner);
         self.add_citizen_nationality(old_owner, domestic);
@@ -147,6 +148,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::HUMAN;
     use super::*;
 
     #[test]

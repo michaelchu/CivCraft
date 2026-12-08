@@ -4,7 +4,8 @@
 //! non-militaristic one (India) in a matched comparison campaign, so the trait
 //! effect is isolated from the rest of the world.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::Tech,
     sim::{

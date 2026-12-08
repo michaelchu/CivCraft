@@ -1,5 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{
+    Base, Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map, trace,
+};
 use super::*;
 
 mod helpers;
@@ -62,7 +65,7 @@ fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() 
     assert!(game.advisor_player_dangerous(1, HUMAN));
     game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().cause_until[1] = game.turn;
     assert!(!game.advisor_player_dangerous(1, HUMAN));
-    game.ai_war_plans.insert(
+    game.ai_memory.war_plans.insert(
         (1, HUMAN),
         WarPlan {
             countdown: 0,
@@ -73,7 +76,7 @@ fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() 
     );
     assert!(game.advisor_player_dangerous(1, HUMAN));
     assert!(assessed(&game));
-    game.ai_war_plans.clear();
+    game.ai_memory.war_plans.clear();
     game.spawn_unit(2, UnitKind::Warrior, 24, 40);
     game.make_diplomatic_contact(1, 2);
     game.diplomacy.get_mut(&(1, 2)).unwrap().pact = Pact::War;
@@ -237,8 +240,16 @@ fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
     relation.trust = [2000; 2];
     // Let player 1 originate the offer, not slot 0. Old human prompt memory
     // must not suppress negotiation after switching the human seat to AI.
-    game.ai_diplomatic_memory.get_mut(&(HUMAN, 1)).unwrap().spam = 10;
-    let memory = game.ai_diplomatic_memory.get_mut(&(1, HUMAN)).unwrap();
+    game.ai_memory
+        .diplomatic_memory
+        .get_mut(&(HUMAN, 1))
+        .unwrap()
+        .spam = 10;
+    let memory = game
+        .ai_memory
+        .diplomatic_memory
+        .get_mut(&(1, HUMAN))
+        .unwrap();
     memory.spam = 0;
     memory.asked_peace = 12;
     game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
@@ -272,7 +283,10 @@ fn human_controlled_slot_zero_still_receives_pending_offers() {
     game.advance_diplomatic_offers();
     assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
     assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
-    assert_eq!(game.ai_diplomatic_memory[&(1, HUMAN)].asked_peace, 12);
+    assert_eq!(
+        game.ai_memory.diplomatic_memory[&(1, HUMAN)].asked_peace,
+        12
+    );
 }
 
 #[test]
@@ -283,10 +297,10 @@ fn native_pair_spam_delays_first_ai_offer_without_delaying_human_offers() {
     let relation = game.diplomacy.get_mut(&(1, 2)).unwrap();
     relation.until = game.turn + 4;
     relation.trust = [2000; 2];
-    assert_eq!(game.ai_diplomatic_memory[&(1, 2)].spam, 3);
+    assert_eq!(game.ai_memory.diplomatic_memory[&(1, 2)].spam, 3);
     for left in [2, 1] {
         game.advance_diplomatic_offers();
-        assert_eq!(game.ai_diplomatic_memory[&(1, 2)].spam, left);
+        assert_eq!(game.ai_memory.diplomatic_memory[&(1, 2)].spam, left);
         assert_eq!(game.pact(1, 2), Pact::Ceasefire);
     }
     game.advance_diplomatic_offers();
@@ -394,10 +408,10 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
             .iter()
             .any(|terms| terms.technologies().next().is_some())
     );
-    let retained = game.ai_tech_wants.clone();
+    let retained = game.ai_memory.tech_wants.clone();
     let quoted = game.tech_sell_price(HUMAN, 1, currency).unwrap();
     let mut cold = game.clone();
-    cold.ai_tech_wants.clear();
+    cold.ai_memory.tech_wants.clear();
     assert_eq!(
         cold.tech_sell_price(HUMAN, 1, currency).unwrap() + 1,
         quoted
@@ -408,7 +422,7 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
         city.specialists = [6, 0, 0];
     }
     assert_eq!(game.tech_sell_price(HUMAN, 1, currency), Some(quoted));
-    assert_eq!(game.ai_tech_wants, retained);
+    assert_eq!(game.ai_memory.tech_wants, retained);
     let human_gold = game.players[HUMAN].gold;
     let gold_delta = offer.terms[1].gold - offer.terms[0].gold;
     let received: Vec<_> = offer.terms[1].technologies().collect();
@@ -417,7 +431,7 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
     assert_eq!(game.players[HUMAN].gold, human_gold + gold_delta);
     assert!(received.into_iter().all(|tech| game.has_tech(HUMAN, tech)));
     assert!(given.into_iter().all(|tech| game.has_tech(1, tech)));
-    assert_eq!(game.ai_tech_wants, retained);
+    assert_eq!(game.ai_memory.tech_wants, retained);
 }
 
 #[test]
@@ -467,10 +481,10 @@ fn positive_most_hated_target_still_suppresses_source_offer_cadence() {
     game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
     // The offer exclusion is independent of whether a war is being prepared.
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    let spam = game.ai_diplomatic_memory[&(1, HUMAN)].spam;
+    let spam = game.ai_memory.diplomatic_memory[&(1, HUMAN)].spam;
     game.advance_diplomatic_offers();
     assert_eq!(game.pact_offer(1), None);
-    assert_eq!(game.ai_diplomatic_memory[&(1, HUMAN)].spam, spam);
+    assert_eq!(game.ai_memory.diplomatic_memory[&(1, HUMAN)].spam, spam);
 }
 
 #[test]

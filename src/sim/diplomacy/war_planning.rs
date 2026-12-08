@@ -1,6 +1,12 @@
 //! AI planning for declaring, preparing, and conducting wars.
 
-use super::*;
+#[cfg(test)]
+use super::super::Terrain;
+use super::super::{City, EIGHT_WAY_DIRS, Government, UnitKind, UnitState};
+use super::{
+    BARBARIANS, HUMAN, Pact, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
+    aggression_war_threshold,
+};
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
 use std::collections::{HashMap, HashSet};
 
@@ -52,7 +58,8 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn ai_war_plan_is_obligated(&self, owner: usize, target: usize) -> bool {
-        self.ai_war_plans
+        self.ai_memory
+            .war_plans
             .get(&(owner, target))
             .is_some_and(|plan| plan.countdown >= 0 && !plan.reason.requires_readiness())
     }
@@ -321,7 +328,8 @@ impl Simulation {
 
     pub(crate) fn coordinated_war_objective(&self, owner: usize) -> Option<WarObjective> {
         let mut optional_preparation = None;
-        self.ai_war_plans
+        self.ai_memory
+            .war_plans
             .iter()
             .filter_map(|(&(planner, target), plan)| {
                 if planner != owner {
@@ -517,9 +525,12 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn ai_on_war_footing(&self, owner: usize) -> bool {
-        self.ai_war_plans.iter().any(|(&(planner, target), plan)| {
-            planner == owner && plan.countdown >= 0 && self.player_alive(target)
-        })
+        self.ai_memory
+            .war_plans
+            .iter()
+            .any(|(&(planner, target), plan)| {
+                planner == owner && plan.countdown >= 0 && self.player_alive(target)
+            })
     }
 
     pub(in crate::sim) fn ai_potentially_hostile(&self, owner: usize, other: usize) -> bool {
@@ -563,7 +574,8 @@ impl Simulation {
     }
 
     pub(super) fn ai_war_countdown(&self, owner: usize, target: usize) -> i32 {
-        self.ai_war_plans
+        self.ai_memory
+            .war_plans
             .get(&(owner, target))
             .map_or(-1, |plan| plan.countdown)
     }
@@ -578,7 +590,7 @@ impl Simulation {
         if self.ai_war_countdown(owner, target) != -1 {
             return;
         }
-        self.ai_war_plans.insert(
+        self.ai_memory.war_plans.insert(
             (owner, target),
             WarPlan {
                 countdown: delay,
@@ -679,7 +691,8 @@ impl Simulation {
                 }
                 {
                     if self
-                        .ai_space_warnings
+                        .ai_memory
+                        .space_warnings
                         .get(&(owner, target))
                         .copied()
                         .unwrap_or(0)
@@ -692,7 +705,7 @@ impl Simulation {
                             .unwrap();
                         relation.trust[side] = (relation.trust[side] - 1000).max(-10_000);
                         let delay = 10 + self.rand_below(6);
-                        self.ai_space_warnings.insert((owner, target), delay);
+                        self.ai_memory.space_warnings.insert((owner, target), delay);
                         if target == HUMAN {
                             self.add_event(format!(
                                 "{} warns that continued spaceship construction may lead to war.",
@@ -769,14 +782,15 @@ impl Simulation {
         }
 
         let plans: Vec<_> = self
-            .ai_war_plans
+            .ai_memory
+            .war_plans
             .iter()
             .filter(|(pair, _)| pair.0 == owner)
             .map(|(&pair, &plan)| (pair, plan))
             .collect();
         for ((owner, target), plan) in plans {
             if !self.player_alive(owner) || !self.player_alive(target) || !self.players[owner].ai {
-                self.ai_war_plans.remove(&(owner, target));
+                self.ai_memory.war_plans.remove(&(owner, target));
                 continue;
             }
             if plan.countdown >= 0 && !self.at_war(owner, target) {
@@ -784,7 +798,8 @@ impl Simulation {
                     .objective
                     .filter(|objective| self.valid_war_objective(owner, target, *objective))
                     .or_else(|| self.choose_war_objective(owner, target));
-                self.ai_war_plans
+                self.ai_memory
+                    .war_plans
                     .get_mut(&(owner, target))
                     .unwrap()
                     .objective = objective;
@@ -792,7 +807,8 @@ impl Simulation {
                     if plan.reason.requires_readiness() {
                         let reason = match objective {
                             None => {
-                                self.ai_war_plans
+                                self.ai_memory
+                                    .war_plans
                                     .get_mut(&(owner, target))
                                     .unwrap()
                                     .countdown = -10;
@@ -832,7 +848,8 @@ impl Simulation {
                         && !self.war_force_ready(owner, objective)
                         && plan.readiness_waited < timeout
                     {
-                        self.ai_war_plans
+                        self.ai_memory
+                            .war_plans
                             .get_mut(&(owner, target))
                             .unwrap()
                             .readiness_waited += 1;
@@ -849,12 +866,14 @@ impl Simulation {
                 }
             }
             if plan.countdown > 0 {
-                self.ai_war_plans
+                self.ai_memory
+                    .war_plans
                     .get_mut(&(owner, target))
                     .unwrap()
                     .countdown -= 1;
             } else if plan.countdown < -1 {
-                self.ai_war_plans
+                self.ai_memory
+                    .war_plans
                     .get_mut(&(owner, target))
                     .unwrap()
                     .countdown += 1;
@@ -876,7 +895,7 @@ impl Simulation {
                 .at_war_with_ally
                 .is_none()
         {
-            self.ai_war_plans.remove(&(owner, target));
+            self.ai_memory.war_plans.remove(&(owner, target));
             return;
         }
         let previous = self.contacted_pact(owner, target);
@@ -895,13 +914,14 @@ impl Simulation {
         };
         // dai_go_to_war commits the diplomatic cooldown before consulting
         // the Senate.
-        self.ai_war_plans.insert(
+        self.ai_memory.war_plans.insert(
             (owner, target),
             WarPlan {
                 countdown: stubbornness,
                 reason,
                 objective: self
-                    .ai_war_plans
+                    .ai_memory
+                    .war_plans
                     .get(&(owner, target))
                     .and_then(|plan| plan.objective),
                 readiness_waited: 0,
@@ -923,11 +943,11 @@ impl Simulation {
             if revolution_helps && self.begin_ai_war_revolution(owner) {
                 // revolution_start runs inside the request above, before
                 // native dai_go_to_war assigns its transient war_target.
-                self.ai_pending_war_targets.insert(owner, target);
+                self.ai_memory.pending_war_targets.insert(owner, target);
                 // Anarchy has no Senate to object.
                 self.resume_ai_war_after_revolution(owner);
             } else {
-                self.ai_war_plans.remove(&(owner, target));
+                self.ai_memory.war_plans.remove(&(owner, target));
             }
             return;
         }
@@ -935,7 +955,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn resume_ai_war_after_revolution(&mut self, owner: usize) {
-        if let Some(target) = self.ai_pending_war_targets.remove(&owner)
+        if let Some(target) = self.ai_memory.pending_war_targets.remove(&owner)
             && self.player_alive(target)
         {
             self.declare_ai_war_now(owner, target);
@@ -949,7 +969,7 @@ impl Simulation {
         let previous = self.contacted_pact(owner, target);
         while !self.at_war(owner, target) {
             if !self.cancel_pact(owner, target) {
-                self.ai_war_plans.remove(&(owner, target));
+                self.ai_memory.war_plans.remove(&(owner, target));
                 return;
             }
         }

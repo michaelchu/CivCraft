@@ -1,6 +1,6 @@
 //! Military base construction and effects.
 
-use super::*;
+use super::{Simulation, Unit, WorkKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Base {
@@ -64,6 +64,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, HUMAN, PillageTarget, Tech, Terrain, UnitKind};
     use super::*;
 
     #[test]

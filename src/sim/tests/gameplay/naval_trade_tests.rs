@@ -105,7 +105,7 @@ impl Simulation {
     pub(crate) fn ai_ferry_registry_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.ai_ferries = Default::default();
+        self.ai_memory.ferries = Default::default();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Sea;
             tile.hut = false;
@@ -136,6 +136,6 @@ impl Simulation {
             && released
             && appointed
             && death_released
-            && self.ai_ferries.valid(&self.units)
+            && self.ai_memory.ferries.valid(&self.units)
     }
 }

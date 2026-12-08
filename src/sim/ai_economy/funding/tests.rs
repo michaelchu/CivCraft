@@ -1,3 +1,5 @@
+use super::super::super::{Pact, offset_native_by_map};
+use super::super::{Building, UnitKind};
 use super::*;
 
 #[test]

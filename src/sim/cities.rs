@@ -2,7 +2,12 @@
 
 pub(super) mod observations;
 
-use super::*;
+#[cfg(test)]
+use super::MapWrap;
+use super::{
+    BARBARIANS, Building, City, EffectKind, Government, HUMAN, Simulation, Tech, Unit, UnitKind,
+    VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
+};
 
 mod production;
 use crate::rules::Genus;
@@ -111,7 +116,7 @@ impl Simulation {
             .unit_removed(self.turn, &unit, lifecycle::UnitRemoval::FoundedCity);
         self.units.remove(index);
         self.discard_unit_ai(unit_id);
-        self.ai_settlement_targets.remove(&unit_id);
+        self.ai_memory.settlement_targets.remove(&unit_id);
         let name = self.create_city(unit.owner, unit.x, unit.y);
         let city = self.cities.last_mut().unwrap();
         city.add_citizen_nationality(unit.nationality, 1);
@@ -622,6 +627,7 @@ impl Simulation {
         let Some(city_index) = self.city_index_by_id(city_id) else {
             return;
         };
+        self.start_resistance(city_index);
         if !self.can_produce(&self.cities[city_index], self.cities[city_index].production) {
             self.cities[city_index].production = self.choose_ai_production(unit.owner, city_id);
         }

@@ -10,7 +10,7 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
-use super::*;
+use super::{Building, City, EffectKind, Government, HUMAN, Simulation, Tech, trace};
 mod observation;
 
 mod city_manager;
@@ -198,7 +198,7 @@ impl Simulation {
     ) -> CityForecast {
         let [science, gold, luxury] = self.split_city_trade(city, trade, rates);
         let (disorder, happy) = self.city_mood(city, luxury);
-        CityForecast {
+        let mut forecast = CityForecast {
             food,
             shields,
             trade,
@@ -211,7 +211,10 @@ impl Simulation {
             gold: if disorder { 0 } else { gold },
             support: self.city_unit_upkeep(city),
             building_upkeep: self.building_upkeep(city),
-        }
+        };
+        // A starving city does not celebrate.
+        forecast.happy &= forecast.food_surplus(city.size, forecast.support.food) >= 0;
+        forecast
     }
 
     /// Replaces the player's rates. Like Freeciv's rate packet, the split must

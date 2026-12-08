@@ -1,6 +1,6 @@
 //! Accessors for AI strategy, diplomacy, vassalage and religion catalogs.
 
-use super::*;
+use super::{OnceLock, technologies};
 
 pub(crate) use crate::rules::policies::{
     DiplomacyCatalog, FaithDefinition, GovernmentSituationCatalog, NegotiationPolicy,

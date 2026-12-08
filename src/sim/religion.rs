@@ -1,6 +1,6 @@
 //! Owner-authorized religion: bounded influence, automatic spread and public faith.
 use super::notifications::{NotificationCategory, NotificationPriority};
-use super::*;
+use super::{BARBARIANS, City, HUMAN, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 pub(crate) use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
 use serde::{Deserialize, Serialize};

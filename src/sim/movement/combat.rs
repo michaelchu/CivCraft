@@ -1,6 +1,13 @@
 //! Combat outcome calculation and the state changes caused by attacks.
 
-use super::*;
+use super::super::{
+    BARBARIANS, Base, Building, POWER_FACTOR, apply_percent_bonus, combat_win_chance,
+    military_observation, percent_of,
+};
+use super::{
+    EffectKind, HUMAN, MovementRules, Simulation, Unit, UnitKind, VisualEvent,
+    campaign_move_fragments, lifecycle,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PhysicalAttackResult {
@@ -240,7 +247,7 @@ impl Simulation {
         apply_percent_bonus(power, fortify_bonus)
     }
 
-    fn defend_bonus_against(
+    pub(in crate::sim) fn defend_bonus_against(
         &self,
         defender_owner: usize,
         attacker: UnitKind,
@@ -248,6 +255,14 @@ impl Simulation {
         y: i32,
         building: Option<Building>,
     ) -> i32 {
+        // A city in resistance defends no better than open ground.
+        if self
+            .cities
+            .iter()
+            .any(|city| (city.x, city.y) == (x, y) && city.resisting() > 0)
+        {
+            return 0;
+        }
         let attacker_type = Unit::new(0, defender_owner, attacker, x, y);
         let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
             self,
@@ -931,7 +946,7 @@ impl Simulation {
                         attacker: a,
                         defender: d,
                         city: self.city_at(nx, ny).cloned(),
-                        bombard_effects: false,
+                        trajectory: None,
                         battle_ended: false,
                     },
                 }
@@ -1022,7 +1037,7 @@ impl Simulation {
                     defender: defender.clone(),
                     hp,
                     city: self.city_at(nx, ny).cloned(),
-                    bombard_effects: false,
+                    trajectory: None,
                     battle_ended: true,
                 },
             )));
@@ -1232,6 +1247,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::Pact;
+    use super::super::Terrain;
     use super::*;
 
     fn flat_combat_game() -> Simulation {
@@ -1342,7 +1359,7 @@ mod tests {
         game.tile_mut(11, 24).terrain = Terrain::Grassland;
         let attacker = game.make_unit(1, HUMAN, UnitKind::Battleship, 10, 24);
         let defender = game.make_unit(2, 1, UnitKind::Warrior, 11, 24);
-        let cap = super::super::combat_rules::selected().low_firepower_nonnat_bombard;
+        let cap = crate::sim::combat_rules::selected().low_firepower_nonnat_bombard;
 
         assert_eq!(
             game.cap_non_native_bombard_firepower(&attacker, &defender, 4, 3),

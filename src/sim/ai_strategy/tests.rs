@@ -1,3 +1,4 @@
+use super::super::diplomacy;
 use super::*;
 
 #[test]
@@ -24,7 +25,7 @@ fn assessments_are_read_only_and_missing_identity_has_neutral_preferences() {
     game.units.clear();
     game.cities.clear();
     game.diplomacy.clear();
-    game.ai_war_plans.clear();
+    game.ai_memory.war_plans.clear();
     game.players[1].gold = 5000;
     let before = game.clone();
     let assessment = game.strategic_priorities(1);
@@ -77,7 +78,7 @@ fn unmet_targets_and_defeated_enemies_do_not_create_military_pressure() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     crate::scenarios::strategy_pair_fixture(&mut game);
     game.diplomacy.remove(&(1, 2));
-    game.ai_war_plans.insert(
+    game.ai_memory.war_plans.insert(
         (1, 2),
         diplomacy::WarPlan {
             countdown: 3,

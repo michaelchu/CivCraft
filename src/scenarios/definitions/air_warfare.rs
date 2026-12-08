@@ -9,7 +9,8 @@
 //!   base-only stationing, bombardment/precision bombing, Air Superiority CAP,
 //!   passive SAM/AA defense, forward rebasing, recon, and air production.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Checks, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

@@ -1,6 +1,6 @@
 //! Civilization score and ranking calculations.
 
-use super::*;
+use super::{BARBARIANS, Simulation, percent_of};
 
 pub(super) const TURN_LIMIT: i32 = 540;
 /// Percent of the world's land and of its people that dominates it.
@@ -242,6 +242,7 @@ mod tests {
         assert_eq!(super::title_for(i32::MAX), 14);
     }
 
+    use super::super::{Building, HUMAN};
     use super::*;
 
     #[test]

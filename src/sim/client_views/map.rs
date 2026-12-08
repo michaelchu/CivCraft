@@ -1,6 +1,10 @@
 //! Map, minimap, and world rendering projections.
 
-use super::*;
+use super::super::{City, HUMAN, ObservedCity, Simulation, Unit};
+use super::{
+    Building, MinimapCityView, MinimapTileView, Production, RenderTileView, RenderedCityView,
+    RenderedUnitView,
+};
 
 impl Simulation {
     pub(crate) fn territory_border_owner_view(&self, x: i32, y: i32) -> Option<usize> {
@@ -217,6 +221,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
+            celebrating: city.owner == HUMAN && self.city_rapture.contains_key(&city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
@@ -229,6 +234,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{UnitKind, UnitLook};
     use super::*;
 
     #[test]

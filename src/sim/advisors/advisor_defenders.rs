@@ -1,6 +1,10 @@
 //! Advisor evaluation of city defense needs and defender production.
 
-use super::*;
+use super::super::{Base, Unit, unit_catalog};
+use super::{
+    ADVISOR_POWER_DIVIDER, City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag,
+    UnitKind,
+};
 
 impl Simulation {
     pub(in crate::sim) fn defender_versus(&self, city: &City, attacker: &Unit) -> Option<Unit> {

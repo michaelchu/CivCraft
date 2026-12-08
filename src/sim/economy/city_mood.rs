@@ -1,6 +1,7 @@
 //! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
 
-use super::*;
+use super::{Building, City, EffectKind, Government, HUMAN, Simulation, ruleset};
+use crate::sim::{VisualEvent, notifications};
 
 #[derive(Clone, Copy)]
 struct CitizenFeelingCounts {
@@ -35,8 +36,49 @@ impl Simulation {
             city.size >= ruleset::CityEconomySettings::campaign().celebrate_size_limit
                 && unhappy == 0
                 && angry == 0
+                && city.resisting() == 0
                 && happy >= (city.size + 1) / 2,
         )
+    }
+
+    /// Counts a turn of We Love the King Day, announcing its start and end.
+    pub(in crate::sim) fn record_celebration(&mut self, index: usize, celebrating: bool) {
+        let id = self.cities[index].id;
+        if celebrating {
+            let turns = self.city_rapture.entry(id).or_default();
+            *turns = turns.wrapping_add(1);
+            if *turns == 1 {
+                self.announce_celebration(index, false);
+            }
+        } else if self.city_rapture.remove(&id).is_some() {
+            self.announce_celebration(index, true);
+        }
+    }
+
+    fn announce_celebration(&mut self, index: usize, ended: bool) {
+        let city = &self.cities[index];
+        if city.owner != HUMAN {
+            return;
+        }
+        let (id, x, y, name) = (city.id, city.x, city.y, city.name.clone());
+        self.publish_visual_event(VisualEvent::Celebration {
+            x,
+            y,
+            city: name.clone(),
+            ended,
+        });
+        let text = if ended {
+            format!("We Love the King Day has ended in {name}.")
+        } else {
+            format!("{name} celebrates We Love the King Day.")
+        };
+        self.add_contextual_notification(
+            text,
+            notifications::NotificationCategory::City,
+            notifications::NotificationPriority::Important,
+            Some(id),
+            None,
+        );
     }
 
     pub(in crate::sim) fn city_feelings(&self, city: &City, luxury: i32) -> (i32, i32, i32) {
@@ -312,7 +354,9 @@ impl Simulation {
             self.city_rule_effect(city, kind, None, None, None, false, government, None)
         };
         let base = self.city_base_content(city, government);
-        let specialists = city.specialists.iter().sum::<i32>().clamp(0, city.size);
+        // Resisters, like specialists, take no mood of their own.
+        let specialists =
+            (city.specialists.iter().sum::<i32>() + city.resisting()).clamp(0, city.size);
         let mut content = (base.min(city.size).max(0) - specialists).max(0);
         let mut angry = (-base).clamp(0, city.size - specialists);
         let mut unhappy = (city.size - specialists - content - angry).max(0);
@@ -421,3 +465,151 @@ fn luxury_faces(luxuries: i32, marketplace: bool) -> i32 {
 #[cfg(test)]
 #[path = "luxury_tests.rs"]
 mod luxury_tests;
+
+#[cfg(test)]
+mod celebration_tests {
+    use super::*;
+    use crate::sim::{Command, HUMAN, VisualEvent};
+    use crate::world::{Terrain, TerrainBase};
+
+    fn city_of(size: i32) -> Simulation {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.create_city(HUMAN, 20, 24);
+        game.cities[0].size = size;
+        game
+    }
+
+    fn celebrates(game: &Simulation) -> bool {
+        game.city_mood(&game.cities[0], 100).1
+    }
+
+    #[test]
+    fn a_happy_city_celebrates_from_size_six() {
+        assert!(!celebrates(&city_of(5)));
+        assert!(celebrates(&city_of(6)));
+    }
+
+    #[test]
+    fn a_resisting_city_does_not_celebrate() {
+        let mut game = city_of(8);
+        game.cities[0].foreign_citizens = vec![(1, 2)];
+        game.cities[0].resisters = vec![(1, 1)];
+        assert!(!celebrates(&game));
+    }
+
+    #[test]
+    fn a_starving_city_does_not_celebrate() {
+        let game = city_of(6);
+        let forecast = |food| {
+            game.city_forecast_from_outputs_at_rates(&game.cities[0], (food, 0, 200), [0, 0, 100])
+        };
+        assert!(forecast(100).happy);
+        assert!(!forecast(0).happy);
+    }
+
+    #[test]
+    fn the_celebration_is_announced_once_when_it_starts() {
+        let mut game = city_of(6);
+        game.enable_visual_events();
+        let notices = |game: &Simulation| {
+            game.notifications
+                .iter()
+                .filter(|notice| notice.text.contains("celebrates We Love"))
+                .count()
+        };
+        game.record_celebration(0, true);
+        game.record_celebration(0, true);
+        assert_eq!(notices(&game), 1);
+        assert_eq!(game.take_visual_events().len(), 1);
+        game.record_celebration(0, false);
+        game.record_celebration(0, true);
+        assert_eq!(notices(&game), 2);
+    }
+    #[test]
+    fn the_celebration_is_shown_over_its_own_city() {
+        let mut game = city_of(6);
+        game.create_city(HUMAN, 30, 24);
+        game.enable_visual_events();
+        game.record_celebration(1, true);
+        let name = game.cities[1].name.clone();
+        assert!(matches!(
+            game.take_visual_events().front(),
+            Some(VisualEvent::Celebration { x: 30, y: 24, city, ended: false }) if *city == name
+        ));
+        let view = |game: &Simulation| game.rendered_city_override_view(&game.cities[1]);
+        assert!(view(&game).celebrating);
+
+        game.record_celebration(1, false);
+        assert!(!view(&game).celebrating);
+        assert!(matches!(
+            game.take_visual_events().front(),
+            Some(VisualEvent::Celebration { ended: true, .. })
+        ));
+        game.record_celebration(1, false);
+        assert!(game.take_visual_events().is_empty());
+    }
+    #[test]
+    fn a_rival_celebrates_without_telling_us() {
+        let mut game = city_of(6);
+        game.create_city(1, 30, 24);
+        game.cities[1].size = 6;
+        game.enable_visual_events();
+        let before = game.notifications.len();
+        game.record_celebration(1, true);
+        assert!(
+            !game
+                .rendered_city_override_view(&game.cities[1])
+                .celebrating
+        );
+        game.record_celebration(1, false);
+        assert!(game.take_visual_events().is_empty());
+        assert_eq!(game.notifications.len(), before);
+    }
+
+    /// Whole turns, so that the end of turn has to do the reporting.
+    #[test]
+    fn real_turns_start_and_end_a_celebration() {
+        let mut game = city_of(6);
+        // A rival far away keeps the game from being won.
+        game.create_city(1, 50, 40);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        let city = &mut game.cities[0];
+        city.buildings
+            .extend([Building::TEMPLE, Building::CATHEDRAL, Building::COLOSSEUM]);
+        let (x, y) = (city.x, city.y);
+        for dy in -3..=3 {
+            for dx in -3..=3 {
+                if let Some((x, y)) = game.map_wrap.offset(x, y, dx, dy) {
+                    let tile = game.tile_mut(x, y);
+                    tile.terrain = Terrain::Grassland;
+                    tile.base_terrain = TerrainBase::Grassland;
+                    tile.irrigation = true;
+                    tile.road = true;
+                }
+            }
+        }
+        game.players[HUMAN].rates = [40, 0, 60];
+        game.enable_visual_events();
+        let reports = |game: &mut Simulation| -> Vec<bool> {
+            game.take_visual_events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    VisualEvent::Celebration { ended, .. } => Some(ended),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            assert!(game.apply(Command::EndTurn));
+            seen.extend(reports(&mut game));
+        }
+        assert_eq!(seen, [false], "one start over several happy turns");
+
+        game.cities[0].size = 5;
+        assert!(game.apply(Command::EndTurn));
+        assert_eq!(reports(&mut game), [true]);
+    }
+}

@@ -1,6 +1,7 @@
 //! Tile visibility and map-layer drawing for the rendered world.
 
-use super::*;
+use super::super::{Assets, Base, Game, Terrain, TileGeometry, fog, map_view};
+use super::{TILE_H, TILE_W, Vec2, render_neighbor, vec2};
 
 fn should_draw_territory_edge(owner: usize, neighbor: Option<Option<usize>>) -> bool {
     neighbor != Some(Some(owner))

@@ -1,6 +1,6 @@
 //! Ruleset-driven hitpoint recovery and attrition.
 
-use super::*;
+use super::{EffectKind, Simulation, Unit, UnitKind, percent_of};
 use crate::sim::movement_rules::MovementRules;
 
 impl Simulation {
@@ -91,6 +91,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Base, Building, HUMAN, Terrain, UnitState};
     use super::*;
 
     fn site_game() -> Simulation {

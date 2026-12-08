@@ -1,7 +1,7 @@
 //! Civ III's draft: with Nationalism a large city gives up a citizen for a
 //! conscript, and resents it for a while.
 
-use super::*;
+use super::{City, Government, Production, Simulation, Tech, UnitKind};
 
 /// A smaller city has no one to spare.
 const MIN_SIZE: i32 = 7;
@@ -98,6 +98,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, HUMAN};
     use super::*;
     use crate::sim::diplomacy::war_planning_game;
 

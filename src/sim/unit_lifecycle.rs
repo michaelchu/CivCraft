@@ -1,19 +1,20 @@
 //! Unit creation, loss, capture, and state cleanup.
 
-use super::*;
+use super::{City, Simulation, Unit, UnitKind, ferries, lifecycle};
 
 impl Simulation {
     pub(in crate::sim) fn prune_unit_ai_state(&mut self) {
         let ids: std::collections::BTreeSet<_> = self
-            .ai_ground_targets
+            .ai_memory
+            .ground_targets
             .keys()
-            .chain(self.ai_settlement_targets.keys())
-            .chain(self.ai_ferries.boats.keys())
-            .chain(self.ai_ferries.passengers.keys())
-            .chain(self.ai_guard_targets.keys())
-            .chain(self.ai_unit_guards.keys())
+            .chain(self.ai_memory.settlement_targets.keys())
+            .chain(self.ai_memory.ferries.boats.keys())
+            .chain(self.ai_memory.ferries.passengers.keys())
+            .chain(self.ai_memory.guard_targets.keys())
+            .chain(self.ai_memory.unit_guards.keys())
             .chain(self.unit_goto_tiles.keys())
-            .chain(self.ai_worker_tasks.iter())
+            .chain(self.ai_memory.worker_tasks.iter())
             .copied()
             .filter(|id| self.unit_by_id(*id).is_none())
             .collect();
@@ -28,11 +29,11 @@ impl Simulation {
     pub(in crate::sim) fn discard_unit_ai(&mut self, id: u32) {
         self.list_order.forget_unit(id);
         self.unit_goto_tiles.remove(&id);
-        self.ai_worker_tasks.remove(&id);
+        self.ai_memory.worker_tasks.remove(&id);
         self.forget_ai_guard_unit(id);
-        self.ai_ferries.forget(id);
-        self.ai_ground_targets.remove(&id);
-        self.ai_settlement_targets.remove(&id);
+        self.ai_memory.ferries.forget(id);
+        self.ai_memory.ground_targets.remove(&id);
+        self.ai_memory.settlement_targets.remove(&id);
     }
 
     pub(in crate::sim) fn spawn_unit(
@@ -64,7 +65,7 @@ impl Simulation {
             self.record_visibility_render_scope(&unit, (x, y), (x, y));
         }
         if Self::is_ai_ferry(kind) {
-            self.ai_ferries.boats.insert(
+            self.ai_memory.ferries.boats.insert(
                 id,
                 ferries::BoatRecord {
                     owner,

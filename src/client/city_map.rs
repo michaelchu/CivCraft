@@ -1,5 +1,8 @@
 //! City worker allocation uses the main map's terrain renderer and projection.
-use super::*;
+use super::{
+    Assets, CityManagerView, Color, GOLD, Game, Rect, TILE_W, UiAction, Vec2, WHITE, city_screen,
+    draw_diamond, draw_line, get_internal_gl, screen_dpi_scale, ui_pointer, vec2, world,
+};
 
 pub(super) struct CityMapLayout {
     pub bounds: Rect,
@@ -146,6 +149,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::MapWrap;
     use super::*;
     #[test]
     fn adjacent_worked_tiles_share_one_edge() {

@@ -1,6 +1,7 @@
 //! Loss of a major tax center while the surviving cities defend a frontier.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

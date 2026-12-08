@@ -1,6 +1,9 @@
 //! Village discovery outcomes and rewards.
 
-use super::*;
+use super::{
+    BARBARIANS, EIGHT_WAY_DIRS, HUMAN, MoveResult, Simulation, Tech, UnitKind, VisualEvent,
+    lifecycle, research_observation,
+};
 use crate::rules::native::NativeVillageReward;
 
 // Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override

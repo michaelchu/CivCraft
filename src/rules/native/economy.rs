@@ -1,6 +1,6 @@
 //! City economy and resource yield overrides.
 
-use super::*;
+use super::OnceLock;
 
 pub(crate) struct EconomyCatalog {
     pub(crate) city: NativeCityEconomy,
@@ -63,7 +63,7 @@ pub(crate) fn economy() -> &'static EconomyCatalog {
                 no_trade_size: 0,
                 full_trade_size: 1,
                 gold_upkeep_style: NativeGoldUpkeepStyle::Mixed,
-                celebrate_size_limit: 3,
+                celebrate_size_limit: 6,
             },
             resources: vec![
                 res("Gold", 0, 0, 6),

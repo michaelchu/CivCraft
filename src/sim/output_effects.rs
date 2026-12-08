@@ -1,6 +1,8 @@
 //! Ruleset effects that modify city and player output.
 
-use super::*;
+#[cfg(test)]
+use super::Government;
+use super::{City, Simulation};
 
 impl Simulation {
     #[cfg(test)]
@@ -27,6 +29,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Building, Government, HUMAN};
     use super::*;
 
     #[test]
@@ -80,6 +83,7 @@ mod tests {
 
 #[cfg(test)]
 mod city_output_tests {
+    use super::super::{BARBARIANS, Building, Government, Terrain, offset_native_by_map};
     use super::*;
 
     fn fixture() -> Simulation {
@@ -253,7 +257,7 @@ mod city_output_tests {
             2
         );
         city.was_happy = true;
-        city.size = 3;
+        city.size = 6;
         //was_happy alone is NOT CityStatus Celebration.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
@@ -362,7 +366,7 @@ mod city_output_tests {
             1
         );
         city.was_happy = true;
-        city.size = 3;
+        city.size = 6;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
             2
@@ -372,7 +376,7 @@ mod city_output_tests {
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
             3
         );
-        city.size = 2;
+        city.size = 5;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
             2

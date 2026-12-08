@@ -1,7 +1,7 @@
 //! Elections for the United Nations Secretary-General, and with them the
 //! diplomatic victory.
 
-use super::*;
+use super::{BARBARIANS, HUMAN, Pact, Simulation};
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
 

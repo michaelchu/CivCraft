@@ -1,6 +1,9 @@
 //! Civil war and civilization split resolution.
 
-use super::*;
+use super::{
+    BARBARIANS, Building, City, EffectKind, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS,
+    Player, Simulation, Spaceship, Tech, TreatyMap, lifecycle, research_observation,
+};
 use crate::rules::engine_rules::RulesetData;
 
 impl Simulation {
@@ -153,11 +156,12 @@ impl Simulation {
         // daiplayer.c:dai_player_copy copies retained advisor wants during
         // player splits; they are nevertheless transient across save/load.
         let wants = self
-            .ai_tech_wants
+            .ai_memory
+            .tech_wants
             .get(&owner)
             .cloned()
             .unwrap_or_else(|| vec![0.0; Tech::storage_len()]);
-        self.ai_tech_wants.insert(rebel, wants);
+        self.ai_memory.tech_wants.insert(rebel, wants);
         self.spaceships.push(Spaceship::default());
         self.nation_scores.push(NationScore::default());
         self.transfer_map_observations(owner, rebel, TreatyMap::World, |_| true);

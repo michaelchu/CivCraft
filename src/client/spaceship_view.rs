@@ -3,7 +3,11 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::*;
+use super::{
+    Assets, BLACK, Color, GRAY, Game, HUMAN, Image, Overlay, Rect, Texture2D, UiAction, Vec2,
+    WHITE, draw_line, draw_rectangle, draw_rectangle_lines, draw_text, draw_texture,
+    measure_cached, screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::{centred, exit_box, sprite};
 use crate::sim::SpaceshipPartView;
 use std::collections::HashMap;

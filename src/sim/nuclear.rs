@@ -2,7 +2,10 @@
 //! and fallout, city population halving, 50% city improvement destruction, 50%
 //! unit kill with survivor HP halving, and empire-wide SDI Defense).
 
-use super::*;
+use super::{
+    Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
+    presentation,
+};
 /// Every nuclear action consumes the weapon: `explode_nuclear`, `nuke_city`
 /// and `nuke_units` are all "consuming always" in the campaign ruleset.
 fn nuclear_action_consumes_weapon(action: &str) -> bool {
@@ -449,6 +452,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{City, Command, Government, HUMAN, MOVE_FRAGMENTS, Pact, Tech, Terrain};
     use super::*;
     use crate::random::GameRng;
 

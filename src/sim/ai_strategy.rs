@@ -1,5 +1,5 @@
 //! Shared, read-only AI policy. Advisor legality and emergency rules still apply.
-use super::*;
+use super::{Building, Government, Pact, Simulation, Tech, ai_traits};
 use crate::rules::native::StrategyCatalog;
 use serde::Serialize;
 
@@ -187,13 +187,17 @@ impl Simulation {
                     && self.contacted_pact(owner, target) == Some(Pact::War)
             })
             .count();
-        let preparing = self.ai_war_plans.iter().any(|(&(planner, target), plan)| {
-            planner == owner
-                && self.player_alive(target)
-                && self.contacted_pact(owner, target).is_some()
-                && !self.at_war(owner, target)
-                && plan.countdown >= 0
-        });
+        let preparing = self
+            .ai_memory
+            .war_plans
+            .iter()
+            .any(|(&(planner, target), plan)| {
+                planner == owner
+                    && self.player_alive(target)
+                    && self.contacted_pact(owner, target).is_some()
+                    && !self.at_war(owner, target)
+                    && plan.countdown >= 0
+            });
         let space_program = self.ai_space_commitment(owner);
         let space_research_goal = space_program
             .then(|| {

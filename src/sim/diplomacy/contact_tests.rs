@@ -1,5 +1,8 @@
 //! Regression tests for diplomacy behavior, including edge cases and interactions with the simulation.
 
+use super::super::{
+    Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
+};
 use super::*;
 
 #[test]

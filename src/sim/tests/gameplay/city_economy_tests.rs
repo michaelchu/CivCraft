@@ -6,7 +6,7 @@ impl Simulation {
     pub(crate) fn ai_government_test(&mut self) -> (bool, bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
-        self.ai_government_cache.clear();
+        self.ai_memory.government_cache.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Plains;
             tile.resource = Some(Resource::Wheat);
@@ -101,7 +101,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.city_rapture.clear();
-        self.ai_government_cache.clear();
+        self.ai_memory.government_cache.clear();
         self.players[1].government = Government::COMMUNISM;
         self.players[1].known.clear();
         self.players[1].gold = 100_000;
@@ -157,7 +157,7 @@ impl Simulation {
         // distance component. At distance 18, 9% of gross food is wasted.
         let waste = self.government_food_output(&remote, 100, Government::COMMUNISM) == 91;
         self.players[1].government = Government::REPUBLIC;
-        city.size = 3;
+        city.size = 6;
         city.was_happy = false;
         let ordinary_trade = self.city_tile_yields(&city, city.x, city.y, true, None).2;
         city.was_happy = true;

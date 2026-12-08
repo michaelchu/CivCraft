@@ -1,11 +1,15 @@
 //! Non-blocking playback of real simulation events; campaign state stays final.
-use super::*;
+use super::{
+    Assets, Base, Color, Game, HUMAN, PresentationEventView, RenderedCityView, RenderedUnitView,
+    TILE_W, Vec2, WORLD_ART_SCALE, WorkKind, draw_circle, draw_circle_lines, draw_line, get_time,
+    map_view, vec2, world,
+};
 use std::collections::{BTreeMap, VecDeque};
 
 const COMBAT_EXPLOSION_SECONDS: f64 = 0.100;
 
 fn combat_impact_duration(combat: &crate::sim::CombatPresentationView) -> f64 {
-    if combat.bombard_effects {
+    if combat.trajectory.is_some() {
         if combat.impact_duration > 0.0 {
             combat.impact_duration
         } else {
@@ -109,6 +113,7 @@ pub(super) fn configure_event_combat_timing(
 ) {
     use super::tileset::UnitArtAction::*;
     match event {
+        PresentationEventView::Celebration { .. } => {}
         PresentationEventView::Combat(combat) => {
             combat.round_durations = (0..combat.hp.len().saturating_sub(1).max(1))
                 .map(|round| {
@@ -134,12 +139,10 @@ pub(super) fn configure_event_combat_timing(
             } else {
                 0.0
             };
-            combat.impact_duration = if combat.bombard_effects {
-                art.bomb_effect_duration_seconds()
+            combat.impact_duration = combat.trajectory.map_or(0.0, |trajectory| {
+                art.trajectory_duration_seconds(trajectory)
                     .unwrap_or(COMBAT_EXPLOSION_SECONDS)
-            } else {
-                0.0
-            };
+            });
             combat.duration = combat.round_durations.iter().sum::<f64>()
                 + combat.result_duration
                 + combat_impact_duration(combat);
@@ -400,7 +403,8 @@ impl Playback {
             | PresentationEventView::FoundCity { unit, .. } => {
                 vec![(unit.clone(), vec2(0.0, 0.0))]
             }
-            PresentationEventView::WorkStarted { .. }
+            PresentationEventView::Celebration { .. }
+            | PresentationEventView::WorkStarted { .. }
             | PresentationEventView::Fortify { .. }
             | PresentationEventView::EnterHut { .. } => Vec::new(),
             PresentationEventView::Combat(combat) => {
@@ -603,6 +607,7 @@ fn sound_requests(
         }
     };
     match event {
+        PresentationEventView::Celebration { .. } => {} // The clip is silent.
         PresentationEventView::Move { unit, .. } => request(unit, "RUN", 0.0),
         PresentationEventView::Capture { unit, .. } => request(unit, "CAPTURE", 0.0),
         PresentationEventView::FoundCity { unit, .. } => request(unit, "BUILD", 0.0),
@@ -652,9 +657,14 @@ fn sound_requests(
                     }
                 }
             }
-            if combat.bombard_effects {
+            if let Some(trajectory) = combat.trajectory {
                 let impact_start = (combat.duration - combat_impact_duration(combat)).max(0.0);
-                request(&combat.attacker, "BOMB_EFFECT", impact_start);
+                let action = match trajectory {
+                    crate::sim::Trajectory::Hit(_) => "TRAJECTORY_HIT",
+                    crate::sim::Trajectory::MissLand => "TRAJECTORY_MISS_LAND",
+                    crate::sim::Trajectory::MissWater => "TRAJECTORY_MISS_WATER",
+                };
+                request(&combat.attacker, action, impact_start);
             }
         }
         PresentationEventView::AirMission(_) => unreachable!("handled above"),
@@ -990,6 +1000,7 @@ impl Game {
             let mut clip_progress = progress;
             let mut clip_duration = event.duration() as f32;
             let action = match event {
+                PresentationEventView::Celebration { .. } => unreachable!("has no actors"),
                 PresentationEventView::Move { .. } => Action::Run,
                 PresentationEventView::Capture { .. } => Action::Capture,
                 PresentationEventView::FoundCity { .. } => Action::Build,
@@ -1043,7 +1054,7 @@ impl Game {
             }
         }
         if let PresentationEventView::Combat(combat) = event
-            && combat.bombard_effects
+            && let Some(trajectory) = combat.trajectory
         {
             let impact_duration = combat_impact_duration(combat);
             let elapsed = self.playback.progress() as f64 * event.duration();
@@ -1052,8 +1063,8 @@ impl Game {
                 let center = project(combat.defender.x, combat.defender.y);
                 let effect_progress = ((elapsed - explosion_start) / impact_duration.max(0.001))
                     .clamp(0.0, 1.0) as f32;
-                if !assets.art_tileset.draw_bomb_effect(
-                    combat.attacker.facing,
+                if !assets.art_tileset.draw_trajectory(
+                    trajectory,
                     effect_progress,
                     center,
                     view.zoom,
@@ -1081,6 +1092,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{CombatVisual, Command, UnitKind, VisualEvent};
     use super::*;
     use crate::sim::{Contamination, PillageTarget, Simulation};
 
@@ -1145,7 +1157,7 @@ mod tests {
                 defender,
                 hp: vec![(3, 3), (2, 0)],
                 city: Some(city),
-                bombard_effects: false,
+                trajectory: None,
                 battle_ended: true,
             })));
         let PresentationEventView::Combat(combat) = &mut first else {
@@ -1230,7 +1242,7 @@ mod tests {
             defender,
             hp: vec![(3, 3), (2, 3), (2, 0)],
             city: None,
-            bombard_effects: false,
+            trajectory: None,
             battle_ended: true,
         }));
         let PresentationEventView::Combat(mut combat) = sim.presentation_event_view_for_test(event)
@@ -1239,9 +1251,9 @@ mod tests {
         };
         // Ordinary lethal combat ends with the unit's own death clip.
         assert_eq!(combat_impact_duration(&combat), 0.0);
-        combat.bombard_effects = true;
+        combat.trajectory = Some(crate::sim::Trajectory::Hit(0));
         assert_eq!(combat_impact_duration(&combat), 0.1);
-        combat.bombard_effects = false;
+        combat.trajectory = None;
         combat.round_durations = vec![0.5, 0.75];
         combat.result_duration = 0.8;
         combat.duration = 2.15;
@@ -1275,7 +1287,7 @@ mod tests {
             defender,
             hp: vec![(3, 3), (2, 1), (2, 0)],
             city: None,
-            bombard_effects: false,
+            trajectory: None,
             battle_ended: true,
         }));
         let requests = sound_requests_for(&sim, event, Some(attacker_id));
@@ -1405,7 +1417,7 @@ mod tests {
                 defender: defender.clone(),
                 hp,
                 city: None,
-                bombard_effects: false,
+                trajectory: None,
                 battle_ended: true,
             }));
             let requests = sound_requests_for(&sim, event, Some(attacker.id));
@@ -1617,15 +1629,15 @@ mod tests {
             vec!["RUN"]
         );
 
-        // 5. Non-aircraft artillery bombardment schedules BOMB_EFFECT alongside ATTACK1.
+        // 5. Non-aircraft artillery bombardment sounds its shell's landing after ATTACK1.
         let art_sounds = sound_requests_for(
             &sim,
             VisualEvent::Combat(Box::new(CombatVisual {
-                attacker: artillery_unit,
+                attacker: artillery_unit.clone(),
                 defender: defender_unit.clone(),
                 hp: vec![(3, 3), (3, 2)],
                 city: None,
-                bombard_effects: true,
+                trajectory: Some(crate::sim::Trajectory::Hit(2)),
                 battle_ended: true,
             })),
             Some(artillery),
@@ -1635,8 +1647,27 @@ mod tests {
                 .iter()
                 .map(|r| r.action.as_str())
                 .collect::<Vec<_>>(),
-            vec!["ATTACK1", "BOMB_EFFECT"]
+            vec!["ATTACK1", "TRAJECTORY_HIT"]
         );
+
+        for (trajectory, action) in [
+            (crate::sim::Trajectory::MissLand, "TRAJECTORY_MISS_LAND"),
+            (crate::sim::Trajectory::MissWater, "TRAJECTORY_MISS_WATER"),
+        ] {
+            let sounds = sound_requests_for(
+                &sim,
+                VisualEvent::Combat(Box::new(CombatVisual {
+                    attacker: artillery_unit.clone(),
+                    defender: defender_unit.clone(),
+                    hp: vec![(3, 3)],
+                    city: None,
+                    trajectory: Some(trajectory),
+                    battle_ended: true,
+                })),
+                Some(artillery),
+            );
+            assert_eq!(sounds.last().map(|r| r.action.as_str()), Some(action));
+        }
 
         // 6. ICBM detonation schedules RUN (trail) -> DEATH (mushroom cloud);
         //    SDI interception schedules RUN -> SDI_EFFECT (Laser) -> VICTORY (mid-air blast).

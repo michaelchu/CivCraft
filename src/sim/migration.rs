@@ -10,7 +10,7 @@
 //! `9ff184b6eb128ca636c7ad6269e27aa959600006`, with culture from
 //! `common/culture.c::city_culture`.
 
-use super::*;
+use super::{City, EffectKind, HUMAN, Simulation, lifecycle, percent_of};
 use crate::rules::Genus;
 use std::collections::HashMap;
 
@@ -527,6 +527,7 @@ pub(crate) const fn selected_citizen_nationality() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Building, UnitKind};
     use super::*;
 
     fn base_inputs() -> MigrationScoreInputs {
