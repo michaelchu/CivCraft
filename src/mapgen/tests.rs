@@ -1709,14 +1709,14 @@ fn generated_maps_match_the_chosen_landform() {
                 let map = generate_for_map_size_with(generator, seed, MapSize::Tiny, settings);
                 let sizes = land_mass_sizes(&map);
                 let land: usize = sizes.iter().sum();
-                let share = |index: usize| sizes.get(index).map_or(0, |size| size * 100 / land);
+                let scaled = |index: usize| sizes.get(index).map_or(0, |size| size * 100);
                 let fits = match landform {
-                    Landform::Pangaea => share(0) >= 80,
-                    Landform::Continents => share(0) <= 70 && share(1) >= 15,
-                    Landform::Archipelago => share(0) <= 35,
+                    Landform::Pangaea => scaled(0) >= 80 * land,
+                    Landform::Continents => scaled(0) <= 70 * land && scaled(1) >= 15 * land,
+                    Landform::Archipelago => scaled(0) <= 35 * land,
                 };
                 if !fits {
-                    misses.push((name, landform, seed, share(0), share(1)));
+                    misses.push((name, landform, seed, sizes));
                 }
             }
         }
