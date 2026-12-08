@@ -70,22 +70,6 @@ mod tests {
     use super::super::{HUMAN, MoveResult, Terrain, UnitKind, WorkKind};
     use super::*;
 
-    fn flat_map() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.hut = false;
-        }
-        game
-    }
-
     fn place_sentry(game: &mut Simulation, at: (i32, i32)) -> u32 {
         let id = game.spawn_unit(1, UnitKind::Warrior, at.0, at.1);
         let unit = game.unit_by_id(id).unwrap();
@@ -105,7 +89,7 @@ mod tests {
 
     #[test]
     fn entering_sentry_vision_wakes_the_sentry() {
-        let mut game = flat_map();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry_at = (10, 20);
         let sentry = place_sentry(&mut game, sentry_at);
         let arrival = game
@@ -134,7 +118,7 @@ mod tests {
 
     #[test]
     fn sentry_does_not_wake_for_units_outside_its_sight() {
-        let mut game = flat_map();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry_at = (10, 20);
         let sentry = place_sentry(&mut game, sentry_at);
         let radius_sq =
@@ -153,7 +137,7 @@ mod tests {
 
     #[test]
     fn allied_units_do_not_wake_sentries() {
-        let mut game = flat_map();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry_at = (10, 20);
         let sentry = place_sentry(&mut game, sentry_at);
         game.sign_pact(HUMAN, 1, Pact::Alliance);
@@ -168,7 +152,7 @@ mod tests {
 
     #[test]
     fn sentry_command_rejects_units_that_cannot_survive_on_their_tile() {
-        let mut game = flat_map();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, 10, 20);
         let unit = game.unit_by_id(fighter).unwrap().clone();
         assert!(!game.unit_can_survive_at_tile(&unit, unit.x, unit.y));
@@ -181,7 +165,7 @@ mod tests {
 
     #[test]
     fn sentry_command_clears_work_and_consumes_remaining_movement() {
-        let mut game = flat_map();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
         let unit = game.unit_by_id(worker).unwrap();
         assert!(unit.moves_left > 0);
@@ -203,7 +187,7 @@ mod tests {
 
     #[test]
     fn sentry_command_rejects_a_unit_already_on_sentry() {
-        let mut game = flat_map();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry = place_sentry(&mut game, (10, 20));
 
         assert!(!game.apply(crate::sim::Command::Sentry(sentry)));

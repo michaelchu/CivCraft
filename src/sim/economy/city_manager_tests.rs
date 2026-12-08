@@ -178,10 +178,7 @@ fn military_police_require_an_attacking_unit_and_only_work_in_its_city() {
     game.units.clear();
     game.cities.clear();
     game.players[1].government = Government::DESPOTISM;
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     let sea = offset_native_by_map(12, 24, 1, 0);
     game.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
     game.create_city(1, 12, 24);
@@ -281,10 +278,7 @@ fn disorder_keeps_native_gold_support_out_of_food_and_shield_outputs() {
     game.units.clear();
     game.cities.clear();
     game.players[1].government = Government::DESPOTISM;
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Forest;
-        tile.resource = None;
-    }
+    game.flatten_terrain(Terrain::Forest);
     game.create_city(1, 12, 24);
     let mut city = game.cities[0].clone();
     city.size = 8;
@@ -317,10 +311,7 @@ fn conquests_governments_do_not_apply_fundamentalism_tithes() {
     game.cities.clear();
     game.players[1].known = vec![Tech::MYSTICISM];
     game.players[1].government = Government::FASCISM;
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 12, 24);
     let mut city = game.cities[0].clone();
     city.specialists = [0, 0, 0];
@@ -342,13 +333,7 @@ fn city_manager_fixture() {
 
 #[test]
 fn city_manager_matches_small_city_lattice_oracle_across_rates_and_governments() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 12, 24);
     let mut city = game.cities[0].clone();
     city.size = 3;
@@ -462,15 +447,7 @@ fn city_manager_matches_small_city_lattice_oracle_across_rates_and_governments()
 
 #[test]
 fn city_manager_equal_tiles_follow_native_city_index_not_row_order() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-        tile.road = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 12, 24);
     let mut city = game.cities[0].clone();
     city.size = 1;
@@ -488,13 +465,7 @@ fn city_manager_equal_tiles_follow_native_city_index_not_row_order() {
 
 #[test]
 fn city_manager_equal_specialist_fitness_uses_native_output_lexicographic_order() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 12, 24);
     game.players[1].government = Government::COMMUNISM;
     let mut city = game.cities[0].clone();
@@ -593,15 +564,7 @@ fn native_cm_budget_counts_nonterminal_stack_steps_and_returns_incumbent() {
 
 #[test]
 fn native_cm_learns_minimum_luxury_from_disorder_and_prunes_later_choices() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-        tile.road = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 12, 24);
     game.players[1].government = Government::COMMUNISM;
     game.players[1].rates = [100, 0, 0];
@@ -653,13 +616,7 @@ fn native_cm_learns_minimum_luxury_from_disorder_and_prunes_later_choices() {
 
 #[test]
 fn native_cm_emergency_sentinel_preserves_local_c_int_production_arithmetic() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 12, 24);
     game.players[1].government = Government::COMMUNISM;
     let mut city = game.cities[0].clone();

@@ -58,15 +58,7 @@ impl Simulation {
         game.cities.clear();
         game.diplomacy.clear();
         game.players[1].known.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.hut = false;
-            tile.base = None;
-            tile.owner = None;
-        }
+        game.flatten_terrain(Terrain::Grassland);
         game.create_city(1, 10, 24);
         game.sign_pact(1, HUMAN, Pact::War);
         let quiet = game
@@ -88,15 +80,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.diplomacy.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.hut = false;
-            tile.base = None;
-            tile.river = false;
-            tile.road = false;
-            tile.railroad = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         self.create_city(1, 10, 24);
         self.cities[0].buildings.retain(|&b| b != Building::PALACE);
         let value =
@@ -149,15 +133,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.diplomacy.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.hut = false;
-            tile.river = false;
-            tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         self.players[1].known = vec![Tech::BRONZE_WORKING];
         self.players[1].government = Government::DESPOTISM;
         self.create_city(1, 10, 24);

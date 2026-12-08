@@ -7,13 +7,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.sync_list_order();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.hut = false;
-            tile.river = false;
-            tile.base = None;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         let p = (10, 24);
         let q = offset_native_by_map(p.0, p.1, 1, 0);
         let first = self.spawn_unit(HUMAN, UnitKind::Warrior, p.0, p.1);
@@ -97,12 +91,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.sync_list_order();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-            tile.river = false;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         self.create_city(HUMAN, 10, 24);
         self.create_city(HUMAN, 22, 40);
         let oldest = self.cities[0].id;

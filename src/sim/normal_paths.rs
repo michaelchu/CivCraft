@@ -1048,9 +1048,7 @@ mod selected_rules_tests {
     #[test]
     fn city_scope_uses_selected_build_anywhere_class_flag() {
         let mut sim = world();
-        for tile in &mut sim.tiles {
-            tile.terrain = Terrain::Sea;
-        }
+        sim.flatten_terrain(Terrain::Sea);
         let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
@@ -1116,9 +1114,7 @@ mod selected_rules_tests {
                     .unwrap()
             })
             .expect("C2C3 has an unsafe-coast terrain");
-        for tile in &mut sim.tiles {
-            tile.terrain = unsafe_terrain;
-        }
+        sim.flatten_terrain(unsafe_terrain);
         let id = sim.spawn_unit(HUMAN, UnitKind::Galley, 0, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         assert!(!sim.safe_ocean_at(actor.x, actor.y, None));

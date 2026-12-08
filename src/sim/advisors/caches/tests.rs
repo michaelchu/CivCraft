@@ -7,14 +7,7 @@ fn threatened_city() -> (Simulation, u32, u32) {
     game.units.clear();
     game.cities.clear();
     game.diplomacy.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.hut = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.base = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.sign_pact(1, HUMAN, Pact::War);
     let near = offset_native_by_map(10, 24, 1, 0);

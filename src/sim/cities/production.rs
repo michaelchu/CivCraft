@@ -633,14 +633,7 @@ mod upkeep_tests {
     use super::*;
 
     fn flat_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-            tile.owner = None;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         game
     }

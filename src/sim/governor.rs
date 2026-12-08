@@ -200,10 +200,7 @@ mod tests {
     fn human_founding_enables_governor_and_allows_releasing_control() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-        }
+        game.flatten_terrain(Terrain::Grassland);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
         assert!(game.apply(Command::FoundCity(settler)));
         let city_id = game.cities[0].id;
@@ -274,14 +271,7 @@ mod tests {
     }
 
     fn fixture() -> (Simulation, u32, (i32, i32)) {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Plains;
-            tile.resource = None;
-            tile.river = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Plains);
         game.create_city(HUMAN, 12, 24);
         let city = &game.cities[0];
         let id = city.id;

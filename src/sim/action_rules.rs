@@ -2204,7 +2204,6 @@ pub(crate) fn unit_class_flag(unit: UnitKind, flag: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mapgen;
     use crate::rules::engine_rules::ActionEvaluationError;
     use crate::world::Terrain;
 
@@ -2231,24 +2230,9 @@ mod tests {
         assert_eq!(unit_build_cost(UnitKind::Worker), 10);
     }
 
-    fn flat_game() -> Simulation {
-        let mut game = Simulation::new(mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.base = None;
-            tile.clear_improvements();
-            tile.river = false;
-            tile.resource = None;
-            tile.owner = None;
-        }
-        game
-    }
-
     #[test]
     fn citytile_claimed_uses_tile_ownership_and_supports_negation() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let position = (10, 20);
         let requirement = |present| Requirement {
             kind: RequirementKind::CityTile,
@@ -2305,7 +2289,7 @@ mod tests {
 
     #[test]
     fn extra_requirements_support_adjacent_and_center_adjacent_ranges() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let center = (10, 20);
         let adjacent = game
             .map_wrap
@@ -2364,7 +2348,7 @@ mod tests {
 
     #[test]
     fn action_enabler_requires_both_worker_actor_and_buildable_target() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         let warrior = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, x, y);
@@ -2382,7 +2366,7 @@ mod tests {
 
     #[test]
     fn irrigation_enablers_are_alternatives_but_keep_each_branch_conjunctive() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         game.players[crate::sim::HUMAN]
@@ -2413,7 +2397,7 @@ mod tests {
 
     #[test]
     fn fortify_enabler_checks_class_flag_type_flag_activity_and_tile_flag() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let warrior = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, x, y);
         assert!(game.action_available(warrior, "Fortify", (x, y)).unwrap());
@@ -2427,7 +2411,7 @@ mod tests {
 
     #[test]
     fn movement_enabler_checks_move_fragments_and_transport_state() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         game.units[0].moves_left = 1;
@@ -2452,7 +2436,7 @@ mod tests {
 
     #[test]
     fn transport_enablers_use_target_relationship_and_destination_nativity() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let cargo = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         let ship = game.spawn_unit(crate::sim::HUMAN, UnitKind::Transport, x + 1, y);
@@ -2478,7 +2462,7 @@ mod tests {
 
     #[test]
     fn disembark_movement_selects_local_variant_at_destination_tile() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Sea;
         game.tile_mut(x + 1, y).terrain = Terrain::Grassland;
@@ -2512,7 +2496,7 @@ mod tests {
 
     #[test]
     fn work_order_uses_extra_requirements_after_action_enabler() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         game.tile_mut(x, y).irrigation = true;
@@ -2534,7 +2518,7 @@ mod tests {
 
     #[test]
     fn extra_conflicts_and_bridged_over_rules_control_build_orders() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         game.tile_mut(x, y).river = true;
@@ -2578,7 +2562,7 @@ mod tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn oil_platform_uses_ruleset_enabler_without_a_native_resource_gate() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Ocean;
         game.tile_mut(x, y).resource = None;
@@ -2600,7 +2584,7 @@ mod tests {
 
     #[test]
     fn player_building_and_nuclear_unit_requirements_resolve_from_runtime_identity() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let mut city = super::super::City::new(1, crate::sim::HUMAN, x, y, "Test".to_owned(), 0);
         city.buildings.push(Building::LIGHTHOUSE);
@@ -2665,7 +2649,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]
     fn ruleset_tech_requirement_is_satisfied_by_the_named_civ3_advance() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let requirement = Requirement {
             kind: RequirementKind::Tech,
             name: RequirementValue::String("Robotics".to_owned()),
@@ -2693,7 +2677,7 @@ mod tests {
 
     #[test]
     fn world_building_requirements_use_selected_obsolescence_and_history() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         game.players[crate::sim::HUMAN].known.push(Tech::FISSION);
         let mut city = super::super::City::new(1, crate::sim::HUMAN, x, y, "Test".to_owned(), 0);
@@ -2780,7 +2764,7 @@ mod tests {
 
     #[test]
     fn local_team_relation_uses_the_campaigns_single_player_team_mapping() {
-        let game = flat_game();
+        let game = Simulation::flat_world(Terrain::Grassland);
         let context = || {
             SimulationRequirementContext::for_player_at(&game, crate::sim::HUMAN, Some((10, 20)))
         };
@@ -2822,7 +2806,7 @@ mod tests {
 
     #[test]
     fn shared_effect_evaluator_resolves_sdi_nuke_proof_target_and_actor_contexts() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let mut city = super::super::City::new(1, 1, x, y, "SDI City".to_owned(), 0);
         city.buildings.push(Building::SDI_DEFENSE);
@@ -2866,7 +2850,7 @@ mod tests {
 
     #[test]
     fn borrowed_target_action_context_uses_specific_enemy_on_an_unowned_tile() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let target_xy = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
         game.sign_pact(crate::sim::HUMAN, 1, Pact::War);
@@ -2902,7 +2886,7 @@ mod tests {
 
     #[test]
     fn borrowed_city_action_context_uses_city_owner_when_tile_owner_is_unset() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let target_xy = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
         game.sign_pact(crate::sim::HUMAN, 1, Pact::War);
@@ -2925,7 +2909,7 @@ mod tests {
 
     #[test]
     fn world_tech_requirement_uses_selected_catalog_binding_and_living_players() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         game.players[crate::sim::HUMAN].known.clear();
         game.players[1].known.clear();
         game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
@@ -2996,7 +2980,7 @@ mod tests {
 
     #[test]
     fn unsupported_requirement_is_reported_instead_of_becoming_false() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let worker_id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
         let worker = game.unit_by_id(worker_id).unwrap();
         let context = SimulationRequirementContext::for_unit(&game, worker);
@@ -3087,7 +3071,7 @@ mod tests {
 
     #[test]
     fn projected_railroad_checks_the_ruleset_extra_requirement() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let position = (10, 20);
         let worker_id =
             game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, position.0, position.1);
@@ -3130,7 +3114,7 @@ mod tests {
 
     #[test]
     fn transport_capacity_and_restrictions_come_from_native_prto() {
-        let game = flat_game();
+        let game = Simulation::flat_world(Terrain::Grassland);
         for kind in UnitKind::all() {
             assert_eq!(
                 game.ruleset_transport_capacity(kind).unwrap(),
@@ -3175,7 +3159,7 @@ mod tests {
 
     #[test]
     fn action_requirement_context_applies_recycling_shield_value_effect() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, 10, 20);
         let unit = game.unit_by_id(id).unwrap();
         let context =
@@ -3193,7 +3177,7 @@ mod tests {
 
     #[test]
     fn transport_cycle_detection_checks_the_existing_parent_chain() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let passenger = game.spawn_unit(crate::sim::HUMAN, UnitKind::Transport, 10, 20);
         let carrier = game.spawn_unit(crate::sim::HUMAN, UnitKind::Transport, 10, 20);
         game.units
@@ -3209,7 +3193,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn clean_and_pillage_durations_use_selected_ruleset_terrain_data() {
-        let game = flat_game();
+        let game = Simulation::flat_world(Terrain::Grassland);
         assert_eq!(
             game.work_activity_time(WorkKind::Clean(Contamination::Pollution), Terrain::Desert)
                 .unwrap(),
@@ -3231,7 +3215,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]
     fn native_crater_cleaning_is_unavailable_without_a_ruleset_extra() {
-        let mut game = flat_game();
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
         game.tile_mut(10, 20).craters = true;
 

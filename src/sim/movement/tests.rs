@@ -603,13 +603,7 @@ fn capture_bounce_handles_city_tiles_and_unlisted_non_allied_units() {
     city_case.units.clear();
     city_case.cities.clear();
     let (x, y) = (10, 24);
-    for tile in &mut city_case.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.base = None;
-    }
+    city_case.flatten_terrain(Terrain::Grassland);
     city_case.create_city(1, x, y);
     let captured = city_case.spawn_unit(HUMAN, UnitKind::Worker, x, y);
     let before_rng = city_case.random_snapshot();
@@ -623,13 +617,7 @@ fn capture_bounce_handles_city_tiles_and_unlisted_non_allied_units() {
     let mut foreign_stack = Simulation::new(crate::mapgen::generate(43));
     foreign_stack.units.clear();
     foreign_stack.cities.clear();
-    for tile in &mut foreign_stack.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.base = None;
-    }
+    foreign_stack.flatten_terrain(Terrain::Grassland);
     let captured = foreign_stack.spawn_unit(HUMAN, UnitKind::Worker, x, y);
     let foreign = foreign_stack.spawn_unit(1, UnitKind::Warrior, x, y);
     let before_rng = foreign_stack.random_snapshot();
@@ -672,13 +660,7 @@ fn reference_bounce_uses_survivable_tiles_and_keeps_source_iteration_order() {
     let mut game = Simulation::new(crate::mapgen::generate(45));
     game.units.clear();
     game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.base = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     let (x, y) = (10, 24);
     let worker_id = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
     let worker = game.unit_by_id(worker_id).unwrap().clone();
@@ -1057,10 +1039,7 @@ fn native_move_commands_cover_all_eight_neighbors_and_facing_rows() {
     for (direction, &expected_row) in expected_rows.iter().enumerate() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.road = false;
-        }
+        game.flatten_terrain(Terrain::Grassland);
         let start = (10, 20);
         let destination = game
             .map_wrap
@@ -1433,9 +1412,7 @@ fn workers_pool_matching_progress_only_when_they_have_movement() {
 #[test]
 fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     let (warrior, _, (x, y)) = game.zone_control_fixture();
     let direct = game.path_to(warrior, x, y);
     assert!(

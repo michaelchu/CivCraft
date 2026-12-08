@@ -77,10 +77,7 @@ impl Simulation {
     pub(crate) fn barbarian_output_waste_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         self.players[BARBARIANS].government = Government::DESPOTISM;
         self.players[BARBARIANS].known.clear();
         self.create_city(BARBARIANS, 12, 24);
@@ -219,16 +216,7 @@ impl Simulation {
         let mut game = self.clone();
         game.units.clear();
         game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Mountains;
-            tile.resource = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.irrigation = false;
-            tile.mine = false;
-            tile.owner = None;
-        }
+        game.flatten_terrain(Terrain::Mountains);
         game.players[HUMAN].government = Government::COMMUNISM;
         game.players[HUMAN].known = vec![Tech::COMMUNISM];
         let center = (12, 24);
@@ -269,12 +257,7 @@ impl Simulation {
         let mut scratch = self.clone();
         scratch.units.clear();
         scratch.cities.clear();
-        for tile in &mut scratch.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-            tile.road = false;
-            tile.river = false;
-        }
+        scratch.flatten_terrain(Terrain::Grassland);
         scratch.create_city(1, 12, 24);
         let mut city = scratch.cities[0].clone();
         city.size = 6;

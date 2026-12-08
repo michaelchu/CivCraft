@@ -141,16 +141,7 @@ mod tests {
     use super::*;
 
     fn captured_city_fixture() -> (Simulation, usize) {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (20, 24);
         game.create_city(HUMAN, x, y);
         let city = game.cities.len() - 1;

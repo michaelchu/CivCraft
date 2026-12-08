@@ -126,9 +126,7 @@ fn charge_selection_obeys_role_speed_native_classes_and_defense_delta() {
 #[test]
 fn stored_generic_goal_wins_and_guard_intercepts_ahead_of_naval_charge() {
     let mut game = game();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    game.flatten_terrain(Terrain::Sea);
     let point = |step| offset_native_by_map(10, 20, step, 0);
     let charge_at = point(5);
     let goal = point(1);

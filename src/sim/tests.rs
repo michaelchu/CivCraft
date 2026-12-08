@@ -317,9 +317,7 @@ fn generated_world_uses_reference_dimensions_and_start_positions() {
 #[test]
 fn wrapped_path_uses_one_legal_native_step() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     let unit_id = game.units[0].id;
     game.units[0].x = 0;
     game.units[0].y = 0;

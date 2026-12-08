@@ -74,14 +74,7 @@ fn static_defender_research_is_gated_by_real_production_need_and_keeps_police_va
 /// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.hut = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.players[1].known = vec![Tech::BRONZE_WORKING];
     game.players[1].government = Government::DESPOTISM;
     game.players[1].rates = [40, 60, 0];
@@ -183,13 +176,7 @@ fn quiet_empty_city_has_no_defense_bid_but_entertainer_can_request_police() {
     game.cities.clear();
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known = vec![Tech::BRONZE_WORKING];
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.hut = false;
-        tile.river = false;
-        tile.base = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 10, 24);
     assert!(game.native_city_defense_choice(&game.cities[0]).0.is_none());
     game.cities[0].size = 3;
@@ -272,12 +259,7 @@ fn direct_attack_forecasts_use_attack_stats_and_sam_excludes_missiles() {
     game.units.clear();
     game.cities.clear();
     game.diplomacy.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.hut = false;
-        tile.base = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.sign_pact(1, HUMAN, Pact::War);
     let city = game.cities[0].clone();

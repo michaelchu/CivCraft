@@ -113,9 +113,7 @@ fn idle_ai_military_and_ferries_use_frontier_exploration() {
 #[test]
 fn nonworker_autoexploration_does_not_start_unsolicited_cleanup() {
     let mut game = world();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    game.flatten_terrain(Terrain::Sea);
     let ship = game.spawn_unit(HUMAN, UnitKind::Caravel, 10, 20);
     game.tile_mut(10, 20).pollution = true;
     game.refresh_visibility();

@@ -1252,17 +1252,7 @@ mod tests {
     use super::*;
 
     fn flat_combat_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-        }
-        game
+        Simulation::flat_world(Terrain::Grassland)
     }
 
     #[test]
@@ -1385,16 +1375,7 @@ mod tests {
 
     #[test]
     fn zone_of_control_does_not_roll_combat_or_damage_a_mover() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.river = false;
-            tile.road = false;
-            tile.railroad = false;
-            tile.base = None;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         game.spawn_unit(1, UnitKind::Cavalry, 11, 20);
         let hp_before = game.unit_by_id(mover_id).unwrap().hp;

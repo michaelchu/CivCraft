@@ -9,10 +9,7 @@ fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
     sim.units.clear();
     let origin = (10, 24);
     let destination = offset_native_by_map(origin.0, origin.1, 8, 0);
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.hut = false;
-    }
+    sim.flatten_terrain(Terrain::Grassland);
     sim.tile_mut(destination.0, destination.1).terrain = Terrain::Ocean;
     sim.create_city(HUMAN, origin.0, origin.1);
     sim.cities
@@ -678,12 +675,7 @@ fn civil_war_inherits_private_observations() {
 
 #[test]
 fn exhausted_units_keep_their_surrounding_tiles_visible() {
-    let mut sim = Simulation::new(crate::mapgen::generate(42));
-    sim.units.clear();
-    sim.cities.clear();
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Grassland;
-    }
+    let mut sim = Simulation::flat_world(Terrain::Grassland);
     let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
     sim.refresh_visibility();
     let before: Vec<_> = sim.tiles.iter().map(|tile| tile.visible).collect();

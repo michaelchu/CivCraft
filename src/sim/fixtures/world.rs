@@ -284,3 +284,30 @@ pub(crate) fn capture_known_tiles(sim: &mut Simulation, owner: usize) {
     }
     sim.remember_render_map(&observed);
 }
+
+#[cfg(test)]
+impl Simulation {
+    /// Flattens every tile to `terrain` and strips what could affect a rules
+    /// test: improvements, bases, rivers, resources, huts and ownership.
+    /// Visibility (`known_by`, `seen`) is left alone.
+    pub(in crate::sim) fn flatten_terrain(&mut self, terrain: Terrain) {
+        for tile in &mut self.tiles {
+            tile.terrain = terrain;
+            tile.base = None;
+            tile.clear_improvements();
+            tile.river = false;
+            tile.resource = None;
+            tile.hut = false;
+            tile.owner = None;
+        }
+    }
+
+    /// A seeded campaign with no units or cities on a uniform map of `terrain`.
+    pub(in crate::sim) fn flat_world(terrain: Terrain) -> Self {
+        let mut game = Self::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.flatten_terrain(terrain);
+        game
+    }
+}

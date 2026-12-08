@@ -1194,14 +1194,7 @@ mod trade_cache_tests {
 
     #[test]
     fn candidate_trade_cache_matches_city_trade_across_worker_and_specialist_assignments() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-            tile.river = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 10, 24);
         game.cities[0].size = 5;
         game.cities[0]
@@ -1312,14 +1305,7 @@ mod trade_cache_tests {
 
     #[test]
     fn candidate_trade_cache_matches_city_trade_across_multiple_groups_and_center_effects() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-            tile.river = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 10, 24);
         game.cities[0].size = 6;
         for building in [Building::COPERNICUS_OBSERVATORY, Building::GREAT_LIBRARY] {

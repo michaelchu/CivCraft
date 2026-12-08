@@ -57,11 +57,7 @@ impl Simulation {
 
     pub(crate) fn ai_reinforcements_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.hut = false;
-            tile.road = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         let home = (10, 24);
         let front = offset_native_by_map(home.0, home.1, 2, 0);
         let enemy = offset_native_by_map(home.0, home.1, 4, 0);
@@ -106,15 +102,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.diplomacy.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.base = None;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         let (x, y) = (10, 24);
         let (nx, ny) = offset_native_by_map(x, y, 1, 0);
         let (tx, ty) = offset_native_by_map(x, y, 2, 0);

@@ -170,12 +170,7 @@ fn wonder_city_waits_for_the_minimum_number_of_cities() {
         minimum >= 2,
         "the default must keep lone capitals expanding"
     );
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Forest;
-    }
+    let mut game = Simulation::flat_world(Terrain::Forest);
     let sites = [(5, 8), (20, 24), (20, 40), (30, 30)];
     for (count, &(x, y)) in sites.iter().take(minimum).enumerate() {
         game.create_city(1, x, y);

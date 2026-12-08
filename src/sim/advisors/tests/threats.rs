@@ -68,12 +68,7 @@ fn defender_forecast_preserves_stronger_veterans_and_production_heals_estimates(
 
 #[test]
 fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    let mut game = Simulation::flat_world(Terrain::Sea);
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.create_city(HUMAN, 10, 24);
     game.players[HUMAN].known = vec![Tech::BRONZE_WORKING, Tech::GUNPOWDER, Tech::ROBOTICS];
@@ -113,12 +108,7 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
 }
 
 fn island_city_with_known(known: Vec<Tech>) -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    let mut game = Simulation::flat_world(Terrain::Sea);
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.create_city(HUMAN, 10, 24);
     game.players[HUMAN].known = known;
@@ -239,14 +229,7 @@ fn threat_arrival_uses_source_pf_floor_and_retains_road_turn_zero() {
 
 #[test]
 fn city_threat_vulnerability_hoists_only_city_local_special_defenders() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.road = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
     let city = game.cities[0].clone();
     let fighter = game.make_unit(0, 1, UnitKind::Fighter, city.x, city.y);
@@ -282,14 +265,7 @@ fn city_threat_vulnerability_hoists_only_city_local_special_defenders() {
 
 #[test]
 fn scoped_threat_cache_preserves_arrivals_across_multiple_cities() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.road = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.create_city(1, 18, 24);
     game.spawn_unit(HUMAN, UnitKind::Warrior, 13, 24);
@@ -322,14 +298,7 @@ fn scoped_threat_cache_preserves_arrivals_across_multiple_cities() {
 
 #[test]
 fn naval_threat_map_can_attack_a_coastal_city_but_cannot_route_through_it() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.base = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     let sea = (10, 24);
     game.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
     for steps in [1, 2] {
@@ -386,14 +355,7 @@ fn transported_troops_and_paradrops_enter_city_danger_without_illegal_moves() {
 
 #[test]
 fn cargo_danger_forecast_accounts_for_transport_capacity_and_disembark() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.river = false;
-        tile.base = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Sea);
     let home = (10, 24);
     game.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
     game.create_city(1, home.0, home.1);
@@ -415,15 +377,7 @@ fn cargo_danger_forecast_accounts_for_transport_capacity_and_disembark() {
 
 #[test]
 fn paradrop_estimate_uses_source_integer_range_and_full_movement_assumption() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Sea);
     let home = (10, 24);
     game.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
     game.create_city(1, home.0, home.1);

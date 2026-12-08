@@ -171,9 +171,7 @@ fn reservation_lifecycle_keeps_blocked_mission_but_releases_illegal_target() {
     assert!(game.ai_memory.settlement_targets[&id].worker.is_some());
     game.prune_settlement_reservations(1);
     assert_eq!(game.ai_memory.settlement_targets[&id].worker, None);
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    game.flatten_terrain(Terrain::Sea);
     game.tile_mut(2, 8).terrain = Terrain::Plains;
     game.tile_mut(10, 24).terrain = Terrain::Plains;
     assert!(game.path_for_unit(&founder, 10, 24).is_empty());
@@ -297,19 +295,7 @@ fn settlement_uses_goal_government_without_changing_live_government() {
 
 #[test]
 fn rough_edges_use_remaining_movement_when_amortizing_a_city_site() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Mountains;
-        tile.resource = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.owner = None;
-        tile.base = None;
-        tile.hut = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Mountains);
     game.players[1].government = Government::COMMUNISM;
     let home = (10, 24);
     let target = offset_native_by_map(home.0, home.1, 2, 0);

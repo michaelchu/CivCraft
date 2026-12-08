@@ -280,16 +280,7 @@ fn conquest_fixture() -> (Simulation, u32, u32, (i32, i32)) {
 
 #[test]
 fn conquest_invokes_partisans_after_transfer_and_population_loss() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
 
     let center = (20, 24);
     game.create_city(1, center.0, center.1);
@@ -643,14 +634,7 @@ fn lifecycle_cm_replaces_existing_workers_when_population_weights_change() {
 
 #[test]
 fn city_events_preserve_other_manual_workers_and_normal_build_completion_does_not_arrange() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Plains;
-        tile.resource = None;
-        tile.river = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Plains);
     game.create_city(HUMAN, 12, 24);
     let manual = offset_native_by_map(12, 24, 1, 0);
     game.tile_mut(manual.0, manual.1).terrain = Terrain::Mountains;
@@ -832,14 +816,7 @@ fn civ3_city_size_caps_follow_aqueduct_hospital_and_fresh_water() {
 
 #[test]
 fn ordinary_food_surplus_grows_city_and_food_deficit_shrinks_it() {
-    let mut growing = Simulation::new(crate::test_support::seeded_map());
-    growing.units.clear();
-    growing.cities.clear();
-    for tile in &mut growing.tiles {
-        tile.terrain = Terrain::Mountains;
-        tile.resource = None;
-        tile.river = false;
-    }
+    let mut growing = Simulation::flat_world(Terrain::Mountains);
     let (x, y) = (10, 20);
     growing.tile_mut(x, y).terrain = Terrain::Grassland;
     let food_tile = offset_native_by_map(x, y, 1, 0);
@@ -854,14 +831,7 @@ fn ordinary_food_surplus_grows_city_and_food_deficit_shrinks_it() {
         .any(|city| city.id == id && city.size == 2);
     assert!(grew, "ordinary food surplus should grow a city");
 
-    let mut shrinking = Simulation::new(crate::test_support::seeded_map());
-    shrinking.units.clear();
-    shrinking.cities.clear();
-    for tile in &mut shrinking.tiles {
-        tile.terrain = Terrain::Desert;
-        tile.resource = None;
-        tile.river = false;
-    }
+    let mut shrinking = Simulation::flat_world(Terrain::Desert);
     shrinking.create_city(HUMAN, x, y);
     let id = shrinking.cities[0].id;
     shrinking.cities[0].size = 2;

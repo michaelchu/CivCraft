@@ -2,12 +2,8 @@ use super::super::Terrain;
 use super::*;
 
 fn flat_game(terrain: Terrain) -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+    let mut game = Simulation::flat_world(terrain);
     for tile in &mut game.tiles {
-        tile.terrain = terrain;
-        tile.owner = None;
         tile.border_city = None;
         tile.known_by.fill(false);
     }

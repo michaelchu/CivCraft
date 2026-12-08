@@ -8,11 +8,7 @@ impl super::Simulation {
         self.units.clear();
         self.cities.clear();
         self.completed_wonders.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         self.create_city(1, 10, 24);
         self.cities[0].size = 5;
         self.players[1].government = Government::MONARCHY;

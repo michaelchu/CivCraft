@@ -2169,13 +2169,7 @@ mod stealth_tests {
     }
     #[test]
     fn airlift_refreshes_contact_but_stationary_bombardment_does_not() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.hut = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let source = (10, 20);
         let destination = offset_native_by_map(source.0, source.1, 6, 0);
         game.create_city(HUMAN, source.0, source.1);
@@ -2229,13 +2223,7 @@ mod stealth_tests {
 
     #[test]
     fn lost_paradrop_establishes_contact_at_the_actual_landing() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.hut = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         let origin = (10, 20);
         let landing = offset_native_by_map(origin.0, origin.1, 5, 0);
         game.create_city(HUMAN, origin.0, origin.1);

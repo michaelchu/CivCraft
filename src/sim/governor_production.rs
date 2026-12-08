@@ -348,13 +348,7 @@ mod tests {
 
     /// A grassland world with one human city and no units.
     fn world() -> (Simulation, u32) {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         let id = game.cities[0].id;
         game.cities[0].size = 3;

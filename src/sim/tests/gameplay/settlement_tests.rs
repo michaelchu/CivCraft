@@ -48,11 +48,7 @@ impl Simulation {
 
     pub(crate) fn ai_expansion_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Sea;
-            tile.resource = None;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Sea);
         let (x, y) = (10, 24);
         for step in 0..=6 {
             let (tx, ty) = offset_native_by_map(x, y, step, 0);

@@ -29,16 +29,7 @@ fn military_training_scales_with_army_and_barracks_never_become_obsolete() {
 
 #[test]
 fn production_defender_requires_defense_role_and_is_stable_under_training() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.hut = false;
-        tile.river = false;
-        tile.base = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.players[1].known = vec![
         Tech::BRONZE_WORKING,
         Tech::GUNPOWDER,

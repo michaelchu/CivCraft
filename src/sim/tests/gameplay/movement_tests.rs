@@ -95,11 +95,7 @@ impl Simulation {
     pub(crate) fn overseas_assault_test(&mut self, defended: bool) -> (bool, bool, bool) {
         self.sign_pact(1, HUMAN, Pact::War);
         self.units.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Sea;
-            tile.hut = false;
-            tile.resource = None;
-        }
+        self.flatten_terrain(Terrain::Sea);
         let home = (10, 24);
         let point = |step| offset_native_by_map(home.0, home.1, step, 0);
         let target = point(9);
@@ -165,13 +161,7 @@ impl Simulation {
             let mut game = self.clone();
             game.units.clear();
             game.cities.clear();
-            for tile in &mut game.tiles {
-                tile.terrain = Terrain::Mountains;
-                tile.road = false;
-                tile.river = false;
-                tile.base = None;
-                tile.hut = false;
-            }
+            game.flatten_terrain(Terrain::Mountains);
             game
         };
         let road_mp = |worker_first: bool| {
@@ -351,15 +341,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.diplomacy.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.owner = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.base = None;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         let home = (10, 24);
         let dest = offset_native_by_map(home.0, home.1, 1, 0);
         for p in [home, dest] {
@@ -562,9 +544,7 @@ impl Simulation {
             && self.unit_goto_tiles.get(&id) == Some(&goal);
         self.units.clear();
         self.prune_unit_ai_state();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-        }
+        self.flatten_terrain(Terrain::Grassland);
         let id = self.spawn_unit(1, UnitKind::Swordsman, 10, 20);
         let target = east((10, 20), 1);
         let defender = self.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);

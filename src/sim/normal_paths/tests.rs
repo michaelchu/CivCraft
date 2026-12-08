@@ -106,9 +106,7 @@ fn source_goto_profiles_distinguish_ferry_hunter_worker_and_action_endpoints() {
 #[test]
 fn native_risk_paths_can_spend_more_movement_to_avoid_a_vulnerable_stack() {
     let mut sim = world();
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    sim.flatten_terrain(Terrain::Sea);
     let actor = unit(&mut sim, 1, UnitKind::Caravel);
     let stack = east_by(&sim, (10, 20), 1);
     let target = east_by(&sim, (10, 20), 2);
@@ -152,9 +150,7 @@ fn native_risk_paths_can_spend_more_movement_to_avoid_a_vulnerable_stack() {
 #[test]
 fn overlap_stops_after_one_nonnative_tile_and_sanity_still_checks_known_map() {
     let mut sim = world();
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    sim.flatten_terrain(Terrain::Sea);
     let actor = unit(&mut sim, 1, UnitKind::Caravel);
     let center = east_by(&sim, (10, 20), 2);
     for point in sim
@@ -302,9 +298,7 @@ fn ai_goto_executes_final_combat_and_restores_nonferry_goal_but_sets_ferry_goal(
     assert_eq!(sim.unit_goto_tiles.get(&actor.id), Some(&(20, 40)));
     sim.units.clear();
     sim.prune_unit_ai_state();
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    sim.flatten_terrain(Terrain::Sea);
     let boat = unit(&mut sim, 1, UnitKind::Caravel);
     sim.unit_goto_tiles.insert(boat.id, (20, 40));
     let result = sim.ai_goto_unit(boat.id, target, GotoTask::None);

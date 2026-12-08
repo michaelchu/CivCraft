@@ -12,15 +12,7 @@ impl super::Simulation {
         self.ai_memory.unit_guards.clear();
         self.ai_memory.ferries = Default::default();
         self.diplomacy.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Sea;
-            tile.owner = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.resource = None;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Sea);
         let home = (10, 24);
         let island = offset_native_by_map(home.0, home.1, 8, 0);
         for (x, y) in [home, island] {

@@ -109,15 +109,7 @@ fn selected_ruleset_hunter_role_dispatches_existing_hunter_management() {
     }
     sim.players[1].ai = true;
     sim.sign_pact(1, HUMAN, Pact::War);
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-        tile.hut = false;
-        tile.base = None;
-    }
+    sim.flatten_terrain(Terrain::Grassland);
     let start = (20, 30);
     let far = offset_native_by_map(start.0, start.1, 5, 0);
     let hunter = sim.spawn_unit(1, UnitKind::Horseman, start.0, start.1);
@@ -343,15 +335,7 @@ fn defended_overseas_force_keeps_its_invasion_until_capture() {
 }
 #[test]
 fn defender_buildability_uses_imported_technology_and_connected_resources() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.resource = None;
-        tile.road = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
     game.players[HUMAN].known = vec![Tech::GUNPOWDER];
     let saltpeter = offset_native_by_map(10, 24, 1, 0);
@@ -376,14 +360,7 @@ fn defender_buildability_uses_imported_technology_and_connected_resources() {
 }
 #[test]
 fn military_pickup_preserves_a_civilian_boss_until_released() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.hut = false;
-        tile.resource = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Sea);
     let home = (10, 24);
     let target = offset_native_by_map(home.0, home.1, 9, 0);
     let shore = offset_native_by_map(home.0, home.1, 8, 0);
@@ -478,14 +455,7 @@ fn military_delivery_releases_the_persisted_ferry_boss() {
 }
 #[test]
 fn roads_reduce_legal_reinforcement_move_cost_and_grave_danger_is_observable() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.road = false;
-        tile.owner = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     let home = (10, 24);
     let front = offset_native_by_map(home.0, home.1, 3, 0);
     game.create_city(1, home.0, home.1);
@@ -569,12 +539,7 @@ fn amphibious_waypoint_keeps_the_passengers_final_land_goal() {
 
 #[test]
 fn damaged_military_ferry_waits_in_city_until_recovered() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-    }
+    let mut game = Simulation::flat_world(Terrain::Sea);
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.create_city(1, 10, 24);
     let boat = game.spawn_unit(1, UnitKind::Transport, 10, 24);

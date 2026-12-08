@@ -128,10 +128,7 @@ mod tests {
         game.cities.clear();
         game.players[1].ai = true;
         game.players[1].known = Tech::all().collect();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Forest;
-            tile.hut = false;
-        }
+        game.flatten_terrain(Terrain::Forest);
         game
     }
 

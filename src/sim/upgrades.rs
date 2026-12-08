@@ -197,13 +197,7 @@ mod tests {
 
     #[test]
     fn a_workshop_does_not_upgrade_workers_without_a_conquests_successor() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.hut = false;
-        }
+        let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 10, 24);
         game.players[HUMAN]
             .known

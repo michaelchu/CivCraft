@@ -5,10 +5,7 @@ use crate::world::{Terrain, topology::offset_native_by_map};
 #[test]
 fn spatial_queries_refresh_outside_planning_and_between_players() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.base = None;
-    }
+    game.flatten_terrain(Terrain::Sea);
     let point = (10, 24);
     let index = game.map_wrap.index(point.0, point.1);
     assert_eq!(game.continent_labels()[index], 0);
@@ -51,12 +48,7 @@ fn unit_planning_freezes_enemy_danger_but_recomputes_garrison_defense() {
     game.units.clear();
     game.cities.clear();
     game.diplomacy.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.hut = false;
-        tile.base = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.sign_pact(1, HUMAN, Pact::War);
     let city = game.cities[0].clone();

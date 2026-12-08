@@ -106,10 +106,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         self.ai_memory.ferries = Default::default();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Sea;
-            tile.hut = false;
-        }
+        self.flatten_terrain(Terrain::Sea);
         let ship = self.spawn_unit(1, UnitKind::Transport, 10, 24);
         let first = self.spawn_unit(1, UnitKind::Settler, 10, 24);
         let second = self.spawn_unit(1, UnitKind::Warrior, 10, 24);

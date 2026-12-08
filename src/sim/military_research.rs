@@ -166,12 +166,7 @@ mod tests {
 
     #[test]
     fn attacker_specific_aegis_bonus_requests_a_nominally_weaker_defender() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.units.clear();
-        game.cities.clear();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Sea;
-        }
+        let mut game = Simulation::flat_world(Terrain::Sea);
         game.tile_mut(10, 24).terrain = Terrain::Grassland;
         let goal = UnitKind::AegisCruiser.required_tech().unwrap();
         game.players[1].known = Tech::all().filter(|&tech| tech != goal).collect();

@@ -77,13 +77,7 @@ mod native_type_order_tests {
             Tech::AMPHIBIOUS_WARFARE,
             Tech::REPLACEABLE_PARTS,
         ];
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.river = false;
-            tile.base = None;
-            tile.owner = None;
-            tile.hut = false;
-        }
+        game.flatten_terrain(Terrain::Grassland);
         game.create_city(1, 10, 20);
         let rubber = offset_native_by_map(10, 20, 1, 0);
         game.tile_mut(10, 20).road = true;

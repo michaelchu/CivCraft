@@ -738,11 +738,7 @@ mod tests {
 
     fn route_test_game() -> Simulation {
         let mut game = Simulation::new(crate::mapgen::generate(42));
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.road = false;
-            tile.railroad = false;
-        }
+        game.flatten_terrain(Terrain::Grassland);
         game.units.clear();
         game.cities.clear();
         game.trade_routes.clear();

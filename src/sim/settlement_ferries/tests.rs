@@ -49,18 +49,7 @@ fn founder_can_plan_with_a_partly_loaded_available_ferry_but_not_a_full_one() {
 }
 
 fn ocean_game() -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.owner = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-        tile.hut = false;
-    }
-    game
+    Simulation::flat_world(Terrain::Sea)
 }
 
 /// Mirrors Civ III behavior.
@@ -105,9 +94,7 @@ fn ferry_tech_want_requires_the_local_city_search_to_need_a_boat() {
 
     let mut good_local_site = ocean_game();
     good_local_site.players[1].known = vec![Tech::ALPHABET];
-    for tile in &mut good_local_site.tiles {
-        tile.terrain = Terrain::Grassland;
-    }
+    good_local_site.flatten_terrain(Terrain::Grassland);
     good_local_site.tile_mut(water.0, water.1).terrain = Terrain::Sea;
     good_local_site.create_city(1, shore.0, shore.1);
     assert!(good_local_site.is_port(good_local_site.cities.last().unwrap()));

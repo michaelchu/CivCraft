@@ -145,11 +145,7 @@ fn fractional_ferry_override_survives_integer_conversion_below_the_discarded_pri
 #[test]
 fn a_distant_city_remains_a_production_fallback_only() {
     let (mut game, city, mut attacker, enemy) = island_fixture();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.road = false;
-        tile.railroad = false;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.spawn_unit(HUMAN, UnitKind::Spearman, enemy.0, enemy.1);
     (attacker.x, attacker.y) = offset_native_by_map(enemy.0, enemy.1, -16, 0);
     let fallback = game.offensive_target(&city, &attacker).unwrap();

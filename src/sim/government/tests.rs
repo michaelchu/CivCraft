@@ -15,10 +15,7 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
     );
     game.units.clear();
     game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 12, 24);
     for _ in 0..3 {
         let id = game.spawn_unit(1, UnitKind::Warrior, 12, 24);
@@ -64,10 +61,7 @@ fn selected_ruleset_governments_have_no_fundamentalism_tithe_effect() {
     game.players[1].government = Government::DEMOCRACY;
     game.players[1].known = vec![Tech::MYSTICISM];
     game.players[1].rates = [0, 100, 0];
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 12, 24);
     let baseline = game.cities[0].clone();
     let mut temple = baseline.clone();
@@ -122,9 +116,7 @@ fn government_cache_interval_uses_city_count_with_five_and_twenty_turn_bounds() 
     game.units.clear();
     game.cities.clear();
     game.turn = 0;
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-    }
+    game.flatten_terrain(Terrain::Grassland);
     for index in 0..21 {
         game.create_city(1, 2 + (index % 6) * 5, 4 + (index / 6) * 12);
     }
@@ -307,13 +299,7 @@ fn random_quick_adoption_acceleration_counts_used_civilization_and_barbarian_slo
 
 #[test]
 fn revolution_recomputes_trade_output_without_changing_saved_rates() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
     game.players[HUMAN].rates = [60, 40, 0];
     game.players[HUMAN].known.push(Tech::MONARCHY);
@@ -378,13 +364,7 @@ fn republic_content_turn_resets_disorder_revolution_counter() {
 }
 
 fn republic_disorder_scenario() -> (Simulation, u32) {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 12, 24);
     game.cities[0].size = 5;
     game.cities[0].specialists = [0; 3];

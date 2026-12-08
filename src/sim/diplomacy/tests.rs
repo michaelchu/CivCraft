@@ -31,16 +31,7 @@ fn peace_does_not_rewrite_citizen_nationalities() {
 
 #[test]
 fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.river = false;
-        tile.road = false;
-        tile.railroad = false;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     let nearby = offset_native_by_map(10, 24, 1, 0);
     let threat = game.spawn_unit(HUMAN, UnitKind::Warrior, nearby.0, nearby.1);
@@ -90,15 +81,7 @@ fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() 
 
 #[test]
 fn defense_building_baseline_respects_native_peace_love_and_ceasefire_danger() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.river = false;
-        tile.base = None;
-    }
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
     game.create_city(HUMAN, 22, 40);
