@@ -285,16 +285,6 @@ pub(crate) struct SelectableUnitView {
     pub(crate) transported: bool,
 }
 
-pub(crate) struct ScoreStandingView {
-    pub(crate) name: String,
-    pub(crate) score: i32,
-}
-
-pub(crate) struct GameOverView {
-    pub(crate) message: String,
-    pub(crate) standings: Vec<ScoreStandingView>,
-}
-
 pub(crate) struct UnitFidgetView {
     pub(crate) id: u32,
     pub(crate) kind: UnitKind,

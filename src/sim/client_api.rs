@@ -6,8 +6,8 @@
 use super::ui_review::{ReviewFixture, ReviewState};
 use super::{
     CityManagerView, Command, DiplomacyMeetingView, DiplomacyRivalView, EspionageRivalView,
-    GameOverView, GotoPreview, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView,
-    Pact, PresentationEventView, RenderTileView, RenderedCityView, RenderedUnitView,
+    GotoPreview, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Pact,
+    PresentationEventView, RenderTileView, RenderedCityView, RenderedUnitView,
     ResearchProgressView, SelectableUnitView, Simulation, SpaceshipAssemblyView, Tech,
     TechnologyResearchView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
     UnitFidgetView,
@@ -400,8 +400,12 @@ impl ClientSimulation {
         self.simulation.music_cue_view(owner)
     }
 
-    pub(crate) fn game_over_view(&self) -> Option<GameOverView> {
-        self.simulation.game_over_view()
+    pub(crate) fn verdict_view(&self) -> Option<super::VerdictView> {
+        self.simulation.verdict_view()
+    }
+
+    pub(crate) fn is_over(&self) -> bool {
+        self.simulation.game_over().is_some()
     }
 
     pub(crate) fn player_team_palette_view(&self, owner: usize) -> Option<u8> {

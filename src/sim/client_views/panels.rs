@@ -36,19 +36,6 @@ impl Simulation {
         })
     }
 
-    pub(crate) fn game_over_view(&self) -> Option<GameOverView> {
-        let message = self.game_over.clone()?;
-        let standings = self
-            .score_standings()
-            .into_iter()
-            .map(|(owner, score)| ScoreStandingView {
-                name: self.players[owner].name.clone(),
-                score,
-            })
-            .collect();
-        Some(GameOverView { message, standings })
-    }
-
     pub(crate) fn player_team_palette_view(&self, owner: usize) -> Option<u8> {
         crate::map_palette::resolve_team_palette_indices(
             self.players

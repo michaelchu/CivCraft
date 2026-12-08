@@ -62,6 +62,7 @@ impl Game {
                 | UiAction::ClosePreferences(_)
                 | UiAction::ElectionChoice(_)
                 | UiAction::CloseElection
+                | UiAction::CloseVerdict
                 | UiAction::CloseRanking
                 | UiAction::SavesPick(_)
                 | UiAction::SavesStep(_)
@@ -72,7 +73,7 @@ impl Game {
         if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
             return;
         }
-        if self.sim.game_over_view().is_some()
+        if self.sim.is_over()
             && !always
             && !matches!(action, UiAction::EndTurn | UiAction::LoadGame)
         {
@@ -711,9 +712,14 @@ impl Game {
                 self.election_seen = self.sim.last_election().map(|election| election.turn);
                 self.overlay.close(Overlay::Election);
             }
+            UiAction::CloseVerdict => {
+                self.overlay.close(Overlay::Verdict);
+                self.verdict_seen = true;
+            }
             UiAction::CloseRanking => {
                 self.overlay.close(Overlay::Ranking);
                 self.ranking_seen = true;
+                self.app_request = Some(AppRequest::MainMenu);
             }
             UiAction::ToggleDemographics => self.overlay.toggle(Overlay::Demographics),
             UiAction::ToggleStandings => {

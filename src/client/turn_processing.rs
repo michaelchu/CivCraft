@@ -37,7 +37,7 @@ impl Game {
     }
 
     pub(super) fn start_background_turn(&mut self) {
-        if self.turn_busy() || self.sim.game_over_view().is_some() {
+        if self.turn_busy() || self.sim.is_over() {
             return;
         }
         match self.sim.start_background_turn(self.preferences.autosave) {

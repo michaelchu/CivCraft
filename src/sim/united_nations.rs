@@ -204,10 +204,14 @@ impl Simulation {
             backing * 2 > votes.len()
         });
         if let Some(winner) = winner {
-            self.game_over = Some(format!(
-                "{} wins a diplomatic victory in the United Nations.",
-                self.players[winner].name
-            ));
+            self.finish_game(
+                super::VictoryKind::Diplomatic,
+                Some(winner),
+                format!(
+                    "{} wins a diplomatic victory in the United Nations.",
+                    self.players[winner].name
+                ),
+            );
         }
         self.united_nations.last = Some(Election {
             turn: self.turn,

@@ -302,7 +302,23 @@ impl ReviewFixture<'_> {
             power: 1,
         }];
         sim.nation_scores[HUMAN].totals = [0, i64::from(total), 0, 0];
-        sim.game_over = Some("The game is over.".to_owned());
+        sim.finish_game(
+            crate::sim::VictoryKind::Score,
+            Some(HUMAN),
+            "The game is over.".to_owned(),
+        );
+    }
+
+    /// A game just ended in `kind`, won by us or by the first rival, with the
+    /// last rival wiped out.
+    pub(crate) fn verdict(&mut self, kind: crate::sim::VictoryKind, won: bool) {
+        let sim = &mut self.0;
+        if let Some(last) = sim.campaign_civilizations().last() {
+            sim.units.retain(|unit| unit.owner != last);
+            sim.cities.retain(|city| city.owner != last);
+        }
+        let winner = if won { HUMAN } else { 1 };
+        sim.finish_game(kind, Some(winner), "The game is over.".to_owned());
     }
 
     /// The United Nations at `stage`: the offer, the ballot or the results.

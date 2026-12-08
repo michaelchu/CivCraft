@@ -26,8 +26,9 @@ The screen cannot match until the simulation has these.
 
 - The Civilopedia button does nothing, and Retire is greyed for want of a score
   screen.
-- Civilopedia, victory and defeat pictures, message history. The
-  game over list after the historical ranking is still CivCraft's old panel.
+- Civilopedia, message history.
+- Civ III's offer to play on after a game ends. The picture and the ranking
+  lead back to the main menu.
 - Setup screens: keyboard navigation.
 
 ## Differences from Civ III

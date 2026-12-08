@@ -40,6 +40,7 @@ struct SavedCore<'a> {
     notifications: Cow<'a, [notifications::Notification]>,
     next_notification_id: u64,
     game_over: Cow<'a, Option<String>>,
+    game_result: Option<super::super::GameResult>,
     climate_pressure: Cow<'a, [ClimatePressure; 2]>,
 }
 
@@ -127,6 +128,7 @@ impl<'a> SavedCampaign<'a> {
                 notifications: Cow::Borrowed(&game.notifications),
                 next_notification_id: game.next_notification_id,
                 game_over: Cow::Borrowed(&game.game_over),
+                game_result: game.game_result,
                 climate_pressure: Cow::Borrowed(&game.climate_pressure),
             },
             ai: SavedAi {
@@ -203,6 +205,7 @@ impl<'a> SavedCampaign<'a> {
             notifications: core.notifications.into_owned(),
             next_notification_id: core.next_notification_id,
             game_over: core.game_over.into_owned(),
+            game_result: core.game_result,
             climate_pressure: core.climate_pressure.into_owned(),
             ai_purchase_reserve: ai.ai_purchase_reserve.into_owned(),
             city_founders: ai.city_founders.into_owned(),

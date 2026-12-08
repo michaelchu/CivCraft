@@ -92,6 +92,10 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "load-game",
     "saved-game",
     "improvements",
+    "defeat",
+    "victory-domination",
+    "victory-culture",
+    "victory-space",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -313,6 +317,16 @@ impl Game {
             79 => {
                 self.sim.review_fixture().great_cities();
                 self.perform_action(UiAction::ToggleDemographics);
+            }
+            86..=89 => {
+                use crate::sim::VictoryKind;
+                let kind = match scene {
+                    86 | 87 => VictoryKind::Domination,
+                    88 => VictoryKind::Culture,
+                    _ => VictoryKind::Space,
+                };
+                self.sim.review_fixture().verdict(kind, scene != 86);
+                self.overlay = Overlay::Verdict;
             }
             80 | 81 => {
                 self.sim.review_fixture().finished(scene == 80);

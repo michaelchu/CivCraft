@@ -59,8 +59,8 @@ pub(crate) use client_views::{
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{
     Citizen, CityListRow, CityManagerView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView,
-    GameOverView, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Nation,
-    RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
+    GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Nation, RenderTileView,
+    RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
     SpaceshipAssemblyView, SpaceshipPartView, TechnologyResearchView, TopBarView, UnitActionView,
     UnitContextView, UnitFidgetView,
 };
@@ -168,6 +168,8 @@ mod unit_catalog_data;
 mod upgrades;
 mod upkeep;
 mod uprisings;
+mod verdict;
+pub(crate) use verdict::{GameResult, VerdictView, VictoryKind};
 mod veterancy;
 mod villages;
 mod war_weariness;
@@ -306,6 +308,7 @@ pub(crate) struct Simulation {
     religion: religion::ReligionState,
     visual_events: presentation::VisualEvents,
     game_over: Option<String>,
+    game_result: Option<GameResult>,
     climate_pressure: [ClimatePressure; 2],
     climate_current: [i32; 2],
     observed_map: observed_map::ObservedMap,
@@ -628,6 +631,7 @@ impl Simulation {
             next_notification_id: 4,
             religion: Default::default(),
             game_over: None,
+            game_result: None,
             climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
             climate_current: [0; 2],
             observed_map: Default::default(),

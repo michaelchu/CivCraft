@@ -190,10 +190,11 @@ impl Simulation {
                 land >= DOMINATION_PERCENT && people >= DOMINATION_PERCENT
             });
         if let Some(winner) = winner {
-            self.game_over = Some(format!(
-                "{} wins a domination victory.",
-                self.players[winner].name
-            ));
+            self.finish_game(
+                super::VictoryKind::Domination,
+                Some(winner),
+                format!("{} wins a domination victory.", self.players[winner].name),
+            );
         }
         winner.is_some()
     }
@@ -201,10 +202,14 @@ impl Simulation {
     pub(super) fn check_turn_limit(&mut self) -> bool {
         if self.turn > TURN_LIMIT {
             let (winner, score) = self.score_standings()[0];
-            self.game_over = Some(format!(
-                "Turn limit reached. {} leads with {score} points.",
-                self.players[winner].name
-            ));
+            self.finish_game(
+                super::VictoryKind::Score,
+                Some(winner),
+                format!(
+                    "Turn limit reached. {} leads with {score} points.",
+                    self.players[winner].name
+                ),
+            );
             return true;
         }
         if self.turn == TURN_LIMIT {

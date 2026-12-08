@@ -343,7 +343,11 @@ impl Simulation {
         }
         let ai_only = self.players[HUMAN].ai;
         if !self.player_alive(HUMAN) && !ai_only {
-            self.game_over = Some("Your civilization has passed into history.".to_owned());
+            self.finish_game(
+                super::VictoryKind::Elimination,
+                None,
+                "Your civilization has passed into history.".to_owned(),
+            );
             return;
         }
         self.advance_vassalage();
@@ -362,15 +366,25 @@ impl Simulation {
                         && self.vassal_master(owner).is_none()
                 }))
         {
-            self.game_over = Some(if ai_only {
-                if self.vassalage.agreements.is_empty() {
-                    "One civilization remains.".to_owned()
-                } else {
-                    "One independent civilization remains.".to_owned()
-                }
+            let victor = if ai_only {
+                self.campaign_civilizations()
+                    .find(|&owner| self.player_alive(owner) && self.vassal_master(owner).is_none())
             } else {
-                "The world is united beneath your banner.".to_owned()
-            });
+                Some(HUMAN)
+            };
+            self.finish_game(
+                super::VictoryKind::Conquest,
+                victor,
+                if ai_only {
+                    if self.vassalage.agreements.is_empty() {
+                        "One civilization remains.".to_owned()
+                    } else {
+                        "One independent civilization remains.".to_owned()
+                    }
+                } else {
+                    "The world is united beneath your banner.".to_owned()
+                },
+            );
         }
     }
 }

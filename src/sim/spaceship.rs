@@ -94,10 +94,14 @@ impl Simulation {
             && self.player_alive(owner)
             && self.game_over.is_none();
         if launches {
-            self.game_over = Some(format!(
-                "{} launched the spaceship and won the space race.",
-                self.players[owner].name
-            ));
+            self.finish_game(
+                super::VictoryKind::Space,
+                Some(owner),
+                format!(
+                    "{} launched the spaceship and won the space race.",
+                    self.players[owner].name
+                ),
+            );
         }
         launches
     }

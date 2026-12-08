@@ -263,10 +263,14 @@ impl Simulation {
             if self.cities.iter().any(|city| {
                 city.owner == owner && self.city_culture_score(city) >= CULTURE_VICTORY_CITY_POINTS
             }) {
-                self.game_over = Some(format!(
-                    "{} wins a cultural victory with a legendary city.",
-                    self.players[owner].name
-                ));
+                self.finish_game(
+                    super::VictoryKind::Culture,
+                    Some(owner),
+                    format!(
+                        "{} wins a cultural victory with a legendary city.",
+                        self.players[owner].name
+                    ),
+                );
                 return;
             }
         }
@@ -277,10 +281,14 @@ impl Simulation {
             .collect();
         let target = self.culture_empire_target();
         if let Some(winner) = empire_cultural_victory_winner(cultures, target) {
-            self.game_over = Some(format!(
-                "{} wins a cultural victory through cultural dominance.",
-                self.players[winner].name
-            ));
+            self.finish_game(
+                super::VictoryKind::Culture,
+                Some(winner),
+                format!(
+                    "{} wins a cultural victory through cultural dominance.",
+                    self.players[winner].name
+                ),
+            );
         }
     }
 }

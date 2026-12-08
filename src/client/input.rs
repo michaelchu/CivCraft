@@ -125,8 +125,14 @@ impl Game {
             return;
         }
         if self.overlay.hides_map() {
+            if is_key_pressed(KeyCode::Enter) && self.overlay == Overlay::Verdict {
+                self.perform_action(UiAction::CloseVerdict);
+            }
             if is_key_pressed(KeyCode::Escape) {
                 // Closing it any other way would only bring it up again.
+                if self.overlay == Overlay::Verdict {
+                    self.perform_action(UiAction::CloseVerdict);
+                }
                 if self.overlay == Overlay::Ranking {
                     self.perform_action(UiAction::CloseRanking);
                 }

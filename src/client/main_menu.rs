@@ -12,6 +12,8 @@ use super::*;
 pub(crate) enum AppRequest {
     NewGame,
     Quit,
+    /// Back to the title screen, once a game is over.
+    MainMenu,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -214,6 +216,7 @@ impl Game {
             MenuPage::Preferences => "",
             MenuPage::Confirm(AppRequest::NewGame) => "Start a new game?",
             MenuPage::Confirm(AppRequest::Quit) => "Quit the game?",
+            MenuPage::Confirm(AppRequest::MainMenu) => "Return to the main menu?",
         };
         centred(title, vec2(panel.center().x, panel.y + 36.0), 28, INK);
 

@@ -384,6 +384,27 @@ pub async fn run_desktop() {
                     }
                 }
             }
+            // The finished game stays if the title screen cannot be shown.
+            Some(client::AppRequest::MainMenu) => {
+                let seed = mapgen::random_seed();
+                match client::title_screen(&asset_context, seed, &mut game.preferences).await {
+                    Ok(client::TitleChoice::Exit) => return,
+                    Ok(client::TitleChoice::Load(simulation)) => {
+                        game.replace_campaign(Game::from_simulation(*simulation));
+                    }
+                    Ok(client::TitleChoice::New(chosen)) => {
+                        remember_world(&chosen);
+                        let map = chosen.world.generate(chosen.seed);
+                        let simulation =
+                            sim::Simulation::new_chosen(map, &chosen.roster, chosen.rules);
+                        game.replace_campaign(Game::from_simulation(simulation));
+                    }
+                    Err(error) => {
+                        game.notify_important(format!("Could not open the main menu. {error}"));
+                    }
+                }
+                buttons.clear();
+            }
             None => {}
         }
 
@@ -499,7 +520,7 @@ pub async fn run_desktop() {
         frame += 1;
         if smoke_test {
             if smoke_final_frame_pending {
-                let result = if game.sim.game_over_view().is_some() {
+                let result = if game.sim.is_over() {
                     "game over"
                 } else {
                     "turn limit"
@@ -509,13 +530,10 @@ pub async fn run_desktop() {
                 );
                 break;
             }
-            if !game.turn_busy()
-                && game.sim.game_over_view().is_none()
-                && completed_smoke_turns < smoke_turns
-            {
+            if !game.turn_busy() && !game.sim.is_over() && completed_smoke_turns < smoke_turns {
                 game.perform_action(UiAction::EndTurn);
             }
-            if completed_smoke_turns >= smoke_turns || game.sim.game_over_view().is_some() {
+            if completed_smoke_turns >= smoke_turns || game.sim.is_over() {
                 smoke_final_frame_pending = true;
             }
         }

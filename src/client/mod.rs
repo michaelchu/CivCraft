@@ -62,6 +62,7 @@ mod main_menu;
 mod ranking;
 mod saves;
 mod standings;
+mod verdict;
 use foreign_list::ForeignTab;
 pub(crate) use main_menu::{AppRequest, MenuPage};
 use standings::StandingsPage;
@@ -225,6 +226,7 @@ pub(crate) enum UiAction {
     ShowCityCulture(u32),
     ToggleForeignList,
     ToggleDemographics,
+    CloseVerdict,
     CloseRanking,
     SavesPick(usize),
     SavesStep(i32),
@@ -450,6 +452,7 @@ pub(crate) struct Game {
     /// When the historical ranking came up, and whether it has been closed.
     ranking_opened: f64,
     ranking_seen: bool,
+    verdict_seen: bool,
     save_dialog: Option<saves::SaveDialog>,
     /// The Trades tab's switch for lines between trading leaders.
     foreign_deal_lines: bool,
@@ -559,6 +562,7 @@ impl Game {
             election_seen: seen_election,
             ranking_opened: 0.0,
             ranking_seen: false,
+            verdict_seen: false,
             save_dialog: None,
             foreign_deal_lines: true,
             unit_list_rival: 0,
@@ -724,7 +728,7 @@ impl Game {
             || self.overlay != Overlay::None
             || self.selected_city.is_some()
             || !self.playback.is_idle()
-            || self.sim.game_over_view().is_some()
+            || self.sim.is_over()
         {
             return false;
         }
@@ -926,16 +930,21 @@ impl Game {
             self.overlay = Overlay::Election;
             self.election_choice = 0;
         }
-        // A finished game closes with history's verdict, after any vote.
+        // A finished game closes with its picture and then history's verdict,
+        // after any vote.
         if self.overlay == Overlay::None
             && !self.ranking_seen
             && !self.turn_busy()
             && !self.playback.pending()
             && !self.election_due()
-            && self.sim.game_over_view().is_some()
+            && self.sim.is_over()
         {
-            self.overlay = Overlay::Ranking;
-            self.ranking_opened = get_time();
+            if self.verdict_seen {
+                self.overlay = Overlay::Ranking;
+                self.ranking_opened = get_time();
+            } else {
+                self.overlay = Overlay::Verdict;
+            }
         }
         // As in Civ III, the choice comes up by itself when the anarchy ends.
         if self.overlay == Overlay::None
@@ -965,6 +974,7 @@ impl Game {
             Overlay::Spaceship => return self.draw_spaceship(assets),
             Overlay::Standings => return self.draw_standings(assets),
             Overlay::Demographics => return self.draw_demographics(assets),
+            Overlay::Verdict => return self.draw_verdict_screen(assets),
             Overlay::Ranking => return self.draw_ranking_screen(assets),
             Overlay::Research => {
                 return self.with_advisor_tabs(assets, self.draw_research(&assets.research));
@@ -1041,40 +1051,6 @@ impl Game {
                 22.0,
                 Color::from_rgba(255, 237, 170, 255),
             );
-        }
-        if let Some(game_over) = self.sim.game_over_view()
-            && !self.playback.pending()
-            && !self.election_due()
-            && self.ranking_seen
-        {
-            let w = 540.0_f32.min(screen_width() - 80.0);
-            let rows = ((screen_height() - 165.0) / 24.0).max(1.0) as usize;
-            let h = 129.0 + 24.0 * game_over.standings.len().min(rows) as f32;
-            let x = (screen_width() - w) * 0.5;
-            let y = (screen_height() - h) * 0.5;
-            draw_rectangle(x - 5.0, y - 5.0, w + 10.0, h + 10.0, BLACK);
-            draw_rectangle(x, y, w, h, Color::from_rgba(42, 39, 31, 248));
-            draw_rectangle_lines(x, y, w, h, 3.0, Color::from_rgba(224, 188, 82, 255));
-            centered_text(
-                "SKIRMISH COMPLETE",
-                y + 42.0,
-                28.0,
-                Color::from_rgba(250, 222, 124, 255),
-            );
-            centered_text(
-                &game_over.message,
-                y + 88.0,
-                21.0,
-                Color::from_rgba(238, 234, 218, 255),
-            );
-            for (index, standing) in game_over.standings.iter().take(rows).enumerate() {
-                centered_text(
-                    &format!("{}  ·  {} points", standing.name, standing.score),
-                    y + 117.0 + index as f32 * 24.0,
-                    17.0,
-                    Color::from_rgba(176, 180, 169, 255),
-                );
-            }
         }
         actions
     }
@@ -1207,11 +1183,6 @@ fn draw_ui_button(rect: Rect, label: &str, enabled: bool, accent: bool) {
             Color::from_rgba(112, 115, 108, 255)
         },
     );
-}
-
-fn centered_text(text: &str, y: f32, size: f32, color: Color) {
-    let width = measure_cached(text, size as u16).width;
-    draw_text(text, (screen_width() - width) * 0.5, y, size, color);
 }
 
 fn short_unit_name(kind: UnitKind) -> &'static str {
