@@ -295,6 +295,13 @@ impl<'a> WorldPainter<'a> {
             }
             None => {}
         }
+        if tile.smoking {
+            assets.art_tileset.draw_volcano_smoke(
+                get_time(),
+                geometry.center,
+                geometry.size().x / TILE_W,
+            );
+        }
         if let Some(ruin) = tile.ruins
             && !has_city
         {

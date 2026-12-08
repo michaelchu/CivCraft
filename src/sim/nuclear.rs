@@ -174,15 +174,11 @@ impl Simulation {
             .collect()
     }
 
-    /// Civ III nuclear city strike: halves population (never razing a size-1
-    /// city) and destroys each non-wonder, non-Palace improvement with a 50%
-    /// chance. Returns the number of destroyed improvements.
-    fn apply_nuclear_city_damage(&mut self, city_id: u32) -> i32 {
+    /// Removes `loss` citizens, which must leave the city at least one.
+    pub(super) fn reduce_city_by(&mut self, city_id: u32, loss: i32) {
         let Some(index) = self.city_index_by_id(city_id) else {
-            return 0;
+            return;
         };
-        let size = self.cities[index].size;
-        let loss = (size / 2).min((size - 1).max(0));
         if loss > 0 {
             self.cities[index].size -= loss;
             self.cities[index].food = self.cities[index]
@@ -193,6 +189,28 @@ impl Simulation {
             self.rebuild_city_ownership_for_city_event(city_id);
             self.arrange_city_event_workers(city_id);
         }
+    }
+
+    pub(super) fn strip_improvements(&mut self, x: i32, y: i32) {
+        let tile = self.tile_mut(x, y);
+        tile.road = false;
+        tile.railroad = false;
+        tile.mine = false;
+        tile.irrigation = false;
+        tile.farmland = false;
+        tile.oil_well = false;
+        tile.base = None;
+    }
+
+    /// Civ III nuclear city strike: halves population (never razing a size-1
+    /// city) and destroys each non-wonder, non-Palace improvement with a 50%
+    /// chance. Returns the number of destroyed improvements.
+    fn apply_nuclear_city_damage(&mut self, city_id: u32) -> i32 {
+        let Some(index) = self.city_index_by_id(city_id) else {
+            return 0;
+        };
+        let size = self.cities[index].size;
+        self.reduce_city_by(city_id, (size / 2).min((size - 1).max(0)));
 
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
@@ -277,15 +295,8 @@ impl Simulation {
         if self.tile(x, y).terrain.is_water() || self.city_at(x, y).is_some() {
             return;
         }
-        let tile = self.tile_mut(x, y);
-        tile.fallout = true;
-        tile.road = false;
-        tile.railroad = false;
-        tile.mine = false;
-        tile.irrigation = false;
-        tile.farmland = false;
-        tile.oil_well = false;
-        tile.base = None;
+        self.strip_improvements(x, y);
+        self.tile_mut(x, y).fallout = true;
     }
 
     pub(super) fn nuclear_strike(&mut self, weapon: &Unit, action: &str, x: i32, y: i32) {

@@ -300,6 +300,8 @@ pub(crate) struct RenderTileView {
     pub(crate) pollution: bool,
     pub(crate) fallout: bool,
     pub(crate) craters: bool,
+    /// A volcano in sight giving warning.
+    pub(crate) smoking: bool,
     pub(crate) base: Option<Base>,
     pub(crate) mine: bool,
     pub(crate) oil_well: bool,
@@ -330,6 +332,11 @@ pub(crate) struct MusicCueView {
 /// entity records with the same projections used by the normal world painter.
 #[derive(Clone)]
 pub(crate) enum PresentationEventView {
+    Eruption {
+        x: i32,
+        y: i32,
+        duration: f64,
+    },
     Celebration {
         x: i32,
         y: i32,
@@ -440,7 +447,8 @@ pub(crate) struct ShotPresentationView {
 impl PresentationEventView {
     pub(crate) fn duration(&self) -> f64 {
         match self {
-            Self::Celebration { duration, .. }
+            Self::Eruption { duration, .. }
+            | Self::Celebration { duration, .. }
             | Self::Move { duration, .. }
             | Self::Capture { duration, .. }
             | Self::FoundCity { duration, .. }
@@ -455,7 +463,7 @@ impl PresentationEventView {
 
     pub(crate) fn actors(&self) -> impl Iterator<Item = &RenderedUnitView> {
         match self {
-            Self::Celebration { .. } => [None, None],
+            Self::Eruption { .. } | Self::Celebration { .. } => [None, None],
             Self::Move { unit, .. }
             | Self::Capture { unit, .. }
             | Self::FoundCity { unit, .. }

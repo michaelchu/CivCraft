@@ -122,6 +122,11 @@ pub(super) fn configure_event_combat_timing(
     use super::tileset::UnitArtAction::*;
     match event {
         PresentationEventView::Celebration { .. } => {}
+        PresentationEventView::Eruption { duration, .. } => {
+            if let Some(seconds) = art.eruption_duration_seconds() {
+                *duration = seconds;
+            }
+        }
         PresentationEventView::Combat(combat) => {
             combat.round_durations = (0..combat.hp.len().saturating_sub(1).max(1))
                 .map(|round| {
@@ -425,7 +430,8 @@ impl Playback {
             | PresentationEventView::FoundCity { unit, .. } => {
                 vec![(unit.clone(), vec2(0.0, 0.0))]
             }
-            PresentationEventView::Celebration { .. }
+            PresentationEventView::Eruption { .. }
+            | PresentationEventView::Celebration { .. }
             | PresentationEventView::WorkStarted { .. }
             | PresentationEventView::Fortify { .. }
             | PresentationEventView::EnterHut { .. } => Vec::new(),
@@ -631,6 +637,7 @@ fn sound_requests(
         }
     };
     match event {
+        PresentationEventView::Eruption { .. } => {}
         PresentationEventView::Celebration { .. } => {} // The clip is silent.
         PresentationEventView::Move { unit, .. } => request(unit, "RUN", 0.0),
         PresentationEventView::Capture { unit, .. } => request(unit, "CAPTURE", 0.0),
@@ -715,6 +722,12 @@ impl Game {
         }
         let project = |x, y| view.project(self.sim.map_wrap(), x, y);
         let progress = self.playback.progress();
+        if let PresentationEventView::Eruption { x, y, .. } = *event {
+            assets
+                .art_tileset
+                .draw_eruption(progress, project(x, y), view.zoom);
+            return;
+        }
         if let PresentationEventView::AirMission(mission) = event {
             use super::tileset::UnitArtAction as Action;
             let elapsed = f64::from(progress) * mission.duration;
@@ -1029,7 +1042,8 @@ impl Game {
             let mut clip_progress = progress;
             let mut clip_duration = event.duration() as f32;
             let action = match event {
-                PresentationEventView::Celebration { .. } => unreachable!("has no actors"),
+                PresentationEventView::Eruption { .. }
+                | PresentationEventView::Celebration { .. } => unreachable!("has no actors"),
                 PresentationEventView::Move { .. } => Action::Run,
                 PresentationEventView::Capture { .. } => Action::Capture,
                 PresentationEventView::Shot(shot) => {

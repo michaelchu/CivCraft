@@ -177,6 +177,7 @@ mod verdict;
 pub(crate) use verdict::{GameResult, VerdictView, VictoryKind};
 mod veterancy;
 mod villages;
+mod volcanoes;
 mod war_weariness;
 mod workers;
 mod worklist;
@@ -334,6 +335,8 @@ pub(crate) struct Simulation {
     /// The order sheet cities founded from now on start with.
     governor_default: Option<GovernorSheet>,
     city_rapture: std::collections::BTreeMap<u32, i32>,
+    /// Volcanoes giving warning, with the turns left before each erupts.
+    smoking_volcanoes: std::collections::BTreeMap<(i32, i32), i32>,
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
     diplomatic_contact_until: std::collections::BTreeMap<(usize, usize), i32>,
@@ -645,6 +648,7 @@ impl Simulation {
             production_governors: Default::default(),
             governor_default: None,
             city_rapture: Default::default(),
+            smoking_volcanoes: Default::default(),
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),
             diplomatic_contact_until: Default::default(),

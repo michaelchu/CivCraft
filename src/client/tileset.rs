@@ -1463,6 +1463,8 @@ pub(super) struct ArtTileset {
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
     disorder_effect: Option<EffectAnimation>,
+    eruption_effect: Option<EffectAnimation>,
+    volcano_smoke_effect: Option<EffectAnimation>,
     unit_animation_sources: HashMap<String, UnitAnimationSource>,
     unit_sound_sources: HashMap<String, HashMap<String, UnitSoundSource>>,
     animation_pacing: super::unit_animation_pacing::UnitAnimationPacing,
@@ -2348,6 +2350,19 @@ impl ArtTileset {
             EffectColors::Team(None),
             darken_smoke,
         )?;
+        // Both volcano clips come with Conquests.
+        let eruption_effect = load_optional_effect_animation(
+            &theme.media,
+            "Art/Animations/Eruption/eruption.flc",
+            EffectColors::Own,
+            |_| {},
+        )?;
+        let volcano_smoke_effect = load_optional_effect_animation(
+            &theme.media,
+            "Art/Animations/Smolder/Volcano smoke.flc",
+            EffectColors::Own,
+            |_| {},
+        )?;
         let mut fireworks: [Option<EffectAnimation>; 2] = Default::default();
         for (effect, name) in fireworks.iter_mut().zip(FIREWORKS_CLIPS) {
             *effect = load_optional_effect_animation(
@@ -2392,6 +2407,8 @@ impl ArtTileset {
             sam_effect,
             sdi_effect,
             disorder_effect,
+            eruption_effect,
+            volcano_smoke_effect,
             unit_animation_sources: resolved_unit_paths,
             unit_sound_sources,
             animation_pacing,
@@ -2447,6 +2464,24 @@ impl ArtTileset {
                 ..Default::default()
             },
         );
+    }
+
+    pub(super) fn draw_volcano_smoke(&self, elapsed: f64, center: Vec2, zoom: f32) {
+        if let Some(effect) = self.volcano_smoke_effect.as_ref() {
+            Self::draw_looping(effect, elapsed, center, zoom);
+        }
+    }
+
+    pub(super) fn draw_eruption(&self, progress: f32, center: Vec2, zoom: f32) {
+        if let Some(effect) = self.eruption_effect.as_ref() {
+            Self::draw_effect_animation(effect, 0, progress, center, zoom);
+        }
+    }
+
+    pub(super) fn eruption_duration_seconds(&self) -> Option<f64> {
+        self.eruption_effect
+            .as_ref()
+            .map(|effect| effect.frame_seconds * effect.frame_count as f64)
     }
 
     /// Civ III's smoke and fire over a city in civil disorder.

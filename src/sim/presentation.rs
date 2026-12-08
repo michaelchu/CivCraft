@@ -81,6 +81,11 @@ pub(crate) struct AirMissionVisual {
 
 #[derive(Clone)]
 pub(crate) enum VisualEvent {
+    /// The volcano at `x`, `y` erupting.
+    Eruption {
+        x: i32,
+        y: i32,
+    },
     /// We Love the King Day starting or ending in the named city at `x`, `y`.
     Celebration {
         x: i32,
@@ -173,6 +178,7 @@ impl VisualEvent {
             Self::Move { .. } => 0.030, // native smooth_move_unit_msec
             // A report, not an animation.
             Self::Celebration { .. } => 0.0,
+            Self::Eruption { .. } => 2.0,
             Self::WorkStarted { .. } | Self::Fortify { .. } | Self::EnterHut { .. } => 0.0,
             // The original Settler, Worker, ICBM, and Tactical Nuke INIs use
             // a 0.5 second CAPTURE action; for nuclear units this is launch.
@@ -250,6 +256,7 @@ impl Simulation {
     fn presentation_event_view(&self, event: VisualEvent) -> PresentationEventView {
         let duration = event.duration();
         match event {
+            VisualEvent::Eruption { x, y } => PresentationEventView::Eruption { x, y, duration },
             VisualEvent::Celebration { x, y, city, ended } => PresentationEventView::Celebration {
                 x,
                 y,
@@ -464,6 +471,7 @@ impl Simulation {
         // a city. Ordinary movement still observes stealth/cargo visibility.
         let observable = match &event {
             VisualEvent::Celebration { .. } => true,
+            VisualEvent::Eruption { x, y } => self.tile(*x, *y).visible,
             VisualEvent::Move { unit, to, .. } => {
                 let mut observed = unit.clone();
                 (observed.x, observed.y) = *to;

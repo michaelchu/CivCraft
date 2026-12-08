@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x38`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x39`). Runtime caches are excluded and reconstructed on load.
 
 use super::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
@@ -18,7 +18,7 @@ use std::{
 mod schema;
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x38";
+const HEADER: &[u8] = b"CIVCRAFT\0\x39";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 

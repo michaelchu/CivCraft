@@ -44,6 +44,19 @@ impl Simulation {
         self.year_0_hack = year_0_hack;
     }
 
+    /// The game years the current turn covers.
+    pub(super) fn years_this_turn(&self) -> i32 {
+        let (year, _) = next_calendar_state(
+            self.year,
+            self.year_0_hack,
+            &self.global_advances,
+            self.victory_enabled(VictoryCondition::SpaceRace),
+            RulesetData::campaign_default(),
+        )
+        .unwrap_or_else(|error| panic!("campaign calendar evaluation failed: {error:?}"));
+        (year - self.year).max(1)
+    }
+
     fn advance_turn_clock(&mut self) {
         self.advance_diplomacy();
         self.advance_calendar();
@@ -136,6 +149,7 @@ impl Simulation {
         self.summon_barbarians();
         self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());
         self.check_disasters();
+        self.check_volcanoes();
         // srv_main.c::end_phase calls do_reveal_effects before end_turn.
         // Refresh here so effects such as Apollo's Reveal_Map are reflected
         // before Freeciv's post-disaster achievement check.

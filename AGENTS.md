@@ -428,6 +428,18 @@ Derive new unit properties the same way, once on `UnitRule`, rather than
 re-deriving them per consumer. This narrows the aircraft exception's statement
 that helicopters retain their existing rules; their capture rule follows Civ III.
 
+### Recorded exception: volcanic eruptions (Civ III Conquests)
+
+The owner authorized eruptions on 2026-12-08. Each volcano erupts about once in
+5,000 game years, so more often per turn early on. Usually (80%) it smokes for
+2 or 3 turns first. Lava strikes each adjacent land tile with a 50% chance (at
+least one): improvements and units there are destroyed and the tile is polluted.
+A struck city loses a third of its citizens (never its last) and survives, and
+takes no pollution or unit losses. The Conquests Civilopedia gives the smoke
+warning and the lava pollution; the period comes from owner-supplied community
+notes; the percentages and damage limits are design choices. The AI does not
+avoid volcanoes. Rules and tests live in `src/sim/volcanoes.rs`.
+
 ## Comparison source checkout
 
 The Freeciv source submodule at `reference/freeciv` tracks the public upstream
