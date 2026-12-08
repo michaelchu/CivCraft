@@ -778,6 +778,9 @@ impl Simulation {
             military = self.cached_offensive_advice(city, military).0;
             if military.map(|c| (c.production, c.want.to_bits())) != before_offense {
                 stage = Some("offensive");
+            } else {
+                self.trace
+                    .count_operation("military.offensive_unchanged", 1);
             }
             if let Some((kind, want)) = self.hunter_production_choice(city)
                 && want > 0.0
