@@ -131,6 +131,71 @@ impl Simulation {
         planned
     }
 
+    /// Military units whose persisted goto order leads back to an owned city:
+    /// they keep DEFEND_HOME after rampage spent the prior turn's movement.
+    // `unit_goto_tiles` is CivCraft's persisted movement order. Reuse an
+    // owned-city destination to retain DEFEND_HOME when rampage spent the
+    // defender's remaining movement on the prior turn.
+    fn returning_ai_defenders(&self, owner: usize) -> Vec<(u32, (i32, i32))> {
+        self.units
+            .iter()
+            .filter_map(|unit| {
+                if unit.owner != owner
+                    || !unit.kind.is_military()
+                    || unit.kind.is_naval()
+                    || unit.kind.is_aircraft()
+                    || unit.transport.is_some()
+                    || self.ai_guard_targets.contains_key(&unit.id)
+                    || self.ai_ground_targets.contains_key(&unit.id)
+                    || self.ai_settlement_targets.contains_key(&unit.id)
+                    || self.hunter_targets.contains_key(&unit.id)
+                    || self.ai_ferries.passengers.contains_key(&unit.id)
+                    || self.ai_ferries.boats.contains_key(&unit.id)
+                {
+                    return None;
+                }
+                let home = *self.unit_goto_tiles.get(&unit.id)?;
+                if (unit.x, unit.y) == home
+                    || !self
+                        .cities
+                        .iter()
+                        .any(|city| city.owner == owner && (city.x, city.y) == home)
+                {
+                    return None;
+                }
+                Some((unit.id, home))
+            })
+            .collect()
+    }
+
+    /// Naval assault transports reserved by a coordinated naval war objective.
+    fn coordinated_naval_boats(
+        &self,
+        owner: usize,
+        objective: Option<diplomacy::WarObjective>,
+    ) -> std::collections::HashSet<u32> {
+        if objective.is_some_and(|objective| objective.kind == diplomacy::WarObjectiveKind::Naval) {
+            self.units_owned_by(owner)
+                .filter(|unit| Self::is_naval_assault_transport(unit.kind))
+                .map(|unit| unit.id)
+                .collect()
+        } else {
+            Default::default()
+        }
+    }
+
+    /// Living civilizations `owner` is currently at war with.
+    fn ai_war_enemies(&self, owner: usize) -> Vec<usize> {
+        (0..self.players.len())
+            .filter(|&other| {
+                other != owner
+                    && other != BARBARIANS
+                    && self.player_alive(other)
+                    && self.diplomatic_at_war(owner, other)
+            })
+            .collect()
+    }
+
     fn run_ai_player_planning_inner(&mut self, owner: usize) -> bool {
         if owner != BARBARIANS
             && (!self.is_campaign_civilization(owner) || !self.player_alive(owner))
@@ -196,39 +261,7 @@ impl Simulation {
                 Some((id, (city.x, city.y)))
             })
             .collect();
-        // `unit_goto_tiles` is CivCraft's persisted movement order. Reuse an
-        // owned-city destination to retain DEFEND_HOME when rampage spent the
-        // defender's remaining movement on the prior turn.
-        let returning_defenders: Vec<_> = self
-            .units
-            .iter()
-            .filter_map(|unit| {
-                if unit.owner != owner
-                    || !unit.kind.is_military()
-                    || unit.kind.is_naval()
-                    || unit.kind.is_aircraft()
-                    || unit.transport.is_some()
-                    || self.ai_guard_targets.contains_key(&unit.id)
-                    || self.ai_ground_targets.contains_key(&unit.id)
-                    || self.ai_settlement_targets.contains_key(&unit.id)
-                    || self.hunter_targets.contains_key(&unit.id)
-                    || self.ai_ferries.passengers.contains_key(&unit.id)
-                    || self.ai_ferries.boats.contains_key(&unit.id)
-                {
-                    return None;
-                }
-                let home = *self.unit_goto_tiles.get(&unit.id)?;
-                if (unit.x, unit.y) == home
-                    || !self
-                        .cities
-                        .iter()
-                        .any(|city| city.owner == owner && (city.x, city.y) == home)
-                {
-                    return None;
-                }
-                Some((unit.id, home))
-            })
-            .collect();
+        let returning_defenders = self.returning_ai_defenders(owner);
         for (id, home) in returning_defenders {
             city_defenders.insert(id);
             city_defender_homes.entry(id).or_insert(home);
@@ -280,16 +313,7 @@ impl Simulation {
         let _profile = profiler.scope("ai.transports_and_settlement");
         self.prune_settlement_reservations(owner);
         let settlement_ferries = self.dispatch_settlement_ferries(owner, &city_defenders);
-        let coordinated_naval_boats: std::collections::HashSet<u32> = if coordinated_objective
-            .is_some_and(|objective| objective.kind == diplomacy::WarObjectiveKind::Naval)
-        {
-            self.units_owned_by(owner)
-                .filter(|unit| Self::is_naval_assault_transport(unit.kind))
-                .map(|unit| unit.id)
-                .collect()
-        } else {
-            Default::default()
-        };
+        let coordinated_naval_boats = self.coordinated_naval_boats(owner, coordinated_objective);
         let assault = self.dispatch_assault_transports(
             owner,
             |id| settlement_ferries.contains_key(&id) || coordinated_naval_boats.contains(&id),
@@ -325,15 +349,8 @@ impl Simulation {
         let mut army_dispatches =
             std::collections::BTreeMap::<u32, (&'static str, (i32, i32), i32)>::new();
         let mut idle_wartime_military = 0_u32;
-        let war_enemies: Vec<usize> = if want_turn_summary {
-            (0..self.players.len())
-                .filter(|&other| {
-                    other != owner
-                        && other != BARBARIANS
-                        && self.player_alive(other)
-                        && self.diplomatic_at_war(owner, other)
-                })
-                .collect()
+        let war_enemies = if want_turn_summary {
+            self.ai_war_enemies(owner)
         } else {
             Vec::new()
         };
