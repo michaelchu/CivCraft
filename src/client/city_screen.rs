@@ -579,23 +579,18 @@ impl Game {
     ) {
         let boxes = |full: u32, empty: u32, area: Rect, columns: i32, size: i32, stored: i32| {
             let rows = (size + columns - 1) / columns;
-            let cell = vec2(area.w / columns as f32, (area.h / rows as f32).min(17.0));
+            let cell = vec2(area.w / columns as f32, area.h / rows as f32);
             for index in 0..size {
                 let at = origin
                     + vec2(
                         area.x + (index % columns) as f32 * cell.x,
                         area.y + (index / columns) as f32 * cell.y,
                     );
-                draw_texture_ex(
+                // The cell only spaces the icons; scaling to it would squash them.
+                sprite(
                     &art.icons,
-                    (at.x - cell.x * 0.5).floor(),
-                    (at.y - cell.y * 0.5).floor(),
-                    WHITE,
-                    DrawTextureParams {
-                        source: Some(icon_source(if index < stored { full } else { empty })),
-                        dest_size: Some(cell * 2.0),
-                        ..Default::default()
-                    },
+                    icon_source(if index < stored { full } else { empty }),
+                    (at + cell * 0.5 - Vec2::splat(15.0)).floor(),
                 );
             }
         };
@@ -629,12 +624,19 @@ impl Game {
             12,
             DARK_INK,
         );
+        // Ten rows as in Civ III; a costly wonder's columns slide together.
+        let cost = city.production_cost.min(1000);
+        let columns = ((cost + 9) / 10).max(1);
+        // The first and last shields' centres stay 97 apart at most, which
+        // leaves room for their own width inside the panel.
+        let step = (97.0 / (columns - 1).max(1) as f32).min(14.0);
+        let width = step * columns as f32;
         boxes(
             icon::SHIELD,
             icon::SHIELD_SLOT,
-            Rect::new(914.0, 632.0, 110.0, 132.0),
-            10,
-            city.production_cost.min(400),
+            Rect::new(963.0 - width * 0.5, 628.0, width, 135.0),
+            columns,
+            cost,
             city.shields,
         );
     }
