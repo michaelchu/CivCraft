@@ -253,7 +253,7 @@ mod city_output_tests {
             2
         );
         city.was_happy = true;
-        city.size = 3;
+        city.size = 6;
         //was_happy alone is NOT CityStatus Celebration.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
@@ -362,7 +362,7 @@ mod city_output_tests {
             1
         );
         city.was_happy = true;
-        city.size = 3;
+        city.size = 6;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
             2
@@ -372,7 +372,7 @@ mod city_output_tests {
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
             3
         );
-        city.size = 2;
+        city.size = 5;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
             2

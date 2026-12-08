@@ -1455,6 +1455,7 @@ pub(super) struct ArtTileset {
     unit_cursor: UnitCursor,
     bomb_effect: Option<EffectAnimation>,
     trajectories: [Option<EffectAnimation>; 6],
+    fireworks: Option<EffectAnimation>,
     sam_effect: Option<EffectAnimation>,
     sdi_effect: Option<EffectAnimation>,
     disorder_effect: Option<EffectAnimation>,
@@ -1712,6 +1713,8 @@ enum EffectColors<'a> {
     Team(Option<&'a [[u8; 3]; 256]>),
     /// From the clip itself.
     Own,
+    /// From each frame's palette, for light that changes colour.
+    Glow,
 }
 
 fn load_optional_effect_animation(
@@ -1727,19 +1730,13 @@ fn load_optional_effect_animation(
         .map_err(|error| AssetError::io("read animation", &found.path, error))?;
     let flic =
         super::flc::decode_flic(&bytes).map_err(|error| AssetError::decode(&found.path, error))?;
-    let palette = match colors {
-        EffectColors::Team(palette) => palette,
-        EffectColors::Own => Some(&flic.palette),
-    };
-    let mut image = if let Some(palette) = palette {
-        flic.team_color_atlas(palette)
-            .map_err(|error| AssetError::decode(&found.path, error))?
-    } else {
-        let (base, _) = flic
-            .image_atlases()
-            .map_err(|error| AssetError::decode(&found.path, error))?;
-        base
-    };
+    let mut image = match colors {
+        EffectColors::Team(Some(palette)) => flic.team_color_atlas(palette),
+        EffectColors::Team(None) => flic.image_atlases().map(|(base, _)| base),
+        EffectColors::Own => flic.team_color_atlas(&flic.palette),
+        EffectColors::Glow => flic.glow_atlas(),
+    }
+    .map_err(|error| AssetError::decode(&found.path, error))?;
     adjust(&mut image);
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest);
@@ -1747,6 +1744,11 @@ fn load_optional_effect_animation(
     let frame_count = flic.animations[0].len().max(1);
     let frame_columns = frame_count.min((4096 / flic.width.max(1)).max(1));
     let frame_rows = frame_count.div_ceil(frame_columns);
+    // The fireworks file ends in seconds of empty frames.
+    let frame_count = match colors {
+        EffectColors::Glow => flic.lit_frames(),
+        _ => frame_count,
+    };
     // Civ III's Bombs.INI and Sam.INI both use Normal Speed=175 / Timing=0.5s.
     // Scale raw FLC frame delay into a crisp 0.55..=0.85s visual clip.
     let raw_seconds = (flic.animation_speed as f64 / 1000.0) * frame_count as f64;
@@ -2277,6 +2279,12 @@ impl ArtTileset {
             EffectColors::Team(None),
             darken_smoke,
         )?;
+        let fireworks = load_optional_effect_animation(
+            &base_media,
+            "Art/Animations/Fireworks/Fireworks.flc",
+            EffectColors::Glow,
+            |_| {},
+        )?;
         // The trajectory clips come with Play the World.
         let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
         for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
@@ -2308,6 +2316,7 @@ impl ArtTileset {
             unit_cursor,
             bomb_effect,
             trajectories,
+            fireworks,
             sam_effect,
             sdi_effect,
             disorder_effect,
@@ -2404,6 +2413,19 @@ impl ArtTileset {
         };
         Self::draw_effect_animation(effect, facing, progress, center, zoom);
         true
+    }
+
+    pub(super) fn draw_fireworks(&self, progress: f32, center: Vec2, zoom: f32) {
+        if let Some(effect) = self.fireworks.as_ref() {
+            Self::draw_effect_animation(effect, 0, progress, center, zoom);
+        }
+    }
+
+    /// The bursts at the clip's own pace, unlike the brisker effects.
+    pub(super) fn fireworks_duration_seconds(&self) -> Option<f64> {
+        self.fireworks
+            .as_ref()
+            .map(|effect| effect.frame_seconds * effect.frame_count as f64)
     }
 
     pub(super) fn draw_trajectory(

@@ -109,6 +109,11 @@ pub(super) fn configure_event_combat_timing(
 ) {
     use super::tileset::UnitArtAction::*;
     match event {
+        PresentationEventView::Celebration { duration, .. } => {
+            if let Some(seconds) = art.fireworks_duration_seconds() {
+                *duration = seconds;
+            }
+        }
         PresentationEventView::Combat(combat) => {
             combat.round_durations = (0..combat.hp.len().saturating_sub(1).max(1))
                 .map(|round| {
@@ -398,7 +403,8 @@ impl Playback {
             | PresentationEventView::FoundCity { unit, .. } => {
                 vec![(unit.clone(), vec2(0.0, 0.0))]
             }
-            PresentationEventView::WorkStarted { .. }
+            PresentationEventView::Celebration { .. }
+            | PresentationEventView::WorkStarted { .. }
             | PresentationEventView::Fortify { .. }
             | PresentationEventView::EnterHut { .. } => Vec::new(),
             PresentationEventView::Combat(combat) => {
@@ -601,6 +607,7 @@ fn sound_requests(
         }
     };
     match event {
+        PresentationEventView::Celebration { .. } => {} // The clip is silent.
         PresentationEventView::Move { unit, .. } => request(unit, "RUN", 0.0),
         PresentationEventView::Capture { unit, .. } => request(unit, "CAPTURE", 0.0),
         PresentationEventView::FoundCity { unit, .. } => request(unit, "BUILD", 0.0),
@@ -977,6 +984,11 @@ impl Game {
             );
             return;
         }
+        if let PresentationEventView::Celebration { x, y, .. } = event {
+            assets
+                .art_tileset
+                .draw_fireworks(self.playback.progress(), project(*x, *y), view.zoom);
+        }
         for (unit, phase) in self.playback.active() {
             let center = match event {
                 PresentationEventView::Move { from, to, .. } => {
@@ -993,6 +1005,7 @@ impl Game {
             let mut clip_progress = progress;
             let mut clip_duration = event.duration() as f32;
             let action = match event {
+                PresentationEventView::Celebration { .. } => unreachable!("has no actors"),
                 PresentationEventView::Move { .. } => Action::Run,
                 PresentationEventView::Capture { .. } => Action::Capture,
                 PresentationEventView::FoundCity { .. } => Action::Build,

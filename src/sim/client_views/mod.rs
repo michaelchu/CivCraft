@@ -326,6 +326,11 @@ pub(crate) struct MusicCueView {
 /// entity records with the same projections used by the normal world painter.
 #[derive(Clone)]
 pub(crate) enum PresentationEventView {
+    Celebration {
+        x: i32,
+        y: i32,
+        duration: f64,
+    },
     Move {
         unit: RenderedUnitView,
         from: (i32, i32),
@@ -416,7 +421,8 @@ pub(crate) struct CombatPresentationView {
 impl PresentationEventView {
     pub(crate) fn duration(&self) -> f64 {
         match self {
-            Self::Move { duration, .. }
+            Self::Celebration { duration, .. }
+            | Self::Move { duration, .. }
             | Self::Capture { duration, .. }
             | Self::FoundCity { duration, .. }
             | Self::WorkStarted { duration, .. }
@@ -429,6 +435,7 @@ impl PresentationEventView {
 
     pub(crate) fn actors(&self) -> impl Iterator<Item = &RenderedUnitView> {
         match self {
+            Self::Celebration { .. } => [None, None],
             Self::Move { unit, .. }
             | Self::Capture { unit, .. }
             | Self::FoundCity { unit, .. }
