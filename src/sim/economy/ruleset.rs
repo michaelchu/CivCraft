@@ -399,7 +399,6 @@ impl Simulation {
         let verify =
             *VERIFY.get_or_init(|| std::env::var_os("CIVCRAFT_VERIFY_TILE_YIELD_MEMO").is_some());
         if let Some(yields) = memos.tile_yield(key, city, state, &player) {
-            self.trace.count_operation("tile_yield_memo.hit", 1);
             if verify {
                 let fresh = self.ruleset_city_tile_yields_uncached(
                     city,
@@ -418,7 +417,6 @@ impl Simulation {
             }
             return yields;
         }
-        self.trace.count_operation("tile_yield_memo.miss", 1);
         let yields = self.ruleset_city_tile_yields_uncached(
             city,
             tile_xy,

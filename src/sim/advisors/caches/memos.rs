@@ -14,7 +14,7 @@ use crate::{
 };
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::Arc,
 };
 
@@ -78,11 +78,7 @@ struct MemoData {
     pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
     overlap_maps: HashMap<OverlapMapKey, NormalPaths>,
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
-    /// Owner and origin tile of each ferry search in this advisor pass.
-    ferry_origins: HashSet<(usize, i32, i32)>,
     tile_yields: crate::sim::fast_hash::FastHashMap<TileYieldKey, TileYieldEntry>,
-    /// Completed ferry searches and how many found a boat.
-    ferry_searches: (u64, u64),
 }
 
 impl AdvisorMemos {
@@ -148,16 +144,6 @@ impl AdvisorMemos {
     pub(in crate::sim) fn remember_offensive_advice(&self, key: u32, value: CachedOffensiveAdvice) {
         self.0.borrow_mut().offensive_advice.insert(key, value);
     }
-    /// Records one completed ferry search and whether it found a boat.
-    pub(in crate::sim) fn record_ferry_search(&self, found: bool) {
-        let mut data = self.0.borrow_mut();
-        data.ferry_searches.0 += 1;
-        data.ferry_searches.1 += u64::from(found);
-    }
-    /// Returns (completed searches, searches that found a boat).
-    pub(in crate::sim) fn ferry_search_totals(&self) -> (u64, u64) {
-        self.0.borrow().ferry_searches
-    }
     /// A cached tile yield, only if the city and tile still match exactly
     /// what it was computed from.
     pub(in crate::sim) fn tile_yield(
@@ -199,10 +185,6 @@ impl AdvisorMemos {
                 player,
             },
         );
-    }
-    /// Records a ferry-search origin; returns true the first time it is seen this pass.
-    pub(in crate::sim) fn note_ferry_origin(&self, key: (usize, i32, i32)) -> bool {
-        self.0.borrow_mut().ferry_origins.insert(key)
     }
     pub(in crate::sim) fn take_overlap_map(&self, key: OverlapMapKey) -> Option<NormalPaths> {
         self.0.borrow_mut().overlap_maps.remove(&key)

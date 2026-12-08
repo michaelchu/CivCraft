@@ -30,19 +30,6 @@ impl Simulation {
             .memory
             .tech_wants
             .insert(owner, vec![0.0; Tech::storage_len()]);
-        self.ai.memory.offense_tech_wants.remove(&owner);
-    }
-
-    fn add_offense_tech_want(&mut self, owner: usize, tech: Tech, want: f32) {
-        let wants = self
-            .ai
-            .memory
-            .offense_tech_wants
-            .entry(owner)
-            .or_insert_with(|| vec![0.0; Tech::storage_len()]);
-        if let Some(value) = wants.get_mut(tech.0) {
-            *value += want;
-        }
     }
 
     pub(in crate::sim) fn add_ai_tech_want(&mut self, owner: usize, tech: Tech, want: f32) {
@@ -159,12 +146,8 @@ impl Simulation {
         }
         drop(_profile);
         let _profile = profiler.scope("advisor.military_tech.offense");
-        for (tech, want) in self
-            .offensive_advice_for_wonder_city(city, wonder_city, "research_goal")
-            .1
-        {
+        for (tech, want) in self.offensive_advice_for_wonder_city(city, wonder_city).1 {
             self.add_ai_tech_want(city.owner, tech, want);
-            self.add_offense_tech_want(city.owner, tech, want);
         }
         drop(_profile);
     }

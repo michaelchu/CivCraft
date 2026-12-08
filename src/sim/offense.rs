@@ -296,25 +296,20 @@ impl Simulation {
         &self,
         city: &City,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>) {
-        self.offensive_advice_for_wonder_city(
-            city,
-            self.ai_wonder_city(city.owner),
-            "offensive_production",
-        )
+        self.offensive_advice_for_wonder_city(city, self.ai_wonder_city(city.owner))
     }
 
     pub(in crate::sim) fn offensive_advice_for_wonder_city(
         &self,
         city: &City,
         wonder_city: Option<u32>,
-        caller: &'static str,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>) {
         let (prior, early, severe) =
             self.pre_offensive_military_advice_with_wonder_city(city, wonder_city);
         if early || severe {
             return (None, Vec::new());
         }
-        let (choice, research, replaced) = self.cached_offensive_advice(city, prior, caller);
+        let (choice, research, replaced) = self.cached_offensive_advice(city, prior);
         (if replaced { choice } else { None }, research)
     }
 
@@ -322,17 +317,8 @@ impl Simulation {
         &self,
         city: &City,
         prior: Option<AiBuildChoice>,
-        caller: &'static str,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>, bool) {
         self.trace.count_operation("offensive_advice.calls", 1);
-        self.trace.count_operation(
-            match caller {
-                "military_build" => "offensive_advice.calls.military_build",
-                "research_goal" => "offensive_advice.calls.research_goal",
-                _ => "offensive_advice.calls.offensive_production",
-            },
-            1,
-        );
         let cache_enabled = self.ai.advisor_cache.active();
         if cache_enabled
             && let Some(result) = self.ai.advisor_cache.memos().offensive_advice(city.id)
@@ -342,14 +328,6 @@ impl Simulation {
         }
         if cache_enabled {
             self.trace.count_operation("offensive_advice.cache_miss", 1);
-            self.trace.count_operation(
-                match caller {
-                    "military_build" => "offensive_advice.miss.military_build",
-                    "research_goal" => "offensive_advice.miss.research_goal",
-                    _ => "offensive_advice.miss.offensive_production",
-                },
-                1,
-            );
         }
         let result = self.offensive_advice_with_prior(city, prior);
         if self.ai.advisor_cache.active() {

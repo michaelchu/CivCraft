@@ -10,8 +10,6 @@ pub(super) struct AiMemory {
     pub(super) space_warnings: std::collections::BTreeMap<(usize, usize), i32>,
     pub(super) free_bulbs: std::collections::BTreeMap<usize, i32>,
     pub(super) tech_wants: std::collections::BTreeMap<usize, Vec<f32>>,
-    /// Part of `tech_wants` that came from offensive advice; profiling only.
-    pub(super) offense_tech_wants: std::collections::BTreeMap<usize, Vec<f32>>,
     pub(super) ground_targets: std::collections::BTreeMap<u32, u32>,
     pub(super) air_raid_turn: std::collections::BTreeMap<(usize, usize), i32>,
     pub(super) city_bombed_turn: std::collections::BTreeMap<u32, i32>,

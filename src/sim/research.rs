@@ -15,9 +15,6 @@ pub(super) fn campaign_research_settings() -> &'static ResearchRulesetSettings {
     &ResearchRulesetSettings::CAMPAIGN
 }
 
-/// A research candidate with its score.
-type GoalChoice = Option<(Tech, i32)>;
-
 impl Simulation {
     pub(crate) fn research_unit_unlocks(tech: Tech) -> Vec<&'static str> {
         UnitKind::all()
@@ -252,14 +249,6 @@ impl Simulation {
             );
         }
         let (mut values, goal_values) = Self::source_research_scores(&wants, &paths);
-        self.record_offense_want_counterfactual(
-            owner,
-            &advances,
-            &paths,
-            &strategy,
-            cities,
-            (&values, &goal_values),
-        );
         let space_goal = strategy
             .space_research_goal
             .filter(|_| !strategy.economic_crisis);
@@ -276,8 +265,24 @@ impl Simulation {
                     .saturating_add(ai_strategy::space_research_want() * cities as i32);
             }
         }
-        let (goal, choice) =
-            Self::best_research_goal_and_choice(&advances, &paths, &values, &goal_values);
+        let mut goal = None;
+        let mut choice = None;
+        for &tech in &advances {
+            let index = tech.0;
+            let path = &paths[index];
+            if !path.is_empty() {
+                let goal_value = goal_values[index];
+                if goal_value > -1 && goal.is_none_or(|(_, current)| goal_value > current) {
+                    goal = Some((tech, goal_value));
+                }
+            }
+            // research_invention_gettable(..., TRUE) accepts known root
+            // requirements, not ordinary prerequisites. Classic has no
+            // restrictive roots; choose_tech performs the frontier check later.
+            if values[index] > -1 && choice.is_none_or(|(_, current)| values[index] > current) {
+                choice = Some((tech, values[index]));
+            }
+        }
         self.players[owner].research_goal = space_goal
             .or(goal.map(|(tech, _)| tech))
             .unwrap_or(Tech::UNSET);
@@ -294,76 +299,6 @@ impl Simulation {
             / cities;
         let (tech, want) = choice.unwrap_or((self.players[owner].researching, -1));
         (tech, want / cities, current)
-    }
-
-    /// Picks the goal (from path-weighted goal values) and the next step
-    /// (from direct values), in source ID order with first-wins ties.
-    fn best_research_goal_and_choice(
-        advances: &[Tech],
-        paths: &[std::sync::Arc<[Tech]>],
-        values: &[i32],
-        goal_values: &[i32],
-    ) -> (GoalChoice, GoalChoice) {
-        let mut goal = None;
-        let mut choice = None;
-        for &tech in advances {
-            let index = tech.0;
-            let path = &paths[index];
-            if !path.is_empty() {
-                let goal_value = goal_values[index];
-                if goal_value > -1 && goal.is_none_or(|(_, current)| goal_value > current) {
-                    goal = Some((tech, goal_value));
-                }
-            }
-            // research_invention_gettable(..., TRUE) accepts known root
-            // requirements, not ordinary prerequisites. Classic has no
-            // restrictive roots; choose_tech performs the frontier check later.
-            if values[index] > -1 && choice.is_none_or(|(_, current)| values[index] > current) {
-                choice = Some((tech, values[index]));
-            }
-        }
-        (goal, choice)
-    }
-
-    /// Profiling only: recomputes the goal and next step without the
-    /// offensive advice wants and counts whether that changes either.
-    /// Uses values before the space-goal adjustment for both sides.
-    fn record_offense_want_counterfactual(
-        &self,
-        owner: usize,
-        advances: &[Tech],
-        paths: &[std::sync::Arc<[Tech]>],
-        strategy: &ai_strategy::StrategicPriorities,
-        cities: usize,
-        (values, goal_values): (&[i32], &[i32]),
-    ) {
-        let Some(offense) = self.ai.memory.offense_tech_wants.get(&owner) else {
-            return;
-        };
-        if offense.iter().all(|want| *want == 0.0) {
-            return;
-        }
-        let slots = values.len();
-        let mut alt_wants = vec![0.0; slots];
-        for &tech in advances {
-            let raw =
-                self.advisor_tech_want(owner, tech) - offense.get(tech.0).copied().unwrap_or(0.0);
-            alt_wants[tech.0] = self.strategic_research_want(owner, tech, raw, strategy, cities);
-        }
-        let (alt_values, alt_goal_values) = Self::source_research_scores(&alt_wants, paths);
-        let real = Self::best_research_goal_and_choice(advances, paths, values, goal_values);
-        let alt =
-            Self::best_research_goal_and_choice(advances, paths, &alt_values, &alt_goal_values);
-        self.trace
-            .count_operation("research.offense_counterfactual", 1);
-        if real.0.map(|(tech, _)| tech) != alt.0.map(|(tech, _)| tech) {
-            self.trace
-                .count_operation("research.offense_changes_goal", 1);
-        }
-        if real.1.map(|(tech, _)| tech) != alt.1.map(|(tech, _)| tech) {
-            self.trace
-                .count_operation("research.offense_changes_next_step", 1);
-        }
     }
 
     pub(in crate::sim) fn source_research_scores(
