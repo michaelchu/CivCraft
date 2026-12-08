@@ -7,6 +7,7 @@ pub(super) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite, wrap};
+use super::leader_clips::{LeaderClips, approach, mood_position};
 use super::media::MediaResolver;
 use super::new_game_art::leader_portraits;
 use super::research_tree::SCREEN_SIZE;
@@ -86,6 +87,8 @@ pub(super) struct DiplomacyState {
     pub(super) target: Option<usize>,
     pub(super) page: DiplomacyPage,
     pub(super) draft: Option<(usize, TreatyOffer)>,
+    /// Whose face is showing and how far along its clip.
+    face: std::cell::Cell<Option<(usize, f32)>>,
     /// The leader's answer to the last thing we said.
     pub(super) feedback: Option<(usize, Said)>,
     /// The open group in each column, ours first.
@@ -119,6 +122,7 @@ pub(super) struct DiplomacyArt {
     up: Texture2D,
     down: Texture2D,
     portraits: HashMap<&'static str, Texture2D>,
+    clips: LeaderClips,
     speeches: Speeches,
 }
 
@@ -150,6 +154,7 @@ impl DiplomacyArt {
             up: art("uparrow")?,
             down: art("downarrow")?,
             portraits: leader_portraits(media)?,
+            clips: LeaderClips::load(media)?,
         })
     }
 }
@@ -327,11 +332,18 @@ impl Game {
         view: &DiplomacyMeetingView,
     ) {
         let at = frame.at(412.0, 60.0);
-        match view
-            .civilization_id
-            .as_deref()
-            .and_then(|id| art.portraits.get(id))
-        {
+        // A leader arrives with a neutral face and shows their mood from there.
+        let from = match self.diplomacy.face.get() {
+            Some((shown, position)) if shown == owner => position,
+            _ => 0.5,
+        };
+        let position = approach(from, mood_position(view.attitude), get_frame_time());
+        self.diplomacy.face.set(Some((owner, position)));
+        let civilization = view.civilization_id.as_deref();
+        let moving =
+            civilization.is_some_and(|id| art.clips.draw(id, view.era_index, position, at));
+        match civilization.and_then(|id| art.portraits.get(id)) {
+            _ if moving => {}
             Some(portrait) => draw_texture(portrait, at.x, at.y, WHITE),
             None => {
                 draw_rectangle(at.x, at.y, 200.0, 240.0, Color::from_rgba(90, 76, 56, 255));

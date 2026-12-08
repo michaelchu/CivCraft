@@ -59,6 +59,12 @@ wiring one up.
 
 `Units/Enslaved Worker` (captured workers) and `Units/SciLeader`.
 
+### 7. Leader animations — done
+
+The diplomacy leader's face comes from `Art/Flics`, one clip per leader and age,
+resting where their attitude falls between pleased and furious. Only the forward
+clips are read. The unlettered base-game file is the leader's own age.
+
 ## Art for screens that are not built
 
 These follow the screen, not a sprite task. See
@@ -68,7 +74,6 @@ These follow the screen, not a sprite task. See
 | --- | --- |
 | Civilopedia | 83 / 997 |
 | City View | 0 / 280 |
-| Flics | 0 / 266 |
 | PalaceView | 0 / 118 |
 | Wonder Splash | 0 / 41 |
 | Credits | 0 / 27 |

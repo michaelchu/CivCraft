@@ -1,0 +1,213 @@
+//! The diplomacy leader's moving face. Each Civ III clip runs from a pleased
+//! face to an angry one, so a mood is a place along it.
+
+use super::asset_error::AssetResult;
+use super::flc::{Flic, decode_flic};
+use super::media::MediaResolver;
+use super::new_game_art::RACES;
+use super::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+/// How long a leader takes to go all the way from pleased to furious.
+const SWING_SECONDS: f32 = 3.0;
+
+/// Civ III's files for a leader in an age (ancient, medieval, industrial or
+/// modern), best first. Only the forward clip is read; played backwards it is
+/// the other.
+fn clip_names(civilization: &str, era: usize) -> Vec<String> {
+    let base = |prefix: &str| {
+        let letter = ["a", "b", "c", "d"][era.min(3)];
+        vec![
+            format!("Art/Flics/{prefix}_{letter}01.flc"),
+            format!("Art/Flics/{prefix}_01.flc"),
+        ]
+    };
+    let age = ["ancient", "mid", "indust", "mod"][era.min(3)];
+    let world = |leader: &str| vec![format!("Art/Flics/x_{leader} diplo {age} fwrd.flc")];
+    let conquests = |leader: &str| vec![format!("Art/Flics/X2_{leader}_{age}_fwrd.flc")];
+    match civilization {
+        "america" => base("Ab"),
+        "aztecs" => base("MN"),
+        "babylon" => base("HA"),
+        "china" => base("MO"),
+        "egypt" => base("CL"),
+        "england" => base("LZ"),
+        "france" => base("JO"),
+        "germany" => base("BS"),
+        "greece" => base("Al"),
+        "india" => base("GH"),
+        "iroquois" => base("HI"),
+        "japan" => base("TO"),
+        "persia" => base("XE"),
+        "rome" => base("CE"),
+        "russia" => base("Ca"),
+        "zululand" => base("ZU"),
+        "arabia" => world("abu bakr"),
+        "carthage" => world("Hannibal"),
+        "celts" => world("brennus"),
+        "korea" => world("Wang Kon"),
+        "mongols" => world("temujin"),
+        "ottomans" => world("osman"),
+        "scandinavia" => world("ragnar"),
+        "spain" => world("isabell"),
+        "byzantines" => conquests("Theodora"),
+        "hittites" => conquests("Mursilis"),
+        "inca" => conquests("Pachacuti"),
+        "maya" => conquests("Smoke-Jaguar"),
+        "netherlands" => conquests("William"),
+        "portugal" => conquests("Henry"),
+        "sumeria" => conquests("Gilgamesh"),
+        _ => vec![],
+    }
+}
+
+/// Where along the clip an attitude shows: 0 pleased, 1 furious.
+pub(super) fn mood_position(attitude: &str) -> f32 {
+    match attitude {
+        "Gracious" => 0.0,
+        "Polite" => 0.25,
+        "Annoyed" => 0.75,
+        "Furious" => 1.0,
+        _ => 0.5,
+    }
+}
+
+pub(super) fn approach(from: f32, to: f32, seconds: f32) -> f32 {
+    let step = seconds / SWING_SECONDS;
+    from + (to - from).clamp(-step, step)
+}
+
+struct Shown {
+    key: (&'static str, usize),
+    /// None when the file will not decode, so it is not tried every frame.
+    clip: Option<Flic>,
+    frame: usize,
+    texture: Option<Texture2D>,
+}
+
+/// The installed clips, decoding the one on screen.
+pub(super) struct LeaderClips {
+    paths: HashMap<(&'static str, usize), PathBuf>,
+    shown: RefCell<Option<Shown>>,
+}
+
+impl LeaderClips {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let mut paths = HashMap::new();
+        for (id, _) in RACES {
+            for era in 0..4 {
+                if let Some(found) = media.lookup_variants(&clip_names(id, era))? {
+                    paths.insert((id, era), found.path);
+                }
+            }
+        }
+        Ok(Self {
+            paths,
+            shown: RefCell::new(None),
+        })
+    }
+
+    /// Draws the face at `position` along its clip; false if there is none.
+    pub(super) fn draw(&self, civilization: &str, era: usize, position: f32, at: Vec2) -> bool {
+        let Some((&key, path)) = self
+            .paths
+            .iter()
+            .find(|((id, age), _)| *id == civilization && *age == era.min(3))
+        else {
+            return false;
+        };
+        let mut cache = self.shown.borrow_mut();
+        if cache.as_ref().is_none_or(|shown| shown.key != key) {
+            let clip = std::fs::read(path)
+                .map_err(|error| error.to_string())
+                .and_then(|bytes| decode_flic(&bytes))
+                .map_err(|error| eprintln!("{}: {error}", path.display()))
+                .ok();
+            *cache = Some(Shown {
+                key,
+                clip,
+                frame: 0,
+                texture: None,
+            });
+        }
+        let shown = cache.as_mut().expect("just filled");
+        let Some(clip) = &shown.clip else {
+            return false;
+        };
+        let frames = &clip.animations[0];
+        let frame = (position.clamp(0.0, 1.0) * (frames.len() - 1) as f32).round() as usize;
+        if shown.texture.is_none() || shown.frame != frame {
+            let palette = &clip.frame_palettes[0][frame];
+            let bytes = frames[frame]
+                .iter()
+                .flat_map(|&index| {
+                    let [r, g, b] = palette[usize::from(index)];
+                    [r, g, b, 255]
+                })
+                .collect();
+            let image = Image {
+                bytes,
+                width: clip.width as u16,
+                height: clip.height as u16,
+            };
+            match &shown.texture {
+                Some(texture) => texture.update(&image),
+                None => {
+                    let texture = Texture2D::from_image(&image);
+                    texture.set_filter(FilterMode::Nearest);
+                    shown.texture = Some(texture);
+                }
+            }
+            shown.frame = frame;
+        }
+        if let Some(texture) = &shown.texture {
+            draw_texture(texture, at.x, at.y, WHITE);
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::new_game_art::RACES;
+
+    #[test]
+    fn every_civilization_has_its_own_clips_for_each_age() {
+        let names: std::collections::HashSet<_> = RACES
+            .iter()
+            .flat_map(|(id, _)| (0..4).map(move |era| clip_names(id, era)[0].clone()))
+            .collect();
+        assert_eq!(names.len(), RACES.len() * 4);
+        // A base-game leader's own age has no letter.
+        assert_eq!(
+            clip_names("america", 2),
+            ["Art/Flics/Ab_c01.flc", "Art/Flics/Ab_01.flc"]
+        );
+        assert_eq!(clip_names("aztecs", 0)[0], "Art/Flics/MN_a01.flc");
+        assert_eq!(clip_names("china", 0)[0], "Art/Flics/MO_a01.flc");
+        assert_eq!(
+            clip_names("portugal", 3),
+            ["Art/Flics/X2_Henry_mod_fwrd.flc"]
+        );
+        assert_eq!(
+            clip_names("korea", 0),
+            ["Art/Flics/x_Wang Kon diplo ancient fwrd.flc"]
+        );
+        assert!(clip_names("barbarians", 0).is_empty());
+    }
+
+    #[test]
+    fn a_worse_mood_sits_further_along_the_clip() {
+        let places = ["Gracious", "Polite", "Cautious", "Annoyed", "Furious"].map(mood_position);
+        assert_eq!(places, [0.0, 0.25, 0.5, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn a_face_moves_toward_its_mood_without_passing_it() {
+        assert_eq!(approach(0.5, 1.0, SWING_SECONDS / 4.0), 0.75);
+        assert_eq!(approach(0.5, 0.25, SWING_SECONDS), 0.25);
+    }
+}

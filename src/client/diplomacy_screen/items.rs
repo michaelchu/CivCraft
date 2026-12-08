@@ -228,6 +228,7 @@ mod tests {
             power: 1,
             distrusts_us: false,
             turn: 0,
+            era_index: 0,
         }
     }
 

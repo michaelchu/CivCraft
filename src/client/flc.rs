@@ -293,6 +293,15 @@ pub(super) fn decode_flic(bytes: &[u8]) -> Result<Flic, String> {
                         pixels = decoded;
                         used
                     }
+                    16 => {
+                        let copy = data
+                            .get(..width * height)
+                            .ok_or_else(|| "truncated FLC full frame".to_owned())?;
+                        pixels.copy_from_slice(copy);
+                        data.len()
+                    }
+                    // A thumbnail of the clip, for file browsers.
+                    18 => data.len(),
                     _ => return Err(format!("unsupported FLC subchunk type {chunk_type}")),
                 };
                 chunk_at = if size_is_valid {
@@ -567,6 +576,35 @@ mod tests {
         assert_eq!(flic.palette[1], [10, 20, 30]);
         assert_eq!(flic.animations[0][0], [1, 1, 1, 1]);
         assert_eq!(flic.animations[0][1], [1, 3, 4, 1]);
+    }
+
+    /// Leader clips open with a thumbnail of themselves (chunk 18).
+    #[test]
+    fn skips_the_thumbnail_chunk() {
+        let mut bytes = fixture();
+        let thumbnail = chunk(18, &[1, 2, 3, 4]);
+        let size = u32::from_le_bytes(bytes[128..132].try_into().unwrap());
+        let chunks = u16::from_le_bytes(bytes[134..136].try_into().unwrap());
+        bytes[128..132].copy_from_slice(&(size + thumbnail.len() as u32).to_le_bytes());
+        bytes[134..136].copy_from_slice(&(chunks + 1).to_le_bytes());
+        bytes.splice(144..144, thumbnail);
+        let length = bytes.len() as u32;
+        bytes[0..4].copy_from_slice(&length.to_le_bytes());
+        assert_eq!(decode_flic(&bytes).unwrap().animations[0][0], [1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn reads_an_uncompressed_frame() {
+        let mut bytes = fixture();
+        let copy = chunk(16, &[1, 3, 4, 1]);
+        let size = u32::from_le_bytes(bytes[128..132].try_into().unwrap());
+        let chunks = u16::from_le_bytes(bytes[134..136].try_into().unwrap());
+        bytes[128..132].copy_from_slice(&(size + copy.len() as u32).to_le_bytes());
+        bytes[134..136].copy_from_slice(&(chunks + 1).to_le_bytes());
+        bytes.splice(128 + size as usize..128 + size as usize, copy);
+        let length = bytes.len() as u32;
+        bytes[0..4].copy_from_slice(&length.to_le_bytes());
+        assert_eq!(decode_flic(&bytes).unwrap().animations[0][0], [1, 3, 4, 1]);
     }
 
     /// Mirrors Civ III behavior.

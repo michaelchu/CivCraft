@@ -114,6 +114,8 @@ pub(crate) struct DiplomacyMeetingView {
     pub(crate) civ_name: String,
     /// How they feel about us, in Civ III's words.
     pub(crate) attitude: &'static str,
+    /// Their age, which dresses the leader: 0 ancient to 3 modern.
+    pub(crate) era_index: usize,
     pub(crate) pact_turns: i32,
     pub(crate) can_cancel_pact: bool,
     pub(crate) can_release: bool,

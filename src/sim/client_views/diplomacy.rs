@@ -107,6 +107,7 @@ impl Simulation {
             power: self.relative_power(owner),
             distrusts_us: self.promise_distrusted(owner, HUMAN),
             turn: self.turn,
+            era_index: self.research_era(owner).index(),
         })
     }
 

@@ -59,6 +59,7 @@ mod flc;
 mod fog;
 mod font;
 mod foreign_list;
+mod leader_clips;
 mod main_menu;
 mod ranking;
 mod saves;
