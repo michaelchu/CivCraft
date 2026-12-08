@@ -46,7 +46,6 @@ impl StandingsArt {
                 "WE_CAPTURE_CITY_GOLD",
                 "SEIZE_CITY_WITH_WONDER",
                 "VERBOSE_DISEASE_TERRAIN",
-                "WELOVEKING",
             ]
             .map(|tag| (tag, script_text::popup(&script, tag)))
             .into(),

@@ -3,14 +3,16 @@
 use super::*;
 use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
 
-const OURS: &str = "'We love the $TITLE0' day celebrated.";
-
 /// The advisor's head, which stands on top of the popup's right end.
 const HEAD: Vec2 = vec2(149.0, 110.0);
 const MARGIN: f32 = 12.0;
 
-fn report(words: &str, city: &str) -> String {
-    format!("{city}: {}", words.replace("$TITLE0", "King"))
+/// Our own words: Civ III has only a short map message for this.
+fn report(city: &str) -> String {
+    format!(
+        "Splendid news! The people of {city} adore your rule and have filled \
+         the streets to celebrate We Love the King Day!"
+    )
 }
 
 /// In the window's top right corner, below the room the head takes.
@@ -28,12 +30,7 @@ impl Game {
         let Some(city) = self.celebrations.front() else {
             return vec![];
         };
-        let words = assets
-            .standings
-            .popup("WELOVEKING")
-            .filter(|popup| !popup.words.is_empty())
-            .map_or(OURS, |popup| &popup.words);
-        let text = wrap(&report(words, city), 16, POPUP_TEXT_WIDTH);
+        let text = wrap(&report(city), 16, POPUP_TEXT_WIDTH);
         let size = vec2(POPUP_TEXT_WIDTH + 24.0, 96.0 + text.len() as f32 * 19.0);
         let panel = place(screen_width(), size);
         assets.menu.frame(panel);
@@ -62,11 +59,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_report_names_the_city_and_fills_in_the_title() {
-        assert_eq!(
-            report("Long live the $TITLE0!", "Veii"),
-            "Veii: Long live the King!"
-        );
+    fn the_report_names_the_city() {
+        assert!(report("Veii").contains("The people of Veii adore your rule"));
     }
 
     #[test]
