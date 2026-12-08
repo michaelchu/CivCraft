@@ -22,6 +22,26 @@ impl Game {
         if self.turn_busy() {
             return;
         }
+        if self.handle_screen_keys() {
+            return;
+        }
+        let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        if self.handle_unit_hotkeys(shift_down) {
+            return;
+        }
+        if shift_down && self.pan_camera_with_arrows() {
+            return;
+        }
+        if let (Some(id), Some(direction)) = (self.selected_unit, Self::direction_key())
+            && self.move_selected(Command::MoveByDirection(id, direction), id)
+        {
+            self.select_next_if_exhausted(id);
+        }
+    }
+
+    /// Keys for dialogs, overlays and global shortcuts. Returns true when the
+    /// key press was consumed, so the map and unit keys must not see it.
+    fn handle_screen_keys(&mut self) -> bool {
         // Typing a name must not set off the game's own keys.
         if self.overlay == Overlay::Saves {
             let asked = self
@@ -31,7 +51,7 @@ impl Game {
             if let Some(action) = asked {
                 self.perform_action(action);
             }
-            return;
+            return true;
         }
         if self.save_dialog.is_some() {
             self.save_dialog = None;
@@ -40,7 +60,7 @@ impl Game {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
                 self.perform_action(UiAction::DismissIntro);
             }
-            return;
+            return true;
         }
         // Function keys that open a list screen; the earlier entry wins when two land together.
         const LIST_KEYS: [(KeyCode, UiAction); 7] = [
@@ -54,7 +74,7 @@ impl Game {
         ];
         if let Some((_, action)) = LIST_KEYS.iter().find(|(key, _)| is_key_pressed(*key)) {
             self.perform_action(action.clone());
-            return;
+            return true;
         }
         if is_key_pressed(KeyCode::F6) {
             self.perform_action(if self.overlay == Overlay::Research {
@@ -62,7 +82,7 @@ impl Game {
             } else {
                 UiAction::OpenResearch
             });
-            return;
+            return true;
         }
         let command = [
             KeyCode::LeftControl,
@@ -89,7 +109,7 @@ impl Game {
             };
             if let Some(action) = action {
                 self.perform_action(action);
-                return;
+                return true;
             }
         }
         if is_key_pressed(KeyCode::F10)
@@ -102,21 +122,21 @@ impl Game {
         }
         if is_key_pressed(KeyCode::F9) {
             self.perform_action(UiAction::LoadGame);
-            return;
+            return true;
         }
         if self.overlay == Overlay::Menu {
             self.handle_menu_keys();
-            return;
+            return true;
         }
         if shift && is_key_pressed(KeyCode::G) {
             self.perform_action(UiAction::ToggleGovernment);
-            return;
+            return true;
         }
         if shift && is_key_pressed(KeyCode::E) {
             if !self.sim.espionage_rivals_view().is_empty() {
                 self.perform_action(UiAction::ToggleEspionage);
             }
-            return;
+            return true;
         }
         // The map stays lit behind these, but its keys must not reach it.
         if self.overlay == Overlay::EraSplash {
@@ -124,23 +144,23 @@ impl Game {
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
-            return;
+            return true;
         }
         if self.overlay == Overlay::Celebration {
             self.celebration_keys(
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
-            return;
+            return true;
         }
         if self.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
                 if self.diplomacy.amount.take().is_some() {
-                    return;
+                    return true;
                 }
                 self.overlay = Overlay::None;
             }
-            return;
+            return true;
         }
         if self.overlay.hides_map() {
             if is_key_pressed(KeyCode::Enter) && self.overlay == Overlay::Verdict {
@@ -156,17 +176,23 @@ impl Game {
                 }
                 self.overlay = Overlay::None;
             }
-            return;
+            return true;
         }
         if self.stack_menu.is_some() {
             if is_key_pressed(KeyCode::Escape) {
                 self.stack_menu = None;
             }
-            return;
+            return true;
         }
         if self.pending_city_view.is_some() {
-            return;
+            return true;
         }
+        false
+    }
+
+    /// Camera, order and terrain-work hotkeys. Returns true when the press
+    /// ended the frame's input (end turn).
+    fn handle_unit_hotkeys(&mut self, shift_down: bool) -> bool {
         if is_key_pressed(KeyCode::Z) {
             self.zoom = if (self.zoom - ZOOMED_OUT).abs() < 0.01 {
                 ZOOMED_IN
@@ -175,7 +201,6 @@ impl Game {
             };
             self.normalize_camera();
         }
-        let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         if is_key_pressed(KeyCode::Escape) {
             if self.governor_draft.is_some() {
                 self.perform_action(UiAction::CloseGovernor(false));
@@ -190,7 +215,7 @@ impl Game {
         }
         if is_key_pressed(KeyCode::Enter) && shift_down {
             self.perform_action(UiAction::EndTurn);
-            return;
+            return true;
         }
         if is_key_pressed(KeyCode::L) {
             self.perform_action(UiAction::BoardOrDeboard);
@@ -262,67 +287,42 @@ impl Game {
             self.perform_action(UiAction::Automate);
         }
 
-        if shift_down {
-            let pan = if is_key_pressed(KeyCode::Up) {
-                Some((0.0, -1.0))
-            } else if is_key_pressed(KeyCode::Down) {
-                Some((0.0, 1.0))
-            } else if is_key_pressed(KeyCode::Left) {
-                Some((-1.0, 0.0))
-            } else if is_key_pressed(KeyCode::Right) {
-                Some((1.0, 0.0))
-            } else {
-                None
-            };
-            if let Some((dx, dy)) = pan {
-                self.camera += vec2(dx + dy, dy - dx) * 0.5;
-                self.normalize_camera();
-                return;
-            }
-        }
+        false
+    }
 
-        let direction = if is_key_pressed(KeyCode::Up)
-            || is_key_pressed(KeyCode::Key8)
-            || is_key_pressed(KeyCode::Kp8)
-        {
-            Some(0)
-        } else if is_key_pressed(KeyCode::Down)
-            || is_key_pressed(KeyCode::Key2)
-            || is_key_pressed(KeyCode::Kp2)
-        {
-            Some(4)
-        } else if is_key_pressed(KeyCode::Left)
-            || is_key_pressed(KeyCode::Key4)
-            || is_key_pressed(KeyCode::Kp4)
-        {
-            Some(6)
-        } else if is_key_pressed(KeyCode::Right)
-            || is_key_pressed(KeyCode::Key6)
-            || is_key_pressed(KeyCode::Kp6)
-        {
-            Some(2)
-        } else if is_key_pressed(KeyCode::Q)
-            || is_key_pressed(KeyCode::Key7)
-            || is_key_pressed(KeyCode::Kp7)
-        {
-            Some(7)
-        } else if is_key_pressed(KeyCode::C)
-            || is_key_pressed(KeyCode::Key3)
-            || is_key_pressed(KeyCode::Kp3)
-        {
-            Some(3)
-        } else if is_key_pressed(KeyCode::Key9) || is_key_pressed(KeyCode::Kp9) {
-            Some(1)
-        } else if is_key_pressed(KeyCode::Key1) || is_key_pressed(KeyCode::Kp1) {
-            Some(5)
-        } else {
-            None
+    /// Shift+arrow scrolls the camera by one tile.
+    fn pan_camera_with_arrows(&mut self) -> bool {
+        const PANS: [(KeyCode, f32, f32); 4] = [
+            (KeyCode::Up, 0.0, -1.0),
+            (KeyCode::Down, 0.0, 1.0),
+            (KeyCode::Left, -1.0, 0.0),
+            (KeyCode::Right, 1.0, 0.0),
+        ];
+        let Some(&(_, dx, dy)) = PANS.iter().find(|(key, ..)| is_key_pressed(*key)) else {
+            return false;
         };
-        if let (Some(id), Some(direction)) = (self.selected_unit, direction)
-            && self.move_selected(Command::MoveByDirection(id, direction), id)
-        {
-            self.select_next_if_exhausted(id);
-        }
+        self.camera += vec2(dx + dy, dy - dx) * 0.5;
+        self.normalize_camera();
+        true
+    }
+
+    /// The compass direction (0 north, clockwise) of a pressed arrow, number or
+    /// keypad key, if any; the earlier entry wins.
+    fn direction_key() -> Option<usize> {
+        const DIRECTIONS: [(usize, [KeyCode; 3]); 8] = [
+            (0, [KeyCode::Up, KeyCode::Key8, KeyCode::Kp8]),
+            (4, [KeyCode::Down, KeyCode::Key2, KeyCode::Kp2]),
+            (6, [KeyCode::Left, KeyCode::Key4, KeyCode::Kp4]),
+            (2, [KeyCode::Right, KeyCode::Key6, KeyCode::Kp6]),
+            (7, [KeyCode::Q, KeyCode::Key7, KeyCode::Kp7]),
+            (3, [KeyCode::C, KeyCode::Key3, KeyCode::Kp3]),
+            (1, [KeyCode::Key9, KeyCode::Kp9, KeyCode::Key9]),
+            (5, [KeyCode::Key1, KeyCode::Kp1, KeyCode::Key1]),
+        ];
+        DIRECTIONS
+            .iter()
+            .find(|(_, keys)| keys.iter().any(|key| is_key_pressed(*key)))
+            .map(|(direction, _)| *direction)
     }
 
     fn select_next_if_exhausted(&mut self, id: u32) {
