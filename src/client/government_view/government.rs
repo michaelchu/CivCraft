@@ -2,12 +2,10 @@
 //! Advisor's government box, or Shift+G, asks whether to revolt. When the
 //! anarchy ends the "Government Types" popup takes the choice.
 
-use super::super::city_list::{centred, wrap};
 use super::super::*;
+use crate::client::ui::{INK, centred, choice_rows, choices_height, popup_panel, popup_text, wrap};
 
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const WIDTH: f32 = 360.0;
-const ROW: f32 = 34.0;
 
 /// Which popup of `script.txt` answers the government box.
 fn revolution_tag(choice_due: bool, in_anarchy: bool, can_revolt: bool) -> &'static str {
@@ -51,15 +49,9 @@ impl Game {
             None => Vec::new(),
         };
         let top = if advisor { 126.0 } else { 78.0 };
-        let height = top + rows.len() as f32 * ROW + 40.0;
-        let panel = Rect::new(
-            ((screen_width() - WIDTH) / 2.0).floor(),
-            ((screen_height() - height) / 2.0).floor(),
-            WIDTH,
-            height,
-        );
+        let height = top + choices_height(rows.len()) + 40.0;
         let art = &assets.menu;
-        art.frame(panel);
+        let (panel, mut actions) = popup_panel(art, vec2(WIDTH, height));
         let title = if advisor {
             "Domestic Advisor"
         } else {
@@ -71,43 +63,18 @@ impl Game {
             panel.center().x
         };
         centred(title, vec2(title_x, panel.y + 30.0), 24, INK);
-        for (index, line) in lines.iter().enumerate() {
-            let y = panel.y + 56.0 + index as f32 * 19.0;
-            draw_text(line, panel.x + 12.0, y, 16.0, INK);
-        }
+        popup_text(panel, &lines);
         if advisor {
             assets
                 .domestic
                 .draw_head(view.era, panel.point() + vec2(WIDTH - 156.0, 6.0));
         }
-        // Swallow clicks on the map behind the popup.
-        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
-        let mut actions = vec![(screen, UiAction::BlockMapClick)];
-        for (index, label) in rows.iter().enumerate() {
-            let row = Rect::new(
-                panel.x + 8.0,
-                panel.y + top + index as f32 * ROW,
-                WIDTH - 16.0,
-                28.0,
-            );
-            let selected = picked == Some(index);
-            art.orb(
-                vec2(row.x + 16.0, row.center().y),
-                row.contains(ui_pointer()),
-            );
-            draw_text(label, row.x + 34.0, row.y + 19.0, 18.0, INK);
-            if selected {
-                dotted(Rect::new(row.x + 30.0, row.y, row.w - 30.0, row.h));
-            }
-            let action = if picked.is_some() {
-                UiAction::GovernmentChoice(index)
-            } else if index == 0 {
-                UiAction::Revolt
-            } else {
-                UiAction::ToggleGovernment
-            };
-            actions.push((row, action));
-        }
+        let action = |index| match picked {
+            Some(_) => UiAction::GovernmentChoice(index),
+            None if index == 0 => UiAction::Revolt,
+            None => UiAction::ToggleGovernment,
+        };
+        choice_rows(art, panel, top, &rows, picked, action, &mut actions);
         let accept = match picked {
             Some(index) => UiAction::ChangeGovernment(choices[index].government),
             None if asking => UiAction::Revolt,
@@ -117,24 +84,6 @@ impl Game {
         let cancel = asking.then_some(UiAction::ToggleGovernment);
         art.ok_cancel(panel, accept, cancel, &mut actions);
         actions
-    }
-}
-
-/// The dotted box around the chosen row.
-pub(in crate::client) fn dotted(rect: Rect) {
-    let mut x = rect.x;
-    while x < rect.right() {
-        for y in [rect.y, rect.bottom()] {
-            draw_rectangle(x, y, 1.0, 1.0, INK);
-        }
-        x += 3.0;
-    }
-    let mut y = rect.y;
-    while y < rect.bottom() {
-        for x in [rect.x, rect.right()] {
-            draw_rectangle(x, y, 1.0, 1.0, INK);
-        }
-        y += 3.0;
     }
 }
 

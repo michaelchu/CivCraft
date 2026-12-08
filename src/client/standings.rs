@@ -1,12 +1,12 @@
 //! The histograph of score and power, and the victory status screen.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, exit_box, sprite};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::sprite_metadata::player_color;
 use super::*;
+use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
 use crate::sim::{NationStanding, Race, StandingsView, year_label};
 use std::collections::HashMap;
 
@@ -34,13 +34,7 @@ impl StandingsArt {
                 Some(found) => found.path,
                 None => media.resolve(&format!("Art/{name}.pcx"))?,
             };
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
+            crate::client::ui::pcx_texture(&path, &[254, 255])
         };
         let script = script_text::read(media, "script.txt")?;
         Ok(Self {
@@ -72,7 +66,6 @@ impl StandingsArt {
     }
 }
 
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 /// The graph, level with the year bar beside it.
 const GRAPH: Rect = Rect::new(142.0, 95.0, 604.0, 571.0);
 const YEAR_MARKS: usize = 8;
@@ -282,7 +275,7 @@ fn draw_ranking(art: &StandingsArt, view: &StandingsView, origin: Vec2) {
         (479, "Future Tech.:"),
     ];
     for ((index, ours), part) in names.into_iter().zip(view.parts) {
-        for line in super::city_list::wrap(art.label(index, ours), 15, 150.0) {
+        for line in wrap(art.label(index, ours), 15, 150.0) {
             y += 18.0;
             text(&line, at(804.0, y), 15);
         }
@@ -292,7 +285,7 @@ fn draw_ranking(art: &StandingsArt, view: &StandingsView, origin: Vec2) {
     y += 34.0;
     let note =
         "Score is the average of every turn so far, and decides the winner at the time limit.";
-    for line in super::city_list::wrap(note, 14, 150.0) {
+    for line in wrap(note, 14, 150.0) {
         text(&line, at(804.0, y), 14);
         y += 16.0;
     }

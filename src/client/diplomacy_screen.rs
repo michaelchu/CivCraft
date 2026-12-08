@@ -6,12 +6,12 @@ mod speech;
 pub(super) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite, wrap};
 use super::leader_clips::{LeaderClips, approach, mood_position};
 use super::media::MediaResolver;
 use super::new_game_art::leader_portraits;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, sprite, wrap};
 use crate::sim::{DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
@@ -128,16 +128,7 @@ pub(super) struct DiplomacyArt {
 
 impl DiplomacyArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/Diplomacy/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str| crate::client::ui::art(media, &format!("Diplomacy/{name}"));
         let text = match media.lookup("Conquests/Text/diplomacy.txt")? {
             Some(found) => found.path,
             None => media.resolve("Text/diplomacy.txt")?,
@@ -159,7 +150,6 @@ impl DiplomacyArt {
     }
 }
 
-const INK: Color = Color::new(0.12, 0.08, 0.04, 1.0);
 const FADED: Color = Color::new(0.55, 0.5, 0.42, 1.0);
 const BLUE: Color = Color::new(0.08, 0.1, 0.75, 1.0);
 const TEAL: Color = Color::new(0.02, 0.35, 0.35, 1.0);

@@ -1,11 +1,11 @@
 //! Civ III's three buttons at the top left, and the Main Menu behind the first.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::preferences_screen::{Preferences, PreferencesArt, SIZE};
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, SaveWords};
 use super::*;
+use crate::client::ui::{INK, centred, sprite};
 
 /// What the menu asks of the program around the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,18 +40,10 @@ pub(super) struct MenuArt {
 
 impl MenuArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let image = |name: &str| -> AssetResult<Image> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))
+        let image = |name: &str| {
+            crate::client::ui::pcx_image(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255])
         };
-        let texture = |image: &Image| {
-            let texture = Texture2D::from_image(image);
-            texture.set_filter(FilterMode::Nearest);
-            texture
-        };
+        let texture = crate::client::ui::upload;
         let mut buttons = image("interface/menuButtons")?;
         // One mask, as tall as a row of buttons and more, serves all three.
         let mask = image("interface/menuButtonsAlpha")?;
@@ -167,7 +159,6 @@ fn tiles(panel: Rect, art: Vec2) -> impl Iterator<Item = (Vec2, Vec2)> {
 
 /// Where the buttons end, for what is drawn below them.
 pub(super) const NAV_BOTTOM: f32 = 41.0;
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const LIT: Color = Color::new(0.1, 0.35, 0.65, 1.0);
 const FAINT: Color = Color::new(0.45, 0.4, 0.33, 0.75);
 const PANEL: Vec2 = Vec2::new(380.0, 320.0);

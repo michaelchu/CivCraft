@@ -2,11 +2,11 @@
 //! through the window cut in it.
 
 use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite};
 use super::city_map::CityMapLayout;
 use super::hud::button_state;
 use super::media::MediaResolver;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
 use std::collections::HashMap;
 
@@ -110,16 +110,7 @@ impl CityScreenArt {
     }
 
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str| crate::client::ui::art(media, name);
         let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
             Some(found) => Some(found),
             None => media.lookup("Text/PediaIcons.txt")?,
@@ -150,7 +141,6 @@ impl CityScreenArt {
     }
 }
 
-const INK: Color = Color::new(0.1, 0.07, 0.03, 1.0);
 const FAINT: Color = Color::new(0.45, 0.4, 0.33, 0.8);
 const SCREEN: Vec2 = Vec2::new(1024.0, 768.0);
 /// The window in the background, where the map shows.

@@ -1,10 +1,10 @@
 //! Civ III's bottom corners: the framed minimap and the info box, with the
 //! next turn swirl, the cycle and stack buttons and the small letter buttons.
 
-use super::super::asset_error::{AssetError, AssetResult};
-use super::super::city_list::{centred, sprite};
+use super::super::asset_error::AssetResult;
 use super::super::media::MediaResolver;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, sprite};
 
 pub(in crate::client) struct ConsoleArt {
     right: Texture2D,
@@ -19,18 +19,11 @@ pub(in crate::client) struct ConsoleArt {
 
 impl ConsoleArt {
     pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let image = |name: &str| -> AssetResult<Image> {
+        let image = |name: &str| {
             let path = media.resolve(&format!("Art/interface/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            super::super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))
+            crate::client::ui::pcx_image(&path, &[254, 255])
         };
-        let texture = |image: &Image| {
-            let texture = Texture2D::from_image(image);
-            texture.set_filter(FilterMode::Nearest);
-            texture
-        };
+        let texture = crate::client::ui::upload;
         // Civ III keeps the transparency of its console art in grey masks.
         let masked = |color: &str, mask: &str| -> AssetResult<Texture2D> {
             let mut picture = image(color)?;
@@ -67,7 +60,6 @@ const LEFT: Vec2 = Vec2::new(280.0, 130.0);
 /// How far the cycle buttons stand above the info box.
 const CYCLE_RISE: f32 = 20.0;
 const TEXT: f32 = 13.0;
-const INK: Color = Color::new(0.08, 0.06, 0.03, 1.0);
 
 /// Which of `rest`, `hover` and `pressed` a control shows.
 pub(in crate::client) fn button_state(hit: Rect) -> usize {

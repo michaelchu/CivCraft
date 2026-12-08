@@ -6,6 +6,7 @@ use super::assets::AssetContext;
 use super::font::draw_text;
 use super::new_game_art::NewGameArt;
 use super::ui::measure_cached;
+use crate::client::ui::INK;
 use crate::mapgen::{
     Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
@@ -15,7 +16,6 @@ use crate::world_setup::{Generator, WorldSetup};
 use macroquad::prelude::*;
 
 const SCREEN_SIZE: Vec2 = vec2(1024.0, 768.0);
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const FADED: Color = Color::new(0.17, 0.11, 0.05, 0.4);
 
 const SIZES: [(MapSize, &str); 5] = [

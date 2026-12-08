@@ -1,12 +1,12 @@
 //! The Cultural Advisor: each city's culture, and the buildings behind the
 //! chosen city's share.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite, wrap};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
+use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
 use crate::sim::{CultureCity, CultureView, year_label};
 
 pub(super) struct CultureArt {
@@ -19,16 +19,7 @@ pub(super) struct CultureArt {
 
 impl CultureArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str, transparent: &[u8]| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, transparent)
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         let keyed = |name: &str| art(name, &[254, 255]);
         Ok(Self {
             screen: art("Advisors/culture", &[])?,
@@ -40,7 +31,6 @@ impl CultureArt {
     }
 }
 
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const CHOSEN: Color = Color::new(0.05, 0.36, 0.62, 1.0);
 const IMPROVEMENT: Color = Color::new(0.45, 0.40, 0.02, 1.0);
 const WONDER: Color = Color::new(0.80, 0.27, 0.05, 1.0);
@@ -197,7 +187,7 @@ impl Game {
             self.draw_culture_sources(assets, city, origin);
         }
 
-        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleCultureList, &mut actions);
+        exit_box(&art.exit, origin, UiAction::ToggleCultureList, &mut actions);
         super::main_menu::draw_screen_link(
             "Religion",
             origin + vec2(70.0, 728.0),

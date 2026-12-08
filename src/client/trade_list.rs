@@ -1,17 +1,16 @@
 //! The Trade Advisor: the goods we have and move, our cities' links to the
 //! capital, and what each known civilization could sell us.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite, wrap};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text::{self, Line};
 use super::*;
+use crate::client::ui::{INK, centred, exit_box, sprite, vertical_scrollbar, wrap};
 use crate::sim::{TradeAdvice, TradePartner, TradeView};
 use crate::world::Resource;
 use std::collections::HashMap;
 
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const GREEN_INK: Color = Color::new(0.07, 0.45, 0.1, 1.0);
 const RED_INK: Color = Color::new(0.75, 0.08, 0.05, 1.0);
 const CITY_ROWS: usize = 21;
@@ -32,16 +31,7 @@ pub(super) struct TradeArt {
 
 impl TradeArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str| crate::client::ui::art(media, name);
         let labels = script_text::read(media, "labels.txt")?;
         Ok(Self {
             screen: art("Advisors/trade")?,
@@ -97,60 +87,6 @@ impl TradeArt {
 const BARS: [f32; 3] = [236.0, 502.0, 965.0];
 const BAR_TOP: f32 = 343.0;
 const BAR_BOTTOM: f32 = 705.0;
-const ARROW: f32 = 10.0;
-
-/// How far down its track the thumb sits.
-fn thumb_offset(first: usize, count: usize, rows: usize, height: f32) -> f32 {
-    let travel = height - 3.0 * ARROW;
-    travel * first as f32 / count.saturating_sub(rows).max(1) as f32
-}
-
-/// Civ III's list scrollbar, for a list with more entries than rows. `list` is
-/// the first row shown, the entries and the rows; `step` is what an arrow asks.
-pub(super) fn vertical_scrollbar(
-    sheet: &Texture2D,
-    at: Vec2,
-    height: f32,
-    (first, count, rows): (usize, usize, usize),
-    actions: &mut Vec<(Rect, UiAction)>,
-    step: impl Fn(bool) -> UiAction,
-) {
-    if count <= rows {
-        return;
-    }
-    let (x, top) = (at.x, at.y);
-    let bottom = top + height - ARROW;
-    // The track is tiled: stretching it turns its grain into stripes.
-    let mut y = top + ARROW;
-    while y < bottom {
-        let height = (bottom - y).min(20.0);
-        sprite(sheet, Rect::new(10.0, 139.0, ARROW, height), vec2(x, y));
-        y += height;
-    }
-    draw_texture_ex(
-        sheet,
-        x,
-        top + ARROW + thumb_offset(first, count, rows, height),
-        WHITE,
-        DrawTextureParams {
-            source: Some(Rect::new(46.0, 139.0, 20.0, 20.0)),
-            dest_size: Some(vec2(ARROW, ARROW)),
-            ..Default::default()
-        },
-    );
-    // The sheet holds the down arrows above the up arrows.
-    for (y, source_y, up) in [(top, 15.0, true), (bottom, 2.0, false)] {
-        let hit = Rect::new(x, y, ARROW, ARROW);
-        let hover = hit.contains(Vec2::from(mouse_position()));
-        let source_x = if hover { 131.0 } else { 118.0 };
-        sprite(
-            sheet,
-            Rect::new(source_x, source_y, ARROW, ARROW),
-            hit.point(),
-        );
-        actions.push((hit, step(up)));
-    }
-}
 
 /// The scrollbar of one of this screen's columns.
 fn scrollbar(
@@ -317,7 +253,7 @@ impl Game {
             draw_text(line, speech.x + 11.0, y, 15.0, INK);
         }
 
-        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleTradeList, &mut actions);
+        exit_box(&art.exit, origin, UiAction::ToggleTradeList, &mut actions);
         actions
     }
 }
@@ -339,12 +275,5 @@ mod tests {
             .map(|row| row.map(|partner| partner.name.as_str()))
             .collect();
         assert_eq!(names, [Some("Near"), None, Some("Far")]);
-    }
-
-    #[test]
-    fn the_thumb_runs_from_the_top_of_its_track_to_the_bottom() {
-        assert_eq!(thumb_offset(0, 25, 21, BAR_BOTTOM - BAR_TOP), 0.0);
-        let end = BAR_BOTTOM - BAR_TOP - 3.0 * ARROW;
-        assert_eq!(thumb_offset(4, 25, 21, BAR_BOTTOM - BAR_TOP), end);
     }
 }

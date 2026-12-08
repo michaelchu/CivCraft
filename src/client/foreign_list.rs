@@ -2,12 +2,12 @@
 //! leader's treaties.
 
 use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite, wrap};
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
+use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
 use crate::sim::{ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
 
 /// The two a link joins.
@@ -44,15 +44,7 @@ pub(super) struct ForeignArt {
 
 impl ForeignArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture = |path: &std::path::Path| -> AssetResult<Texture2D> {
-            let bytes =
-                std::fs::read(path).map_err(|error| AssetError::io("read asset", path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let texture = |path: &std::path::Path| crate::client::ui::pcx_texture(path, &[254, 255]);
         let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?);
         let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
             Some(found) => found.path,
@@ -169,7 +161,6 @@ impl ForeignArt {
     }
 }
 
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const PARCHMENT: Color = Color::new(0.96, 0.9, 0.74, 1.0);
 const EDGE: [(f32, f32); 8] = [
     (-2.0, 0.0),
@@ -389,7 +380,7 @@ impl Game {
             actions.push((button, UiAction::ForeignPage((page + 1) % pages)));
         }
 
-        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleForeignList, &mut actions);
+        exit_box(&art.exit, origin, UiAction::ToggleForeignList, &mut actions);
         actions
     }
 

@@ -1,5 +1,14 @@
-//! Shared visual primitives. All text bounds use measured pixels, including Unicode names.
+//! The pieces every screen is built from: text, Civ III's pictures, buttons,
+//! scrollbar and popups. Screens draw with these rather than their own copies.
+//! The popup parchment, round button and O/X live on `MenuArt`.
+//! All text bounds use measured pixels, including Unicode names.
+use super::asset_error::{AssetError, AssetResult};
+use super::main_menu::MenuArt;
+use super::media::MediaResolver;
 use super::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 pub(super) const UI_PAD: f32 = 18.0;
 
 /// Upper bound on cached strings; reaching it simply restarts the cache.
@@ -110,4 +119,295 @@ pub(super) fn ui_pointer() -> Vec2 {
 }
 pub(crate) fn set_review_pointer(pointer: Option<Vec2>) {
     REVIEW_POINTER.with(|value| value.set(pointer));
+}
+
+/// Text on Civ III's parchment.
+pub(super) const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
+/// Near-black text for the busier backgrounds.
+pub(super) const DARK_INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
+/// The palette entries Civ III leaves see-through.
+const KEYS: [u8; 2] = [254, 255];
+
+/// A Civ III picture's pixels, with `keys` made transparent.
+pub(super) fn pcx_image(path: &Path, keys: &[u8]) -> AssetResult<Image> {
+    let bytes = std::fs::read(path).map_err(|error| AssetError::io("read asset", path, error))?;
+    super::tileset::decode_pcx(&bytes, keys).map_err(|error| AssetError::decode(path, error))
+}
+
+/// A picture ready to draw pixel for pixel.
+pub(super) fn upload(image: &Image) -> Texture2D {
+    let texture = Texture2D::from_image(image);
+    texture.set_filter(FilterMode::Nearest);
+    texture
+}
+
+/// The texture of a picture file. Screens that share a file share one texture.
+pub(super) fn pcx_texture(path: &Path, keys: &[u8]) -> AssetResult<Texture2D> {
+    type Loaded = HashMap<(PathBuf, Vec<u8>), Texture2D>;
+    thread_local!(static LOADED: RefCell<Loaded> = RefCell::default());
+    let key = (path.to_owned(), keys.to_vec());
+    if let Some(texture) = LOADED.with_borrow(|loaded| loaded.get(&key).cloned()) {
+        return Ok(texture);
+    }
+    let texture = upload(&pcx_image(path, keys)?);
+    LOADED.with_borrow_mut(|loaded| loaded.insert(key, texture.clone()));
+    Ok(texture)
+}
+
+/// `Art/<name>.pcx` with its see-through entries.
+pub(super) fn art(media: &MediaResolver, name: &str) -> AssetResult<Texture2D> {
+    art_keyed(media, name, &KEYS)
+}
+
+/// `Art/<name>.pcx` with `keys` see-through; none draws it whole.
+pub(super) fn art_keyed(media: &MediaResolver, name: &str, keys: &[u8]) -> AssetResult<Texture2D> {
+    pcx_texture(&media.resolve(&format!("Art/{name}.pcx"))?, keys)
+}
+
+/// A 19 pixel arrow from the scroll sheet: `rest` is its place there and
+/// `lit` the step to its pointed-at copy.
+pub(super) fn arrow_button(
+    sheet: &Texture2D,
+    at: Vec2,
+    rest: Vec2,
+    lit: Vec2,
+    action: UiAction,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    let button = Rect::new(at.x, at.y, 19.0, 19.0);
+    let from = if button.contains(ui_pointer()) {
+        rest + lit
+    } else {
+        rest
+    };
+    sprite(sheet, Rect::new(from.x, from.y, 19.0, 19.0), at);
+    actions.push((button, action));
+}
+
+/// A popup's text and choices are laid out by these.
+const POPUP_WIDTH: f32 = 440.0;
+const POPUP_LINE: f32 = 19.0;
+const CHOICE_ROW: f32 = 34.0;
+
+/// The width a popup's text has to wrap to.
+pub(super) const POPUP_TEXT_WIDTH: f32 = POPUP_WIDTH - 24.0;
+
+/// A parchment of this size in the middle of the window, and the actions it
+/// starts with: clicks on the map behind it are swallowed.
+pub(super) fn popup_panel(menu: &MenuArt, size: Vec2) -> (Rect, Vec<(Rect, UiAction)>) {
+    let at = ((vec2(screen_width(), screen_height()) - size) / 2.0).floor();
+    let panel = Rect::new(at.x, at.y, size.x, size.y);
+    menu.frame(panel);
+    let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
+    (panel, vec![(screen, UiAction::BlockMapClick)])
+}
+
+/// A popup's words, under its title.
+pub(super) fn popup_text(panel: Rect, lines: &[String]) {
+    for (index, line) in lines.iter().enumerate() {
+        let y = panel.y + 56.0 + index as f32 * POPUP_LINE;
+        draw_text(line, panel.x + 12.0, y, 16.0, INK);
+    }
+}
+
+/// The height of a list of choices.
+pub(super) fn choices_height(count: usize) -> f32 {
+    count as f32 * CHOICE_ROW
+}
+
+/// Civ III's round buttons and labels, `top` below the panel's edge, with the
+/// picked one boxed.
+pub(super) fn choice_rows(
+    menu: &MenuArt,
+    panel: Rect,
+    top: f32,
+    labels: &[&str],
+    picked: Option<usize>,
+    action: impl Fn(usize) -> UiAction,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    for (index, label) in labels.iter().enumerate() {
+        let row = Rect::new(
+            panel.x + 8.0,
+            panel.y + top + choices_height(index),
+            panel.w - 16.0,
+            28.0,
+        );
+        menu.orb(
+            vec2(row.x + 16.0, row.center().y),
+            row.contains(ui_pointer()),
+        );
+        draw_text(label, row.x + 34.0, row.y + 19.0, 18.0, INK);
+        if picked == Some(index) {
+            dotted(Rect::new(row.x + 30.0, row.y, row.w - 30.0, row.h));
+        }
+        actions.push((row, action(index)));
+    }
+}
+
+/// The usual popup: a title, some lines, choices and the O.
+pub(super) fn choice_popup(
+    menu: &MenuArt,
+    title: &str,
+    lines: &[String],
+    labels: &[&str],
+    picked: usize,
+    pick: impl Fn(usize) -> UiAction,
+    accept: UiAction,
+) -> Vec<(Rect, UiAction)> {
+    let top = 50.0 + lines.len() as f32 * POPUP_LINE + 8.0;
+    let height = top + choices_height(labels.len()) + 44.0;
+    let (panel, mut actions) = popup_panel(menu, vec2(POPUP_WIDTH, height));
+    centred(title, vec2(panel.center().x, panel.y + 30.0), 24, INK);
+    popup_text(panel, lines);
+    choice_rows(menu, panel, top, labels, Some(picked), pick, &mut actions);
+    menu.ok_cancel(panel, accept, None, &mut actions);
+    actions
+}
+
+pub(super) fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
+    draw_texture_ex(
+        texture,
+        at.x,
+        at.y,
+        WHITE,
+        DrawTextureParams {
+            source: Some(source),
+            ..Default::default()
+        },
+    );
+}
+
+/// Civ III's close button in a 1024x768 screen's bottom right corner, from
+/// `Art/exitBox-backgroundStates.pcx`: plain, pointed at and pressed.
+pub(super) fn exit_box(
+    states: &Texture2D,
+    origin: Vec2,
+    close: UiAction,
+    actions: &mut Vec<(Rect, UiAction)>,
+) {
+    let exit = Rect::new(origin.x + 952.0, origin.y + 720.0, 72.0, 48.0);
+    let column = match (
+        exit.contains(ui_pointer()),
+        is_mouse_button_down(MouseButton::Left),
+    ) {
+        (false, _) => 0.0,
+        (true, false) => 72.0,
+        (true, true) => 144.0,
+    };
+    sprite(states, Rect::new(column, 0.0, 72.0, 48.0), exit.point());
+    actions.push((exit, close));
+}
+
+pub(super) fn centred(text: &str, at: Vec2, size: u16, color: Color) {
+    let width = measure_cached(text, size).width;
+    draw_text(
+        text,
+        (at.x - width * 0.5).floor(),
+        at.y,
+        f32::from(size),
+        color,
+    );
+}
+
+pub(super) fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if measure_cached(&format!("{line} {word}"), size).width <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
+}
+
+/// The dotted box around the chosen row.
+pub(super) fn dotted(rect: Rect) {
+    let mut x = rect.x;
+    while x < rect.right() {
+        for y in [rect.y, rect.bottom()] {
+            draw_rectangle(x, y, 1.0, 1.0, INK);
+        }
+        x += 3.0;
+    }
+    let mut y = rect.y;
+    while y < rect.bottom() {
+        for x in [rect.x, rect.right()] {
+            draw_rectangle(x, y, 1.0, 1.0, INK);
+        }
+        y += 3.0;
+    }
+}
+
+/// The side of the scrollbar's arrows and thumb.
+const ARROW: f32 = 10.0;
+
+/// How far down its track the thumb sits.
+fn thumb_offset(first: usize, count: usize, rows: usize, height: f32) -> f32 {
+    let travel = height - 3.0 * ARROW;
+    travel * first as f32 / count.saturating_sub(rows).max(1) as f32
+}
+
+/// Civ III's list scrollbar, for a list with more entries than rows. `list` is
+/// the first row shown, the entries and the rows; `step` is what an arrow asks.
+pub(super) fn vertical_scrollbar(
+    sheet: &Texture2D,
+    at: Vec2,
+    height: f32,
+    (first, count, rows): (usize, usize, usize),
+    actions: &mut Vec<(Rect, UiAction)>,
+    step: impl Fn(bool) -> UiAction,
+) {
+    if count <= rows {
+        return;
+    }
+    let (x, top) = (at.x, at.y);
+    let bottom = top + height - ARROW;
+    // The track is tiled: stretching it turns its grain into stripes.
+    let mut y = top + ARROW;
+    while y < bottom {
+        let height = (bottom - y).min(20.0);
+        sprite(sheet, Rect::new(10.0, 139.0, ARROW, height), vec2(x, y));
+        y += height;
+    }
+    draw_texture_ex(
+        sheet,
+        x,
+        top + ARROW + thumb_offset(first, count, rows, height),
+        WHITE,
+        DrawTextureParams {
+            source: Some(Rect::new(46.0, 139.0, 20.0, 20.0)),
+            dest_size: Some(vec2(ARROW, ARROW)),
+            ..Default::default()
+        },
+    );
+    // The sheet holds the down arrows above the up arrows.
+    for (y, source_y, up) in [(top, 15.0, true), (bottom, 2.0, false)] {
+        let hit = Rect::new(x, y, ARROW, ARROW);
+        let hover = hit.contains(Vec2::from(mouse_position()));
+        let source_x = if hover { 131.0 } else { 118.0 };
+        sprite(
+            sheet,
+            Rect::new(source_x, source_y, ARROW, ARROW),
+            hit.point(),
+        );
+        actions.push((hit, step(up)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEIGHT: f32 = 300.0;
+
+    #[test]
+    fn the_thumb_runs_from_the_top_of_its_track_to_the_bottom() {
+        assert_eq!(thumb_offset(0, 25, 21, HEIGHT), 0.0);
+        let end = HEIGHT - 3.0 * ARROW;
+        assert_eq!(thumb_offset(4, 25, 21, HEIGHT), end);
+    }
 }

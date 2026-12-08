@@ -1,8 +1,8 @@
 //! Unit-specific action availability and control construction.
 
-use super::city_list::sprite;
 use super::hud::{ConsoleArt, HudIcon, button_state, draw_hud_card, draw_hud_icon};
 use super::*;
+use crate::client::ui::sprite;
 
 impl Game {
     pub(super) fn draw_action_strip(

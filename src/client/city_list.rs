@@ -1,13 +1,14 @@
 //! The Domestic Advisor: every city on one screen, with the treasury and the
 //! science and luxury sliders.
 
-use super::asset_error::{AssetError, AssetResult};
+use super::asset_error::AssetResult;
 use super::government_view::rates::rebalanced_rates;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
+use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
 
@@ -24,16 +25,7 @@ pub(super) struct DomesticArt {
 
 impl DomesticArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str, transparent: &[u8]| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, transparent)
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         let keyed = |name: &str| art(name, &[254, 255]);
         Ok(Self {
             screen: art("Advisors/domestic", &[])?,
@@ -70,7 +62,6 @@ impl DomesticArt {
     }
 }
 
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 const LOSS: Color = Color::new(0.62, 0.08, 0.05, 1.0);
 
 const ROWS: usize = 9;
@@ -394,63 +385,4 @@ fn draw_treasury(view: &DomesticView, origin: Vec2) {
 /// The picture inside the blue frame that marks each icon on the sheet.
 fn icon_source(x: f32, y: f32) -> Rect {
     Rect::new(x + 1.0, y + 1.0, 21.0, 27.0)
-}
-
-pub(super) fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
-    draw_texture_ex(
-        texture,
-        at.x,
-        at.y,
-        WHITE,
-        DrawTextureParams {
-            source: Some(source),
-            ..Default::default()
-        },
-    );
-}
-
-/// Civ III's close button in a 1024x768 screen's bottom right corner, from
-/// `Art/exitBox-backgroundStates.pcx`: plain, pointed at and pressed.
-pub(super) fn exit_box(
-    states: &Texture2D,
-    origin: Vec2,
-    close: UiAction,
-    actions: &mut Vec<(Rect, UiAction)>,
-) {
-    let exit = Rect::new(origin.x + 952.0, origin.y + 720.0, 72.0, 48.0);
-    let column = match (
-        exit.contains(ui_pointer()),
-        is_mouse_button_down(MouseButton::Left),
-    ) {
-        (false, _) => 0.0,
-        (true, false) => 72.0,
-        (true, true) => 144.0,
-    };
-    sprite(states, Rect::new(column, 0.0, 72.0, 48.0), exit.point());
-    actions.push((exit, close));
-}
-
-pub(super) fn centred(text: &str, at: Vec2, size: u16, color: Color) {
-    let width = measure_cached(text, size).width;
-    draw_text(
-        text,
-        (at.x - width * 0.5).floor(),
-        at.y,
-        f32::from(size),
-        color,
-    );
-}
-
-pub(super) fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if measure_cached(&format!("{line} {word}"), size).width <= width => {
-                line.push(' ');
-                line.push_str(word);
-            }
-            _ => lines.push(word.to_owned()),
-        }
-    }
-    lines
 }

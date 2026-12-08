@@ -1,15 +1,9 @@
 //! The United Nations popups: whether to hold an election, the ballot and how
 //! everyone voted. They look like the other popups of Civ III's `script.txt`.
 
-use super::city_list::{centred, wrap};
-use super::government_view::dotted;
 use super::*;
+use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 use crate::sim::{Election, ElectionQuestion};
-
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
-const WIDTH: f32 = 440.0;
-const ROW: f32 = 34.0;
-const LINE: f32 = 19.0;
 
 impl Game {
     /// Whether the United Nations has something to show.
@@ -48,7 +42,7 @@ impl Game {
                 text = wrap(
                     popup.map_or("Hold an election?", |popup| &popup.words),
                     16,
-                    WIDTH - 24.0,
+                    POPUP_TEXT_WIDTH,
                 );
                 for (index, ours) in ["Yes.", "No."].into_iter().enumerate() {
                     let item = popup.and_then(|popup| popup.items.get(index));
@@ -82,46 +76,11 @@ impl Game {
                         .map_or("No majority was found.", |popup| &popup.words)
                         .to_owned(),
                 };
-                text.extend(wrap(&outcome, 16, WIDTH - 24.0));
+                text.extend(wrap(&outcome, 16, POPUP_TEXT_WIDTH));
             }
         }
 
-        let top = 50.0 + text.len() as f32 * LINE + 8.0;
-        let height = top + rows.len() as f32 * ROW + 44.0;
-        let panel = Rect::new(
-            ((screen_width() - WIDTH) / 2.0).floor(),
-            ((screen_height() - height) / 2.0).floor(),
-            WIDTH,
-            height,
-        );
-        let art = &assets.menu;
-        art.frame(panel);
-        centred(caption, vec2(panel.center().x, panel.y + 30.0), 24, INK);
-        for (index, line) in text.iter().enumerate() {
-            let y = panel.y + 56.0 + index as f32 * LINE;
-            draw_text(line, panel.x + 12.0, y, 16.0, INK);
-        }
-        // Swallow clicks on the map behind the popup.
-        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
-        let mut actions = vec![(screen, UiAction::BlockMapClick)];
         let picked = self.election_choice.min(rows.len().saturating_sub(1));
-        for (index, (label, _)) in rows.iter().enumerate() {
-            let row = Rect::new(
-                panel.x + 8.0,
-                panel.y + top + index as f32 * ROW,
-                WIDTH - 16.0,
-                28.0,
-            );
-            art.orb(
-                vec2(row.x + 16.0, row.center().y),
-                row.contains(ui_pointer()),
-            );
-            draw_text(label, row.x + 34.0, row.y + 19.0, 18.0, INK);
-            if picked == index {
-                dotted(Rect::new(row.x + 30.0, row.y, row.w - 30.0, row.h));
-            }
-            actions.push((row, UiAction::ElectionChoice(index)));
-        }
         let accept = match self.sim.election_question() {
             Some(ElectionQuestion::Hold) => UiAction::HoldElection(picked == 0),
             Some(ElectionQuestion::Ballot(_)) => {
@@ -129,7 +88,15 @@ impl Game {
             }
             None => UiAction::CloseElection,
         };
-        art.ok_cancel(panel, accept, None, &mut actions);
-        actions
+        let labels: Vec<&str> = rows.iter().map(|row| row.0.as_str()).collect();
+        choice_popup(
+            &assets.menu,
+            caption,
+            &text,
+            &labels,
+            picked,
+            UiAction::ElectionChoice,
+            accept,
+        )
     }
 }

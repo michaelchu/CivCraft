@@ -1,13 +1,12 @@
 //! Civ III's Preferences screen, opened from the main screen and the Main Menu.
 //! Boxes for what is not built are greyed.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, sprite};
 
 pub(super) const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
-const INK: Color = Color::new(0.05, 0.05, 0.04, 1.0);
 const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
 
 /// What the screen sets, kept from one run to the next.
@@ -202,16 +201,8 @@ pub(super) struct PreferencesArt {
 
 impl PreferencesArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture = |name: &str| -> AssetResult<Texture2D> {
-            let path = media.resolve(name)?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let texture =
+            |name: &str| crate::client::ui::pcx_texture(&media.resolve(name)?, &[254, 255]);
         Ok(Self {
             background: texture("civ3PTW/Art/interface/x_pref background.pcx")?,
             checks: texture("Conquests/Art/3checkboxes-USE.pcx")?,
@@ -299,14 +290,14 @@ impl PreferencesArt {
                 (261.0, 94.0, volume.saturating_sub(10)),
                 (647.0, 71.0, (volume + 10).min(100)),
             ] {
-                let button = Rect::new(origin.x + x, top + 1.0, 19.0, 19.0);
-                let lit = if button.contains(mouse) { 23.0 } else { 0.0 };
-                sprite(
+                crate::client::ui::arrow_button(
                     &self.scroll,
-                    Rect::new(source, 2.0 + lit, 19.0, 19.0),
-                    button.point(),
+                    vec2(origin.x + x, top + 1.0),
+                    vec2(source, 2.0),
+                    vec2(0.0, 23.0),
+                    set(to),
+                    actions,
                 );
-                actions.push((button, set(to)));
             }
             let (left, travel) = (origin.x + 281.0, 345.0);
             sprite(

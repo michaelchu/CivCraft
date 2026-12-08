@@ -3,13 +3,12 @@
 use super::research_art::{ResearchArt, icon_key};
 use super::research_tree::{MAX_CARD_ICONS, SCREEN_SIZE};
 use super::*;
+use crate::client::ui::{INK, exit_box};
 
 /// Top-left of the science screen, which never scales with the window.
 fn screen_origin() -> Vec2 {
     ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor()
 }
-
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 
 impl Game {
     pub(super) fn center_research(&mut self) {
@@ -195,7 +194,7 @@ impl Game {
             centred(&label, button.center() + vec2(0.0, 5.0), 15);
             actions.push((button, UiAction::ResearchAge(index)));
         }
-        super::city_list::exit_box(&art.exit, origin, UiAction::CloseResearch, &mut actions);
+        exit_box(&art.exit, origin, UiAction::CloseResearch, &mut actions);
         if self
             .sim
             .top_bar_view(HUMAN)

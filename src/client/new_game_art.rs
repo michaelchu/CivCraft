@@ -70,8 +70,12 @@ pub(super) const RACES: [(&str, &str); 31] = [
 
 impl NewGameArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[]);
-        let sprite = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255]);
+        let art = |name: &str| {
+            crate::client::ui::pcx_texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[])
+        };
+        let sprite = |name: &str| {
+            crate::client::ui::pcx_texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255])
+        };
         Ok(Self {
             world_screen: art("WorldSetup/background")?,
             player_screen: sprite("PlayerSetup/playerSetup")?,
@@ -118,17 +122,8 @@ pub(super) fn leader_portraits(
             && let Some(path) = lines.get(at + 1)
             && let Some(found) = media.lookup(&path.replace('\\', "/"))?
         {
-            leaders.insert(id, texture(&found.path, &[])?);
+            leaders.insert(id, crate::client::ui::pcx_texture(&found.path, &[])?);
         }
     }
     Ok(leaders)
-}
-
-fn texture(path: &std::path::Path, transparent: &[u8]) -> AssetResult<Texture2D> {
-    let bytes = std::fs::read(path).map_err(|error| AssetError::io("read asset", path, error))?;
-    let image = super::tileset::decode_pcx(&bytes, transparent)
-        .map_err(|error| AssetError::decode(path, error))?;
-    let texture = Texture2D::from_image(&image);
-    texture.set_filter(FilterMode::Nearest);
-    Ok(texture)
 }

@@ -1,14 +1,13 @@
 //! Civ III's espionage screen: a civilization, a mission, a city and how
 //! carefully to go about it. Missions run as commands.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite, wrap};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, sprite, wrap};
 use crate::sim::EspionageRivalView;
 
 const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
-const INK: Color = Color::new(0.08, 0.07, 0.05, 1.0);
 const GREYED: Color = Color::new(0.72, 0.7, 0.62, 0.75);
 const RIVAL_ROWS: usize = 10;
 const CITY_ROWS: usize = 13;
@@ -92,16 +91,8 @@ pub(super) struct EspionageArt {
 
 impl EspionageArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture = |name: &str| -> AssetResult<Texture2D> {
-            let path = media.resolve(name)?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let texture =
+            |name: &str| crate::client::ui::pcx_texture(&media.resolve(name)?, &[254, 255]);
         let words = super::script_text::read(media, "labels.txt")?
             .lines()
             .map(str::trim)
@@ -149,18 +140,14 @@ impl EspionageArt {
             (top, 25.0, from.saturating_sub(1)),
             (bottom, 2.0, (from + 1).min(len - rows)),
         ] {
-            let button = Rect::new(x, y, 19.0, 19.0);
-            let lit = if button.contains(ui_pointer()) {
-                23.0
-            } else {
-                0.0
-            };
-            sprite(
+            crate::client::ui::arrow_button(
                 &self.scroll,
-                Rect::new(2.0 + lit, source_y, 19.0, 19.0),
-                button.point(),
+                vec2(x, y),
+                vec2(2.0, source_y),
+                vec2(23.0, 0.0),
+                to(row),
+                actions,
             );
-            actions.push((button, to(row)));
         }
     }
 }

@@ -1,10 +1,10 @@
 //! Civ III's spaceship screen: the ship's blueprint, filled in layer by layer
 //! as the ten components are built. Pointing at a component lights its place.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, exit_box, sprite};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::*;
+use crate::client::ui::{centred, exit_box, sprite};
 use crate::sim::SpaceshipPartView;
 use std::collections::HashMap;
 
@@ -122,19 +122,9 @@ fn covered(image: &Image) -> Rect {
 
 impl SpaceshipArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| -> AssetResult<Image> {
-            let path = media.resolve(name)?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))
-        };
+        let art = |name: &str| crate::client::ui::pcx_image(&media.resolve(name)?, &[254, 255]);
         let image = |name: &str| art(&format!("Art/SpaceShip/{name}.pcx"));
-        let upload = |image: &Image| {
-            let texture = Texture2D::from_image(image);
-            texture.set_filter(FilterMode::Nearest);
-            texture
-        };
+        let upload = crate::client::ui::upload;
         let mut layers = HashMap::new();
         let names = PART_LAYERS.iter().flat_map(|names| names.iter()).chain(&[
             "thrusters_and_cells_bottom",

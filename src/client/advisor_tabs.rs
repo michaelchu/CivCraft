@@ -1,11 +1,11 @@
 //! The column of advisor faces down the left of every advisor screen, for
 //! moving from one advisor to another.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::sprite;
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
+use crate::client::ui::sprite;
 
 /// In the order of the sheet's rows, which is also the order on screen.
 const ADVISORS: [(Overlay, UiAction); 6] = [
@@ -31,14 +31,10 @@ pub(super) struct AdvisorTabs(Texture2D);
 
 impl AdvisorTabs {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let path = media.resolve("Art/SmallHeads/advisor_tab.pcx")?;
-        let bytes =
-            std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-        let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-            .map_err(|error| AssetError::decode(&path, error))?;
-        let texture = Texture2D::from_image(&image);
-        texture.set_filter(FilterMode::Nearest);
-        Ok(Self(texture))
+        Ok(Self(crate::client::ui::art(
+            media,
+            "SmallHeads/advisor_tab",
+        )?))
     }
 }
 

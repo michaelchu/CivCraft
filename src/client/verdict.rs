@@ -1,12 +1,12 @@
 //! Civ III's closing picture: our leader among the others, glad or beaten.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{exit_box, sprite, wrap};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, exit_box, sprite, wrap};
 use crate::sim::VictoryKind;
 use std::collections::HashMap;
 
@@ -16,7 +16,6 @@ const LARGE: Vec2 = Vec2::new(200.0, 240.0);
 const TAUNTS: std::ops::RangeInclusive<usize> = 623..=638;
 /// The lines meant for a player who gave up.
 const RETIRING: [usize; 4] = [633, 639, 640, 642];
-const INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
 const BUBBLE_LINE: f32 = 16.0;
 
 fn backdrop(won: bool, kind: VictoryKind) -> &'static str {
@@ -113,15 +112,8 @@ pub(super) struct VerdictArt {
 
 impl VerdictArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture = |path: &std::path::Path, keys: &[u8]| -> AssetResult<Texture2D> {
-            let bytes =
-                std::fs::read(path).map_err(|error| AssetError::io("read asset", path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, keys)
-                .map_err(|error| AssetError::decode(path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let texture =
+            |path: &std::path::Path, keys: &[u8]| crate::client::ui::pcx_texture(path, keys);
         let art = |name: &str, keys: &[u8]| -> AssetResult<Texture2D> {
             texture(&media.resolve(&format!("Art/{name}.pcx"))?, keys)
         };

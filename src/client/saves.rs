@@ -1,13 +1,11 @@
 //! The folder of saved games, and the popups that save into it and load from it.
 
 use super::asset_error::AssetResult;
-use super::city_list::centred;
-use super::government_view::dotted;
 use super::main_menu::MenuArt;
 use super::media::MediaResolver;
 use super::script_text;
-use super::trade_list::vertical_scrollbar;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, dotted, vertical_scrollbar};
 use crate::sim::{SaveSummary, Simulation};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -461,7 +459,6 @@ impl SaveWords {
 
 const WIDTH: f32 = 440.0;
 const ROW: f32 = 30.0;
-const INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
 const FIELD: Color = Color::new(1.0, 0.97, 0.87, 1.0);
 const PICKED: Color = Color::new(0.45, 0.62, 0.85, 0.55);
 

@@ -1,12 +1,12 @@
 //! The Military Advisor: the army by unit type, beside a rival's army when an
 //! embassy reveals one.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, sprite, wrap};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
+use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 
 pub(super) struct MilitaryArt {
@@ -18,16 +18,7 @@ pub(super) struct MilitaryArt {
 
 impl MilitaryArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str, transparent: &[u8]| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, transparent)
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         Ok(Self {
             screen: art("Advisors/military", &[])?,
             advisor: art("SmallHeads/popupMILITARY", &[254, 255])?,
@@ -36,8 +27,6 @@ impl MilitaryArt {
         })
     }
 }
-
-const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 
 const ROWS: usize = 6;
 const FIRST_ROW: f32 = 381.0;
@@ -209,7 +198,7 @@ impl Game {
             }
         }
 
-        super::city_list::exit_box(&art.exit, origin, UiAction::ToggleUnitList, &mut actions);
+        exit_box(&art.exit, origin, UiAction::ToggleUnitList, &mut actions);
         actions
     }
 

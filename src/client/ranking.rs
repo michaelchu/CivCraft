@@ -2,11 +2,11 @@
 //! the lights up the tower to the title history gives our leader.
 
 use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, exit_box, sprite};
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, exit_box, sprite};
 
 const TITLES: usize = 14;
 /// Every one of the warrior's animations has this many frames.
@@ -71,11 +71,7 @@ impl RankingArt {
                 std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
             Ok((path, bytes))
         };
-        let texture = |image: &Image| {
-            let texture = Texture2D::from_image(image);
-            texture.set_filter(FilterMode::Nearest);
-            texture
-        };
+        let texture = crate::client::ui::upload;
         let art = |name: &str| -> AssetResult<Texture2D> {
             let (path, bytes) = read(&format!("{name}.pcx"))?;
             let image = super::tileset::decode_pcx(&bytes, &[254, 255])
@@ -117,7 +113,6 @@ impl RankingArt {
     }
 }
 
-const INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
 /// The lit rungs are drawn this far left of the tower on their sheets.
 const LIGHTS_RIGHT: f32 = 100.0;
 /// The warrior's shared canvas, placed so the hammer meets the lever.

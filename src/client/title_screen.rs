@@ -1,11 +1,11 @@
 //! Civ III's main screen, shown when the game is started with no world named.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::sprite;
+use super::asset_error::AssetResult;
 use super::main_menu::MenuArt;
 use super::new_game::NewGame;
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
 use super::*;
+use crate::client::ui::sprite;
 
 const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const BUTTON: f32 = 39.0;
@@ -71,11 +71,11 @@ impl TitleArt {
             let path = context
                 .media
                 .resolve(&format!("Conquests/Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            Ok(Texture2D::from_image(&image))
+            // The title art is scaled to the window, so it is left smooth.
+            Ok(Texture2D::from_image(&crate::client::ui::pcx_image(
+                &path,
+                &[254, 255],
+            )?))
         };
         Ok(Self {
             background: texture("civ3complete_TITLE_bkgrnd")?,

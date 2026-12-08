@@ -1,11 +1,11 @@
 //! The demographics screen, with the five greatest cities beside it.
 
-use super::asset_error::{AssetError, AssetResult};
-use super::city_list::{centred, exit_box, sprite};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
+use crate::client::ui::{DARK_INK as INK, centred, exit_box, sprite};
 use crate::sim::{DemographicsView, Statistic};
 
 pub(super) struct DemographicsArt {
@@ -17,16 +17,7 @@ pub(super) struct DemographicsArt {
 
 impl DemographicsArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| -> AssetResult<Texture2D> {
-            let path = media.resolve(&format!("Art/{name}.pcx"))?;
-            let bytes =
-                std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok(texture)
-        };
+        let art = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             background: art("Advisors/demographics")?,
             exit: art("exitBox-backgroundStates")?,
@@ -40,7 +31,6 @@ impl DemographicsArt {
     }
 }
 
-const INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
 /// Civ III writes the rows we lead in blue.
 const LEADING: Color = Color::new(0.1, 0.42, 0.72, 1.0);
 const HEADER: Color = Color::new(0.8, 0.12, 0.08, 1.0);
