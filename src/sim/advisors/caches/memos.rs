@@ -30,6 +30,23 @@ pub(in crate::sim) type AnticipatedDefenderEntry = (Option<Unit>, i32);
 pub(in crate::sim) type BombardValueKey = (usize, usize, usize, i32, i32, i32);
 /// Per unit kind for one city: buildable now, buildable later, research goal.
 pub(in crate::sim) type CounterCandidateFacts = Arc<[(bool, bool, Option<(Tech, i32)>)]>;
+/// City, tile and what-if inputs that select one tile-yield evaluation:
+/// city id, tile, center/celebration flags, granted tech and government.
+pub(in crate::sim) type TileYieldKey = (u32, i32, i32, u8, Option<usize>, usize);
+
+/// The city and tile facts a cached tile yield was computed from.
+#[derive(Clone)]
+struct TileYieldEntry {
+    owner: usize,
+    city_xy: (i32, i32),
+    size: i32,
+    production: crate::sim::Production,
+    buildings: Vec<crate::sim::Building>,
+    tile: crate::sim::TileYieldState,
+    yields: (i32, i32, i32),
+    player: crate::sim::economy::ruleset::PlayerYieldState,
+}
+
 type VirtualCityTileYields = (Government, Vec<Option<(i32, i32, i32)>>);
 type RouteZones = [Vec<Option<bool>>; 2];
 
@@ -63,6 +80,7 @@ struct MemoData {
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
     /// Owner and origin tile of each ferry search in this advisor pass.
     ferry_origins: HashSet<(usize, i32, i32)>,
+    tile_yields: crate::sim::fast_hash::FastHashMap<TileYieldKey, TileYieldEntry>,
     /// Completed ferry searches and how many found a boat.
     ferry_searches: (u64, u64),
 }
@@ -139,6 +157,48 @@ impl AdvisorMemos {
     /// Returns (completed searches, searches that found a boat).
     pub(in crate::sim) fn ferry_search_totals(&self) -> (u64, u64) {
         self.0.borrow().ferry_searches
+    }
+    /// A cached tile yield, only if the city and tile still match exactly
+    /// what it was computed from.
+    pub(in crate::sim) fn tile_yield(
+        &self,
+        key: TileYieldKey,
+        city: &crate::sim::City,
+        tile: crate::sim::TileYieldState,
+        player: &crate::sim::economy::ruleset::PlayerYieldState,
+    ) -> Option<(i32, i32, i32)> {
+        let data = self.0.borrow();
+        let entry = data.tile_yields.get(&key)?;
+        (entry.owner == city.owner
+            && entry.city_xy == (city.x, city.y)
+            && entry.size == city.size
+            && entry.production == city.production
+            && entry.tile == tile
+            && entry.buildings == city.buildings
+            && entry.player == *player)
+            .then_some(entry.yields)
+    }
+    pub(in crate::sim) fn remember_tile_yield(
+        &self,
+        key: TileYieldKey,
+        city: &crate::sim::City,
+        tile: crate::sim::TileYieldState,
+        player: crate::sim::economy::ruleset::PlayerYieldState,
+        yields: (i32, i32, i32),
+    ) {
+        self.0.borrow_mut().tile_yields.insert(
+            key,
+            TileYieldEntry {
+                owner: city.owner,
+                city_xy: (city.x, city.y),
+                size: city.size,
+                production: city.production,
+                buildings: city.buildings.clone(),
+                tile,
+                yields,
+                player,
+            },
+        );
     }
     /// Records a ferry-search origin; returns true the first time it is seen this pass.
     pub(in crate::sim) fn note_ferry_origin(&self, key: (usize, i32, i32)) -> bool {

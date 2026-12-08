@@ -322,11 +322,121 @@ impl Simulation {
         context.effect_i32(kind)
     }
 
+    /// The player-wide facts tile-yield effects read: known technologies, the
+    /// owner's buildings across all cities and the world's completed wonders.
+    /// `None` when an id is too large for the fixed bitsets.
+    fn player_yield_state(&self, owner: usize) -> Option<PlayerYieldState> {
+        let mut state = PlayerYieldState::default();
+        for tech in &self.players[owner].known {
+            state.techs.set(tech.0)?;
+        }
+        for city in self.cities_owned_by(owner) {
+            for building in &city.buildings {
+                state.buildings.set(building.0)?;
+            }
+        }
+        for building in &self.completed_wonders {
+            state.wonders.set(building.0)?;
+        }
+        Some(state)
+    }
+
+    /// A city tile's food, shield and trade, reused within one advisor pass.
+    ///
+    /// The AI asks for the same tile under the same inputs many times while
+    /// planning. During a pass the player's technologies, other cities and
+    /// wonders do not change (the other advisor memos rely on the same), so the
+    /// answer is reused when the city's own facts and the tile's state match
+    /// exactly. What-if cities and tiles differ in those facts and miss.
     #[expect(
         clippy::too_many_arguments,
         reason = "Tile yield evaluation takes independent location, celebration, and hypothetical technology inputs."
     )]
     pub(in crate::sim) fn ruleset_city_tile_yields(
+        &self,
+        city: &City,
+        tile_xy: (i32, i32),
+        tile: &Tile,
+        is_center: bool,
+        celebrating: bool,
+        granted: Option<Tech>,
+        government: Government,
+    ) -> (i32, i32, i32) {
+        if !self.ai.advisor_cache.active() {
+            return self.ruleset_city_tile_yields_uncached(
+                city,
+                tile_xy,
+                tile,
+                is_center,
+                celebrating,
+                granted,
+                government,
+            );
+        }
+        let memos = self.ai.advisor_cache.memos();
+        let key = (
+            city.id,
+            tile_xy.0,
+            tile_xy.1,
+            u8::from(is_center) | (u8::from(celebrating) << 1),
+            granted.map(|tech| tech.0),
+            government.0,
+        );
+        let state = tile.yield_state();
+        let Some(player) = self.player_yield_state(city.owner) else {
+            return self.ruleset_city_tile_yields_uncached(
+                city,
+                tile_xy,
+                tile,
+                is_center,
+                celebrating,
+                granted,
+                government,
+            );
+        };
+        static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        // Debug switch: recompute every hit and assert it matches the memo.
+        let verify =
+            *VERIFY.get_or_init(|| std::env::var_os("CIVCRAFT_VERIFY_TILE_YIELD_MEMO").is_some());
+        if let Some(yields) = memos.tile_yield(key, city, state, &player) {
+            self.trace.count_operation("tile_yield_memo.hit", 1);
+            if verify {
+                let fresh = self.ruleset_city_tile_yields_uncached(
+                    city,
+                    tile_xy,
+                    tile,
+                    is_center,
+                    celebrating,
+                    granted,
+                    government,
+                );
+                assert_eq!(
+                    fresh, yields,
+                    "stale tile yield memo for city {} at {tile_xy:?}",
+                    city.id
+                );
+            }
+            return yields;
+        }
+        self.trace.count_operation("tile_yield_memo.miss", 1);
+        let yields = self.ruleset_city_tile_yields_uncached(
+            city,
+            tile_xy,
+            tile,
+            is_center,
+            celebrating,
+            granted,
+            government,
+        );
+        memos.remember_tile_yield(key, city, state, player, yields);
+        yields
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Tile yield evaluation takes independent location, celebration, and hypothetical technology inputs."
+    )]
+    fn ruleset_city_tile_yields_uncached(
         &self,
         city: &City,
         tile_xy: (i32, i32),
@@ -629,4 +739,23 @@ impl Simulation {
         )
         .max(0)
     }
+}
+
+/// A fixed 256-bit set of ids.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::sim) struct IdBits([u64; 4]);
+
+impl IdBits {
+    fn set(&mut self, id: usize) -> Option<()> {
+        *self.0.get_mut(id / 64)? |= 1 << (id % 64);
+        Some(())
+    }
+}
+
+/// Exact player-wide inputs of a tile yield.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::sim) struct PlayerYieldState {
+    techs: IdBits,
+    buildings: IdBits,
+    wonders: IdBits,
 }

@@ -18,6 +18,7 @@ pub(crate) use entities::{
     City, CultureBuildingAge, Player, Production, Unit, UnitOrder, UnitState, WorkKind,
 };
 pub(crate) use terrain::Tile;
+pub(in crate::sim) use terrain::TileYieldState;
 pub(crate) use units::UnitKind;
 
 #[cfg(test)]

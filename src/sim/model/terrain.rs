@@ -78,6 +78,48 @@ pub(crate) struct Tile {
     pub(crate) known_by: crate::sim::KnownBy,
 }
 
+/// Every tile fact that can change a city tile's yield, packed exactly (no
+/// hashing), so two equal states always give the same yield.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::sim) struct TileYieldState {
+    packed: u64,
+    owner: Option<usize>,
+}
+
+impl Tile {
+    /// The part of this tile that ruleset yield effects read: terrain, river,
+    /// resource, extras, base and claim. Visibility and altitude do not matter.
+    pub(in crate::sim) fn yield_state(&self) -> TileYieldState {
+        let flags = [
+            self.hut,
+            self.river,
+            self.road,
+            self.railroad,
+            self.irrigation,
+            self.farmland,
+            self.pollution,
+            self.fallout,
+            self.craters,
+            self.mine,
+            self.oil_well,
+            self.oil_platform,
+        ]
+        .into_iter()
+        .enumerate()
+        .fold(0_u64, |bits, (index, set)| bits | (u64::from(set) << index));
+        let packed = self.terrain as u64
+            | (self.base_terrain as u64) << 8
+            | self.resource.map_or(0, |resource| resource as u64 + 1) << 16
+            | self.base.map_or(0, |base| base as u64 + 1) << 24
+            | flags << 32
+            | u64::from(self.river_edges) << 48;
+        TileYieldState {
+            packed,
+            owner: self.owner,
+        }
+    }
+}
+
 impl From<crate::world::GeneratedTile> for Tile {
     fn from(tile: crate::world::GeneratedTile) -> Self {
         Self {
