@@ -96,6 +96,54 @@ impl Simulation {
             .sum()
     }
 
+    /// The units keeping order in a city, each with the citizens it calms:
+    /// the strongest first, up to the government's limit.
+    fn military_police(&self, city: &City, government: Government) -> Vec<(u32, i32)> {
+        let limit = self.city_rule_effect(
+            city,
+            EffectKind::MartialLawMax,
+            None,
+            None,
+            None,
+            false,
+            government,
+            None,
+        );
+        let mut police: Vec<_> = self
+            .units
+            .iter()
+            .filter(|unit| {
+                unit.owner == city.owner
+                    && !unit.kind.is_civilian()
+                    && (unit.x, unit.y) == (city.x, city.y)
+            })
+            .map(|unit| {
+                let value = self.city_rule_effect_for_unit(
+                    city,
+                    unit,
+                    EffectKind::MartialLawByUnit,
+                    government,
+                );
+                (unit.id, value)
+            })
+            .filter(|(_, value)| *value > 0)
+            .collect();
+        police.sort_by_key(|(_, value)| std::cmp::Reverse(*value));
+        police.truncate(limit.max(0) as usize);
+        police
+    }
+
+    /// The units to mark as military police on the city screen.
+    pub(in crate::sim) fn city_police(&self, city_id: u32) -> Vec<u32> {
+        let Some(city) = self.cities.iter().find(|city| city.id == city_id) else {
+            return Vec::new();
+        };
+        self.military_police(city, self.players[city.owner].government)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
     fn city_feelings_stages(
         &self,
         city: &City,
@@ -145,29 +193,10 @@ impl Simulation {
         // in the city. Each unit's effect is evaluated through its own type.
         let _profile = profiler.scope("city_mood.martial_law");
         if martial_enabled {
-            let max_law = effect(EffectKind::MartialLawMax).max(0);
-            let mut martial_values: Vec<_> = self
-                .units
+            let mut martial = self
+                .military_police(city, government)
                 .iter()
-                .filter(|unit| {
-                    unit.owner == city.owner
-                        && !unit.kind.is_civilian()
-                        && (unit.x, unit.y) == (city.x, city.y)
-                })
-                .map(|unit| {
-                    self.city_rule_effect_for_unit(
-                        city,
-                        unit,
-                        EffectKind::MartialLawByUnit,
-                        government,
-                    )
-                })
-                .filter(|value| *value > 0)
-                .collect();
-            martial_values.sort_unstable_by(|left, right| right.cmp(left));
-            let mut martial = martial_values
-                .into_iter()
-                .take(max_law as usize)
+                .map(|(_, value)| value)
                 .sum::<i32>()
                 .min(city.size);
             while martial > 0 && angry > 0 {

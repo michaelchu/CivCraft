@@ -210,6 +210,26 @@ fn military_police_require_an_attacking_unit_and_only_work_in_its_city() {
 }
 
 #[test]
+fn only_as_many_units_as_the_government_allows_serve_as_military_police() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.create_city(HUMAN, 10, 24);
+    game.cities[0].size = 6;
+    let city = game.cities[0].clone();
+    game.spawn_unit(HUMAN, UnitKind::Settler, 10, 24);
+    let warriors: Vec<_> = (0..4)
+        .map(|_| game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24))
+        .collect();
+    let police = game.city_police(city.id);
+    assert_eq!(police.len(), 3);
+    assert!(police.iter().all(|id| warriors.contains(id)));
+    game.players[HUMAN].government = Government::DEMOCRACY;
+    assert!(game.city_police(city.id).is_empty());
+}
+
+#[test]
 fn unit_unrest_still_changes_city_feelings_without_martial_law() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();

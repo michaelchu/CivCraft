@@ -4,7 +4,9 @@
 use super::asset_error::{AssetError, AssetResult};
 use super::city_map::CityMapLayout;
 use super::hud::button_state;
+use super::map_overlays::draw_health_segments;
 use super::media::MediaResolver;
+use super::unit_list::draw_small_unit;
 use super::*;
 use crate::client::ui::{DARK_INK, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
@@ -686,19 +688,35 @@ impl Game {
 
         text("GARRISON", 304.0, 727.0, 13.0, DARK_INK);
         let garrison = self.sim.human_units_at_view(city.x, city.y);
-        let units = garrison
-            .iter()
-            .filter_map(|unit| self.sim.unit_context_view_by_id(unit.id));
-        for (x, view) in spread(300.0, 460.0, 34.0, 34.0, garrison.len() as i32).zip(units) {
-            assets.art_tileset.draw_unit_icon(
-                view.kind,
-                view.owner,
-                self.sim.player_team_palette_view(view.owner),
-                view.dress,
-                origin + vec2(x + 17.0, 748.0),
-                vec2(48.0, 36.0),
-                true,
-            );
+        let police = self.sim.city_police(city.id);
+        let units = garrison.iter().filter_map(|unit| {
+            let view = self.sim.unit_context_view_by_id(unit.id)?;
+            Some((unit.id, view))
+        });
+        let count = garrison.len() as i32;
+        for (x, (id, view)) in spread(296.0, 460.0, 32.0, 32.0, count).zip(units) {
+            let centre = origin + vec2(x + 14.0, 746.0);
+            draw_small_unit(assets, view.kind.name(), centre);
+            let height = match view.max_hp {
+                ..=6 => 4.0,
+                7..=12 => 2.0,
+                _ => 1.0,
+            };
+            let foot = centre + vec2(-14.0, 9.0);
+            draw_health_segments(foot, vec2(2.0, height), 1.0, view.hp, view.max_hp);
+            if police.contains(&id) {
+                draw_texture_ex(
+                    &assets.city_screen.icons,
+                    centre.x,
+                    centre.y - 19.0,
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(icon_source(icon::HAPPY)),
+                        dest_size: Some(vec2(20.0, 20.0)),
+                        ..Default::default()
+                    },
+                );
+            }
         }
     }
 

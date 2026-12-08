@@ -47,6 +47,8 @@ pub(crate) struct UnitContextView {
     pub(crate) kind: UnitKind,
     pub(crate) owner: usize,
     pub(crate) dress: UnitDress,
+    pub(crate) hp: i32,
+    pub(crate) max_hp: i32,
     pub(crate) terrain_name: &'static str,
     pub(crate) status: String,
     pub(crate) moves_left: i32,

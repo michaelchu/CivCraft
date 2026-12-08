@@ -83,6 +83,9 @@ impl ClientSimulation {
     pub(crate) fn city_faith_shares(&self, city: u32) -> Vec<super::religion::CityFaithShare> {
         self.simulation.city_faith_shares(city)
     }
+    pub(crate) fn city_police(&self, city: u32) -> Vec<u32> {
+        self.simulation.city_police(city)
+    }
     pub(crate) fn public_faith_summary(&self, owner: usize) -> String {
         self.simulation.public_faith_summary(owner)
     }

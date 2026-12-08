@@ -120,7 +120,7 @@ impl Game {
         centred("Available Leader", at(669.0, 130.0), 15, INK);
         match view.leader {
             Some(leader) => {
-                self.draw_unit_icon(assets, "Leader", at(669.0, 160.0));
+                draw_small_unit(assets, "Leader", at(669.0, 160.0));
                 centred(leader, at(669.0, 197.0), 15, INK);
             }
             None => centred("None", at(669.0, 170.0), 15, INK),
@@ -244,7 +244,7 @@ impl Game {
             let step = (ICON_SPAN / group.units.len().min(ICONS_PER_ROW) as f32).min(32.0);
             for (index, unit) in units.iter().enumerate() {
                 let centre = vec2(left + 126.0 + index as f32 * step, y).floor();
-                self.draw_unit_icon(assets, group.name, centre);
+                draw_small_unit(assets, group.name, centre);
                 if side == 0 {
                     // Later icons cover earlier ones, as they are drawn.
                     let hit = Rect::new(centre.x - 16.0, centre.y - 16.0, 32.0, 32.0);
@@ -262,20 +262,21 @@ impl Game {
             draw_text(&shown, left, origin.y + 326.0, 14.0, INK);
         }
     }
+}
 
-    fn draw_unit_icon(&self, assets: &Assets, name: &str, centre: Vec2) {
-        if let Some(icon) = assets.research.unlocks.get(&icon_key(name)) {
-            draw_texture_ex(
-                icon,
-                centre.x - 16.0,
-                centre.y - 16.0,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(32.0, 32.0)),
-                    ..Default::default()
-                },
-            );
-        }
+/// A unit's small picture from Civ III's icon sheet, at its own size.
+pub(super) fn draw_small_unit(assets: &Assets, name: &str, centre: Vec2) {
+    if let Some(icon) = assets.research.unlocks.get(&icon_key(name)) {
+        draw_texture_ex(
+            icon,
+            (centre.x - 16.0).floor(),
+            (centre.y - 16.0).floor(),
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(32.0, 32.0)),
+                ..Default::default()
+            },
+        );
     }
 }
 

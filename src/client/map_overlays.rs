@@ -1,6 +1,23 @@
 //! Native vector overlays for units on the world map.
 use super::*;
 
+/// A unit's remaining hit points as a column rising from `foot`, coloured by
+/// how many are left.
+pub(super) fn draw_health_segments(foot: Vec2, segment: Vec2, gap: f32, hp: i32, max_hp: i32) {
+    let fraction = hp as f32 / max_hp.max(1) as f32;
+    let color = if fraction >= 0.67 {
+        Color::from_rgba(0, 255, 0, 255)
+    } else if fraction >= 0.34 && max_hp > 2 {
+        Color::from_rgba(255, 255, 0, 255)
+    } else {
+        Color::from_rgba(255, 0, 0, 255)
+    };
+    for index in 0..hp {
+        let y = foot.y - segment.y - index as f32 * (segment.y + gap);
+        draw_rectangle(foot.x, y, segment.x, segment.y, color);
+    }
+}
+
 impl Game {
     pub(super) fn unit_has_health_bar(unit: &RenderedUnitView) -> bool {
         unit.attack > 0 || unit.defense > 0
@@ -54,20 +71,9 @@ impl Game {
         if has_health_bar {
             draw_rectangle(x, y, width, total_height, BLACK);
 
-            let fraction = current_hp as f32 / max_hp as f32;
-            let color = if fraction >= 0.67 {
-                Color::from_rgba(0, 255, 0, 255)
-            } else if fraction >= 0.34 && max_hp > 2 {
-                Color::from_rgba(255, 255, 0, 255)
-            } else {
-                Color::from_rgba(255, 0, 0, 255)
-            };
-
-            for segment in 0..current_hp {
-                let segment_y =
-                    y + total_height - segment_height - segment as f32 * (segment_height + gap);
-                draw_rectangle(x, segment_y, width, segment_height, color);
-            }
+            let segment = vec2(width, segment_height);
+            let foot = vec2(x, y + total_height);
+            draw_health_segments(foot, segment, gap, current_hp, max_hp);
 
             if unit.state == UnitState::Fortified {
                 draw_rectangle_lines(

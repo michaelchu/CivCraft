@@ -333,6 +333,8 @@ impl Simulation {
             kind: unit.kind,
             owner: unit.owner,
             dress: self.unit_dress(unit),
+            hp: unit.hp,
+            max_hp: unit.max_hit_points(),
             terrain_name: self.tile(unit.x, unit.y).terrain.name(),
             status,
             moves_left: unit.moves_left,
