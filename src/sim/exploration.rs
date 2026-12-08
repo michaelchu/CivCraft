@@ -216,7 +216,7 @@ impl Simulation {
     // The search scores only tiles that passed its entry checks.
     #[cfg(test)]
     fn explorer_desirable(&self, unit: &Unit, x: i32, y: i32) -> i32 {
-        self.explorer_desirable_with(unit, x, y, None)
+        self.explorer_desirable_with(unit, x, y, None, &mut Vec::new())
     }
 
     /// Steps from every tile to the nearest tile `owner` has not seen, over
@@ -249,11 +249,26 @@ impl Simulation {
         x: i32,
         y: i32,
         unknown_distance: Option<&[i32]>,
+        vision: &mut Vec<(Terrain, Option<Base>, i32)>,
     ) -> i32 {
         if unit.owner == BARBARIANS && self.tile(x, y).hut {
             return 0;
         }
-        let radius_sq = self.unit_vision_radius_sq_for(unit.owner, unit.kind, x, y);
+        let (terrain, base) = {
+            let tile = self.tile(x, y);
+            (tile.terrain, tile.base)
+        };
+        let radius_sq = match vision
+            .iter()
+            .find(|entry| (entry.0, entry.1) == (terrain, base))
+        {
+            Some(entry) => entry.2,
+            None => {
+                let radius_sq = self.unit_vision_radius_sq_for(unit.owner, unit.kind, x, y);
+                vision.push((terrain, base, radius_sq));
+                radius_sq
+            }
+        };
         let radius = radius_sq.max(0).isqrt();
         // No unknown tile within sight means the scan below would count none
         // and zero the score; only the hut bonus can remain.
@@ -396,6 +411,10 @@ impl Simulation {
         let route_profile = self.worker_route_movement_profile(unit.kind);
         let mut zones = super::movement::WorkerRouteZoneCache::new(self);
         let mut may_visit = vec![None; self.tiles.len()];
+        // Nothing changes during a search, so a tile's risk is asked once.
+        let mut stack_risk: Vec<Option<i64>> = vec![None; self.tiles.len()];
+        // Vision depends only on a tile's terrain and base for one unit.
+        let mut vision = Vec::new();
         let priority =
             |spent: i32, extra: i64| i64::from(spent) * PF_TURN_FACTOR + i64::from(rate) * extra;
         routes.costs[start] = (0, 0);
@@ -425,7 +444,13 @@ impl Simulation {
                 // pf_map_move_costs_iterate(..., FALSE) excludes the start.
                 self.trace
                     .count_operation("exploration.desirability_evaluations", 1);
-                let score = self.explorer_desirable_with(unit, x, y, unknown_distance.as_deref());
+                let score = self.explorer_desirable_with(
+                    unit,
+                    x,
+                    y,
+                    unknown_distance.as_deref(),
+                    &mut vision,
+                );
                 if score > 0 {
                     let log_score = f64::from(score).ln() + f64::from(spent) * log_df;
                     if log_score > best_log {
@@ -485,7 +510,9 @@ impl Simulation {
                     + if goal.is_some() {
                         // Native pf_normal_node.extra_tile caches EC in an
                         // unsigned short, including the literal truncation.
-                        i64::from(self.explorer_stack_risk_with_rate(unit, nx, ny, rate) as u16)
+                        *stack_risk[index].get_or_insert_with(|| {
+                            i64::from(self.explorer_stack_risk_with_rate(unit, nx, ny, rate) as u16)
+                        })
                     } else {
                         0
                     };
