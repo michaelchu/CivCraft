@@ -4,6 +4,7 @@ use super::asset_error::{AssetError, AssetResult};
 use super::city_list::{centred, sprite};
 use super::media::MediaResolver;
 use super::preferences_screen::{Preferences, PreferencesArt, SIZE};
+use super::saves::{Outcome, SAVE_DIR, SaveDialog, SaveWords};
 use super::*;
 
 /// What the menu asks of the program around the game.
@@ -30,6 +31,7 @@ pub(super) struct MenuArt {
     /// Civ III's O and X.
     ok_cancel: Texture2D,
     preferences: PreferencesArt,
+    pub(super) saves: SaveWords,
 }
 
 impl MenuArt {
@@ -59,6 +61,7 @@ impl MenuArt {
             }
         }
         Ok(Self {
+            saves: SaveWords::load(media)?,
             buttons: texture(&buttons),
             parchment: texture(&image("PopUpandMenuBackground")?),
             orbs: texture(&image("buttonsFINAL")?),
@@ -267,25 +270,49 @@ impl Game {
         actions
     }
 
-    pub(super) fn quicksave(&mut self) {
-        match self
-            .sim
-            .save_campaign(std::path::Path::new(crate::QUICKSAVE_PATH))
-        {
-            Ok(()) => self.notify("Campaign saved."),
-            Err(error) => self.notify_important(format!("Save failed. {error}")),
-        }
+    pub(super) fn open_save_dialog(&mut self) {
+        let summary = self.sim.save_summary();
+        let offered = format!(
+            "{} of the {}, {}",
+            summary.leader, summary.noun, summary.date
+        );
+        let dir = std::path::Path::new(SAVE_DIR);
+        self.save_dialog = Some(SaveDialog::saving(dir, offered));
+        self.overlay = Overlay::Saves;
     }
 
-    /// Replaces the game with the quicksave, keeping this session's settings.
-    pub(super) fn quickload(&mut self) {
-        match ClientSimulation::load_campaign(std::path::Path::new(crate::QUICKSAVE_PATH)) {
-            Ok(simulation) => {
-                let next = Self::from_client_simulation(simulation);
-                self.replace_campaign(next);
+    pub(super) fn open_load_dialog(&mut self) {
+        let dir = std::path::Path::new(SAVE_DIR);
+        self.save_dialog = Some(SaveDialog::loading(dir));
+        self.overlay = Overlay::Saves;
+    }
+
+    /// Carries out what the save or load popup asks.
+    pub(super) fn use_save_dialog(&mut self, action: UiAction) {
+        let Some(dialog) = self.save_dialog.as_mut() else {
+            return;
+        };
+        let outcome = dialog.apply(action);
+        if matches!(outcome, Outcome::Stay) {
+            return;
+        }
+        self.save_dialog = None;
+        self.overlay.close(Overlay::Saves);
+        match outcome {
+            Outcome::Save(path) => {
+                let saved =
+                    std::fs::create_dir_all(SAVE_DIR).and_then(|()| self.sim.save_campaign(&path));
+                match saved {
+                    Ok(()) => self.notify("Campaign saved."),
+                    Err(error) => self.notify_important(format!("Save failed. {error}")),
+                }
+            }
+            // Keeps this session's settings.
+            Outcome::Load(simulation) => {
+                self.replace_campaign(Self::from_simulation(*simulation));
                 self.notify("Campaign loaded.");
             }
-            Err(error) => self.notify_important(format!("Load failed. {error}")),
+            Outcome::Stay | Outcome::Close => {}
         }
     }
 

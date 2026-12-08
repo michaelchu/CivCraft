@@ -26,7 +26,7 @@ The screen cannot match until the simulation has these.
 
 - The Civilopedia button does nothing, and Retire is greyed for want of a score
   screen.
-- Civilopedia, victory and defeat pictures, message history, save and load. The
+- Civilopedia, victory and defeat pictures, message history. The
   game over list after the historical ranking is still CivCraft's old panel.
 - Setup screens: keyboard navigation.
 
@@ -68,6 +68,9 @@ Religion.
 
 ## Not verified
 
+- Save and load popups: their layout is CivCraft's own, the saves live in a
+  `saves` folder, five autosaves are kept, and no ruler title precedes the
+  leader's name on the Saved Game popup.
 - Historical ranking: the scores that earn each of the fourteen titles, the
   speed of the climb and which of the warrior's animations answers which result
   are CivCraft's own.

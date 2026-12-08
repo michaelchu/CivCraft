@@ -21,7 +21,29 @@ const MAX_PAYLOAD: u64 =
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
+/// What the load popup tells about a saved game.
+pub(crate) struct SaveSummary {
+    pub(crate) difficulty: &'static str,
+    pub(crate) leader: String,
+    pub(crate) noun: String,
+    pub(crate) date: String,
+}
+
 impl Simulation {
+    pub(crate) fn save_summary(&self) -> SaveSummary {
+        let player = &self.players[HUMAN];
+        SaveSummary {
+            difficulty: self.game_rules.difficulty.name(),
+            leader: player.leader_name(),
+            noun: player
+                .civilization_id
+                .as_deref()
+                .and_then(crate::rules::civilizations::by_id)
+                .map_or_else(|| player.name.clone(), |civ| civ.noun.clone()),
+            date: super::year_label(self.year),
+        }
+    }
+
     pub(crate) fn save_campaign(&self, path: &Path) -> io::Result<()> {
         let payload = self.encode_campaign()?;
         Self::write_campaign_payload(path, &payload)

@@ -37,9 +37,6 @@ pub fn desktop_window_conf() -> macroquad::prelude::Conf {
 #[cfg(feature = "desktop")]
 pub(crate) const PREFERENCES_PATH: &str = "civcraft-preferences.json";
 pub(crate) const LAST_WORLD_PATH: &str = "civcraft-last-world.json";
-pub(crate) const QUICKSAVE_PATH: &str = "civcraft.save";
-#[cfg(feature = "desktop")]
-pub(crate) const AUTOSAVE_PATH: &str = "civcraft-autosave.save";
 
 #[cfg(feature = "desktop")]
 /// Creates the parent directory for an output path when one is specified.

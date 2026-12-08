@@ -88,6 +88,9 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "demographics",
     "ranking",
     "ranking-low",
+    "save-game",
+    "load-game",
+    "saved-game",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -314,6 +317,25 @@ impl Game {
                 self.sim.review_fixture().finished(scene == 80);
                 self.overlay = Overlay::Ranking;
                 self.ranking_opened = get_time() - 100.0;
+            }
+            82 => {
+                self.open_save_dialog();
+            }
+            83 | 84 => {
+                // A made-up folder, so the player's own saves stay out of it.
+                let dir = std::env::temp_dir().join("civcraft-ui-review-saves");
+                let _ = std::fs::remove_dir_all(&dir);
+                let _ = std::fs::create_dir_all(&dir);
+                for year in 0..13 {
+                    let name = format!("Caesar of the Romans, {} BC.save", 4000 - year * 50);
+                    let _ = self.sim.save_campaign(&dir.join(name));
+                }
+                let mut dialog = super::saves::SaveDialog::loading(&dir);
+                if scene == 84 {
+                    dialog.accept();
+                }
+                self.save_dialog = Some(dialog);
+                self.overlay = Overlay::Saves;
             }
             76..=78 => {
                 self.sim.review_fixture().election(scene - 76);

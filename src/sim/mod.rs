@@ -131,6 +131,7 @@ pub(crate) use crate::random::GameRng;
 pub(crate) use route_preview::GotoPoint;
 pub(crate) use route_preview::GotoPreview;
 mod save;
+pub(crate) use save::SaveSummary;
 mod score;
 mod settlement;
 mod settlement_ferries;

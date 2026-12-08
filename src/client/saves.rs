@@ -1,0 +1,583 @@
+//! The folder of saved games, and the popups that save into it and load from it.
+
+use super::asset_error::AssetResult;
+use super::city_list::centred;
+use super::government_view::dotted;
+use super::main_menu::MenuArt;
+use super::media::MediaResolver;
+use super::script_text;
+use super::*;
+use crate::sim::{SaveSummary, Simulation};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+pub(super) const SAVE_DIR: &str = "saves";
+const NAMED: &str = "save";
+const AUTOMATIC: &str = "autosave";
+const AUTOSAVES_KEPT: usize = 5;
+const NAME_LIMIT: usize = 60;
+const ROWS: usize = 10;
+
+pub(super) struct Entry {
+    pub(super) name: String,
+    path: PathBuf,
+    modified: std::time::SystemTime,
+}
+
+/// Every saved game in `dir`, newest first.
+pub(super) fn list(dir: &Path) -> Vec<Entry> {
+    let Ok(files) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<Entry> = files
+        .flatten()
+        .filter_map(|file| {
+            let path = file.path();
+            let kind = path.extension()?.to_str()?;
+            if kind != NAMED && kind != AUTOMATIC {
+                return None;
+            }
+            Some(Entry {
+                name: path.file_stem()?.to_str()?.to_owned(),
+                modified: file.metadata().ok()?.modified().ok()?,
+                path,
+            })
+        })
+        .collect();
+    entries.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.name.cmp(&b.name)));
+    entries
+}
+
+pub(crate) fn has_saves() -> bool {
+    !list(Path::new(SAVE_DIR)).is_empty()
+}
+
+/// Where the autosave of the turn in `year` goes.
+pub(crate) fn autosave_path(year: &str) -> PathBuf {
+    Path::new(SAVE_DIR).join(format!("Autosave {year}.{AUTOMATIC}"))
+}
+
+/// Removes all but the newest autosaves; named saves are never touched.
+pub(crate) fn prune_autosaves(dir: &Path) {
+    let old = list(dir)
+        .into_iter()
+        .filter(|entry| entry.path.extension().is_some_and(|kind| kind == AUTOMATIC))
+        .skip(AUTOSAVES_KEPT);
+    for entry in old {
+        let _ = std::fs::remove_file(entry.path);
+    }
+}
+
+/// A typed name as a file name: nothing that could lead out of the folder.
+fn clean(name: &str) -> String {
+    name.chars()
+        .filter(|&key| !key.is_control() && !"/\\:*?\"<>|".contains(key))
+        .collect::<String>()
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .take(NAME_LIMIT)
+        .collect()
+}
+
+enum Page {
+    Save {
+        name: String,
+        /// The offered name is replaced by the first key typed.
+        offered: bool,
+        replacing: bool,
+    },
+    Load,
+    Details(Box<Simulation>, SaveSummary),
+}
+
+/// What the dialog asks of whoever is showing it.
+pub(super) enum Outcome {
+    Stay,
+    Close,
+    Save(PathBuf),
+    Load(Box<Simulation>),
+}
+
+pub(super) struct SaveDialog {
+    dir: PathBuf,
+    page: Page,
+    entries: Vec<Entry>,
+    picked: usize,
+    first: usize,
+    trouble: String,
+    /// Set until the keys that opened the dialog have been thrown away.
+    fresh: bool,
+}
+
+impl SaveDialog {
+    fn new(dir: &Path, page: Page) -> Self {
+        Self {
+            dir: dir.to_owned(),
+            page,
+            entries: list(dir),
+            picked: 0,
+            first: 0,
+            trouble: String::new(),
+            fresh: true,
+        }
+    }
+
+    pub(super) fn saving(dir: &Path, offered: String) -> Self {
+        let page = Page::Save {
+            name: clean(&offered),
+            offered: true,
+            replacing: false,
+        };
+        Self::new(dir, page)
+    }
+
+    pub(super) fn loading(dir: &Path) -> Self {
+        Self::new(dir, Page::Load)
+    }
+
+    pub(super) fn type_char(&mut self, key: char) {
+        if let Page::Save {
+            name,
+            offered,
+            replacing,
+        } = &mut self.page
+        {
+            if key.is_control() {
+                return;
+            }
+            if std::mem::take(offered) {
+                name.clear();
+            }
+            if name.chars().count() < NAME_LIMIT {
+                name.push(key);
+            }
+            *replacing = false;
+        }
+    }
+
+    pub(super) fn backspace(&mut self) {
+        if let Page::Save {
+            name,
+            offered,
+            replacing,
+        } = &mut self.page
+        {
+            if std::mem::take(offered) {
+                name.clear();
+            } else {
+                name.pop();
+            }
+            *replacing = false;
+        }
+    }
+
+    #[cfg(test)]
+    fn replacing(&self) -> bool {
+        matches!(
+            self.page,
+            Page::Save {
+                replacing: true,
+                ..
+            }
+        )
+    }
+
+    #[cfg(test)]
+    fn trouble(&self) -> &str {
+        &self.trouble
+    }
+
+    pub(super) fn visible(&self) -> Range<usize> {
+        self.first..self.entries.len().min(self.first + ROWS)
+    }
+
+    pub(super) fn pick(&mut self, index: usize) {
+        self.picked = index.min(self.entries.len().saturating_sub(1));
+        self.first = self
+            .first
+            .clamp((self.picked + 1).saturating_sub(ROWS), self.picked);
+        self.trouble.clear();
+    }
+
+    pub(super) fn step(&mut self, by: i32) {
+        self.pick(self.picked.saturating_add_signed(by as isize));
+    }
+
+    /// The O button, or Enter.
+    pub(super) fn accept(&mut self) -> Outcome {
+        match &mut self.page {
+            Page::Save {
+                name,
+                offered: _,
+                replacing,
+            } => {
+                let name = clean(name);
+                if name.is_empty() {
+                    return Outcome::Stay;
+                }
+                let path = self.dir.join(format!("{name}.{NAMED}"));
+                if path.exists() && !*replacing {
+                    *replacing = true;
+                    return Outcome::Stay;
+                }
+                Outcome::Save(path)
+            }
+            Page::Load => {
+                let Some(entry) = self.entries.get(self.picked) else {
+                    return Outcome::Close;
+                };
+                match Simulation::load_campaign(&entry.path) {
+                    Ok(game) => {
+                        let summary = game.save_summary();
+                        self.page = Page::Details(Box::new(game), summary);
+                    }
+                    Err(error) => {
+                        self.trouble = format!("Could not load {}. {error}", entry.name);
+                    }
+                }
+                Outcome::Stay
+            }
+            Page::Details(..) => match std::mem::replace(&mut self.page, Page::Load) {
+                Page::Details(game, _) => Outcome::Load(game),
+                _ => Outcome::Stay,
+            },
+        }
+    }
+
+    /// The X button, or Escape: back one step.
+    pub(super) fn cancel(&mut self) -> Outcome {
+        match &mut self.page {
+            Page::Save { replacing, .. } if *replacing => *replacing = false,
+            Page::Details(..) => self.page = Page::Load,
+            _ => return Outcome::Close,
+        }
+        Outcome::Stay
+    }
+
+    pub(super) fn apply(&mut self, action: UiAction) -> Outcome {
+        match action {
+            UiAction::SavesPick(index) => self.pick(index),
+            UiAction::SavesStep(by) => self.step(by),
+            UiAction::SavesAccept => return self.accept(),
+            UiAction::SavesCancel => return self.cancel(),
+            _ => {}
+        }
+        Outcome::Stay
+    }
+
+    /// This frame's typing and keys, as the dialog's action if they ask one.
+    pub(super) fn read_keys(&mut self) -> Option<UiAction> {
+        if std::mem::take(&mut self.fresh) {
+            while get_char_pressed().is_some() {}
+            return None;
+        }
+        while let Some(key) = get_char_pressed() {
+            self.type_char(key);
+        }
+        if is_key_pressed(KeyCode::Backspace) {
+            self.backspace();
+        }
+        let wheel = mouse_wheel().1;
+        if is_key_pressed(KeyCode::Up) || wheel > 0.0 {
+            Some(UiAction::SavesStep(-1))
+        } else if is_key_pressed(KeyCode::Down) || wheel < 0.0 {
+            Some(UiAction::SavesStep(1))
+        } else if is_key_pressed(KeyCode::Enter) {
+            Some(UiAction::SavesAccept)
+        } else if is_key_pressed(KeyCode::Escape) {
+            Some(UiAction::SavesCancel)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn draw(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
+        let rows = self.visible().len().max(1);
+        let height = match &self.page {
+            Page::Save { .. } => 150.0,
+            Page::Load => 100.0 + rows as f32 * ROW,
+            Page::Details(..) => 180.0,
+        };
+        let panel = Rect::new(
+            ((screen_width() - WIDTH) / 2.0).floor(),
+            ((screen_height() - height) / 2.0).floor(),
+            WIDTH,
+            height,
+        );
+        art.frame(panel);
+        let words = &art.saves;
+        let caption = match self.page {
+            Page::Save { .. } => &words.save,
+            Page::Load => &words.load,
+            Page::Details(..) => &words.saved,
+        };
+        centred(caption, vec2(panel.center().x, panel.y + 30.0), 24, INK);
+        // Swallow clicks on whatever is behind the popup.
+        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
+        let mut actions = vec![(screen, UiAction::BlockMapClick)];
+        let left = panel.x + 14.0;
+        let line = |words: &str, y: f32| draw_text(words, left, panel.y + y, 17.0, INK);
+        match &self.page {
+            Page::Save {
+                name,
+                offered,
+                replacing,
+            } => {
+                let field = Rect::new(left, panel.y + 48.0, WIDTH - 28.0, 28.0);
+                draw_rectangle(field.x, field.y, field.w, field.h, FIELD);
+                draw_rectangle_lines(field.x, field.y, field.w, field.h, 1.0, INK);
+                let shown = fitted(name, field.w - 16.0);
+                let width = measure_cached(&shown, 18).width;
+                if *offered {
+                    draw_rectangle(field.x + 5.0, field.y + 5.0, width + 6.0, 18.0, PICKED);
+                }
+                draw_text(&shown, field.x + 8.0, field.y + 20.0, 18.0, INK);
+                if !*offered {
+                    let caret = field.x + 10.0 + width;
+                    draw_line(caret, field.y + 6.0, caret, field.y + 22.0, 1.0, INK);
+                }
+                if *replacing {
+                    line("That game exists already. O replaces it.", 100.0);
+                }
+            }
+            Page::Load => {
+                if self.entries.is_empty() {
+                    line("There are no saved games.", 62.0);
+                }
+                for (place, index) in self.visible().enumerate() {
+                    let row = Rect::new(
+                        panel.x + 8.0,
+                        panel.y + 44.0 + place as f32 * ROW,
+                        WIDTH - 36.0,
+                        ROW - 2.0,
+                    );
+                    art.orb(
+                        vec2(row.x + 16.0, row.center().y),
+                        row.contains(ui_pointer()),
+                    );
+                    let name = fitted(&self.entries[index].name, row.w - 40.0);
+                    draw_text(&name, row.x + 34.0, row.y + 18.0, 18.0, INK);
+                    if index == self.picked {
+                        dotted(Rect::new(row.x + 30.0, row.y, row.w - 30.0, row.h));
+                    }
+                    actions.push((row, UiAction::SavesPick(index)));
+                }
+                let above = self.first > 0;
+                let below = self.visible().end < self.entries.len();
+                // The font has no arrows, so the scroll marks are drawn.
+                for (shown, point, y, by) in [
+                    (above, -1.0, 44.0, -(ROWS as i32)),
+                    (below, 1.0, 44.0 + (rows - 1) as f32 * ROW, ROWS as i32),
+                ] {
+                    if !shown {
+                        continue;
+                    }
+                    let button = Rect::new(panel.right() - 26.0, panel.y + y, 20.0, 22.0);
+                    let middle = button.center();
+                    draw_triangle(
+                        middle + vec2(-6.0, -4.0 * point),
+                        middle + vec2(6.0, -4.0 * point),
+                        middle + vec2(0.0, 5.0 * point),
+                        INK,
+                    );
+                    actions.push((button, UiAction::SavesStep(by)));
+                }
+                let foot = fitted(&self.trouble, WIDTH - 90.0);
+                line(&foot, height - 18.0);
+            }
+            Page::Details(_, summary) => {
+                for (index, words) in words.describe(summary).iter().enumerate() {
+                    let y = panel.y + 70.0 + index as f32 * 28.0;
+                    centred(words, vec2(panel.center().x, y), 18, INK);
+                }
+            }
+        }
+        art.ok_cancel(
+            panel,
+            UiAction::SavesAccept,
+            Some(UiAction::SavesCancel),
+            &mut actions,
+        );
+        actions
+    }
+}
+
+/// Civ III's words for these popups.
+pub(super) struct SaveWords {
+    save: String,
+    load: String,
+    saved: String,
+    /// The lines of `#LOADGAME`, with its blanks.
+    details: Vec<String>,
+}
+
+impl SaveWords {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        let labels = script_text::labels(&script_text::read(media, "labels.txt")?, "LABELS");
+        let popup = script_text::popup(&script_text::read(media, "script.txt")?, "LOADGAME");
+        let or = |words: Option<&String>, ours: &str| {
+            words
+                .filter(|words| !words.is_empty())
+                .map_or_else(|| ours.to_owned(), Clone::clone)
+        };
+        Ok(Self {
+            save: or(labels.get(192), "Save Game"),
+            load: or(labels.get(105), "Load Game"),
+            saved: or(Some(&popup.caption), "Saved Game"),
+            details: popup
+                .words
+                .split("^")
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        })
+    }
+
+    fn describe(&self, summary: &SaveSummary) -> Vec<String> {
+        let ours = [
+            "Difficulty Level: $DIFF0",
+            "$LEADER2 of the $CIVNOUN3",
+            "$DATE4",
+        ];
+        let lines: Vec<&str> = if self.details.is_empty() {
+            ours.to_vec()
+        } else {
+            self.details.iter().map(String::as_str).collect()
+        };
+        lines
+            .into_iter()
+            .map(|line| {
+                // CivCraft has no ruler titles to put before the name.
+                line.replace("$TITLE1 ", "")
+                    .replace("$DIFF0", summary.difficulty)
+                    .replace("$LEADER2", &summary.leader)
+                    .replace("$CIVNOUN3", &summary.noun)
+                    .replace("$DATE4", &summary.date)
+            })
+            .collect()
+    }
+}
+
+const WIDTH: f32 = 440.0;
+const ROW: f32 = 30.0;
+const INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
+const FIELD: Color = Color::new(1.0, 0.97, 0.87, 1.0);
+const PICKED: Color = Color::new(0.45, 0.62, 0.85, 0.55);
+
+/// `words`, cut short to go into `room`.
+fn fitted(words: &str, room: f32) -> String {
+    let mut shown = words.to_owned();
+    while !shown.is_empty() && measure_cached(&shown, 18).width > room {
+        shown.pop();
+    }
+    shown
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    fn folder(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("civcraft-saves-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write(dir: &Path, file: &str, age: u64) {
+        let file = std::fs::File::create(dir.join(file)).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(age))
+            .unwrap();
+    }
+
+    #[test]
+    fn saves_are_listed_newest_first_with_autosaves_among_them() {
+        let dir = folder("list");
+        write(&dir, "Old.save", 300);
+        write(&dir, "Autosave 3000 BC.autosave", 200);
+        write(&dir, "New.save", 100);
+        write(&dir, "notes.txt", 1);
+        write(&dir, "New.save.12.0.tmp", 1);
+        let names: Vec<String> = list(&dir).into_iter().map(|entry| entry.name).collect();
+        assert_eq!(names, ["New", "Autosave 3000 BC", "Old"]);
+        assert!(list(&dir.join("missing")).is_empty());
+    }
+
+    #[test]
+    fn only_the_last_five_autosaves_are_kept_and_no_named_save_is_touched() {
+        let dir = folder("prune");
+        write(&dir, "Autosave mine.save", 999);
+        for age in 1..=7 {
+            write(&dir, &format!("Autosave {age}.autosave"), age);
+        }
+        prune_autosaves(&dir);
+        let names: Vec<String> = list(&dir).into_iter().map(|entry| entry.name).collect();
+        assert_eq!(names.len(), 6);
+        assert!(names.contains(&"Autosave mine".to_owned()));
+        assert!(!names.contains(&"Autosave 6".to_owned()));
+    }
+
+    #[test]
+    fn a_typed_name_cannot_leave_the_folder() {
+        assert_eq!(clean(" ../a/b\\c:d "), "abcd");
+        assert_eq!(clean("..."), "");
+        assert_eq!(clean(&"x".repeat(99)).len(), NAME_LIMIT);
+    }
+
+    #[test]
+    fn the_offered_name_gives_way_to_typing_and_an_existing_one_is_asked_about() {
+        let dir = folder("replace");
+        write(&dir, "Rome.save", 1);
+        let mut dialog = SaveDialog::saving(&dir, "Caesar, 4000 BC".to_owned());
+        for key in "Rome".chars() {
+            dialog.type_char(key);
+        }
+        assert!(matches!(dialog.accept(), Outcome::Stay));
+        assert!(dialog.replacing());
+        let Outcome::Save(path) = dialog.accept() else {
+            panic!("a second O replaces it");
+        };
+        assert_eq!(path, dir.join("Rome.save"));
+    }
+
+    #[test]
+    fn an_unchanged_name_saves_at_once_and_an_empty_one_does_not() {
+        let dir = folder("offered");
+        let mut dialog = SaveDialog::saving(&dir, "Caesar, 4000 BC".to_owned());
+        assert!(matches!(dialog.accept(), Outcome::Save(_)));
+        dialog.backspace();
+        assert!(matches!(dialog.accept(), Outcome::Stay));
+    }
+
+    #[test]
+    fn a_picked_save_is_described_before_it_loads() {
+        let dir = folder("load");
+        let sim = crate::sim::Simulation::new(crate::mapgen::generate(42));
+        sim.save_campaign(&dir.join("Rome.save")).unwrap();
+        write(&dir, "Broken.save", 500);
+        let mut dialog = SaveDialog::loading(&dir);
+        dialog.pick(1);
+        assert!(matches!(dialog.accept(), Outcome::Stay));
+        assert!(dialog.trouble().contains("Broken"));
+        dialog.pick(0);
+        assert!(matches!(dialog.accept(), Outcome::Stay));
+        assert!(matches!(dialog.accept(), Outcome::Load(_)));
+    }
+
+    #[test]
+    fn the_list_scrolls_to_keep_the_pick_in_sight() {
+        let dir = folder("scroll");
+        for age in 0..14 {
+            write(&dir, &format!("{age:02}.save"), age + 1);
+        }
+        let mut dialog = SaveDialog::loading(&dir);
+        dialog.step(13);
+        assert_eq!(dialog.visible(), 4..14);
+        dialog.step(-13);
+        assert_eq!(dialog.visible(), 0..10);
+    }
+}

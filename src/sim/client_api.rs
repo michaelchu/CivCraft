@@ -98,10 +98,6 @@ impl ClientSimulation {
         }
     }
 
-    pub(crate) fn load_campaign(path: &Path) -> io::Result<Self> {
-        Simulation::load_campaign(path).map(Self::new)
-    }
-
     pub(crate) fn save_campaign(&self, path: &Path) -> io::Result<()> {
         self.simulation.save_campaign(path)
     }
@@ -422,6 +418,10 @@ impl ClientSimulation {
 
     pub(crate) fn demographics_view(&self, owner: usize) -> super::DemographicsView {
         self.simulation.demographics_view(owner)
+    }
+
+    pub(crate) fn save_summary(&self) -> super::SaveSummary {
+        self.simulation.save_summary()
     }
 
     pub(crate) fn historical_title(&self, owner: usize) -> usize {

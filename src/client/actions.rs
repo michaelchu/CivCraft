@@ -63,6 +63,10 @@ impl Game {
                 | UiAction::ElectionChoice(_)
                 | UiAction::CloseElection
                 | UiAction::CloseRanking
+                | UiAction::SavesPick(_)
+                | UiAction::SavesStep(_)
+                | UiAction::SavesAccept
+                | UiAction::SavesCancel
         );
         if (self.turn_busy() && !always) || self.pending_city_view.is_some() {
             return;
@@ -91,11 +95,12 @@ impl Game {
                 self.overlay.close(Overlay::Menu);
                 self.app_request = Some(request);
             }
-            UiAction::SaveGame => {
-                self.overlay.close(Overlay::Menu);
-                self.quicksave();
-            }
-            UiAction::LoadGame => self.quickload(),
+            UiAction::SaveGame => self.open_save_dialog(),
+            UiAction::LoadGame => self.open_load_dialog(),
+            UiAction::SavesPick(_)
+            | UiAction::SavesStep(_)
+            | UiAction::SavesAccept
+            | UiAction::SavesCancel => self.use_save_dialog(action),
             UiAction::Preference(change) => self.preferences.apply(change),
             UiAction::ClosePreferences(keep) => {
                 if !keep {

@@ -20,11 +20,19 @@ impl AutosaveWriter {
             .name("civcraft-autosave".into())
             .spawn(move || {
                 while let Ok(request) = requests.recv() {
-                    let result = crate::sim::Simulation::write_campaign_payload(
-                        &request.path,
-                        &request.payload,
-                    )
-                    .map_err(|error| error.to_string());
+                    let folder = request.path.parent();
+                    let result = folder
+                        .map_or(Ok(()), std::fs::create_dir_all)
+                        .and_then(|()| {
+                            crate::sim::Simulation::write_campaign_payload(
+                                &request.path,
+                                &request.payload,
+                            )
+                        })
+                        .map_err(|error| error.to_string());
+                    if let Some(folder) = folder {
+                        super::saves::prune_autosaves(folder);
+                    }
                     if completed.send(result).is_err() {
                         break;
                     }

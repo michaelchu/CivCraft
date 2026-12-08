@@ -7,6 +7,20 @@ impl Game {
         if self.turn_busy() {
             return;
         }
+        // Typing a name must not set off the game's own keys.
+        if self.overlay == Overlay::Saves {
+            let asked = self
+                .save_dialog
+                .as_mut()
+                .and_then(|dialog| dialog.read_keys());
+            if let Some(action) = asked {
+                self.perform_action(action);
+            }
+            return;
+        }
+        if self.save_dialog.is_some() {
+            self.save_dialog = None;
+        }
         if self.overlay == Overlay::Intro {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
                 self.perform_action(UiAction::DismissIntro);

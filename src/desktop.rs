@@ -332,7 +332,7 @@ pub async fn run_desktop() {
                 }
             }
             let result = match autosaves.as_mut() {
-                Some(writer) => writer.enqueue(crate::AUTOSAVE_PATH.into(), payload),
+                Some(writer) => writer.enqueue(game.autosave_path(), payload),
                 None => Err("autosave writer is unavailable".to_owned()),
             };
             if let Err(error) = result {

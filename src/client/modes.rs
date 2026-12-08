@@ -73,6 +73,7 @@ pub(super) enum Overlay {
     Diplomacy,
     Espionage,
     Menu,
+    Saves,
 }
 
 impl Overlay {
@@ -109,7 +110,12 @@ impl Overlay {
     pub(super) fn is_council(self) -> bool {
         matches!(
             self,
-            Self::Government | Self::Election | Self::Religion | Self::Diplomacy | Self::Espionage
+            Self::Government
+                | Self::Election
+                | Self::Religion
+                | Self::Diplomacy
+                | Self::Espionage
+                | Self::Saves
         )
     }
 }

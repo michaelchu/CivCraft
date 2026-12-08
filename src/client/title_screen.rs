@@ -4,6 +4,7 @@ use super::asset_error::{AssetError, AssetResult};
 use super::city_list::sprite;
 use super::main_menu::MenuArt;
 use super::new_game::NewGame;
+use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
 use super::*;
 
 const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
@@ -149,7 +150,8 @@ pub(crate) async fn title_screen(
 ) -> AssetResult<TitleChoice> {
     let art = TitleArt::load(context)?;
     let menu = MenuArt::load(&context.media)?;
-    let save = std::path::Path::new(crate::QUICKSAVE_PATH);
+    // The list of saved games, while it is up.
+    let mut loading: Option<SaveDialog> = None;
     let last_world = NewGame::load(std::path::Path::new(crate::LAST_WORLD_PATH));
     // What X goes back to, while the Preferences screen is up.
     let mut before = None;
@@ -158,12 +160,30 @@ pub(crate) async fn title_screen(
         clear_background(BLACK);
         let origin = ((vec2(screen_width(), screen_height()) - SIZE) * 0.5).floor();
         let mouse = ui_pointer();
-        let controls = draw(&art, origin, mouse, save.is_file(), last_world.is_some());
+        let controls = draw(&art, origin, mouse, has_saves(), last_world.is_some());
         if !trouble.is_empty() {
             draw_text(&trouble, origin.x + 20.0, origin.y + 758.0, 18.0, WHITE);
         }
         let clicked = is_mouse_button_pressed(MouseButton::Left);
         let escape = is_key_pressed(KeyCode::Escape);
+        if let Some(dialog) = loading.as_mut() {
+            let controls = dialog.draw(&menu);
+            let action = dialog.read_keys().or_else(|| {
+                controls
+                    .into_iter()
+                    .rev()
+                    .find(|(rect, _)| clicked && rect.contains(mouse))
+                    .map(|(_, action)| action)
+            });
+            let outcome = action.map_or(Outcome::Stay, |action| dialog.apply(action));
+            next_frame().await;
+            match outcome {
+                Outcome::Load(simulation) => return Ok(TitleChoice::Load(simulation)),
+                Outcome::Close => loading = None,
+                Outcome::Stay | Outcome::Save(_) => {}
+            }
+            continue;
+        }
         if let Some(kept) = before {
             let actions = menu.draw_preferences(*preferences);
             let action = actions
@@ -221,10 +241,9 @@ pub(crate) async fn title_screen(
             Some(Entry::QuickStart) => {
                 return Ok(TitleChoice::New(super::new_game::quick_start(seed)));
             }
-            Some(Entry::LoadGame) => match crate::sim::Simulation::load_campaign(save) {
-                Ok(simulation) => return Ok(TitleChoice::Load(Box::new(simulation))),
-                Err(error) => trouble = format!("Load failed. {error}"),
-            },
+            Some(Entry::LoadGame) => {
+                loading = Some(SaveDialog::loading(std::path::Path::new(SAVE_DIR)));
+            }
             Some(Entry::Preferences) => before = Some(*preferences),
             Some(Entry::Exit) => return Ok(TitleChoice::Exit),
             _ => {}

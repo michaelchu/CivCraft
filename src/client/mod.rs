@@ -60,6 +60,7 @@ mod font;
 mod foreign_list;
 mod main_menu;
 mod ranking;
+mod saves;
 mod standings;
 use foreign_list::ForeignTab;
 pub(crate) use main_menu::{AppRequest, MenuPage};
@@ -225,6 +226,10 @@ pub(crate) enum UiAction {
     ToggleForeignList,
     ToggleDemographics,
     CloseRanking,
+    SavesPick(usize),
+    SavesStep(i32),
+    SavesAccept,
+    SavesCancel,
     ToggleStandings,
     ShowStandings(StandingsPage),
     ToggleStandingsMenu,
@@ -444,6 +449,7 @@ pub(crate) struct Game {
     /// When the historical ranking came up, and whether it has been closed.
     ranking_opened: f64,
     ranking_seen: bool,
+    save_dialog: Option<saves::SaveDialog>,
     /// The Trades tab's switch for lines between trading leaders.
     foreign_deal_lines: bool,
     unit_list_rival: usize,
@@ -552,6 +558,7 @@ impl Game {
             election_seen: seen_election,
             ranking_opened: 0.0,
             ranking_seen: false,
+            save_dialog: None,
             foreign_deal_lines: true,
             unit_list_rival: 0,
             espionage: Default::default(),
@@ -723,6 +730,11 @@ impl Game {
         let has_units = self.sim.selectable_unit_ids_view().next().is_some();
         let had_units = std::mem::replace(&mut self.had_units_to_order, has_units);
         had_units && !has_units && !self.preferences.is_on(Toggle::AlwaysWait)
+    }
+
+    /// Where this turn's autosave goes.
+    pub(crate) fn autosave_path(&self) -> std::path::PathBuf {
+        saves::autosave_path(&self.sim.save_summary().date)
     }
 
     pub(crate) fn menu_open(&self) -> bool {
@@ -990,6 +1002,12 @@ impl Game {
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
+            Overlay::Saves => {
+                return self
+                    .save_dialog
+                    .as_ref()
+                    .map_or_else(Vec::new, |dialog| dialog.draw(&assets.menu));
+            }
             _ => {}
         }
         if self.selected_city_index().is_some() {
