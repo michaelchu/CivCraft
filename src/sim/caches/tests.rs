@@ -15,7 +15,7 @@ fn entity_positions_revalidate_after_reordering_removal_and_insertion() {
     game.units.remove(0);
     assert!(game.unit_by_id(second).is_none());
     assert_eq!(game.unit_index_by_id(first), Some(0));
-    let future = game.next_unit_id;
+    let future = game.ids.unit;
     assert!(game.unit_by_id(future).is_none());
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
     assert_eq!(id, future);
@@ -32,7 +32,7 @@ fn entity_positions_revalidate_after_reordering_removal_and_insertion() {
     game.cities.remove(1);
     assert!(game.city_by_id(first).is_none());
     assert_eq!(game.city_index_by_id(second), Some(0));
-    let future = game.next_city_id;
+    let future = game.ids.city;
     assert!(game.city_by_id(future).is_none());
     game.create_city(HUMAN, 10, 24);
     assert_eq!(game.city_by_id(future).unwrap().owner, HUMAN);

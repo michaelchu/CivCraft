@@ -382,11 +382,11 @@ fn ranged_bombarder_can_fire_a_defensive_shot() {
     let winning_seed = (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.rand_below(attack + defense) < attack
         })
         .expect("a deterministic seed should hit");
-    game.rng = winning_seed;
+    game.random.legacy = winning_seed;
     let hp_before = attacker_unit.hp;
 
     assert!(game.try_defensive_bombard(attacker, tx, ty));
@@ -440,11 +440,11 @@ fn coastal_fortress_reacts_to_a_passing_enemy_ship() {
     let ship = game.spawn_unit(HUMAN, UnitKind::Frigate, sx, sy);
     let attacker = game.unit_by_id(ship).unwrap().clone();
     let defense = game.defense_power_against(&attacker, sx, sy, UnitKind::Battleship);
-    game.native_random = None;
-    game.rng = (0..1000)
+    game.random.native = None;
+    game.random.legacy = (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.rand_below(8 + defense) < 8
         })
         .expect("a deterministic seed should hit");
@@ -750,13 +750,13 @@ fn combat_uses_the_selected_attack_action_and_skips_native_enslavement_rng() {
     let seed = (1..1000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.native_random = None;
-            probe.rng = *seed;
+            probe.random.native = None;
+            probe.random.legacy = *seed;
             probe.rand_below(attack + defense) < attack
         })
         .expect("find a deterministic winning attack round");
-    game.native_random = None;
-    game.rng = seed;
+    game.random.native = None;
+    game.random.legacy = seed;
     let mut expected_random = game.clone();
     expected_random.rand_below(attack + defense);
     expected_random.rand_below(100); // Occupy_Chance draw, even at 0%.
@@ -808,8 +808,8 @@ fn combat_recalculates_movement_from_post_combat_hp() {
     let winning_seed = (1..10_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.native_random = None;
-            probe.rng = *seed;
+            probe.random.native = None;
+            probe.random.legacy = *seed;
             let mut attacker_hp = attacking_unit.hp;
             let mut defender_hp = defending_unit.hp;
             while attacker_hp > 0 && defender_hp > 0 {
@@ -822,8 +822,8 @@ fn combat_recalculates_movement_from_post_combat_hp() {
             attacker_hp > 0 && attacker_hp < attacking_unit.max_hit_points() && defender_hp <= 0
         })
         .expect("find a battle where the surviving attacker was damaged");
-    game.native_random = None;
-    game.rng = winning_seed;
+    game.random.native = None;
+    game.random.legacy = winning_seed;
 
     game.resolve_combat(attacker, defender, nx, ny, None);
 
@@ -877,16 +877,16 @@ fn combat_recalculates_defender_movement_from_post_combat_hp() {
     let seed = (1..10_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.native_random = None;
-            probe.rng = *seed;
+            probe.random.native = None;
+            probe.random.legacy = *seed;
             probe.resolve_combat(attacker_id, defender_id, nx, ny, None);
             probe
                 .unit_by_id(defender_id)
                 .is_some_and(|defender| defender.hp > 0 && defender.hp < defender.max_hit_points())
         })
         .expect("find a battle where the damaged defender survives");
-    game.native_random = None;
-    game.rng = seed;
+    game.random.native = None;
+    game.random.legacy = seed;
 
     game.resolve_combat(attacker_id, defender_id, nx, ny, None);
 
@@ -1247,12 +1247,12 @@ fn combat_occupancy_uses_selected_chance_and_consumes_its_rng_draw() {
         .find(|unit| unit.id == defender)
         .unwrap()
         .hp = 0; // Skip the combat rounds; isolate the post-win occupy roll.
-    game.native_random = None;
-    game.rng = 91;
+    game.random.native = None;
+    game.random.legacy = 91;
 
     let mut expected = game.clone();
     expected.rand_below(100); // pinned unithand.c occupancy chance roll
-    let expected_rng = expected.rng;
+    let expected_rng = expected.random.legacy;
     game.resolve_combat(attacker, defender, tx, ty, None);
 
     assert_eq!(
@@ -1262,7 +1262,7 @@ fn combat_occupancy_uses_selected_chance_and_consumes_its_rng_draw() {
         ),
         (tx, ty)
     );
-    assert_eq!(game.rng, expected_rng);
+    assert_eq!(game.random.legacy, expected_rng);
 }
 
 /// Mirrors the civ2civ3 ruleset behavior.

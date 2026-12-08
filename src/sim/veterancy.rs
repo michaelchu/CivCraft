@@ -350,8 +350,8 @@ mod tests {
         let expected = (1_u64..10_000)
             .find_map(|seed| {
                 let mut probe = game.clone();
-                probe.native_random = None;
-                probe.rng = seed;
+                probe.random.native = None;
+                probe.random.legacy = seed;
                 let mut attacker_hp = attacker.hp;
                 let mut defender_hp = defender.hp;
                 while attacker_hp > 0 && defender_hp > 0 {
@@ -375,8 +375,8 @@ mod tests {
             })
             .expect("find an attacker win that distinguishes veteran and occupation draw order");
         let (seed, expected_promotion, expected_random) = expected;
-        game.native_random = None;
-        game.rng = seed;
+        game.random.native = None;
+        game.random.legacy = seed;
 
         game.resolve_combat(attacker_id, defender_id, tx, ty, None);
 

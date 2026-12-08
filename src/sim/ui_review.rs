@@ -1567,8 +1567,8 @@ pub(crate) fn ui_review_army_combat_setup(
         .unwrap();
     unit.veteran = 3;
     unit.hp = unit.max_hit_points();
-    sim.native_random = None;
-    sim.rng = 42;
+    sim.random.native = None;
+    sim.random.legacy = 42;
     sim.refresh_visibility();
     ui_review_record_knowledge(sim);
     sim.enable_visual_events();
@@ -1605,11 +1605,11 @@ pub(crate) fn ui_review_air_combat_setup(
     let bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
     sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
     // Pick a deterministic RNG state that guarantees SAM fire when `with_sam` is true.
-    sim.native_random = None;
+    sim.random.native = None;
     if with_sam {
         for seed in 0..100_u64 {
             let mut probe = sim.clone();
-            probe.rng = seed;
+            probe.random.legacy = seed;
             probe.enable_visual_events();
             let _ = probe.apply(Command::Bombard(bomber, target.0, target.1));
             if probe.take_visual_events().into_iter().any(|event| {
@@ -1624,12 +1624,12 @@ pub(crate) fn ui_review_air_combat_setup(
                         )
                 )
             }) {
-                sim.rng = seed;
+                sim.random.legacy = seed;
                 break;
             }
         }
     } else {
-        sim.rng = 42;
+        sim.random.legacy = 42;
     }
     sim.refresh_visibility();
     ui_review_record_knowledge(sim);
@@ -1673,11 +1673,11 @@ pub(crate) fn ui_review_nuclear_setup(sim: &mut Simulation, with_sdi: bool) -> (
     sim.spawn_unit(HUMAN, UnitKind::Explorer, 22, 21);
     sim.spawn_unit(HUMAN, UnitKind::Explorer, 22, 27);
     sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
-    sim.native_random = None;
+    sim.random.native = None;
     if with_sdi {
         for seed in 0..40_u64 {
             let mut probe = sim.clone();
-            probe.rng = seed;
+            probe.random.legacy = seed;
             probe.refresh_visibility();
             probe.enable_visual_events();
             let _ = probe.apply(Command::NuclearStrike(icbm, target.0, target.1));
@@ -1693,12 +1693,12 @@ pub(crate) fn ui_review_nuclear_setup(sim: &mut Simulation, with_sdi: bool) -> (
                         )
                 )
             }) {
-                sim.rng = seed;
+                sim.random.legacy = seed;
                 break;
             }
         }
     } else {
-        sim.rng = 42;
+        sim.random.legacy = 42;
     }
     sim.refresh_visibility();
     ui_review_record_knowledge(sim);

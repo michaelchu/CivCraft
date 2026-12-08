@@ -639,10 +639,10 @@ mod tests {
         assert!(g.found_religion(HUMAN, b, 1));
         assert_eq!(g.missionary_opportunity(1, 2, &goals), known);
         let before = g.encode_campaign().unwrap();
-        let random = g.native_random.clone();
+        let random = g.random.native.clone();
         g.religion_research_interest(1, Tech::MYSTICISM, &goals.shared);
         assert_eq!(g.encode_campaign().unwrap(), before);
-        assert_eq!(g.native_random, random);
+        assert_eq!(g.random.native, random);
         // An unseen transfer must not reveal a new trading partner's identity.
         assert!(g.declare_faith(1, Some(2), FaithPolicy::Missionary));
         g.cities.iter_mut().find(|c| c.id == b).unwrap().owner = 2;

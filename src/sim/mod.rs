@@ -107,6 +107,7 @@ mod draft;
 mod ferries;
 mod fuel_paths;
 mod great_leader;
+mod ids;
 mod leaders;
 pub(crate) mod lifecycle;
 mod list_order;
@@ -115,6 +116,7 @@ mod movement;
 mod movement_rules;
 mod notifications;
 mod presentation;
+mod random_state;
 #[cfg(test)]
 pub(crate) use presentation::{AirMissionVisual, AirMissionVisualKind, CombatVisual};
 pub(crate) use presentation::{Trajectory, VisualEvent};
@@ -309,16 +311,13 @@ pub(crate) struct Simulation {
     year: i32,
     /// Freeciv's one-turn state after skipping year zero.
     year_0_hack: bool,
-    next_unit_id: u32,
-    next_city_id: u32,
-    rng: u64,
-    native_random: Option<GameRng>,
+    ids: ids::Ids,
+    random: random_state::RandomState,
     cargo_order: std::collections::BTreeMap<u32, Vec<u32>>,
     /// Text-only mirror retained for source-adjacent legacy assertions.
     #[cfg(test)]
     events: Vec<String>,
     notifications: Vec<notifications::Notification>,
-    next_notification_id: u64,
     religion: religion::ReligionState,
     visual_events: presentation::VisualEvents,
     game_over: Option<String>,
@@ -330,10 +329,7 @@ pub(crate) struct Simulation {
     observed_map: observed_map::ObservedMap,
     city_founders: std::collections::BTreeMap<u32, usize>,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
-    city_governors: std::collections::BTreeMap<u32, CityGovernor>,
-    production_governors: std::collections::BTreeMap<u32, ProductionOrders>,
-    /// The order sheet cities founded from now on start with.
-    governor_default: Option<GovernorSheet>,
+    governors: governor::Governors,
     city_rapture: std::collections::BTreeMap<u32, i32>,
     /// Volcanoes giving warning, with the turns left before each erupts.
     smoking_volcanoes: std::collections::BTreeMap<(i32, i32), i32>,
@@ -589,10 +585,15 @@ impl Simulation {
             turn: 1,
             year: start_year,
             year_0_hack: false,
-            next_unit_id: 1,
-            next_city_id: 1,
-            rng: 0x9e37_79b9_7f4a_7c15,
-            native_random: Some(game_random),
+            ids: ids::Ids {
+                unit: 1,
+                city: 1,
+                notification: 4,
+            },
+            random: random_state::RandomState {
+                legacy: 0x9e37_79b9_7f4a_7c15,
+                native: Some(game_random),
+            },
             cargo_order: Default::default(),
             visual_events: Default::default(),
             #[cfg(test)]
@@ -632,7 +633,6 @@ impl Simulation {
                     read: false,
                 },
             ],
-            next_notification_id: 4,
             religion: Default::default(),
             game_over: None,
             game_result: None,
@@ -644,9 +644,7 @@ impl Simulation {
             ai_memory: Default::default(),
             city_founders: Default::default(),
             recon_revealed_tiles: Default::default(),
-            city_governors: Default::default(),
-            production_governors: Default::default(),
-            governor_default: None,
+            governors: Default::default(),
             city_rapture: Default::default(),
             smoking_volcanoes: Default::default(),
             unit_goto_tiles: Default::default(),
@@ -661,11 +659,12 @@ impl Simulation {
             game.players[owner].researching = game.choose_research_target(owner);
         }
         let mut game_random = game
-            .native_random
+            .random
+            .native
             .take()
             .expect("new campaign has an initialized Freeciv random stream");
         apply_start_assignment_randomness(&mut game_random, &mut starts);
-        game.native_random = Some(game_random);
+        game.random.native = Some(game_random);
 
         for (owner, start) in starts.iter().take(civilization_count).enumerate() {
             let profile = game.players[owner]
@@ -687,10 +686,10 @@ impl Simulation {
                     )
                 });
                 for _ in 0..count {
-                    let mut unit = Unit::new(game.next_unit_id, owner, kind, start.0, start.1);
+                    let mut unit = Unit::new(game.ids.unit, owner, kind, start.0, start.1);
                     unit.moves_left = kind.stats().moves * campaign_move_fragments();
                     game.units.push(unit);
-                    game.next_unit_id += 1;
+                    game.ids.unit += 1;
                 }
             }
         }
@@ -775,28 +774,28 @@ impl Simulation {
         if max <= 1 {
             return 0;
         }
-        if let Some(random) = &mut self.native_random {
+        if let Some(random) = &mut self.random.native {
             return random.draw(max as u32) as i32;
         }
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        (self.rng % max as u64) as i32
+        self.random.legacy ^= self.random.legacy << 13;
+        self.random.legacy ^= self.random.legacy >> 7;
+        self.random.legacy ^= self.random.legacy << 17;
+        (self.random.legacy % max as u64) as i32
     }
 
     #[cfg(test)]
     fn set_random_seed(&mut self, seed: u32) {
-        self.native_random = Some(GameRng::new(seed));
+        self.random.native = Some(GameRng::new(seed));
     }
 
     #[cfg(test)]
     fn random_snapshot(&self) -> (u64, Option<GameRng>) {
-        (self.rng, self.native_random.clone())
+        (self.random.legacy, self.random.native.clone())
     }
 
     #[cfg(test)]
     fn restore_random(&mut self, snapshot: (u64, Option<GameRng>)) {
-        (self.rng, self.native_random) = snapshot;
+        (self.random.legacy, self.random.native) = snapshot;
     }
 
     /// Reports whether the native random stream remains usable in unit tests state.
@@ -808,7 +807,7 @@ impl Simulation {
             self.map_wrap,
         ));
         let reproducible =
-            self.native_random.is_some() && self.random_snapshot() == same.random_snapshot();
+            self.random.native.is_some() && self.random_snapshot() == same.random_snapshot();
         let other = Self::new(crate::mapgen::generate_with_wrap(
             self.world_seed.wrapping_add(1),
             self.map_wrap,

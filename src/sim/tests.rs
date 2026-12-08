@@ -193,7 +193,7 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
 
     let game = Simulation::new(map);
 
-    assert_eq!(game.native_random.as_ref(), Some(&expected_random));
+    assert_eq!(game.random.native.as_ref(), Some(&expected_random));
     assert_eq!(starts.len(), game.civilization_count);
     for (owner, civilization) in expected_roster.iter().enumerate() {
         assert_eq!(

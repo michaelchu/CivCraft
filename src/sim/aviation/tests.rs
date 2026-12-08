@@ -98,8 +98,8 @@ fn ai_artillery_bombards_a_visible_enemy_stack_at_native_range() {
     assert!(game.unit_visible_to(1, game.unit_by_id(target).unwrap()));
     assert!(game.can_bombard_tile(game.unit_by_id(artillery).unwrap(), tx, ty));
 
-    game.native_random = None;
-    game.rng = 0;
+    game.random.native = None;
+    game.random.legacy = 0;
     let hp_before = game.unit_by_id(target).unwrap().hp;
     game.run_ai_player(1);
 
@@ -336,8 +336,8 @@ fn bombard_does_not_damage_a_hidden_or_unreachable_unit_in_a_visible_stack() {
     assert!(!game.combat_target_reachable(UnitKind::Artillery, UnitKind::Fighter, tx, ty));
     assert!(game.can_bombard_tile(game.unit_by_id(artillery).unwrap(), tx, ty));
 
-    game.native_random = None;
-    game.rng = 0;
+    game.random.native = None;
+    game.random.legacy = 0;
     assert_eq!(
         game.try_ranged_bombard(artillery, tx, ty),
         MoveResult::Fought
@@ -682,8 +682,8 @@ fn native_anti_aircraft_units_can_shoot_down_fixed_wing_bombers() {
             game.spawn_unit(1, UnitKind::MobileSAM, tx, ty);
         }
 
-        game.native_random = None;
-        game.rng = seed;
+        game.random.native = None;
+        game.random.legacy = seed;
         assert_eq!(
             game.try_bombard(&game.unit_by_id(bomber).unwrap().clone(), tx, ty),
             MoveResult::Fought
@@ -779,8 +779,8 @@ fn native_lethal_bombard_hits_each_reachable_target_and_removes_killed_units() {
             .unwrap()
             .hp = 2;
     }
-    game.native_random = None;
-    game.rng = 0;
+    game.random.native = None;
+    game.random.legacy = 0;
     assert!(game.apply(Command::Bombard(bomber, tx, ty)));
     assert!(targets.iter().all(|&id| game.unit_by_id(id).is_none()));
     let aircraft = game.unit_by_id(bomber).unwrap();
@@ -823,7 +823,7 @@ fn seed_for_successful_terrain_bombard(game: &Simulation, artillery: u32, x: i32
     (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             let first_hits = probe.rand_below(attack + defense) < attack;
             first_hits && (1..rate).all(|_| probe.rand_below(attack + defense) >= attack)
         })
@@ -835,8 +835,8 @@ fn bombard_destroys_road_and_mine_on_an_empty_terrain_tile() {
     let (mut game, artillery, (x, y)) = empty_terrain_bombard_setup();
     game.tile_mut(x, y).road = true;
     game.tile_mut(x, y).mine = true;
-    game.native_random = None;
-    game.rng = seed_for_successful_terrain_bombard(&game, artillery, x, y);
+    game.random.native = None;
+    game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, x, y);
 
     assert!(game.apply(Command::Bombard(artillery, x, y)));
     assert!(!game.tile(x, y).road);
@@ -849,8 +849,8 @@ fn bombard_destroys_railroad_before_other_terrain_improvements() {
     game.tile_mut(x, y).road = true;
     game.tile_mut(x, y).railroad = true;
     game.tile_mut(x, y).mine = true;
-    game.native_random = None;
-    game.rng = seed_for_successful_terrain_bombard(&game, artillery, x, y);
+    game.random.native = None;
+    game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, x, y);
 
     assert!(game.apply(Command::Bombard(artillery, x, y)));
     assert!(!game.tile(x, y).railroad);
@@ -869,11 +869,11 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
         tile.farmland = true;
         tile.base = Some(Base::Fortress);
     }
-    game.native_random = None;
+    game.random.native = None;
     let seed = (0..10_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.apply(Command::AutoBombard(artillery, x, y))
                 && !probe.tile(x, y).railroad
                 && probe.tile(x, y).road
@@ -885,7 +885,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
                 }
         })
         .expect("a deterministic seed should produce the required shot sequence");
-    game.rng = seed;
+    game.random.legacy = seed;
 
     assert!(game.apply(Command::AutoBombard(artillery, x, y)));
     assert_eq!(
@@ -930,8 +930,8 @@ fn ai_artillery_bombards_a_known_hostile_terrain_improvement() {
     game.tile_mut(tx, ty).mine = true;
     game.sign_pact(1, HUMAN, Pact::War);
     let artillery = game.spawn_unit(1, UnitKind::Artillery, sx, sy);
-    game.native_random = None;
-    game.rng = seed_for_successful_terrain_bombard(&game, artillery, tx, ty);
+    game.random.native = None;
+    game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, tx, ty);
 
     let actor = game.unit_by_id(artillery).unwrap().clone();
     assert!(game.run_ai_bombard(&actor));
@@ -965,7 +965,7 @@ fn city_bombard_setup() -> (Simulation, u32, i32, i32) {
     assert!(actor.moves_left >= 1);
     assert!(game.bombard_target_available_for_order(actor, tx, ty));
     assert!(game.can_bombard_tile(actor, tx, ty));
-    game.native_random = None;
+    game.random.native = None;
     (game, cannon, tx, ty)
 }
 
@@ -978,14 +978,14 @@ fn city_bombard_can_destroy_an_improvement() {
     let seed = (0..20_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.try_ranged_bombard(cannon, x, y) != MoveResult::Blocked
                 && !probe.cities[0]
                     .buildings
                     .contains(&crate::rules::Building::LIBRARY)
         })
         .expect("a deterministic seed should select and destroy the city building");
-    game.rng = seed;
+    game.random.legacy = seed;
 
     assert_eq!(game.try_ranged_bombard(cannon, x, y), MoveResult::Fought);
     assert!(
@@ -1024,14 +1024,14 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
     let seed = (0..20_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.try_precision_bombard(bomber_id, x, y) != MoveResult::Blocked
                 && !probe.cities[0]
                     .buildings
                     .contains(&crate::rules::Building::LIBRARY)
         })
         .expect("a seed should produce a precision hit against the city improvement");
-    game.rng = seed;
+    game.random.legacy = seed;
     assert!(game.apply(Command::AutoPrecisionBombard(bomber_id, x, y)));
     assert_eq!(
         game.unit_by_id(bomber_id).unwrap().order,
@@ -1050,7 +1050,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
     let population_seed = (0..20_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.progress_player_unit_activities(HUMAN);
             probe.continue_player_gotos();
             probe
@@ -1058,7 +1058,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
                 .is_some_and(|index| probe.cities[index].size == 2)
         })
         .expect("precision bombing falls through to population after improvements are gone");
-    game.rng = population_seed;
+    game.random.legacy = population_seed;
     game.progress_player_unit_activities(HUMAN);
     game.continue_player_gotos();
     assert_eq!(game.cities[game.city_index_by_id(city_id).unwrap()].size, 2);
@@ -1071,14 +1071,14 @@ fn city_bombard_can_reduce_population_without_razing_a_city() {
     let seed = (0..20_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             probe.try_ranged_bombard(cannon, x, y) != MoveResult::Blocked
                 && probe
                     .city_index_by_id(city_id)
                     .is_some_and(|index| probe.cities[index].size == 2)
         })
         .expect("a deterministic seed should select and damage the city population");
-    game.rng = seed;
+    game.random.legacy = seed;
 
     assert_eq!(game.try_ranged_bombard(cannon, x, y), MoveResult::Fought);
     assert_eq!(game.cities[game.city_index_by_id(city_id).unwrap()].size, 2);
@@ -1104,8 +1104,8 @@ fn ai_bomber_bombards_a_known_hostile_terrain_tile_from_an_airbase() {
     game.tile_mut(tx, ty).mine = true;
     game.sign_pact(1, HUMAN, Pact::War);
     let bomber = game.spawn_unit(1, UnitKind::Bomber, sx, sy);
-    game.native_random = None;
-    game.rng = seed_for_successful_terrain_bombard(&game, bomber, tx, ty);
+    game.random.native = None;
+    game.random.legacy = seed_for_successful_terrain_bombard(&game, bomber, tx, ty);
 
     let actor = game.unit_by_id(bomber).unwrap().clone();
     assert!(game.run_ai_bombard(&actor));
@@ -1221,18 +1221,18 @@ fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
 
     let initial_bomber_hp = game.unit_by_id(bomber).unwrap().hp;
     let initial_fighter_hp = game.unit_by_id(fighter).unwrap().hp;
-    game.native_random = None;
+    game.random.native = None;
     let seed = (0..10_000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.rng = *seed;
+            probe.random.legacy = *seed;
             !probe.try_air_superiority_interceptions(bomber, near)
                 || probe
                     .unit_by_id(fighter)
                     .is_some_and(|unit| unit.air_superiority_shot)
         })
         .expect("a deterministic seed should detect an ordinary air mission");
-    game.rng = seed;
+    game.random.legacy = seed;
     let mission_survived = game.try_air_superiority_interceptions(bomber, near);
     assert!(
         !mission_survived
@@ -1359,8 +1359,8 @@ fn bombard_uses_native_range_and_unit_mapping() {
         out_of_range_y
     ));
 
-    game.native_random = None;
-    game.rng = 0;
+    game.random.native = None;
+    game.random.legacy = 0;
     assert!(game.apply(Command::Bombard(bomber, tx, ty)));
     assert!(matches!(
         game.take_visual_events().front(),
@@ -1519,7 +1519,7 @@ fn bombard_rate_scales_with_health_and_matches_per_target_rng_draws() {
         game.unit_by_id(unreachable).unwrap().hp,
         UnitKind::Fighter.stats().hp
     );
-    assert_eq!(game.native_random, expected.native_random);
+    assert_eq!(game.random.native, expected.random.native);
 }
 
 /// Mirrors Civ III behavior.
@@ -1550,13 +1550,13 @@ fn native_sea_lethal_bombard_can_sink_a_ship() {
     let seed = (1..1000)
         .find(|seed| {
             let mut probe = game.clone();
-            probe.native_random = None;
-            probe.rng = *seed;
+            probe.random.native = None;
+            probe.random.legacy = *seed;
             probe.rand_below(attack + defense) < attack
         })
         .unwrap();
-    game.native_random = None;
-    game.rng = seed;
+    game.random.native = None;
+    game.random.legacy = seed;
 
     assert!(game.apply(Command::Bombard(dromon, tx, ty)));
     assert!(game.unit_by_id(battleship).is_none());
@@ -1628,8 +1628,8 @@ mod fighter_tests {
         let mut intercepted = false;
         for seed in 1_u64..=30 {
             let mut probe = game.clone();
-            probe.native_random = None;
-            probe.rng = seed;
+            probe.random.native = None;
+            probe.random.legacy = seed;
             probe.try_ranged_bombard(bomber, x, y);
             if probe.unit_by_id(fighter).unwrap().air_superiority_shot {
                 intercepted = true;
@@ -2440,8 +2440,8 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
     let mut intercepted = false;
     for seed in 1_u64..=30 {
         let mut probe = contested.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::Recon(recon_plane, target.0, target.1)));
         if probe
             .unit_by_id(cap_plane)
@@ -2491,8 +2491,8 @@ fn native_air_superiority_interception_aborts_bombard_even_if_attacker_survives(
     let mut survived_and_aborted = false;
     for seed in 1_u64..=40 {
         let mut probe = game.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         let cap_engaged = probe.unit_by_id(cap).is_none_or(|u| u.air_superiority_shot);
         if cap_engaged && probe.unit_by_id(bomber).is_some() {
@@ -2553,8 +2553,8 @@ fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_score
     let mut sam_abort = false;
     for seed in 1_u64..=120 {
         let mut probe = game.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         if probe.unit_by_id(bomber).is_none() {
             sam_kill = true;
@@ -2858,8 +2858,8 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
     let mut damaged_non_lethal = false;
     for seed in 1_u64..=80 {
         let mut probe = base_artillery.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::Bombard(artillery, enemy.0, enemy.1)));
         let live = probe
             .unit_by_id(parked_a)
@@ -2880,8 +2880,8 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
     let mut killed_lethal = false;
     for seed in 1_u64..=80 {
         let mut probe = base_bomber.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         if probe.unit_by_id(parked_b).is_none() {
             killed_lethal = true;
@@ -2927,8 +2927,8 @@ fn native_sinking_carrier_in_naval_combat_destroys_embarked_aircraft() {
     let mut sunk = false;
     for seed in 1_u64..=40 {
         let mut probe = game.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::MoveByDirection(battleship, 2)));
         if probe.unit_by_id(carrier).is_none() {
             assert!(
@@ -2982,8 +2982,8 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
     let mut wounded_cap_healed = false;
     for seed in 1_u64..=120 {
         let mut probe = game.clone();
-        probe.native_random = None;
-        probe.rng = seed;
+        probe.random.native = None;
+        probe.random.legacy = seed;
         assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         if let Some(survivor) = probe.unit_by_id(cap)
             && survivor.air_superiority_shot

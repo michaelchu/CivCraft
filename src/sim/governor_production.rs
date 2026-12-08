@@ -172,13 +172,15 @@ fn unit_role(kind: UnitKind) -> Option<(usize, i32)> {
 impl Simulation {
     pub(crate) fn governor_sheet(&self, id: u32) -> GovernorSheet {
         let citizens = self
-            .city_governors
+            .governors
+            .cities
             .get(&id)
             .copied()
             .unwrap_or_default()
             .orders();
         let production = self
-            .production_governors
+            .governors
+            .production
             .get(&id)
             .copied()
             .unwrap_or_default();
@@ -210,16 +212,17 @@ impl Simulation {
         };
         // Orders already being carried out keep their settings.
         if self
-            .city_governors
+            .governors
+            .cities
             .get(&id)
             .copied()
             .unwrap_or_default()
             .orders()
             != citizens
         {
-            self.city_governors.insert(id, citizens.governor());
+            self.governors.cities.insert(id, citizens.governor());
         }
-        let orders = self.production_governors.entry(id).or_default();
+        let orders = self.governors.production.entry(id).or_default();
         orders.manage = sheet[MANAGE_PRODUCTION] != 0;
         orders.no_wonders = sheet[NO_WONDERS] != 0;
         orders.no_small_wonders = sheet[NO_SMALL_WONDERS] != 0;
@@ -270,26 +273,26 @@ impl Simulation {
             }
         }
         if default_for_new {
-            self.governor_default = Some(values);
+            self.governors.default = Some(values);
         }
         true
     }
 
     /// A newly founded city's orders: the default, or moods managed.
     pub(super) fn found_governor(&mut self, id: u32) {
-        let sheet = self.governor_default.unwrap_or_else(|| {
+        let sheet = self.governors.default.unwrap_or_else(|| {
             let mut sheet = self.governor_sheet(id);
             sheet[0] = 1;
             sheet
         });
-        self.city_governors.insert(id, CityGovernor::default());
+        self.governors.cities.insert(id, CityGovernor::default());
         self.set_governor_sheet(id, sheet);
     }
 
     /// What a managed city builds next, if its governor has anything to offer.
     /// The kind furthest behind its share goes first; Often has two shares.
     pub(super) fn take_governor_choice(&mut self, id: u32) -> Option<Production> {
-        let orders = *self.production_governors.get(&id)?;
+        let orders = *self.governors.production.get(&id)?;
         let city = self.city_by_id(id)?;
         if !orders.manage || city.owner != HUMAN || self.players[HUMAN].ai {
             return None;
@@ -336,7 +339,7 @@ impl Simulation {
                     |c: usize| f64::from(orders.served[c] + 1) / f64::from(orders.priority[c]);
                 share(a).total_cmp(&share(b))
             })?;
-        self.production_governors.get_mut(&id)?.served[category] += 1;
+        self.governors.production.get_mut(&id)?.served[category] += 1;
         Some(choice)
     }
 }
@@ -491,6 +494,6 @@ mod tests {
         let loaded = Simulation::load_campaign(&path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(loaded.governor_sheet(id), game.governor_sheet(id));
-        assert_eq!(loaded.governor_default, game.governor_default);
+        assert_eq!(loaded.governors.default, game.governors.default);
     }
 }

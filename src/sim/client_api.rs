@@ -630,7 +630,7 @@ mod cache_tests {
         let loaded = Simulation::load_campaign(&path).unwrap();
         assert!(std::fs::read(&path).unwrap().ends_with(&payload));
         assert_eq!(loaded.turn, expected.turn);
-        assert_eq!(loaded.rng, expected.rng);
+        assert_eq!(loaded.random.legacy, expected.random.legacy);
         assert!(
             bincode::serialize(&loaded.units).unwrap()
                 == bincode::serialize(&expected.units).unwrap()

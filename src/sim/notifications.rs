@@ -69,11 +69,11 @@ impl Simulation {
         related_city: Option<u32>,
         related_civilization: Option<usize>,
     ) {
-        if self.next_notification_id == 0 {
-            self.next_notification_id = 1;
+        if self.ids.notification == 0 {
+            self.ids.notification = 1;
         }
         let notification = Notification {
-            id: self.next_notification_id,
+            id: self.ids.notification,
             turn: self.turn,
             category,
             priority,
@@ -82,7 +82,7 @@ impl Simulation {
             related_civilization,
             read: false,
         };
-        self.next_notification_id = self.next_notification_id.saturating_add(1);
+        self.ids.notification = self.ids.notification.saturating_add(1);
         #[cfg(test)]
         self.events.push(notification.text.clone());
         self.notifications.push(notification);
@@ -108,7 +108,7 @@ impl Simulation {
         self.notifications.clear();
         #[cfg(test)]
         self.events.clear();
-        self.next_notification_id = 1;
+        self.ids.notification = 1;
     }
 }
 
@@ -158,6 +158,6 @@ mod tests {
         assert_eq!(game.notifications.len(), 500);
         assert_eq!(game.notifications.first().unwrap().id, 2);
         assert_eq!(game.notifications.last().unwrap().id, 501);
-        assert_eq!(game.next_notification_id, 502);
+        assert_eq!(game.ids.notification, 502);
     }
 }

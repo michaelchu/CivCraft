@@ -147,8 +147,8 @@ mod tests {
         let (mut sim, id) = fixture(UnitKind::Warrior);
         let target = offset_native_by_map(10, 24, 2, 0);
         let original = sim.preview_goto(id, target.0, target.1);
-        let rng = sim.rng;
-        let native = sim.native_random.clone();
+        let rng = sim.random.legacy;
+        let native = sim.random.native.clone();
         for tile in &mut sim.tiles {
             tile.visible = false;
             tile.terrain = Terrain::Sea;
@@ -158,8 +158,8 @@ mod tests {
         // The actor's tile is observed in actual games; preserve it here too.
         sim.tile_mut(10, 24).terrain = Terrain::Grassland;
         assert_eq!(sim.preview_goto(id, target.0, target.1), original);
-        assert_eq!(sim.rng, rng);
-        assert_eq!(sim.native_random, native);
+        assert_eq!(sim.random.legacy, rng);
+        assert_eq!(sim.random.native, native);
     }
 
     #[test]

@@ -24,7 +24,8 @@ impl Simulation {
         let forecast = self.city_forecast(city);
         let support = &forecast.support;
         let governor = self
-            .city_governors
+            .governors
+            .cities
             .get(&city.id)
             .copied()
             .unwrap_or_default();

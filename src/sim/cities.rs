@@ -134,7 +134,7 @@ impl Simulation {
             || {
                 vec![
                     trace::Entity::Unit(unit_id),
-                    trace::Entity::City(self.next_city_id - 1),
+                    trace::Entity::City(self.ids.city - 1),
                     trace::Entity::Civilization(unit.owner),
                 ]
             },
@@ -152,8 +152,8 @@ impl Simulation {
 
     pub(super) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> String {
         let name = self.city_name(owner);
-        let id = self.next_city_id;
-        self.next_city_id += 1;
+        let id = self.ids.city;
+        self.ids.city += 1;
         self.city_founders.insert(id, owner);
         let first_city = !self.cities.iter().any(|city| city.owner == owner);
         let mut city = City::new(id, owner, x, y, name.clone(), self.turn);
@@ -338,8 +338,8 @@ impl Simulation {
         self.preserve_city_culture_on_transfer(index, buyer);
         self.trace
             .city_transferred(self.turn, &self.cities[index], buyer, reason);
-        self.city_governors.remove(&id);
-        self.production_governors.remove(&id);
+        self.governors.cities.remove(&id);
+        self.governors.production.remove(&id);
         self.cities[index].transfer_citizens(buyer);
         self.list_order.city(&self.cities[index]);
         self.cities[index]
@@ -743,8 +743,8 @@ impl Simulation {
             }) {
                 if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
                     unit.home_city = Some(home.id);
-                    unit.home_order = self.next_unit_id;
-                    self.next_unit_id += 1;
+                    unit.home_order = self.ids.unit;
+                    self.ids.unit += 1;
                 }
             } else {
                 lost.push(id);
@@ -796,8 +796,8 @@ impl Simulation {
             transferred.owner = new_owner;
             transferred.home_city = rehome.then_some(city_id);
             if rehome {
-                transferred.home_order = self.next_unit_id;
-                self.next_unit_id += 1;
+                transferred.home_order = self.ids.unit;
+                self.ids.unit += 1;
             }
             self.list_order.unit(transferred);
         }

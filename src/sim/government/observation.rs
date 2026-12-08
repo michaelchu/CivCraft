@@ -123,7 +123,7 @@ mod tests {
     fn observing_does_not_populate_or_refresh_advice() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
         game.ai_memory.government_cache.clear();
-        let rng = game.rng;
+        let rng = game.random.legacy;
         let before = game.encode_campaign().unwrap();
         let observations = game.observe_governments();
         assert!(
@@ -133,7 +133,7 @@ mod tests {
                     && p.candidates.iter().all(|c| c.score.is_none()))
         );
         assert!(game.ai_memory.government_cache.is_empty());
-        assert_eq!(rng, game.rng);
+        assert_eq!(rng, game.random.legacy);
         game.observe_diplomacy();
         assert_eq!(before, game.encode_campaign().unwrap());
         game.refresh_government_advisor(1);

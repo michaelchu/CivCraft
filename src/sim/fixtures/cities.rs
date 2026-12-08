@@ -101,7 +101,7 @@ impl WorldBuilder<'_> {
 
     /// Toggle all existing governors atomically, preserving citizen assignments.
     pub(crate) fn governors_active(&mut self, active: bool) {
-        for governor in self.game.city_governors.values_mut() {
+        for governor in self.game.governors.cities.values_mut() {
             governor.active = active;
         }
     }
@@ -109,7 +109,7 @@ impl WorldBuilder<'_> {
     /// Preset the founding governor without recomputing citizen assignments.
     pub(crate) fn founding_governor(&mut self, city_id: u32) {
         assert!(self.game.city_by_id(city_id).is_some());
-        self.game.city_governors.insert(
+        self.game.governors.cities.insert(
             city_id,
             crate::sim::CityGovernor {
                 active: true,

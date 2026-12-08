@@ -921,7 +921,7 @@ impl Simulation {
                         && city.owner < self.players.len()
                         && id == city.id
                         && id > 0
-                        && id < self.next_city_id
+                        && id < self.ids.city
                         && (0..self.map_wrap.width()).contains(&city.x)
                         && (0..self.map_wrap.height()).contains(&city.y)
                         && city.size > 0

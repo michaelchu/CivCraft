@@ -573,8 +573,8 @@ mod integration_tests {
                     observed.encode_campaign().unwrap()
                 );
                 assert_eq!(
-                    bincode::serialize(&plain.native_random).unwrap(),
-                    bincode::serialize(&observed.native_random).unwrap()
+                    bincode::serialize(&plain.random.native).unwrap(),
+                    bincode::serialize(&observed.random.native).unwrap()
                 );
             }
             let _ = traced.observe_cities();
@@ -591,16 +591,16 @@ mod integration_tests {
                 traced.encode_campaign().unwrap()
             );
             assert_eq!(
-                bincode::serialize(&plain.native_random).unwrap(),
-                bincode::serialize(&traced.native_random).unwrap()
+                bincode::serialize(&plain.random.native).unwrap(),
+                bincode::serialize(&traced.random.native).unwrap()
             );
             assert_eq!(
                 plain.encode_campaign().unwrap(),
                 profiled.encode_campaign().unwrap()
             );
             assert_eq!(
-                bincode::serialize(&plain.native_random).unwrap(),
-                bincode::serialize(&profiled.native_random).unwrap()
+                bincode::serialize(&plain.random.native).unwrap(),
+                bincode::serialize(&profiled.random.native).unwrap()
             );
             let events = traced.trace.drain();
             event_count += events.len();

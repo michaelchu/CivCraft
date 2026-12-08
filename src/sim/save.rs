@@ -111,7 +111,7 @@ impl Simulation {
         if !game.valid_vassalage() {
             return Err(invalid("Invalid vassalage state"));
         }
-        if game.city_governors.iter().any(|(&id, state)| {
+        if game.governors.cities.iter().any(|(&id, state)| {
             !state.settings.valid()
                 || !game
                     .cities
@@ -133,7 +133,7 @@ impl Simulation {
             return Err(invalid("Invalid AI purchase reserve"));
         }
         if game.city_founders.iter().any(|(&city, &owner)| {
-            city == 0 || city >= game.next_city_id || owner >= game.players.len()
+            city == 0 || city >= game.ids.city || owner >= game.players.len()
         }) {
             return Err(invalid("Invalid city founder"));
         }
@@ -272,7 +272,7 @@ impl Simulation {
         // are cleared on load, so accept them for previously issued unit IDs.
         if let Some((&id, &(x, y))) = game.unit_goto_tiles.iter().find(|&(&id, &(x, y))| {
             id == 0
-                || id >= game.next_unit_id
+                || id >= game.ids.unit
                 || !(0..game.map_wrap.width()).contains(&x)
                 || !(0..game.map_wrap.height()).contains(&y)
         }) {
@@ -315,7 +315,7 @@ impl Simulation {
             || self.turn < 1
             || notification_ids.len() != self.notifications.len()
             || notification_ids.contains(&0)
-            || self.next_notification_id <= max_notification_id
+            || self.ids.notification <= max_notification_id
             || self.notifications.len() > 500
             || (self.year_0_hack && self.year != 1)
             || self
@@ -326,9 +326,10 @@ impl Simulation {
                     tech.data().is_none() || self.global_advances[..index].contains(tech)
                 })
             || self
-                .native_random
+                .random
+                .native
                 .as_ref()
-                .map_or(self.rng == 0, |random| !random.is_initialized())
+                .map_or(self.random.legacy == 0, |random| !random.is_initialized())
             || self.climate_current.iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })
@@ -340,7 +341,7 @@ impl Simulation {
                 unit.owner >= players
                     || unit.nationality >= players
                     || !position(unit.x, unit.y)
-                    || unit.id >= self.next_unit_id
+                    || unit.id >= self.ids.unit
             })
             || self.cities.iter().any(|city| {
                 let mut seen_culture = Vec::new();
@@ -367,7 +368,7 @@ impl Simulation {
                         .map(|&(_, count)| count)
                         .sum::<i32>()
                         > city.size
-                    || city.id >= self.next_city_id
+                    || city.id >= self.ids.city
                     || city
                         .foreign_citizens
                         .iter()

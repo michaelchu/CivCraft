@@ -264,8 +264,8 @@ impl WorldBuilder<'_> {
     }
 
     pub(crate) fn legacy_random_seed(&mut self, seed: u64) {
-        self.game.native_random = None;
-        self.game.rng = seed;
+        self.game.random.native = None;
+        self.game.random.legacy = seed;
     }
 
     pub(crate) fn clear_outcome(&mut self) {

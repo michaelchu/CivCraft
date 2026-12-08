@@ -207,11 +207,11 @@ fn passive_observation_does_not_change_campaign_or_random_stream() {
     let (mut g, a, _) = campaign();
     g.found_religion(HUMAN, a, 1);
     let before = g.encode_campaign().unwrap();
-    let random = g.native_random.clone();
+    let random = g.random.native.clone();
     g.observe_religion();
     g.observe_diplomacy();
     assert_eq!(before, g.encode_campaign().unwrap());
-    assert_eq!(random, g.native_random);
+    assert_eq!(random, g.random.native);
 }
 
 #[test]

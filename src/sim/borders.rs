@@ -107,12 +107,12 @@ impl Simulation {
     fn rebuild_city_ownership_inner(&mut self, city_event: Option<u32>) {
         self.refresh_ai_ferries();
         self.refresh_ai_guards();
-        self.city_governors.retain(|id, _| {
+        self.governors.cities.retain(|id, _| {
             self.cities
                 .iter()
                 .any(|city| city.id == *id && city.owner == HUMAN)
         });
-        self.production_governors.retain(|id, _| {
+        self.governors.production.retain(|id, _| {
             self.cities
                 .iter()
                 .any(|city| city.id == *id && city.owner == HUMAN)

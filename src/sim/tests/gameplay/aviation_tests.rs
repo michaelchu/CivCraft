@@ -32,8 +32,8 @@ impl Simulation {
         let defender = self.spawn_unit(1, UnitKind::Musketman, target.0, target.1);
         // Nuke_Proof consumes a Freeciv RNG draw for each nearby city. An SDI
         // city has 100% protection in the selected C2C3 ruleset.
-        self.native_random = None;
-        self.rng = 2;
+        self.random.native = None;
+        self.random.legacy = 2;
         (missile, defender, city_id)
     }
 

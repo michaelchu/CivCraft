@@ -52,6 +52,16 @@ impl Default for GovernorSettings {
     }
 }
 
+/// Every city governor and production order sheet in the campaign.
+#[derive(Clone, Default)]
+pub(in crate::sim) struct Governors {
+    pub(in crate::sim) cities: std::collections::BTreeMap<u32, CityGovernor>,
+    pub(in crate::sim) production:
+        std::collections::BTreeMap<u32, super::governor_production::ProductionOrders>,
+    /// The order sheet cities founded from now on start with.
+    pub(in crate::sim) default: Option<super::governor_production::GovernorSheet>,
+}
+
 #[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CityGovernor {
     pub(crate) active: bool,
@@ -117,7 +127,8 @@ impl trace::Payload for GovernorReleased {
 
 impl Simulation {
     pub(crate) fn governor_controls(&self, id: u32) -> bool {
-        self.city_governors
+        self.governors
+            .cities
             .get(&id)
             .is_some_and(|state| state.active)
     }
@@ -126,14 +137,14 @@ impl Simulation {
         if !state.settings.valid() || self.city_by_id(id).is_none_or(|city| city.owner != HUMAN) {
             return false;
         }
-        self.city_governors.insert(id, state);
+        self.governors.cities.insert(id, state);
         true
     }
 
     #[cfg(test)]
     pub(super) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
         let city = self.city_by_id(id).filter(|city| city.owner == HUMAN)?;
-        let state = self.city_governors.get(&id).copied().unwrap_or_default();
+        let state = self.governors.cities.get(&id).copied().unwrap_or_default();
         if state.active {
             return Some(self.city_manager_surplus(city, &self.city_forecast(city)));
         }
@@ -150,7 +161,7 @@ impl Simulation {
     pub(in crate::sim) fn refresh_city_governors(&mut self) {
         if self.game_over.is_some()
             || self.players[HUMAN].ai
-            || !self.city_governors.values().any(|state| state.active)
+            || !self.governors.cities.values().any(|state| state.active)
         {
             return;
         }
@@ -172,12 +183,12 @@ impl Simulation {
             for tile in &city.worked_tiles {
                 occupied.remove(tile);
             }
-            let settings = self.city_governors[&id].settings;
+            let settings = self.governors.cities[&id].settings;
             if let Some(result) = self.governor_assignment(city, &occupied, settings) {
                 self.cities[index].worked_tiles = result.worked_tiles;
                 self.cities[index].specialists = result.specialists;
             } else {
-                self.city_governors.get_mut(&id).unwrap().active = false;
+                self.governors.cities.get_mut(&id).unwrap().active = false;
                 let name = city.name.clone();
                 self.trace.emit(
                     self.turn,
@@ -321,7 +332,7 @@ mod tests {
         };
         assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
         assert!(!game.governor_controls(id));
-        assert_eq!(game.city_governors[&id].settings, settings);
+        assert_eq!(game.governors.cities[&id].settings, settings);
         assert_eq!(game.cities[0].specialists, [1, 0, 0]);
         assert!(game.apply(Command::WorkCityTile {
             city_id: id,

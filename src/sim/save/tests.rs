@@ -195,7 +195,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.year, game.year);
     assert_eq!(loaded.year_0_hack, game.year_0_hack);
     assert_eq!(loaded.notifications, game.notifications);
-    assert_eq!(loaded.next_notification_id, game.next_notification_id);
+    assert_eq!(loaded.ids.notification, game.ids.notification);
     assert_eq!(
         loaded.unread_notifications_view(),
         game.unread_notifications_view()
@@ -398,7 +398,7 @@ fn older_checkpoints_discard_destinations_for_dead_units() {
     assert!(Simulation::load_campaign(&path).is_err());
 
     game.unit_goto_tiles.clear();
-    game.unit_goto_tiles.insert(game.next_unit_id, (10, 20));
+    game.unit_goto_tiles.insert(game.ids.unit, (10, 20));
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     fs::remove_file(path).unwrap();
@@ -512,7 +512,7 @@ fn governor_settings_round_trip() {
     game.create_city(HUMAN, 12, 24);
     let id = game.cities[0].id;
     let settings = GovernorSettings::PRESETS[4].1;
-    game.city_governors.insert(
+    game.governors.cities.insert(
         id,
         CityGovernor {
             active: true,
@@ -525,7 +525,7 @@ fn governor_settings_round_trip() {
     let loaded = Simulation::load_campaign(&path).unwrap();
     fs::remove_file(path).unwrap();
     assert!(loaded.governor_controls(id));
-    assert_eq!(loaded.city_governors[&id].settings, settings);
+    assert_eq!(loaded.governors.cities[&id].settings, settings);
 }
 
 #[test]

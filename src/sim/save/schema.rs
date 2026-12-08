@@ -6,6 +6,7 @@ use super::super::{
     ferries, government, guards, list_order, notifications, observed_map, religion, settlement,
     trade_routes,
 };
+use super::super::{governor::Governors, ids::Ids, random_state::RandomState};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -132,11 +133,11 @@ impl<'a> SavedCampaign<'a> {
                 turn: game.turn,
                 year: game.year,
                 year_0_hack: game.year_0_hack,
-                next_unit_id: game.next_unit_id,
-                next_city_id: game.next_city_id,
-                rng: game.rng,
+                next_unit_id: game.ids.unit,
+                next_city_id: game.ids.city,
+                rng: game.random.legacy,
                 notifications: Cow::Borrowed(&game.notifications),
-                next_notification_id: game.next_notification_id,
+                next_notification_id: game.ids.notification,
                 game_over: Cow::Borrowed(&game.game_over),
                 game_result: game.game_result,
                 conquests: Cow::Borrowed(&game.conquests),
@@ -161,14 +162,14 @@ impl<'a> SavedCampaign<'a> {
                 climate_current: game.climate_current,
                 ai_guard_targets: Cow::Borrowed(&game.ai_memory.guard_targets),
                 ai_unit_guards: Cow::Borrowed(&game.ai_memory.unit_guards),
-                city_governors: Cow::Borrowed(&game.city_governors),
-                production_governors: Cow::Borrowed(&game.production_governors),
-                governor_default: game.governor_default,
+                city_governors: Cow::Borrowed(&game.governors.cities),
+                production_governors: Cow::Borrowed(&game.governors.production),
+                governor_default: game.governors.default,
                 city_rapture: Cow::Borrowed(&game.city_rapture),
                 smoking_volcanoes: Cow::Borrowed(&game.smoking_volcanoes),
                 unit_goto_tiles: Cow::Borrowed(&game.unit_goto_tiles),
                 list_order,
-                native_random: game.native_random.clone(),
+                native_random: game.random.native.clone(),
                 cargo_order,
                 observed_map: Cow::Borrowed(&game.observed_map),
             },
@@ -208,9 +209,15 @@ impl<'a> SavedCampaign<'a> {
             turn: core.turn,
             year: core.year,
             year_0_hack: core.year_0_hack,
-            next_unit_id: core.next_unit_id,
-            next_city_id: core.next_city_id,
-            rng: core.rng,
+            ids: Ids {
+                unit: core.next_unit_id,
+                city: core.next_city_id,
+                notification: core.next_notification_id,
+            },
+            random: RandomState {
+                legacy: core.rng,
+                native: world.native_random,
+            },
             #[cfg(test)]
             events: core
                 .notifications
@@ -218,7 +225,6 @@ impl<'a> SavedCampaign<'a> {
                 .map(|item| item.text.clone())
                 .collect(),
             notifications: core.notifications.into_owned(),
-            next_notification_id: core.next_notification_id,
             game_over: core.game_over.into_owned(),
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
@@ -227,14 +233,15 @@ impl<'a> SavedCampaign<'a> {
             city_founders: ai.city_founders.into_owned(),
             diplomatic_contact_until: ai.diplomatic_contact_until.into_owned(),
             climate_current: world.climate_current,
-            city_governors: world.city_governors.into_owned(),
-            production_governors: world.production_governors.into_owned(),
-            governor_default: world.governor_default,
+            governors: Governors {
+                cities: world.city_governors.into_owned(),
+                production: world.production_governors.into_owned(),
+                default: world.governor_default,
+            },
             city_rapture: world.city_rapture.into_owned(),
             smoking_volcanoes: world.smoking_volcanoes.into_owned(),
             unit_goto_tiles: world.unit_goto_tiles.into_owned(),
             list_order: world.list_order,
-            native_random: world.native_random,
             cargo_order: world.cargo_order,
             observed_map: world.observed_map.into_owned(),
             ai_memory: super::super::ai_memory::AiMemory {

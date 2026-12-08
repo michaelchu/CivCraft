@@ -607,7 +607,7 @@ mod tests {
                 observed.encode_campaign().unwrap(),
                 unobserved.encode_campaign().unwrap()
             );
-            assert_eq!(observed.native_random, unobserved.native_random);
+            assert_eq!(observed.random.native, unobserved.random.native);
             let root = std::env::temp_dir()
                 .join(format!("civcraft-observer-{}-{combat}", std::process::id()));
             std::fs::create_dir_all(&root).unwrap();
@@ -667,7 +667,7 @@ mod tests {
             unobserved.visual_events = VisualEvents::default();
             assert!(observed.apply(Command::move_by_offset(&observed, actor, 1, 0)));
             assert!(unobserved.apply(Command::move_by_offset(&unobserved, actor, 1, 0)));
-            assert_eq!(observed.native_random, unobserved.native_random);
+            assert_eq!(observed.random.native, unobserved.random.native);
             assert_eq!(
                 observed.encode_campaign().unwrap(),
                 unobserved.encode_campaign().unwrap()
@@ -810,8 +810,8 @@ mod tests {
             .push(crate::rules::Building::SAM_BATTERY);
         let mut saw_sam = false;
         for seed in 0..40_u64 {
-            sim.native_random = None;
-            sim.rng = seed;
+            sim.random.native = None;
+            sim.random.legacy = seed;
             let sam_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
             let _ = sim.apply(Command::Bombard(sam_bomber, target.0, target.1));
             if sim.take_visual_events().into_iter().any(|event| {
@@ -840,8 +840,8 @@ mod tests {
         let mobile_sam = sim.spawn_unit(1, UnitKind::MobileSAM, target.0, target.1);
         let mut saw_aa = false;
         for seed in 0..80_u64 {
-            sim.native_random = None;
-            sim.rng = seed;
+            sim.random.native = None;
+            sim.random.legacy = seed;
             let aa_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
             let _ = sim.apply(Command::Bombard(aa_bomber, target.0, target.1));
             if sim.take_visual_events().into_iter().any(|event| {
@@ -873,8 +873,8 @@ mod tests {
         assert!(sim.start_air_superiority(cap_fighter));
         let mut saw_dogfight = false;
         for seed in 0..40_u64 {
-            sim.native_random = None;
-            sim.rng = seed;
+            sim.random.native = None;
+            sim.random.legacy = seed;
             if let Some(u) = sim.units.iter_mut().find(|u| u.id == cap_fighter) {
                 u.air_superiority_shot = false;
                 u.hp = u.max_hit_points();
@@ -941,8 +941,8 @@ mod tests {
             .push(crate::rules::Building::SDI_DEFENSE);
         let mut saw_sdi = false;
         for seed in 0..40_u64 {
-            sim.native_random = None;
-            sim.rng = seed;
+            sim.random.native = None;
+            sim.random.legacy = seed;
             let icbm_sdi = sim.spawn_unit(HUMAN, UnitKind::ICBM, base.0, base.1);
             assert!(sim.apply(Command::NuclearStrike(icbm_sdi, target.0, target.1)));
             if sim.take_visual_events().into_iter().any(|event| {
