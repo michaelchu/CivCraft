@@ -132,10 +132,14 @@ defense and a read-only forecast.
 ## Pinned reference
 
 - Freeciv checkout: `../reference/freeciv`
-- Behavior was ported from revision
-  `9ff184b6eb128ca636c7ad6269e27aa959600006`, which the code and fixtures cite.
-  The checked-in submodule is at `3efab1385e792dd367e955aee538bafd5ccadd05`;
-  the two have not been reconciled.
+- Pinned revision: `3efab1385e792dd367e955aee538bafd5ccadd05`, the checked-in
+  submodule commit. The port was originally based on
+  `9ff184b6eb128ca636c7ad6269e27aa959600006`, which code and fixtures still cite.
+  The 14 upstream commits between them were reviewed: no `data/civ2civ3` ruleset
+  file changed. The logic changes are a goods-less city crash fix in trade routes
+  (`9853e97a07`) and AI settler evaluation cleanup (`9d0461dad0`); the goods-less
+  case is guarded in `src/sim/trade_routes.rs` but not yet verified against the
+  new code. Citations to `9ff184b6` remain valid for the unchanged rule data.
 - Ruleset: `../reference/freeciv/data/civ2civ3/`
 - Engine implementation: principally `../reference/freeciv/common/` and
   `../reference/freeciv/server/`
