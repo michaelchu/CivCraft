@@ -319,7 +319,7 @@ impl Simulation {
         if !(PLAYER_COUNT + 1..=PLAYER_SLOTS).contains(&players)
             || self.tiles.len() != topology.tile_count()
             || self.nation_scores.len() != players
-            || self.spaceships.len() != players
+            || self.space_race.ships().len() != players
             || self.turn < 1
             || notification_ids.len() != self.notifications.len()
             || notification_ids.contains(&0)
@@ -338,7 +338,7 @@ impl Simulation {
                 .native
                 .as_ref()
                 .map_or(self.random.legacy == 0, |random| !random.is_initialized())
-            || self.climate_current.iter().any(|&count| {
+            || self.climate.current().iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })
             || self.tiles.iter().any(|tile| {

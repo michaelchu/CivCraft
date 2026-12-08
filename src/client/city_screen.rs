@@ -9,10 +9,10 @@ use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
 use super::{
     Assets, BLACK, Building, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode,
-    Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_rectangle,
-    draw_rectangle_lines, draw_text, draw_texture_ex, draw_ui_button, fit_text, is_key_down,
-    measure_cached, measure_text, research_art, screen_height, screen_width, ui_pointer, vec2,
-    year_label,
+    Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line,
+    draw_rectangle, draw_rectangle_lines, draw_text, draw_texture_ex, draw_ui_button, fit_text,
+    is_key_down, measure_cached, measure_text, mouse_wheel, research_art, screen_height,
+    screen_width, ui::vertical_scrollbar, ui_pointer, vec2, year_label,
 };
 use crate::client::ui::{DARK_INK, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
@@ -23,7 +23,13 @@ pub(super) struct CityScreenArt {
     icons: Texture2D,
     /// Previous and next city.
     arrows: Texture2D,
-    close: Texture2D,
+    pub(super) close: Texture2D,
+    /// The arrows and thumb of the production panel's lists.
+    scroll: Texture2D,
+    /// The eight luxuries' small icons.
+    luxuries: Texture2D,
+    /// The Terrain Info card.
+    pub(super) tile_info: Texture2D,
     build: Texture2D,
     queue: Texture2D,
     governor: Texture2D,
@@ -146,6 +152,9 @@ impl CityScreenArt {
             icons: art("city screen/CityIcons")?,
             arrows: art("city screen/cityMgmtButtons")?,
             close: art("city screen/XandView")?,
+            scroll: crate::client::ui::scroll_art(media)?,
+            luxuries: art("city screen/luxuryicons_small")?,
+            tile_info: crate::client::ui::art(&media.base_policy(), "TileInfo")?,
             build: art("city screen/ProdButton")?,
             queue: art("city screen/ProductionQueueBox")?,
             governor: art("city screen/govern")?,
@@ -195,6 +204,70 @@ fn queue_window(len: usize, first: usize) -> std::ops::Range<usize> {
     first..len.min(first + QUEUED_ROWS)
 }
 
+/// The panel that opens from the production button, within the screen.
+const QUEUE_PANEL: Rect = Rect {
+    x: 815.0,
+    y: 128.0,
+    w: 203.0,
+    h: 360.0,
+};
+const HOVER: Color = Color::new(0.2, 0.5, 0.9, 0.18);
+const EMPTY_SLOT: Color = Color::new(0.1, 0.3, 0.75, 1.0);
+/// How far down that panel the queued entries end and the choices begin.
+const CHOICES_TOP: f32 = 110.0;
+
+/// The first row after a wheel notch or arrow, kept on a full page.
+fn scrolled(first: usize, up: bool, len: usize, rows: usize) -> usize {
+    let last = len.saturating_sub(rows);
+    let first = first.min(last);
+    if up {
+        first.saturating_sub(1)
+    } else {
+        (first + 1).min(last)
+    }
+}
+
+/// Everything the city could build: (what, name, cost, can build now, can queue).
+fn build_choices(city: &CityManagerView) -> Vec<(Production, &str, i32, bool, bool)> {
+    let units = city.units.iter().filter(|unit| unit.available).map(|unit| {
+        (
+            Production::Unit(unit.kind),
+            unit.kind.name(),
+            unit.cost,
+            unit.can_change,
+            unit.can_queue,
+        )
+    });
+    let buildings = city
+        .buildings
+        .iter()
+        .filter(|item| !item.built && item.blocker.is_none())
+        .map(|item| {
+            (
+                Production::Building(item.building),
+                item.name,
+                item.building.data().cost,
+                item.can_change,
+                item.can_queue,
+            )
+        });
+    units.chain(buildings).collect()
+}
+
+/// A luxury's place along `luxuryicons_small.pcx`.
+fn luxury_cell(resource: Resource) -> f32 {
+    match resource {
+        Resource::Furs => 1.0,
+        Resource::Dyes => 2.0,
+        Resource::Incense => 3.0,
+        Resource::Spice => 4.0,
+        Resource::Ivory => 5.0,
+        Resource::Silk => 6.0,
+        Resource::Gems => 7.0,
+        _ => 0.0,
+    }
+}
+
 /// Cells of `CityIcons.pcx`.
 mod icon {
     pub(super) const TREASURY: u32 = 24;
@@ -210,6 +283,30 @@ mod icon {
     pub(super) const MAP_SHIELD: u32 = 20;
     pub(super) const MAP_COIN: u32 = 21;
     pub(super) const MAP_FOOD: u32 = 22;
+}
+
+impl CityScreenArt {
+    /// The beaker and the smiling face, which also knob the advisor's sliders.
+    pub(super) fn draw_rate_knob(&self, luxury: bool, centre: Vec2) {
+        // The beaker is drawn a little under its sheet size.
+        let (cell, size, middle) = if luxury {
+            (icon::HAPPY, 30.0, vec2(15.0, 15.0))
+        } else {
+            (icon::BEAKER, 24.0, vec2(12.0, 17.0))
+        };
+        let at = centre - middle;
+        draw_texture_ex(
+            &self.icons,
+            at.x,
+            at.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(icon_source(cell)),
+                dest_size: Some(Vec2::splat(size)),
+                ..Default::default()
+            },
+        );
+    }
 }
 
 fn icon_source(cell: u32) -> Rect {
@@ -247,7 +344,8 @@ impl Game {
 
     pub(super) fn draw_city_manager(&self, assets: &Assets, actions: &mut Vec<(Rect, UiAction)>) {
         let Some(city) = self
-            .selected_city
+            .selection
+            .city
             .and_then(|id| self.sim.city_manager_view(id))
         else {
             return;
@@ -277,13 +375,13 @@ impl Game {
         self.draw_city_stores(art, &city, row, origin);
         self.draw_city_lists(assets, &city, origin, actions);
         self.draw_production_button(assets, &city, row, origin, actions);
-        if let Some(first) = self.worklist_page {
+        if let Some(first) = self.city_panel.worklist_page {
             self.draw_production_queue(assets, &city, origin, first, actions);
         }
-        if let Some(building) = self.pending_sale {
+        if let Some(building) = self.city_panel.pending_sale {
             self.draw_sale_question(&city, building, origin, actions);
         }
-        if let Some(draft) = self.governor_draft
+        if let Some(draft) = self.city_panel.governor_draft
             && city.owner == HUMAN
         {
             actions.clear();
@@ -657,7 +755,7 @@ impl Game {
         let built: Vec<_> = city.buildings.iter().filter(|item| item.built).collect();
         const ROWS: usize = 7;
         let pages = built.len().div_ceil(ROWS).max(1);
-        let page = self.city_buildings_page.min(pages - 1);
+        let page = self.city_panel.buildings_page.min(pages - 1);
         for (index, item) in built.iter().skip(page * ROWS).take(ROWS).enumerate() {
             let y = 530.0 + index as f32 * 31.0;
             let hit = Rect::new(origin.x + 4.0, origin.y + y, 148.0, 31.0);
@@ -681,20 +779,47 @@ impl Game {
         }
 
         text("LUXURIES", 162.0, 523.0, 13.0, DARK_INK);
-        for (index, &(resource, name)) in city.luxuries.iter().enumerate() {
-            let at = vec2(
-                174.0 + (index % 4) as f32 * 30.0,
-                546.0 + (index / 4) as f32 * 32.0,
+        // One column as in Civ III; past four, two without the copy counts.
+        let paired = city.luxuries.len() > 4;
+        for (index, luxury) in city.luxuries.iter().enumerate() {
+            let (column, row) = if paired {
+                (index / 4, index % 4)
+            } else {
+                (0, index)
+            };
+            let top = 530.0 + row as f32 * 19.0;
+            let mut left = 162.0 + column as f32 * 62.0;
+            let (icon_left, faces_left, step) = if paired {
+                (left, left + 18.0, 7.0)
+            } else {
+                text(
+                    &format!("({})", luxury.copies),
+                    left,
+                    top + 15.0,
+                    12.0,
+                    DARK_INK,
+                );
+                left += 20.0;
+                (left, left + 26.0, 15.0)
+            };
+            sprite(
+                &assets.city_screen.luxuries,
+                Rect::new(1.0 + 22.0 * luxury_cell(luxury.resource), 1.0, 21.0, 21.0),
+                origin + vec2(icon_left, top),
             );
-            assets
-                .art_tileset
-                .draw_resource(resource, origin + at, vec2(RESOURCE_BOX, 40.0));
-            let hit = Rect::new(origin.x + at.x - 15.0, origin.y + at.y - 16.0, 30.0, 32.0);
+            for face in 0..luxury.faces {
+                sprite(
+                    &assets.city_screen.icons,
+                    icon_source(icon::HAPPY),
+                    origin + vec2(faces_left - 7.0 + face as f32 * step, top - 5.0),
+                );
+            }
+            let hit = Rect::new(origin.x + icon_left, origin.y + top, 21.0, 19.0);
             if hit.contains(ui_pointer()) {
-                draw_city_tip(name, hit);
+                draw_city_tip(luxury.name, hit);
             }
         }
-        text("RELIGION", 162.0, 610.0, 13.0, DARK_INK);
+        text("RELIGION", 162.0, 624.0, 13.0, DARK_INK);
         for (index, share) in self
             .sim
             .city_faith_shares(city.id)
@@ -702,7 +827,7 @@ impl Game {
             .take(6)
             .enumerate()
         {
-            let y = 627.0 + index as f32 * 14.0;
+            let y = 641.0 + index as f32 * 14.0;
             let color = if share.dominant { DARK_INK } else { FAINT };
             let name = fit_text(&share.name, 12.0, 80.0);
             text(&name, 162.0, y, 12.0, color);
@@ -783,7 +908,7 @@ impl Game {
             DARK_INK,
         );
         if city.owner == HUMAN {
-            let open = self.worklist_page.is_none();
+            let open = self.city_panel.worklist_page.is_none();
             actions.push((hit, UiAction::WorklistPage(open.then_some(0))));
         }
     }
@@ -798,7 +923,7 @@ impl Game {
         first: usize,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
-        let panel = Rect::new(origin.x + 815.0, origin.y + 128.0, 203.0, 360.0);
+        let panel = QUEUE_PANEL.offset(origin);
         sprite(
             &assets.city_screen.queue,
             Rect::new(0.0, 0.0, panel.w, panel.h),
@@ -811,30 +936,31 @@ impl Game {
             12,
             DARK_INK,
         );
-        let window = queue_window(city.worklist.len(), self.queued_first);
-        for (x, label, target, enabled) in [
-            (
-                8.0,
-                "<",
-                window.start.saturating_sub(QUEUED_ROWS),
-                window.start > 0,
-            ),
-            (
-                panel.w - 20.0,
-                ">",
-                window.start + QUEUED_ROWS,
-                window.end < city.worklist.len(),
-            ),
-        ] {
-            let hit = Rect::new(panel.x + x, panel.y + 6.0, 14.0, 16.0);
-            if enabled {
-                draw_text(label, hit.x + 3.0, hit.y + 12.0, 15.0, DARK_INK);
-                actions.push((hit, UiAction::QueuedPage(target)));
-            }
-        }
+        // The queued entries and, after them, the place the next one takes.
+        let queued = city.worklist.len() + 1;
+        let window = queue_window(queued, self.city_panel.queued_first);
+        vertical_scrollbar(
+            &assets.city_screen.scroll,
+            vec2(panel.right() - 17.0, panel.y + 24.0),
+            84.0,
+            (window.start, queued, QUEUED_ROWS),
+            actions,
+            |up| UiAction::QueuedPage(scrolled(window.start, up, queued, QUEUED_ROWS)),
+        );
+        // Room for the scrollbar, when the queue needs one.
+        let gutter = if queued > QUEUED_ROWS { 14.0 } else { 0.0 };
+        // Clicking a queued entry takes it out.
         for index in window.clone() {
-            let entry = &city.worklist[index];
             let y = panel.y + 34.0 + (index - window.start) as f32 * 16.0;
+            let Some(entry) = city.worklist.get(index) else {
+                let line = format!("{}. Empty Slot", index + 2);
+                draw_text(&line, panel.x + 10.0, y, 12.0, EMPTY_SLOT);
+                continue;
+            };
+            let hit = Rect::new(panel.x + 6.0, y - 12.0, panel.w - 12.0 - gutter, 16.0);
+            if hit.contains(ui_pointer()) {
+                draw_rectangle(hit.x, hit.y, hit.w, hit.h, HOVER);
+            }
             let note = if !entry.available {
                 " (unavailable)".to_owned()
             } else if entry.target != entry.production {
@@ -843,68 +969,56 @@ impl Game {
                 String::new()
             };
             let line = format!("{}. {}{note}", index + 2, entry.name);
-            let line = fit_text(&line, 12.0, 154.0);
+            let line = fit_text(&line, 12.0, hit.w - 8.0);
             draw_text(&line, panel.x + 10.0, y, 12.0, DARK_INK);
-            if index > 0 {
-                let up = Rect::new(panel.right() - 38.0, y - 12.0, 16.0, 15.0);
-                draw_text("^", up.x + 4.0, y, 13.0, DARK_INK);
-                actions.push((
-                    up,
-                    UiAction::EditWorklist(city.id, WorklistEdit::Move(index, index - 1)),
-                ));
-            }
-            let remove = Rect::new(panel.right() - 22.0, y - 12.0, 16.0, 15.0);
-            draw_text("x", remove.x + 4.0, y, 13.0, DARK_INK);
             actions.push((
-                remove,
+                hit,
                 UiAction::EditWorklist(city.id, WorklistEdit::Remove(index)),
             ));
         }
+        let divide = panel.y + CHOICES_TOP + 4.0;
+        draw_line(
+            panel.x + 6.0,
+            divide,
+            panel.right() - 6.0,
+            divide,
+            1.0,
+            FAINT,
+        );
 
-        // (what, its name, cost, can build now, can queue)
-        let units = city.units.iter().filter(|unit| unit.available).map(|unit| {
-            (
-                Production::Unit(unit.kind),
-                unit.kind.name(),
-                unit.cost,
-                unit.can_change,
-                unit.can_queue,
-            )
-        });
-        let buildings = city
-            .buildings
-            .iter()
-            .filter(|item| !item.built && item.blocker.is_none())
-            .map(|item| {
-                let production = Production::Building(item.building);
-                (
-                    production,
-                    item.name,
-                    item.building.data().cost,
-                    item.can_change,
-                    item.can_queue,
-                )
-            });
-        let choices: Vec<_> = units.chain(buildings).collect();
+        let choices = build_choices(city);
         let first = first.min(choices.len().saturating_sub(QUEUE_ROWS));
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         for (index, &(production, name, cost, can_change, can_queue)) in
             choices.iter().skip(first).take(QUEUE_ROWS).enumerate()
         {
+            let gutter = if choices.len() > QUEUE_ROWS {
+                14.0
+            } else {
+                0.0
+            };
             let hit = Rect::new(
                 panel.x + 4.0,
                 panel.y + 118.0 + index as f32 * 42.0,
-                panel.w - 8.0,
+                panel.w - 8.0 - gutter,
                 40.0,
             );
             let enabled = if shift { can_queue } else { can_change };
             if enabled && hit.contains(ui_pointer()) {
-                draw_rectangle(hit.x, hit.y, hit.w, hit.h, Color::new(0.2, 0.5, 0.9, 0.18));
+                draw_rectangle(hit.x, hit.y, hit.w, hit.h, HOVER);
             }
             let color = if enabled { DARK_INK } else { FAINT };
             draw_small_icon(assets, name, Look::of(city), hit.point() + vec2(2.0, 4.0));
             let label = fit_text(name, 12.0, 100.0);
-            draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
+            // A unit's attack, defence and moves go under its name.
+            if let Production::Unit(kind) = production {
+                let stats = kind.stats();
+                let stats = format!("{}.{}.{}", stats.attack, stats.defense, stats.moves);
+                draw_text(&label, hit.x + 40.0, hit.y + 18.0, 12.0, color);
+                draw_text(&stats, hit.x + 40.0, hit.y + 32.0, 12.0, color);
+            } else {
+                draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
+            }
             let turns = if city.shield_net > 0 {
                 let missing = (cost - city.shields).max(1);
                 format!(
@@ -927,20 +1041,43 @@ impl Game {
                 ));
             }
         }
-        for (x, label, target, enabled) in [
-            (40.0, "< up", first.saturating_sub(QUEUE_ROWS), first > 0),
-            (
-                120.0,
-                "down >",
-                first + QUEUE_ROWS,
-                first + QUEUE_ROWS < choices.len(),
-            ),
-        ] {
-            let hit = Rect::new(panel.x + x, panel.bottom() - 20.0, 48.0, 16.0);
-            if enabled {
-                draw_text(label, hit.x, hit.y + 12.0, 13.0, DARK_INK);
-                actions.push((hit, UiAction::WorklistPage(Some(target))));
-            }
+        let count = choices.len();
+        vertical_scrollbar(
+            &assets.city_screen.scroll,
+            vec2(panel.right() - 17.0, panel.y + 118.0),
+            208.0,
+            (first, count, QUEUE_ROWS),
+            actions,
+            |up| UiAction::WorklistPage(Some(scrolled(first, up, count, QUEUE_ROWS))),
+        );
+    }
+
+    /// The mouse wheel over the production panel scrolls the list under it.
+    pub(super) fn scroll_production_panel(&mut self) {
+        let (_, wheel) = mouse_wheel();
+        let Some(first) = self.city_panel.worklist_page else {
+            return;
+        };
+        let panel = QUEUE_PANEL.offset(Self::city_manager_rect().point());
+        let pointer = ui_pointer();
+        if wheel == 0.0 || !panel.contains(pointer) {
+            return;
+        }
+        let Some(city) = self
+            .selection
+            .city
+            .and_then(|id| self.sim.city_manager_view(id))
+        else {
+            return;
+        };
+        let up = wheel > 0.0;
+        if pointer.y < panel.y + CHOICES_TOP {
+            let len = city.worklist.len() + 1;
+            self.city_panel.queued_first =
+                scrolled(self.city_panel.queued_first, up, len, QUEUED_ROWS);
+        } else {
+            let len = build_choices(&city).len();
+            self.city_panel.worklist_page = Some(scrolled(first, up, len, QUEUE_ROWS));
         }
     }
 
@@ -1053,6 +1190,17 @@ impl CityMapLayout {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_list_scrolls_a_row_and_stops_on_its_last_page() {
+        use super::scrolled;
+        assert_eq!(scrolled(0, true, 9, 5), 0);
+        assert_eq!(scrolled(0, false, 9, 5), 1);
+        assert_eq!(scrolled(4, false, 9, 5), 4);
+        // A queue left past its end, as after adding to it, steps from the end.
+        assert_eq!(scrolled(usize::MAX, true, 9, 5), 3);
+        assert_eq!(scrolled(0, false, 3, 5), 0);
+    }
+
     use super::*;
 
     #[test]

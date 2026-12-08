@@ -22,6 +22,26 @@ impl Game {
         if self.turn_busy() {
             return;
         }
+        if self.handle_screen_keys() {
+            return;
+        }
+        let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        if self.handle_unit_hotkeys(shift_down) {
+            return;
+        }
+        if shift_down && self.pan_camera_with_arrows() {
+            return;
+        }
+        if let (Some(id), Some(direction)) = (self.selection.unit, Self::direction_key())
+            && self.move_selected(Command::MoveByDirection(id, direction), id)
+        {
+            self.select_next_if_exhausted(id);
+        }
+    }
+
+    /// Keys for dialogs, overlays and global shortcuts. Returns true when the
+    /// key press was consumed, so the map and unit keys must not see it.
+    fn handle_screen_keys(&mut self) -> bool {
         // Typing a name must not set off the game's own keys.
         if self.overlay == Overlay::Saves {
             let asked = self
@@ -31,7 +51,7 @@ impl Game {
             if let Some(action) = asked {
                 self.perform_action(action);
             }
-            return;
+            return true;
         }
         if self.save_dialog.is_some() {
             self.save_dialog = None;
@@ -40,7 +60,7 @@ impl Game {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
                 self.perform_action(UiAction::DismissIntro);
             }
-            return;
+            return true;
         }
         // Function keys that open a list screen; the earlier entry wins when two land together.
         const LIST_KEYS: [(KeyCode, UiAction); 7] = [
@@ -54,7 +74,7 @@ impl Game {
         ];
         if let Some((_, action)) = LIST_KEYS.iter().find(|(key, _)| is_key_pressed(*key)) {
             self.perform_action(action.clone());
-            return;
+            return true;
         }
         if is_key_pressed(KeyCode::F6) {
             self.perform_action(if self.overlay == Overlay::Research {
@@ -62,7 +82,7 @@ impl Game {
             } else {
                 UiAction::OpenResearch
             });
-            return;
+            return true;
         }
         let command = [
             KeyCode::LeftControl,
@@ -89,7 +109,7 @@ impl Game {
             };
             if let Some(action) = action {
                 self.perform_action(action);
-                return;
+                return true;
             }
         }
         if is_key_pressed(KeyCode::F10)
@@ -102,21 +122,21 @@ impl Game {
         }
         if is_key_pressed(KeyCode::F9) {
             self.perform_action(UiAction::LoadGame);
-            return;
+            return true;
         }
         if self.overlay == Overlay::Menu {
             self.handle_menu_keys();
-            return;
+            return true;
         }
         if shift && is_key_pressed(KeyCode::G) {
             self.perform_action(UiAction::ToggleGovernment);
-            return;
+            return true;
         }
         if shift && is_key_pressed(KeyCode::E) {
             if !self.sim.espionage_rivals_view().is_empty() {
                 self.perform_action(UiAction::ToggleEspionage);
             }
-            return;
+            return true;
         }
         // The map stays lit behind these, but its keys must not reach it.
         if self.overlay == Overlay::EraSplash {
@@ -124,23 +144,23 @@ impl Game {
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
-            return;
+            return true;
         }
         if self.overlay == Overlay::Celebration {
             self.celebration_keys(
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
-            return;
+            return true;
         }
         if self.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
                 if self.diplomacy.amount.take().is_some() {
-                    return;
+                    return true;
                 }
                 self.overlay = Overlay::None;
             }
-            return;
+            return true;
         }
         if self.overlay.hides_map() {
             if is_key_pressed(KeyCode::Enter) && self.overlay == Overlay::Verdict {
@@ -156,31 +176,33 @@ impl Game {
                 }
                 self.overlay = Overlay::None;
             }
-            return;
+            return true;
         }
         if self.stack_menu.is_some() {
             if is_key_pressed(KeyCode::Escape) {
                 self.stack_menu = None;
             }
-            return;
+            return true;
         }
-        if self.pending_city_view.is_some() {
-            return;
-        }
+        self.city_panel.pending_city_view.is_some()
+    }
+
+    /// Camera, order and terrain-work hotkeys. Returns true when the press
+    /// ended the frame's input (end turn).
+    fn handle_unit_hotkeys(&mut self, shift_down: bool) -> bool {
         if is_key_pressed(KeyCode::Z) {
-            self.zoom = if (self.zoom - ZOOMED_OUT).abs() < 0.01 {
+            self.map_camera.zoom = if (self.map_camera.zoom - ZOOMED_OUT).abs() < 0.01 {
                 ZOOMED_IN
             } else {
                 ZOOMED_OUT
             };
             self.normalize_camera();
         }
-        let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         if is_key_pressed(KeyCode::Escape) {
-            if self.governor_draft.is_some() {
+            if self.city_panel.governor_draft.is_some() {
                 self.perform_action(UiAction::CloseGovernor(false));
-            } else if self.selected_city.is_some() {
-                self.selected_city = None;
+            } else if self.selection.city.is_some() {
+                self.selection.city = None;
             } else {
                 self.targeting = TargetingMode::None;
             }
@@ -190,14 +212,15 @@ impl Game {
         }
         if is_key_pressed(KeyCode::Enter) && shift_down {
             self.perform_action(UiAction::EndTurn);
-            return;
+            return true;
         }
         if is_key_pressed(KeyCode::L) {
             self.perform_action(UiAction::BoardOrDeboard);
         }
         if is_key_pressed(KeyCode::B) {
             let bombard = self
-                .selected_unit
+                .selection
+                .unit
                 .and_then(|id| self.sim.unit_action_view(id))
                 .is_some_and(|view| view.bombard);
             self.perform_action(if bombard {
@@ -208,7 +231,8 @@ impl Game {
         }
         if is_key_pressed(KeyCode::R) {
             let view = self
-                .selected_unit
+                .selection
+                .unit
                 .and_then(|id| self.sim.unit_action_view(id));
             if shift_down && view.as_ref().is_some_and(|v| v.recon) {
                 self.perform_action(UiAction::BeginRecon);
@@ -243,7 +267,7 @@ impl Game {
         }
         // On the city screen, G calls the governor.
         if is_key_pressed(KeyCode::G) {
-            self.perform_action(if self.selected_city.is_some() {
+            self.perform_action(if self.selection.city.is_some() {
                 UiAction::CityGovernorPage
             } else {
                 UiAction::BeginGoto
@@ -262,67 +286,42 @@ impl Game {
             self.perform_action(UiAction::Automate);
         }
 
-        if shift_down {
-            let pan = if is_key_pressed(KeyCode::Up) {
-                Some((0.0, -1.0))
-            } else if is_key_pressed(KeyCode::Down) {
-                Some((0.0, 1.0))
-            } else if is_key_pressed(KeyCode::Left) {
-                Some((-1.0, 0.0))
-            } else if is_key_pressed(KeyCode::Right) {
-                Some((1.0, 0.0))
-            } else {
-                None
-            };
-            if let Some((dx, dy)) = pan {
-                self.camera += vec2(dx + dy, dy - dx) * 0.5;
-                self.normalize_camera();
-                return;
-            }
-        }
+        false
+    }
 
-        let direction = if is_key_pressed(KeyCode::Up)
-            || is_key_pressed(KeyCode::Key8)
-            || is_key_pressed(KeyCode::Kp8)
-        {
-            Some(0)
-        } else if is_key_pressed(KeyCode::Down)
-            || is_key_pressed(KeyCode::Key2)
-            || is_key_pressed(KeyCode::Kp2)
-        {
-            Some(4)
-        } else if is_key_pressed(KeyCode::Left)
-            || is_key_pressed(KeyCode::Key4)
-            || is_key_pressed(KeyCode::Kp4)
-        {
-            Some(6)
-        } else if is_key_pressed(KeyCode::Right)
-            || is_key_pressed(KeyCode::Key6)
-            || is_key_pressed(KeyCode::Kp6)
-        {
-            Some(2)
-        } else if is_key_pressed(KeyCode::Q)
-            || is_key_pressed(KeyCode::Key7)
-            || is_key_pressed(KeyCode::Kp7)
-        {
-            Some(7)
-        } else if is_key_pressed(KeyCode::C)
-            || is_key_pressed(KeyCode::Key3)
-            || is_key_pressed(KeyCode::Kp3)
-        {
-            Some(3)
-        } else if is_key_pressed(KeyCode::Key9) || is_key_pressed(KeyCode::Kp9) {
-            Some(1)
-        } else if is_key_pressed(KeyCode::Key1) || is_key_pressed(KeyCode::Kp1) {
-            Some(5)
-        } else {
-            None
+    /// Shift+arrow scrolls the camera by one tile.
+    fn pan_camera_with_arrows(&mut self) -> bool {
+        const PANS: [(KeyCode, f32, f32); 4] = [
+            (KeyCode::Up, 0.0, -1.0),
+            (KeyCode::Down, 0.0, 1.0),
+            (KeyCode::Left, -1.0, 0.0),
+            (KeyCode::Right, 1.0, 0.0),
+        ];
+        let Some(&(_, dx, dy)) = PANS.iter().find(|(key, ..)| is_key_pressed(*key)) else {
+            return false;
         };
-        if let (Some(id), Some(direction)) = (self.selected_unit, direction)
-            && self.move_selected(Command::MoveByDirection(id, direction), id)
-        {
-            self.select_next_if_exhausted(id);
-        }
+        self.map_camera.position += vec2(dx + dy, dy - dx) * 0.5;
+        self.normalize_camera();
+        true
+    }
+
+    /// The compass direction (0 north, clockwise) of a pressed arrow, number or
+    /// keypad key, if any; the earlier entry wins.
+    fn direction_key() -> Option<usize> {
+        const DIRECTIONS: [(usize, [KeyCode; 3]); 8] = [
+            (0, [KeyCode::Up, KeyCode::Key8, KeyCode::Kp8]),
+            (4, [KeyCode::Down, KeyCode::Key2, KeyCode::Kp2]),
+            (6, [KeyCode::Left, KeyCode::Key4, KeyCode::Kp4]),
+            (2, [KeyCode::Right, KeyCode::Key6, KeyCode::Kp6]),
+            (7, [KeyCode::Q, KeyCode::Key7, KeyCode::Kp7]),
+            (3, [KeyCode::C, KeyCode::Key3, KeyCode::Kp3]),
+            (1, [KeyCode::Key9, KeyCode::Kp9, KeyCode::Key9]),
+            (5, [KeyCode::Key1, KeyCode::Kp1, KeyCode::Key1]),
+        ];
+        DIRECTIONS
+            .iter()
+            .find(|(_, keys)| keys.iter().any(|key| is_key_pressed(*key)))
+            .map(|(direction, _)| *direction)
     }
 
     fn select_next_if_exhausted(&mut self, id: u32) {
@@ -349,14 +348,14 @@ impl Game {
 
     pub(super) fn focus_camera_on(&mut self, native_x: i32, native_y: i32) {
         let (map_x, map_y) = native_to_map(native_x, native_y);
-        self.camera = vec2(map_x as f32, map_y as f32);
+        self.map_camera.position = vec2(map_x as f32, map_y as f32);
     }
 
     pub(super) fn camera_overview_position(&self) -> Vec2 {
         vec2(
-            (self.camera.x - self.camera.y + MAP_W as f32)
+            (self.map_camera.position.x - self.map_camera.position.y + MAP_W as f32)
                 .rem_euclid(2.0 * self.sim.map_wrap().width() as f32),
-            self.camera.x + self.camera.y - MAP_W as f32,
+            self.map_camera.position.x + self.map_camera.position.y - MAP_W as f32,
         )
     }
 
@@ -366,18 +365,18 @@ impl Game {
             self.sim.map_wrap(),
             position.y,
             Self::viewport_rect().h,
-            self.zoom,
+            self.map_camera.zoom,
         );
         let map_x = (position.x + y) * 0.5;
-        self.camera = vec2(map_x, y + MAP_W as f32 - map_x);
+        self.map_camera.position = vec2(map_x, y + MAP_W as f32 - map_x);
     }
 
     pub(super) fn screen_to_world(&self, point: Vec2) -> Option<(i32, i32)> {
         diamond_projection::screen_to_world(
             point,
             Self::viewport_rect(),
-            self.camera,
-            self.zoom,
+            self.map_camera.position,
+            self.map_camera.zoom,
             self.sim.map_wrap(),
         )
     }
@@ -387,7 +386,7 @@ impl Game {
             self.sim.map_wrap(),
             Self::viewport_rect(),
             self.camera_overview_position(),
-            self.zoom,
+            self.map_camera.zoom,
             x,
             y,
         )
@@ -415,7 +414,7 @@ impl Game {
             }
             return;
         }
-        if self.pending_city_view.is_some() {
+        if self.city_panel.pending_city_view.is_some() {
             return;
         }
         if self.overlay == Overlay::Research {
@@ -436,69 +435,15 @@ impl Game {
             return;
         }
 
-        if let Some(menu) = &mut self.stack_menu {
-            let (_, wheel) = mouse_wheel();
-            if wheel < 0.0 {
-                menu.scroll_offset = menu.scroll_offset.saturating_add(1);
-            } else if wheel > 0.0 {
-                menu.scroll_offset = menu.scroll_offset.saturating_sub(1);
-            }
-        }
+        self.scroll_stack_menu();
 
         if self.overlay != Overlay::None {
-            let pressed = is_mouse_button_pressed(MouseButton::Left);
-            // Holding the button down on a rate slider keeps following the pointer.
-            let dragging_slider = matches!(self.overlay, Overlay::Government | Overlay::Cities)
-                && is_mouse_button_down(MouseButton::Left);
-            if self.overlay == Overlay::Cities {
-                self.scroll_city_list();
-            }
-            if self.overlay == Overlay::Culture {
-                self.scroll_culture_list();
-            }
-            if self.overlay == Overlay::Trade {
-                self.scroll_trade_list();
-            }
-            if self.overlay == Overlay::Units {
-                self.scroll_unit_list();
-            }
-            let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-            if self.overlay == Overlay::Foreign
-                && shift
-                && let Some(UiAction::ForeignClick(owner)) = Self::ui_action_at(mouse, buttons)
-            {
-                if pressed {
-                    self.perform_action(UiAction::PickForeignLeader(owner));
-                } else if is_mouse_button_pressed(MouseButton::Right) {
-                    self.perform_action(UiAction::SwapForeignSeat(owner));
-                }
-                return;
-            }
-            if (pressed || dragging_slider)
-                && let Some(action) = Self::ui_action_at(mouse, buttons)
-                && (pressed || matches!(action, UiAction::SetRates(_)))
-            {
-                self.perform_action(action);
-            }
+            self.handle_overlay_mouse(mouse, buttons);
             return;
         }
 
         if self.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Left) {
-            if let Some(action) = Self::ui_action_at(mouse, buttons) {
-                if matches!(
-                    &action,
-                    UiAction::SelectUnit(_)
-                        | UiAction::SelectUnitStack(_)
-                        | UiAction::SelectSameUnitType(_)
-                        | UiAction::ShowCityInfo(_)
-                ) {
-                    self.perform_action(action);
-                } else {
-                    self.stack_menu = None;
-                }
-            } else {
-                self.stack_menu = None;
-            }
+            self.click_stack_menu(mouse, buttons);
             return;
         }
 
@@ -506,41 +451,14 @@ impl Game {
             self.stack_menu = None;
         }
 
-        if is_mouse_button_pressed(MouseButton::Right) {
-            self.pointer.left_press = None;
-            self.pointer.goto_drag_unit = None;
-            self.pointer.dragging = false;
-            self.stack_menu = None;
-            if self.targeting == TargetingMode::None
-                && Self::viewport_rect().contains(mouse)
-                && !self.minimap_rect().contains(mouse)
-                && !self.context_rect().contains(mouse)
-                && Self::ui_action_at(mouse, buttons).is_none()
-                && let Some((x, y)) = self.screen_to_world(mouse)
-            {
-                if let Some(city_id) = self.sim.human_city_at_view(x, y) {
-                    self.stack_menu = Some(StackMenu {
-                        position: mouse,
-                        units: self.garrison_unit_ids_at(x, y),
-                        city_id: Some(city_id),
-                        scroll_offset: 0,
-                    });
-                    return;
-                }
-                let units = self.sim.human_units_at_view(x, y);
-                if units.len() > 1 {
-                    self.stack_menu = Some(StackMenu {
-                        position: mouse,
-                        units: units.into_iter().map(|unit| unit.id).collect(),
-                        city_id: None,
-                        scroll_offset: 0,
-                    });
-                    return;
-                }
-            }
+        if is_mouse_button_pressed(MouseButton::Right)
+            && self.handle_map_right_click(mouse, buttons)
+        {
+            return;
         }
 
-        if self.selected_city.is_some() {
+        if self.selection.city.is_some() {
+            self.scroll_production_panel();
             if is_mouse_button_pressed(MouseButton::Left)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
             {
@@ -549,62 +467,186 @@ impl Game {
             return;
         }
 
+        self.drag_camera_with_middle_button(mouse);
+
+        if self.finish_left_press(mouse, buttons) {
+            return;
+        }
+
+        if is_mouse_button_pressed(MouseButton::Left) {
+            self.handle_map_left_click(mouse, buttons);
+        }
+    }
+
+    /// The mouse wheel scrolls an open stack menu.
+    fn scroll_stack_menu(&mut self) {
+        if let Some(menu) = &mut self.stack_menu {
+            let (_, wheel) = mouse_wheel();
+            if wheel < 0.0 {
+                menu.scroll_offset = menu.scroll_offset.saturating_add(1);
+            } else if wheel > 0.0 {
+                menu.scroll_offset = menu.scroll_offset.saturating_sub(1);
+            }
+        }
+    }
+
+    /// Clicks, drags and wheel scrolling on a full-screen overlay.
+    fn handle_overlay_mouse(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
+        let pressed = is_mouse_button_pressed(MouseButton::Left);
+        // Holding the button down on a rate slider keeps following the pointer.
+        let dragging_slider = matches!(self.overlay, Overlay::Government | Overlay::Cities)
+            && is_mouse_button_down(MouseButton::Left);
+        match self.overlay {
+            Overlay::Cities => self.scroll_city_list(),
+            Overlay::Culture => self.scroll_culture_list(),
+            Overlay::Trade => self.scroll_trade_list(),
+            Overlay::Units => self.scroll_unit_list(),
+            _ => {}
+        }
+        let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        if self.overlay == Overlay::Foreign
+            && shift
+            && let Some(UiAction::ForeignClick(owner)) = Self::ui_action_at(mouse, buttons)
+        {
+            if pressed {
+                self.perform_action(UiAction::PickForeignLeader(owner));
+            } else if is_mouse_button_pressed(MouseButton::Right) {
+                self.perform_action(UiAction::SwapForeignSeat(owner));
+            }
+            return;
+        }
+        if (pressed || dragging_slider)
+            && let Some(action) = Self::ui_action_at(mouse, buttons)
+            && (pressed || matches!(action, UiAction::SetRates(_)))
+        {
+            self.perform_action(action);
+        }
+    }
+
+    /// A left click while the stack menu is open: pick an entry or close it.
+    fn click_stack_menu(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
+        match Self::ui_action_at(mouse, buttons) {
+            Some(
+                action @ (UiAction::SelectUnit(_)
+                | UiAction::SelectUnitStack(_)
+                | UiAction::SelectSameUnitType(_)
+                | UiAction::ShowCityInfo(_)
+                | UiAction::ShowTerrainInfo
+                | UiAction::WakeUnit(_)
+                | UiAction::FortifyUnits(_)),
+            ) => self.perform_action(action),
+            _ => self.stack_menu = None,
+        }
+    }
+
+    /// Whether the pointer is over open map, not a panel, the minimap or a button.
+    fn over_open_map(&self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
+        Self::viewport_rect().contains(mouse)
+            && !self.minimap_rect().contains(mouse)
+            && !self.context_rect().contains(mouse)
+            && Self::ui_action_at(mouse, buttons).is_none()
+    }
+
+    /// A right click cancels any press or drag and may open the map menu.
+    /// Returns true when it opened one.
+    fn handle_map_right_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
+        self.pointer.left_press = None;
+        self.pointer.goto_drag_unit = None;
+        self.pointer.dragging = false;
+        self.stack_menu = None;
+        if self.targeting != TargetingMode::None
+            || self.selection.city.is_some()
+            || !self.over_open_map(mouse, buttons)
+        {
+            return false;
+        }
+        let Some((x, y)) = self.screen_to_world(mouse) else {
+            return false;
+        };
+        let city_id = self.sim.human_city_at_view(x, y);
+        let units = if city_id.is_some() {
+            self.garrison_unit_ids_at(x, y)
+        } else {
+            let units = self.sim.human_units_at_view(x, y);
+            units.into_iter().map(|unit| unit.id).collect()
+        };
+        // An unexplored empty tile has nothing to offer.
+        if units.is_empty() && self.sim.tile_info_view(x, y).is_none() {
+            return false;
+        }
+        self.stack_menu = Some(StackMenu {
+            position: mouse,
+            tile: (x, y),
+            terrain_info: false,
+            units,
+            city_id,
+            scroll_offset: 0,
+        });
+        true
+    }
+
+    /// Dragging with the middle button scrolls the map.
+    fn drag_camera_with_middle_button(&mut self, mouse: Vec2) {
         if is_mouse_button_pressed(MouseButton::Middle) {
             self.pointer.dragging = true;
             self.pointer.drag_last = mouse;
         }
         if self.pointer.dragging && is_mouse_button_down(MouseButton::Middle) {
             let delta = mouse - self.pointer.drag_last;
-            let a = delta.x / (TILE_W * 0.5 * self.zoom);
-            let b = delta.y / (TILE_H * 0.5 * self.zoom);
-            self.camera.x -= (a + b) * 0.5;
-            self.camera.y -= (b - a) * 0.5;
+            let a = delta.x / (TILE_W * 0.5 * self.map_camera.zoom);
+            let b = delta.y / (TILE_H * 0.5 * self.map_camera.zoom);
+            self.map_camera.position.x -= (a + b) * 0.5;
+            self.map_camera.position.y -= (b - a) * 0.5;
             self.normalize_camera();
             self.pointer.drag_last = mouse;
         }
         if is_mouse_button_released(MouseButton::Middle) {
             self.pointer.dragging = false;
         }
+    }
 
-        if let Some(press) = self.pointer.left_press.as_ref() {
-            if is_mouse_button_down(MouseButton::Left)
-                && press.unit_id.is_some()
-                && (mouse - press.screen).length() > 8.0
-            {
-                self.pointer.goto_drag_unit = press.unit_id;
+    /// Track a left press on the map: start a goto drag, and on release either
+    /// order the dragged unit or select the pressed tile. Returns true when the
+    /// button was released.
+    fn finish_left_press(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
+        let Some(press) = self.pointer.left_press.as_ref() else {
+            return false;
+        };
+        if is_mouse_button_down(MouseButton::Left)
+            && press.unit_id.is_some()
+            && (mouse - press.screen).length() > 8.0
+        {
+            self.pointer.goto_drag_unit = press.unit_id;
+        }
+        if !is_mouse_button_released(MouseButton::Left) {
+            return false;
+        }
+        let press = self.pointer.left_press.take().unwrap();
+        let Some(unit_id) = self.pointer.goto_drag_unit.take() else {
+            self.select_at(press.tile.0, press.tile.1);
+            return true;
+        };
+        if self.over_open_map(mouse, buttons)
+            && let Some((x, y)) = self.screen_to_world(mouse)
+        {
+            if !self.selection.units.contains(&unit_id) {
+                self.set_unit_selection(vec![unit_id], Some(unit_id));
             }
-            if is_mouse_button_released(MouseButton::Left) {
-                let press = self.pointer.left_press.take().unwrap();
-                if let Some(unit_id) = self.pointer.goto_drag_unit.take() {
-                    if Self::viewport_rect().contains(mouse)
-                        && !self.minimap_rect().contains(mouse)
-                        && !self.context_rect().contains(mouse)
-                        && Self::ui_action_at(mouse, buttons).is_none()
-                        && let Some((x, y)) = self.screen_to_world(mouse)
-                    {
-                        if !self.selected_units.contains(&unit_id) {
-                            self.set_unit_selection(vec![unit_id], Some(unit_id));
-                        }
-                        let group_order = self.selected_units.len() > 1;
-                        if self.move_selected_to(x, y, unit_id) && !group_order {
-                            self.select_next_unit();
-                        }
-                    }
-                } else {
-                    self.select_at(press.tile.0, press.tile.1);
-                }
-                return;
+            let group_order = self.selection.units.len() > 1;
+            if self.move_selected_to(x, y, unit_id) && !group_order {
+                self.select_next_unit();
             }
         }
+        true
+    }
 
-        if !is_mouse_button_pressed(MouseButton::Left) {
-            return;
-        }
+    /// A left press on a button, the minimap or the map (in its targeting mode).
+    fn handle_map_left_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
         if let Some(action) = Self::ui_action_at(mouse, buttons) {
             self.perform_action(action);
             return;
         }
-        if self.selected_city.is_some() {
+        if self.selection.city.is_some() {
             return;
         }
         let minimap = self.minimap_rect();
@@ -635,12 +677,17 @@ impl Game {
                 return;
             }
         }
+        self.click_map_tile(mouse, x, y);
+    }
+
+    /// A left press on tile (x, y): begin a press, or finish the active targeting mode.
+    fn click_map_tile(&mut self, mouse: Vec2, x: i32, y: i32) {
         match self.targeting {
             TargetingMode::None => {
                 let stack = self.sim.human_units_at_view(x, y);
                 let unit_id = stack
                     .iter()
-                    .find(|unit| Some(unit.id) == self.selected_unit)
+                    .find(|unit| Some(unit.id) == self.selection.unit)
                     .or_else(|| {
                         (self.sim.human_city_at_view(x, y).is_none())
                             .then(|| stack.first())
@@ -662,8 +709,8 @@ impl Game {
             TargetingMode::Rebase => self.perform_action(UiAction::RebaseTo(x, y)),
             TargetingMode::Recon => self.perform_action(UiAction::ReconTo(x, y)),
             TargetingMode::Goto => {
-                let group_order = self.selected_units.len() > 1;
-                if let Some(id) = self.selected_unit
+                let group_order = self.selection.units.len() > 1;
+                if let Some(id) = self.selection.unit
                     && self.move_selected_to(x, y, id)
                     && !group_order
                 {
@@ -675,8 +722,8 @@ impl Game {
     }
 
     fn move_selected_to(&mut self, x: i32, y: i32, active_id: u32) -> bool {
-        let command = if self.selected_units.len() > 1 {
-            Command::GoToGroup(self.selected_units.clone(), x, y)
+        let command = if self.selection.units.len() > 1 {
+            Command::GoToGroup(self.selection.units.clone(), x, y)
         } else {
             Command::GoTo(active_id, x, y)
         };
@@ -685,11 +732,12 @@ impl Game {
 
     pub(crate) fn select_at(&mut self, x: i32, y: i32) {
         let clicked_selected_unit = self
-            .selected_unit
+            .selection
+            .unit
             .and_then(|unit_id| self.sim.unit_position_view(unit_id))
             == Some((x, y));
-        if !clicked_selected_unit && let Some(unit_id) = self.selected_unit.take() {
-            self.waiting_units.insert(unit_id);
+        if !clicked_selected_unit && let Some(unit_id) = self.selection.unit.take() {
+            self.selection.waiting.insert(unit_id);
         }
 
         let city_id = self.sim.human_city_at_view(x, y);
@@ -702,24 +750,24 @@ impl Game {
                 .map(|unit| unit.id)
                 .collect()
         };
-        let current = stack.iter().position(|id| Some(*id) == self.selected_unit);
+        let current = stack.iter().position(|id| Some(*id) == self.selection.unit);
         let next = current
             .and_then(|index| stack.get(index + 1))
             .or_else(|| stack.first());
         if let Some(unit_id) = next {
-            self.waiting_units.remove(unit_id);
-            self.skipped_units.remove(unit_id);
+            self.selection.waiting.remove(unit_id);
+            self.selection.skipped.remove(unit_id);
             self.action_page = 0;
             self.set_unit_selection(vec![*unit_id], Some(*unit_id));
-            self.selected_city = None;
+            self.selection.city = None;
             return;
         }
         if let Some(city_id) = city_id {
             self.show_city_info(city_id);
             return;
         }
-        if let Some(unit_id) = self.selected_unit.take() {
-            self.waiting_units.insert(unit_id);
+        if let Some(unit_id) = self.selection.unit.take() {
+            self.selection.waiting.insert(unit_id);
             self.set_unit_selection(Vec::new(), None);
         }
     }

@@ -341,6 +341,7 @@ impl Simulation {
             hp: unit.hp,
             max_hp: unit.max_hit_points(),
             terrain_name: self.tile(unit.x, unit.y).terrain.name(),
+            resting: unit.state != UnitState::Idle,
             status,
             moves_left: unit.moves_left,
             can_march: unit.transport.is_none()

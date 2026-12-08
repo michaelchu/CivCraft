@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 impl Simulation {
     pub(super) fn space_resource_road_requests(&self, owner: usize) -> Vec<WorkerRequest> {
-        if owner == BARBARIANS || !self.players[owner].ai || !self.apollo_completed {
+        if owner == BARBARIANS || !self.players[owner].ai || !self.space_race.apollo_completed() {
             return Vec::new();
         }
         let Some(mut probe) = self
@@ -32,7 +32,7 @@ impl Simulation {
         let mut needed = Vec::new();
         for (part, &(building, _)) in spaceship::SPACE_PART_PROJECTS.iter().enumerate() {
             let requirements = building.data().requirements;
-            if self.spaceships[owner].built[part] != 0
+            if self.space_race.ship(owner).built[part] != 0
                 || requirements.iter().any(|&(requirement, present)| {
                     matches!(requirement, Requirement::Tech(id) if self.has_tech(owner, Tech(id)) != present)
                 })

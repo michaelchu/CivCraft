@@ -16,7 +16,7 @@ impl Game {
     ) {
         let mut entries: Vec<(String, UiAction, bool)> = Vec::new();
         let mut automate_explores = false;
-        if let Some(unit_id) = self.selected_unit {
+        if let Some(unit_id) = self.selection.unit {
             if let Some(view) = self.sim.unit_action_view(unit_id) {
                 if let Some((target, price, affordable)) = view.upgrade {
                     entries.push((
@@ -201,7 +201,7 @@ impl Game {
                     entries.push(("Disband".to_owned(), UiAction::Disband(None), true));
                 }
             }
-        } else if let Some(city_id) = self.selected_city
+        } else if let Some(city_id) = self.selection.city
             && let Some(city) = self.sim.city_manager_view(city_id)
         {
             for kind in [

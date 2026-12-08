@@ -514,10 +514,10 @@ impl Simulation {
             return Some("Small Wonder already completed by this civilization".into());
         }
         if let Some((part, limit)) = spaceship_part(building) {
-            if !self.apollo_completed {
+            if !self.space_race.apollo_completed() {
                 return Some("Needs the Apollo Program".into());
             }
-            if city.owner == BARBARIANS || self.spaceships[city.owner].built[part] >= limit {
+            if city.owner == BARBARIANS || self.space_race.ship(city.owner).built[part] >= limit {
                 return Some("Spaceship part unavailable".into());
             }
         }
@@ -565,7 +565,7 @@ impl Simulation {
                     city.forget_culture_building(building);
                 }
                 if building == Building::APOLLO_PROGRAM {
-                    self.apollo_completed = true;
+                    self.space_race.complete_apollo();
                 }
             }
             Genus::Improvement => {}
@@ -1037,7 +1037,7 @@ mod transaction_tests {
             game.building_blocker(&game.cities[0], casing).as_deref(),
             Some("Needs the Apollo Program")
         );
-        game.apollo_completed = true;
+        game.space_race.complete_apollo();
         assert!(
             game.building_blocker(&game.cities[0], casing)
                 .is_some_and(|reason| reason.contains("connected to the city"))

@@ -915,6 +915,6 @@ fn senate_enforces_treaties_unless_provoked_or_waived() {
     let fission = Tech::all().find(|tech| *tech == Tech::FISSION).unwrap();
     game.players[HUMAN].known.push(fission);
     assert!(game.has_senate(HUMAN));
-    game.apollo_completed = true;
+    game.space_race.complete_apollo();
     assert!(!game.has_senate(HUMAN));
 }

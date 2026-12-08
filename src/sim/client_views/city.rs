@@ -108,19 +108,34 @@ impl Simulation {
                 }
             })
             .collect();
-        // Civ III luxury identities, using the existing city resource-supply network.
+        // Civ III luxury identities in the order of their icons, using the
+        // existing city resource-supply network.
+        let copies = self.city_resource_flood(city).0;
+        let marketplace = city.has_building(Building::MARKETPLACE);
+        let faces = |count| crate::sim::economy::luxury_faces(count, marketplace);
         let luxuries = [
-            (Resource::Dyes, "Dyes"),
+            (Resource::Wine, "Wine"),
             (Resource::Furs, "Furs"),
-            (Resource::Gems, "Gems"),
+            (Resource::Dyes, "Dyes"),
             (Resource::Incense, "Incense"),
+            (Resource::Spice, "Spices"),
             (Resource::Ivory, "Ivory"),
             (Resource::Silk, "Silk"),
-            (Resource::Spice, "Spices"),
-            (Resource::Wine, "Wine"),
+            (Resource::Gems, "Gems"),
         ]
         .into_iter()
         .filter(|(resource, _)| self.resource_connected_to_city(city, *resource))
+        .zip(1..)
+        .map(|((resource, name), nth)| super::CityLuxury {
+            resource,
+            name,
+            // An import is not on the network's own tiles.
+            copies: copies
+                .iter()
+                .find(|&&(found, _)| found == resource)
+                .map_or(1, |&(_, count)| count),
+            faces: faces(nth) - faces(nth - 1),
+        })
         .collect();
         Some(CityManagerView {
             id: city.id,
@@ -191,8 +206,13 @@ mod city_luxury_tests {
         assert!(sim.city_manager_view(city_id).unwrap().luxuries.is_empty());
         sim.tile_mut(x, y).road = true;
         assert_eq!(
-            sim.city_manager_view(city_id).unwrap().luxuries,
-            vec![(Resource::Wine, "Wine")]
+            sim.city_manager_view(city_id)
+                .unwrap()
+                .luxuries
+                .iter()
+                .map(|luxury| (luxury.resource, luxury.name, luxury.copies, luxury.faces))
+                .collect::<Vec<_>>(),
+            vec![(Resource::Wine, "Wine", 1, 1)]
         );
         sim.tile_mut(x, y).owner = Some(1);
         assert!(sim.city_manager_view(city_id).unwrap().luxuries.is_empty());

@@ -363,7 +363,7 @@ impl Game {
         if !new {
             self.spaceship_parts_seen = Some(built);
         } else if self.overlay == Overlay::None
-            && self.selected_city.is_none()
+            && self.selection.city.is_none()
             && !self.playback.pending()
         {
             self.spaceship_parts_seen = Some(built);

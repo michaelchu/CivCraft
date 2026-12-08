@@ -137,7 +137,7 @@ impl Game {
         let art = &assets.ranking;
         let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
         let screen = Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y);
-        let elapsed = get_time() - self.ranking_opened;
+        let elapsed = get_time() - self.ceremonies.ranking_opened;
         let (pose, frame, lit) = climb(elapsed, self.sim.historical_title(HUMAN));
         sprite(&art.background, screen, origin);
         for light in art.lights.iter().take(lit) {

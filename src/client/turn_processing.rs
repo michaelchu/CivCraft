@@ -35,7 +35,7 @@ fn prepare_batch<T>(
 
 impl Game {
     pub(crate) fn turn_busy(&self) -> bool {
-        self.background_turn.is_some() || self.preparing_turn.is_some()
+        self.turn_flow.background.is_some() || self.turn_flow.preparing.is_some()
     }
 
     pub(super) fn start_background_turn(&mut self) {
@@ -43,7 +43,7 @@ impl Game {
             return;
         }
         match self.sim.start_background_turn(self.preferences.autosave) {
-            Ok(task) => self.background_turn = Some(task),
+            Ok(task) => self.turn_flow.background = Some(task),
             Err(error) => self.notify_important(format!("Could not start turn. {error}")),
         }
     }
@@ -58,8 +58,13 @@ impl Game {
         &mut self,
         prepare: impl FnMut(&mut PresentationEventView),
     ) -> Result<bool, String> {
-        if let Some(result) = self.background_turn.as_ref().and_then(|task| task.poll()) {
-            self.background_turn = None;
+        if let Some(result) = self
+            .turn_flow
+            .background
+            .as_ref()
+            .and_then(|task| task.poll())
+        {
+            self.turn_flow.background = None;
             let mut outcome = match result {
                 Ok(outcome) => outcome,
                 Err(error) => {
@@ -67,13 +72,13 @@ impl Game {
                     return Err(error);
                 }
             };
-            self.preparing_turn = Some(TurnPreparation {
+            self.turn_flow.preparing = Some(TurnPreparation {
                 pending: outcome.take_events(),
                 outcome,
                 ready: VecDeque::new(),
             });
         }
-        let Some(preparing) = self.preparing_turn.as_mut() else {
+        let Some(preparing) = self.turn_flow.preparing.as_mut() else {
             return Ok(false);
         };
         prepare_batch(
@@ -86,15 +91,15 @@ impl Game {
         if !preparing.pending.is_empty() {
             return Ok(false);
         }
-        let prepared = self.preparing_turn.take().unwrap();
+        let prepared = self.turn_flow.preparing.take().unwrap();
         let autosave = prepared.outcome.commit(&mut self.sim);
         self.flush_pending_notices();
-        self.prepared_events.extend(prepared.ready);
-        self.waiting_units.clear();
-        self.skipped_units.clear();
+        self.turn_flow.prepared_events.extend(prepared.ready);
+        self.selection.waiting.clear();
+        self.selection.skipped.clear();
         self.select_next_unit();
         match autosave {
-            Some(Ok(payload)) => self.pending_autosave = Some(payload),
+            Some(Ok(payload)) => self.turn_flow.pending_autosave = Some(payload),
             Some(Err(error)) => self.notify_important(format!("Autosave failed. {error}")),
             None => {}
         }
@@ -102,7 +107,7 @@ impl Game {
     }
 
     fn flush_pending_notices(&mut self) {
-        for (message, important) in std::mem::take(&mut self.pending_notices) {
+        for (message, important) in std::mem::take(&mut self.turn_flow.pending_notices) {
             if important {
                 self.sim.notify_important(message);
             } else {
@@ -112,7 +117,7 @@ impl Game {
     }
 
     pub(crate) fn take_autosave_payload(&mut self) -> Option<Vec<u8>> {
-        self.pending_autosave.take()
+        self.turn_flow.pending_autosave.take()
     }
 }
 
@@ -154,7 +159,7 @@ mod tests {
         assert!(game.preferences.music().0);
         assert_eq!(game.sim.turn_view(), turn);
         assert_eq!(game.sim.unit_position_view(actor.id), position);
-        let mut outcome = game.background_turn.take().unwrap().wait().unwrap();
+        let mut outcome = game.turn_flow.background.take().unwrap().wait().unwrap();
         outcome.take_events();
         let event = PresentationEventView::Move {
             unit: actor,
@@ -162,7 +167,7 @@ mod tests {
             to: (1, 24),
             duration: 1.0,
         };
-        game.preparing_turn = Some(TurnPreparation {
+        game.turn_flow.preparing = Some(TurnPreparation {
             outcome,
             pending: (0..129).map(|_| event.clone()).collect(),
             ready: VecDeque::new(),
@@ -176,7 +181,7 @@ mod tests {
             game.poll_background_turn_with(|_| {}).unwrap();
         }
         assert_eq!(game.sim.turn_view(), turn + 1);
-        assert_eq!(game.prepared_events.len(), 129);
+        assert_eq!(game.turn_flow.prepared_events.len(), 129);
         assert!(game.take_autosave_payload().is_some());
         assert!(
             game.sim
@@ -184,7 +189,7 @@ mod tests {
                 .iter()
                 .any(|notice| notice.text == "Asynchronous save failure")
         );
-        assert!(game.pending_notices.is_empty());
+        assert!(game.turn_flow.pending_notices.is_empty());
     }
 
     #[test]

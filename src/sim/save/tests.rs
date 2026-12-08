@@ -352,11 +352,12 @@ fn invalid_campaign_state_is_rejected_on_load() {
     let path = temporary_save("save-validation");
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
-    game.climate_current = [game.map_wrap.tile_count() as i32 + 1, 0];
+    game.climate
+        .set_current([game.map_wrap.tile_count() as i32 + 1, 0]);
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
 
-    game.climate_current = [0, 0];
+    game.climate.set_current([0, 0]);
     game.cities[0].history = -1;
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
@@ -666,4 +667,57 @@ fn loading_a_campaign_rebuilds_borders_from_culture() {
             "tile ({x},{y})"
         );
     }
+}
+
+#[test]
+fn climate_state_survives_save_and_reload() {
+    let path = temporary_save("save-climate");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    for tile in game.tiles.iter_mut().take(3) {
+        tile.pollution = true;
+    }
+    game.update_climate();
+    let urgency = game.worker_climate_urgency(crate::sim::Contamination::Pollution);
+    assert!(urgency > 0);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(
+        loaded.worker_climate_urgency(crate::sim::Contamination::Pollution),
+        urgency
+    );
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn volcano_warnings_and_outbreak_reports_survive_save_and_reload() {
+    let path = temporary_save("save-volcano-outbreak");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 20);
+    // A volcano smoking on its last turn erupts on the next check after reload.
+    game.tile_mut(20, 24).terrain = crate::sim::Terrain::Volcano;
+    game.volcanoes.warn((20, 24), 2);
+    let outbreak = crate::sim::Outbreak {
+        city_id: game.cities[0].id,
+        terrain: crate::sim::Terrain::Jungle,
+    };
+    game.outbreaks.report(outbreak);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(loaded.volcanoes.warnings().get(&(20, 24)), Some(&2));
+    assert_eq!(loaded.outbreak(), Some(outbreak));
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn space_race_progress_survives_save_and_reload() {
+    let path = temporary_save("save-space-race");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.space_race.complete_apollo();
+    game.space_race.add_part(1, 3);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert!(loaded.space_race.apollo_completed());
+    assert_eq!(loaded.spaceship_progress(1), game.spaceship_progress(1));
+    assert_eq!(loaded.spaceship_progress(1)[3], 1);
+    fs::remove_file(path).unwrap();
 }

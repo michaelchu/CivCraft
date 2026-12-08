@@ -9,7 +9,6 @@ pub(crate) const WORKLIST_LIMIT: usize = 64;
 pub(crate) enum WorklistEdit {
     Append(Production),
     Remove(usize),
-    Move(usize, usize),
 }
 
 impl Simulation {
@@ -31,11 +30,6 @@ impl Simulation {
             }
             WorklistEdit::Remove(from) if from < count => {
                 self.cities[index].worklist.remove(from);
-            }
-            WorklistEdit::Move(from, to) if from < count && to < count && from != to => {
-                let worklist = &mut self.cities[index].worklist;
-                let target = worklist.remove(from);
-                worklist.insert(to, target);
             }
             _ => return false,
         }
@@ -109,16 +103,12 @@ mod tests {
         let worker = Production::Unit(UnitKind::Worker);
         let warrior = Production::Unit(UnitKind::Warrior);
         game.players[HUMAN].known.push(Tech::POTTERY);
-        for target in [warrior, worker, granary] {
+        for target in [granary, warrior, worker] {
             assert!(game.apply(Command::EditWorklist {
                 city_id: id,
                 edit: WorklistEdit::Append(target),
             }));
         }
-        assert!(game.apply(Command::EditWorklist {
-            city_id: id,
-            edit: WorklistEdit::Move(2, 0),
-        }));
         assert!(game.apply(Command::EditWorklist {
             city_id: id,
             edit: WorklistEdit::Remove(1),

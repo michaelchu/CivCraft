@@ -23,6 +23,59 @@ struct ArmyVisualExchange {
     combat: super::super::presentation::CombatVisual,
 }
 
+/// Powers and veteran odds of one fight, fixed before the first round.
+#[derive(Clone, Copy)]
+struct CombatPowers {
+    attack_power: i32,
+    defense_power: i32,
+    attack_firepower: i32,
+    defense_firepower: i32,
+    attacker_veteran_chance: i32,
+    defender_veteran_chance: i32,
+}
+
+/// Hit points left and rounds fought when a fight ends.
+struct CombatRounds {
+    att_hp: i32,
+    def_hp: i32,
+    rounds: i32,
+}
+
+/// Facts about the fight's start that only the combat trace reads.
+struct CombatObservation {
+    city_before: Option<(u32, usize)>,
+    attacker_elite: bool,
+    defender_elite: bool,
+    attacker_army_members: usize,
+    defender_army_members: usize,
+    defender_was_damaged: bool,
+}
+
+/// Great Leader eligibility and the roll made after a kill.
+struct CombatLeaderRoll {
+    attacker_ineligible: Option<&'static str>,
+    defender_ineligible: Option<&'static str>,
+    attacker_can_lead: bool,
+    defender_can_lead: bool,
+    powerless_combat: bool,
+    denominator: Option<i32>,
+    created_id: Option<u32>,
+}
+
+/// Everything the combat trace event is built from.
+struct CombatTraceInputs<'a> {
+    observation: &'a CombatObservation,
+    attacker: &'a Unit,
+    defender: &'a Unit,
+    tile: (i32, i32),
+    powers: &'a CombatPowers,
+    hp: (i32, i32),
+    rounds: i32,
+    leader: &'a CombatLeaderRoll,
+    attacker_occupied_tile: bool,
+    missile_expended: bool,
+}
+
 impl Simulation {
     fn combat_visual_actor(&self, root: &Unit, attacking: bool, hp: i32) -> (u32, Unit) {
         if let Some(mut member) = self.army_combat_member(root, attacking) {
@@ -874,41 +927,104 @@ impl Simulation {
             attacker.facing = facing;
         }
         let defender = self.units[defender_index].clone();
-        let want_combat_trace = self.trace.wants::<military_observation::CombatEvent>();
-        let city_before = want_combat_trace
-            .then(|| self.city_at(nx, ny).map(|city| (city.id, city.owner)))
-            .flatten();
-        let attacker_elite = want_combat_trace && self.unit_is_elite(&attacker);
-        let defender_elite = want_combat_trace && self.unit_is_elite(&defender);
-        let attacker_army_members = if want_combat_trace && attacker.kind == UnitKind::Army {
+        let observation = self.observe_combat_start(&attacker, &defender, nx, ny);
+        let attacker_moves_used = (self.unit_move_rate(&attacker) - attacker.moves_left).max(0);
+        let defender_moves_used = (self.unit_move_rate(&defender) - defender.moves_left).max(0);
+        let powers = self.combat_powers(&attacker, &defender, nx, ny);
+        let CombatRounds {
+            att_hp,
+            def_hp,
+            rounds,
+        } = self.fight_combat_rounds(&attacker, &defender, nx, ny, &powers);
+        self.apply_combat_damage(
+            &attacker,
+            &defender,
+            (att_hp, def_hp),
+            (attacker_moves_used, defender_moves_used),
+            facing,
+        );
+        let leader = self.settle_combat_promotions(&attacker, &defender, &powers, (att_hp, def_hp));
+        let (attacker_occupied_tile, missile_expended) = self.settle_combat_losses(
+            &attacker,
+            &defender,
+            (att_hp, def_hp),
+            rounds,
+            (nx, ny),
+            facing,
+        );
+        if let Some(observation) = &observation {
+            self.trace_combat_outcome(&CombatTraceInputs {
+                observation,
+                attacker: &attacker,
+                defender: &defender,
+                tile: (nx, ny),
+                powers: &powers,
+                hp: (att_hp, def_hp),
+                rounds,
+                leader: &leader,
+                attacker_occupied_tile,
+                missile_expended,
+            });
+        }
+        if attacker.owner == HUMAN || defender.owner == HUMAN {
+            self.refresh_visibility();
+        }
+        self.check_game_over();
+    }
+
+    /// What the combat trace needs from before the fight, when it is observed.
+    fn observe_combat_start(
+        &self,
+        attacker: &Unit,
+        defender: &Unit,
+        nx: i32,
+        ny: i32,
+    ) -> Option<CombatObservation> {
+        if !self.trace.wants::<military_observation::CombatEvent>() {
+            return None;
+        }
+        let city_before = self.city_at(nx, ny).map(|city| (city.id, city.owner));
+        let attacker_elite = self.unit_is_elite(attacker);
+        let defender_elite = self.unit_is_elite(defender);
+        let attacker_army_members = if attacker.kind == UnitKind::Army {
             self.cargo_count(attacker.id)
         } else {
             0
         };
-        let defender_army_members = if want_combat_trace && defender.kind == UnitKind::Army {
+        let defender_army_members = if defender.kind == UnitKind::Army {
             self.cargo_count(defender.id)
         } else {
             0
         };
         let defender_was_damaged = defender.hp < defender.max_hit_points();
-        let attacker_moves_used = (self.unit_move_rate(&attacker) - attacker.moves_left).max(0);
-        let defender_moves_used = (self.unit_move_rate(&defender) - defender.moves_left).max(0);
-        let (attack_firepower, defense_firepower) = self.combat_firepower(&attacker, &defender);
+        Some(CombatObservation {
+            city_before,
+            attacker_elite,
+            defender_elite,
+            attacker_army_members,
+            defender_army_members,
+            defender_was_damaged,
+        })
+    }
+
+    /// Attack, defense and firepower for the fight, and veteran odds.
+    fn combat_powers(&self, attacker: &Unit, defender: &Unit, nx: i32, ny: i32) -> CombatPowers {
+        let (attack_firepower, defense_firepower) = self.combat_firepower(attacker, defender);
 
         let air_to_air = attacker.kind.is_aircraft() && defender.kind.is_aircraft();
         let attack_power = if air_to_air {
             attacker.kind.stats().attack
         } else {
-            self.attack_power_against(&attacker, nx, ny)
+            self.attack_power_against(attacker, nx, ny)
         };
         let defense_power = if air_to_air {
             defender.kind.stats().defense
         } else {
             self.defense_power_against(
-                &defender,
+                defender,
                 nx,
                 ny,
-                self.army_combat_member(&attacker, true)
+                self.army_combat_member(attacker, true)
                     .map_or(attacker.kind, |u| u.kind),
             )
         };
@@ -922,6 +1038,33 @@ impl Simulation {
                 defender_strength,
                 super::super::combat_rules::selected().combat_odds_scaled_veterancy,
             );
+        CombatPowers {
+            attack_power,
+            defense_power,
+            attack_firepower,
+            defense_firepower,
+            attacker_veteran_chance,
+            defender_veteran_chance,
+        }
+    }
+
+    /// Fight round by round until one side is out of hit points, publishing
+    /// the battle for playback. Returns the surviving hit points.
+    fn fight_combat_rounds(
+        &mut self,
+        attacker: &Unit,
+        defender: &Unit,
+        nx: i32,
+        ny: i32,
+        powers: &CombatPowers,
+    ) -> CombatRounds {
+        let CombatPowers {
+            attack_power,
+            defense_power,
+            attack_firepower,
+            defense_firepower,
+            ..
+        } = *powers;
         let mut att_hp = attacker.hp;
         let mut def_hp = defender.hp;
         if attack_power <= 0 {
@@ -937,8 +1080,8 @@ impl Simulation {
         let mut rounds = 0;
         while att_hp > 0 && def_hp > 0 {
             let exchange = army_exchanges.as_ref().map(|_| {
-                let (attacker_member, a) = self.combat_visual_actor(&attacker, true, att_hp);
-                let (defender_member, d) = self.combat_visual_actor(&defender, false, def_hp);
+                let (attacker_member, a) = self.combat_visual_actor(attacker, true, att_hp);
+                let (defender_member, d) = self.combat_visual_actor(defender, false, def_hp);
                 ArmyVisualExchange {
                     member_ids: (attacker_member, defender_member),
                     combat: super::super::presentation::CombatVisual {
@@ -955,14 +1098,14 @@ impl Simulation {
             // Armies switch to another member as the active member is exhausted.
             let (round_attack, round_defense, attack_fp, defense_fp) =
                 if attacker.kind == UnitKind::Army || defender.kind == UnitKind::Army {
-                    let (a, d) = self.combat_firepower(&attacker, &defender);
+                    let (a, d) = self.combat_firepower(attacker, defender);
                     (
-                        self.attack_power_against(&attacker, nx, ny),
+                        self.attack_power_against(attacker, nx, ny),
                         self.defense_power_against(
-                            &defender,
+                            defender,
                             nx,
                             ny,
-                            self.army_combat_member(&attacker, true)
+                            self.army_combat_member(attacker, true)
                                 .map_or(attacker.kind, |u| u.kind),
                         ),
                         a,
@@ -978,13 +1121,13 @@ impl Simulation {
                 };
             if self.rand_below(round_attack + round_defense) >= round_defense {
                 def_hp = if defender.kind == UnitKind::Army {
-                    self.damage_army_member(&defender, attack_fp, false)
+                    self.damage_army_member(defender, attack_fp, false)
                 } else {
                     def_hp - attack_fp
                 };
             } else {
                 att_hp = if attacker.kind == UnitKind::Army {
-                    self.damage_army_member(&attacker, defense_fp, true)
+                    self.damage_army_member(attacker, defense_fp, true)
                 } else {
                     att_hp - defense_fp
                 };
@@ -998,8 +1141,8 @@ impl Simulation {
                     }
                 };
                 let hp = (
-                    member_hp(&attacker, exchange.member_ids.0, att_hp),
-                    member_hp(&defender, exchange.member_ids.1, def_hp),
+                    member_hp(attacker, exchange.member_ids.0, att_hp),
+                    member_hp(defender, exchange.member_ids.1, def_hp),
                 );
                 let battle_ended = att_hp <= 0 || def_hp <= 0;
                 if let Some(previous) = exchanges
@@ -1045,6 +1188,24 @@ impl Simulation {
         att_hp = att_hp.max(0);
         def_hp = def_hp.max(0);
 
+        CombatRounds {
+            att_hp,
+            def_hp,
+            rounds,
+        }
+    }
+
+    /// Store the surviving hit points and the post-combat movement allowance.
+    fn apply_combat_damage(
+        &mut self,
+        attacker: &Unit,
+        defender: &Unit,
+        (att_hp, def_hp): (i32, i32),
+        (attacker_moves_used, defender_moves_used): (i32, i32),
+        facing: Option<u8>,
+    ) {
+        let attacker_id = attacker.id;
+        let defender_id = defender.id;
         let mut damaged_attacker = attacker.clone();
         damaged_attacker.hp = att_hp;
         let attacker_moves_left = (self.unit_move_rate(&damaged_attacker)
@@ -1071,18 +1232,37 @@ impl Simulation {
             d.hp = def_hp;
             d.moves_left = defender_moves_left;
         }
+    }
 
+    /// Promote veterans and roll for a Great Leader, judged on the units as
+    /// they entered the fight.
+    fn settle_combat_promotions(
+        &mut self,
+        attacker: &Unit,
+        defender: &Unit,
+        powers: &CombatPowers,
+        (att_hp, def_hp): (i32, i32),
+    ) -> CombatLeaderRoll {
+        let attacker_id = attacker.id;
+        let defender_id = defender.id;
+        let CombatPowers {
+            attack_power,
+            defense_power,
+            attacker_veteran_chance,
+            defender_veteran_chance,
+            ..
+        } = *powers;
         // Judged on the units as they entered the fight, so a promotion earned
         // in this fight does not make the winner eligible.
-        let attacker_ineligible = self.great_leader_ineligibility_reason(&attacker, &defender);
-        let defender_ineligible = self.great_leader_ineligibility_reason(&defender, &attacker);
+        let attacker_ineligible = self.great_leader_ineligibility_reason(attacker, defender);
+        let defender_ineligible = self.great_leader_ineligibility_reason(defender, attacker);
         let attacker_can_lead = attacker_ineligible.is_none();
         let defender_can_lead = defender_ineligible.is_none();
         let experienced_attacker = self
-            .army_combat_member(&attacker, true)
+            .army_combat_member(attacker, true)
             .map_or(attacker_id, |u| u.id);
         let experienced_defender = self
-            .army_combat_member(&defender, false)
+            .army_combat_member(defender, false)
             .map_or(defender_id, |u| u.id);
         self.promote_combat_veterans(
             experienced_attacker,
@@ -1106,6 +1286,30 @@ impl Simulation {
             }
         }
 
+        CombatLeaderRoll {
+            attacker_ineligible,
+            defender_ineligible,
+            attacker_can_lead,
+            defender_can_lead,
+            powerless_combat,
+            denominator: leader_roll_denominator,
+            created_id: leader_created_id,
+        }
+    }
+
+    /// Remove the loser, apply the winner's spoils and occupation, and report
+    /// the result to the human players. Returns whether the attacker moved
+    /// into the tile and whether a cruise missile was spent.
+    fn settle_combat_losses(
+        &mut self,
+        attacker: &Unit,
+        defender: &Unit,
+        (att_hp, def_hp): (i32, i32),
+        rounds: i32,
+        (nx, ny): (i32, i32),
+        facing: Option<u8>,
+    ) -> (bool, bool) {
+        let attacker_id = attacker.id;
         let attacker_name = attacker.kind.name();
         let defender_name = defender.kind.name();
         let attacker_owner = attacker.owner;
@@ -1113,8 +1317,8 @@ impl Simulation {
         let mut attacker_occupied_tile = false;
         let mut missile_expended = false;
         if def_hp <= 0 {
-            self.remove_combat_losses(&defender, &attacker);
-            self.apply_combat_population_loss(&attacker, nx, ny);
+            self.remove_combat_losses(defender, attacker);
+            self.apply_combat_population_loss(attacker, nx, ny);
             if attacker.kind == UnitKind::CruiseMissile {
                 missile_expended = true;
                 self.remove_units_with_cargo_because(
@@ -1133,8 +1337,8 @@ impl Simulation {
             if occupies
                 && !occupied
                 && !attacker.kind.is_aircraft()
-                && !self.treaty_blocks_move(&attacker, nx, ny)
-                && let Some(cost) = self.movement_cost_for(&attacker, nx, ny)
+                && !self.treaty_blocks_move(attacker, nx, ny)
+                && let Some(cost) = self.movement_cost_for(attacker, nx, ny)
                 && self.cities.iter().all(|city| {
                     (city.x, city.y) != (nx, ny)
                         || !self.at_war(city.owner, attacker_owner)
@@ -1149,7 +1353,7 @@ impl Simulation {
                 let old_moves = self
                     .unit_by_id(attacker_id)
                     .map_or(0, |unit| unit.moves_left);
-                let full_moves = self.unit_move_rate(&attacker);
+                let full_moves = self.unit_move_rate(attacker);
                 if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == attacker_id) {
                     unit.moves_left = full_moves;
                 }
@@ -1169,79 +1373,116 @@ impl Simulation {
                 ));
             }
         } else if att_hp <= 0 {
-            self.remove_combat_losses(&attacker, &defender);
+            self.remove_combat_losses(attacker, defender);
             if attacker_owner == HUMAN || defender_owner == HUMAN {
                 self.add_event(format!(
                     "{defender_name} held the tile against {attacker_name}."
                 ));
             }
         }
-        if want_combat_trace {
-            let winner = if def_hp <= 0 {
-                "attacker"
-            } else if att_hp <= 0 {
-                "defender"
-            } else {
-                "none"
-            };
-            let (leader_eligible, leader_ineligible_reason) = if powerless_combat {
-                (false, Some("powerless_combat"))
-            } else if def_hp <= 0 {
-                (attacker_can_lead, attacker_ineligible)
-            } else if att_hp <= 0 {
-                (defender_can_lead, defender_ineligible)
-            } else {
-                (false, Some("no_kill"))
-            };
-            let city_captured = city_before.is_some_and(|(city_id, prev_owner)| {
-                prev_owner != attacker_owner
-                    && self
-                        .city_by_id(city_id)
-                        .is_none_or(|city| city.owner == attacker_owner)
-            });
-            self.trace_combat(military_observation::CombatEvent {
-                attacker_id,
-                attacker_owner,
-                attacker_kind: attacker.kind.name(),
-                attacker_role: military_observation::military_unit_role(attacker.kind),
-                attacker_elite,
-                attacker_is_army: attacker.kind == UnitKind::Army,
-                attacker_army_members,
-                attacker_hp_before: attacker.hp,
-                attacker_hp_after: att_hp,
-                attacker_cost: attacker.kind.stats().cost,
-                defender_id,
-                defender_owner,
-                defender_kind: defender.kind.name(),
-                defender_role: military_observation::military_unit_role(defender.kind),
-                defender_elite,
-                defender_is_army: defender.kind == UnitKind::Army,
-                defender_army_members,
-                defender_hp_before: defender.hp,
-                defender_hp_after: def_hp,
-                defender_cost: defender.kind.stats().cost,
-                tile: (nx, ny),
-                city_id: city_before.map(|(id, _)| id),
-                city_owner: city_before.map(|(_, owner)| owner),
-                attack_power,
-                defense_power,
-                rounds,
-                winner,
-                attacker_occupied_tile,
-                city_captured,
-                missile_expended,
-                powerless_combat,
-                defender_was_damaged,
-                leader_eligible,
-                leader_ineligible_reason,
-                leader_roll_denominator,
-                leader_created_id,
-            });
-        }
-        if attacker_owner == HUMAN || defender_owner == HUMAN {
-            self.refresh_visibility();
-        }
-        self.check_game_over();
+        (attacker_occupied_tile, missile_expended)
+    }
+
+    /// Emit the combat trace event for a finished fight.
+    fn trace_combat_outcome(&mut self, outcome: &CombatTraceInputs) {
+        let CombatTraceInputs {
+            observation,
+            attacker,
+            defender,
+            tile: (nx, ny),
+            powers,
+            hp: (att_hp, def_hp),
+            rounds,
+            leader,
+            attacker_occupied_tile,
+            missile_expended,
+        } = *outcome;
+        let CombatObservation {
+            city_before,
+            attacker_elite,
+            defender_elite,
+            attacker_army_members,
+            defender_army_members,
+            defender_was_damaged,
+        } = *observation;
+        let CombatPowers {
+            attack_power,
+            defense_power,
+            ..
+        } = *powers;
+        let CombatLeaderRoll {
+            attacker_ineligible,
+            defender_ineligible,
+            attacker_can_lead,
+            defender_can_lead,
+            powerless_combat,
+            denominator: leader_roll_denominator,
+            created_id: leader_created_id,
+        } = *leader;
+        let attacker_id = attacker.id;
+        let defender_id = defender.id;
+        let attacker_owner = attacker.owner;
+        let defender_owner = defender.owner;
+        let winner = if def_hp <= 0 {
+            "attacker"
+        } else if att_hp <= 0 {
+            "defender"
+        } else {
+            "none"
+        };
+        let (leader_eligible, leader_ineligible_reason) = if powerless_combat {
+            (false, Some("powerless_combat"))
+        } else if def_hp <= 0 {
+            (attacker_can_lead, attacker_ineligible)
+        } else if att_hp <= 0 {
+            (defender_can_lead, defender_ineligible)
+        } else {
+            (false, Some("no_kill"))
+        };
+        let city_captured = city_before.is_some_and(|(city_id, prev_owner)| {
+            prev_owner != attacker_owner
+                && self
+                    .city_by_id(city_id)
+                    .is_none_or(|city| city.owner == attacker_owner)
+        });
+        self.trace_combat(military_observation::CombatEvent {
+            attacker_id,
+            attacker_owner,
+            attacker_kind: attacker.kind.name(),
+            attacker_role: military_observation::military_unit_role(attacker.kind),
+            attacker_elite,
+            attacker_is_army: attacker.kind == UnitKind::Army,
+            attacker_army_members,
+            attacker_hp_before: attacker.hp,
+            attacker_hp_after: att_hp,
+            attacker_cost: attacker.kind.stats().cost,
+            defender_id,
+            defender_owner,
+            defender_kind: defender.kind.name(),
+            defender_role: military_observation::military_unit_role(defender.kind),
+            defender_elite,
+            defender_is_army: defender.kind == UnitKind::Army,
+            defender_army_members,
+            defender_hp_before: defender.hp,
+            defender_hp_after: def_hp,
+            defender_cost: defender.kind.stats().cost,
+            tile: (nx, ny),
+            city_id: city_before.map(|(id, _)| id),
+            city_owner: city_before.map(|(_, owner)| owner),
+            attack_power,
+            defense_power,
+            rounds,
+            winner,
+            attacker_occupied_tile,
+            city_captured,
+            missile_expended,
+            powerless_combat,
+            defender_was_damaged,
+            leader_eligible,
+            leader_ineligible_reason,
+            leader_roll_denominator,
+            leader_created_id,
+        });
     }
 }
 

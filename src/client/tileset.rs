@@ -1603,8 +1603,7 @@ impl TerritoryArt {
         let mut textures = self.textures.borrow_mut();
         if let std::collections::hash_map::Entry::Vacant(e) = textures.entry(colors) {
             let image = self.source.rasterize(colors.0, colors.1);
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
+            let texture = nearest_texture(&image);
             e.insert(texture);
             self.cache_misses.set(self.cache_misses.get() + 1);
         } else {
@@ -1802,8 +1801,7 @@ fn load_optional_effect_animation(
     }
     .map_err(|error| AssetError::decode(&found.path, error))?;
     adjust(&mut image);
-    let texture = Texture2D::from_image(&image);
-    texture.set_filter(FilterMode::Nearest);
+    let texture = nearest_texture(&image);
     let direction_count = flic.animations.len().max(1);
     let frame_count = flic.animations[0].len().max(1);
     let frame_columns = frame_count.min((4096 / flic.width.max(1)).max(1));
@@ -2003,6 +2001,413 @@ fn civilization_city_style<'a>(
     mappings.get(&slug).map(String::as_str)
 }
 
+/// Textures for roads, rails and the tile improvements drawn over terrain.
+struct ImprovementArt {
+    roads: Option<Texture2D>,
+    railroads: Option<Texture2D>,
+    terrain_buildings: Option<Texture2D>,
+    villages: Option<Texture2D>,
+    pollution: Option<Texture2D>,
+    craters: Option<Texture2D>,
+    optional_improvements: HashMap<&'static str, Texture2D>,
+}
+
+fn load_improvement_art(theme: &Theme, media: &MediaResolver) -> AssetResult<ImprovementArt> {
+    let mut fallback_theme = None;
+    let route_texture = |key: &str,
+                         file: &str,
+                         fallback_theme: &mut Option<Theme>|
+     -> AssetResult<Option<Texture2D>> {
+        let default = format!("Terrain/{file}.png");
+        let image = theme.image(key, &default, (2048, 1024), false)?;
+        let image = if image.is_some() {
+            image
+        } else {
+            if fallback_theme.is_none() {
+                *fallback_theme = Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
+            }
+            fallback_theme
+                .as_ref()
+                .unwrap()
+                .image(key, &default, (2048, 1024), false)?
+        };
+        Ok(image.map(|image| nearest_texture(&image)))
+    };
+    let roads = route_texture("roads", "roads", &mut fallback_theme)?;
+    let railroads = route_texture("railroads", "railroads", &mut fallback_theme)?;
+    let improvement_texture = |key: &str,
+                               file: &str,
+                               size: (u16, u16),
+                               fallback_theme: &mut Option<Theme>|
+     -> AssetResult<Option<Texture2D>> {
+        let default = format!("Terrain/{file}.png");
+        let image = theme.image(key, &default, size, false)?;
+        let image = if image.is_some() {
+            image
+        } else {
+            if fallback_theme.is_none() {
+                *fallback_theme = Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
+            }
+            fallback_theme
+                .as_ref()
+                .unwrap()
+                .image(key, &default, size, false)?
+        };
+        Ok(image.map(|mut image| {
+            prepare_keyed_overlay(&mut image);
+            nearest_texture(&image)
+        }))
+    };
+    let terrain_buildings = improvement_texture(
+        "terrain-buildings",
+        "TerrainBuildings",
+        (384, 256),
+        &mut fallback_theme,
+    )?;
+    let villages = improvement_texture("goody-huts", "goodyhuts", (384, 192), &mut fallback_theme)?;
+    let pollution = improvement_texture("pollution", "pollution", (640, 320), &mut fallback_theme)?;
+    let craters = improvement_texture("craters", "craters", (640, 320), &mut fallback_theme)?;
+    let mut optional_improvements = HashMap::new();
+    for (role, file) in OPTIONAL_IMPROVEMENTS {
+        if let Some(mut image) = theme.image(
+            role,
+            &format!("Terrain/{file}.png"),
+            (WIDTH as u16, HEIGHT as u16),
+            false,
+        )? {
+            prepare_keyed_overlay(&mut image);
+            let texture = nearest_texture(&image);
+            optional_improvements.insert(role, texture);
+        }
+    }
+    let airfields = theme_or_default_airfields(theme, &mut fallback_theme, media)?;
+    if let Some((sheet, shadows)) = airfields {
+        for (column, role) in ["airstrip", "airbase"].into_iter().enumerate() {
+            optional_improvements.entry(role).or_insert_with(|| {
+                let cell = airfield_cell(&sheet, shadows.as_ref(), column as u16);
+                nearest_texture(&cell)
+            });
+        }
+    }
+    Ok(ImprovementArt {
+        roads,
+        railroads,
+        terrain_buildings,
+        villages,
+        pollution,
+        craters,
+        optional_improvements,
+    })
+}
+
+/// The movement LEDs, city icon sheets, and resource icons.
+struct MarkerArt {
+    movement_indicators: Texture2D,
+    city_icons: Texture2D,
+    air_and_harbor_markers: Texture2D,
+    barracks_marker: Texture2D,
+    resources: Option<ResourceArt>,
+}
+
+fn load_marker_art(theme: &Theme, media: &MediaResolver) -> AssetResult<MarkerArt> {
+    let movement_image = theme.image(
+        "movement-indicators",
+        "interface/MovementLED.PCX",
+        (36, 8),
+        false,
+    )?;
+    let movement_image = if let Some(image) = movement_image {
+        image
+    } else {
+        Theme::read_with_media(&locate_default_art(media)?, media)?
+            .image(
+                "movement-indicators",
+                "interface/MovementLED.PCX",
+                (36, 8),
+                true,
+            )?
+            .expect("required unit movement indicator texture")
+    };
+    let movement_indicators = nearest_texture(&movement_image);
+    let icons_path = theme
+        .media
+        .base_policy()
+        .resolve("Art/Cities/city icons.pcx")?;
+    let icons_bytes =
+        fs::read(&icons_path).map_err(|error| AssetError::io("read asset", &icons_path, error))?;
+    let icons_image = decode_pcx(&icons_bytes, &DEFAULT_PCX_TRANSPARENT_INDICES)
+        .map_err(|error| AssetError::decode(&icons_path, error))?;
+    let city_icons = nearest_texture(&icons_image);
+    let marker_sheet = |name: &str| {
+        let path = theme.media.resolve(name)?;
+        let bytes = fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
+        let image = decode_pcx(&bytes, &DEFAULT_PCX_TRANSPARENT_INDICES)
+            .map_err(|error| AssetError::decode(&path, error))?;
+        let texture = nearest_texture(&image);
+        Ok::<_, AssetError>(texture)
+    };
+    let air_and_harbor_markers = marker_sheet("Art/Cities/airAndHarb.pcx")?;
+    let barracks_marker = marker_sheet("Art/Cities/barracks.pcx")?;
+    let resources = theme.image("resources", "resources.png", (300, 300), false)?;
+    let shadows = theme.image(
+        "resource-shadows",
+        "resources_shadows.png",
+        (300, 300),
+        false,
+    )?;
+    let resources = resources.map(|mut image| {
+        let present = prepare_resource_sheet(&mut image, shadows.as_ref());
+        let texture = nearest_texture(&image);
+        ResourceArt { texture, present }
+    });
+    Ok(MarkerArt {
+        movement_indicators,
+        city_icons,
+        air_and_harbor_markers,
+        barracks_marker,
+        resources,
+    })
+}
+
+/// City ruins, walls and the five regional city sheets.
+struct CityArt {
+    ruins: Option<Texture2D>,
+    city_walls: HashMap<&'static str, Texture2D>,
+    cities: HashMap<&'static str, Texture2D>,
+}
+
+fn load_city_art(theme: &Theme, path: &Path) -> AssetResult<CityArt> {
+    // Ruins sit beside the city sheets, three sizes in a row.
+    let ruins = theme
+        .image("city-ruins", "Cities/destroy.pcx", (501, 95), false)?
+        .map(|mut image| {
+            prepare_keyed_overlay(&mut image);
+            nearest_texture(&image)
+        });
+    let mut city_walls = HashMap::new();
+    for (style, file) in CITY_STYLES {
+        let wall = format!("{}WALL", file.trim_start_matches('r'));
+        let key = format!("city-wall-{style}");
+        let default = format!("Cities/{wall}.pcx");
+        if let Some(mut image) = theme.image(&key, &default, (167, 380), false)? {
+            prepare_keyed_overlay(&mut image);
+            let texture = nearest_texture(&image);
+            city_walls.insert(style, texture);
+        }
+    }
+    let mut cities = HashMap::new();
+    for (style, file) in CITY_STYLES {
+        let key = format!("city-{style}");
+        let default = format!("Cities/{file}.png");
+        let mut image = theme
+            .image(&key, &default, (501, 380), true)?
+            .expect("required city image");
+        if image.width() < 501 || image.height() < 380 {
+            return Err(format!("{}: expected at least 501×380 pixels", path.display()).into());
+        }
+        // Civ III city sheets use the bright magenta key color for transparency.
+        for pixel in image.get_image_data_mut() {
+            if pixel[0] > 200 && pixel[1] < 40 && pixel[2] > 200 {
+                pixel[3] = 0;
+            }
+        }
+        let texture = nearest_texture(&image);
+        cities.insert(style, texture);
+    }
+    Ok(CityArt {
+        ruins,
+        city_walls,
+        cities,
+    })
+}
+
+/// Where each unit animation and its sounds are found.
+struct UnitAnimationSources {
+    animations: HashMap<String, UnitAnimationSource>,
+    sounds: HashMap<String, HashMap<String, UnitSoundSource>>,
+}
+
+fn load_unit_animation_sources(theme: &Theme) -> AssetResult<UnitAnimationSources> {
+    let unit_paths = theme
+        .paths
+        .iter()
+        .filter(|(role, _)| role.starts_with("unit-"))
+        .collect::<Vec<_>>();
+    let mut resolved_unit_paths = HashMap::<String, UnitAnimationSource>::new();
+    let mut unit_sound_sources = HashMap::<String, HashMap<String, UnitSoundSource>>::new();
+    for (role, relative_path) in unit_paths.iter().copied().filter(|(_, path)| {
+        !Path::new(path)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ini"))
+    }) {
+        resolved_unit_paths.insert(
+            role.clone(),
+            UnitAnimationSource {
+                role: role.clone(),
+                path: theme.resolve_theme_file(relative_path)?,
+                timing_seconds: None,
+                normal_speed: None,
+                fast_speed: None,
+            },
+        );
+    }
+    for (role, relative_path) in unit_paths.iter().copied().filter(|(_, path)| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ini"))
+    }) {
+        let (animations, sounds) = expand_unit_animation_ini(theme, role, relative_path)?;
+        if !sounds.is_empty() {
+            unit_sound_sources.entry(role.clone()).or_insert(sounds);
+        }
+        for animation in animations {
+            resolved_unit_paths
+                .entry(animation.role.clone())
+                .or_insert(animation);
+        }
+    }
+    Ok(UnitAnimationSources {
+        animations: resolved_unit_paths,
+        sounds: unit_sound_sources,
+    })
+}
+
+fn load_unit_cursor(theme: &Theme) -> AssetResult<UnitCursor> {
+    let cursor_path = theme
+        .media
+        .base_policy()
+        .resolve("Art/Animations/Cursor/Cursor.flc")?;
+    let cursor_bytes = fs::read(&cursor_path)
+        .map_err(|error| AssetError::io("read animation", &cursor_path, error))?;
+    let cursor_flic = super::flc::decode_flic(&cursor_bytes)
+        .map_err(|error| AssetError::decode(&cursor_path, error))?;
+    let (mut cursor_image, cursor_tint) = cursor_flic
+        .image_atlases()
+        .map_err(|error| AssetError::decode(&cursor_path, error))?;
+    // The cursor artwork is monochrome white. Civ III uses the unit shadow
+    // palette range (240..=255) for some arrow pixels, but those indices
+    // should fade the white cursor rather than draw black unit shadows.
+    for (base, tint) in cursor_image
+        .get_image_data_mut()
+        .iter_mut()
+        .zip(cursor_tint.get_image_data().iter())
+    {
+        let alpha = base[3].max(tint[3]);
+        base[0] = 255;
+        base[1] = 255;
+        base[2] = 255;
+        base[3] = alpha;
+    }
+    let cursor_texture = nearest_texture(&cursor_image);
+    let cursor_frame_count = cursor_flic.animations[0].len();
+    let unit_cursor = UnitCursor {
+        texture: cursor_texture,
+        width: cursor_flic.width as f32,
+        height: cursor_flic.height as f32,
+        original_width: cursor_flic.original_width.max(cursor_flic.width) as f32,
+        original_height: cursor_flic.original_height.max(cursor_flic.height) as f32,
+        offset_left: cursor_flic.offset_left as f32,
+        offset_top: cursor_flic.offset_top as f32,
+        frame_count: cursor_frame_count,
+        frame_columns: cursor_frame_count.min(4096 / cursor_flic.width),
+        frame_duration_seconds: (cursor_flic.animation_speed as f32 / 1000.0).max(0.001),
+    };
+    Ok(unit_cursor)
+}
+
+/// The bomb, SAM, SDI, disorder, volcano, firework and trajectory clips.
+struct EffectArt {
+    bomb_effect: Option<EffectAnimation>,
+    sam_effect: Option<EffectAnimation>,
+    sdi_effect: Option<EffectAnimation>,
+    disorder_effect: Option<EffectAnimation>,
+    eruption_effect: Option<EffectAnimation>,
+    volcano_smoke_effect: Option<EffectAnimation>,
+    fireworks: [Option<EffectAnimation>; 2],
+    trajectories: [Option<EffectAnimation>; 6],
+}
+
+fn load_effect_art(
+    theme: &Theme,
+    unit_team_palettes: &[UnitTeamPalette],
+) -> AssetResult<EffectArt> {
+    let default_team_palette = unit_team_palettes.first();
+    let base_media = theme.media.base_policy();
+    let bomb_effect = load_optional_effect_animation(
+        &base_media,
+        "Art/Animations/Bombs/Bomb.flc",
+        EffectColors::Team(default_team_palette),
+        |_| {},
+    )?;
+    let sam_effect = load_optional_effect_animation(
+        &base_media,
+        "Art/Animations/SAM/SamAttackA.flc",
+        EffectColors::Team(default_team_palette),
+        |_| {},
+    )?;
+    let sdi_effect = load_optional_effect_animation(
+        &base_media,
+        "Art/Animations/SDI/Laser.flc",
+        EffectColors::Team(default_team_palette),
+        |_| {},
+    )?;
+    let disorder_effect = load_optional_effect_animation(
+        &base_media,
+        "Art/Animations/Disorder/CivilDisorder.flc",
+        EffectColors::Team(None),
+        darken_smoke,
+    )?;
+    // Both volcano clips come with Conquests.
+    let eruption_effect = load_optional_effect_animation(
+        &theme.media,
+        "Art/Animations/Eruption/eruption.flc",
+        EffectColors::Own,
+        |_| {},
+    )?;
+    let volcano_smoke_effect = load_optional_effect_animation(
+        &theme.media,
+        "Art/Animations/Smolder/Volcano smoke.flc",
+        EffectColors::Own,
+        |_| {},
+    )?;
+    let mut fireworks: [Option<EffectAnimation>; 2] = Default::default();
+    for (effect, name) in fireworks.iter_mut().zip(FIREWORKS_CLIPS) {
+        *effect = load_optional_effect_animation(
+            &base_media,
+            &format!("Art/Animations/Fireworks/{name}.flc"),
+            EffectColors::Glow,
+            |_| {},
+        )?;
+    }
+    // The trajectory clips come with Play the World.
+    let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
+    for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
+        *effect = load_optional_effect_animation(
+            &theme.media,
+            &format!("Art/Animations/Trajectory/{name}.flc"),
+            EffectColors::Own,
+            |_| {},
+        )?;
+    }
+    Ok(EffectArt {
+        bomb_effect,
+        sam_effect,
+        sdi_effect,
+        disorder_effect,
+        eruption_effect,
+        volcano_smoke_effect,
+        fireworks,
+        trajectories,
+    })
+}
+
+/// An uploaded texture sampled without smoothing, as all pixel art is.
+fn nearest_texture(image: &Image) -> Texture2D {
+    let texture = Texture2D::from_image(image);
+    texture.set_filter(FilterMode::Nearest);
+    texture
+}
+
 impl ArtTileset {
     pub(super) fn load(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
         let animation_pacing = super::unit_animation_pacing::UnitAnimationPacing::load()?;
@@ -2037,9 +2442,7 @@ impl ArtTileset {
                     if key == "floodplains" || key.starts_with("volcano") {
                         prepare_keyed_overlay(&mut image);
                     }
-                    let texture = Texture2D::from_image(&image);
-                    texture.set_filter(FilterMode::Nearest);
-                    texture
+                    nearest_texture(&image)
                 }))
         };
         let overlays = OVERLAYS
@@ -2047,341 +2450,54 @@ impl ArtTileset {
             .map(|(key, file, w, h, _)| optional(key, file, (*w, *h)))
             .collect::<Result<_, _>>()?;
         let bonus_grassland_image = required("bonus-grassland", "tnt", (384, 384))?;
-        let bonus_grassland = Texture2D::from_image(&bonus_grassland_image);
-        bonus_grassland.set_filter(FilterMode::Nearest);
+        let bonus_grassland = nearest_texture(&bonus_grassland_image);
         let irrigation = IRRIGATION
             .iter()
             .map(|(key, file)| optional(key, file, (512, 256)))
             .collect::<Result<_, _>>()?;
-        let mut fallback_theme = None;
-        let route_texture = |key: &str,
-                             file: &str,
-                             fallback_theme: &mut Option<Theme>|
-         -> AssetResult<Option<Texture2D>> {
-            let default = format!("Terrain/{file}.png");
-            let image = theme.image(key, &default, (2048, 1024), false)?;
-            let image = if image.is_some() {
-                image
-            } else {
-                if fallback_theme.is_none() {
-                    *fallback_theme =
-                        Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
-                }
-                fallback_theme
-                    .as_ref()
-                    .unwrap()
-                    .image(key, &default, (2048, 1024), false)?
-            };
-            Ok(image.map(|image| {
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
-                texture
-            }))
-        };
-        let roads = route_texture("roads", "roads", &mut fallback_theme)?;
-        let railroads = route_texture("railroads", "railroads", &mut fallback_theme)?;
-        let improvement_texture = |key: &str,
-                                   file: &str,
-                                   size: (u16, u16),
-                                   fallback_theme: &mut Option<Theme>|
-         -> AssetResult<Option<Texture2D>> {
-            let default = format!("Terrain/{file}.png");
-            let image = theme.image(key, &default, size, false)?;
-            let image = if image.is_some() {
-                image
-            } else {
-                if fallback_theme.is_none() {
-                    *fallback_theme =
-                        Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
-                }
-                fallback_theme
-                    .as_ref()
-                    .unwrap()
-                    .image(key, &default, size, false)?
-            };
-            Ok(image.map(|mut image| {
-                prepare_keyed_overlay(&mut image);
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
-                texture
-            }))
-        };
-        let terrain_buildings = improvement_texture(
-            "terrain-buildings",
-            "TerrainBuildings",
-            (384, 256),
-            &mut fallback_theme,
-        )?;
-        let villages =
-            improvement_texture("goody-huts", "goodyhuts", (384, 192), &mut fallback_theme)?;
-        let pollution =
-            improvement_texture("pollution", "pollution", (640, 320), &mut fallback_theme)?;
-        let craters = improvement_texture("craters", "craters", (640, 320), &mut fallback_theme)?;
-        let mut optional_improvements = HashMap::new();
-        for (role, file) in OPTIONAL_IMPROVEMENTS {
-            if let Some(mut image) = theme.image(
-                role,
-                &format!("Terrain/{file}.png"),
-                (WIDTH as u16, HEIGHT as u16),
-                false,
-            )? {
-                prepare_keyed_overlay(&mut image);
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
-                optional_improvements.insert(role, texture);
-            }
-        }
-        let airfields = theme_or_default_airfields(&theme, &mut fallback_theme, media)?;
-        if let Some((sheet, shadows)) = airfields {
-            for (column, role) in ["airstrip", "airbase"].into_iter().enumerate() {
-                optional_improvements.entry(role).or_insert_with(|| {
-                    let cell = airfield_cell(&sheet, shadows.as_ref(), column as u16);
-                    let texture = Texture2D::from_image(&cell);
-                    texture.set_filter(FilterMode::Nearest);
-                    texture
-                });
-            }
-        }
         let river_texture = |key, file| -> AssetResult<Texture2D> {
             let image = required(key, file, (512, 256))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
+            let texture = nearest_texture(&image);
             Ok(texture)
         };
         let river_delta = river_texture("river-delta", "deltaRivers")?;
         let river_mountain = river_texture("river-mountain", "mtnRivers")?;
-        let movement_image = theme.image(
-            "movement-indicators",
-            "interface/MovementLED.PCX",
-            (36, 8),
-            false,
-        )?;
-        let movement_image = if let Some(image) = movement_image {
-            image
-        } else {
-            Theme::read_with_media(&locate_default_art(media)?, media)?
-                .image(
-                    "movement-indicators",
-                    "interface/MovementLED.PCX",
-                    (36, 8),
-                    true,
-                )?
-                .expect("required unit movement indicator texture")
-        };
-        let movement_indicators = Texture2D::from_image(&movement_image);
-        movement_indicators.set_filter(FilterMode::Nearest);
-        let icons_path = theme
-            .media
-            .base_policy()
-            .resolve("Art/Cities/city icons.pcx")?;
-        let icons_bytes = fs::read(&icons_path)
-            .map_err(|error| AssetError::io("read asset", &icons_path, error))?;
-        let icons_image = decode_pcx(&icons_bytes, &DEFAULT_PCX_TRANSPARENT_INDICES)
-            .map_err(|error| AssetError::decode(&icons_path, error))?;
-        let city_icons = Texture2D::from_image(&icons_image);
-        city_icons.set_filter(FilterMode::Nearest);
-        let marker_sheet = |name: &str| {
-            let path = theme.media.resolve(name)?;
-            let bytes =
-                fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-            let image = decode_pcx(&bytes, &DEFAULT_PCX_TRANSPARENT_INDICES)
-                .map_err(|error| AssetError::decode(&path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            Ok::<_, AssetError>(texture)
-        };
-        let air_and_harbor_markers = marker_sheet("Art/Cities/airAndHarb.pcx")?;
-        let barracks_marker = marker_sheet("Art/Cities/barracks.pcx")?;
-        let resources = theme.image("resources", "resources.png", (300, 300), false)?;
-        let shadows = theme.image(
-            "resource-shadows",
-            "resources_shadows.png",
-            (300, 300),
-            false,
-        )?;
-        let resources = resources.map(|mut image| {
-            let present = prepare_resource_sheet(&mut image, shadows.as_ref());
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            ResourceArt { texture, present }
-        });
-        // Ruins sit beside the city sheets, three sizes in a row.
-        let ruins = theme
-            .image("city-ruins", "Cities/destroy.pcx", (501, 95), false)?
-            .map(|mut image| {
-                prepare_keyed_overlay(&mut image);
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
-                texture
-            });
-        let mut city_walls = HashMap::new();
-        for (style, file) in CITY_STYLES {
-            let wall = format!("{}WALL", file.trim_start_matches('r'));
-            let key = format!("city-wall-{style}");
-            let default = format!("Cities/{wall}.pcx");
-            if let Some(mut image) = theme.image(&key, &default, (167, 380), false)? {
-                prepare_keyed_overlay(&mut image);
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
-                city_walls.insert(style, texture);
-            }
-        }
-        let mut cities = HashMap::new();
-        for (style, file) in CITY_STYLES {
-            let key = format!("city-{style}");
-            let default = format!("Cities/{file}.png");
-            let mut image = theme
-                .image(&key, &default, (501, 380), true)?
-                .expect("required city image");
-            if image.width() < 501 || image.height() < 380 {
-                return Err(format!("{}: expected at least 501×380 pixels", path.display()).into());
-            }
-            // Civ III city sheets use the bright magenta key color for transparency.
-            for pixel in image.get_image_data_mut() {
-                if pixel[0] > 200 && pixel[1] < 40 && pixel[2] > 200 {
-                    pixel[3] = 0;
-                }
-            }
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
-            cities.insert(style, texture);
-        }
-        let unit_paths = theme
-            .paths
-            .iter()
-            .filter(|(role, _)| role.starts_with("unit-"))
-            .collect::<Vec<_>>();
-        let mut resolved_unit_paths = HashMap::<String, UnitAnimationSource>::new();
-        let mut unit_sound_sources = HashMap::<String, HashMap<String, UnitSoundSource>>::new();
-        for (role, relative_path) in unit_paths.iter().copied().filter(|(_, path)| {
-            !Path::new(path)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("ini"))
-        }) {
-            resolved_unit_paths.insert(
-                role.clone(),
-                UnitAnimationSource {
-                    role: role.clone(),
-                    path: theme.resolve_theme_file(relative_path)?,
-                    timing_seconds: None,
-                    normal_speed: None,
-                    fast_speed: None,
-                },
-            );
-        }
-        for (role, relative_path) in unit_paths.iter().copied().filter(|(_, path)| {
-            Path::new(path)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("ini"))
-        }) {
-            let (animations, sounds) = expand_unit_animation_ini(&theme, role, relative_path)?;
-            if !sounds.is_empty() {
-                unit_sound_sources.entry(role.clone()).or_insert(sounds);
-            }
-            for animation in animations {
-                resolved_unit_paths
-                    .entry(animation.role.clone())
-                    .or_insert(animation);
-            }
-        }
-        let cursor_path = theme
-            .media
-            .base_policy()
-            .resolve("Art/Animations/Cursor/Cursor.flc")?;
-        let cursor_bytes = fs::read(&cursor_path)
-            .map_err(|error| AssetError::io("read animation", &cursor_path, error))?;
-        let cursor_flic = super::flc::decode_flic(&cursor_bytes)
-            .map_err(|error| AssetError::decode(&cursor_path, error))?;
-        let (mut cursor_image, cursor_tint) = cursor_flic
-            .image_atlases()
-            .map_err(|error| AssetError::decode(&cursor_path, error))?;
-        // The cursor artwork is monochrome white. Civ III uses the unit shadow
-        // palette range (240..=255) for some arrow pixels, but those indices
-        // should fade the white cursor rather than draw black unit shadows.
-        for (base, tint) in cursor_image
-            .get_image_data_mut()
-            .iter_mut()
-            .zip(cursor_tint.get_image_data().iter())
-        {
-            let alpha = base[3].max(tint[3]);
-            base[0] = 255;
-            base[1] = 255;
-            base[2] = 255;
-            base[3] = alpha;
-        }
-        let cursor_texture = Texture2D::from_image(&cursor_image);
-        cursor_texture.set_filter(FilterMode::Nearest);
-        let cursor_frame_count = cursor_flic.animations[0].len();
-        let unit_cursor = UnitCursor {
-            texture: cursor_texture,
-            width: cursor_flic.width as f32,
-            height: cursor_flic.height as f32,
-            original_width: cursor_flic.original_width.max(cursor_flic.width) as f32,
-            original_height: cursor_flic.original_height.max(cursor_flic.height) as f32,
-            offset_left: cursor_flic.offset_left as f32,
-            offset_top: cursor_flic.offset_top as f32,
-            frame_count: cursor_frame_count,
-            frame_columns: cursor_frame_count.min(4096 / cursor_flic.width),
-            frame_duration_seconds: (cursor_flic.animation_speed as f32 / 1000.0).max(0.001),
-        };
-        let default_team_palette = unit_team_palettes.first();
-        let base_media = theme.media.base_policy();
-        let bomb_effect = load_optional_effect_animation(
-            &base_media,
-            "Art/Animations/Bombs/Bomb.flc",
-            EffectColors::Team(default_team_palette),
-            |_| {},
-        )?;
-        let sam_effect = load_optional_effect_animation(
-            &base_media,
-            "Art/Animations/SAM/SamAttackA.flc",
-            EffectColors::Team(default_team_palette),
-            |_| {},
-        )?;
-        let sdi_effect = load_optional_effect_animation(
-            &base_media,
-            "Art/Animations/SDI/Laser.flc",
-            EffectColors::Team(default_team_palette),
-            |_| {},
-        )?;
-        let disorder_effect = load_optional_effect_animation(
-            &base_media,
-            "Art/Animations/Disorder/CivilDisorder.flc",
-            EffectColors::Team(None),
-            darken_smoke,
-        )?;
-        // Both volcano clips come with Conquests.
-        let eruption_effect = load_optional_effect_animation(
-            &theme.media,
-            "Art/Animations/Eruption/eruption.flc",
-            EffectColors::Own,
-            |_| {},
-        )?;
-        let volcano_smoke_effect = load_optional_effect_animation(
-            &theme.media,
-            "Art/Animations/Smolder/Volcano smoke.flc",
-            EffectColors::Own,
-            |_| {},
-        )?;
-        let mut fireworks: [Option<EffectAnimation>; 2] = Default::default();
-        for (effect, name) in fireworks.iter_mut().zip(FIREWORKS_CLIPS) {
-            *effect = load_optional_effect_animation(
-                &base_media,
-                &format!("Art/Animations/Fireworks/{name}.flc"),
-                EffectColors::Glow,
-                |_| {},
-            )?;
-        }
-        // The trajectory clips come with Play the World.
-        let mut trajectories: [Option<EffectAnimation>; 6] = Default::default();
-        for (effect, name) in trajectories.iter_mut().zip(TRAJECTORY_CLIPS) {
-            *effect = load_optional_effect_animation(
-                &theme.media,
-                &format!("Art/Animations/Trajectory/{name}.flc"),
-                EffectColors::Own,
-                |_| {},
-            )?;
-        }
+        let ImprovementArt {
+            roads,
+            railroads,
+            terrain_buildings,
+            villages,
+            pollution,
+            craters,
+            optional_improvements,
+        } = load_improvement_art(&theme, media)?;
+        let MarkerArt {
+            movement_indicators,
+            city_icons,
+            air_and_harbor_markers,
+            barracks_marker,
+            resources,
+        } = load_marker_art(&theme, media)?;
+        let CityArt {
+            ruins,
+            city_walls,
+            cities,
+        } = load_city_art(&theme, path)?;
+        let UnitAnimationSources {
+            animations: unit_animation_sources,
+            sounds: unit_sound_sources,
+        } = load_unit_animation_sources(&theme)?;
+        let unit_cursor = load_unit_cursor(&theme)?;
+        let EffectArt {
+            bomb_effect,
+            sam_effect,
+            sdi_effect,
+            disorder_effect,
+            eruption_effect,
+            volcano_smoke_effect,
+            fireworks,
+            trajectories,
+        } = load_effect_art(&theme, &unit_team_palettes)?;
         Ok(Self {
             art,
             atlas: RefCell::default(),
@@ -2409,7 +2525,7 @@ impl ArtTileset {
             disorder_effect,
             eruption_effect,
             volcano_smoke_effect,
-            unit_animation_sources: resolved_unit_paths,
+            unit_animation_sources,
             unit_sound_sources,
             animation_pacing,
             river_delta,
@@ -2887,8 +3003,7 @@ impl ArtTileset {
             let image = flic
                 .team_color_atlas(palette)
                 .map_err(|error| AssetError::decode(&source.path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
+            let texture = nearest_texture(&image);
             team_textures.insert(index, texture);
         } else {
             let (base_image, tint_image) = flic
@@ -2957,8 +3072,7 @@ impl ArtTileset {
                 .flic
                 .team_color_atlas(palette)
                 .map_err(|error| AssetError::decode(&source.path, error))?;
-            let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest);
+            let texture = nearest_texture(&image);
             art.team_textures.insert(index, texture);
         } else if art.untinted.is_none() {
             let (base_image, tint_image) = art

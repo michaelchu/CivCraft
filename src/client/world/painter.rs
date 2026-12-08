@@ -182,7 +182,7 @@ impl<'a> WorldPainter<'a> {
         let view = WorldMapView {
             viewport: Game::viewport_rect(),
             camera: self.game.camera_overview_position(),
-            zoom: self.game.zoom,
+            zoom: self.game.map_camera.zoom,
             interactive: true,
         };
         self.game.espionage_badges.borrow_mut().clear();
@@ -194,6 +194,21 @@ impl<'a> WorldPainter<'a> {
         self.assets
             .art_tileset
             .draw_base(game, x, y, center, vec2(width, height));
+    }
+
+    /// One tile's ground, features and resource, without units or cities.
+    pub(in crate::client) fn draw_tile_picture(&self, x: i32, y: i32, center: Vec2, size: Vec2) {
+        use map_layers::MapLayer;
+        self.draw_map_base(x, y, center, size.x, size.y);
+        for layer in [
+            MapLayer::Terrain,
+            MapLayer::Water,
+            MapLayer::Roads,
+            MapLayer::Special1,
+        ] {
+            let geometry = TileGeometry::new(center, size.x, size.y);
+            self.draw_map_layer(layer, x, y, geometry, false);
+        }
     }
 
     pub(super) fn draw_map_layer(
@@ -527,7 +542,7 @@ impl<'a> WorldPainter<'a> {
             .filter(|unit| !overrides.contains_key(&unit.id))
             .chain(overridden_units)
             .filter(|unit| {
-                unit.visible && (unit.transport.is_none() || Some(unit.id) == game.selected_unit)
+                unit.visible && (unit.transport.is_none() || Some(unit.id) == game.selection.unit)
             });
         let mut stacks: std::collections::HashMap<(i32, i32), (RenderedUnitView, usize)> =
             std::collections::HashMap::new();
@@ -537,14 +552,14 @@ impl<'a> WorldPainter<'a> {
                 // A city's selected/playback unit wins; otherwise prefer its
                 // fortified garrison over ordinary inactive units.
                 (
-                    u8::from(city_tile && Some(u.id) != game.selected_unit),
+                    u8::from(city_tile && Some(u.id) != game.selection.unit),
                     u8::from(!game.playback.is_active(u.id)),
-                    u8::from(!game.selected_units.contains(&u.id)),
+                    u8::from(!game.selection.units.contains(&u.id)),
                     u8::from(
                         city_tile
                             && !matches!(u.state, UnitState::Fortifying | UnitState::Fortified),
                     ),
-                    unit_draw_priority(u, game.selected_unit),
+                    unit_draw_priority(u, game.selection.unit),
                 )
             };
             if let Some(entry) = stacks.get_mut(&(unit.x, unit.y)) {
@@ -578,7 +593,7 @@ impl<'a> WorldPainter<'a> {
             self.draw_map_base(x, y, center, tile_w, tile_h);
         }
         if view.interactive
-            && let Some(unit_id) = game.selected_unit
+            && let Some(unit_id) = game.selection.unit
             && let Some((targets, color)) = match game.targeting {
                 TargetingMode::Bombard { precision, .. } => Some((
                     if precision {
@@ -714,14 +729,15 @@ impl<'a> WorldPainter<'a> {
             if let Some((unit, count)) = stacks.get(&(x, y)) {
                 // All visible city stacks use their representative unit, including
                 // idle defenders. Focused units have a later foreground layer.
-                if Some(unit.id) != game.selected_unit && !game.playback.is_active(unit.id) {
+                if Some(unit.id) != game.selection.unit && !game.playback.is_active(unit.id) {
                     let action = unit_animation_action(unit);
                     let (action, progress, duration) = unit_animation_progress(
                         action,
                         false,
                         self.assets.art_tileset.fidget_pacing(unit.kind),
                         self.game
-                            .fortify_animation_started_at
+                            .unit_audio
+                            .fortify_started_at
                             .get(&unit.id)
                             .copied(),
                     );
@@ -736,7 +752,7 @@ impl<'a> WorldPainter<'a> {
         }
         for &(x, y, center) in &order {
             if let Some((unit, count)) = stacks.get(&(x, y))
-                && Some(unit.id) == game.selected_unit
+                && Some(unit.id) == game.selection.unit
                 && !game.playback.is_active(unit.id)
             {
                 let action = unit_animation_action(unit);
@@ -745,7 +761,8 @@ impl<'a> WorldPainter<'a> {
                     true,
                     self.assets.art_tileset.fidget_pacing(unit.kind),
                     self.game
-                        .fortify_animation_started_at
+                        .unit_audio
+                        .fortify_started_at
                         .get(&unit.id)
                         .copied(),
                 );

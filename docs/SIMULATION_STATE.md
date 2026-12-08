@@ -85,6 +85,25 @@ provides the same rounded RGB bytes used by minimap observations. Only the
 client's color adapters construct Macroquad colors. The minimap snapshot contract
 and desktop gating of PNG export remain unchanged.
 
+## Climate
+
+`sim/climate::ClimateState` owns the pollution and fallout pressure and the
+contaminated-tile counts from the last environmental update. Both are saved. The
+save format keeps them in separate places, so the state is rebuilt from the two
+parts on load.
+
+## Volcano warnings and outbreak reports
+
+`sim/volcanoes::VolcanoState` owns the smoking volcanoes and the turns left
+before each erupts. `sim/disease::OutbreakReports` owns the outbreaks the player
+has not yet read, oldest first. Both are saved.
+
+## Space race
+
+`sim/spaceship::SpaceRace` owns every civilization's ship, in player slot order,
+and whether the Apollo Program has been completed. Both are saved. A civilization
+created during play gets an empty ship through the same owner.
+
 ## Durable knowledge and scheduled decisions
 
 `observed_map` contains remembered player knowledge and remains in campaign

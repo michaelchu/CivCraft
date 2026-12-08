@@ -45,7 +45,7 @@ impl StrategicPriorities {
 
 impl Simulation {
     pub(super) fn ai_space_commitment(&self, owner: usize) -> bool {
-        let ship = &self.spaceships[owner];
+        let ship = self.space_race.ship(owner);
         if !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace) {
             return false;
         }

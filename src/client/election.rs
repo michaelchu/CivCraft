@@ -14,7 +14,7 @@ impl Game {
     pub(super) fn unseen_election(&self) -> Option<&Election> {
         self.sim
             .last_election()
-            .filter(|election| self.election_seen != Some(election.turn))
+            .filter(|election| self.ceremonies.election_seen != Some(election.turn))
     }
 
     pub(super) fn draw_election(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -80,7 +80,10 @@ impl Game {
             }
         }
 
-        let picked = self.election_choice.min(rows.len().saturating_sub(1));
+        let picked = self
+            .ceremonies
+            .election_choice
+            .min(rows.len().saturating_sub(1));
         let accept = match self.sim.election_question() {
             Some(ElectionQuestion::Hold) => UiAction::HoldElection(picked == 0),
             Some(ElectionQuestion::Ballot(_)) => {

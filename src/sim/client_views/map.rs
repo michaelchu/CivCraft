@@ -3,7 +3,7 @@
 use super::super::{City, HUMAN, ObservedCity, Simulation, Unit};
 use super::{
     Building, MinimapCityView, MinimapTileView, Production, RenderTileView, RenderedCityView,
-    RenderedUnitView,
+    RenderedUnitView, TileInfoView,
 };
 
 impl Simulation {
@@ -22,6 +22,7 @@ impl Simulation {
         let tile = known.unwrap_or_else(|| self.tile(x, y));
         MinimapTileView {
             terrain: tile.terrain,
+            owner: self.territory_border_owner_view(x, y),
             seen: known.is_some(),
             visible: tile.visible,
         }
@@ -46,7 +47,7 @@ impl Simulation {
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
-            smoking: self.tile(x, y).visible && self.smoking_volcanoes.contains_key(&(x, y)),
+            smoking: self.tile(x, y).visible && self.volcanoes.is_smoking((x, y)),
             base: tile.base,
             mine: tile.mine,
             oil_well: tile.oil_well,
@@ -54,6 +55,68 @@ impl Simulation {
             seen: known.is_some(),
             visible: tile.visible,
         }
+    }
+
+    /// What the Terrain Info panel says about a tile the player has seen.
+    pub(crate) fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
+        let tile = self.human_known_tile(x, y)?;
+        let mut names = vec![tile.terrain.name().to_owned()];
+        // Output depends on who works the tile, so ask the nearest own city.
+        // Before the first one, give what the land yields by nature.
+        let nearest = self
+            .cities
+            .iter()
+            .filter(|city| city.owner == HUMAN)
+            .min_by_key(|city| self.map_distance(city.x, city.y, x, y));
+        let (food, shields, gold) = if let Some(city) = nearest {
+            let celebrating = self.base_city_celebrating(city);
+            self.ruleset_city_tile_yields(
+                city,
+                (x, y),
+                tile,
+                (city.x, city.y) == (x, y),
+                celebrating,
+                None,
+                self.players[city.owner].government,
+            )
+        } else {
+            let resource = tile
+                .active_resource()
+                .filter(|&resource| self.resource_visible_to(HUMAN, resource));
+            tile.terrain.yields_with_resource(resource, tile.river)
+        };
+        if let Some(resource) = tile
+            .active_resource()
+            .filter(|&resource| self.resource_visible_to(HUMAN, resource))
+        {
+            names.push(format!("{resource:?}"));
+        }
+        if let Some(base) = tile.base {
+            names.push(format!("{base:?}"));
+        }
+        let features = [
+            (tile.river, "River"),
+            (tile.road, "Road"),
+            (tile.railroad, "Railroad"),
+            (tile.irrigation, "Irrigation"),
+            (tile.farmland, "Farmland"),
+            (tile.mine, "Mine"),
+            (tile.oil_well, "Oil well"),
+            (tile.oil_platform, "Offshore platform"),
+            (tile.pollution, "Pollution"),
+            (tile.fallout, "Fallout"),
+            (tile.craters, "Craters"),
+        ]
+        .into_iter()
+        .filter(|&(present, _)| present)
+        .map(|(_, name)| name.to_owned());
+        names.extend(features);
+        Some(TileInfoView {
+            names,
+            food,
+            shields,
+            gold,
+        })
     }
 
     pub(crate) fn minimap_city_views(&self) -> Vec<MinimapCityView> {

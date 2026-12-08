@@ -62,8 +62,8 @@ pub(crate) use client_views::{
     Citizen, CityListRow, CityManagerView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView,
     GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Nation, RenderTileView,
     RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
-    SpaceshipAssemblyView, SpaceshipPartView, TechnologyResearchView, TopBarView, UnitActionView,
-    UnitContextView, UnitFidgetView,
+    SpaceshipAssemblyView, SpaceshipPartView, TechnologyResearchView, TileInfoView, TopBarView,
+    UnitActionView, UnitContextView, UnitFidgetView,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use diplomacy::{EspionageAssets, EspionageRivalView};
@@ -80,6 +80,7 @@ pub(crate) use diplomacy::VassalTerms;
 #[cfg(any(test, feature = "scenarios"))]
 pub(crate) use diplomacy::{VassalKind, WarObjectiveKind};
 pub(crate) use disease::Outbreak;
+use disease::OutbreakReports;
 mod tech_trade;
 mod trade_routes;
 #[cfg(test)]
@@ -148,10 +149,10 @@ mod united_nations;
 pub(crate) use united_nations::{Election, ElectionQuestion};
 mod unit_lifecycle;
 mod unit_recovery;
-use climate::ClimatePressure;
+use climate::{ClimatePressure, ClimateState};
 pub(crate) use pillage::PillageTarget;
 pub(crate) use pollution::Contamination;
-use spaceship::Spaceship;
+use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
 pub(crate) mod drive;
 #[cfg(any(test, feature = "scenarios"))]
@@ -180,6 +181,7 @@ pub(crate) use verdict::{GameResult, VerdictView, VictoryKind};
 mod veterancy;
 mod villages;
 mod volcanoes;
+use volcanoes::VolcanoState;
 mod war_weariness;
 mod workers;
 mod worklist;
@@ -292,10 +294,9 @@ pub(crate) struct Simulation {
     caches: caches::QueryCaches,
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
-    spaceships: Vec<Spaceship>,
+    space_race: SpaceRace,
     nation_scores: Vec<NationScore>,
     diplomacy: diplomacy::DiplomacyState,
-    apollo_completed: bool,
     /// Technologies ever discovered by any civilization, including advances
     /// later lost to upkeep. Freeciv's `survives=true, range=World` checks use
     /// this monotonic campaign history.
@@ -318,16 +319,14 @@ pub(crate) struct Simulation {
     game_over: Option<String>,
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
-    outbreaks: Vec<Outbreak>,
-    climate_pressure: [ClimatePressure; 2],
-    climate_current: [i32; 2],
+    outbreaks: OutbreakReports,
+    climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     city_founders: std::collections::BTreeMap<u32, usize>,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
     governors: governor::Governors,
     city_rapture: std::collections::BTreeMap<u32, i32>,
-    /// Volcanoes giving warning, with the turns left before each erupts.
-    smoking_volcanoes: std::collections::BTreeMap<(i32, i32), i32>,
+    volcanoes: VolcanoState,
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
     founder_phase: bool,
@@ -562,10 +561,9 @@ impl Simulation {
             caches: Default::default(),
             trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
-            spaceships: vec![Spaceship::default(); players.len()],
+            space_race: SpaceRace::new(players.len()),
             nation_scores: vec![NationScore::default(); players.len()],
             diplomacy: Default::default(),
-            apollo_completed: false,
             global_advances,
             players,
             government_adoptions: vec![0; Government::count()],
@@ -625,14 +623,13 @@ impl Simulation {
             game_result: None,
             conquests: Default::default(),
             outbreaks: Default::default(),
-            climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
-            climate_current: [0; 2],
+            climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
             city_founders: Default::default(),
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),
             city_rapture: Default::default(),
-            smoking_volcanoes: Default::default(),
+            volcanoes: Default::default(),
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),
             founder_phase: false,

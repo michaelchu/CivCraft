@@ -247,7 +247,7 @@ impl Game {
                     .push((Rect::new(box_left, top, side_width, height), city.owner));
             }
         }
-        if self.selected_city == Some(city.id) {
+        if self.selection.city == Some(city.id) {
             draw_diamond_lines(
                 center,
                 TILE_W * zoom * 0.88,
@@ -276,8 +276,8 @@ impl Game {
         let unit_zoom = zoom * WORLD_ART_SCALE;
         let unit_w = 58.0 * unit_zoom;
         let unit_h = 44.0 * unit_zoom;
-        let is_selected = self.selected_unit == Some(unit.id);
-        let is_group_selected = self.selected_units.contains(&unit.id);
+        let is_selected = self.selection.unit == Some(unit.id);
+        let is_group_selected = self.selection.units.contains(&unit.id);
         if is_selected {
             assets.art_tileset.draw_unit_cursor(center, zoom);
         } else if is_group_selected {

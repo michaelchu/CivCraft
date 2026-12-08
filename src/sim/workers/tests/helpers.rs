@@ -30,7 +30,7 @@ impl super::Simulation {
         }
         self.create_city(1, 20, 20);
         self.tile_mut(20, 20).pollution = true;
-        self.climate_current[0] = 1000;
+        self.climate.set_current([1000, 0]);
         let far = offset_native_by_map(20, 20, -4, 0);
         let near = offset_native_by_map(20, 20, 1, 0);
         // Road-only approach makes the far worker arrive next phase.
@@ -59,7 +59,7 @@ impl super::Simulation {
             .is_some_and(|u| u.work_kind != Some(WorkKind::Clean(Contamination::Pollution)));
         self.units.clear();
         self.tile_mut(20, 20).pollution = false;
-        self.climate_current[0] = 0;
+        self.climate.set_current([0, 0]);
         self.cities[0].owner = HUMAN;
         self.players[HUMAN].known.clear();
         for tile in &mut self.tiles {

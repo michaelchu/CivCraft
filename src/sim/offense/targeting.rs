@@ -6,6 +6,28 @@ use super::{
     campaign_move_fragments, kill_desire,
 };
 
+/// Read-only inputs of one offensive target search.
+struct TargetSearchContext<'a> {
+    seed: &'a Unit,
+    output: i32,
+    assigned: &'a std::collections::HashMap<u32, (i32, i32)>,
+    virtual_unit: bool,
+    rating: i32,
+    connectivity: &'a crate::sim::ai::MovementConnectivity,
+    invasion_support: &'a std::collections::BTreeMap<u32, (i32, i32)>,
+}
+
+/// What the search has found so far and the pathing state it reuses.
+struct TargetSearchState<'a> {
+    map: NormalPaths,
+    best: Option<OffensiveTarget>,
+    fallback: f32,
+    ferry_initialized: bool,
+    ferry: Option<Unit>,
+    ferry_map: Option<NormalPaths>,
+    deferred_over_horizon: Vec<&'a City>,
+}
+
 impl super::Simulation {
     pub(in crate::sim) fn offensive_beachhead(
         &self,
@@ -238,17 +260,11 @@ impl super::Simulation {
         self.trace.count_operation("offensive.target_searches", 1);
         let virtual_unit = seed.id == 0;
         let rating = Self::offensive_attack_rating(seed);
-        let hostile = |owner| {
-            if virtual_unit {
-                self.ai_potentially_hostile(seed.owner, owner)
-            } else {
-                self.at_war(seed.owner, owner)
-            }
-        };
+        let hostile = |owner| self.search_hostile(seed, virtual_unit, owner);
         if rating == 0 || !(0..self.players.len()).any(hostile) {
             return None;
         }
-        let mut map = NormalPaths::attack_map(self, seed);
+        let map = NormalPaths::attack_map(self, seed);
         let connectivity = self.movement_connectivity(seed.owner);
         let cached;
         let live;
@@ -263,17 +279,29 @@ impl super::Simulation {
             live = self.invasion_support_many(seed.owner, &target_cities, seed.id);
             &live
         };
-        let mut best: Option<OffensiveTarget> = None;
-        let mut fallback = 0.0_f32;
-        let mut ferry_initialized = seed.kind.is_naval();
-        let mut ferry = None;
-        let mut ferry_map = None;
-        let mut deferred_over_horizon: Vec<&City> = Vec::new();
+        let ctx = TargetSearchContext {
+            seed,
+            output,
+            assigned,
+            virtual_unit,
+            rating,
+            connectivity: &connectivity,
+            invasion_support,
+        };
+        let mut state = TargetSearchState {
+            map,
+            best: None,
+            fallback: 0.0,
+            ferry_initialized: seed.kind.is_naval(),
+            ferry: None,
+            ferry_map: None,
+            deferred_over_horizon: Vec::new(),
+        };
         for pass in 0..2 {
             if pass == 1
                 && (!virtual_unit
-                    || best.as_ref().is_some_and(|target| target.want > 0.0)
-                    || deferred_over_horizon.is_empty())
+                    || state.best.as_ref().is_some_and(|target| target.want > 0.0)
+                    || state.deferred_over_horizon.is_empty())
             {
                 break;
             }
@@ -288,310 +316,385 @@ impl super::Simulation {
                     })
                     .collect()
             } else {
-                std::mem::take(&mut deferred_over_horizon)
+                std::mem::take(&mut state.deferred_over_horizon)
             };
-            for enemy in pass_cities {
-                let mut by_boat = false;
-                let direct_possible = connectivity.can_directly_reach_tile(
-                    self,
-                    seed.kind,
-                    (seed.x, seed.y),
-                    (enemy.x, enemy.y),
-                    false,
+            self.search_enemy_cities(&ctx, &mut state, pass_cities, bounded);
+            if bounded {
+                self.scan_enemy_units(&ctx, &mut state);
+            }
+        }
+        self.finish_target_plan(&ctx, state)
+    }
+
+    fn search_hostile(&self, seed: &Unit, virtual_unit: bool, owner: usize) -> bool {
+        if virtual_unit {
+            self.ai_potentially_hostile(seed.owner, owner)
+        } else {
+            self.at_war(seed.owner, owner)
+        }
+    }
+
+    /// Score each candidate city: how many turns away it is, then how much
+    /// the attack is worth. Updates the search's best target and fallback.
+    fn search_enemy_cities<'a>(
+        &'a self,
+        ctx: &TargetSearchContext,
+        state: &mut TargetSearchState<'a>,
+        pass_cities: Vec<&'a City>,
+        bounded: bool,
+    ) {
+        let virtual_unit = ctx.virtual_unit;
+        for enemy in pass_cities {
+            let Some((turns, by_boat)) = self.city_travel_turns(ctx, state, enemy, bounded) else {
+                continue;
+            };
+            // Beyond the attack horizon a city can only serve as the
+            // production advisor's fallback until it finds a positive target.
+            if turns > 10 {
+                if bounded && virtual_unit {
+                    state.deferred_over_horizon.push(enemy);
+                    continue;
+                }
+                if !virtual_unit || state.best.as_ref().is_some_and(|target| target.want > 0.0) {
+                    continue;
+                }
+            }
+            self.score_enemy_city(ctx, state, enemy, turns, by_boat);
+        }
+    }
+
+    /// Turns to reach `enemy` overland or by ferry, and whether a boat is
+    /// needed. `None` when it is out of reach (deferred past the horizon).
+    fn city_travel_turns<'a>(
+        &self,
+        ctx: &TargetSearchContext,
+        state: &mut TargetSearchState<'a>,
+        enemy: &'a City,
+        bounded: bool,
+    ) -> Option<(i32, bool)> {
+        let profiler = self.trace.profiler();
+        let seed = ctx.seed;
+        let virtual_unit = ctx.virtual_unit;
+        let connectivity = ctx.connectivity;
+        let mut by_boat = false;
+        let direct_possible = connectivity.can_directly_reach_tile(
+            self,
+            seed.kind,
+            (seed.x, seed.y),
+            (enemy.x, enemy.y),
+            false,
+        );
+        let mut direct = {
+            let _direct_profile = profiler.scope("offense.target_search.direct");
+            if !direct_possible {
+                None
+            } else if bounded {
+                state.map.position_turn_within(self, enemy.x, enemy.y, 10)
+            } else {
+                state.map.position_turn(self, enemy.x, enemy.y)
+            }
+        };
+        if direct.is_none() && !state.ferry_initialized {
+            let _ferry_profile = profiler.scope("offense.target_search.ferry_init");
+            state.ferry = if virtual_unit {
+                self.offensive_ferry_candidate(seed)
+            } else {
+                self.offensive_find_ferry(seed)
+            };
+            state.ferry_map = state.ferry.as_ref().map(|boat| {
+                let key = (
+                    boat.owner,
+                    boat.kind.index(),
+                    boat.x,
+                    boat.y,
+                    boat.moves_left,
+                    boat.hp,
+                    boat.veteran,
                 );
-                let mut direct = {
-                    let _direct_profile = profiler.scope("offense.target_search.direct");
-                    if !direct_possible {
-                        None
-                    } else if bounded {
-                        map.position_turn_within(self, enemy.x, enemy.y, 10)
-                    } else {
-                        map.position_turn(self, enemy.x, enemy.y)
-                    }
-                };
-                if direct.is_none() && !ferry_initialized {
-                    let _ferry_profile = profiler.scope("offense.target_search.ferry_init");
-                    ferry = if virtual_unit {
-                        self.offensive_ferry_candidate(seed)
-                    } else {
-                        self.offensive_find_ferry(seed)
-                    };
-                    ferry_map = ferry.as_ref().map(|boat| {
-                        let key = (
-                            boat.owner,
-                            boat.kind.index(),
-                            boat.x,
-                            boat.y,
-                            boat.moves_left,
-                            boat.hp,
-                            boat.veteran,
-                        );
-                        if self.ai.advisor_cache.active()
-                            && let Some(cached) =
-                                self.ai.advisor_cache.memos().take_overlap_map(key)
-                        {
-                            cached
-                        } else {
-                            NormalPaths::overlap_map(self, boat)
-                        }
-                    });
-                    ferry_initialized = true;
-                }
-                if direct.is_none() && direct_possible && bounded && ferry_map.is_some() {
-                    let _direct_profile = profiler.scope("offense.target_search.direct");
-                    // Only use a ferry when the enemy city is truly unreachable
-                    // by land, not merely farther than 10 turns on the same landmass.
-                    direct = map.position_turn(self, enemy.x, enemy.y);
-                }
-                let turns = if let Some(turns) = direct {
-                    turns
-                } else if let Some(fmap) = ferry_map.as_mut() {
-                    let _ferry_profile = profiler.scope("offense.target_search.ferry_beachhead");
-                    let ferry_max_cost = bounded.then(|| {
-                        let boat_rate = ferry
-                            .as_ref()
-                            .map_or(campaign_move_fragments(), |boat| self.unit_move_rate(boat));
-                        11_i32.saturating_mul(boat_rate)
-                    });
-                    let Some((x, y, beach)) = self.offensive_beachhead_within(
-                        fmap,
-                        seed.kind,
-                        seed.owner,
-                        enemy.x,
-                        enemy.y,
-                        ferry_max_cost,
-                    ) else {
-                        if bounded && virtual_unit {
-                            deferred_over_horizon.push(enemy);
-                        }
-                        continue;
-                    };
-                    by_boat = true;
-                    let mut turns =
-                        fmap.position_turn(self, x, y).unwrap() + i32::from((x, y) != beach);
-                    if let Some(boat) = ferry.as_ref()
-                        && boat.id != 0
-                        && (boat.x, boat.y) != (seed.x, seed.y)
-                    {
-                        let walk = if bounded {
-                            map.position_turn_within(self, boat.x, boat.y, (10 - turns).max(0))
-                        } else {
-                            map.position_turn(self, boat.x, boat.y)
-                        };
-                        let Some(walk) = walk else {
-                            if bounded && virtual_unit {
-                                deferred_over_horizon.push(enemy);
-                            }
-                            continue;
-                        };
-                        turns += walk;
-                    }
-                    turns
+                if self.ai.advisor_cache.active()
+                    && let Some(cached) = self.ai.advisor_cache.memos().take_overlap_map(key)
+                {
+                    cached
                 } else {
+                    NormalPaths::overlap_map(self, boat)
+                }
+            });
+            state.ferry_initialized = true;
+        }
+        if direct.is_none() && direct_possible && bounded && state.ferry_map.is_some() {
+            let _direct_profile = profiler.scope("offense.target_search.direct");
+            // Only use a ferry when the enemy city is truly unreachable
+            // by land, not merely farther than 10 turns on the same landmass.
+            direct = state.map.position_turn(self, enemy.x, enemy.y);
+        }
+        let turns = if let Some(turns) = direct {
+            turns
+        } else if let Some(fmap) = state.ferry_map.as_mut() {
+            let _ferry_profile = profiler.scope("offense.target_search.ferry_beachhead");
+            let ferry_max_cost = bounded.then(|| {
+                let boat_rate = state
+                    .ferry
+                    .as_ref()
+                    .map_or(campaign_move_fragments(), |boat| self.unit_move_rate(boat));
+                11_i32.saturating_mul(boat_rate)
+            });
+            let Some((x, y, beach)) = self.offensive_beachhead_within(
+                fmap,
+                seed.kind,
+                seed.owner,
+                enemy.x,
+                enemy.y,
+                ferry_max_cost,
+            ) else {
+                if bounded && virtual_unit {
+                    state.deferred_over_horizon.push(enemy);
+                }
+                return None;
+            };
+            by_boat = true;
+            let mut turns = fmap.position_turn(self, x, y).unwrap() + i32::from((x, y) != beach);
+            if let Some(boat) = state.ferry.as_ref()
+                && boat.id != 0
+                && (boat.x, boat.y) != (seed.x, seed.y)
+            {
+                let walk = if bounded {
+                    state
+                        .map
+                        .position_turn_within(self, boat.x, boat.y, (10 - turns).max(0))
+                } else {
+                    state.map.position_turn(self, boat.x, boat.y)
+                };
+                let Some(walk) = walk else {
                     if bounded && virtual_unit {
-                        deferred_over_horizon.push(enemy);
+                        state.deferred_over_horizon.push(enemy);
                     }
+                    return None;
+                };
+                turns += walk;
+            }
+            turns
+        } else {
+            if bounded && virtual_unit {
+                state.deferred_over_horizon.push(enemy);
+            }
+            return None;
+        };
+        Some((turns, by_boat))
+    }
+
+    /// Value of attacking `enemy` (`turns` away); records it as the best
+    /// target or fallback when it beats the current one.
+    fn score_enemy_city(
+        &self,
+        ctx: &TargetSearchContext,
+        state: &mut TargetSearchState,
+        enemy: &City,
+        turns: i32,
+        by_boat: bool,
+    ) {
+        let profiler = self.trace.profiler();
+        let seed = ctx.seed;
+        let output = ctx.output;
+        let assigned = ctx.assigned;
+        let virtual_unit = ctx.virtual_unit;
+        let rating = ctx.rating;
+        let invasion_support = ctx.invasion_support;
+        let _score_profile = profiler.scope("offense.target_search.city_scoring");
+        let (defender, vulnerability) = if virtual_unit && self.ai.advisor_cache.active() {
+            let key = (
+                enemy.id,
+                seed.owner,
+                seed.kind.index(),
+                seed.veteran,
+                turns <= 1,
+                virtual_unit,
+            );
+            if let Some(cached) = self.ai.advisor_cache.memos().anticipated_defender(key) {
+                cached
+            } else {
+                let defender = self.anticipated_city_defender(enemy, seed, turns, virtual_unit);
+                let vulnerability = defender.as_ref().map_or(0, |d| {
+                    self.offensive_defense_squared(d, seed.kind, enemy.x, enemy.y, virtual_unit)
+                });
+                let entry = (defender, vulnerability);
+                self.ai
+                    .advisor_cache
+                    .memos()
+                    .remember_anticipated_defender(key, entry.clone());
+                entry
+            }
+        } else {
+            let defender = self.anticipated_city_defender(enemy, seed, turns, virtual_unit);
+            let vulnerability = defender.as_ref().map_or(0, |d| {
+                self.offensive_defense_squared(d, seed.kind, enemy.x, enemy.y, virtual_unit)
+            });
+            (defender, vulnerability)
+        };
+        let mut benefit = defender
+            .as_ref()
+            .map_or(0.0, |d| d.kind.stats().cost as f32);
+        let (helper, helper_cost) = self.offensive_helpers(seed, enemy, assigned);
+        let (invaders, occupiers) = invasion_support.get(&enemy.id).copied().unwrap_or_default();
+        let victims = self.tile_units_ordered(enemy.x, enemy.y).count() as i32;
+        let reserves = invaders - victims
+            + if !virtual_unit {
+                0
+            } else if seed.kind.has_flag(UnitFlag::OneAttack) {
+                1
+            } else {
+                seed.kind.stats().moves * campaign_move_fragments()
+            };
+        if reserves > 0 && (seed.kind.can_occupy_city() || occupiers > 0) {
+            benefit += (self.cached_advisor_city_output(enemy) * reserves / 5) as f32;
+        }
+        let power = (rating + helper).pow(2);
+        let mut want = if !seed.kind.can_occupy_city() && defender.is_none() || turns > 10 {
+            0.0
+        } else if seed.kind.can_occupy_city() && occupiers == 0 && (invaders > 0 || victims == 0) {
+            (seed.kind.stats().cost * 17) as f32
+        } else {
+            kill_desire(
+                benefit,
+                power,
+                seed.kind.stats().cost + helper_cost,
+                vulnerability,
+                victims + 1,
+            )
+        };
+        want -= (turns * 17) as f32;
+        let new_ferry = by_boat && state.ferry.as_ref().is_some_and(|f| f.id == 0);
+        let cost = Self::offensive_balanced_cost(seed.kind)
+            + if new_ferry {
+                state.ferry.as_ref().unwrap().kind.stats().cost
+            } else {
+                0
+            };
+        want = Self::amortize_attack(want, turns.max(1), cost, output);
+        let choose_fallback = virtual_unit
+            && want <= 0.0
+            && state.best.as_ref().is_none_or(|old| old.want <= 0.0)
+            && {
+                let bk = Self::amortize_attack(benefit * 17.0, turns.max(1), cost, output);
+                if bk > state.fallback {
+                    state.fallback = bk;
+                    true
+                } else {
+                    false
+                }
+            };
+        if choose_fallback || want > state.best.as_ref().map_or(0.0, |old| old.want) {
+            state.best = Some(OffensiveTarget {
+                path: Vec::new(),
+                x: enemy.x,
+                y: enemy.y,
+                city: Some(enemy.id),
+                turns,
+                want,
+                ferry: by_boat.then(|| state.ferry.clone().unwrap()),
+                new_ferry,
+            });
+        }
+    }
+
+    /// Consider hostile field units that could be attacked within the horizon.
+    fn scan_enemy_units(&self, ctx: &TargetSearchContext, state: &mut TargetSearchState) {
+        let profiler = self.trace.profiler();
+        let _unit_profile = profiler.scope("offense.target_search.unit_scan");
+        let hostile = |owner| self.search_hostile(ctx.seed, ctx.virtual_unit, owner);
+        let seed = ctx.seed;
+        let output = ctx.output;
+        let virtual_unit = ctx.virtual_unit;
+        let rating = ctx.rating;
+        let connectivity = ctx.connectivity;
+        let _unit_profile = profiler.scope("offense.target_search.unit_scan");
+        let balanced_cost = Self::offensive_balanced_cost(seed.kind);
+        let seed_cost = seed.kind.stats().cost;
+        let rating_sq = rating * rating;
+        for owner in 0..self.players.len() {
+            if !hostile(owner) {
+                continue;
+            }
+            for enemy in self.player_units_ordered(owner) {
+                if !self.tile(enemy.x, enemy.y).known_by[seed.owner]
+                    || self.any_city_at_cached(enemy.x, enemy.y)
+                    || virtual_unit && !enemy.kind.has_hostile_action()
+                    || !self.offensive_can_attack(seed.kind, enemy.x, enemy.y)
+                    || !connectivity.can_directly_reach_tile(
+                        self,
+                        seed.kind,
+                        (seed.x, seed.y),
+                        (enemy.x, enemy.y),
+                        true,
+                    )
+                {
+                    continue;
+                }
+                let current_best_want = state.best.as_ref().map_or(0.0, |old| old.want);
+                let vulnerability = self.offensive_defense_squared(
+                    enemy,
+                    seed.kind,
+                    enemy.x,
+                    enemy.y,
+                    virtual_unit,
+                );
+                let raw_desire = kill_desire(
+                    enemy.kind.stats().cost as f32,
+                    rating_sq,
+                    seed_cost,
+                    vulnerability,
+                    1,
+                );
+                if Self::amortize_attack(raw_desire, 1, balanced_cost, output) <= current_best_want
+                {
+                    continue;
+                }
+                if self.best_defender_id(seed, enemy.x, enemy.y) != Some(enemy.id) {
+                    continue;
+                }
+                let Some(turns) = state.map.position_turn_within(self, enemy.x, enemy.y, 10) else {
                     continue;
                 };
-                // Beyond the attack horizon a city can only serve as the
-                // production advisor's fallback until it finds a positive target.
                 if turns > 10 {
-                    if bounded && virtual_unit {
-                        deferred_over_horizon.push(enemy);
-                        continue;
-                    }
-                    if !virtual_unit || best.as_ref().is_some_and(|target| target.want > 0.0) {
-                        continue;
-                    }
+                    continue;
                 }
-                let _score_profile = profiler.scope("offense.target_search.city_scoring");
-                let (defender, vulnerability) = if virtual_unit && self.ai.advisor_cache.active() {
-                    let key = (
-                        enemy.id,
-                        seed.owner,
-                        seed.kind.index(),
-                        seed.veteran,
-                        turns <= 1,
-                        virtual_unit,
-                    );
-                    if let Some(cached) = self.ai.advisor_cache.memos().anticipated_defender(key) {
-                        cached
-                    } else {
-                        let defender =
-                            self.anticipated_city_defender(enemy, seed, turns, virtual_unit);
-                        let vulnerability = defender.as_ref().map_or(0, |d| {
-                            self.offensive_defense_squared(
-                                d,
-                                seed.kind,
-                                enemy.x,
-                                enemy.y,
-                                virtual_unit,
-                            )
-                        });
-                        let entry = (defender, vulnerability);
-                        self.ai
-                            .advisor_cache
-                            .memos()
-                            .remember_anticipated_defender(key, entry.clone());
-                        entry
-                    }
-                } else {
-                    let defender = self.anticipated_city_defender(enemy, seed, turns, virtual_unit);
-                    let vulnerability = defender.as_ref().map_or(0, |d| {
-                        self.offensive_defense_squared(d, seed.kind, enemy.x, enemy.y, virtual_unit)
-                    });
-                    (defender, vulnerability)
-                };
-                let mut benefit = defender
-                    .as_ref()
-                    .map_or(0.0, |d| d.kind.stats().cost as f32);
-                let (helper, helper_cost) = self.offensive_helpers(seed, enemy, assigned);
-                let (invaders, occupiers) =
-                    invasion_support.get(&enemy.id).copied().unwrap_or_default();
-                let victims = self.tile_units_ordered(enemy.x, enemy.y).count() as i32;
-                let reserves = invaders - victims
-                    + if !virtual_unit {
-                        0
-                    } else if seed.kind.has_flag(UnitFlag::OneAttack) {
-                        1
-                    } else {
-                        seed.kind.stats().moves * campaign_move_fragments()
-                    };
-                if reserves > 0 && (seed.kind.can_occupy_city() || occupiers > 0) {
-                    benefit += (self.cached_advisor_city_output(enemy) * reserves / 5) as f32;
-                }
-                let power = (rating + helper).pow(2);
-                let mut want = if !seed.kind.can_occupy_city() && defender.is_none() || turns > 10 {
-                    0.0
-                } else if seed.kind.can_occupy_city()
-                    && occupiers == 0
-                    && (invaders > 0 || victims == 0)
-                {
-                    (seed.kind.stats().cost * 17) as f32
-                } else {
-                    kill_desire(
-                        benefit,
-                        power,
-                        seed.kind.stats().cost + helper_cost,
-                        vulnerability,
-                        victims + 1,
-                    )
-                };
-                want -= (turns * 17) as f32;
-                let new_ferry = by_boat && ferry.as_ref().is_some_and(|f| f.id == 0);
-                let cost = Self::offensive_balanced_cost(seed.kind)
-                    + if new_ferry {
-                        ferry.as_ref().unwrap().kind.stats().cost
-                    } else {
-                        0
-                    };
-                want = Self::amortize_attack(want, turns.max(1), cost, output);
-                let choose_fallback = virtual_unit
-                    && want <= 0.0
-                    && best.as_ref().is_none_or(|old| old.want <= 0.0)
-                    && {
-                        let bk = Self::amortize_attack(benefit * 17.0, turns.max(1), cost, output);
-                        if bk > fallback {
-                            fallback = bk;
-                            true
-                        } else {
-                            false
-                        }
-                    };
-                if choose_fallback || want > best.as_ref().map_or(0.0, |old| old.want) {
-                    best = Some(OffensiveTarget {
+                let want = Self::amortize_attack(
+                    raw_desire - (turns * 17) as f32,
+                    turns.max(1),
+                    balanced_cost,
+                    output,
+                );
+                if want > current_best_want {
+                    state.best = Some(OffensiveTarget {
                         path: Vec::new(),
                         x: enemy.x,
                         y: enemy.y,
-                        city: Some(enemy.id),
+                        city: None,
                         turns,
                         want,
-                        ferry: by_boat.then(|| ferry.clone().unwrap()),
-                        new_ferry,
+                        ferry: None,
+                        new_ferry: false,
                     });
                 }
             }
-            if bounded {
-                let _unit_profile = profiler.scope("offense.target_search.unit_scan");
-                let balanced_cost = Self::offensive_balanced_cost(seed.kind);
-                let seed_cost = seed.kind.stats().cost;
-                let rating_sq = rating * rating;
-                for owner in 0..self.players.len() {
-                    if !hostile(owner) {
-                        continue;
-                    }
-                    for enemy in self.player_units_ordered(owner) {
-                        if !self.tile(enemy.x, enemy.y).known_by[seed.owner]
-                            || self.any_city_at_cached(enemy.x, enemy.y)
-                            || virtual_unit && !enemy.kind.has_hostile_action()
-                            || !self.offensive_can_attack(seed.kind, enemy.x, enemy.y)
-                            || !connectivity.can_directly_reach_tile(
-                                self,
-                                seed.kind,
-                                (seed.x, seed.y),
-                                (enemy.x, enemy.y),
-                                true,
-                            )
-                        {
-                            continue;
-                        }
-                        let current_best_want = best.as_ref().map_or(0.0, |old| old.want);
-                        let vulnerability = self.offensive_defense_squared(
-                            enemy,
-                            seed.kind,
-                            enemy.x,
-                            enemy.y,
-                            virtual_unit,
-                        );
-                        let raw_desire = kill_desire(
-                            enemy.kind.stats().cost as f32,
-                            rating_sq,
-                            seed_cost,
-                            vulnerability,
-                            1,
-                        );
-                        if Self::amortize_attack(raw_desire, 1, balanced_cost, output)
-                            <= current_best_want
-                        {
-                            continue;
-                        }
-                        if self.best_defender_id(seed, enemy.x, enemy.y) != Some(enemy.id) {
-                            continue;
-                        }
-                        let Some(turns) = map.position_turn_within(self, enemy.x, enemy.y, 10)
-                        else {
-                            continue;
-                        };
-                        if turns > 10 {
-                            continue;
-                        }
-                        let want = Self::amortize_attack(
-                            raw_desire - (turns * 17) as f32,
-                            turns.max(1),
-                            balanced_cost,
-                            output,
-                        );
-                        if want > current_best_want {
-                            best = Some(OffensiveTarget {
-                                path: Vec::new(),
-                                x: enemy.x,
-                                y: enemy.y,
-                                city: None,
-                                turns,
-                                want,
-                                ferry: None,
-                                new_ferry: false,
-                            });
-                        }
-                    }
-                }
-            }
         }
-        let keep_ferry_map =
-            virtual_unit && best.as_ref().is_some_and(|target| target.ferry.is_some());
+    }
+
+    /// Return pooled ferry maps, compute the unit's path and build the plan.
+    fn finish_target_plan(
+        &self,
+        ctx: &TargetSearchContext,
+        mut state: TargetSearchState,
+    ) -> Option<OffensivePlan> {
+        let virtual_unit = ctx.virtual_unit;
+        let invasion_support = ctx.invasion_support;
+        let keep_ferry_map = virtual_unit
+            && state
+                .best
+                .as_ref()
+                .is_some_and(|target| target.ferry.is_some());
         if !keep_ferry_map
             && self.ai.advisor_cache.active()
-            && let (Some(boat), Some(fmap)) = (ferry.as_ref(), ferry_map.take())
+            && let (Some(boat), Some(fmap)) = (state.ferry.as_ref(), state.ferry_map.take())
         {
             let key = (
                 boat.owner,
@@ -604,20 +707,20 @@ impl super::Simulation {
             );
             self.ai.advisor_cache.memos().return_overlap_map(key, fmap);
         }
-        if !virtual_unit && let Some(target) = best.as_mut() {
+        if !virtual_unit && let Some(target) = state.best.as_mut() {
             let goal = target
                 .ferry
                 .as_ref()
                 .map_or((target.x, target.y), |boat| (boat.x, boat.y));
-            target.path = map.path(self, goal.0, goal.1)?.0;
+            target.path = state.map.path(self, goal.0, goal.1)?.0;
         }
-        best.map(|target| {
+        state.best.map(|target| {
             let invasion = target
                 .city
                 .and_then(|id| invasion_support.get(&id).copied())
                 .unwrap_or_default();
             // Freeciv's pferrymap output preserves the search for production advice.
-            let ferry_map = ferry_map.filter(|_| keep_ferry_map);
+            let ferry_map = state.ferry_map.filter(|_| keep_ferry_map);
             OffensivePlan {
                 target,
                 ferry_map,

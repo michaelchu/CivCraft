@@ -1,10 +1,10 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
 use super::super::{
-    Building, City, CityGovernor, ClimatePressure, GameRng, Government, GovernorSheet, MapWrap,
-    NationScore, Player, ProductionOrders, Simulation, Spaceship, Tech, Tile, Unit, diplomacy,
-    ferries, government, guards, list_order, notifications, observed_map, religion, settlement,
-    trade_routes,
+    Building, City, CityGovernor, ClimatePressure, ClimateState, GameRng, Government,
+    GovernorSheet, MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace,
+    Spaceship, Tech, Tile, Unit, diplomacy, ferries, government, guards, list_order, notifications,
+    observed_map, religion, settlement, trade_routes,
 };
 use super::super::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
@@ -112,7 +112,7 @@ impl<'a> SavedCampaign<'a> {
                 cities: Cow::Borrowed(&game.cities),
                 trade_routes: Cow::Borrowed(&game.trade_routes),
                 completed_wonders: Cow::Borrowed(&game.completed_wonders),
-                spaceships: Cow::Borrowed(&game.spaceships),
+                spaceships: Cow::Borrowed(game.space_race.ships()),
                 nation_scores: Cow::Borrowed(&game.nation_scores),
                 united_nations: Cow::Borrowed(&game.diplomacy.united_nations),
                 hunter_targets: game
@@ -131,7 +131,7 @@ impl<'a> SavedCampaign<'a> {
                 vassalage: Cow::Borrowed(&game.diplomacy.vassalage),
                 deals: Cow::Borrowed(&game.diplomacy.deals),
                 religion: Cow::Borrowed(&game.religion),
-                apollo_completed: game.apollo_completed,
+                apollo_completed: game.space_race.apollo_completed(),
                 global_advances: Cow::Borrowed(&game.global_advances),
                 players: Cow::Borrowed(&game.players),
                 government_adoptions: Cow::Borrowed(&game.government_adoptions),
@@ -146,8 +146,8 @@ impl<'a> SavedCampaign<'a> {
                 game_over: Cow::Borrowed(&game.game_over),
                 game_result: game.game_result,
                 conquests: Cow::Borrowed(&game.conquests),
-                outbreaks: Cow::Borrowed(&game.outbreaks),
-                climate_pressure: Cow::Borrowed(&game.climate_pressure),
+                outbreaks: Cow::Borrowed(game.outbreaks.unread()),
+                climate_pressure: Cow::Borrowed(game.climate.pressure()),
             },
             ai: SavedAi {
                 ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
@@ -164,14 +164,14 @@ impl<'a> SavedCampaign<'a> {
                 diplomatic_contact_until: Cow::Borrowed(&game.diplomacy.contact_until),
             },
             world: SavedWorld {
-                climate_current: game.climate_current,
+                climate_current: game.climate.current(),
                 ai_guard_targets: Cow::Borrowed(&game.ai.memory.guard_targets),
                 ai_unit_guards: Cow::Borrowed(&game.ai.memory.unit_guards),
                 city_governors: Cow::Borrowed(&game.governors.cities),
                 production_governors: Cow::Borrowed(&game.governors.production),
                 governor_default: game.governors.default,
                 city_rapture: Cow::Borrowed(&game.city_rapture),
-                smoking_volcanoes: Cow::Borrowed(&game.smoking_volcanoes),
+                smoking_volcanoes: Cow::Borrowed(game.volcanoes.warnings()),
                 unit_goto_tiles: Cow::Borrowed(&game.unit_goto_tiles),
                 list_order,
                 native_random: game.random.native.clone(),
@@ -194,7 +194,7 @@ impl<'a> SavedCampaign<'a> {
             cities: core.cities.into_owned(),
             trade_routes: core.trade_routes.into_owned(),
             completed_wonders: core.completed_wonders.into_owned(),
-            spaceships: core.spaceships.into_owned(),
+            space_race: SpaceRace::restore(core.spaceships.into_owned(), core.apollo_completed),
             nation_scores: core.nation_scores.into_owned(),
             diplomacy: DiplomacyState {
                 relations: core.diplomacy.into_owned(),
@@ -204,7 +204,6 @@ impl<'a> SavedCampaign<'a> {
                 contact_until: ai.diplomatic_contact_until.into_owned(),
             },
             religion: core.religion.into_owned(),
-            apollo_completed: core.apollo_completed,
             global_advances: core.global_advances.into_owned(),
             players: core.players.into_owned(),
             government_adoptions: {
@@ -234,17 +233,21 @@ impl<'a> SavedCampaign<'a> {
             game_over: core.game_over.into_owned(),
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
-            outbreaks: core.outbreaks.into_owned(),
-            climate_pressure: core.climate_pressure.into_owned(),
+            outbreaks: super::super::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
+            climate: ClimateState::restore(
+                core.climate_pressure.into_owned(),
+                world.climate_current,
+            ),
             city_founders: ai.city_founders.into_owned(),
-            climate_current: world.climate_current,
             governors: Governors {
                 cities: world.city_governors.into_owned(),
                 production: world.production_governors.into_owned(),
                 default: world.governor_default,
             },
             city_rapture: world.city_rapture.into_owned(),
-            smoking_volcanoes: world.smoking_volcanoes.into_owned(),
+            volcanoes: super::super::volcanoes::VolcanoState::restore(
+                world.smoking_volcanoes.into_owned(),
+            ),
             unit_goto_tiles: world.unit_goto_tiles.into_owned(),
             list_order: world.list_order,
             cargo_order: world.cargo_order,

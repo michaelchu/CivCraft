@@ -10,8 +10,36 @@ pub(super) struct ClimatePressure {
 
 const MAP_AREA: i32 = MAP_W * MAP_H;
 
-impl ClimatePressure {
+/// Environmental upset state, indexed by pollution then fallout.
+#[derive(Clone, Default)]
+pub(super) struct ClimateState {
+    pressure: [ClimatePressure; 2],
+    /// Contaminated tiles counted by the last environmental update.
+    current: [i32; 2],
+}
+
+impl ClimateState {
     pub(super) fn new(area: usize) -> Self {
+        Self::restore([ClimatePressure::new(area); 2], [0; 2])
+    }
+    /// Rebuilds the state from the two parts the save format stores apart.
+    pub(super) fn restore(pressure: [ClimatePressure; 2], current: [i32; 2]) -> Self {
+        Self { pressure, current }
+    }
+    pub(super) fn pressure(&self) -> &[ClimatePressure; 2] {
+        &self.pressure
+    }
+    pub(super) fn current(&self) -> [i32; 2] {
+        self.current
+    }
+    #[cfg(test)]
+    pub(super) fn set_current(&mut self, current: [i32; 2]) {
+        self.current = current;
+    }
+}
+
+impl ClimatePressure {
+    fn new(area: usize) -> Self {
         Self {
             accumulated: 0,
             level: (area as i32 + 499) / 500,
@@ -30,10 +58,10 @@ impl Default for ClimatePressure {
 impl Simulation {
     pub(super) fn worker_climate_urgency(&self, target: Contamination) -> i32 {
         let index = usize::from(target == Contamination::Fallout);
-        let pressure = self.climate_pressure[index];
+        let pressure = self.climate.pressure[index];
         // autoworkers.c: cached heating/cooling from the last environmental
         // update, not a recount after workers have already cleaned tiles.
-        50 * self.climate_current[index] / ((pressure.level + 1) / 2).max(1) + pressure.accumulated
+        50 * self.climate.current[index] / ((pressure.level + 1) / 2).max(1) + pressure.accumulated
     }
 
     pub(super) fn update_climate(&mut self) {
@@ -47,8 +75,8 @@ impl Simulation {
                 .filter(|tile| tile.has_contamination(contamination))
                 .count() as i32;
             // srv_main.c:update_environmental_upset, default percent=100.
-            self.climate_current[index] = count;
-            let mut pressure = self.climate_pressure[index];
+            self.climate.current[index] = count;
+            let mut pressure = self.climate.pressure[index];
             pressure.accumulated += count;
             if pressure.accumulated < pressure.level {
                 pressure.accumulated = 0;
@@ -63,7 +91,7 @@ impl Simulation {
                     pressure.level += (self.tiles.len() as i32 + 999) / 1000;
                 }
             }
-            self.climate_pressure[index] = pressure;
+            self.climate.pressure[index] = pressure;
         }
     }
 
@@ -226,8 +254,8 @@ mod tests {
     #[test]
     fn worker_disaster_priority_uses_last_update_counts_until_the_next_update() {
         let mut game = Simulation::new(crate::mapgen::generate(42));
-        game.climate_current = [6, 2];
-        game.climate_pressure = [
+        game.climate.current = [6, 2];
+        game.climate.pressure = [
             ClimatePressure {
                 accumulated: 3,
                 level: 5,
@@ -246,7 +274,7 @@ mod tests {
         assert_eq!(game.worker_climate_urgency(Contamination::Pollution), 103);
         assert_eq!(game.worker_climate_urgency(Contamination::Fallout), 51);
         game.update_climate();
-        assert_eq!(game.climate_current, [0, 0]);
+        assert_eq!(game.climate.current, [0, 0]);
         assert_eq!(game.worker_climate_urgency(Contamination::Pollution), 0);
         assert_eq!(game.worker_climate_urgency(Contamination::Fallout), 0);
     }

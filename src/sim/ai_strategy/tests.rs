@@ -47,7 +47,7 @@ fn active_space_program_prioritizes_science_without_blocking_defense() {
     let mut game = Simulation::new(crate::mapgen::generate(42));
     crate::scenarios::strategy_pair_fixture(&mut game);
     let before = game.strategic_priorities(1);
-    game.spaceships[1].built[0] = 1;
+    game.space_race.add_part(1, 0);
     let space = game.strategic_priorities(1);
     assert!(space.space_program);
     assert!(space.science > before.science);
@@ -66,7 +66,7 @@ fn human_private_state_does_not_change_public_technology_estimates() {
     game.players[1].researching = Tech::POTTERY;
     game.players[1].research = 100;
     game.players[1].gold = 0;
-    game.spaceships[1].built[0] = 1;
+    game.space_race.add_part(1, 0);
     assert_eq!(
         before,
         game.diplomatic_technology_value(1, 2, Tech::POTTERY, false)

@@ -9,7 +9,7 @@ use super::{
     GotoPreview, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Pact,
     PresentationEventView, RenderTileView, RenderedCityView, RenderedUnitView,
     ResearchProgressView, SelectableUnitView, Simulation, SpaceshipAssemblyView, Tech,
-    TechnologyResearchView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
+    TechnologyResearchView, TileInfoView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
     UnitFidgetView,
 };
 use crate::sim::{EspionageAssets, EspionageMission, EspionageRisk};
@@ -365,6 +365,10 @@ impl ClientSimulation {
 
     pub(crate) fn render_tile_view(&self, x: i32, y: i32) -> RenderTileView {
         self.simulation.render_tile_view(x, y)
+    }
+
+    pub(crate) fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
+        self.simulation.tile_info_view(x, y)
     }
 
     pub(crate) fn minimap_tile_view(&self, x: i32, y: i32) -> MinimapTileView {

@@ -6,6 +6,22 @@ use super::super::{
 };
 use super::{Color, Game, Rect, WHITE, draw_rectangle};
 
+/// Terrain, blended toward the civilization color on claimed tiles.
+fn tile_color(sim: &ClientSimulation, tile: &crate::sim::MinimapTileView) -> Color {
+    let terrain = minimap_color(tile.terrain);
+    let Some(owner) = tile.owner else {
+        return terrain;
+    };
+    let player = player_color(sim.player_team_palette_view(owner), owner);
+    let blend = |a: f32, b: f32| a * 0.375 + b * 0.625;
+    Color::new(
+        blend(terrain.r, player.r),
+        blend(terrain.g, player.g),
+        blend(terrain.b, player.b),
+        1.0,
+    )
+}
+
 /// Terrain/fog changes with campaign commands; camera and playback markers do not.
 #[derive(Default)]
 pub(in crate::client) struct MinimapCache {
@@ -24,9 +40,9 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
             let color = if !tile.seen {
                 Color::from_rgba(7, 13, 17, 255)
             } else if tile.visible {
-                minimap_color(tile.terrain)
+                tile_color(sim, &tile)
             } else {
-                darken(minimap_color(tile.terrain), 0.53)
+                darken(tile_color(sim, &tile), 0.53)
             };
             let pixel = 2 * x + y % 2;
             image.set_pixel(pixel as u32, y as u32, color);
@@ -113,8 +129,8 @@ impl Game {
         let viewport = Self::viewport_rect();
         let camera =
             vec2(rect.x, rect.y) + (self.camera_overview_position() + vec2(1.0, 0.5)) * scale;
-        let width = viewport.w * scale.x / (TILE_W * 0.5 * self.zoom);
-        let height = viewport.h * scale.y / (TILE_H * 0.5 * self.zoom);
+        let width = viewport.w * scale.x / (TILE_W * 0.5 * self.map_camera.zoom);
+        let height = viewport.h * scale.y / (TILE_H * 0.5 * self.map_camera.zoom);
         let shifts_y = [0.0];
         for &wrap_y in &shifts_y {
             for wrap_x in [-rect.w, 0.0, rect.w] {
@@ -146,6 +162,19 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn minimap_tints_owned_tiles() {
+        let mut sim =
+            ClientSimulation::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        sim.review_fixture().leader_army();
+        let image = minimap_image(&sim);
+        // (10, 24) holds one of the fixture's cities, so it is owned and visible.
+        let terrain = minimap_color(sim.minimap_tile_view(10, 24).terrain);
+        let plain: [u8; 4] = terrain.into();
+        let owned: [u8; 4] = image.get_pixel(20, 24).into();
+        assert_ne!(owned, plain);
+    }
 
     #[test]
     fn minimap_texture_preserves_staggered_tiles_and_horizontal_seam() {

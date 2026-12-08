@@ -48,7 +48,7 @@ fn founder_ignores_useful_terrain_work_and_pursues_the_city_site() {
     let mut game = settlement_island();
     game.create_city(1, 12, 24);
     game.tile_mut(12, 24).pollution = true;
-    game.climate_current[0] = 1000;
+    game.climate.set_current([1000, 0]);
     let id = game.spawn_unit(1, UnitKind::Settler, 12, 24);
     let founder = game.unit_by_id(id).unwrap().clone();
     let (destination, _, city_want) = game.best_city_site(&founder).unwrap();

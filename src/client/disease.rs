@@ -55,9 +55,9 @@ impl Game {
             &city,
             &text,
             &labels,
-            self.outbreak_choice,
+            self.ceremonies.outbreak_choice,
             UiAction::OutbreakChoice,
-            UiAction::AnswerOutbreak(self.outbreak_choice == 0),
+            UiAction::AnswerOutbreak(self.ceremonies.outbreak_choice == 0),
         )
     }
 }

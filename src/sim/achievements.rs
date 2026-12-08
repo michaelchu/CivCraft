@@ -172,7 +172,7 @@ impl Simulation {
         labels: &[usize],
     ) -> bool {
         match achievement.kind() {
-            AchievementKind::Spaceship => self.spaceships[owner].complete(),
+            AchievementKind::Spaceship => self.space_race.ship(owner).complete(),
             AchievementKind::MapKnown => self.map_known_at_percent(owner, achievement.value()),
             AchievementKind::Multicultural => {
                 let value = achievement.value();

@@ -172,13 +172,13 @@ const PANEL: Vec2 = Vec2::new(380.0, 320.0);
 const ROW: f32 = 28.0;
 
 impl Game {
-    /// Menu, Civilopedia and diplomacy. The Civilopedia is not built yet.
+    /// Menu, Civilopedia and Domestic Advisor. The Civilopedia is not built yet.
     pub(super) fn draw_nav_buttons(&self, art: &MenuArt, actions: &mut Vec<(Rect, UiAction)>) {
         let mouse = ui_pointer();
         for (left, width, action) in [
             (1.0, 34.0, Some(UiAction::ToggleMenu)),
             (37.0, 35.0, None),
-            (74.0, 32.0, Some(UiAction::ToggleDiplomacy)),
+            (74.0, 32.0, Some(UiAction::ToggleCityList)),
         ] {
             let button = Rect::new(20.0 + left, 12.0, width, 29.0);
             let hovered = action.is_some() && button.contains(mouse);

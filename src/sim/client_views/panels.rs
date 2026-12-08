@@ -115,12 +115,12 @@ impl Simulation {
                 };
                 SpaceRaceRowView {
                     name: self.players[side].name.clone(),
-                    complete: self.spaceships[side].parts_built(),
+                    complete: self.space_race.ship(side).parts_built(),
                     in_progress: crate::sim::spaceship::SPACE_PART_PROJECTS
                         .iter()
                         .enumerate()
                         .filter(|(part, project)| {
-                            self.spaceships[side].built[*part] == 0 && building(project)
+                            self.space_race.ship(side).built[*part] == 0 && building(project)
                         })
                         .count(),
                 }
