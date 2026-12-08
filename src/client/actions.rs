@@ -166,7 +166,7 @@ impl Game {
         }
     }
 
-    /// Unit orders, selection and terrain work.
+    /// Unit orders and terrain work.
     fn perform_unit_action(&mut self, action: UiAction) {
         match action {
             UiAction::WorkCityTile(city, x, y) => {
@@ -219,6 +219,101 @@ impl Game {
                     self.select_next_unit();
                 }
             }
+            UiAction::CancelUnitOrder => {
+                if let Some(id) = self.selected_unit {
+                    self.sim.apply(Command::CancelOrder(id));
+                }
+            }
+            UiAction::AirSuperiority => {
+                if let Some(id) = self.selected_unit {
+                    self.sim.apply(Command::AirSuperiority(id));
+                }
+            }
+            UiAction::Airlift(city) => {
+                if let Some(id) = self.selected_unit
+                    && self.sim.apply(Command::Airlift(id, city))
+                    && let Some(unit) = self.sim.unit_action_view(id)
+                {
+                    self.focus_camera_on(unit.x, unit.y);
+                }
+            }
+            UiAction::JoinCity(city) => {
+                if let Some(id) = self.selected_unit
+                    && self.sim.apply(Command::JoinCity {
+                        unit_id: id,
+                        city_id: city,
+                    })
+                {
+                    self.select_next_unit();
+                }
+            }
+            UiAction::BoardOrDeboard => {
+                if let Some(id) = self.selected_unit {
+                    self.sim.apply(Command::BoardOrDeboard(id));
+                }
+            }
+            UiAction::UnloadAll => {
+                if let Some(id) = self.selected_unit
+                    && self.sim.apply(Command::UnloadAll(id))
+                {
+                    self.select_next_unit();
+                }
+            }
+            UiAction::HomeCity => {
+                if let Some(id) = self.selected_unit {
+                    self.sim.apply(Command::HomeCity(id));
+                }
+            }
+            UiAction::FoundCity => {
+                if let Some(id) = self.selected_unit {
+                    self.found_city(id);
+                }
+            }
+            UiAction::Road => {
+                if let Some(id) = self.selected_unit
+                    && let Some(view) = self.sim.unit_action_view(id)
+                {
+                    self.sim.apply(Command::Work(id, view.road_work));
+                }
+            }
+            UiAction::Irrigate => {
+                if let Some(id) = self.selected_unit
+                    && let Some(view) = self.sim.unit_action_view(id)
+                {
+                    self.sim.apply(Command::Work(id, view.irrigation_work));
+                }
+            }
+            UiAction::TerrainWork(kind) => {
+                if let Some(id) = self.selected_unit {
+                    self.sim.apply(Command::Work(id, kind));
+                }
+            }
+            UiAction::Mine => {
+                if let Some(id) = self.selected_unit
+                    && let Some(view) = self.sim.unit_action_view(id)
+                {
+                    self.sim.apply(Command::Work(id, view.mine_work));
+                }
+            }
+            UiAction::Fortify => {
+                if let Some(id) = self.selected_unit
+                    && self.sim.apply(Command::Fortify(id))
+                {
+                    self.select_next_unit();
+                }
+            }
+            UiAction::Automate => {
+                if let Some(id) = self.selected_unit {
+                    self.sim.apply(Command::Automate(id));
+                }
+            }
+            other => self.perform_unit_targeting_action(other),
+        }
+    }
+
+    /// Targeted orders: begin a targeting mode and apply it to the clicked tile.
+    fn perform_unit_targeting_action(&mut self, action: UiAction) {
+        match action {
             UiAction::BeginParadrop => {
                 self.begin_targeting(TargetingMode::Paradrop, |view| view.paradrop);
             }
@@ -275,16 +370,6 @@ impl Game {
                     self.targeting = TargetingMode::None;
                 }
             }
-            UiAction::CancelUnitOrder => {
-                if let Some(id) = self.selected_unit {
-                    self.sim.apply(Command::CancelOrder(id));
-                }
-            }
-            UiAction::AirSuperiority => {
-                if let Some(id) = self.selected_unit {
-                    self.sim.apply(Command::AirSuperiority(id));
-                }
-            }
             UiAction::BeginRebase => {
                 self.begin_targeting(TargetingMode::Rebase, |view| view.rebase);
             }
@@ -317,24 +402,6 @@ impl Game {
                 }
                 self.end_targeting(TargetingMode::NuclearStrike);
             }
-            UiAction::Airlift(city) => {
-                if let Some(id) = self.selected_unit
-                    && self.sim.apply(Command::Airlift(id, city))
-                    && let Some(unit) = self.sim.unit_action_view(id)
-                {
-                    self.focus_camera_on(unit.x, unit.y);
-                }
-            }
-            UiAction::JoinCity(city) => {
-                if let Some(id) = self.selected_unit
-                    && self.sim.apply(Command::JoinCity {
-                        unit_id: id,
-                        city_id: city,
-                    })
-                {
-                    self.select_next_unit();
-                }
-            }
             UiAction::BeginNuclearStrike => {
                 self.begin_targeting(TargetingMode::NuclearStrike, |view| view.nuclear_strike);
             }
@@ -362,23 +429,13 @@ impl Game {
                 }
                 self.end_targeting(TargetingMode::Patrol);
             }
-            UiAction::BoardOrDeboard => {
-                if let Some(id) = self.selected_unit {
-                    self.sim.apply(Command::BoardOrDeboard(id));
-                }
-            }
-            UiAction::UnloadAll => {
-                if let Some(id) = self.selected_unit
-                    && self.sim.apply(Command::UnloadAll(id))
-                {
-                    self.select_next_unit();
-                }
-            }
-            UiAction::HomeCity => {
-                if let Some(id) = self.selected_unit {
-                    self.sim.apply(Command::HomeCity(id));
-                }
-            }
+            other => self.perform_selection_action(other),
+        }
+    }
+
+    /// Unit selection, cycling, the spaceship and turn end.
+    fn perform_selection_action(&mut self, action: UiAction) {
+        match action {
             UiAction::ToggleSpaceship => {
                 self.space_race_shown = false;
                 self.overlay.toggle(Overlay::Spaceship);
@@ -412,44 +469,6 @@ impl Game {
                 let active = self.selected_unit.filter(|id| ids.contains(id));
                 self.select_unit_group(ids, active);
             }
-            UiAction::FoundCity => {
-                if let Some(id) = self.selected_unit {
-                    self.found_city(id);
-                }
-            }
-            UiAction::Road => {
-                if let Some(id) = self.selected_unit
-                    && let Some(view) = self.sim.unit_action_view(id)
-                {
-                    self.sim.apply(Command::Work(id, view.road_work));
-                }
-            }
-            UiAction::Irrigate => {
-                if let Some(id) = self.selected_unit
-                    && let Some(view) = self.sim.unit_action_view(id)
-                {
-                    self.sim.apply(Command::Work(id, view.irrigation_work));
-                }
-            }
-            UiAction::TerrainWork(kind) => {
-                if let Some(id) = self.selected_unit {
-                    self.sim.apply(Command::Work(id, kind));
-                }
-            }
-            UiAction::Mine => {
-                if let Some(id) = self.selected_unit
-                    && let Some(view) = self.sim.unit_action_view(id)
-                {
-                    self.sim.apply(Command::Work(id, view.mine_work));
-                }
-            }
-            UiAction::Fortify => {
-                if let Some(id) = self.selected_unit
-                    && self.sim.apply(Command::Fortify(id))
-                {
-                    self.select_next_unit();
-                }
-            }
             UiAction::BeginGoto => self.toggle_goto(),
             UiAction::Sentry => self.sentry_selected_unit(),
             UiAction::SelectStack(same_type) => self.select_stack(same_type),
@@ -459,11 +478,6 @@ impl Game {
                 self.wait_selected_unit();
             }
             UiAction::Skip => self.skip_selected_unit(),
-            UiAction::Automate => {
-                if let Some(id) = self.selected_unit {
-                    self.sim.apply(Command::Automate(id));
-                }
-            }
             other => self.perform_city_screen_action(other),
         }
     }
