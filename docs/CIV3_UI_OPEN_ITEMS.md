@@ -25,7 +25,7 @@ The screen cannot match until the simulation has these.
 ## Not built yet
 
 - The Civilopedia button does nothing.
-- Civilopedia, message history.
+- Civilopedia.
 - Civ III's offer to play on after a game ends. The picture and the ranking
   lead back to the main menu.
 - Setup screens: keyboard navigation.

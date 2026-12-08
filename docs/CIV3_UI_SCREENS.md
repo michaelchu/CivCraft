@@ -40,7 +40,6 @@ repository.
 | Civilopedia | `Civilopedia/`, `Civilopedia/Icons/` | [CivFanatics](https://civfanatics.com/images/civ3/pedia80901.jpg) |
 | Standings | `Advisors/demographics`, histograph art | [CivFanatics histograph](https://civfanatics.com/images/civ3/civ3_histo_1.jpg) (no demographics shot) |
 | Game over | `VictoryScreen/` | [CivFanatics defeat](https://civfanatics.com/images/civ3/defeat_screen.jpg) (no victory shot) |
-| Message history | none of its own; `Advisors/hall_o_fame_background` proposed | none: Civ III has no matching screen that we know of |
 | Save and load | `PopUpandMenuBackground`, `popupborders` | none found |
 
 ## Measured sprite offsets
