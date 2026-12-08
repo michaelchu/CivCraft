@@ -98,7 +98,8 @@ impl Simulation {
         {
             return false;
         }
-        self.ai_ferries
+        self.ai_memory
+            .ferries
             .boats
             .get(&boat)
             .is_none_or(|record| match record.state {
@@ -246,7 +247,7 @@ impl Simulation {
                         if let Some(destination) = plan.reinforcement {
                             self.unit_goto_tiles.insert(id, destination);
                             self.unit_goto_tiles.insert(boat.id, destination);
-                            self.ai_ground_targets.remove(&id);
+                            self.ai_memory.ground_targets.remove(&id);
                         }
                     }
                 }
@@ -312,7 +313,7 @@ impl Simulation {
             .copied()
             .filter(|id| {
                 self.unit_goto_tiles.get(id) == Some(&destination)
-                    && !self.ai_ground_targets.contains_key(id)
+                    && !self.ai_memory.ground_targets.contains_key(id)
                     && self.unit_by_id(*id).is_some_and(|unit| {
                         unit.kind.is_military() && !unit.kind.is_naval() && !unit.kind.is_aircraft()
                     })
@@ -350,7 +351,7 @@ impl Simulation {
 
     pub(super) fn passenger_assault_order(&self, boat: &Unit) -> Option<(&Unit, &City)> {
         let passenger = self.unit_by_id(self.ferry_boss(boat.id)?)?;
-        let city = self.city_by_id(*self.ai_ground_targets.get(&passenger.id)?)?;
+        let city = self.city_by_id(*self.ai_memory.ground_targets.get(&passenger.id)?)?;
         (passenger.transport == Some(boat.id)
             && self.at_war(boat.owner, city.owner)
             && self.unit_goto_tiles.get(&passenger.id) == Some(&(city.x, city.y)))
@@ -645,7 +646,7 @@ impl Simulation {
                         .unit_by_id(id)
                         .is_some_and(|unit| Self::can_join_ground_offensive(unit.kind))
                     {
-                        self.ai_ground_targets.insert(id, objective.city);
+                        self.ai_memory.ground_targets.insert(id, objective.city);
                         self.unit_goto_tiles.insert(id, goal);
                     }
                 }

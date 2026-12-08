@@ -225,7 +225,7 @@ fn normal_targets_handicap_suppresses_hunter_and_ammunition_production() {
 fn distant_ground_missions_do_not_assume_a_one_way_air_sortie_is_recoverable() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, fighter, city) = game.ai_ground_invasion_fixture();
-    assert_eq!(game.ai_ground_targets.get(&infantry), Some(&city));
+    assert_eq!(game.ai_memory.ground_targets.get(&infantry), Some(&city));
     let target = game.city_by_id(city).unwrap();
     let unit = game.unit_by_id(infantry).unwrap();
     assert!(
@@ -255,7 +255,7 @@ fn distant_ground_missions_do_not_assume_a_one_way_air_sortie_is_recoverable() {
 fn local_occupation_marks_only_undefended_cities_and_obeys_actual_movement_radius() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, _, city) = game.ai_ground_invasion_fixture();
-    game.ai_ground_targets.clear();
+    game.ai_memory.ground_targets.clear();
     let target = game.city_by_id(city).unwrap().clone();
     let adjacent = offset_native_by_map(target.x, target.y, -1, 0);
     let unit = game.units.iter_mut().find(|u| u.id == infantry).unwrap();
@@ -281,7 +281,7 @@ fn indexed_invasion_markers_keep_allied_cargo_and_exclude_the_live_attacker() {
         .find(|unit| unit.id == cargo)
         .unwrap()
         .transport = Some(boat);
-    game.ai_ground_targets.insert(boat, city);
+    game.ai_memory.ground_targets.insert(boat, city);
 
     let support = |game: &Simulation, except| {
         game.invasion_support(1, game.city_by_id(city).unwrap(), except)
@@ -305,7 +305,7 @@ fn indexed_invasion_markers_keep_allied_cargo_and_exclude_the_live_attacker() {
     assert_eq!(support(&game, boat), excluding_boat);
     game.end_ai_advisor_cache();
     game.list_order.end_planning();
-    game.ai_ground_targets.remove(&boat);
+    game.ai_memory.ground_targets.remove(&boat);
     assert_eq!(game.offensive_invasion_support(1)[&city], excluding_boat);
 }
 
@@ -314,11 +314,11 @@ fn peace_and_defensive_reservations_cancel_ground_missions() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, _, city) = game.ai_ground_invasion_fixture();
     game.refresh_ground_invasions(1, &[infantry].into_iter().collect());
-    assert!(!game.ai_ground_targets.contains_key(&infantry));
-    game.ai_ground_targets.insert(infantry, city);
+    assert!(!game.ai_memory.ground_targets.contains_key(&infantry));
+    game.ai_memory.ground_targets.insert(infantry, city);
     game.sign_pact(1, HUMAN, Pact::Peace);
     game.refresh_ground_invasions(1, &Default::default());
-    assert!(!game.ai_ground_targets.contains_key(&infantry));
+    assert!(!game.ai_memory.ground_targets.contains_key(&infantry));
     let target = game.city_by_id(city).unwrap();
     assert_eq!(game.invasion_support(1, target, 0), (0, 0));
 }
@@ -330,7 +330,7 @@ fn defended_overseas_force_keeps_its_invasion_until_capture() {
         result,
         (true, true, true),
         "plans{:?} units{:?} cities{:?}",
-        game.ai_ground_targets,
+        game.ai_memory.ground_targets,
         game.units
             .iter()
             .map(|u| (u.id, u.owner, u.kind, u.x, u.y, u.hp, u.transport))
@@ -414,7 +414,7 @@ fn military_pickup_preserves_a_civilian_boss_until_released() {
             .is_none()
     );
     assert_eq!(
-        game.ai_ferries.boats[&boat].state,
+        game.ai_memory.ferries.boats[&boat].state,
         ferries::FerryState::Assigned(reserved_passenger)
     );
     game.release_ai_ferry(reserved_passenger);
@@ -423,7 +423,7 @@ fn military_pickup_preserves_a_civilian_boss_until_released() {
             .contains(&boat)
     );
     assert_eq!(
-        game.ai_ferries.boats[&boat].state,
+        game.ai_memory.ferries.boats[&boat].state,
         ferries::FerryState::Assigned(soldier)
     );
 }
@@ -458,7 +458,7 @@ fn worker_transport_dispatch_keeps_its_passenger_and_booking_without_ferry_manag
             .any(|u| u.id == passenger && u.transport == Some(boat))
     );
     assert_eq!(
-        game.ai_ferries.boats[&boat].state,
+        game.ai_memory.ferries.boats[&boat].state,
         ferries::FerryState::Assigned(passenger)
     );
 }
@@ -467,9 +467,10 @@ fn worker_transport_dispatch_keeps_its_passenger_and_booking_without_ferry_manag
 fn military_delivery_releases_the_persisted_ferry_boss() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     assert_eq!(game.overseas_assault_test(false), (true, true, true));
-    assert!(!game.ai_ferries.boats.is_empty());
+    assert!(!game.ai_memory.ferries.boats.is_empty());
     assert!(
-        game.ai_ferries
+        game.ai_memory
+            .ferries
             .boats
             .values()
             .all(|boat| boat.state == ferries::FerryState::Available)

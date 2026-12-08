@@ -297,10 +297,10 @@ impl Simulation {
         );
         self.commit_pact_changes(changes);
         let group = self.diplomatic_group(terms.master);
-        self.ai_war_plans.retain(|&(owner, other), _| {
+        self.ai_memory.war_plans.retain(|&(owner, other), _| {
             owner != vassal && !(group.contains(&owner) && group.contains(&other))
         });
-        self.ai_pending_war_targets.remove(&vassal);
+        self.ai_memory.pending_war_targets.remove(&vassal);
         self.trace_diplomacy(
             terms.master,
             vassal,

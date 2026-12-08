@@ -26,8 +26,12 @@ fn expired_ceasefire_retains_zero_countdown_and_suppresses_offers_as_in_referenc
     assert!(game.at_war(1, HUMAN));
 
     // Establish that the stored countdown is what prevents a new offer.
-    game.ai_war_plans.remove(&(1, HUMAN));
-    game.ai_diplomatic_memory.get_mut(&(1, HUMAN)).unwrap().spam = 0;
+    game.ai_memory.war_plans.remove(&(1, HUMAN));
+    game.ai_memory
+        .diplomatic_memory
+        .get_mut(&(1, HUMAN))
+        .unwrap()
+        .spam = 0;
     game.advance_diplomatic_offers_for(1);
     assert_eq!(game.pact(1, HUMAN), Pact::Ceasefire);
 }
@@ -45,8 +49,16 @@ fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
     // daidiplomacy.c's TURNS_BEFORE_TARGET grace values ceasefire at zero;
     // negative stubbornness excludes Peace/Alliance, not Ceasefire.
     assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Ceasefire), 0);
-    game.ai_diplomatic_memory.get_mut(&(HUMAN, 1)).unwrap().spam = 10;
-    game.ai_diplomatic_memory.get_mut(&(1, HUMAN)).unwrap().spam = 0;
+    game.ai_memory
+        .diplomatic_memory
+        .get_mut(&(HUMAN, 1))
+        .unwrap()
+        .spam = 10;
+    game.ai_memory
+        .diplomatic_memory
+        .get_mut(&(1, HUMAN))
+        .unwrap()
+        .spam = 0;
     game.advance_diplomatic_offers();
     assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
@@ -69,7 +81,7 @@ fn fresh_casus_belli_starts_the_short_revenge_countdown() {
     game.diplomacy.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -1;
     game.record_provocation(1, HUMAN);
     game.advance_ai_war_plans();
-    let plan = game.ai_war_plans[&(1, HUMAN)];
+    let plan = game.ai_memory.war_plans[&(1, HUMAN)];
     assert!(matches!(plan.reason, WarReason::Behavior));
     assert_eq!(plan.countdown, game.map_size_factor() - 1);
     assert!(game.ai_on_war_footing(1));
@@ -92,17 +104,28 @@ fn optional_preparation_releases_units_for_an_active_war() {
         kind: WarObjectiveKind::Land,
     };
     game.begin_ai_war_plan(1, HUMAN, 0, WarReason::Hatred);
-    game.ai_war_plans.get_mut(&(1, HUMAN)).unwrap().objective = Some(objective);
+    game.ai_memory
+        .war_plans
+        .get_mut(&(1, HUMAN))
+        .unwrap()
+        .objective = Some(objective);
     assert_eq!(game.coordinated_war_objective(1), Some(objective));
 
     game.create_city(2, 20, 20);
     game.make_diplomatic_contact(1, 2);
     game.sign_pact(1, 2, Pact::War);
     assert_eq!(game.coordinated_war_objective(1), None);
-    assert_eq!(game.ai_war_plans[&(1, HUMAN)].objective, Some(objective));
+    assert_eq!(
+        game.ai_memory.war_plans[&(1, HUMAN)].objective,
+        Some(objective)
+    );
 
     // A mandatory plan still gets a force.
-    game.ai_war_plans.get_mut(&(1, HUMAN)).unwrap().reason = WarReason::Alliance;
+    game.ai_memory
+        .war_plans
+        .get_mut(&(1, HUMAN))
+        .unwrap()
+        .reason = WarReason::Alliance;
     assert_eq!(game.coordinated_war_objective(1), Some(objective));
 }
 
@@ -168,11 +191,15 @@ fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert!(matches!(
-        game.ai_war_plans[&(1, HUMAN)].reason,
+        game.ai_memory.war_plans[&(1, HUMAN)].reason,
         WarReason::Alliance
     ));
     game.diplomacy.remove(&(HUMAN, 2));
-    game.ai_war_plans.get_mut(&(1, HUMAN)).unwrap().countdown = 0;
+    game.ai_memory
+        .war_plans
+        .get_mut(&(1, HUMAN))
+        .unwrap()
+        .countdown = 0;
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
@@ -188,12 +215,16 @@ fn war_against_an_allys_enemy_is_aborted_when_the_obligation_ends() {
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert!(matches!(
-        game.ai_war_plans[&(1, HUMAN)].reason,
+        game.ai_memory.war_plans[&(1, HUMAN)].reason,
         WarReason::Alliance
     ));
     assert!(game.ai_on_war_footing(1));
     game.sign_pact(HUMAN, 2, Pact::Peace);
-    game.ai_war_plans.get_mut(&(1, HUMAN)).unwrap().countdown = 0;
+    game.ai_memory
+        .war_plans
+        .get_mut(&(1, HUMAN))
+        .unwrap()
+        .countdown = 0;
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
@@ -207,7 +238,7 @@ fn war_preparation_and_hostile_alliances_block_peacetime_love() {
     game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Hatred);
     game.advance_ai_love();
     assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 960);
-    game.ai_war_plans.clear();
+    game.ai_memory.war_plans.clear();
     game.sign_pact(HUMAN, 2, Pact::Alliance);
     game.diplomacy.entry((1, 2)).or_default().first_contact = Some(1);
     game.refresh_diplomatic_intelligence();
@@ -243,9 +274,9 @@ fn space_race_leader_keeps_its_own_victory_strategy() {
     game.sign_pact(1, 2, Pact::Peace);
     game.diplomacy.get_mut(&(1, 2)).unwrap().first_contact = Some(game.turn);
     game.advance_ai_war_plans();
-    assert!(!game.ai_space_warnings.contains_key(&(1, 2)));
+    assert!(!game.ai_memory.space_warnings.contains_key(&(1, 2)));
     assert_eq!(game.ai_war_countdown(1, 2), -1);
-    assert!(game.ai_space_warnings.contains_key(&(2, 1)));
+    assert!(game.ai_memory.space_warnings.contains_key(&(2, 1)));
 }
 
 #[test]
@@ -257,14 +288,14 @@ fn spaceship_warnings_repeat_only_after_the_reference_cooldown() {
     game.spaceships[HUMAN].add_part(0);
     game.advance_ai_war_plans();
     game.advance_diplomatic_offers();
-    let cooldown = game.ai_space_warnings[&(1, HUMAN)];
+    let cooldown = game.ai_memory.space_warnings[&(1, HUMAN)];
     assert!((9..=14).contains(&cooldown));
     assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 8000);
     for _ in 0..cooldown {
         game.advance_ai_war_plans();
         game.advance_diplomatic_offers();
     }
-    assert_eq!(game.ai_space_warnings[&(1, HUMAN)], 0);
+    assert_eq!(game.ai_memory.space_warnings[&(1, HUMAN)], 0);
     assert_eq!(game.diplomacy[&(HUMAN, 1)].trust[1], 8000);
     game.advance_ai_war_plans();
     game.advance_diplomatic_offers();
@@ -283,7 +314,7 @@ fn senate_in_anarchy_aborts_revolution_and_war_tantrum_uses_native_love() {
     game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
     assert_eq!(game.players[1].government, Government::DEMOCRACY);
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    assert!(!game.ai_pending_war_targets.contains_key(&1));
+    assert!(!game.ai_memory.pending_war_targets.contains_key(&1));
     assert_eq!(game.pact(1, HUMAN), Pact::Peace);
     game.cities[0].buildings.clear();
     game.players[1].government = Government::DESPOTISM;
@@ -297,7 +328,7 @@ fn senate_in_anarchy_aborts_revolution_and_war_tantrum_uses_native_love() {
 fn senate_requires_a_revolution_before_the_planned_declaration() {
     let mut game = war_planning_game();
     game.players[1].government = Government::DEMOCRACY;
-    game.ai_war_plans.insert(
+    game.ai_memory.war_plans.insert(
         (1, HUMAN),
         WarPlan {
             countdown: 0,
@@ -312,7 +343,7 @@ fn senate_requires_a_revolution_before_the_planned_declaration() {
     assert_eq!(game.players[1].revolution_target, None);
     assert!(game.players[1].revolution_turn.unwrap() > game.turn);
     assert!(game.at_war(HUMAN, 1));
-    assert!(!game.ai_pending_war_targets.contains_key(&1));
+    assert!(!game.ai_memory.pending_war_targets.contains_key(&1));
 }
 
 #[test]
@@ -342,7 +373,7 @@ fn economic_crisis_blocks_optional_wars_but_preserves_ally_obligations() {
     crisis.refresh_diplomatic_intelligence();
     crisis.advance_ai_war_plans_for(1);
     assert!(matches!(
-        crisis.ai_war_plans[&(1, HUMAN)].reason,
+        crisis.ai_memory.war_plans[&(1, HUMAN)].reason,
         WarReason::Alliance
     ));
 }
@@ -508,7 +539,7 @@ fn behavior_war_waits_for_readiness_up_to_timeout_then_declares() {
         game.advance_ai_war_plans_for(1);
         assert!(!game.at_war(1, HUMAN));
         assert_eq!(
-            game.ai_war_plans[&(1, HUMAN)].readiness_waited,
+            game.ai_memory.war_plans[&(1, HUMAN)].readiness_waited,
             expected_wait
         );
         assert!(game.coordinated_war_objective(1).is_some());

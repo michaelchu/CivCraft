@@ -163,7 +163,7 @@ impl Simulation {
         unit: &Unit,
     ) -> std::collections::HashMap<u32, (i32, i32)> {
         let mut totals = std::collections::HashMap::new();
-        for (&id, &target) in &self.ai_ground_targets {
+        for (&id, &target) in &self.ai_memory.ground_targets {
             if id == unit.id && unit.id != 0 {
                 continue;
             }

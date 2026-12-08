@@ -91,7 +91,7 @@ fn settlement_reads_last_assessment_until_government_advisor_refreshes() {
     game.turn = 12;
     let mut scores = vec![0.0; Government::count()];
     scores[Government::DEMOCRACY.index()] = 1.0;
-    game.ai_government_cache.insert(
+    game.ai_memory.government_cache.insert(
         owner,
         GovernmentAdvisorCache {
             evaluated_turn: 7,
@@ -111,9 +111,9 @@ fn settlement_reads_last_assessment_until_government_advisor_refreshes() {
             .operations
             .contains_key("government.goal_preview_evaluations")
     );
-    assert_eq!(game.ai_government_cache[&owner].evaluated_turn, 7);
+    assert_eq!(game.ai_memory.government_cache[&owner].evaluated_turn, 7);
     game.refresh_government_advisor(owner);
-    assert_eq!(game.ai_government_cache[&owner].evaluated_turn, 12);
+    assert_eq!(game.ai_memory.government_cache[&owner].evaluated_turn, 12);
 }
 
 #[test]
@@ -129,18 +129,18 @@ fn government_cache_interval_uses_city_count_with_five_and_twenty_turn_bounds() 
         game.create_city(1, 2 + (index % 6) * 5, 4 + (index / 6) * 12);
     }
     game.refresh_government_advisor(1);
-    assert_eq!(game.ai_government_cache[&1].next_evaluation, 20);
+    assert_eq!(game.ai_memory.government_cache[&1].next_evaluation, 20);
     game.cities.truncate(6);
     game.turn = 19;
     game.refresh_government_advisor(1);
-    assert_eq!(game.ai_government_cache[&1].next_evaluation, 20);
+    assert_eq!(game.ai_memory.government_cache[&1].next_evaluation, 20);
     game.turn = 20;
     game.refresh_government_advisor(1);
-    assert_eq!(game.ai_government_cache[&1].next_evaluation, 26);
+    assert_eq!(game.ai_memory.government_cache[&1].next_evaluation, 26);
     game.cities.truncate(5);
     game.turn = 26;
     game.refresh_government_advisor(1);
-    assert_eq!(game.ai_government_cache[&1].next_evaluation, 31);
+    assert_eq!(game.ai_memory.government_cache[&1].next_evaluation, 31);
 }
 
 /// Mirrors the civ2civ3 ruleset behavior.

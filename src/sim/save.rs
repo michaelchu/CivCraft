@@ -125,7 +125,8 @@ impl Simulation {
         }
         game.rebuild_observed_city_index();
         if game
-            .ai_purchase_reserve
+            .ai_memory
+            .purchase_reserve
             .iter()
             .any(|(&owner, &price)| owner >= game.players.len() || price <= 0)
         {
@@ -136,21 +137,27 @@ impl Simulation {
         }) {
             return Err(invalid("Invalid city founder"));
         }
-        if game.ai_war_plans.iter().any(|(&(owner, rival), plan)| {
-            owner >= game.players.len()
-                || rival >= game.players.len()
-                || owner == rival
-                || owner == BARBARIANS
-                || rival == BARBARIANS
-                || plan.objective.is_some_and(|objective| {
-                    !(0..game.map_wrap.width()).contains(&objective.staging.0)
-                        || !(0..game.map_wrap.height()).contains(&objective.staging.1)
-                })
-        }) {
+        if game
+            .ai_memory
+            .war_plans
+            .iter()
+            .any(|(&(owner, rival), plan)| {
+                owner >= game.players.len()
+                    || rival >= game.players.len()
+                    || owner == rival
+                    || owner == BARBARIANS
+                    || rival == BARBARIANS
+                    || plan.objective.is_some_and(|objective| {
+                        !(0..game.map_wrap.width()).contains(&objective.staging.0)
+                            || !(0..game.map_wrap.height()).contains(&objective.staging.1)
+                    })
+            })
+        {
             return Err(invalid("Invalid AI war plan"));
         }
         if game
-            .ai_space_warnings
+            .ai_memory
+            .space_warnings
             .iter()
             .any(|(&(owner, rival), &timer)| {
                 owner >= game.players.len()
@@ -164,20 +171,22 @@ impl Simulation {
             return Err(invalid("Invalid AI space warning"));
         }
         if game
-            .ai_free_bulbs
+            .ai_memory
+            .free_bulbs
             .keys()
             .any(|&owner| owner >= game.players.len() || owner == BARBARIANS)
         {
             return Err(invalid("Invalid AI free research bulbs"));
         }
-        if game.ai_ground_targets.iter().any(|(&unit, &city)| {
+        if game.ai_memory.ground_targets.iter().any(|(&unit, &city)| {
             !game.units.iter().any(|actor| actor.id == unit)
                 || !game.cities.iter().any(|target| target.id == city)
         }) {
             return Err(invalid("Invalid AI ground mission"));
         }
         if game
-            .ai_settlement_targets
+            .ai_memory
+            .settlement_targets
             .iter()
             .any(|(&unit, reservation)| {
                 let (x, y) = reservation.destination;
@@ -198,16 +207,21 @@ impl Simulation {
         if !game.valid_relationship_memory() {
             return Err(invalid("Invalid relationship history"));
         }
-        if game.ai_diplomatic_memory.keys().any(|&(owner, rival)| {
-            owner >= game.players.len()
-                || rival >= game.players.len()
-                || owner == rival
-                || owner == BARBARIANS
-                || rival == BARBARIANS
-        }) {
+        if game
+            .ai_memory
+            .diplomatic_memory
+            .keys()
+            .any(|&(owner, rival)| {
+                owner >= game.players.len()
+                    || rival >= game.players.len()
+                    || owner == rival
+                    || owner == BARBARIANS
+                    || rival == BARBARIANS
+            })
+        {
             return Err(invalid("Invalid AI diplomatic memory"));
         }
-        if game.ai_diplomatic_memory.values().any(|memory| {
+        if game.ai_memory.diplomatic_memory.values().any(|memory| {
             memory.spam < 0
                 || memory.asked_peace < 0
                 || memory.asked_alliance < 0
@@ -215,15 +229,20 @@ impl Simulation {
         }) {
             return Err(invalid("Invalid AI diplomatic timers"));
         }
-        if !game.ai_ferries.valid(&game.units) {
+        if !game.ai_memory.ferries.valid(&game.units) {
             return Err(invalid("Invalid AI ferry registry"));
         }
-        if game.ai_government_cache.iter().any(|(&owner, cache)| {
-            owner >= game.players.len()
-                || cache.evaluated_turn > game.turn
-                || cache.next_evaluation < cache.evaluated_turn
-                || cache.scores.iter().any(|score| !score.is_finite())
-        }) {
+        if game
+            .ai_memory
+            .government_cache
+            .iter()
+            .any(|(&owner, cache)| {
+                owner >= game.players.len()
+                    || cache.evaluated_turn > game.turn
+                    || cache.next_evaluation < cache.evaluated_turn
+                    || cache.scores.iter().any(|score| !score.is_finite())
+            })
+        {
             return Err(invalid("Invalid AI government cache"));
         }
         if game

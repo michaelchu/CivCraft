@@ -145,12 +145,12 @@ impl Simulation {
                     || unit.kind.is_naval()
                     || unit.kind.is_aircraft()
                     || unit.transport.is_some()
-                    || self.ai_guard_targets.contains_key(&unit.id)
-                    || self.ai_ground_targets.contains_key(&unit.id)
-                    || self.ai_settlement_targets.contains_key(&unit.id)
+                    || self.ai_memory.guard_targets.contains_key(&unit.id)
+                    || self.ai_memory.ground_targets.contains_key(&unit.id)
+                    || self.ai_memory.settlement_targets.contains_key(&unit.id)
                     || self.hunter_targets.contains_key(&unit.id)
-                    || self.ai_ferries.passengers.contains_key(&unit.id)
-                    || self.ai_ferries.boats.contains_key(&unit.id)
+                    || self.ai_memory.ferries.passengers.contains_key(&unit.id)
+                    || self.ai_memory.ferries.boats.contains_key(&unit.id)
                 {
                     return None;
                 }
@@ -427,7 +427,8 @@ impl Simulation {
                     break 'dispatch "city_defender";
                 }
                 let _profile = profiler.scope("ai.units.assigned_guard");
-                let guarded = self.ai_guard_targets.contains_key(&id) && self.run_ai_guard(id);
+                let guarded =
+                    self.ai_memory.guard_targets.contains_key(&id) && self.run_ai_guard(id);
                 drop(_profile);
                 if guarded {
                     break 'dispatch "guard";
@@ -538,7 +539,7 @@ impl Simulation {
                                 .get(&id)
                                 .is_some_and(|target| self.run_ground_mission(&unit, target))
                             {
-                                self.ai_ground_targets.remove(&id);
+                                self.ai_memory.ground_targets.remove(&id);
                                 self.unit_goto_tiles.remove(&id);
                                 self.run_auto_explorer(id);
                                 break 'dispatch "fallback_explore";
@@ -677,7 +678,9 @@ impl Simulation {
 
     pub(super) fn prune_ai_player_units(&mut self) {
         let alive: std::collections::HashSet<_> = self.units.iter().map(|u| u.id).collect();
-        self.ai_ground_targets.retain(|id, _| alive.contains(id));
+        self.ai_memory
+            .ground_targets
+            .retain(|id, _| alive.contains(id));
     }
 }
 

@@ -1396,7 +1396,7 @@ impl Simulation {
         unit.automated = false;
         unit.order = None;
         unit.clear_work();
-        self.ai_worker_tasks.remove(&id);
+        self.ai_memory.worker_tasks.remove(&id);
         self.follow_player_goto(id, (x, y), path);
         true
     }

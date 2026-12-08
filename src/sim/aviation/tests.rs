@@ -2090,7 +2090,7 @@ mod stealth_tests {
             .find(|c| (c.x, c.y) == target)
             .unwrap()
             .id;
-        game.ai_ground_targets.insert(occupier, city);
+        game.ai_memory.ground_targets.insert(occupier, city);
         assert!(game.aircraft_target_value(&plane, target.0, target.1) > 0.0);
     }
     /// Mirrors the civ2civ3 ruleset behavior.
@@ -2821,7 +2821,7 @@ fn native_ai_evaluates_aircraft_production_during_war_plan_preparation() {
     assert!(game.aircraft_production_choice(&city).is_none());
 
     // With an active WarPlan against HUMAN, AI evaluates building aircraft in advance.
-    game.ai_war_plans.insert(
+    game.ai_memory.war_plans.insert(
         (1, HUMAN),
         diplomacy::WarPlan {
             countdown: 4,

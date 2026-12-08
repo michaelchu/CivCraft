@@ -95,8 +95,16 @@ impl Simulation {
                 embassy: r.embassy,
                 offer: r.offer.clone(),
                 war_plans: [
-                    self.ai_war_plans.get(&(a, b)).copied().map(Into::into),
-                    self.ai_war_plans.get(&(b, a)).copied().map(Into::into),
+                    self.ai_memory
+                        .war_plans
+                        .get(&(a, b))
+                        .copied()
+                        .map(Into::into),
+                    self.ai_memory
+                        .war_plans
+                        .get(&(b, a))
+                        .copied()
+                        .map(Into::into),
                 ],
             })
             .collect()
