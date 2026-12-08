@@ -1187,6 +1187,16 @@ impl Simulation {
             }
             best
         };
+        if military_stage == Some("offensive") {
+            self.trace.count_operation("military.offensive_stage", 1);
+            if let (Some(candidate), Some(chosen)) = (initial_military, selected)
+                && candidate.production == chosen.production
+            {
+                self.trace.count_operation("military.offensive_wins", 1);
+            } else {
+                self.trace.count_operation("military.offensive_lost", 1);
+            }
+        }
         if want_trace && let Some(chosen) = selected {
             let changed = city.production != chosen.production;
             if changed || suppressed_reason.is_some() {
