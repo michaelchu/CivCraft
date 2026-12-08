@@ -312,7 +312,9 @@ impl Simulation {
             self.city_rule_effect(city, kind, None, None, None, false, government, None)
         };
         let base = self.city_base_content(city, government);
-        let specialists = city.specialists.iter().sum::<i32>().clamp(0, city.size);
+        // Resisters, like specialists, take no mood of their own.
+        let specialists =
+            (city.specialists.iter().sum::<i32>() + city.resisting()).clamp(0, city.size);
         let mut content = (base.min(city.size).max(0) - specialists).max(0);
         let mut angry = (-base).clamp(0, city.size - specialists);
         let mut unhappy = (city.size - specialists - content - angry).max(0);

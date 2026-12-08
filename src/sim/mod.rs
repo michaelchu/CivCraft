@@ -164,6 +164,7 @@ mod military_research;
 mod model;
 mod offense;
 mod raze;
+mod resistance;
 mod roster_actions;
 pub(crate) mod topology;
 mod unit_catalog;

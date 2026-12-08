@@ -391,6 +391,7 @@ impl Game {
         let count = row.citizens.len() as i32;
         let width = (count as f32 * 38.0 + 11.0).min(900.0);
         let left = origin.x + 512.0 - width * 0.5;
+        let mut resister_under_pointer = None;
         for (index, (x, &citizen)) in spread(left, width, 49.0, 38.0, count)
             .zip(&row.citizens)
             .enumerate()
@@ -400,7 +401,7 @@ impl Game {
             let (column, line, job) = match citizen {
                 Citizen::Content => (person, era * 4, None),
                 Citizen::Happy => (person, era * 4 + 1, None),
-                Citizen::Angry => (person, era * 4 + 2, None),
+                Citizen::Angry | Citizen::Resister(_) => (person, era * 4 + 2, None),
                 Citizen::Unhappy => (person, era * 4 + 3, None),
                 // The sheet's rows run entertainer, scientist, taxman; the
                 // game's jobs run scientist, taxman, entertainer.
@@ -409,6 +410,11 @@ impl Game {
                 Citizen::Taxman => (specialist(2).0, 18, Some(1)),
             };
             let at = vec2(x, origin.y + 448.0);
+            if let Citizen::Resister(nation) = citizen
+                && button_state(Rect::new(at.x, at.y, 38.0, 49.0)) > 0
+            {
+                resister_under_pointer = Some((at, nation));
+            }
             sprite(
                 &art.heads,
                 Rect::new(
@@ -428,6 +434,14 @@ impl Game {
                     UiAction::CycleSpecialist(city.id, job),
                 ));
             }
+        }
+        if let Some((at, nation)) = resister_under_pointer {
+            let label = format!("Resisting Laborer ({})", self.sim.player_name_view(nation));
+            let size = measure_text(&label, None, 13, 1.0);
+            let frame = Rect::new(at.x, at.y - 19.0, size.width + 10.0, 17.0);
+            draw_rectangle(frame.x, frame.y, frame.w, frame.h, WHITE);
+            draw_rectangle_lines(frame.x, frame.y, frame.w, frame.h, 1.0, BLACK);
+            draw_text(&label, frame.x + 5.0, frame.y + 13.0, 13.0, BLACK);
         }
     }
 

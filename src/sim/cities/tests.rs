@@ -167,6 +167,9 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     let library_razed = expected_random.rand_below(100) < razechance;
     let temple_razed = expected_random.rand_below(100) < razechance;
     let saved_palace_city = old_owner_cities[expected_random.rand_below(2) as usize];
+    for _ in 0..3 {
+        expected_random.rand_below(100); // Each citizen may resist.
+    }
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(HUMAN, UnitKind::Swordsman, 20, 24);
 
@@ -226,6 +229,9 @@ fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_se
     expected_random.rand_below(100); // Conquest_Tech_Pct roll.
     expected_random.rand_below(1); // Exactly one eligible advance.
     expected_random.rand_below(100); // tech_transfer always rolls receiver loss.
+    for _ in 0..2 {
+        expected_random.rand_below(100); // Each citizen may resist.
+    }
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(HUMAN, UnitKind::Swordsman, 20, 24);
 

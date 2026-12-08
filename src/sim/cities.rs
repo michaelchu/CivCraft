@@ -622,6 +622,7 @@ impl Simulation {
         let Some(city_index) = self.city_index_by_id(city_id) else {
             return;
         };
+        self.start_resistance(city_index);
         if !self.can_produce(&self.cities[city_index], self.cities[city_index].production) {
             self.cities[city_index].production = self.choose_ai_production(unit.owner, city_id);
         }

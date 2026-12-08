@@ -11,6 +11,8 @@ pub(crate) enum Citizen {
     Entertainer,
     Scientist,
     Taxman,
+    /// A citizen of this civilization who will not work for the captor.
+    Resister(usize),
 }
 
 pub(crate) struct CityListRow {
@@ -79,13 +81,16 @@ impl Simulation {
                 let (happy, unhappy, angry) = self.city_feelings(city, forecast.luxury);
                 // Confused citizens add unhappiness without leaving their old
                 // mood, so fit the moods into the workers there are.
-                let working = (city.size - city.specialists.iter().sum::<i32>()).max(0);
+                let working = city.tile_workers();
                 let angry = angry.clamp(0, working);
                 let unhappy = unhappy.clamp(0, working - angry);
                 let happy = happy.clamp(0, working - angry - unhappy);
                 let content = working - happy - unhappy - angry;
                 let [scientists, taxmen, entertainers] = city.specialists;
-                let citizens = [
+                let resisters = city.resister_cohorts().flat_map(|(nation, count)| {
+                    std::iter::repeat_n(Citizen::Resister(nation), count.max(0) as usize)
+                });
+                let others = [
                     (Citizen::Happy, happy),
                     (Citizen::Content, content),
                     (Citizen::Unhappy, unhappy),
@@ -95,8 +100,8 @@ impl Simulation {
                     (Citizen::Taxman, taxmen),
                 ]
                 .into_iter()
-                .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize))
-                .collect();
+                .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize));
+                let citizens = resisters.chain(others).collect();
                 let shields = forecast.shield_surplus();
                 let converts = matches!(city.production, Production::Building(building)
                     if building.data().genus == crate::rules::Genus::Convert);

@@ -265,6 +265,7 @@ impl Simulation {
                 let replacement = self.choose_ai_production(owner, city_id);
                 self.cities[index].production = replacement;
             }
+            self.quell_resistance(index);
             let before_shield_upkeep = self.cities[index].clone();
             let before_shield_forecast = self.city_forecast(&before_shield_upkeep);
             let Some(shield_surplus) =

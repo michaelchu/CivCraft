@@ -240,7 +240,7 @@ impl Simulation {
         apply_percent_bonus(power, fortify_bonus)
     }
 
-    fn defend_bonus_against(
+    pub(in crate::sim) fn defend_bonus_against(
         &self,
         defender_owner: usize,
         attacker: UnitKind,
@@ -248,6 +248,14 @@ impl Simulation {
         y: i32,
         building: Option<Building>,
     ) -> i32 {
+        // A city in resistance defends no better than open ground.
+        if self
+            .cities
+            .iter()
+            .any(|city| (city.x, city.y) == (x, y) && city.resisting() > 0)
+        {
+            return 0;
+        }
         let attacker_type = Unit::new(0, defender_owner, attacker, x, y);
         let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
             self,

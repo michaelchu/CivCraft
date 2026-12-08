@@ -203,7 +203,7 @@ impl Game {
             let (column, row) = match citizen {
                 Citizen::Content => (person, view.era * 4),
                 Citizen::Happy => (person, view.era * 4 + 1),
-                Citizen::Angry => (person, view.era * 4 + 2),
+                Citizen::Angry | Citizen::Resister(_) => (person, view.era * 4 + 2),
                 Citizen::Unhappy => (person, view.era * 4 + 3),
                 // Specialists have one man and one woman for each era.
                 Citizen::Entertainer => (view.era + 5 * (person % 2), 16),

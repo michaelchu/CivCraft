@@ -31,7 +31,8 @@ impl Simulation {
     }
 
     pub(crate) fn rush_cost(&self, city: &City) -> Option<i32> {
-        if city.founded_turn == self.turn
+        if city.resisting() > 0
+            || city.founded_turn == self.turn
             || city.bought_production
             || !self.can_produce(city, city.production)
         {
