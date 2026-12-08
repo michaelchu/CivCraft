@@ -326,18 +326,6 @@ pub(super) fn sprite(texture: &Texture2D, source: Rect, at: Vec2) {
 
 /// Civ III's close button in a 1024x768 screen's bottom right corner, from
 /// `Art/exitBox-backgroundStates.pcx`: plain, pointed at and pressed.
-/// Which of a Civ III button's three pictures to show: at rest, under the
-/// pointer or held down.
-pub(super) fn button_state(hit: Rect) -> f32 {
-    if !hit.contains(Vec2::from(mouse_position())) {
-        0.0
-    } else if is_mouse_button_down(MouseButton::Left) {
-        2.0
-    } else {
-        1.0
-    }
-}
-
 pub(super) fn exit_box(
     states: &Texture2D,
     origin: Vec2,

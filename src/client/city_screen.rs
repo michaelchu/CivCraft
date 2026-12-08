@@ -35,6 +35,8 @@ pub(super) struct CityScreenArt {
     hurry: Texture2D,
     draft: Texture2D,
     heads: Texture2D,
+    /// The frame around a citizen a click would change.
+    head_highlight: Texture2D,
     /// The city screen's own building pictures, which have no background.
     small: Texture2D,
     large: Texture2D,
@@ -157,6 +159,7 @@ impl CityScreenArt {
             hurry: art("city screen/HurryButton")?,
             draft: art("city screen/draftButton")?,
             heads: art("SmallHeads/popHeads")?,
+            head_highlight: art("city screen/Popheadhilite")?,
         })
     }
 }
@@ -398,6 +401,7 @@ impl Game {
         let width = (count as f32 * 38.0 + 11.0).min(900.0);
         let left = origin.x + 512.0 - width * 0.5;
         let mut resister_under_pointer = None;
+        let mut highlighted = None;
         for (index, (x, &citizen)) in spread(left, width, 49.0, 38.0, count)
             .zip(&row.citizens)
             .enumerate()
@@ -435,11 +439,16 @@ impl Game {
                 && city.owner == HUMAN
                 && !city.governor.active
             {
-                actions.push((
-                    Rect::new(at.x, at.y, 38.0, 49.0),
-                    UiAction::CycleSpecialist(city.id, job),
-                ));
+                let hit = Rect::new(at.x, at.y, 38.0, 49.0);
+                if button_state(hit) > 0 {
+                    highlighted = Some(at);
+                }
+                actions.push((hit, UiAction::CycleSpecialist(city.id, job)));
             }
+        }
+        // Over the heads, so a neighbor does not cover the frame.
+        if let Some(at) = highlighted {
+            sprite(&art.head_highlight, Rect::new(0.0, 0.0, 50.0, 50.0), at);
         }
         if let Some((at, nation)) = resister_under_pointer {
             let label = format!("Resisting Laborer ({})", self.sim.player_name_view(nation));

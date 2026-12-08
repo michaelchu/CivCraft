@@ -18,7 +18,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 - The suggested source files below are chosen by file name. Open each one and
   check its layout before using it.
 
-1,480 of 3,620 files are loaded.
+1,481 of 3,620 files are loaded.
 
 ## Work items
 
@@ -101,7 +101,6 @@ file names, how the art looks and the code, not from Civ III itself.
 
 | Item | Art | What it would add |
 | --- | --- | --- |
-| City screen | `ProdButtonLiteUp`, `Popheadhilite` | Hover highlights |
 | City screen | `queuebase`, `ProductionQueueBar`, `culture-cityUSE`, `luxuryicons_small` | Closer match to the original panels; needs a screenshot to confirm |
 
 ### Needs a screen first
@@ -119,6 +118,8 @@ file names, how the art looks and the code, not from Civ III itself.
 - `interface` frames, and `TileInfo` and `popupborders` in `Art`: a screenshot
   showing them in use would settle it.
 - `Terrain/waterfalls`: when Civ III draws it is unknown.
+- `city screen/ProdButtonLiteUp`: a plain panel. The production button already
+  highlights from `ProdButton`.
 
 ### Counts
 
@@ -131,7 +132,7 @@ file names, how the art looks and the code, not from Civ III itself.
 | Terrain | 42 / 60 | landmark, scenario and editor art; `polarICEcaps-final` left out on purpose; `waterfalls` (unsure) |
 | interface | 20 / 32 | see the lists above; mostly frames |
 | SpaceShip | 19 / 26 | unsure, above |
-| city screen | 12 / 23 | see the first list; also fade bars and `cityicons42x42` |
+| city screen | 13 / 23 | see the first list; also fade bars and `cityicons42x42` |
 | loose files in `Art` | 10 / 28 | older title art, palettes and frames |
 | VictoryScreen | 10 / 11 | unsure, above |
 | Diplomacy | 6 / 7 | `mpcounter` (multiplayer) |

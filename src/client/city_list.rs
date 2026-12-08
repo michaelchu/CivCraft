@@ -3,6 +3,7 @@
 
 use super::asset_error::AssetResult;
 use super::government_view::rates::rebalanced_rates;
+use super::hud::button_state;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
@@ -12,7 +13,7 @@ use super::{
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, screen_height, screen_width, text_in, vec2,
 };
-use crate::client::ui::{INK, button_state, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
 
@@ -286,7 +287,7 @@ impl Game {
             {
                 let at = vec2(origin.x + BUTTON_LEFT, y + top);
                 let hit = Rect::new(at.x - 1.0, at.y - 2.0, 13.0, height + 4.0);
-                let state = button_state(hit);
+                let state = button_state(hit) as f32;
                 sprite(
                     &art.plus_minus,
                     Rect::new(1.0 + 12.0 * state, source_top, 11.0, height),

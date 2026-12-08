@@ -2,6 +2,7 @@
 //! embassy reveals one.
 
 use super::asset_error::AssetResult;
+use super::hud::button_state;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
@@ -10,7 +11,7 @@ use super::{
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, screen_height, screen_width, text_in, vec2,
 };
-use crate::client::ui::{INK, button_state, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 use std::f32::consts::FRAC_PI_2;
 
@@ -279,7 +280,12 @@ impl Game {
                     centre.y - 10.0,
                     WHITE,
                     DrawTextureParams {
-                        source: Some(Rect::new(1.0 + 12.0 * button_state(hit), 13.0, 11.0, 20.0)),
+                        source: Some(Rect::new(
+                            1.0 + 12.0 * button_state(hit) as f32,
+                            13.0,
+                            11.0,
+                            20.0,
+                        )),
                         rotation: turn,
                         ..Default::default()
                     },
