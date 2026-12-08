@@ -285,6 +285,30 @@ mod icon {
     pub(super) const MAP_FOOD: u32 = 22;
 }
 
+impl CityScreenArt {
+    /// The beaker and the smiling face, which also knob the advisor's sliders.
+    pub(super) fn draw_rate_knob(&self, luxury: bool, centre: Vec2) {
+        // The beaker is drawn a little under its sheet size.
+        let (cell, size, middle) = if luxury {
+            (icon::HAPPY, 30.0, vec2(15.0, 15.0))
+        } else {
+            (icon::BEAKER, 24.0, vec2(12.0, 17.0))
+        };
+        let at = centre - middle;
+        draw_texture_ex(
+            &self.icons,
+            at.x,
+            at.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(icon_source(cell)),
+                dest_size: Some(Vec2::splat(size)),
+                ..Default::default()
+            },
+        );
+    }
+}
+
 fn icon_source(cell: u32) -> Rect {
     Rect::new(1.0 + 31.0 * cell as f32, 1.0, 30.0, 30.0)
 }

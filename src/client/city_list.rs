@@ -91,10 +91,12 @@ const COLUMNS: [(f32, f32, f32); 6] = [
     (545.0, 101.0, 256.0), // culture
 ];
 
-const SLIDER_LEFT: f32 = 572.0;
-const SLIDER_STEP: f32 = 17.0;
-/// Left edge of the slider buttons, past the percentage.
-const BUTTON_LEFT: f32 = 797.0;
+/// Centre of a slider's knob at 0%, and the distance to each further 10%.
+const SLIDER_LEFT: f32 = 586.0;
+const SLIDER_STEP: f32 = 16.0;
+/// Left edges of the minus and plus buttons, which sit between the two tracks.
+const MINUS_LEFT: f32 = 563.0;
+const PLUS_LEFT: f32 = 735.0;
 
 impl Game {
     pub(super) fn scroll_city_list(&mut self) {
@@ -122,7 +124,7 @@ impl Game {
         draw_texture(&art.screen, origin.x, origin.y, WHITE);
         centred("DOMESTIC ADVISOR", origin + vec2(470.0, 43.0), 30, INK);
         draw_treasury(&view, origin);
-        self.draw_rates(art, origin, &mut actions);
+        self.draw_rates(assets, origin, &mut actions);
 
         // The advisor's mood follows the cities.
         let rioting = view.cities.iter().find(|city| city.disorder);
@@ -260,19 +262,16 @@ impl Game {
     }
 
     /// Science and luxury sliders and the government, as on the Civ III screen.
-    fn draw_rates(&self, art: &DomesticArt, origin: Vec2, actions: &mut Vec<(Rect, UiAction)>) {
+    fn draw_rates(&self, assets: &Assets, origin: Vec2, actions: &mut Vec<(Rect, UiAction)>) {
         let Some(view) = self.sim.government_view(HUMAN) else {
             return;
         };
         // Rates are ordered science, tax, luxury; tax takes what is left.
-        for (index, track, icon) in [(0, 101.0, (138.0, 256.0)), (2, 146.0, (303.0, 208.0))] {
+        // Each slider's buttons are on the side facing the other slider.
+        for (index, track, buttons) in [(0, 101.0, 111.0), (2, 146.0, 125.0)] {
             let y = origin.y + track;
             let x = origin.x + SLIDER_LEFT + SLIDER_STEP * (view.rates[index] / 10) as f32;
-            sprite(
-                &art.icons,
-                icon_source(icon.0, icon.1),
-                vec2(x - 10.0, y - 16.0),
-            );
+            assets.city_screen.draw_rate_knob(index == 2, vec2(x, y));
             centred(
                 &format!("{}%", view.rates[index]),
                 origin + vec2(772.0, track + 4.0),
@@ -282,16 +281,19 @@ impl Game {
             if view.rates_locked {
                 continue;
             }
-            // Plus over minus, each moving the rate one step.
-            for (change, top, source_top, height) in [(10, -12.0, 9.0, 12.0), (-10, 4.0, 1.0, 7.0)]
+            // Minus and plus each move the rate one step.
+            for (change, left, source_top, height) in
+                [(-10, MINUS_LEFT, 1.0, 7.0), (10, PLUS_LEFT, 9.0, 12.0)]
             {
-                let at = vec2(origin.x + BUTTON_LEFT, y + top);
-                let hit = Rect::new(at.x - 1.0, at.y - 2.0, 13.0, height + 4.0);
+                let hit = Rect::new(origin.x + left - 2.0, origin.y + buttons, 15.0, 12.0);
                 let state = button_state(hit) as f32;
                 sprite(
-                    &art.plus_minus,
+                    &assets.domestic.plus_minus,
                     Rect::new(1.0 + 12.0 * state, source_top, 11.0, height),
-                    at,
+                    vec2(
+                        origin.x + left,
+                        origin.y + buttons + ((12.0 - height) * 0.5).floor(),
+                    ),
                 );
                 let rate = (view.rates[index] + change).clamp(0, view.max_rate);
                 let rates = rebalanced_rates(view.rates, view.max_rate, index, rate);
@@ -300,20 +302,14 @@ impl Game {
             for tick in 0..=10 {
                 let hit = Rect::new(
                     origin.x + SLIDER_LEFT + SLIDER_STEP * (tick as f32 - 0.5),
-                    y - 18.0,
+                    y - 10.0,
                     SLIDER_STEP,
-                    32.0,
+                    19.0,
                 );
                 let rates = rebalanced_rates(view.rates, view.max_rate, index, tick * 10);
                 actions.push((hit, UiAction::SetRates(rates)));
             }
         }
-        centred(
-            &format!("Tax {}%", view.rates[1]),
-            origin + vec2(660.0, 128.0),
-            14,
-            INK,
-        );
         draw_text("Government", origin.x + 560.0, origin.y + 190.0, 16.0, INK);
         let government = Rect::new(origin.x + 655.0, origin.y + 173.0, 140.0, 24.0);
         draw_rectangle(
