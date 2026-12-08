@@ -47,7 +47,7 @@ CivCraft is a 4X turn-based strategy game written in Rust, combining Freeciv gam
 ### Prerequisites
 
 1. **Rust** (stable toolchain — `rust-toolchain.toml` configures required components automatically)
-2. **A local Civilization III installation** containing the original `Conquests/Art`, `civ3PTW/Art`, and base `Art` directories
+2. **Your own copy of Civilization III** (with *Conquests*), installed locally and containing the original `Conquests/Art`, `civ3PTW/Art`, and base `Art` directories. CivCraft does not include any Civ III game files or artwork; you must own a legitimate copy to play. Point `CIVCRAFT_SOURCE_DIR` at that installation.
 
 ### Launch a Game
 
