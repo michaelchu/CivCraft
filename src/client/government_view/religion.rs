@@ -5,11 +5,21 @@ use super::super::{
 };
 use crate::sim::FaithPolicy;
 
+/// The religion screen's pending choices.
+#[derive(Default)]
+pub(in crate::client) struct ReligionScreen {
+    pub(in crate::client) city: usize,
+    pub(in crate::client) choice: usize,
+    pub(in crate::client) draft: Option<(Option<u32>, FaithPolicy)>,
+    pub(in crate::client) feedback: String,
+}
+
 impl Game {
     pub(in crate::client) fn draw_religion(&self) -> Vec<(Rect, UiAction)> {
         let view = self.sim.religion_management_view();
         let (faith, policy) = self
-            .religion_draft
+            .religion
+            .draft
             .unwrap_or((view.current.declared, view.current.policy));
         let panel = Rect::new(
             (screen_width() - 680.0).max(0.0) / 2.0,
@@ -32,7 +42,7 @@ impl Game {
             15.0,
             LIGHTGRAY,
         );
-        let choice = &view.founding[self.religion_choice % view.founding.len()];
+        let choice = &view.founding[self.religion.choice % view.founding.len()];
         let field = Rect::new(x, y + 68.0, panel.w - 36.0, 30.0);
         draw_ui_button(
             field,
@@ -51,7 +61,7 @@ impl Game {
             false,
         );
         actions.push((field, UiAction::ReligionFoundingChoice));
-        let index = self.religion_city.min(view.cities.len().saturating_sub(1));
+        let index = self.religion.city.min(view.cities.len().saturating_sub(1));
         let city = view.cities.get(index);
         let select = Rect::new(x, y + 108.0, panel.w - 190.0, 29.0);
         draw_ui_button(
@@ -151,7 +161,7 @@ impl Game {
             actions.push((confirm, UiAction::ConfirmReligion));
         }
         text_in(
-            &self.religion_feedback,
+            &self.religion.feedback,
             x,
             y + 513.0,
             14.0,
@@ -201,7 +211,7 @@ mod tests {
         world.finish();
         let mut game = Game::new(sim);
         game.perform_action(UiAction::ToggleReligion);
-        game.religion_choice = 0;
+        game.religion.choice = 0;
         game.perform_action(UiAction::FoundReligion);
         game.perform_action(UiAction::ReligionFaith);
         game.perform_action(UiAction::ReligionPolicy(FaithPolicy::Devout));

@@ -8,6 +8,15 @@ use super::{
     native_to_map, preferences_screen, screen_height, screen_width, ui_pointer, vec2,
 };
 
+/// Mouse-drag and press state carried between frames on the map.
+#[derive(Default)]
+pub(super) struct PointerState {
+    pub(super) dragging: bool,
+    pub(super) drag_last: Vec2,
+    pub(super) left_press: Option<LeftMapPress>,
+    pub(super) goto_drag_unit: Option<u32>,
+}
+
 impl Game {
     pub(crate) fn handle_keyboard(&mut self) {
         if self.turn_busy() {
@@ -498,9 +507,9 @@ impl Game {
         }
 
         if is_mouse_button_pressed(MouseButton::Right) {
-            self.left_map_press = None;
-            self.goto_drag_unit = None;
-            self.dragging = false;
+            self.pointer.left_press = None;
+            self.pointer.goto_drag_unit = None;
+            self.pointer.dragging = false;
             self.stack_menu = None;
             if self.targeting == TargetingMode::None
                 && Self::viewport_rect().contains(mouse)
@@ -541,32 +550,32 @@ impl Game {
         }
 
         if is_mouse_button_pressed(MouseButton::Middle) {
-            self.dragging = true;
-            self.drag_last = mouse;
+            self.pointer.dragging = true;
+            self.pointer.drag_last = mouse;
         }
-        if self.dragging && is_mouse_button_down(MouseButton::Middle) {
-            let delta = mouse - self.drag_last;
+        if self.pointer.dragging && is_mouse_button_down(MouseButton::Middle) {
+            let delta = mouse - self.pointer.drag_last;
             let a = delta.x / (TILE_W * 0.5 * self.zoom);
             let b = delta.y / (TILE_H * 0.5 * self.zoom);
             self.camera.x -= (a + b) * 0.5;
             self.camera.y -= (b - a) * 0.5;
             self.normalize_camera();
-            self.drag_last = mouse;
+            self.pointer.drag_last = mouse;
         }
         if is_mouse_button_released(MouseButton::Middle) {
-            self.dragging = false;
+            self.pointer.dragging = false;
         }
 
-        if let Some(press) = self.left_map_press.as_ref() {
+        if let Some(press) = self.pointer.left_press.as_ref() {
             if is_mouse_button_down(MouseButton::Left)
                 && press.unit_id.is_some()
                 && (mouse - press.screen).length() > 8.0
             {
-                self.goto_drag_unit = press.unit_id;
+                self.pointer.goto_drag_unit = press.unit_id;
             }
             if is_mouse_button_released(MouseButton::Left) {
-                let press = self.left_map_press.take().unwrap();
-                if let Some(unit_id) = self.goto_drag_unit.take() {
+                let press = self.pointer.left_press.take().unwrap();
+                if let Some(unit_id) = self.pointer.goto_drag_unit.take() {
                     if Self::viewport_rect().contains(mouse)
                         && !self.minimap_rect().contains(mouse)
                         && !self.context_rect().contains(mouse)
@@ -638,7 +647,7 @@ impl Game {
                             .flatten()
                     })
                     .map(|unit| unit.id);
-                self.left_map_press = Some(LeftMapPress {
+                self.pointer.left_press = Some(LeftMapPress {
                     screen: mouse,
                     tile: (x, y),
                     unit_id,

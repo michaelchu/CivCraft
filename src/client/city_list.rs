@@ -103,11 +103,11 @@ impl Game {
         }
         let cities = self.sim.domestic_view(HUMAN).cities.len();
         if wheel < 0.0 {
-            self.city_list_scroll += 1;
+            self.lists.city_scroll += 1;
         } else if wheel > 0.0 {
-            self.city_list_scroll = self.city_list_scroll.saturating_sub(1);
+            self.lists.city_scroll = self.lists.city_scroll.saturating_sub(1);
         }
-        self.city_list_scroll = self.city_list_scroll.min(cities.saturating_sub(ROWS));
+        self.lists.city_scroll = self.lists.city_scroll.min(cities.saturating_sub(ROWS));
     }
 
     pub(super) fn draw_city_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -161,7 +161,8 @@ impl Game {
         }
 
         let first = self
-            .city_list_scroll
+            .lists
+            .city_scroll
             .min(view.cities.len().saturating_sub(ROWS));
         for (row, city) in view.cities.iter().skip(first).take(ROWS).enumerate() {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;

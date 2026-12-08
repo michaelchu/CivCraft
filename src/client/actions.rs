@@ -679,29 +679,30 @@ impl Game {
         match action {
             UiAction::ToggleReligion => {
                 self.overlay.toggle(Overlay::Religion);
-                self.religion_draft = None;
-                self.religion_feedback.clear();
+                self.religion.draft = None;
+                self.religion.feedback.clear();
             }
-            UiAction::ReligionCity(index) => self.religion_city = index,
+            UiAction::ReligionCity(index) => self.religion.city = index,
             UiAction::ReligionFoundingChoice => {
-                self.religion_choice =
-                    (self.religion_choice + 1) % self.sim.religion_management_view().founding.len()
+                self.religion.choice =
+                    (self.religion.choice + 1) % self.sim.religion_management_view().founding.len()
             }
             UiAction::ReligionFaith => {
                 let view = self.sim.religion_management_view();
                 let (faith, policy) = self
-                    .religion_draft
+                    .religion
+                    .draft
                     .unwrap_or((view.current.declared, view.current.policy));
                 let choices: Vec<_> = std::iter::once(None)
                     .chain(view.faiths.iter().map(|(id, _)| Some(*id)))
                     .collect();
                 let i = choices.iter().position(|f| *f == faith).unwrap_or(0);
-                self.religion_draft = Some((choices[(i + 1) % choices.len()], policy));
+                self.religion.draft = Some((choices[(i + 1) % choices.len()], policy));
             }
             UiAction::ReligionPolicy(policy) => {
                 let view = self.sim.religion_management_view();
-                self.religion_draft = Some((
-                    self.religion_draft.map_or(view.current.declared, |x| x.0),
+                self.religion.draft = Some((
+                    self.religion.draft.map_or(view.current.declared, |x| x.0),
                     policy,
                 ));
             }
@@ -709,13 +710,13 @@ impl Game {
                 let view = self.sim.religion_management_view();
                 if let Some((id, _)) = view
                     .cities
-                    .get(self.religion_city.min(view.cities.len().saturating_sub(1)))
+                    .get(self.religion.city.min(view.cities.len().saturating_sub(1)))
                 {
                     let ok = self.sim.apply(Command::FoundReligion(
                         *id,
-                        view.founding[self.religion_choice % view.founding.len()].id,
+                        view.founding[self.religion.choice % view.founding.len()].id,
                     ));
-                    self.religion_feedback = if ok {
+                    self.religion.feedback = if ok {
                         "Religion founded. You can now declare it below."
                     } else {
                         "Cannot found: check required technology, founding city and availability."
@@ -724,16 +725,16 @@ impl Game {
                 }
             }
             UiAction::ConfirmReligion => {
-                if let Some((faith, policy)) = self.religion_draft {
+                if let Some((faith, policy)) = self.religion.draft {
                     let ok = self.sim.apply(Command::DeclareFaith(faith, policy));
-                    self.religion_feedback = if ok {
+                    self.religion.feedback = if ok {
                         "Declared faith and policy updated."
                     } else {
                         "No change applied. Check cooldown and faith presence."
                     }
                     .into();
                     if ok {
-                        self.religion_draft = None;
+                        self.religion.draft = None;
                     }
                 }
             }
@@ -745,23 +746,23 @@ impl Game {
             }
             UiAction::ToggleCityList => {
                 self.overlay.toggle(Overlay::Cities);
-                self.dragging = false;
-                self.city_list_scroll = 0;
+                self.pointer.dragging = false;
+                self.lists.city_scroll = 0;
             }
             UiAction::ToggleUnitList => {
                 self.overlay.toggle(Overlay::Units);
-                self.dragging = false;
-                self.unit_list_scroll = [0; 2];
+                self.pointer.dragging = false;
+                self.lists.unit_scroll = [0; 2];
             }
             UiAction::ToggleCultureList => {
                 self.overlay.toggle(Overlay::Culture);
-                self.dragging = false;
-                self.culture_scroll = [0; 2];
+                self.pointer.dragging = false;
+                self.lists.culture_scroll = [0; 2];
             }
             UiAction::ToggleTradeList => {
                 self.overlay.toggle(Overlay::Trade);
-                self.dragging = false;
-                self.trade_scroll = [0; 3];
+                self.pointer.dragging = false;
+                self.lists.trade_scroll = [0; 3];
             }
             other => self.perform_dialog_action(other),
         }
@@ -817,7 +818,7 @@ impl Game {
             UiAction::ToggleDemographics => self.overlay.toggle(Overlay::Demographics),
             UiAction::ToggleStandings => {
                 self.overlay.toggle(Overlay::Standings);
-                self.dragging = false;
+                self.pointer.dragging = false;
                 self.standings_page = StandingsPage::Score;
                 self.standings_menu = false;
             }
@@ -828,28 +829,28 @@ impl Game {
             UiAction::ToggleStandingsMenu => self.standings_menu = !self.standings_menu,
             UiAction::ToggleForeignList => {
                 self.overlay.toggle(Overlay::Foreign);
-                self.dragging = false;
-                self.foreign_picked.clear();
-                self.foreign_seats.clear();
-                self.foreign_page = 0;
-                self.foreign_tab = ForeignTab::Treaties;
+                self.pointer.dragging = false;
+                self.foreign.picked.clear();
+                self.foreign.seats.clear();
+                self.foreign.page = 0;
+                self.foreign.tab = ForeignTab::Treaties;
             }
             UiAction::ForeignClick(owner) => self.click_foreign_leader(owner),
             UiAction::PickForeignLeader(owner) => self.pick_foreign_leader(owner),
             UiAction::SwapForeignSeat(owner) => self.swap_foreign_seat(owner),
             UiAction::ForeignPage(page) => {
-                self.foreign_page = page;
-                self.foreign_seats.clear();
+                self.foreign.page = page;
+                self.foreign.seats.clear();
             }
             UiAction::ToggleForeignFilter(kind) => {
-                self.foreign_filters[kind] = !self.foreign_filters[kind];
+                self.foreign.filters[kind] = !self.foreign.filters[kind];
             }
-            UiAction::SetForeignFilters(on) => self.foreign_filters = [on; 6],
-            UiAction::ForeignTab(tab) => self.foreign_tab = tab,
-            UiAction::ToggleForeignDeals => self.foreign_deal_lines = !self.foreign_deal_lines,
+            UiAction::SetForeignFilters(on) => self.foreign.filters = [on; 6],
+            UiAction::ForeignTab(tab) => self.foreign.tab = tab,
+            UiAction::ToggleForeignDeals => self.foreign.deal_lines = !self.foreign.deal_lines,
             UiAction::ShowCityCulture(city_id) => {
-                self.culture_city = Some(city_id);
-                self.culture_scroll[1] = 0;
+                self.lists.culture_city = Some(city_id);
+                self.lists.culture_scroll[1] = 0;
             }
             UiAction::SelectListedUnit(id, x, y) => {
                 self.overlay = Overlay::None;
@@ -858,10 +859,10 @@ impl Game {
                 self.select_unit_group(vec![id], Some(id));
                 self.focus_camera_on(x, y);
             }
-            UiAction::ScrollUnitList(side, first) => self.unit_list_scroll[side] = first,
+            UiAction::ScrollUnitList(side, first) => self.lists.unit_scroll[side] = first,
             UiAction::ShowRivalArmy(index) => {
-                self.unit_list_rival = index;
-                self.unit_list_scroll[1] = 0;
+                self.lists.unit_rival = index;
+                self.lists.unit_scroll[1] = 0;
             }
             UiAction::OpenListedCity(city_id) => {
                 self.overlay = Overlay::None;
@@ -877,16 +878,16 @@ impl Game {
             }
             UiAction::OpenResearch => {
                 self.overlay = Overlay::Research;
-                self.dragging = false;
+                self.pointer.dragging = false;
                 self.center_research();
             }
             UiAction::CloseResearch => self.overlay.close(Overlay::Research),
             UiAction::ResearchAge(age) => {
-                self.research_age = age;
-                self.research_inspected = None;
+                self.research_screen.age = age;
+                self.research_screen.inspected = None;
             }
             UiAction::ResearchGoal(goal) => {
-                self.research_inspected = Some(goal);
+                self.research_screen.inspected = Some(goal);
                 self.sim.apply(Command::Research(goal));
             }
             _ => unreachable!("every UiAction belongs to exactly one handler group"),

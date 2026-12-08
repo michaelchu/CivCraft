@@ -63,6 +63,7 @@ mod fog;
 mod font;
 mod foreign_list;
 mod leader_clips;
+mod list_state;
 mod main_menu;
 mod ranking;
 mod saves;
@@ -412,10 +413,7 @@ pub(crate) struct Game {
     pending_autosave: Option<Vec<u8>>,
     pending_notices: Vec<(String, bool)>,
     minimap_cache: std::cell::RefCell<hud::MinimapCache>,
-    religion_city: usize,
-    religion_choice: usize,
-    religion_draft: Option<(Option<u32>, crate::sim::FaithPolicy)>,
-    religion_feedback: String,
+    religion: government_view::ReligionScreen,
     last_notification_id: u64,
     active_toast: Option<(String, f64)>,
     menu_page: MenuPage,
@@ -455,25 +453,11 @@ pub(crate) struct Game {
     /// Components built when last looked, to show each new one.
     spaceship_parts_seen: Option<usize>,
     diplomacy: diplomacy_screen::DiplomacyState,
-    research_age: usize,
-    research_inspected: Option<Tech>,
+    research_screen: research_view::ResearchScreen,
     research_tree: &'static ResearchTree,
-    /// First city shown in the city list.
-    city_list_scroll: usize,
-    /// First rows shown on each side of the unit list, and the rival shown.
-    unit_list_scroll: [usize; 2],
-    /// Rows scrolled past in the city list and the building panel.
-    culture_scroll: [usize; 2],
-    trade_scroll: [usize; 3],
-    culture_city: Option<u32>,
-    /// Picked leaders, the latest last; none picked means our own.
-    foreign_picked: Vec<usize>,
-    /// Rivals seated by swapping; empty to follow the page.
-    foreign_seats: Vec<usize>,
-    foreign_page: usize,
-    /// A switch for each `TreatyKind` of line.
-    foreign_filters: [bool; 6],
-    foreign_tab: ForeignTab,
+    /// Scroll positions and picks of the city, unit, culture and trade lists.
+    lists: list_state::ListState,
+    foreign: foreign_list::ForeignScreen,
     standings_page: StandingsPage,
     standings_menu: bool,
     election_choice: usize,
@@ -492,21 +476,15 @@ pub(crate) struct Game {
     ranking_seen: bool,
     verdict_seen: bool,
     save_dialog: Option<saves::SaveDialog>,
-    /// The Trades tab's switch for lines between trading leaders.
-    foreign_deal_lines: bool,
-    unit_list_rival: usize,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     unit_sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
     pending_sound_unit: Option<u32>,
     fidget_sound_cycle: Option<(u32, i64)>,
     fortify_animation_started_at: std::collections::HashMap<u32, f64>,
-    dragging: bool,
-    drag_last: Vec2,
-    left_map_press: Option<LeftMapPress>,
+    pointer: input::PointerState,
     /// Where the last map drawn put each espionage shield, and whose it is.
     espionage_badges: std::cell::RefCell<Vec<(Rect, usize)>>,
-    goto_drag_unit: Option<u32>,
     stack_menu: Option<StackMenu>,
 }
 
@@ -557,10 +535,7 @@ impl Game {
             pending_autosave: None,
             pending_notices: Vec::new(),
             minimap_cache: Default::default(),
-            religion_city: 0,
-            religion_choice: 0,
-            religion_draft: None,
-            religion_feedback: String::new(),
+            religion: Default::default(),
             last_notification_id,
             active_toast: None,
             menu_page: MenuPage::Main,
@@ -586,16 +561,8 @@ impl Game {
             zoom: START_ZOOM,
             targeting: TargetingMode::None,
             overlay: Overlay::None,
-            city_list_scroll: 0,
-            unit_list_scroll: [0; 2],
-            culture_scroll: [0; 2],
-            trade_scroll: [0; 3],
-            culture_city: None,
-            foreign_picked: Vec::new(),
-            foreign_seats: Vec::new(),
-            foreign_page: 0,
-            foreign_filters: [true; 6],
-            foreign_tab: ForeignTab::Treaties,
+            lists: Default::default(),
+            foreign: Default::default(),
             standings_page: StandingsPage::Score,
             standings_menu: false,
             election_choice: 0,
@@ -610,14 +577,11 @@ impl Game {
             ranking_seen: false,
             verdict_seen: false,
             save_dialog: None,
-            foreign_deal_lines: true,
-            unit_list_rival: 0,
             espionage: Default::default(),
             space_race_shown: false,
             spaceship_parts_seen: None,
             diplomacy: Default::default(),
-            research_age: 0,
-            research_inspected: None,
+            research_screen: Default::default(),
             research_tree: research_tree::shared_tree(),
             hud_elements_drawn: 0,
             playback: Default::default(),
@@ -625,11 +589,8 @@ impl Game {
             pending_sound_unit: None,
             fidget_sound_cycle: None,
             fortify_animation_started_at: Default::default(),
-            dragging: false,
-            drag_last: vec2(0.0, 0.0),
-            left_map_press: None,
+            pointer: Default::default(),
             espionage_badges: Default::default(),
-            goto_drag_unit: None,
             stack_menu: None,
         }
     }

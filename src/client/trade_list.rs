@@ -157,7 +157,7 @@ impl Game {
             (view.unconnected_cities.len(), RULED_ROWS),
             (partner_rows(&view.partners).len(), RULED_ROWS),
         ][column];
-        let scroll = &mut self.trade_scroll[column];
+        let scroll = &mut self.lists.trade_scroll[column];
         *scroll = if up {
             scroll.saturating_sub(1)
         } else {
@@ -196,7 +196,7 @@ impl Game {
         let name = art.label(5, "Trading Cities");
         write(name, COLUMNS[0], 346.0, GREEN_INK);
         let count = view.trading_cities.len();
-        let first = self.trade_scroll[0].min(count.saturating_sub(CITY_ROWS));
+        let first = self.lists.trade_scroll[0].min(count.saturating_sub(CITY_ROWS));
         let shown = view.trading_cities.iter().skip(first).take(CITY_ROWS);
         for (row, city) in shown.enumerate() {
             write(city, COLUMNS[0], 376.0 + row as f32 * 16.0, GREEN_INK);
@@ -206,7 +206,7 @@ impl Game {
         let name = art.label(8, "Unconnected Cities");
         write(name, COLUMNS[1], 346.0, RED_INK);
         let count = view.unconnected_cities.len();
-        let first = self.trade_scroll[1].min(count.saturating_sub(RULED_ROWS));
+        let first = self.lists.trade_scroll[1].min(count.saturating_sub(RULED_ROWS));
         let shown = view.unconnected_cities.iter().skip(first).take(RULED_ROWS);
         for (row, (city, stranded)) in shown.enumerate() {
             let y = 385.0 + row as f32 * 44.0;
@@ -223,7 +223,7 @@ impl Game {
             }
         }
         let rows = partner_rows(&view.partners);
-        let first = self.trade_scroll[2].min(rows.len().saturating_sub(RULED_ROWS));
+        let first = self.lists.trade_scroll[2].min(rows.len().saturating_sub(RULED_ROWS));
         for (row, partner) in rows.iter().skip(first).take(RULED_ROWS).enumerate() {
             let y = 385.0 + row as f32 * 44.0;
             if let Some(partner) = partner {

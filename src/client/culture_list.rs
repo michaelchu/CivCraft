@@ -60,10 +60,13 @@ impl Game {
             let sources = self
                 .shown_culture_city(&view)
                 .map_or(0, |city| city.sources.len());
-            (&mut self.culture_scroll[1], sources.saturating_sub(SOURCES))
+            (
+                &mut self.lists.culture_scroll[1],
+                sources.saturating_sub(SOURCES),
+            )
         } else {
             (
-                &mut self.culture_scroll[0],
+                &mut self.lists.culture_scroll[0],
                 view.cities.len().saturating_sub(ROWS),
             )
         };
@@ -78,7 +81,7 @@ impl Game {
     fn shown_culture_city<'a>(&self, view: &'a CultureView) -> Option<&'a CultureCity> {
         view.cities
             .iter()
-            .find(|city| Some(city.id) == self.culture_city)
+            .find(|city| Some(city.id) == self.lists.culture_city)
             .or_else(|| view.cities.first())
     }
 
@@ -131,7 +134,7 @@ impl Game {
         }
 
         let shown = self.shown_culture_city(&view);
-        let first = self.culture_scroll[0].min(view.cities.len().saturating_sub(ROWS));
+        let first = self.lists.culture_scroll[0].min(view.cities.len().saturating_sub(ROWS));
         for (row, city) in view.cities.iter().skip(first).take(ROWS).enumerate() {
             let y = FIRST_ROW + row as f32 * ROW_HEIGHT;
             let chosen = shown.is_some_and(|shown| shown.id == city.id);
@@ -197,7 +200,7 @@ impl Game {
         if city.sources.is_empty() {
             centred("No cultural buildings.", at(852.0, 320.0), 14, INK);
         }
-        let first = self.culture_scroll[1].min(city.sources.len().saturating_sub(SOURCES));
+        let first = self.lists.culture_scroll[1].min(city.sources.len().saturating_sub(SOURCES));
         for (row, source) in city.sources.iter().skip(first).take(SOURCES).enumerate() {
             let top = 310.0 + row as f32 * 55.0;
             if let Some(icon) = assets.research.unlocks.get(&icon_key(source.name)) {

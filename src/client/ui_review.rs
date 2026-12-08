@@ -253,7 +253,7 @@ impl Game {
             45 => {
                 self.sim.review_fixture().religion(city);
                 self.overlay = Overlay::Religion;
-                self.religion_choice = 0;
+                self.religion.choice = 0;
             }
             5 => self.overlay = Overlay::Government,
             6 => self.overlay = Overlay::Diplomacy,
@@ -300,7 +300,7 @@ impl Game {
             63 => {
                 self.sim.review_fixture().trade(true);
                 self.overlay = Overlay::Trade;
-                self.trade_scroll = [2, 0, 0];
+                self.lists.trade_scroll = [2, 0, 0];
             }
             64 => self.perform_action(UiAction::ToggleCityList),
             65 => self.perform_action(UiAction::ToggleUnitList),

@@ -74,8 +74,8 @@ impl Game {
             self.shown_rival(&view)
         };
         let last = army.map_or(0, |army| army_rows(army).len().saturating_sub(ROWS));
-        let first = self.unit_list_scroll[side];
-        self.unit_list_scroll[side] = if wheel < 0.0 {
+        let first = self.lists.unit_scroll[side];
+        self.lists.unit_scroll[side] = if wheel < 0.0 {
             (first + 1).min(last)
         } else {
             first.saturating_sub(1).min(last)
@@ -85,7 +85,7 @@ impl Game {
     /// The chosen rival, or the last one if the list has since shortened.
     fn shown_rival<'a>(&self, view: &'a MilitaryView) -> Option<&'a ArmyView> {
         let last = view.rivals.len().checked_sub(1)?;
-        view.rivals.get(self.unit_list_rival.min(last))
+        view.rivals.get(self.lists.unit_rival.min(last))
     }
 
     pub(super) fn draw_unit_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -169,7 +169,7 @@ impl Game {
                 centred(&title(rival), at(758.0, 275.0), 17, INK);
                 self.draw_army(assets, rival, 1, origin, &mut actions);
                 if view.rivals.len() > 1 {
-                    let index = self.unit_list_rival.min(view.rivals.len() - 1);
+                    let index = self.lists.unit_rival.min(view.rivals.len() - 1);
                     let count = view.rivals.len();
                     for (label, x, target) in [
                         ("<", 566.0, (index + count - 1) % count),
@@ -244,7 +244,7 @@ impl Game {
             draw_text("No units.", left, origin.y + FIRST_ROW + 5.0, 15.0, INK);
         }
         let rows = army_rows(army);
-        let first = self.unit_list_scroll[side].min(rows.len().saturating_sub(ROWS));
+        let first = self.lists.unit_scroll[side].min(rows.len().saturating_sub(ROWS));
         for (row, &(group, units)) in rows.iter().skip(first).take(ROWS).enumerate() {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let label = format!("({}) {}", group.units.len(), group.name);

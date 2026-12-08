@@ -16,9 +16,16 @@ fn screen_origin() -> Vec2 {
     ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor()
 }
 
+/// Which era page and technology the research screen is showing.
+#[derive(Default)]
+pub(super) struct ResearchScreen {
+    pub(super) age: usize,
+    pub(super) inspected: Option<crate::rules::Tech>,
+}
+
 impl Game {
     pub(super) fn center_research(&mut self) {
-        self.research_inspected = None;
+        self.research_screen.inspected = None;
         if let Some(progress) = self.sim.research_progress_view(HUMAN) {
             self.focus_research(progress.goal);
         }
@@ -29,7 +36,7 @@ impl Game {
             .sim
             .research_progress_view(HUMAN)
             .map_or(tech, |progress| progress.researching);
-        self.research_age = self.research_tree.age(focused_research_tech(tech, current));
+        self.research_screen.age = self.research_tree.age(focused_research_tech(tech, current));
     }
 
     pub(super) fn handle_research_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
@@ -51,7 +58,7 @@ impl Game {
         let origin = screen_origin();
         let (mx, my) = mouse_position();
         let mouse = vec2(mx, my);
-        let age = self.research_age.min(RESEARCH_AGES.len() - 1);
+        let age = self.research_screen.age.min(RESEARCH_AGES.len() - 1);
         let mut actions = Vec::new();
         let mut hovered = None;
 
