@@ -58,6 +58,56 @@ pub(crate) struct CityGovernor {
     pub(crate) settings: GovernorSettings,
 }
 
+/// The citizen orders of Civ III's City Governor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GovernorOrders {
+    pub(crate) moods: bool,
+    pub(crate) food: bool,
+    pub(crate) production: bool,
+    pub(crate) commerce: bool,
+}
+
+/// How much an emphasized output counts.
+const EMPHASIS: i32 = 25;
+
+impl GovernorOrders {
+    /// The governor that carries these out; with none given, it stays idle.
+    pub(crate) fn governor(self) -> CityGovernor {
+        let mut settings = GovernorSettings::FOUNDING;
+        if !self.moods {
+            settings.celebration_weight = 0;
+        }
+        // Commerce is what ends up as gold and science.
+        for (wanted, output) in [
+            (self.food, 0),
+            (self.production, 1),
+            (self.commerce, 3),
+            (self.commerce, 5),
+        ] {
+            if wanted {
+                settings.weight[output] = EMPHASIS;
+            }
+        }
+        CityGovernor {
+            active: self != Self::default(),
+            settings,
+        }
+    }
+}
+
+impl CityGovernor {
+    /// The orders an active governor is carrying out.
+    pub(crate) fn orders(self) -> GovernorOrders {
+        let emphasized = |output: usize| self.active && self.settings.weight[output] == EMPHASIS;
+        GovernorOrders {
+            moods: self.active && self.settings.celebration_weight > 0,
+            food: emphasized(0),
+            production: emphasized(1),
+            commerce: emphasized(3),
+        }
+    }
+}
+
 #[derive(serde::Serialize)]
 struct GovernorReleased {}
 
@@ -80,6 +130,7 @@ impl Simulation {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
         let city = self.city_by_id(id).filter(|city| city.owner == HUMAN)?;
         let state = self.city_governors.get(&id).copied().unwrap_or_default();
@@ -170,6 +221,55 @@ mod tests {
             },
         }));
         assert!(game.apply(Command::WorkCityTile { city_id, x, y }));
+    }
+
+    #[test]
+    fn managing_moods_alone_is_the_founding_governor() {
+        let orders = GovernorOrders {
+            moods: true,
+            ..Default::default()
+        };
+        let governor = orders.governor();
+        assert!(governor.active);
+        assert_eq!(governor.settings, GovernorSettings::FOUNDING);
+    }
+
+    #[test]
+    fn no_orders_leave_the_city_to_its_player() {
+        assert!(!GovernorOrders::default().governor().active);
+        assert_eq!(CityGovernor::default().orders(), GovernorOrders::default());
+    }
+
+    #[test]
+    fn each_emphasis_raises_its_own_outputs() {
+        let weights = |food, production, commerce| {
+            GovernorOrders {
+                food,
+                production,
+                commerce,
+                moods: false,
+            }
+            .governor()
+            .settings
+            .weight
+        };
+        assert_eq!(weights(true, false, false), [25, 5, 0, 4, 0, 4]);
+        assert_eq!(weights(false, true, false), [10, 25, 0, 4, 0, 4]);
+        assert_eq!(weights(false, false, true), [10, 5, 0, 25, 0, 25]);
+    }
+
+    #[test]
+    fn orders_survive_the_trip_through_a_governor() {
+        for bits in 0..16 {
+            let orders = GovernorOrders {
+                moods: bits & 1 != 0,
+                food: bits & 2 != 0,
+                production: bits & 4 != 0,
+                commerce: bits & 8 != 0,
+            };
+            assert_eq!(orders.governor().orders(), orders);
+            assert!(orders.governor().settings.valid());
+        }
     }
 
     fn fixture() -> (Simulation, u32, (i32, i32)) {

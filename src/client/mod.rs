@@ -189,7 +189,11 @@ pub(crate) enum UiAction {
     SetRates([i32; 3]),
     Specialist(u32, usize, i32),
     CityGovernorPage,
-    SetCityGovernor(u32, crate::sim::CityGovernor),
+    /// Opens the City Governor popup's list on a row, or shuts it.
+    GovernorList(Option<usize>),
+    GovernorChoice(crate::sim::GovernorOrders),
+    /// The popup's O (true) or X.
+    CloseGovernor(bool),
     WorkCityTile(u32, i32, i32),
     HomeCity,
     BoardOrDeboard,
@@ -421,8 +425,7 @@ pub(crate) struct Game {
     queued_first: usize,
     /// The row picked in "Government Types".
     government_choice: usize,
-    city_governor_page: bool,
-    city_governor_preview: Option<[i32; 6]>,
+    governor_draft: Option<city_manager::GovernorDraft>,
     camera: Vec2,
     zoom: f32,
     targeting: TargetingMode,
@@ -550,8 +553,7 @@ impl Game {
             worklist_page: None,
             queued_first: 0,
             government_choice: 0,
-            city_governor_page: false,
-            city_governor_preview: None,
+            governor_draft: None,
             camera: vec2(x as f32, y as f32),
             zoom: START_ZOOM,
             targeting: TargetingMode::None,
@@ -642,7 +644,7 @@ impl Game {
             self.pending_sale = None;
             self.worklist_page = None;
             self.queued_first = 0;
-            self.city_governor_page = false;
+            self.governor_draft = None;
             self.selected_city = None;
             self.pending_city_view = self.sim.newest_city_id_view();
             true
@@ -705,7 +707,7 @@ impl Game {
         self.pending_sale = None;
         self.worklist_page = None;
         self.queued_first = 0;
-        self.city_governor_page = false;
+        self.governor_draft = None;
         self.action_page = 0;
         self.selected_city = Some(city_id);
         self.set_unit_selection(Vec::new(), None);

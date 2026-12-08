@@ -185,7 +185,7 @@ use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Tech};
 pub(crate) use model::*;
 mod governor;
-pub(crate) use governor::{CityGovernor, GovernorSettings};
+pub(crate) use governor::{CityGovernor, GovernorOrders, GovernorSettings};
 use topology::*;
 
 pub(crate) const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;

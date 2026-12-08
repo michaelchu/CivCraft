@@ -161,7 +161,9 @@ impl Game {
         }
         let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         if is_key_pressed(KeyCode::Escape) {
-            if self.selected_city.is_some() {
+            if self.governor_draft.is_some() {
+                self.perform_action(UiAction::CloseGovernor(false));
+            } else if self.selected_city.is_some() {
                 self.selected_city = None;
             } else {
                 self.targeting = TargetingMode::None;
@@ -223,8 +225,13 @@ impl Game {
         if is_key_pressed(KeyCode::A) {
             self.perform_action(UiAction::Automate);
         }
+        // On the city screen, G calls the governor.
         if is_key_pressed(KeyCode::G) {
-            self.perform_action(UiAction::BeginGoto);
+            self.perform_action(if self.selected_city.is_some() {
+                UiAction::CityGovernorPage
+            } else {
+                UiAction::BeginGoto
+            });
         }
         if is_key_pressed(KeyCode::Y) {
             self.perform_action(UiAction::Sentry);

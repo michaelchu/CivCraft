@@ -101,6 +101,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "ruins",
     "special-units",
     "outbreak",
+    "city-governor",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -408,6 +409,12 @@ impl Game {
                 self.sim.review_fixture().special_units();
                 self.zoom = 2.0;
                 self.focus_camera_on(20, 24);
+                return;
+            }
+            95 => {
+                self.selected_city = Some(sources.ids.0);
+                self.perform_action(UiAction::CityGovernorPage);
+                self.perform_action(UiAction::GovernorList(Some(0)));
                 return;
             }
             94 => {
@@ -1243,23 +1250,31 @@ impl Game {
                     let city = self.sim.city_manager_view(id).unwrap();
                     let mut city_buttons = Vec::new();
                     if city.governor.active {
-                        sequence.click(self, buttons, "open_governor", |action| {
-                            matches!(action, UiAction::CityGovernorPage)
-                        })?;
-                        self.draw_city_manager(assets, &mut city_buttons);
-                        sequence.click(self, &city_buttons, "release_city", |action| {
-                            matches!(action, UiAction::SetCityGovernor(city_id, state)
-                                if city_id == id && !state.active)
-                        })?;
+                        // Turn the founding governor off through its popup.
+                        type Is = fn(UiAction) -> bool;
+                        let clicks: [(&str, Is); 4] = [
+                            ("open_governor", |a| matches!(a, UiAction::CityGovernorPage)),
+                            ("open_moods_list", |a| {
+                                matches!(a, UiAction::GovernorList(Some(0)))
+                            }),
+                            (
+                                "choose_no",
+                                |a| matches!(a, UiAction::GovernorChoice(orders) if !orders.moods),
+                            ),
+                            ("accept_governor", |a| {
+                                matches!(a, UiAction::CloseGovernor(true))
+                            }),
+                        ];
+                        city_buttons = buttons.to_vec();
+                        for (label, is) in clicks {
+                            sequence.click(self, &city_buttons, label, is)?;
+                            city_buttons.clear();
+                            self.draw_city_manager(assets, &mut city_buttons);
+                        }
                         sequence.check(
                             "governor_released_city",
                             !self.sim.city_manager_view(id).unwrap().governor.active,
                         )?;
-                        sequence.click(self, &city_buttons, "close_governor", |action| {
-                            matches!(action, UiAction::CityGovernorPage)
-                        })?;
-                        city_buttons.clear();
-                        self.draw_city_manager(assets, &mut city_buttons);
                     }
                     let buttons = if city.governor.active {
                         &city_buttons[..]

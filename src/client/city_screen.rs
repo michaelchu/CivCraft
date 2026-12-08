@@ -19,6 +19,11 @@ pub(super) struct CityScreenArt {
     build: Texture2D,
     queue: Texture2D,
     governor: Texture2D,
+    /// The City Governor popup's parchment, arrows, ticks and words.
+    pub(super) governor_back: Texture2D,
+    pub(super) pulldown: Texture2D,
+    pub(super) checks: Texture2D,
+    pub(super) governor_words: super::city_manager::GovernorWords,
     hurry: Texture2D,
     draft: Texture2D,
     heads: Texture2D,
@@ -134,6 +139,13 @@ impl CityScreenArt {
             build: art("city screen/ProdButton")?,
             queue: art("city screen/ProductionQueueBox")?,
             governor: art("city screen/govern")?,
+            governor_back: art("city screen/governorBack")?,
+            pulldown: art("interface/comboButtons")?,
+            checks: art("3checkboxes-USE")?,
+            governor_words: super::city_manager::GovernorWords::read(&super::script_text::read(
+                media,
+                "labels.txt",
+            )?),
             hurry: art("city screen/HurryButton")?,
             draft: art("city screen/draftButton")?,
             heads: art("SmallHeads/popHeads")?,
@@ -258,9 +270,11 @@ impl Game {
         if let Some(building) = self.pending_sale {
             self.draw_sale_question(&city, building, origin, actions);
         }
-        if self.city_governor_page && city.owner == HUMAN {
+        if let Some(draft) = self.governor_draft
+            && city.owner == HUMAN
+        {
             actions.clear();
-            self.draw_city_governor(&city, screen, actions);
+            self.draw_city_governor(assets, draft, origin, actions);
         }
     }
 

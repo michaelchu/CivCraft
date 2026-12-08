@@ -247,10 +247,6 @@ impl ClientSimulation {
         self.simulation.unit_context_view_for_rendered(unit)
     }
 
-    pub(crate) fn city_governor_preview(&self, city_id: u32) -> Option<[i32; 6]> {
-        self.simulation.city_governor_preview(city_id)
-    }
-
     pub(crate) fn city_has_resource_view(
         &self,
         city_id: u32,

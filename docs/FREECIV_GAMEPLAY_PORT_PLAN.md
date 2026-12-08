@@ -632,10 +632,10 @@ that code has been added.
 
 ### Player city governor
 
-The city screen's Governor page uses the citizen assignment search from
-`common/aicore/cm.c`. It exposes the six output minimums and weights, the five
-built-in presets from `client/agents/cma_fec.c`, and the celebration and
-growth controls. Like `client/agents/cma_core.c`, it releases control and
+The city screen's City Governor popup follows Civ III and uses the citizen
+assignment search from `common/aicore/cm.c`. Its "Manage citizen moods" and
+"Emphasize" orders choose the search's weights; Freeciv's own minimum, weight
+and preset controls are not shown. Like `client/agents/cma_core.c`, it releases control and
 reports the failure when the search cannot satisfy the selected constraints.
 Manual citizen assignment is available when control is released. Culture is
 not an output of the Freeciv governor.

@@ -119,15 +119,30 @@ impl Game {
                 self.sim.apply(Command::SetRates(rates));
             }
             UiAction::CityGovernorPage => {
-                self.city_governor_page = !self.city_governor_page;
-                self.city_governor_preview = self
+                self.governor_draft = self
                     .selected_city
-                    .filter(|_| self.city_governor_page)
-                    .and_then(|id| self.sim.city_governor_preview(id));
+                    .and_then(|id| self.sim.city_manager_view(id))
+                    .map(|city| city_manager::GovernorDraft {
+                        orders: city.governor.orders(),
+                        open: None,
+                    });
             }
-            UiAction::SetCityGovernor(city_id, state) => {
-                self.sim.apply(Command::SetCityGovernor { city_id, state });
-                self.city_governor_preview = self.sim.city_governor_preview(city_id);
+            UiAction::GovernorList(row) => {
+                if let Some(draft) = &mut self.governor_draft {
+                    draft.open = row;
+                }
+            }
+            UiAction::GovernorChoice(orders) => {
+                self.governor_draft = Some(city_manager::GovernorDraft { orders, open: None });
+            }
+            UiAction::CloseGovernor(accept) => {
+                if let Some(draft) = self.governor_draft.take()
+                    && accept
+                    && let Some(city_id) = self.selected_city
+                {
+                    let state = draft.orders.governor();
+                    self.sim.apply(Command::SetCityGovernor { city_id, state });
+                }
             }
             UiAction::WorkCityTile(city, x, y) => {
                 self.sim.apply(Command::WorkCityTile {
