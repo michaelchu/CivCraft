@@ -296,6 +296,7 @@ mod landmass;
 mod noise;
 mod placement;
 mod rivers;
+mod shape;
 mod temperature;
 mod terrain;
 
@@ -724,8 +725,7 @@ impl Generator {
             );
             // Freeciv seeds one map-generation stream, then continues it
             // through height, relief, terrain, rivers, water depth, and extras.
-            let mut rng = MapRng::new(water_seed);
-            let field = landmass.height_field(self, water_seed, &mut rng);
+            let (field, mut rng) = self.shaped_height_field(landmass, water_seed);
             let terrain_source = landmass.terrain_source(self, &field);
             let heights = &field.heights;
             let (mut terrain, mut base_terrain, temperature) = self.terrain_pass(
@@ -955,6 +955,7 @@ struct FractalConfig<'a> {
     settings: MapGenerationSettings,
     water_depths: OceanDepthSettings,
     divisions: i32,
+    landform: Option<Landform>,
     terrain_properties: &'a [TerrainMapgenProperties],
     start_scoring_settings: StartPositionScoringSettings,
 }
@@ -1044,6 +1045,9 @@ pub(crate) struct MapGenerationRequest {
     pub(crate) wrap: MapWrap,
     pub(crate) settings: WorldSettings,
     pub(crate) civilization_count: usize,
+    /// Reroll the fractal landmass until it has the chosen landform. The
+    /// fixed reference preset turns this off to keep its seeded maps.
+    pub(crate) enforce_landform: bool,
 }
 
 fn map_generation_request(
@@ -1060,6 +1064,7 @@ fn map_generation_request(
         wrap,
         settings,
         civilization_count,
+        enforce_landform: true,
     }
 }
 
@@ -1095,22 +1100,22 @@ fn default_map_generator() -> &'static dyn MapGenerator {
     &*DEFAULT_MAP_GENERATOR
 }
 
-/// Historical reference preset, retained for existing oracle fixtures.
+/// Historical reference preset, retained for existing oracle fixtures. Its
+/// maps are not rerolled to match a landform.
 /// Generates a world using the default horizontal-wrap topology.
 pub(crate) fn generate(seed: u64) -> GeneratedMap {
     generate_with_wrap(seed, MapWrap::X)
 }
 /// Generates a reproducible world using `wrap` from the start of generation.
 pub(crate) fn generate_with_wrap(seed: u64, wrap: MapWrap) -> GeneratedMap {
-    generate_with_map_generator(
-        default_map_generator(),
-        map_generation_request(
-            seed,
-            wrap,
-            WorldSettings::default(),
-            crate::world::DEFAULT_CIVILIZATION_COUNT,
-        ),
-    )
+    let mut request = map_generation_request(
+        seed,
+        wrap,
+        WorldSettings::default(),
+        crate::world::DEFAULT_CIVILIZATION_COUNT,
+    );
+    request.enforce_landform = false;
+    generate_with_map_generator(default_map_generator(), request)
 }
 
 #[cfg(test)]
@@ -1152,6 +1157,7 @@ impl MapGenerator for OpenSimplexMapGenerator {
             wrap,
             settings,
             civilization_count,
+            enforce_landform: _,
         } = request;
         assert!((4..=16).contains(&civilization_count));
         let generator = Generator {
@@ -1172,6 +1178,7 @@ impl MapGenerator for FractalMapGenerator {
             wrap,
             settings,
             civilization_count,
+            enforce_landform,
         } = request;
         assert!((4..=16).contains(&civilization_count));
         let FractalRuleset {
@@ -1199,6 +1206,7 @@ impl MapGenerator for FractalMapGenerator {
                 settings: map_generation_settings,
                 water_depths,
                 divisions,
+                landform: enforce_landform.then_some(settings.landform),
                 terrain_properties,
                 start_scoring_settings: *start_scoring_settings,
             }),

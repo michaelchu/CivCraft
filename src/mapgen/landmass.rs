@@ -13,8 +13,8 @@ use super::defaults::{
 use super::temperature::TemperatureMap;
 use super::terrain::TerrainSource;
 use super::{
-    FractalConfig, Generator, MAPGEN_MAX_ATTEMPTS, MapRng, Terrain, WorldSettings, draw_map_seed,
-    fractal_land_mask, rank_field,
+    FractalConfig, Generator, Landform, MAPGEN_MAX_ATTEMPTS, MapRng, Terrain, WorldSettings,
+    draw_map_seed, fractal_land_mask, rank_field,
 };
 use crate::random::GameRng;
 use crate::world::GeneratedTile;
@@ -46,6 +46,9 @@ pub(super) struct FractalPlacement<'a> {
 
 /// The steps of map generation that differ between generators.
 pub(super) trait Landmass {
+    /// Shape the landmass must have, if it is checked.
+    fn landform(&self) -> Option<Landform>;
+
     /// Relief and biome noise fields consumed by the terrain pass, built once.
     fn terrain_fields(&self, generator: &Generator, map_seed: u64) -> (Vec<i32>, Vec<i32>);
 
@@ -88,6 +91,10 @@ pub(super) trait Landmass {
 pub(super) struct OpenSimplexLandmass(pub(super) WorldSettings);
 
 impl Landmass for OpenSimplexLandmass {
+    fn landform(&self) -> Option<Landform> {
+        Some(self.0.landform)
+    }
+
     fn terrain_fields(&self, generator: &Generator, map_seed: u64) -> (Vec<i32>, Vec<i32>) {
         // OpenCiv3 seeds its relief noise independently from the landmass
         // field. Reuse the local deterministic field builder with its
@@ -167,6 +174,10 @@ impl Landmass for OpenSimplexLandmass {
 pub(super) struct FractalLandmass<'a>(pub(super) FractalConfig<'a>);
 
 impl Landmass for FractalLandmass<'_> {
+    fn landform(&self) -> Option<Landform> {
+        self.0.landform
+    }
+
     fn terrain_fields(&self, generator: &Generator, _map_seed: u64) -> (Vec<i32>, Vec<i32>) {
         // The Freeciv terrain pass uses the actual height and temperature maps
         // instead of CivCraft's separate relief and biome noise fields.
