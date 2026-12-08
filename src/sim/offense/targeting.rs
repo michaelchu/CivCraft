@@ -80,6 +80,7 @@ impl super::Simulation {
     }
 
     pub(super) fn offensive_find_ferry(&self, passenger: &Unit) -> Option<Unit> {
+        self.trace.count_operation("offense.ferry_find.calls", 1);
         // Pre-mark only tiles from which an eligible transport with free capacity
         // can actually be inspected, avoiding millions of empty-tile Vec scans.
         let mut watch = Vec::new();
@@ -109,8 +110,12 @@ impl super::Simulation {
             }
         }
         if remaining_watch == 0 {
+            self.trace
+                .count_operation("offense.ferry_find.no_boat_early_exit", 1);
             return None;
         }
+        self.trace
+            .count_operation("offense.ferry_find.search_run", 1);
         // aiferry_find_boat's combined PF and sea_move EC. The source
         // intentionally cannot cross sea back onto a second continent.
         let mut map = NormalPaths::ferry_search_map(self, passenger);
@@ -155,6 +160,14 @@ impl super::Simulation {
                 break;
             }
         }
+        self.trace.count_operation(
+            if best.is_some() {
+                "offense.ferry_find.found"
+            } else {
+                "offense.ferry_find.not_found"
+            },
+            1,
+        );
         best
     }
 
