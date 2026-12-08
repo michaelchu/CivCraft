@@ -47,6 +47,7 @@ mod culture_list;
 mod script_text;
 mod trade_list;
 use diplomacy_screen::windows_1252;
+mod demographics;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
 mod diamond_projection;
@@ -221,6 +222,7 @@ pub(crate) enum UiAction {
     ToggleCultureList,
     ShowCityCulture(u32),
     ToggleForeignList,
+    ToggleDemographics,
     ToggleStandings,
     ShowStandings(StandingsPage),
     ToggleStandingsMenu,
@@ -931,6 +933,7 @@ impl Game {
         match self.overlay {
             Overlay::Spaceship => return self.draw_spaceship(assets),
             Overlay::Standings => return self.draw_standings(assets),
+            Overlay::Demographics => return self.draw_demographics(assets),
             Overlay::Research => {
                 return self.with_advisor_tabs(assets, self.draw_research(&assets.research));
             }

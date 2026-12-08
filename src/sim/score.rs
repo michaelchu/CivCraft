@@ -46,7 +46,7 @@ impl Simulation {
 
     /// Port of common/achievements.c::get_literacy over the inputs built by
     /// server/score.c::calc_civ_score.
-    fn literacy_score(&self, owner: usize) -> i32 {
+    pub(super) fn literacy_score(&self, owner: usize) -> i32 {
         if owner == BARBARIANS {
             // calc_civ_score initializes these fields, then returns early for
             // barbarian players.

@@ -37,6 +37,10 @@ impl Game {
             self.perform_action(UiAction::ToggleStandings);
             return;
         }
+        if is_key_pressed(KeyCode::F11) {
+            self.perform_action(UiAction::ToggleDemographics);
+            return;
+        }
         if is_key_pressed(KeyCode::F6) {
             self.perform_action(if self.overlay == Overlay::Research {
                 UiAction::CloseResearch

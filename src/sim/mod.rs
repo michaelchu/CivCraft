@@ -52,9 +52,9 @@ pub(crate) use client_views::{
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{
-    ArmyView, CultureCity, CultureView, ForeignLeader, ForeignView, ListedUnit, MilitaryView,
-    NationStanding, Race, StandingsView, TradeAdvice, TradePartner, TradeView, TreatyKind,
-    TreatyLink, UnitGroup,
+    ArmyView, CultureCity, CultureView, DemographicsView, ForeignLeader, ForeignView, ListedUnit,
+    MilitaryView, NationStanding, Race, StandingsView, Statistic, TradeAdvice, TradePartner,
+    TradeView, TreatyKind, TreatyLink, UnitGroup,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{

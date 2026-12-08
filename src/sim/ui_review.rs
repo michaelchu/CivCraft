@@ -222,6 +222,45 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// Cities of several sizes, the first of them full of wonders.
+    pub(crate) fn great_cities(&mut self) {
+        use crate::rules::{Building, Genus};
+        let sim = &mut self.0;
+        for owner in 0..5 {
+            if sim.cities.iter().any(|city| city.owner == owner) {
+                continue;
+            }
+            let spot = (5..sim.map_wrap.height() - 5)
+                .flat_map(|y| (0..60).map(move |x| (x, y)))
+                .find(|&(x, y)| {
+                    sim.tiles[sim.map_wrap.index(x, y)].terrain == Terrain::Grassland
+                        && sim
+                            .cities
+                            .iter()
+                            .all(|city| (city.x - x).abs() + (city.y - y).abs() > 6)
+                });
+            if let Some((x, y)) = spot {
+                sim.create_city(owner, x, y);
+            }
+        }
+        let wonders: Vec<Building> = Building::all()
+            .filter(|building| {
+                matches!(
+                    building.data().genus,
+                    Genus::GreatWonder | Genus::SmallWonder
+                )
+            })
+            .collect();
+        for (place, city) in sim.cities.iter_mut().enumerate() {
+            city.size = 25 - 5 * place.min(4) as i32;
+            city.history = 5000 - 1000 * place.min(4) as i32;
+        }
+        sim.cities[0].buildings.extend(wonders.iter().take(14));
+        if let Some(city) = sim.cities.get_mut(1) {
+            city.buildings.extend(wonders.iter().skip(14).take(2));
+        }
+    }
+
     /// The United Nations at `stage`: the offer, the ballot or the results.
     pub(crate) fn election(&mut self, stage: usize) {
         let sim = &mut self.0;

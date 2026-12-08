@@ -20,7 +20,7 @@ fn city_size_text_color(background: Color) -> Color {
 }
 
 impl Game {
-    pub(super) fn draw_observed_city(
+    pub(in crate::client) fn draw_observed_city(
         &self,
         assets: &Assets,
         city: &RenderedCityView,
@@ -86,7 +86,7 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_city_label_at_zoom(
+    pub(in crate::client) fn draw_city_label_at_zoom(
         &self,
         assets: &Assets,
         city: &RenderedCityView,

@@ -107,6 +107,7 @@ pub(crate) struct Assets {
     pub(super) advisor_tabs: super::advisor_tabs::AdvisorTabs,
     pub(super) foreign: super::foreign_list::ForeignArt,
     pub(super) standings: super::standings::StandingsArt,
+    pub(super) demographics: super::demographics::DemographicsArt,
     pub(super) espionage: super::espionage_view::EspionageArt,
     pub(super) spaceship: super::spaceship_view::SpaceshipArt,
     pub(super) menu: super::main_menu::MenuArt,
@@ -188,6 +189,7 @@ impl Assets {
         let trade = super::trade_list::TradeArt::load(&context.media)?;
         let foreign = super::foreign_list::ForeignArt::load(&context.media)?;
         let standings = super::standings::StandingsArt::load(&context.media)?;
+        let demographics = super::demographics::DemographicsArt::load(&context.media)?;
         let menu = super::main_menu::MenuArt::load(&context.media)?;
         let console = super::hud::ConsoleArt::load(&context.media)?;
         let city_screen = super::city_screen::CityScreenArt::load(&context.media)?;
@@ -201,6 +203,7 @@ impl Assets {
             culture,
             foreign,
             standings,
+            demographics,
             menu,
             console,
             city_screen,

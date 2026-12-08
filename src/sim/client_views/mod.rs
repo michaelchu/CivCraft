@@ -3,6 +3,7 @@
 use super::*;
 use crate::rules::TechEra;
 mod culture;
+mod demographics;
 mod domestic;
 mod foreign;
 mod military;
@@ -11,12 +12,13 @@ mod trade;
 #[cfg(feature = "desktop")]
 pub(crate) use culture::{CultureCity, CultureView};
 #[cfg(feature = "desktop")]
+pub(crate) use demographics::{DemographicsView, Statistic};
+#[cfg(feature = "desktop")]
 pub(crate) use domestic::{Citizen, CityListRow, DomesticView};
 #[cfg(feature = "desktop")]
 pub(crate) use foreign::{ForeignLeader, ForeignView, TreatyKind, TreatyLink};
 #[cfg(feature = "desktop")]
 pub(crate) use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
-#[cfg(feature = "desktop")]
 pub(crate) use standings::{NationStanding, Race, StandingsView};
 pub(crate) use trade::{TradeAdvice, TradePartner, TradeView};
 

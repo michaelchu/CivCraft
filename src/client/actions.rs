@@ -703,6 +703,7 @@ impl Game {
                 self.election_seen = self.sim.last_election().map(|election| election.turn);
                 self.overlay.close(Overlay::Election);
             }
+            UiAction::ToggleDemographics => self.overlay.toggle(Overlay::Demographics),
             UiAction::ToggleStandings => {
                 self.overlay.toggle(Overlay::Standings);
                 self.dragging = false;

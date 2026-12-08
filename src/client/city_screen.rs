@@ -83,6 +83,12 @@ impl CityScreenArt {
         true
     }
 
+    /// A wonder's small picture, as on the demographics screen.
+    pub(super) fn draw_wonder(&self, name: &str, at: Vec2) {
+        let look = Look { era: 0, culture: 0 };
+        self.draw_building(name, look, at, false);
+    }
+
     pub(super) fn draw_map_yields(&self, center: Vec2, (food, shields, trade): (i32, i32, i32)) {
         let cells = std::iter::repeat_n(icon::MAP_FOOD, food.max(0) as usize)
             .chain(std::iter::repeat_n(
