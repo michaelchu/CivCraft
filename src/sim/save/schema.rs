@@ -1,10 +1,10 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
 use super::super::{
-    Building, City, CityGovernor, ClimatePressure, GameRng, Government, GovernorSheet, MapWrap,
-    NationScore, Player, ProductionOrders, Simulation, Spaceship, Tech, Tile, Unit, diplomacy,
-    ferries, government, guards, list_order, notifications, observed_map, religion, settlement,
-    trade_routes,
+    Building, City, CityGovernor, ClimatePressure, ClimateState, GameRng, Government,
+    GovernorSheet, MapWrap, NationScore, Player, ProductionOrders, Simulation, Spaceship, Tech,
+    Tile, Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
+    religion, settlement, trade_routes,
 };
 use super::super::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
@@ -147,7 +147,7 @@ impl<'a> SavedCampaign<'a> {
                 game_result: game.game_result,
                 conquests: Cow::Borrowed(&game.conquests),
                 outbreaks: Cow::Borrowed(&game.outbreaks),
-                climate_pressure: Cow::Borrowed(&game.climate_pressure),
+                climate_pressure: Cow::Borrowed(game.climate.pressure()),
             },
             ai: SavedAi {
                 ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
@@ -164,7 +164,7 @@ impl<'a> SavedCampaign<'a> {
                 diplomatic_contact_until: Cow::Borrowed(&game.diplomacy.contact_until),
             },
             world: SavedWorld {
-                climate_current: game.climate_current,
+                climate_current: game.climate.current(),
                 ai_guard_targets: Cow::Borrowed(&game.ai.memory.guard_targets),
                 ai_unit_guards: Cow::Borrowed(&game.ai.memory.unit_guards),
                 city_governors: Cow::Borrowed(&game.governors.cities),
@@ -235,9 +235,11 @@ impl<'a> SavedCampaign<'a> {
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
             outbreaks: core.outbreaks.into_owned(),
-            climate_pressure: core.climate_pressure.into_owned(),
+            climate: ClimateState::restore(
+                core.climate_pressure.into_owned(),
+                world.climate_current,
+            ),
             city_founders: ai.city_founders.into_owned(),
-            climate_current: world.climate_current,
             governors: Governors {
                 cities: world.city_governors.into_owned(),
                 production: world.production_governors.into_owned(),

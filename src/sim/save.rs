@@ -338,7 +338,7 @@ impl Simulation {
                 .native
                 .as_ref()
                 .map_or(self.random.legacy == 0, |random| !random.is_initialized())
-            || self.climate_current.iter().any(|&count| {
+            || self.climate.current().iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })
             || self.tiles.iter().any(|tile| {

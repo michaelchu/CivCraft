@@ -148,7 +148,7 @@ mod united_nations;
 pub(crate) use united_nations::{Election, ElectionQuestion};
 mod unit_lifecycle;
 mod unit_recovery;
-use climate::ClimatePressure;
+use climate::{ClimatePressure, ClimateState};
 pub(crate) use pillage::PillageTarget;
 pub(crate) use pollution::Contamination;
 use spaceship::Spaceship;
@@ -319,8 +319,7 @@ pub(crate) struct Simulation {
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
     outbreaks: Vec<Outbreak>,
-    climate_pressure: [ClimatePressure; 2],
-    climate_current: [i32; 2],
+    climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     city_founders: std::collections::BTreeMap<u32, usize>,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
@@ -625,8 +624,7 @@ impl Simulation {
             game_result: None,
             conquests: Default::default(),
             outbreaks: Default::default(),
-            climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
-            climate_current: [0; 2],
+            climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
             city_founders: Default::default(),
             recon_revealed_tiles: Default::default(),

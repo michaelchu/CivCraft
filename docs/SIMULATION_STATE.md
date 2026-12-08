@@ -85,6 +85,13 @@ provides the same rounded RGB bytes used by minimap observations. Only the
 client's color adapters construct Macroquad colors. The minimap snapshot contract
 and desktop gating of PNG export remain unchanged.
 
+## Climate
+
+`sim/climate::ClimateState` owns the pollution and fallout pressure and the
+contaminated-tile counts from the last environmental update. Both are saved. The
+save format keeps them in separate places, so the state is rebuilt from the two
+parts on load.
+
 ## Durable knowledge and scheduled decisions
 
 `observed_map` contains remembered player knowledge and remains in campaign
