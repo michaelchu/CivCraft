@@ -196,6 +196,21 @@ impl<'a> WorldPainter<'a> {
             .draw_base(game, x, y, center, vec2(width, height));
     }
 
+    /// One tile's ground, features and resource, without units or cities.
+    pub(in crate::client) fn draw_tile_picture(&self, x: i32, y: i32, center: Vec2, size: Vec2) {
+        use map_layers::MapLayer;
+        self.draw_map_base(x, y, center, size.x, size.y);
+        for layer in [
+            MapLayer::Terrain,
+            MapLayer::Water,
+            MapLayer::Roads,
+            MapLayer::Special1,
+        ] {
+            let geometry = TileGeometry::new(center, size.x, size.y);
+            self.draw_map_layer(layer, x, y, geometry, false);
+        }
+    }
+
     pub(super) fn draw_map_layer(
         &self,
         layer: map_layers::MapLayer,

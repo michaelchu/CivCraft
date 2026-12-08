@@ -23,7 +23,9 @@ pub(super) struct CityScreenArt {
     icons: Texture2D,
     /// Previous and next city.
     arrows: Texture2D,
-    close: Texture2D,
+    pub(super) close: Texture2D,
+    /// The Terrain Info card.
+    pub(super) tile_info: Texture2D,
     build: Texture2D,
     queue: Texture2D,
     governor: Texture2D,
@@ -146,6 +148,7 @@ impl CityScreenArt {
             icons: art("city screen/CityIcons")?,
             arrows: art("city screen/cityMgmtButtons")?,
             close: art("city screen/XandView")?,
+            tile_info: crate::client::ui::art(&media.base_policy(), "TileInfo")?,
             build: art("city screen/ProdButton")?,
             queue: art("city screen/ProductionQueueBox")?,
             governor: art("city screen/govern")?,

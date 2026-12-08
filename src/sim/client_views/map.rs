@@ -3,7 +3,7 @@
 use super::super::{City, HUMAN, ObservedCity, Simulation, Unit};
 use super::{
     Building, MinimapCityView, MinimapTileView, Production, RenderTileView, RenderedCityView,
-    RenderedUnitView,
+    RenderedUnitView, TileInfoView,
 };
 
 impl Simulation {
@@ -57,9 +57,9 @@ impl Simulation {
     }
 
     /// What the Terrain Info panel says about a tile the player has seen.
-    pub(crate) fn tile_info_view(&self, x: i32, y: i32) -> Option<Vec<String>> {
+    pub(crate) fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
         let tile = self.human_known_tile(x, y)?;
-        let mut lines = vec![tile.terrain.name().to_owned()];
+        let mut names = vec![tile.terrain.name().to_owned()];
         // Output depends on who works the tile, so ask the nearest own city.
         // Before the first one, give what the land yields by nature.
         let nearest = self
@@ -67,7 +67,7 @@ impl Simulation {
             .iter()
             .filter(|city| city.owner == HUMAN)
             .min_by_key(|city| self.map_distance(city.x, city.y, x, y));
-        let (food, shields, trade) = if let Some(city) = nearest {
+        let (food, shields, gold) = if let Some(city) = nearest {
             let celebrating = self.base_city_celebrating(city);
             self.ruleset_city_tile_yields(
                 city,
@@ -84,17 +84,16 @@ impl Simulation {
                 .filter(|&resource| self.resource_visible_to(HUMAN, resource));
             tile.terrain.yields_with_resource(resource, tile.river)
         };
-        lines.push(format!("Food {food}, shields {shields}, commerce {trade}"));
         if let Some(resource) = tile
             .active_resource()
             .filter(|&resource| self.resource_visible_to(HUMAN, resource))
         {
-            lines.push(format!("Resource: {resource:?}"));
+            names.push(format!("{resource:?}"));
         }
         if let Some(base) = tile.base {
-            lines.push(format!("{base:?}"));
+            names.push(format!("{base:?}"));
         }
-        let features: Vec<&str> = [
+        let features = [
             (tile.river, "River"),
             (tile.road, "Road"),
             (tile.railroad, "Railroad"),
@@ -108,12 +107,15 @@ impl Simulation {
             (tile.craters, "Craters"),
         ]
         .into_iter()
-        .filter_map(|(present, name)| present.then_some(name))
-        .collect();
-        if !features.is_empty() {
-            lines.push(features.join(", "));
-        }
-        Some(lines)
+        .filter(|&(present, _)| present)
+        .map(|(_, name)| name.to_owned());
+        names.extend(features);
+        Some(TileInfoView {
+            names,
+            food,
+            shields,
+            gold,
+        })
     }
 
     pub(crate) fn minimap_city_views(&self) -> Vec<MinimapCityView> {

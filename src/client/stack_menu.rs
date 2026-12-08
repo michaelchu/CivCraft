@@ -1,8 +1,8 @@
 //! The map's right-click menu, laid out like Civ III's, and its Terrain Info.
 
 use super::{
-    Color, Game, HUMAN, Rect, UiAction, UnitKind, draw_line, draw_rectangle, draw_rectangle_lines,
-    draw_text, measure_cached, screen_height, screen_width, ui_pointer,
+    Assets, Color, Game, HUMAN, Rect, UiAction, UnitKind, draw_line, draw_rectangle,
+    draw_rectangle_lines, draw_text, measure_cached, screen_height, screen_width, ui_pointer,
 };
 
 const MIN_WIDTH: f32 = 200.0;
@@ -43,20 +43,15 @@ fn unit_label(
 }
 
 impl Game {
-    pub(super) fn draw_stack_menu(&self) -> Vec<(Rect, UiAction)> {
+    pub(super) fn draw_stack_menu(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(menu) = &self.stack_menu else {
             return Vec::new();
         };
-        let lines = if menu.terrain_info {
-            let (x, y) = menu.tile;
-            let info = self.sim.tile_info_view(x, y).unwrap_or_default();
-            let mut lines = vec![Line::Text("Terrain Info".to_owned()), Line::Rule];
-            lines.extend(info.into_iter().map(Line::Text));
-            lines
-        } else {
-            self.stack_menu_lines()
-        };
-        draw_menu(menu.position.x, menu.position.y, lines)
+        if menu.terrain_info {
+            self.draw_tile_info(assets, menu.position, menu.tile);
+            return Vec::new();
+        }
+        draw_menu(menu.position.x, menu.position.y, self.stack_menu_lines())
     }
 
     fn stack_menu_lines(&self) -> Vec<Line> {

@@ -312,6 +312,15 @@ pub(crate) struct RenderTileView {
     pub(crate) visible: bool,
 }
 
+/// What the Terrain Info card says about a tile.
+pub(crate) struct TileInfoView {
+    /// The terrain, then its resource and whatever has been built there.
+    pub(crate) names: Vec<String>,
+    pub(crate) food: i32,
+    pub(crate) shields: i32,
+    pub(crate) gold: i32,
+}
+
 pub(crate) struct SelectableUnitView {
     pub(crate) id: u32,
     pub(crate) transported: bool,

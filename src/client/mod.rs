@@ -89,6 +89,7 @@ mod rivers;
 mod routes;
 mod spaceship_view;
 mod stack_menu;
+mod tile_info;
 mod tileset;
 pub(crate) use tileset::Tileset;
 mod ui;
@@ -1081,7 +1082,7 @@ impl Game {
             actions.clear();
             self.draw_city_manager(assets, &mut actions);
         }
-        actions.extend(self.draw_stack_menu());
+        actions.extend(self.draw_stack_menu(assets));
         if let Some(text) = self.targeting.banner() {
             let viewport = Self::viewport_rect();
             let width = measure_cached(text, 22).width;
