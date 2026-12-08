@@ -185,7 +185,11 @@ use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Tech};
 pub(crate) use model::*;
 mod governor;
+mod governor_production;
 pub(crate) use governor::{CityGovernor, GovernorOrders, GovernorSettings};
+pub(crate) use governor_production::{
+    CATEGORIES, FIRST_CATEGORY, GovernorSheet, ProductionOrders, ROWS, Scope,
+};
 use topology::*;
 
 pub(crate) const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
@@ -337,6 +341,9 @@ pub(crate) struct Simulation {
     ai_guard_targets: std::collections::BTreeMap<u32, guards::GuardTarget>,
     ai_unit_guards: std::collections::BTreeMap<u32, guards::GuardState>,
     city_governors: std::collections::BTreeMap<u32, CityGovernor>,
+    production_governors: std::collections::BTreeMap<u32, ProductionOrders>,
+    /// The order sheet cities founded from now on start with.
+    governor_default: Option<GovernorSheet>,
     city_rapture: std::collections::BTreeMap<u32, i32>,
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
@@ -661,6 +668,8 @@ impl Simulation {
             ai_guard_targets: Default::default(),
             ai_unit_guards: Default::default(),
             city_governors: Default::default(),
+            production_governors: Default::default(),
+            governor_default: None,
             city_rapture: Default::default(),
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),

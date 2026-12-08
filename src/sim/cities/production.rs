@@ -357,12 +357,15 @@ impl Simulation {
                 if snapshot.owner == HUMAN {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
                 }
-                if !self.advance_city_worklist(index)
-                    && (self.players[snapshot.owner].ai
-                        || !self.can_produce(&self.cities[index], target))
-                {
-                    self.cities[index].production =
-                        self.choose_ai_production(snapshot.owner, city_id);
+                if !self.advance_city_worklist(index) {
+                    if let Some(next) = self.take_governor_choice(city_id) {
+                        self.cities[index].production = next;
+                    } else if self.players[snapshot.owner].ai
+                        || !self.can_produce(&self.cities[index], target)
+                    {
+                        self.cities[index].production =
+                            self.choose_ai_production(snapshot.owner, city_id);
+                    }
                 }
             }
             let refresh = self.record_city_history(index);

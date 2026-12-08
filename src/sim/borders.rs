@@ -112,6 +112,11 @@ impl Simulation {
                 .iter()
                 .any(|city| city.id == *id && city.owner == HUMAN)
         });
+        self.production_governors.retain(|id, _| {
+            self.cities
+                .iter()
+                .any(|city| city.id == *id && city.owner == HUMAN)
+        });
         self.city_rapture
             .retain(|id, _| self.cities.iter().any(|city| city.id == *id));
         self.ai_settlement_targets.retain(|id, reservation| {

@@ -122,26 +122,36 @@ impl Game {
                 self.governor_draft = self
                     .selected_city
                     .and_then(|id| self.sim.city_manager_view(id))
-                    .map(|city| city_manager::GovernorDraft {
-                        orders: city.governor.orders(),
-                        open: None,
-                    });
+                    .map(|city| city_manager::GovernorDraft::new(city.sheet));
             }
             UiAction::GovernorList(row) => {
                 if let Some(draft) = &mut self.governor_draft {
                     draft.open = row;
                 }
             }
-            UiAction::GovernorChoice(orders) => {
-                self.governor_draft = Some(city_manager::GovernorDraft { orders, open: None });
+            UiAction::GovernorChoice(draft) => self.governor_draft = Some(*draft),
+            UiAction::GovernorTab(production) => {
+                if let Some(draft) = &mut self.governor_draft {
+                    draft.production_page = production;
+                    draft.open = None;
+                }
+            }
+            UiAction::GovernorDefault => {
+                if let Some(draft) = &mut self.governor_draft {
+                    draft.default_for_new = !draft.default_for_new;
+                }
             }
             UiAction::CloseGovernor(accept) => {
                 if let Some(draft) = self.governor_draft.take()
                     && accept
                     && let Some(city_id) = self.selected_city
                 {
-                    let state = draft.orders.governor();
-                    self.sim.apply(Command::SetCityGovernor { city_id, state });
+                    self.sim.apply(Command::OrderGovernor {
+                        city_id,
+                        values: draft.values,
+                        scopes: draft.scopes,
+                        default_for_new: draft.default_for_new,
+                    });
                 }
             }
             UiAction::WorkCityTile(city, x, y) => {

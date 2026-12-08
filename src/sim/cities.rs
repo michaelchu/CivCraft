@@ -117,13 +117,8 @@ impl Simulation {
         city.add_citizen_nationality(unit.nationality, 1);
         if unit.owner == HUMAN {
             if !self.players[HUMAN].ai {
-                self.city_governors.insert(
-                    city.id,
-                    CityGovernor {
-                        active: true,
-                        settings: GovernorSettings::FOUNDING,
-                    },
-                );
+                let id = city.id;
+                self.found_governor(id);
             }
             self.add_event(format!(
                 "{name} founded. Its people begin training Warriors."
@@ -339,6 +334,7 @@ impl Simulation {
         self.trace
             .city_transferred(self.turn, &self.cities[index], buyer, reason);
         self.city_governors.remove(&id);
+        self.production_governors.remove(&id);
         self.cities[index].transfer_citizens(buyer);
         self.list_order.city(&self.cities[index]);
         self.cities[index]

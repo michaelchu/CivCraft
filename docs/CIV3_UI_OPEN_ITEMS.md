@@ -34,10 +34,11 @@ The screen cannot match until the simulation has these.
 - City screen: the eye button is not drawn; no founding date, corruption or waste icons, strategic resource
   counts, or upkeep and culture per improvement; shows size, not population; the
   pollution box shows disease risk; religion sits under the luxuries.
-- City Governor: only the four citizen orders on the General page work, for this
-  city. The Production page, managed production, the Wonder bans, the other
-  scopes and the default for new cities are not built. New cities start with
-  "Manage citizen moods" on.
+- City Governor: managed production is our own chooser. It shares turns between
+  the kinds (Often counts double) and picks a kind's strongest unit, or else its
+  cheapest building. It does not guess from past orders, and never builds
+  buildings outside the listed kinds, such as Barracks or City Walls. New cities
+  start with "Manage citizen moods" on unless a default is set.
 - Trade Advisor: no "More" link or land and sea route notes, and no button of its
   own (F2 or the advisor faces).
 - Research: no italic names for optional advances, no government or worker

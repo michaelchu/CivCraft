@@ -474,6 +474,8 @@ pub(crate) struct CityManagerView {
     pub(crate) production_cost: i32,
     pub(crate) bought_production: bool,
     pub(crate) governor: CityGovernor,
+    /// The governor's orders, row by row as its popup shows them.
+    pub(crate) sheet: super::GovernorSheet,
     pub(crate) worklist: Vec<CityWorklistItemView>,
     pub(crate) food_net: i32,
     pub(crate) shield_net: i32,

@@ -102,6 +102,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "special-units",
     "outbreak",
     "city-governor",
+    "city-governor-production",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -414,7 +415,14 @@ impl Game {
             95 => {
                 self.selected_city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
-                self.perform_action(UiAction::GovernorList(Some(0)));
+                self.perform_action(UiAction::GovernorList(Some((0, false))));
+                return;
+            }
+            96 => {
+                self.selected_city = Some(sources.ids.0);
+                self.perform_action(UiAction::CityGovernorPage);
+                self.perform_action(UiAction::GovernorTab(true));
+                self.perform_action(UiAction::GovernorList(Some((9, true))));
                 return;
             }
             94 => {
@@ -1255,11 +1263,11 @@ impl Game {
                         let clicks: [(&str, Is); 4] = [
                             ("open_governor", |a| matches!(a, UiAction::CityGovernorPage)),
                             ("open_moods_list", |a| {
-                                matches!(a, UiAction::GovernorList(Some(0)))
+                                matches!(a, UiAction::GovernorList(Some((0, false))))
                             }),
                             (
                                 "choose_no",
-                                |a| matches!(a, UiAction::GovernorChoice(orders) if !orders.moods),
+                                |a| matches!(a, UiAction::GovernorChoice(draft) if draft.values[0] == 0),
                             ),
                             ("accept_governor", |a| {
                                 matches!(a, UiAction::CloseGovernor(true))

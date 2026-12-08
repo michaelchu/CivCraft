@@ -85,6 +85,12 @@ pub(crate) enum Command {
         index: usize,
         delta: i32,
     },
+    OrderGovernor {
+        city_id: u32,
+        values: crate::sim::GovernorSheet,
+        scopes: [crate::sim::Scope; crate::sim::ROWS],
+        default_for_new: bool,
+    },
     SetCityGovernor {
         city_id: u32,
         state: CityGovernor,
@@ -284,6 +290,12 @@ impl Simulation {
             }
             SetRates(rates) => self.set_rates(HUMAN, rates),
             SetCityGovernor { city_id, state } => self.set_city_governor(city_id, state),
+            OrderGovernor {
+                city_id,
+                values,
+                scopes,
+                default_for_new,
+            } => self.order_governor(city_id, values, scopes, default_for_new),
             WorkCityTile { city_id, x, y } => self.toggle_city_tile(city_id, x, y),
             Specialist {
                 city_id,

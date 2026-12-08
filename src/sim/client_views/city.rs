@@ -141,6 +141,7 @@ impl Simulation {
             production_name: city.production.name().to_owned(),
             production_cost: self.production_cost(city.owner, city.production),
             bought_production: city.bought_production,
+            sheet: self.governor_sheet(city.id),
             governor,
             worklist,
             food_net: forecast.food_surplus(city.size, support.food),

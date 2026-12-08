@@ -190,8 +190,11 @@ pub(crate) enum UiAction {
     Specialist(u32, usize, i32),
     CityGovernorPage,
     /// Opens the City Governor popup's list on a row, or shuts it.
-    GovernorList(Option<usize>),
-    GovernorChoice(crate::sim::GovernorOrders),
+    GovernorList(Option<(usize, bool)>),
+    GovernorChoice(Box<city_manager::GovernorDraft>),
+    GovernorTab(bool),
+    /// Ticks "Default Setting for New Cities".
+    GovernorDefault,
     /// The popup's O (true) or X.
     CloseGovernor(bool),
     WorkCityTile(u32, i32, i32),
