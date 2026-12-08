@@ -1,118 +1,134 @@
 # CivCraft
 
-CivCraft is a 4X turn-based strategy game written in Rust, combining Freeciv gameplay rules with *Civilization III: Conquests* graphics and audio.
+CivCraft is a turn-based 4X strategy game (explore, expand, exploit, exterminate) in the style of *Civilization III: Conquests*. It uses that game's artwork and sounds. Its rules are based on Freeciv, with many mechanics taken from *Civilization III: Conquests*. The rules are built into the game, and there is no mod support yet.
 
-- **31 playable civilizations** from the full Conquests roster
-- **Custom world generation** using `fractal` or `opensimplex` maps with configurable size, landform, ocean coverage, climate, temperature, and world age
-- **Multiple classic tilesets**: `civ3`, `conquests`, `snoopy-standard`, `snoopy-greener`, and `snoopy-extended`
+> **Status:** version 0.6.0, a pre-release. It is playable, but some screens are unfinished (see [Known limitations](#known-limitations)).
 
-## Playable Civilizations
+![The world map at the start of a game, with a Settlers unit ready to found a city](docs/screenshots/world.jpg)
 
-- America
-- Arabia
-- Aztecs
-- Babylonians
-- Byzantines
-- Carthage
-- Celts
-- Chinese
-- Egyptians
-- England
-- France
-- Germany
-- Greeks
-- Hittites
-- Inca
-- India
-- Iroquois
-- Japan
-- Korea
-- Maya
-- Mongols
-- Netherlands
-- Ottomans
-- Persia
-- Portugal
-- Rome
-- Russia
-- Scandinavia
-- Spain
-- Sumeria
-- Zululand
+## What you get
 
----
+- **31 civilizations** from the full *Conquests* roster, each with its own leader and personality.
+- **Turn-based campaigns** that run up to 540 turns and end by score.
+- **Several ways to win**: culture (a single great city or a whole empire), space race, and conquest.
+- **Diplomacy**: treaties, trade, technology exchange, alliances, vassal states, and embassies.
+- **Espionage**, **religion**, and **aircraft and nuclear warfare** (from *Conquests*).
+- **Customizable maps**: pick the size, landform, climate, and terrain style, or replay any map by its seed.
 
-## Quick Start
+![A city screen with its improvements, production and garrison](docs/screenshots/city.jpg)
 
-### Prerequisites
+## Before you start
 
-1. **Rust** (stable toolchain — `rust-toolchain.toml` configures required components automatically)
-2. **Your own copy of Civilization III** (with *Conquests*), installed locally and containing the original `Conquests/Art`, `civ3PTW/Art`, and base `Art` directories. CivCraft does not include any Civ III game files or artwork; you must own a legitimate copy to play. Point `CIVCRAFT_SOURCE_DIR` at that installation.
+CivCraft does not include any *Civilization III* game files or artwork. **You need your own legitimate copy of *Civilization III* with the *Conquests* expansion.** CivCraft reads its art and sound from that installation.
 
-### Launch a Game
+You also need:
 
-Point `CIVCRAFT_SOURCE_DIR` to your Civilization III install and run:
+- **Rust**, a stable toolchain. The project's `rust-toolchain.toml` sets up the required components automatically. Install it from [rustup.rs](https://rustup.rs).
+- **Git**, to get the source code.
+
+There is no packaged download yet. You build CivCraft from source.
+
+## Install
+
+Clone the repository:
+
+```sh
+git clone https://github.com/michaelchu/CivCraft.git
+cd CivCraft
+```
+
+The game does not need the Freeciv reference source to build or play. Developers who run the Freeciv comparison tools need the submodule; see [For developers](#for-developers).
+
+## Play
+
+Point `CIVCRAFT_SOURCE_DIR` at your *Civilization III* folder (the one that contains `Conquests`, `civ3PTW` and `Art`), then start the game:
 
 ```sh
 CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --release --features desktop-audio
 ```
 
-That's it. Choose your world, your civilization and your opponents, then play your first turn. Passing `--seed`, `--load` or a world option below skips those screens.
+The first time it runs, choose your world, your civilization and your opponents, then play your first turn.
 
-### Verify Your Setup (Optional)
+### Start with a fixed world
 
-Want a quick sanity check that your Civ III assets, renderer, and turn loop are working properly? Run the 3-turn desktop smoke test:
-
-```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
-```
-
-*(Set `CIVCRAFT_SMOKE_TURNS` to adjust the turn count. The script exits cleanly with `SKIP` if `CIVCRAFT_SOURCE_DIR` is unset or missing `Conquests/Art/Terrain`.)*
-
----
-
-## Customize Your World
-
-Replay a favorite map with `--seed`, pick a tileset, or dial in custom world-generation parameters:
+Skip the setup screens by passing a seed, a saved game, or world options:
 
 ```sh
 CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --release --features desktop-audio -- \
   --seed 42 \
   --map-size standard \
-  --map-generator opensimplex \
-  --landform continents \
-  --ocean-coverage 70 \
-  --climate normal \
-  --temperature temperate \
-  --world-age 4 \
   --tileset snoopy-greener \
   --autosave true
 ```
 
-### World & Game Options
+Use the same `--seed` and options to play the same map again.
 
-| Flag | Values | Notes |
+### World options
+
+| Option | Values | What it does |
 | --- | --- | --- |
-| `--seed` | `<integer>` | Replay the exact same world |
-| `--map-size` | `tiny`, `small` *(default, 80×80)*, `standard`, `large`, `huge`, or `WIDTHxHEIGHT` | Custom dimensions supported |
-| `--map-generator` | `fractal` *(default)*, `opensimplex` | Terrain generator backend |
-| `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | Landmass distribution |
-| `--ocean-coverage` | `60`, `70` *(default)*, `80` | Ocean percentage |
+| `--seed` | any whole number | Replays the same world |
+| `--map-size` | `tiny`, `small` *(default, 80×80)*, `standard`, `large`, `huge`, or `WIDTHxHEIGHT` | Map dimensions |
+| `--map-generator` | `fractal` *(default)*, `opensimplex` | How terrain is generated |
+| `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | How land is arranged |
+| `--ocean-coverage` | `60`, `70` *(default)*, `80` | Percentage of ocean |
 | `--climate` | `arid`, `normal` *(default)*, `wet` | Moisture and vegetation |
-| `--temperature` | `cool`, `temperate` *(default)*, `warm` | Global temperature |
-| `--world-age` | `3`, `4` *(default)*, `5` *(billion years)* | Elevation and relief |
-| `--tileset` | `civ3`, `conquests`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Built-in terrain styles |
+| `--temperature` | `cool`, `temperate` *(default)*, `warm` | Overall temperature |
+| `--world-age` | `3`, `4` *(default)*, `5` | Age of the world in billions of years; affects elevation and relief |
+| `--tileset` | `civ3`, `conquests`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
 | `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |
+
+## Screens
+
+![A tech tree with the Science Advisor](docs/screenshots/research.jpg)
+
+![An AI leader opening diplomacy](docs/screenshots/diplomacy.jpg)
+
+![The score histograph comparing every civilization over time](docs/screenshots/histograph.jpg)
+
+![Your space ship under construction](docs/screenshots/spaceship.jpg)
+
+## Known limitations
+
+These parts are not finished yet:
+
+- The **Civilopedia** button does nothing.
+- There is no **"keep playing" screen** after a game ends. The results screen returns you to the main menu.
+- The **setup screens** cannot be navigated with the keyboard.
+
+Some numbers, such as war weariness and building costs for the newest buildings, are our own estimates, not confirmed *Civilization III* values.
+
+## Saves
+
+While CivCraft is pre-1.0, a save made in one version may not load in another.
 
 ---
 
-## Contributing
+## For developers
 
-If you'd like to contribute or explore CivCraft's internals, check out [docs/README.md](docs/README.md) for the project documentation (including [headless AI simulations](docs/HEADLESS_ANALYTICS.md), [test scenarios](docs/SCENARIOS.md), and [asset loading](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
+Clone with the Freeciv reference submodule, or run `git submodule update --init` after a normal clone. The comparison tools read it from `reference/freeciv`.
 
-To set up the local Git hooks and run formatting, Clippy, and tests:
+If you want to contribute or read how CivCraft works, start with [docs/README.md](docs/README.md). It covers the headless AI simulations ([HEADLESS_ANALYTICS.md](docs/HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](docs/SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
+
+To set up the Git hooks and run formatting, Clippy and tests:
 
 ```sh
 ./scripts/install-git-hooks.sh
 ./scripts/check-rust.sh
 ```
+
+To run the 3-turn smoke test (it skips if `CIVCRAFT_SOURCE_DIR` is unset or missing `Conquests/Art/Terrain`):
+
+```sh
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
+```
+
+Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
+
+To regenerate the screenshots in `docs/screenshots/`, run the capture gallery. It needs a complete *Civilization III* install:
+
+```sh
+./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-shots --window-size 1376x774
+```
+
+See [docs/UI_REVIEW.md](docs/UI_REVIEW.md) for details.
