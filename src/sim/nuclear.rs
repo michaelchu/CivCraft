@@ -331,22 +331,10 @@ impl Simulation {
                 .wants::<military_observation::NuclearStrikeEvent>()
             {
                 self.trace_nuclear_strike(military_observation::NuclearStrikeEvent {
-                    owner: weapon.owner,
-                    weapon_id: weapon.id,
-                    kind: weapon.kind.name(),
-                    action: match action {
-                        "Explode Nuclear" => "explode_nuclear",
-                        "Nuke City" => "nuke_city",
-                        "Nuke Units" => "nuke_units",
-                        _ => "other",
-                    },
-                    tile: (x, y),
                     city_id: target_city.map(|(id, _)| id),
                     target_owner: initial_target_owner.or(Some(defending_city_owner)),
                     intercepted_by_sdi: Some(defending_city_owner),
-                    units_killed: 0,
-                    cities_hit: 0,
-                    fallout_tiles: 0,
+                    ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
                 });
             }
             return;
@@ -440,22 +428,12 @@ impl Simulation {
             .wants::<military_observation::NuclearStrikeEvent>()
         {
             self.trace_nuclear_strike(military_observation::NuclearStrikeEvent {
-                owner: weapon.owner,
-                weapon_id: weapon.id,
-                kind: weapon.kind.name(),
-                action: match action {
-                    "Explode Nuclear" => "explode_nuclear",
-                    "Nuke City" => "nuke_city",
-                    "Nuke Units" => "nuke_units",
-                    _ => "other",
-                },
-                tile: (x, y),
                 city_id: target_city.map(|(id, _)| id),
                 target_owner: initial_target_owner,
-                intercepted_by_sdi: None,
                 units_killed: casualties,
                 cities_hit,
                 fallout_tiles,
+                ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
             });
         }
     }

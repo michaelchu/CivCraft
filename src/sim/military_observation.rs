@@ -3,10 +3,19 @@
 //! All emitters check `trace.wants::<T>()` before computing expensive fields so
 //! runs without military analytics or tracing pay only a branch check.
 
-use super::{City, Production, Simulation, UnitKind, trace};
+use super::{City, Production, Simulation, Unit, UnitKind, trace};
 use crate::rules::Genus;
 use serde::Serialize;
 use std::collections::BTreeMap;
+
+/// Adds `other` to a trace's entity list when it is a civilization besides `owner`.
+fn push_other_civilization(entities: &mut Vec<trace::Entity>, owner: usize, other: Option<usize>) {
+    if let Some(other) = other
+        && other != owner
+    {
+        entities.push(trace::Entity::Civilization(other));
+    }
+}
 
 /// Classify a unit kind into a coarse military role for force-composition,
 /// production, and combat reporting.
@@ -169,6 +178,37 @@ pub(crate) struct BombardEvent {
     pub missile_expended: bool,
 }
 
+impl BombardEvent {
+    /// A bombardment that was stopped before it did anything, by an
+    /// interception or by anti-aircraft fire (`target_kind` says which).
+    pub(in crate::sim) fn intercepted(
+        attacker: &Unit,
+        precision: bool,
+        tile: (i32, i32),
+        target_kind: &'static str,
+    ) -> Self {
+        Self {
+            attacker_id: attacker.id,
+            attacker_owner: attacker.owner,
+            attacker_kind: attacker.kind.name(),
+            attacker_role: military_unit_role(attacker.kind),
+            precision,
+            tile,
+            city_id: None,
+            target_owner: None,
+            target_kind,
+            intercepted: true,
+            hp_damage: 0,
+            units_hit: 0,
+            units_killed: 0,
+            building_destroyed: None,
+            population_lost: 0,
+            terrain_destroyed: Vec::new(),
+            missile_expended: false,
+        }
+    }
+}
+
 impl trace::Payload for BombardEvent {
     const KIND: &'static str = "military.bombard";
 }
@@ -186,6 +226,35 @@ pub(crate) struct AirMissionEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_owner: Option<usize>,
     pub succeeded: bool,
+}
+
+impl AirMissionEvent {
+    /// A mission by `unit` that succeeded, with no destination or target owner;
+    /// override those with struct-update syntax.
+    pub(in crate::sim) fn new(unit: &Unit, mission: &'static str, from: (i32, i32)) -> Self {
+        Self::from_parts(unit.owner, unit.id, unit.kind, mission, from)
+    }
+
+    /// As `new`, for callers that hold the unit's identity rather than the unit.
+    pub(in crate::sim) fn from_parts(
+        owner: usize,
+        unit_id: u32,
+        kind: UnitKind,
+        mission: &'static str,
+        from: (i32, i32),
+    ) -> Self {
+        Self {
+            owner,
+            unit_id,
+            kind: kind.name(),
+            role: military_unit_role(kind),
+            mission,
+            from,
+            to: None,
+            target_owner: None,
+            succeeded: true,
+        }
+    }
 }
 
 impl trace::Payload for AirMissionEvent {
@@ -206,6 +275,31 @@ pub(crate) struct NuclearStrikeEvent {
     pub units_killed: i32,
     pub cities_hit: usize,
     pub fallout_tiles: usize,
+}
+
+impl NuclearStrikeEvent {
+    /// A strike by `weapon` that did nothing yet; set the target and outcome
+    /// fields with struct-update syntax. `action` is the rule's action name.
+    pub(in crate::sim) fn new(weapon: &Unit, action: &str, tile: (i32, i32)) -> Self {
+        Self {
+            owner: weapon.owner,
+            weapon_id: weapon.id,
+            kind: weapon.kind.name(),
+            action: match action {
+                "Explode Nuclear" => "explode_nuclear",
+                "Nuke City" => "nuke_city",
+                "Nuke Units" => "nuke_units",
+                _ => "other",
+            },
+            tile,
+            city_id: None,
+            target_owner: None,
+            intercepted_by_sdi: None,
+            units_killed: 0,
+            cities_hit: 0,
+            fallout_tiles: 0,
+        }
+    }
 }
 
 impl trace::Payload for NuclearStrikeEvent {
@@ -334,15 +428,34 @@ impl Simulation {
             trace::Entity::Unit(event.attacker_id),
             trace::Entity::Civilization(event.attacker_owner),
         ];
-        if let Some(owner) = event.target_owner
-            && owner != event.attacker_owner
-        {
-            entities.push(trace::Entity::Civilization(owner));
-        }
+        push_other_civilization(&mut entities, event.attacker_owner, event.target_owner);
         if let Some(city_id) = event.city_id {
             entities.push(trace::Entity::City(city_id));
         }
         self.trace.emit(self.turn, || entities, || event);
+    }
+
+    /// Records a bombardment that never landed. The city and owner at the
+    /// target tile are looked up only when something is listening.
+    pub(in crate::sim) fn trace_intercepted_bombard(
+        &mut self,
+        attacker: &Unit,
+        precision: bool,
+        (x, y): (i32, i32),
+        target_kind: &'static str,
+    ) {
+        if !self.trace.wants::<BombardEvent>() {
+            return;
+        }
+        let target_city = self.city_at(x, y).map(|city| (city.id, city.owner));
+        let target_owner = target_city
+            .map(|(_, owner)| owner)
+            .or_else(|| self.tile(x, y).owner);
+        self.trace_bombard(BombardEvent {
+            city_id: target_city.map(|(id, _)| id),
+            target_owner,
+            ..BombardEvent::intercepted(attacker, precision, (x, y), target_kind)
+        });
     }
 
     pub(in crate::sim) fn trace_air_mission(&mut self, event: AirMissionEvent) {
@@ -350,11 +463,7 @@ impl Simulation {
             trace::Entity::Civilization(event.owner),
             trace::Entity::Unit(event.unit_id),
         ];
-        if let Some(target_owner) = event.target_owner
-            && target_owner != event.owner
-        {
-            entities.push(trace::Entity::Civilization(target_owner));
-        }
+        push_other_civilization(&mut entities, event.owner, event.target_owner);
         self.trace.emit(self.turn, || entities, || event);
     }
 
@@ -363,11 +472,7 @@ impl Simulation {
             trace::Entity::Civilization(event.owner),
             trace::Entity::Unit(event.weapon_id),
         ];
-        if let Some(target_owner) = event.target_owner
-            && target_owner != event.owner
-        {
-            entities.push(trace::Entity::Civilization(target_owner));
-        }
+        push_other_civilization(&mut entities, event.owner, event.target_owner);
         if let Some(sdi_owner) = event.intercepted_by_sdi
             && sdi_owner != event.owner
             && Some(sdi_owner) != event.target_owner

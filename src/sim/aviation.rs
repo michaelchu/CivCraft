@@ -271,15 +271,10 @@ impl Simulation {
         }
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
-                owner: unit.owner,
-                unit_id: id,
-                kind: unit.kind.name(),
-                role: military_observation::military_unit_role(unit.kind),
-                mission: "rebase",
-                from,
                 to: Some((x, y)),
-                target_owner: None,
-                succeeded: true,
+                ..military_observation::AirMissionEvent::from_parts(
+                    unit.owner, id, unit.kind, "rebase", from,
+                )
             });
         }
         true
@@ -326,15 +321,12 @@ impl Simulation {
         if !self.try_air_superiority_interceptions(id, (x, y)) {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: unit.owner,
-                    unit_id: id,
-                    kind: unit.kind.name(),
-                    role: military_observation::military_unit_role(unit.kind),
-                    mission: "recon",
-                    from,
                     to: Some((x, y)),
                     target_owner: self.tile(x, y).owner,
                     succeeded: false,
+                    ..military_observation::AirMissionEvent::from_parts(
+                        unit.owner, id, unit.kind, "recon", from,
+                    )
                 });
             }
             return true;
@@ -383,15 +375,11 @@ impl Simulation {
         }
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
-                owner: unit.owner,
-                unit_id: id,
-                kind: unit.kind.name(),
-                role: military_observation::military_unit_role(unit.kind),
-                mission: "recon",
-                from,
                 to: Some((x, y)),
                 target_owner: self.tile(x, y).owner,
-                succeeded: true,
+                ..military_observation::AirMissionEvent::from_parts(
+                    unit.owner, id, unit.kind, "recon", from,
+                )
             });
         }
         true
@@ -546,15 +534,16 @@ impl Simulation {
                 }
                 if self.trace.wants::<military_observation::AirMissionEvent>() {
                     self.trace_air_mission(military_observation::AirMissionEvent {
-                        owner,
-                        unit_id: interceptor_id,
-                        kind: kind.name(),
-                        role: military_observation::military_unit_role(kind),
-                        mission: "interception",
-                        from,
                         to: Some(target),
                         target_owner: Some(incoming.owner),
                         succeeded: shot_down,
+                        ..military_observation::AirMissionEvent::from_parts(
+                            owner,
+                            interceptor_id,
+                            kind,
+                            "interception",
+                            from,
+                        )
                     });
                 }
             }
@@ -1528,59 +1517,11 @@ impl Simulation {
             }
         }
         if !self.try_air_superiority_interceptions(attacker.id, (x, y)) {
-            if self.trace.wants::<military_observation::BombardEvent>() {
-                let target_city = self.city_at(x, y).map(|c| (c.id, c.owner));
-                let target_owner = target_city
-                    .map(|(_, owner)| owner)
-                    .or_else(|| self.tile(x, y).owner);
-                self.trace_bombard(military_observation::BombardEvent {
-                    attacker_id: attacker.id,
-                    attacker_owner: attacker.owner,
-                    attacker_kind: attacker.kind.name(),
-                    attacker_role: military_observation::military_unit_role(attacker.kind),
-                    precision,
-                    tile: (x, y),
-                    city_id: target_city.map(|(id, _)| id),
-                    target_owner,
-                    target_kind: "intercepted",
-                    intercepted: true,
-                    hp_damage: 0,
-                    units_hit: 0,
-                    units_killed: 0,
-                    building_destroyed: None,
-                    population_lost: 0,
-                    terrain_destroyed: Vec::new(),
-                    missile_expended: false,
-                });
-            }
+            self.trace_intercepted_bombard(attacker, precision, (x, y), "intercepted");
             return MoveResult::Fought;
         }
         if let Some(aa_kind) = self.try_anti_aircraft_defense(attacker.id, x, y) {
-            if self.trace.wants::<military_observation::BombardEvent>() {
-                let target_city = self.city_at(x, y).map(|c| (c.id, c.owner));
-                let target_owner = target_city
-                    .map(|(_, owner)| owner)
-                    .or_else(|| self.tile(x, y).owner);
-                self.trace_bombard(military_observation::BombardEvent {
-                    attacker_id: attacker.id,
-                    attacker_owner: attacker.owner,
-                    attacker_kind: attacker.kind.name(),
-                    attacker_role: military_observation::military_unit_role(attacker.kind),
-                    precision,
-                    tile: (x, y),
-                    city_id: target_city.map(|(id, _)| id),
-                    target_owner,
-                    target_kind: aa_kind,
-                    intercepted: true,
-                    hp_damage: 0,
-                    units_hit: 0,
-                    units_killed: 0,
-                    building_destroyed: None,
-                    population_lost: 0,
-                    terrain_destroyed: Vec::new(),
-                    missile_expended: false,
-                });
-            }
+            self.trace_intercepted_bombard(attacker, precision, (x, y), aa_kind);
             return MoveResult::Fought;
         }
         let Some(attacker) = self.unit_by_id(attacker.id).cloned() else {

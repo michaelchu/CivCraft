@@ -643,15 +643,16 @@ impl Simulation {
                         (unit.x, unit.y) != origin || unit.moves_left < missile.moves_left
                     });
                     self.trace_air_mission(military_observation::AirMissionEvent {
-                        owner: missile.owner,
-                        unit_id: id,
-                        kind: missile.kind.name(),
-                        role: military_observation::military_unit_role(missile.kind),
-                        mission: "missile_launch",
-                        from: origin,
                         to: Some(target),
                         target_owner,
                         succeeded: spent_or_moved,
+                        ..military_observation::AirMissionEvent::from_parts(
+                            missile.owner,
+                            id,
+                            missile.kind,
+                            "missile_launch",
+                            origin,
+                        )
                     });
                 }
                 if !self.units.iter().any(|unit| unit.id == primary) {
@@ -855,33 +856,19 @@ impl Simulation {
             || self.aboard_refueling_transport(aircraft);
         if on_base && self.run_ai_bombard(aircraft) {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: aircraft.owner,
-                    unit_id: aircraft.id,
-                    kind: aircraft.kind.name(),
-                    role: military_observation::military_unit_role(aircraft.kind),
-                    mission: "bombard",
-                    from: position,
-                    to: None,
-                    target_owner: None,
-                    succeeded: true,
-                });
+                self.trace_air_mission(military_observation::AirMissionEvent::new(
+                    aircraft, "bombard", position,
+                ));
             }
             return;
         }
         if on_base && aircraft.fuel < aircraft.kind.fuel_capacity() {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: aircraft.owner,
-                    unit_id: aircraft.id,
-                    kind: aircraft.kind.name(),
-                    role: military_observation::military_unit_role(aircraft.kind),
-                    mission: "refuel_wait",
-                    from: position,
-                    to: None,
-                    target_owner: None,
-                    succeeded: true,
-                });
+                self.trace_air_mission(military_observation::AirMissionEvent::new(
+                    aircraft,
+                    "refuel_wait",
+                    position,
+                ));
             }
             return;
         }
@@ -891,15 +878,12 @@ impl Simulation {
         if on_base && attack.is_none() && self.ai_assign_air_superiority(aircraft) {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: aircraft.owner,
-                    unit_id: aircraft.id,
-                    kind: aircraft.kind.name(),
-                    role: military_observation::military_unit_role(aircraft.kind),
-                    mission: "air_superiority",
-                    from: position,
                     to: Some(position),
-                    target_owner: None,
-                    succeeded: true,
+                    ..military_observation::AirMissionEvent::new(
+                        aircraft,
+                        "air_superiority",
+                        position,
+                    )
                 });
             }
             return;
@@ -978,18 +962,13 @@ impl Simulation {
             }
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: aircraft.owner,
-                    unit_id: aircraft.id,
-                    kind: aircraft.kind.name(),
-                    role: military_observation::military_unit_role(aircraft.kind),
-                    mission: mission_kind,
-                    from: position,
                     to: Some(destination),
                     target_owner,
                     succeeded: movement.at_goal
                         || self
                             .unit_by_id(aircraft.id)
                             .is_none_or(|live| live.moves_left != before),
+                    ..military_observation::AirMissionEvent::new(aircraft, mission_kind, position)
                 });
             }
             if let Some(live) = self
@@ -1004,15 +983,8 @@ impl Simulation {
             }
         } else if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
-                owner: aircraft.owner,
-                unit_id: aircraft.id,
-                kind: aircraft.kind.name(),
-                role: military_observation::military_unit_role(aircraft.kind),
-                mission: mission_kind,
-                from: position,
-                to: None,
-                target_owner: None,
                 succeeded: false,
+                ..military_observation::AirMissionEvent::new(aircraft, mission_kind, position)
             });
         }
     }
@@ -1050,15 +1022,12 @@ impl Simulation {
         if self.ai_assign_air_superiority(aircraft) {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: aircraft.owner,
-                    unit_id: aircraft.id,
-                    kind: aircraft.kind.name(),
-                    role: military_observation::military_unit_role(aircraft.kind),
-                    mission: "air_superiority",
-                    from: position,
                     to: Some(position),
-                    target_owner: None,
-                    succeeded: true,
+                    ..military_observation::AirMissionEvent::new(
+                        aircraft,
+                        "air_superiority",
+                        position,
+                    )
                 });
             }
             return;
@@ -1067,17 +1036,9 @@ impl Simulation {
         // 2. Bombard / Precision Bomb the best enemy target in operational range.
         if self.run_ai_bombard(aircraft) {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: aircraft.owner,
-                    unit_id: aircraft.id,
-                    kind: aircraft.kind.name(),
-                    role: military_observation::military_unit_role(aircraft.kind),
-                    mission: "bombard",
-                    from: position,
-                    to: None,
-                    target_owner: None,
-                    succeeded: true,
-                });
+                self.trace_air_mission(military_observation::AirMissionEvent::new(
+                    aircraft, "bombard", position,
+                ));
             }
             return;
         }
@@ -1095,15 +1056,8 @@ impl Simulation {
 
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
-                owner: aircraft.owner,
-                unit_id: aircraft.id,
-                kind: aircraft.kind.name(),
-                role: military_observation::military_unit_role(aircraft.kind),
-                mission: "idle_on_base",
-                from: position,
-                to: None,
-                target_owner: None,
                 succeeded: false,
+                ..military_observation::AirMissionEvent::new(aircraft, "idle_on_base", position)
             });
         }
     }

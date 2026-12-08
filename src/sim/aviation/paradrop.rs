@@ -330,15 +330,13 @@ impl Simulation {
             self.check_game_over();
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: unit.owner,
-                    unit_id: unit.id,
-                    kind: unit.kind.name(),
-                    role: military_observation::military_unit_role(unit.kind),
-                    mission: "paradrop",
-                    from: (unit.x, unit.y),
                     to: Some((x, y)),
-                    target_owner: None,
                     succeeded: false,
+                    ..military_observation::AirMissionEvent::new(
+                        &unit,
+                        "paradrop",
+                        (unit.x, unit.y),
+                    )
                 });
             }
             return true;
@@ -383,15 +381,14 @@ impl Simulation {
             self.check_game_over();
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
-                    owner: unit.owner,
-                    unit_id: unit.id,
-                    kind: unit.kind.name(),
-                    role: military_observation::military_unit_role(unit.kind),
-                    mission: "paradrop",
-                    from: (unit.x, unit.y),
                     to: Some((x, y)),
                     target_owner: victim,
                     succeeded: false,
+                    ..military_observation::AirMissionEvent::new(
+                        &unit,
+                        "paradrop",
+                        (unit.x, unit.y),
+                    )
                 });
             }
             return true;
@@ -412,15 +409,9 @@ impl Simulation {
         self.check_game_over();
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
-                owner: unit.owner,
-                unit_id: unit.id,
-                kind: unit.kind.name(),
-                role: military_observation::military_unit_role(unit.kind),
-                mission: "paradrop",
-                from: (unit.x, unit.y),
                 to: Some((x, y)),
                 target_owner: city_owner.or(actual_owner),
-                succeeded: true,
+                ..military_observation::AirMissionEvent::new(&unit, "paradrop", (unit.x, unit.y))
             });
         }
         true
