@@ -16,7 +16,7 @@ use crate::world_setup::{Generator, WorldSetup};
 use macroquad::prelude::*;
 
 const SCREEN_SIZE: Vec2 = vec2(1024.0, 768.0);
-const FADED: Color = Color::new(0.17, 0.11, 0.05, 0.4);
+const FADED: Color = Color { a: 0.4, ..INK };
 
 const SIZES: [(MapSize, &str); 5] = [
     (MapSize::Tiny, "Tiny"),

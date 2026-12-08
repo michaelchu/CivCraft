@@ -7,7 +7,7 @@ use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
-use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite, wrap};
 use crate::sim::{ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
 
 /// The two a link joins.
@@ -44,7 +44,8 @@ pub(super) struct ForeignArt {
 
 impl ForeignArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture = |path: &std::path::Path| crate::client::ui::pcx_texture(path, &[254, 255]);
+        let texture =
+            |path: &std::path::Path| crate::client::ui::pcx_texture(path, &crate::client::ui::KEYS);
         let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?);
         let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
             Some(found) => found.path,
@@ -73,8 +74,8 @@ impl ForeignArt {
             tabs: art("Advisors/foreignTAB")?,
             highlight: art("Advisors/leader_highlight")?,
             advisor: art("SmallHeads/popupFOREIGN")?,
-            speech: art("Advisors/dialogbox")?,
-            exit: art("exitBox-backgroundStates")?,
+            speech: crate::client::ui::speech_art(media)?,
+            exit: crate::client::ui::exit_art(media)?,
             orbs: art("buttonsFINAL")?,
             labels: script_text::labels(
                 &script_text::read(media, "labels.txt")?,
@@ -141,23 +142,9 @@ impl ForeignArt {
             ),
             origin + vec2(860.0, 0.0),
         );
-        let speech = origin + vec2(808.0, 103.0);
         // Shorter than the art, to stay clear of the diplomacy columns.
-        draw_texture_ex(
-            &self.speech,
-            speech.x,
-            speech.y,
-            WHITE,
-            DrawTextureParams {
-                source: Some(Rect::new(0.0, 0.0, 207.0, 132.0)),
-                dest_size: Some(vec2(207.0, 104.0)),
-                ..Default::default()
-            },
-        );
-        for (line, text) in wrap(advice, 15, 185.0).iter().enumerate() {
-            let y = speech.y + 22.0 + line as f32 * 16.0;
-            draw_text(text, speech.x + 11.0, y, 15.0, INK);
-        }
+        let at = origin + vec2(808.0, 103.0);
+        speech_bubble(&self.speech, at, 104.0, &[advice], 16.0);
     }
 }
 

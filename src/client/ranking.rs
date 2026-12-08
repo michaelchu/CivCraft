@@ -6,7 +6,7 @@ use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, exit_box, sprite};
+use crate::client::ui::{DARK_INK, centred, exit_box, sprite};
 
 const TITLES: usize = 14;
 /// Every one of the warrior's animations has this many frames.
@@ -72,12 +72,7 @@ impl RankingArt {
             Ok((path, bytes))
         };
         let texture = crate::client::ui::upload;
-        let art = |name: &str| -> AssetResult<Texture2D> {
-            let (path, bytes) = read(&format!("{name}.pcx"))?;
-            let image = super::tileset::decode_pcx(&bytes, &[254, 255])
-                .map_err(|error| AssetError::decode(&path, error))?;
-            Ok(texture(&image))
-        };
+        let art = |name: &str| crate::client::ui::art(media, name);
         let animation = |name: &str| -> AssetResult<Animation> {
             let (path, bytes) = read(&format!("RankView/warrior_{name}.flc"))?;
             let decode = |error| AssetError::decode(&path, error);
@@ -93,7 +88,7 @@ impl RankingArt {
         Ok(Self {
             background: art("RankView/ranking_background")?,
             banner: art("RankView/banner")?,
-            exit: art("exitBox-backgroundStates")?,
+            exit: crate::client::ui::exit_art(media)?,
             lights: (1..=TITLES)
                 .map(|rung| art(&format!("RankView/bulb{rung:02}")))
                 .collect::<AssetResult<_>>()?,
@@ -148,10 +143,10 @@ impl Game {
         // Civ III's heading line leaves the globe a gap between its two words.
         let heading = art.label(597, "HISTORICAL RANKING");
         for (word, middle) in heading.split_whitespace().zip([383.0, 657.0]) {
-            centred(word, origin + vec2(middle, 53.0), 28, INK);
+            centred(word, origin + vec2(middle, 53.0), 28, DARK_INK);
         }
         let remember = art.label(598, "History will remember you as:");
-        centred(remember, origin + vec2(179.0, 160.0), 16, INK);
+        centred(remember, origin + vec2(179.0, 160.0), 16, DARK_INK);
         let leader = self.sim.ruler_name(HUMAN);
         for rung in 1..=TITLES {
             let y = 220.0 + (TITLES - rung) as f32 * 33.9;
@@ -167,7 +162,7 @@ impl Game {
                 &format!("{leader} {title}"),
                 origin + vec2(179.0, y),
                 15,
-                INK,
+                DARK_INK,
             );
         }
         let warrior = &art.warrior[pose as usize];

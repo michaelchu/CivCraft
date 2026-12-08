@@ -122,10 +122,7 @@ impl ResearchArt {
         // Units come from the transparent sheet; the Civilopedia icons are
         // boxed in white.
         let sheet = media.resolve("Art/Units/units_32.pcx")?;
-        let bytes =
-            std::fs::read(&sheet).map_err(|error| AssetError::io("read asset", &sheet, error))?;
-        let sheet = super::tileset::decode_pcx(&bytes, &[254, 255])
-            .map_err(|error| AssetError::decode(&sheet, error))?;
+        let sheet = crate::client::ui::pcx_image(&sheet, &crate::client::ui::KEYS)?;
         // Conquests lists everything; older indexes fill any gaps.
         let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
             Some(found) => Some(found),
@@ -213,25 +210,14 @@ fn sheet_icon(sheet: &Image, number: usize) -> Option<Texture2D> {
         return None;
     }
     let cell = sheet.sub_image(Rect::new(x as f32, y as f32, 32.0, 32.0));
-    let texture = Texture2D::from_image(&cell);
-    texture.set_filter(FilterMode::Nearest);
-    Some(texture)
+    Some(crate::client::ui::upload(&cell))
 }
 
 fn texture(path: &std::path::Path) -> AssetResult<Texture2D> {
-    load_texture_pcx(path, &[])
+    crate::client::ui::pcx_texture(path, &[])
 }
 
 /// A sprite whose last two palette entries are see-through.
 fn keyed(path: &std::path::Path) -> AssetResult<Texture2D> {
-    load_texture_pcx(path, &[254, 255])
-}
-
-fn load_texture_pcx(path: &std::path::Path, transparent: &[u8]) -> AssetResult<Texture2D> {
-    let bytes = std::fs::read(path).map_err(|error| AssetError::io("read asset", path, error))?;
-    let image = super::tileset::decode_pcx(&bytes, transparent)
-        .map_err(|error| AssetError::decode(path, error))?;
-    let texture = Texture2D::from_image(&image);
-    texture.set_filter(FilterMode::Nearest);
-    Ok(texture)
+    crate::client::ui::pcx_texture(path, &crate::client::ui::KEYS)
 }

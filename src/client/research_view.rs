@@ -3,7 +3,7 @@
 use super::research_art::{ResearchArt, icon_key};
 use super::research_tree::{MAX_CARD_ICONS, SCREEN_SIZE};
 use super::*;
-use crate::client::ui::{INK, exit_box};
+use crate::client::ui::{INK, exit_box, speech_bubble};
 
 /// Top-left of the science screen, which never scales with the window.
 fn screen_origin() -> Vec2 {
@@ -149,8 +149,6 @@ impl Game {
             Rect::new(1.0, age as f32 * 150.0 + 40.0, 149.0, 110.0),
             origin + vec2(860.0, 0.0),
         );
-        let speech = origin + vec2(808.0, 103.0);
-        draw_sprite(&art.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
         let advice = if current == Tech::FUTURE && goal == Tech::UNSET {
             "We have learned all we can name.".to_owned()
         } else {
@@ -159,13 +157,10 @@ impl Game {
         };
         let goal_line = (goal != Tech::UNSET && goal != current)
             .then(|| format!("Our goal is {}.", goal.name()));
-        let mut y = speech.y + 22.0;
-        for sentence in std::iter::once(advice).chain(goal_line) {
-            for line in wrap(&sentence, 15, 185.0) {
-                draw_text(&line, speech.x + 11.0, y, 15.0, INK);
-                y += 15.0;
-            }
-        }
+        let mut sentences = vec![advice.as_str()];
+        sentences.extend(goal_line.as_deref());
+        let at = origin + vec2(808.0, 103.0);
+        speech_bubble(&art.speech, at, 132.0, &sentences, 15.0);
 
         // Era navigation along the bottom, as on the Civ III screen. Each
         // button has an arrow on its outer side.

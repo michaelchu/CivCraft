@@ -5,7 +5,7 @@ use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, exit_box, sprite};
+use crate::client::ui::{DARK_INK, centred, exit_box, sprite};
 use crate::sim::{DemographicsView, Statistic};
 
 pub(super) struct DemographicsArt {
@@ -20,7 +20,7 @@ impl DemographicsArt {
         let art = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             background: art("Advisors/demographics")?,
-            exit: art("exitBox-backgroundStates")?,
+            exit: crate::client::ui::exit_art(media)?,
             labels: script_text::labels(&script_text::read(media, "labels.txt")?, "DEMO_WIN"),
         })
     }
@@ -92,10 +92,10 @@ fn draw_figures(art: &DemographicsArt, view: &DemographicsView, origin: Vec2) {
     for (index, statistic) in Statistic::ALL.into_iter().enumerate() {
         let figure = view.figure(statistic);
         let y = FIRST_ROW + index as f32 * ROW;
-        let ink = if figure.rank == 1 { LEADING } else { INK };
+        let ink = if figure.rank == 1 { LEADING } else { DARK_INK };
         centred(art.label(2 + index, names[index]), at(0, y), 15, ink);
         centred(&written(art, statistic, figure.value), at(1, y), 15, ink);
-        centred(&figure.rank.to_string(), at(2, y), 15, INK);
+        centred(&figure.rank.to_string(), at(2, y), 15, DARK_INK);
     }
 }
 
@@ -112,7 +112,7 @@ impl Game {
         );
         for (index, middle, ours) in [(0, 288.0, "TOP 5 CITIES"), (1, 756.0, "DEMOGRAPHICS")] {
             let title = spaced(art.label(index, ours));
-            centred(&title, origin + vec2(middle, 52.0), 24, INK);
+            centred(&title, origin + vec2(middle, 52.0), 24, DARK_INK);
         }
         draw_figures(art, &view, origin);
         for (row, great) in view.cities.iter().enumerate() {

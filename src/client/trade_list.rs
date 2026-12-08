@@ -6,7 +6,7 @@ use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text::{self, Line};
 use super::*;
-use crate::client::ui::{INK, centred, exit_box, sprite, vertical_scrollbar, wrap};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite, vertical_scrollbar, wrap};
 use crate::sim::{TradeAdvice, TradePartner, TradeView};
 use crate::world::Resource;
 use std::collections::HashMap;
@@ -36,9 +36,9 @@ impl TradeArt {
         Ok(Self {
             screen: art("Advisors/trade")?,
             advisor: art("SmallHeads/popupTRADE")?,
-            speech: art("Advisors/dialogbox")?,
-            exit: art("exitBox-backgroundStates")?,
-            scroll: art("scroll")?,
+            speech: crate::client::ui::speech_art(media)?,
+            exit: crate::client::ui::exit_art(media)?,
+            scroll: crate::client::ui::scroll_art(media)?,
             labels: script_text::labels(&labels, "TRADE_ADVISOR"),
             advice: script_text::advice(&script_text::read(media, "script.txt")?),
         })
@@ -246,12 +246,7 @@ impl Game {
             ),
             at(860.0, 0.0),
         );
-        let speech = at(806.0, 109.0);
-        draw_texture(&art.speech, speech.x, speech.y, WHITE);
-        for (row, line) in wrap(&words, 15, 185.0).iter().enumerate() {
-            let y = speech.y + 22.0 + row as f32 * 16.0;
-            draw_text(line, speech.x + 11.0, y, 15.0, INK);
-        }
+        speech_bubble(&art.speech, at(806.0, 109.0), 132.0, &[&words], 16.0);
 
         exit_box(&art.exit, origin, UiAction::ToggleTradeList, &mut actions);
         actions

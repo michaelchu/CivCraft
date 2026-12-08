@@ -6,7 +6,7 @@ use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
-use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{CultureCity, CultureView, year_label};
 
 pub(super) struct CultureArt {
@@ -20,13 +20,13 @@ pub(super) struct CultureArt {
 impl CultureArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
-        let keyed = |name: &str| art(name, &[254, 255]);
+        let keyed = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             screen: art("Advisors/culture", &[])?,
             meter: keyed("Advisors/cultureometer")?,
             advisor: keyed("SmallHeads/popupCULTURE")?,
-            speech: keyed("Advisors/dialogbox")?,
-            exit: keyed("exitBox-backgroundStates")?,
+            speech: crate::client::ui::speech_art(media)?,
+            exit: crate::client::ui::exit_art(media)?,
         })
     }
 }
@@ -111,17 +111,7 @@ impl Game {
             Rect::new(1.0, view.era as f32 * 150.0 + 40.0, 149.0, 110.0),
             at(860.0, 0.0),
         );
-        let speech = at(808.0, 103.0);
-        sprite(&art.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
-        for (line, text) in wrap(advice, 15, 185.0).iter().enumerate() {
-            draw_text(
-                text,
-                speech.x + 11.0,
-                speech.y + 22.0 + line as f32 * 16.0,
-                15.0,
-                INK,
-            );
-        }
+        speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[advice], 16.0);
 
         draw_text("Cities", origin.x + 124.0, origin.y + 273.0, 16.0, INK);
         centred("Culture", at(257.0, 272.0), 15, INK);

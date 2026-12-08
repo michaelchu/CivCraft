@@ -4,7 +4,7 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, sprite, wrap};
+use crate::client::ui::{DARK_INK, centred, popup_panel, sprite, wrap};
 use crate::sim::EspionageRivalView;
 
 const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
@@ -91,8 +91,9 @@ pub(super) struct EspionageArt {
 
 impl EspionageArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture =
-            |name: &str| crate::client::ui::pcx_texture(&media.resolve(name)?, &[254, 255]);
+        let texture = |name: &str| {
+            crate::client::ui::pcx_texture(&media.resolve(name)?, &crate::client::ui::KEYS)
+        };
         let words = super::script_text::read(media, "labels.txt")?
             .lines()
             .map(str::trim)
@@ -104,7 +105,7 @@ impl EspionageArt {
             screen: texture("civ3PTW/Art/Espionage/X_ESPIONAGEbkg.pcx")?,
             parts: texture("civ3PTW/Art/Espionage/X_ESPIONAGE PARTS.PCX")?,
             lit: texture("civ3PTW/Art/Espionage/X_ESPIONAGE PARTS2.PCX")?,
-            scroll: texture("Art/scroll.pcx")?,
+            scroll: crate::client::ui::scroll_art(media)?,
             words,
         })
     }
@@ -198,7 +199,7 @@ impl Game {
         };
         let mut actions = vec![(screen, UiAction::BlockMapClick)];
         sprite(&art.screen, Rect::new(0.0, 0.0, SIZE.x, SIZE.y), origin);
-        centred(art.word(0, "ESPIONAGE"), at(512.0, 38.0), 26, INK);
+        centred(art.word(0, "ESPIONAGE"), at(512.0, 38.0), 26, DARK_INK);
         let (met, target) = self.espionage_met();
         let picked = &self.espionage;
 
@@ -223,7 +224,7 @@ impl Game {
             assets
                 .foreign
                 .small_head(rival.civilization_id.as_deref(), rival.era, face);
-            write(&rival.name, 108.0, y + 30.0, 18.0, INK);
+            write(&rival.name, 108.0, y + 30.0, 18.0, DARK_INK);
             for (held, x, source_y) in [(rival.embassy, 308.0, 121.0), (rival.spy, 340.0, 158.0)] {
                 if held {
                     sprite(
@@ -309,7 +310,7 @@ impl Game {
                 Rect::new(1.0, source_y, 256.0, 24.0),
                 hit.point(),
             );
-            write(name, 727.0, y + 17.0, 15.0, INK);
+            write(name, 727.0, y + 17.0, 15.0, DARK_INK);
             if let Some(id) = id {
                 actions.push((hit, UiAction::EspionageCity(*id)));
             }
@@ -326,7 +327,7 @@ impl Game {
         write(&title, 395.0, 513.0, 20.0, WHITE);
         write("Treasury", 403.0, 537.0, 16.0, WHITE);
         let treasury = format!("{} Gold", holdings.treasury);
-        write(&treasury, 410.0, 567.0, 17.0, INK);
+        write(&treasury, 410.0, 567.0, 17.0, DARK_INK);
         let yes = |held: bool| match held {
             true => art.word(17, "Yes"),
             false => art.word(16, "No"),
@@ -371,7 +372,7 @@ impl Game {
                 hit.contains(mouse),
             );
             let color = if mission.is_some() {
-                INK
+                DARK_INK
             } else {
                 Color::new(0.27, 0.25, 0.2, 1.0)
             };
@@ -425,16 +426,11 @@ fn draw_report(assets: &Assets, report: &[String]) -> Vec<(Rect, UiAction)> {
         .flat_map(|text| wrap(text, 17, 470.0))
         .collect();
     let size = vec2(520.0, 90.0 + 21.0 * lines.len() as f32);
-    let screen = vec2(screen_width(), screen_height());
-    let corner = ((screen - size) * 0.5).floor();
-    let panel = Rect::new(corner.x, corner.y, size.x, size.y);
-    assets.menu.frame(panel);
+    let (panel, mut actions) = popup_panel(&assets.menu, size);
     for (row, line) in lines.iter().enumerate() {
         let y = panel.y + 36.0 + 21.0 * row as f32;
-        draw_text(line, panel.x + 24.0, y, 17.0, INK);
+        draw_text(line, panel.x + 24.0, y, 17.0, DARK_INK);
     }
-    let behind = Rect::new(0.0, 0.0, screen.x, screen.y);
-    let mut actions = vec![(behind, UiAction::BlockMapClick)];
     assets
         .menu
         .ok_cancel(panel, UiAction::ToggleEspionage, None, &mut actions);

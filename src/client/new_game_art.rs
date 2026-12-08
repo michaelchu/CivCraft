@@ -70,12 +70,8 @@ pub(super) const RACES: [(&str, &str); 31] = [
 
 impl NewGameArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| {
-            crate::client::ui::pcx_texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[])
-        };
-        let sprite = |name: &str| {
-            crate::client::ui::pcx_texture(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255])
-        };
+        let art = |name: &str| crate::client::ui::art_keyed(media, name, &[]);
+        let sprite = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             world_screen: art("WorldSetup/background")?,
             player_screen: sprite("PlayerSetup/playerSetup")?,

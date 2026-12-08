@@ -6,7 +6,7 @@ use super::city_map::CityMapLayout;
 use super::hud::button_state;
 use super::media::MediaResolver;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, sprite};
+use crate::client::ui::{DARK_INK, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
 use std::collections::HashMap;
 
@@ -274,7 +274,7 @@ impl Game {
         let art = &assets.city_screen;
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let text = |text: &str, x: f32, y: f32, size: f32| {
-            draw_text(text, origin.x + x, origin.y + y, size, INK);
+            draw_text(text, origin.x + x, origin.y + y, size, DARK_INK);
         };
         text("STRATEGIC RESOURCES", 17.0, 17.0, 13.0);
         let mut x = 30.0;
@@ -287,19 +287,24 @@ impl Game {
             }
         }
 
-        centred(&fit_text(&city.name, 26.0, 380.0), at(512.0, 26.0), 26, INK);
+        centred(
+            &fit_text(&city.name, 26.0, 380.0),
+            at(512.0, 26.0),
+            26,
+            DARK_INK,
+        );
         if let Some(top) = self.sim.top_bar_view(city.owner) {
             centred(
                 &format!("{} GOLD      {}", city.treasury, top.government_name),
                 at(512.0, 60.0),
                 14,
-                INK,
+                DARK_INK,
             );
             centred(
                 &format!("SIZE {}      {}", city.size, year_label(top.year)),
                 at(512.0, 77.0),
                 14,
-                INK,
+                DARK_INK,
             );
         }
         for (x, column, step) in [(368.0, 0.0, -1), (609.0, 1.0, 1)] {
@@ -339,7 +344,7 @@ impl Game {
             15.0,
             Color::from_rgba(232, 210, 90, 255),
         );
-        centred(&label, at(773.0, 49.0), 12, INK);
+        centred(&label, at(773.0, 49.0), 12, DARK_INK);
         let total = match city.next_border_threshold {
             Some(target) => format!("Total: {}/{target}", city.culture),
             None => format!("Total: {}", city.culture),
@@ -423,13 +428,13 @@ impl Game {
             }
         };
         let heading = |name: &str, rate: i32, y: f32, after: f32| {
-            draw_text(name, origin.x + 294.0, origin.y + y, 13.0, INK);
+            draw_text(name, origin.x + 294.0, origin.y + y, 13.0, DARK_INK);
             draw_text(
                 format!("{rate} per turn"),
                 origin.x + after,
                 origin.y + y - 2.0,
                 12.0,
-                INK,
+                DARK_INK,
             );
         };
         heading("PRODUCTION", row.shields, 523.0, 380.0);
@@ -477,7 +482,7 @@ impl Game {
                 origin.x + 722.0,
                 origin.y + y + 5.0,
                 12.0,
-                INK,
+                DARK_INK,
             );
         }
 
@@ -560,7 +565,7 @@ impl Game {
             });
             turns_label("Growth", turns)
         };
-        centred(&growth, origin + vec2(835.0, 571.0), 12, INK);
+        centred(&growth, origin + vec2(835.0, 571.0), 12, DARK_INK);
         let width = 16.0 * columns as f32;
         boxes(
             icon::FOOD,
@@ -575,7 +580,7 @@ impl Game {
             &turns_label("Complete", turns),
             origin + vec2(963.0, 619.0),
             12,
-            INK,
+            DARK_INK,
         );
         boxes(
             icon::SHIELD,
@@ -598,7 +603,7 @@ impl Game {
         let text = |text: &str, x: f32, y: f32, size: f32, color: Color| {
             draw_text(text, origin.x + x, origin.y + y, size, color);
         };
-        text("IMPROVEMENTS", 11.0, 523.0, 13.0, INK);
+        text("IMPROVEMENTS", 11.0, 523.0, 13.0, DARK_INK);
         let look = Look::of(city);
         let built: Vec<_> = city.buildings.iter().filter(|item| item.built).collect();
         const ROWS: usize = 7;
@@ -609,18 +614,24 @@ impl Game {
             let hit = Rect::new(origin.x + 4.0, origin.y + y, 148.0, 31.0);
             draw_small_icon(assets, item.name, look, hit.point());
             let name = fit_text(item.name, 12.0, 112.0);
-            text(&name, 40.0, y + 14.0, 12.0, INK);
+            text(&name, 40.0, y + 14.0, 12.0, DARK_INK);
             if city.owner == HUMAN && item.sale_price.is_some() {
                 actions.push((hit, UiAction::AskSellBuilding(item.building)));
             }
         }
         if pages > 1 {
             let hit = Rect::new(origin.x + 100.0, origin.y + 510.0, 50.0, 18.0);
-            text(&format!("{}/{pages} >", page + 1), 108.0, 523.0, 12.0, INK);
+            text(
+                &format!("{}/{pages} >", page + 1),
+                108.0,
+                523.0,
+                12.0,
+                DARK_INK,
+            );
             actions.push((hit, UiAction::CityBuildingsPage((page + 1) % pages)));
         }
 
-        text("LUXURIES", 162.0, 523.0, 13.0, INK);
+        text("LUXURIES", 162.0, 523.0, 13.0, DARK_INK);
         for (index, &(resource, name)) in city.luxuries.iter().enumerate() {
             let at = vec2(
                 174.0 + (index % 4) as f32 * 30.0,
@@ -634,7 +645,7 @@ impl Game {
                 draw_city_tip(name, hit);
             }
         }
-        text("RELIGION", 162.0, 610.0, 13.0, INK);
+        text("RELIGION", 162.0, 610.0, 13.0, DARK_INK);
         for (index, share) in self
             .sim
             .city_faith_shares(city.id)
@@ -643,23 +654,23 @@ impl Game {
             .enumerate()
         {
             let y = 627.0 + index as f32 * 14.0;
-            let color = if share.dominant { INK } else { FAINT };
+            let color = if share.dominant { DARK_INK } else { FAINT };
             let name = fit_text(&share.name, 12.0, 80.0);
             text(&name, 162.0, y, 12.0, color);
             text(&format!("{}%", share.percent), 246.0, y, 12.0, color);
         }
 
-        text("POLLUTION", 162.0, 727.0, 13.0, INK);
+        text("POLLUTION", 162.0, 727.0, 13.0, DARK_INK);
         let disease = f64::from(self.sim.city_disease_view(city.id)) / 10.0;
         text(
             &format!("Disease risk {disease:.1}%"),
             162.0,
             750.0,
             12.0,
-            INK,
+            DARK_INK,
         );
 
-        text("GARRISON", 304.0, 727.0, 13.0, INK);
+        text("GARRISON", 304.0, 727.0, 13.0, DARK_INK);
         let garrison = self.sim.human_units_at_view(city.x, city.y);
         let units = garrison
             .iter()
@@ -703,7 +714,7 @@ impl Game {
             &fit_text(name, 12.0, 100.0),
             hit.point() + vec2(58.0, 76.0),
             12,
-            INK,
+            DARK_INK,
         );
         if city.owner == HUMAN {
             let open = self.worklist_page.is_none();
@@ -732,7 +743,7 @@ impl Game {
             "QUEUE (hold Shift to add)",
             vec2(panel.center().x, panel.y + 18.0),
             12,
-            INK,
+            DARK_INK,
         );
         let window = queue_window(city.worklist.len(), self.queued_first);
         for (x, label, target, enabled) in [
@@ -751,7 +762,7 @@ impl Game {
         ] {
             let hit = Rect::new(panel.x + x, panel.y + 6.0, 14.0, 16.0);
             if enabled {
-                draw_text(label, hit.x + 3.0, hit.y + 12.0, 15.0, INK);
+                draw_text(label, hit.x + 3.0, hit.y + 12.0, 15.0, DARK_INK);
                 actions.push((hit, UiAction::QueuedPage(target)));
             }
         }
@@ -767,17 +778,17 @@ impl Game {
             };
             let line = format!("{}. {}{note}", index + 2, entry.name);
             let line = fit_text(&line, 12.0, 154.0);
-            draw_text(&line, panel.x + 10.0, y, 12.0, INK);
+            draw_text(&line, panel.x + 10.0, y, 12.0, DARK_INK);
             if index > 0 {
                 let up = Rect::new(panel.right() - 38.0, y - 12.0, 16.0, 15.0);
-                draw_text("^", up.x + 4.0, y, 13.0, INK);
+                draw_text("^", up.x + 4.0, y, 13.0, DARK_INK);
                 actions.push((
                     up,
                     UiAction::EditWorklist(city.id, WorklistEdit::Move(index, index - 1)),
                 ));
             }
             let remove = Rect::new(panel.right() - 22.0, y - 12.0, 16.0, 15.0);
-            draw_text("x", remove.x + 4.0, y, 13.0, INK);
+            draw_text("x", remove.x + 4.0, y, 13.0, DARK_INK);
             actions.push((
                 remove,
                 UiAction::EditWorklist(city.id, WorklistEdit::Remove(index)),
@@ -824,7 +835,7 @@ impl Game {
             if enabled && hit.contains(ui_pointer()) {
                 draw_rectangle(hit.x, hit.y, hit.w, hit.h, Color::new(0.2, 0.5, 0.9, 0.18));
             }
-            let color = if enabled { INK } else { FAINT };
+            let color = if enabled { DARK_INK } else { FAINT };
             draw_small_icon(assets, name, Look::of(city), hit.point() + vec2(2.0, 4.0));
             let label = fit_text(name, 12.0, 100.0);
             draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
@@ -861,7 +872,7 @@ impl Game {
         ] {
             let hit = Rect::new(panel.x + x, panel.bottom() - 20.0, 48.0, 16.0);
             if enabled {
-                draw_text(label, hit.x, hit.y + 12.0, 13.0, INK);
+                draw_text(label, hit.x, hit.y + 12.0, 13.0, DARK_INK);
                 actions.push((hit, UiAction::WorklistPage(Some(target))));
             }
         }
@@ -890,13 +901,13 @@ impl Game {
             panel.h,
             Color::from_rgba(250, 238, 204, 255),
         );
-        draw_rectangle_lines(panel.x, panel.y, panel.w, panel.h, 2.0, INK);
+        draw_rectangle_lines(panel.x, panel.y, panel.w, panel.h, 2.0, DARK_INK);
         actions.clear();
         centred(
             &format!("Sell the {name} for {price} gold?"),
             vec2(panel.center().x, panel.y + 36.0),
             15,
-            INK,
+            DARK_INK,
         );
         for (x, label, action) in [
             (50.0, "Sell", UiAction::SellBuilding(city.id, building)),
@@ -960,7 +971,7 @@ fn draw_city_tip(text: &str, anchor: Rect) {
         rect.h,
         Color::from_rgba(250, 238, 204, 255),
     );
-    draw_text(text, rect.x + 5.0, rect.y + 13.0, 13.0, INK);
+    draw_text(text, rect.x + 5.0, rect.y + 13.0, 13.0, DARK_INK);
 }
 
 impl CityMapLayout {

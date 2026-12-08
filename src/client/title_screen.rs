@@ -74,7 +74,7 @@ impl TitleArt {
             // The title art is scaled to the window, so it is left smooth.
             Ok(Texture2D::from_image(&crate::client::ui::pcx_image(
                 &path,
-                &[254, 255],
+                &crate::client::ui::KEYS,
             )?))
         };
         Ok(Self {

@@ -122,7 +122,9 @@ fn covered(image: &Image) -> Rect {
 
 impl SpaceshipArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let art = |name: &str| crate::client::ui::pcx_image(&media.resolve(name)?, &[254, 255]);
+        let art = |name: &str| {
+            crate::client::ui::pcx_image(&media.resolve(name)?, &crate::client::ui::KEYS)
+        };
         let image = |name: &str| art(&format!("Art/SpaceShip/{name}.pcx"));
         let upload = crate::client::ui::upload;
         let mut layers = HashMap::new();

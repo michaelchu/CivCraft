@@ -4,7 +4,7 @@
 use super::super::asset_error::AssetResult;
 use super::super::media::MediaResolver;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, sprite};
+use crate::client::ui::{DARK_INK, centred, sprite};
 
 pub(in crate::client) struct ConsoleArt {
     right: Texture2D,
@@ -21,7 +21,7 @@ impl ConsoleArt {
     pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let image = |name: &str| {
             let path = media.resolve(&format!("Art/interface/{name}.pcx"))?;
-            crate::client::ui::pcx_image(&path, &[254, 255])
+            crate::client::ui::pcx_image(&path, &crate::client::ui::KEYS)
         };
         let texture = crate::client::ui::upload;
         // Civ III keeps the transparency of its console art in grey masks.
@@ -152,7 +152,7 @@ impl Game {
         let state = action.as_ref().map_or(0, |_| button_state(hit));
         let column = [1.0, 33.0, 17.0][state];
         sprite(&art.letters, Rect::new(column, 1.0, 15.0, 15.0), at);
-        centred(letter, at + vec2(7.5, 11.5), TEXT as u16, INK);
+        centred(letter, at + vec2(7.5, 11.5), TEXT as u16, DARK_INK);
         actions.push((hit, action.unwrap_or(UiAction::BlockMapClick)));
     }
 
@@ -194,7 +194,7 @@ impl Game {
                 (120.0, research),
             ] {
                 let line = fit_text(&line, TEXT, 232.0);
-                centred(&line, info.point() + vec2(147.0, y), TEXT as u16, INK);
+                centred(&line, info.point() + vec2(147.0, y), TEXT as u16, DARK_INK);
             }
             hits.push((
                 Rect::new(info.x + 30.0, info.y + 82.0, 232.0, 42.0),
@@ -298,7 +298,7 @@ impl Game {
                 info.x + 258.0 - width,
                 info.y + 32.0 + row as f32 * 14.0,
                 TEXT,
-                INK,
+                DARK_INK,
             );
         }
     }

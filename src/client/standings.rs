@@ -34,7 +34,7 @@ impl StandingsArt {
                 Some(found) => found.path,
                 None => media.resolve(&format!("Art/{name}.pcx"))?,
             };
-            crate::client::ui::pcx_texture(&path, &[254, 255])
+            crate::client::ui::pcx_texture(&path, &crate::client::ui::KEYS)
         };
         let script = script_text::read(media, "script.txt")?;
         Ok(Self {
@@ -51,7 +51,7 @@ impl StandingsArt {
             .into(),
             histograph: art("histograph-top5_final")?,
             victory: art("histograph-win5_final")?,
-            exit: art("exitBox-backgroundStates")?,
+            exit: crate::client::ui::exit_art(media)?,
             labels: script_text::labels(&script_text::read(media, "labels.txt")?, "LABELS"),
         })
     }

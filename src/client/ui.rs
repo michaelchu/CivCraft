@@ -126,7 +126,7 @@ pub(super) const INK: Color = Color::new(0.17, 0.11, 0.05, 1.0);
 /// Near-black text for the busier backgrounds.
 pub(super) const DARK_INK: Color = Color::new(0.1, 0.08, 0.05, 1.0);
 /// The palette entries Civ III leaves see-through.
-const KEYS: [u8; 2] = [254, 255];
+pub(super) const KEYS: [u8; 2] = [254, 255];
 
 /// A Civ III picture's pixels, with `keys` made transparent.
 pub(super) fn pcx_image(path: &Path, keys: &[u8]) -> AssetResult<Image> {
@@ -162,6 +162,48 @@ pub(super) fn art(media: &MediaResolver, name: &str) -> AssetResult<Texture2D> {
 /// `Art/<name>.pcx` with `keys` see-through; none draws it whole.
 pub(super) fn art_keyed(media: &MediaResolver, name: &str, keys: &[u8]) -> AssetResult<Texture2D> {
     pcx_texture(&media.resolve(&format!("Art/{name}.pcx"))?, keys)
+}
+
+/// The corner button that leaves an advisor screen, for [`exit_box`].
+pub(super) fn exit_art(media: &MediaResolver) -> AssetResult<Texture2D> {
+    art(media, "exitBox-backgroundStates")
+}
+
+/// The arrows and thumb that lists and settings step through.
+pub(super) fn scroll_art(media: &MediaResolver) -> AssetResult<Texture2D> {
+    art(media, "scroll")
+}
+
+/// The advisor's speech bubble, for [`speech_bubble`].
+pub(super) fn speech_art(media: &MediaResolver) -> AssetResult<Texture2D> {
+    art(media, "Advisors/dialogbox")
+}
+
+/// What an advisor says: a bubble `height` tall at `at`, each of `sentences`
+/// wrapped inside it with its lines `step` apart.
+pub(super) fn speech_bubble(
+    bubble: &Texture2D,
+    at: Vec2,
+    height: f32,
+    sentences: &[&str],
+    step: f32,
+) {
+    draw_texture_ex(
+        bubble,
+        at.x,
+        at.y,
+        WHITE,
+        DrawTextureParams {
+            source: Some(Rect::new(0.0, 0.0, 207.0, 132.0)),
+            dest_size: Some(vec2(207.0, height)),
+            ..Default::default()
+        },
+    );
+    let lines = sentences.iter().flat_map(|text| wrap(text, 15, 185.0));
+    for (row, line) in lines.enumerate() {
+        let y = at.y + 22.0 + row as f32 * step;
+        draw_text(&line, at.x + 11.0, y, 15.0, INK);
+    }
 }
 
 /// A 19 pixel arrow from the scroll sheet: `rest` is its place there and

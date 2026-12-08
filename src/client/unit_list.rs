@@ -6,7 +6,7 @@ use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
-use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 
 pub(super) struct MilitaryArt {
@@ -21,9 +21,9 @@ impl MilitaryArt {
         let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         Ok(Self {
             screen: art("Advisors/military", &[])?,
-            advisor: art("SmallHeads/popupMILITARY", &[254, 255])?,
-            speech: art("Advisors/dialogbox", &[254, 255])?,
-            exit: art("exitBox-backgroundStates", &[254, 255])?,
+            advisor: crate::client::ui::art(media, "SmallHeads/popupMILITARY")?,
+            speech: crate::client::ui::speech_art(media)?,
+            exit: crate::client::ui::exit_art(media)?,
         })
     }
 }
@@ -149,17 +149,7 @@ impl Game {
             ),
             at(860.0, 0.0),
         );
-        let speech = at(808.0, 103.0);
-        sprite(&art.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
-        for (line, text) in wrap(advice, 15, 185.0).iter().enumerate() {
-            draw_text(
-                text,
-                speech.x + 11.0,
-                speech.y + 22.0 + line as f32 * 16.0,
-                15.0,
-                INK,
-            );
-        }
+        speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[advice], 16.0);
 
         let title =
             |army: &ArmyView| format!("The Army of {} - {}", army.civilization, army.government);

@@ -6,7 +6,7 @@ use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, exit_box, sprite, wrap};
+use crate::client::ui::{DARK_INK, exit_box, sprite, wrap};
 use crate::sim::VictoryKind;
 use std::collections::HashMap;
 
@@ -147,12 +147,17 @@ impl VerdictArt {
                 }
             }
         }
-        let piece = |name: &str| art(&format!("VictoryScreen/textbubble_{name}"), &[254, 255]);
+        let piece = |name: &str| {
+            art(
+                &format!("VictoryScreen/textbubble_{name}"),
+                &crate::client::ui::KEYS,
+            )
+        };
         Ok(Self {
             backdrops,
             portraits,
             bubble: [piece("top")?, piece("mid")?, piece("bot")?],
-            exit: art("exitBox-backgroundStates", &[254, 255])?,
+            exit: crate::client::ui::exit_art(media)?,
             labels: script_text::labels(&script_text::read(media, "labels.txt")?, "LABELS"),
         })
     }
@@ -187,7 +192,7 @@ impl VerdictArt {
         draw_texture(bottom, at.x, at.y + top.height() + body, WHITE);
         for (row, line) in lines.iter().enumerate() {
             let baseline = at.y + top.height() + 6.0 + row as f32 * BUBBLE_LINE;
-            draw_text(line, at.x + 11.0, baseline, 14.0, INK);
+            draw_text(line, at.x + 11.0, baseline, 14.0, DARK_INK);
         }
     }
 }

@@ -5,7 +5,7 @@ use super::main_menu::MenuArt;
 use super::media::MediaResolver;
 use super::script_text;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, dotted, vertical_scrollbar};
+use crate::client::ui::{DARK_INK, centred, dotted, popup_panel, vertical_scrollbar};
 use crate::sim::{SaveSummary, Simulation};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -312,25 +312,21 @@ impl SaveDialog {
             Page::Load => 100.0 + rows as f32 * ROW,
             Page::Details(..) => 180.0,
         };
-        let panel = Rect::new(
-            ((screen_width() - WIDTH) / 2.0).floor(),
-            ((screen_height() - height) / 2.0).floor(),
-            WIDTH,
-            height,
-        );
-        art.frame(panel);
+        let (panel, mut actions) = popup_panel(art, vec2(WIDTH, height));
         let words = &art.saves;
         let caption = match self.page {
             Page::Save { .. } => &words.save,
             Page::Load => &words.load,
             Page::Details(..) => &words.saved,
         };
-        centred(caption, vec2(panel.center().x, panel.y + 30.0), 24, INK);
-        // Swallow clicks on whatever is behind the popup.
-        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
-        let mut actions = vec![(screen, UiAction::BlockMapClick)];
+        centred(
+            caption,
+            vec2(panel.center().x, panel.y + 30.0),
+            24,
+            DARK_INK,
+        );
         let left = panel.x + 14.0;
-        let line = |words: &str, y: f32| draw_text(words, left, panel.y + y, 17.0, INK);
+        let line = |words: &str, y: f32| draw_text(words, left, panel.y + y, 17.0, DARK_INK);
         match &self.page {
             Page::Save {
                 name,
@@ -339,16 +335,16 @@ impl SaveDialog {
             } => {
                 let field = Rect::new(left, panel.y + 48.0, WIDTH - 28.0, 28.0);
                 draw_rectangle(field.x, field.y, field.w, field.h, FIELD);
-                draw_rectangle_lines(field.x, field.y, field.w, field.h, 1.0, INK);
+                draw_rectangle_lines(field.x, field.y, field.w, field.h, 1.0, DARK_INK);
                 let shown = fitted(name, field.w - 16.0);
                 let width = measure_cached(&shown, 18).width;
                 if *offered {
                     draw_rectangle(field.x + 5.0, field.y + 5.0, width + 6.0, 18.0, PICKED);
                 }
-                draw_text(&shown, field.x + 8.0, field.y + 20.0, 18.0, INK);
+                draw_text(&shown, field.x + 8.0, field.y + 20.0, 18.0, DARK_INK);
                 if !*offered {
                     let caret = field.x + 10.0 + width;
-                    draw_line(caret, field.y + 6.0, caret, field.y + 22.0, 1.0, INK);
+                    draw_line(caret, field.y + 6.0, caret, field.y + 22.0, 1.0, DARK_INK);
                 }
                 if *replacing {
                     line("That game exists already. O replaces it.", 100.0);
@@ -366,7 +362,7 @@ impl SaveDialog {
                         ROW - 2.0,
                     );
                     let name = fitted(&self.entries[index].name, row.w - 12.0);
-                    draw_text(&name, row.x + 8.0, row.y + 18.0, 18.0, INK);
+                    draw_text(&name, row.x + 8.0, row.y + 18.0, 18.0, DARK_INK);
                     if index == self.picked {
                         dotted(row);
                     }
@@ -386,7 +382,7 @@ impl SaveDialog {
             Page::Details(_, summary) => {
                 for (index, words) in words.describe(summary).iter().enumerate() {
                     let y = panel.y + 70.0 + index as f32 * 28.0;
-                    centred(words, vec2(panel.center().x, y), 18, INK);
+                    centred(words, vec2(panel.center().x, y), 18, DARK_INK);
                 }
             }
         }

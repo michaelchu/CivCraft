@@ -4,7 +4,7 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, sprite};
+use crate::client::ui::{DARK_INK, centred, sprite};
 
 pub(super) const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
@@ -201,12 +201,13 @@ pub(super) struct PreferencesArt {
 
 impl PreferencesArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
-        let texture =
-            |name: &str| crate::client::ui::pcx_texture(&media.resolve(name)?, &[254, 255]);
+        let texture = |name: &str| {
+            crate::client::ui::pcx_texture(&media.resolve(name)?, &crate::client::ui::KEYS)
+        };
         Ok(Self {
             background: texture("civ3PTW/Art/interface/x_pref background.pcx")?,
             checks: texture("Conquests/Art/3checkboxes-USE.pcx")?,
-            scroll: texture("Art/scroll.pcx")?,
+            scroll: crate::client::ui::scroll_art(media)?,
             words: Words::read(&super::script_text::read(media, "labels.txt")?),
         })
     }
@@ -225,10 +226,10 @@ impl PreferencesArt {
             origin,
         );
         let words = &self.words;
-        centred(words.get(35), origin + vec2(512.0, 48.0), 26, INK);
+        centred(words.get(35), origin + vec2(512.0, 48.0), 26, DARK_INK);
         for (section, top) in [(36, 131.0), (37, 333.0), (38, 541.0)] {
             let at = origin + vec2(100.0, top);
-            draw_text(words.get(section), at.x, at.y, 22.0, INK);
+            draw_text(words.get(section), at.x, at.y, 22.0, DARK_INK);
         }
         let mut check = |centre: Vec2, label: &str, ticked: bool, change: Option<Change>| {
             let at = origin + centre;
@@ -246,7 +247,7 @@ impl PreferencesArt {
                 Rect::new(column, 1.0, 15.0, 15.0),
                 at - vec2(7.0, 7.0),
             );
-            let color = if change.is_some() { INK } else { GREYED };
+            let color = if change.is_some() { DARK_INK } else { GREYED };
             draw_text(label, at.x + 12.0, at.y + 5.0, 14.0, color);
             if let Some(change) = change {
                 actions.push((hit, UiAction::Preference(change)));

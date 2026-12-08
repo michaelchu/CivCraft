@@ -11,7 +11,7 @@ use super::media::MediaResolver;
 use super::new_game_art::leader_portraits;
 use super::research_tree::SCREEN_SIZE;
 use super::*;
-use crate::client::ui::{DARK_INK as INK, centred, sprite, wrap};
+use crate::client::ui::{DARK_INK, centred, sprite, wrap};
 use crate::sim::{DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
@@ -209,7 +209,11 @@ impl Frame {
         let at = self.at(316.0, y);
         let width = measure_cached(text, TEXT).width.min(400.0);
         let hit = Rect::new(at.x, at.y - 15.0, width, 20.0);
-        let color = if hit.contains(self.mouse) { BLUE } else { INK };
+        let color = if hit.contains(self.mouse) {
+            BLUE
+        } else {
+            DARK_INK
+        };
         text_in(text, at.x, at.y, f32::from(TEXT), 400.0, color);
         self.actions.push((hit, action));
     }
@@ -217,7 +221,11 @@ impl Frame {
     fn button(&mut self, text: &str, centre: Vec2, action: UiAction) {
         let width = measure_cached(text, TEXT).width + 16.0;
         let hit = Rect::new(centre.x - width * 0.5, centre.y - 16.0, width, 22.0);
-        let color = if hit.contains(self.mouse) { BLUE } else { INK };
+        let color = if hit.contains(self.mouse) {
+            BLUE
+        } else {
+            DARK_INK
+        };
         centred(text, centre, TEXT, color);
         self.actions.push((hit, action));
     }
@@ -283,7 +291,7 @@ impl Game {
         else {
             let at = frame.at(0.0, 0.0);
             draw_texture(&art.talk, at.x, at.y, WHITE);
-            frame.lines("We have not met anyone to talk to.", 400.0, INK, 2);
+            frame.lines("We have not met anyone to talk to.", 400.0, DARK_INK, 2);
             frame.reply("\"Very well.\"", 540.0, UiAction::ToggleDiplomacy);
             return frame.actions;
         };
@@ -370,7 +378,7 @@ impl Game {
         frame.lines(
             &format!("{} ({})", view.civ_name, view.attitude),
             345.0,
-            INK,
+            DARK_INK,
             1,
         );
     }
@@ -612,7 +620,7 @@ impl Game {
             } else if hit.contains(frame.mouse) {
                 BLUE
             } else {
-                INK
+                DARK_INK
             };
             text_in(
                 label,
@@ -761,7 +769,7 @@ impl Game {
             let color = if editable && hit.contains(frame.mouse) {
                 BLUE
             } else {
-                INK
+                DARK_INK
             };
             text_in(&label, at.x, at.y, f32::from(TEXT), 196.0, color);
             if editable {
@@ -795,7 +803,7 @@ impl Game {
         frame.lines(
             &format!("{giver} {} {unit} (at most {})", amount.amount, amount.max),
             465.0,
-            INK,
+            DARK_INK,
             1,
         );
         let steps: [i32; 4] = if amount.per_turn {
@@ -886,7 +894,7 @@ impl Game {
         let first = self.diplomacy.scroll[0].min(view.deals.len().saturating_sub(1));
         let mut y = 458.0;
         if view.deals.is_empty() {
-            frame.lines("No deals are running between us.", y + 30.0, INK, 1);
+            frame.lines("No deals are running between us.", y + 30.0, DARK_INK, 1);
         }
         for deal in view.deals.iter().skip(first).take(3) {
             let side = |items: &[String]| {
@@ -903,7 +911,7 @@ impl Game {
                     side(&deal.theirs)
                 ),
                 y,
-                INK,
+                DARK_INK,
                 1,
             );
             let at = frame.at(516.0, y + 17.0);

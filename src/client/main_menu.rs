@@ -5,7 +5,7 @@ use super::media::MediaResolver;
 use super::preferences_screen::{Preferences, PreferencesArt, SIZE};
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, SaveWords};
 use super::*;
-use crate::client::ui::{INK, centred, sprite};
+use crate::client::ui::{INK, centred, popup_panel, sprite};
 
 /// What the menu asks of the program around the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +41,10 @@ pub(super) struct MenuArt {
 impl MenuArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let image = |name: &str| {
-            crate::client::ui::pcx_image(&media.resolve(&format!("Art/{name}.pcx"))?, &[254, 255])
+            crate::client::ui::pcx_image(
+                &media.resolve(&format!("Art/{name}.pcx"))?,
+                &crate::client::ui::KEYS,
+            )
         };
         let texture = crate::client::ui::upload;
         let mut buttons = image("interface/menuButtons")?;
@@ -193,17 +196,8 @@ impl Game {
         if self.menu_page == MenuPage::Preferences {
             return art.draw_preferences(self.preferences);
         }
-        let panel = Rect::new(
-            ((screen_width() - PANEL.x) * 0.5).floor(),
-            ((screen_height() - PANEL.y) * 0.5).floor(),
-            PANEL.x,
-            PANEL.y,
-        );
-        art.frame(panel);
+        let (panel, mut actions) = popup_panel(art, PANEL);
         let mouse = ui_pointer();
-        // Swallow clicks on the map behind the menu.
-        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
-        let mut actions = vec![(screen, UiAction::BlockMapClick)];
         let title = match self.menu_page {
             MenuPage::Main => "Main Menu",
             MenuPage::Preferences => "",

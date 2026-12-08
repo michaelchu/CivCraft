@@ -8,7 +8,7 @@ use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::*;
-use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
+use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
 
@@ -26,14 +26,14 @@ pub(super) struct DomesticArt {
 impl DomesticArt {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
-        let keyed = |name: &str| art(name, &[254, 255]);
+        let keyed = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             screen: art("Advisors/domestic", &[])?,
             icons: keyed("Advisors/domestic_icons")?,
             heads: keyed("SmallHeads/popHeads")?,
             advisor: keyed("SmallHeads/popupDOMESTIC")?,
-            speech: keyed("Advisors/dialogbox")?,
-            exit: keyed("exitBox-backgroundStates")?,
+            speech: crate::client::ui::speech_art(media)?,
+            exit: crate::client::ui::exit_art(media)?,
             popups: {
                 let script = script_text::read(media, "script.txt")?;
                 [
@@ -122,22 +122,18 @@ impl Game {
             ),
             origin + vec2(860.0, 0.0),
         );
-        let speech = origin + vec2(808.0, 103.0);
-        sprite(&art.speech, Rect::new(0.0, 0.0, 207.0, 132.0), speech);
         let advice = match rioting {
             Some(city) => format!("The citizens of {} are rioting!", city.name),
             None if view.cities.is_empty() => "We have not founded a city yet.".to_owned(),
             None => "Our citizens are content.".to_owned(),
         };
-        for (line, text) in wrap(&advice, 15, 185.0).iter().enumerate() {
-            draw_text(
-                text,
-                speech.x + 11.0,
-                speech.y + 22.0 + line as f32 * 16.0,
-                15.0,
-                INK,
-            );
-        }
+        speech_bubble(
+            &art.speech,
+            origin + vec2(808.0, 103.0),
+            132.0,
+            &[&advice],
+            16.0,
+        );
 
         draw_text("Cities", origin.x + 110.0, origin.y + 268.0, 17.0, INK);
         centred("Population", origin + vec2(722.0, 268.0), 17, INK);
