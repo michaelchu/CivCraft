@@ -400,6 +400,15 @@ impl ClientSimulation {
         self.simulation.music_cue_view(owner)
     }
 
+    pub(crate) fn capture_decision(&self) -> Option<super::CaptureDecision> {
+        self.simulation.capture_decision()
+    }
+
+    /// A captured city's name and its first great wonder.
+    pub(crate) fn captured_city_view(&self, city_id: u32) -> Option<(String, Option<String>)> {
+        self.simulation.captured_city_view(city_id)
+    }
+
     pub(crate) fn verdict_view(&self) -> Option<super::VerdictView> {
         self.simulation.verdict_view()
     }

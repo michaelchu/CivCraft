@@ -253,6 +253,26 @@ impl ReviewFixture<'_> {
         set(0, 3, |tile| tile.base = Some(Base::Airbase));
     }
 
+    /// A rival city we have just taken, with ruins of each size nearby.
+    pub(crate) fn captured_city(&mut self) {
+        self.sprite_gaps();
+        let sim = &mut self.0;
+        sim.units.clear();
+        for (dx, size) in [(-2, 0), (0, 1), (2, 2)] {
+            let at = offset_native_by_map(20, 24, dx, 1);
+            sim.tile_mut(at.0, at.1).hut = false;
+            sim.conquests.ruins.insert(at, size);
+        }
+        let at = offset_native_by_map(20, 24, 3, -2);
+        let id = sim
+            .cities
+            .iter()
+            .find(|city| (city.x, city.y) == at)
+            .expect("the sprite-gap fixture has a city there")
+            .id;
+        sim.dispose_of_captured_city(id, HUMAN, 1, 137);
+    }
+
     /// Walled towns and a walled city, a spread of villages, and a Worker and
     /// Settler of modern times.
     pub(crate) fn sprite_gaps(&mut self) {

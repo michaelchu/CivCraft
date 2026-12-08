@@ -288,6 +288,15 @@ impl<'a> WorldPainter<'a> {
             }
             None => {}
         }
+        if let Some(ruin) = tile.ruins
+            && !has_city
+        {
+            assets.art_tileset.draw_ruins(
+                ruin,
+                geometry.center,
+                geometry.size().x / TILE_W * WORLD_ART_SCALE,
+            );
+        }
         if tile.hut {
             assets
                 .art_tileset

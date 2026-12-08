@@ -161,6 +161,7 @@ pub(crate) use commands::Command;
 mod military_research;
 mod model;
 mod offense;
+mod raze;
 mod roster_actions;
 pub(crate) mod topology;
 mod unit_catalog;
@@ -168,6 +169,7 @@ mod unit_catalog_data;
 mod upgrades;
 mod upkeep;
 mod uprisings;
+pub(crate) use raze::CaptureDecision;
 mod verdict;
 pub(crate) use verdict::{GameResult, VerdictView, VictoryKind};
 mod veterancy;
@@ -309,6 +311,7 @@ pub(crate) struct Simulation {
     visual_events: presentation::VisualEvents,
     game_over: Option<String>,
     game_result: Option<GameResult>,
+    conquests: raze::Conquests,
     climate_pressure: [ClimatePressure; 2],
     climate_current: [i32; 2],
     observed_map: observed_map::ObservedMap,
@@ -632,6 +635,7 @@ impl Simulation {
             religion: Default::default(),
             game_over: None,
             game_result: None,
+            conquests: Default::default(),
             climate_pressure: [ClimatePressure::new(map.map_wrap.tile_count()); 2],
             climate_current: [0; 2],
             observed_map: Default::default(),

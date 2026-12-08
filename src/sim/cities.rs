@@ -166,6 +166,7 @@ impl Simulation {
         self.trace
             .city_created(self.turn, self.cities.last().unwrap());
         self.list_order.city(self.cities.last().unwrap());
+        self.conquests.ruins.remove(&(x, y));
         let tile = self.tile_mut(x, y);
         tile.base = None;
         self.refresh_visibility();
@@ -504,6 +505,7 @@ impl Simulation {
         // awarding its gold. The same path also clears its supported units.
         if city_size <= 1 {
             self.remove_city_because(city_id, lifecycle::CityRemoval::Conquest, Some(unit.owner));
+            self.conquests.ruins.insert((x, y), 0);
             if civil_war {
                 self.split_civil_war(old_owner);
             }
@@ -651,6 +653,7 @@ impl Simulation {
                 None,
             );
         }
+        self.dispose_of_captured_city(city_id, unit.owner, old_owner, loot);
     }
 
     fn transfer_conquered_city_units(

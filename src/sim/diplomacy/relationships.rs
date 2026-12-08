@@ -148,7 +148,7 @@ impl Simulation {
         self.players[owner].ai
             && self.relationship_memory(owner, other).grievance >= policy().caution_threshold
     }
-    pub(super) fn remember_relationship(
+    pub(in crate::sim) fn remember_relationship(
         &mut self,
         observer: usize,
         other: usize,
@@ -195,6 +195,10 @@ impl Simulation {
                 }
                 memory.grievance = (memory.grievance + rules.breach_grievance).min(MAX_SCORE);
                 memory.last_breach = Some(self.turn);
+            }
+            // Each burned city counts, however many fall in a turn.
+            "city_razed" => {
+                memory.grievance = (memory.grievance + rules.breach_grievance).min(MAX_SCORE);
             }
             _ => unreachable!("unknown relationship incident"),
         }

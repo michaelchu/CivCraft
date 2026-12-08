@@ -503,6 +503,7 @@ impl Theme {
                                 | "city-wall-middle_eastern"
                                 | "city-wall-roman"
                                 | "goody-huts"
+                                | "city-ruins"
                                 | "territory"
                         )
                 };
@@ -1404,6 +1405,7 @@ pub(super) struct ArtTileset {
     railroads: Option<Texture2D>,
     terrain_buildings: Option<Texture2D>,
     villages: Option<Texture2D>,
+    ruins: Option<Texture2D>,
     city_walls: HashMap<&'static str, Texture2D>,
     pollution: Option<Texture2D>,
     craters: Option<Texture2D>,
@@ -2065,6 +2067,15 @@ impl ArtTileset {
             texture.set_filter(FilterMode::Nearest);
             ResourceArt { texture, present }
         });
+        // Ruins sit beside the city sheets, three sizes in a row.
+        let ruins = theme
+            .image("city-ruins", "Cities/destroy.pcx", (501, 95), false)?
+            .map(|mut image| {
+                prepare_keyed_overlay(&mut image);
+                let texture = Texture2D::from_image(&image);
+                texture.set_filter(FilterMode::Nearest);
+                texture
+            });
         let mut city_walls = HashMap::new();
         for (style, file) in CITY_STYLES {
             let wall = format!("{}WALL", file.trim_start_matches('r'));
@@ -2210,6 +2221,7 @@ impl ArtTileset {
             railroads,
             terrain_buildings,
             villages,
+            ruins,
             city_walls,
             pollution,
             craters,
@@ -2480,6 +2492,15 @@ impl ArtTileset {
         match self.city_walls.get(style) {
             Some(texture) if walls => texture,
             _ => self.city_texture(style),
+        }
+    }
+
+    /// Ruins are drawn like a city: native size, scaled by the world zoom.
+    pub(super) fn draw_ruins(&self, ruin: u8, center: Vec2, zoom: f32) {
+        if let Some(texture) = &self.ruins {
+            let size = vec2(167.0, 95.0) * zoom;
+            let source = Rect::new(f32::from(ruin.min(2)) * 167.0, 0.0, 167.0, 95.0);
+            draw_sprite(texture, center, size, source);
         }
     }
 

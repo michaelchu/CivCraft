@@ -32,6 +32,8 @@ pub(crate) enum Command {
     /// The vote for Secretary-General; none abstains.
     Vote(Option<usize>),
     Retire,
+    /// Whether to raze the city just captured.
+    AnswerCapture(bool),
     GoTo(u32, i32, i32),
     GoToGroup(Vec<u32>, i32, i32),
     Connect(u32, i32, i32),
@@ -186,6 +188,7 @@ impl Simulation {
             HoldElection(hold) => self.answer_election_offer(hold),
             Vote(choice) => self.cast_vote(choice),
             Retire => self.retire(),
+            AnswerCapture(raze) => self.answer_capture(raze),
             MoveByDirection(id, direction) => {
                 self.try_move_unit(id, direction) != MoveResult::Blocked
             }

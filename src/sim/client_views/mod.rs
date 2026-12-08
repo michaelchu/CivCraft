@@ -264,6 +264,8 @@ pub(crate) struct RenderTileView {
     pub(crate) base_terrain: TerrainBase,
     pub(crate) resource: Option<Resource>,
     pub(crate) hut: bool,
+    /// A burned city: 0, 1 or 2 by its size.
+    pub(crate) ruins: Option<u8>,
     pub(crate) river_edges: u8,
     pub(crate) road: bool,
     pub(crate) railroad: bool,

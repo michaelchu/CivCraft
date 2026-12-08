@@ -33,6 +33,7 @@ impl Simulation {
                 .active_resource()
                 .filter(|&resource| self.resource_visible_to(HUMAN, resource)),
             hut: tile.hut,
+            ruins: self.ruins_at(x, y).filter(|_| tile.seen),
             river_edges: tile.river_edges,
             road: tile.road,
             railroad: tile.railroad,

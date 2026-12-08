@@ -42,7 +42,8 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     game.disband_unit(spare, None);
 
     let enemy = WorldBuilder::new(game).founding_city(1, (28, 12));
-    WorldBuilder::new(game).city_population(enemy, 3, None);
+    // Big enough that its taker keeps it rather than razing it.
+    WorldBuilder::new(game).city_population(enemy, 4, None);
     game.sign_pact(0, 1, Pact::War);
     let attacker = WorldBuilder::new(game).unit(0, UnitKind::Warrior, (28, 12));
     game.capture_city_if_needed(attacker, 28, 12);

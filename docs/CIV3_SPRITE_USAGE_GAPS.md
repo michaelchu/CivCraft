@@ -38,11 +38,12 @@ The `improvements` screenshot scene shows them.
 Villages draw from the eight pictures of `Terrain/goodyhuts.pcx`, chosen by
 their position.
 
-### 3. City walls and city markers — walls done, markers open
+### 3. City walls and city markers — walls and ruins done, markers open
 
-A walled town (size 6 or less) draws from its culture's `*WALL` sheet. Still not
-loaded from `Cities/`: `airAndHarb`, `barracks`, `destroy` (city ruins, which the
-simulation does not keep) and `city icons`.
+A walled town (size 6 or less) draws from its culture's `*WALL` sheet, and a
+razed or size-1 conquered city leaves `destroy` ruins until a city is founded
+there. Still not loaded from `Cities/`: `airAndHarb`, `barracks` and
+`city icons`.
 
 ### 4. Era looks for Workers and Settlers — done
 

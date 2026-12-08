@@ -97,6 +97,8 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "victory-culture",
     "victory-space",
     "sprite-gaps",
+    "capture-city",
+    "ruins",
 ];
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -398,6 +400,15 @@ impl Game {
                 self.sim.review_fixture().ice_transitions();
                 self.zoom = 1.0;
                 self.focus_camera_on(20, 24);
+                return;
+            }
+            91 | 92 => {
+                self.sim.review_fixture().captured_city();
+                self.zoom = 1.35;
+                self.focus_camera_on(20, 24);
+                if scene == 91 {
+                    self.overlay = Overlay::Capture;
+                }
                 return;
             }
             90 => {

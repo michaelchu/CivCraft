@@ -47,6 +47,7 @@ mod culture_list;
 mod script_text;
 mod trade_list;
 use diplomacy_screen::windows_1252;
+mod capture;
 mod demographics;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
@@ -237,6 +238,8 @@ pub(crate) enum UiAction {
     ShowStandings(StandingsPage),
     ToggleStandingsMenu,
     ElectionChoice(usize),
+    CaptureChoice(usize),
+    AnswerCapture(bool),
     HoldElection(bool),
     CastVote(Option<usize>),
     CloseElection,
@@ -447,6 +450,7 @@ pub(crate) struct Game {
     standings_page: StandingsPage,
     standings_menu: bool,
     election_choice: usize,
+    capture_choice: usize,
     /// The turn of the last election whose results were closed.
     election_seen: Option<i32>,
     /// When the historical ranking came up, and whether it has been closed.
@@ -559,6 +563,7 @@ impl Game {
             standings_page: StandingsPage::Score,
             standings_menu: false,
             election_choice: 0,
+            capture_choice: 0,
             election_seen: seen_election,
             ranking_opened: 0.0,
             ranking_seen: false,
@@ -729,6 +734,7 @@ impl Game {
             || self.selected_city.is_some()
             || !self.playback.is_idle()
             || self.sim.is_over()
+            || self.sim.capture_decision().is_some()
         {
             return false;
         }
@@ -922,6 +928,15 @@ impl Game {
         self.playback.update(events, now, sound_unit);
         self.unit_sound_requests
             .extend(self.playback.take_sound_requests());
+        // A captured city waits for its fate once the fight has played out.
+        if self.overlay == Overlay::None
+            && !self.turn_busy()
+            && !self.playback.pending()
+            && self.sim.capture_decision().is_some()
+        {
+            self.overlay = Overlay::Capture;
+            self.capture_choice = 0;
+        }
         if self.overlay == Overlay::None
             && self.selected_city.is_none()
             && !self.turn_busy()
@@ -1010,6 +1025,7 @@ impl Game {
             Overlay::Religion => return self.draw_religion(),
             Overlay::Government => return self.draw_government(assets),
             Overlay::Election => return self.draw_election(assets),
+            Overlay::Capture => return self.draw_capture(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),

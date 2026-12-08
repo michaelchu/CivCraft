@@ -704,6 +704,11 @@ impl Game {
             }
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
             UiAction::ElectionChoice(index) => self.election_choice = index,
+            UiAction::CaptureChoice(index) => self.capture_choice = index,
+            UiAction::AnswerCapture(raze) => {
+                self.sim.apply(Command::AnswerCapture(raze));
+                self.overlay.close(Overlay::Capture);
+            }
             UiAction::HoldElection(hold) => {
                 self.sim.apply(Command::HoldElection(hold));
                 self.overlay.close(Overlay::Election);

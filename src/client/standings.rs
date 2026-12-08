@@ -23,7 +23,7 @@ pub(super) struct StandingsArt {
     exit: Texture2D,
     /// Civ III's `#LABELS`.
     labels: Vec<String>,
-    /// The United Nations popups, by their `script.txt` tags.
+    /// The United Nations and capture popups, by their `script.txt` tags.
     popups: HashMap<&'static str, script_text::Popup>,
 }
 
@@ -49,6 +49,8 @@ impl StandingsArt {
                 "DIPLOVICTORYVOTE",
                 "DIPLOVICTORYVOTERESULTS",
                 "NODIPLOVICTORY",
+                "WE_CAPTURE_CITY_GOLD",
+                "SEIZE_CITY_WITH_WONDER",
             ]
             .map(|tag| (tag, script_text::popup(&script, tag)))
             .into(),
