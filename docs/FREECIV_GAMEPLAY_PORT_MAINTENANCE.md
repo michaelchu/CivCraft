@@ -123,8 +123,8 @@ The subsystem comparison ledger in `FREECIV_GAMEPLAY_PORT_PLAN.md` is the
 source of truth for intentional differences and deferred work. In particular,
 it records the Civ III unit/building/technology catalog, Civ III terrain and
 resource adaptation, X-wrap and bounded-Y map topology, omitted Freeciv-only
-Storm units, road/Harbor-based trade-route creation, and espionage deferred by
-the user. Update the owning ledger row when one of these decisions changes.
+Storm units, road/Harbor-based trade-route creation, and CivCraft's own
+espionage model. Update the owning ledger row when one of these decisions changes.
 
 The gameplay simulation remains authoritative behind CivCraft's existing
 command/client-view boundary; rendering consumes simulation state. The save header is

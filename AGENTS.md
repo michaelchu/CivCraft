@@ -240,7 +240,7 @@ Colonies and resource tribute are deferred.
 ### Recorded exception: religion (Civ IV-inspired)
 
 The owner authorized the religion plan and implementation on 2026-11-20.
-See [`docs/RELIGION_IMPLEMENTATION_PLAN.md`](docs/RELIGION_IMPLEMENTATION_PLAN.md).
+See [`docs/RELIGION.md`](docs/RELIGION.md).
 Religion is a custom extension: automatic city influence and trade spread,
 founding, declared faith and Tolerant/Devout/Missionary policies, independent of
 government and future civics. Keep religious units out of this system.
