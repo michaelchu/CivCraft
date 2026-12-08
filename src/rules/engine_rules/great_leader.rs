@@ -4,25 +4,17 @@
 //! come from the community guide for Civ III patch 1.29f and live in data so
 //! they can be tuned without code changes.
 
+use crate::rules::native::NativeGreatLeaderRules;
 use std::sync::OnceLock;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct GreatLeaderSettings {
-    pub(crate) cities_per_army: usize,
-    pub(crate) attack_denominator: i32,
-    pub(crate) attack_heroic_epic_denominator: i32,
-    pub(crate) defense_denominator: i32,
-    pub(crate) defense_heroic_epic_denominator: i32,
-    pub(crate) min_victory_strength_percent: i32,
-    pub(crate) scientific_leader_percent: i32,
-    pub(crate) scientific_leader_trait_percent: i32,
-}
+/// The validated native Great Leader odds (one definition, no mirror).
+pub(crate) type GreatLeaderSettings = NativeGreatLeaderRules;
 
 impl GreatLeaderSettings {
     pub(crate) fn campaign() -> &'static Self {
-        static SETTINGS: OnceLock<GreatLeaderSettings> = OnceLock::new();
-        SETTINGS.get_or_init(|| {
-            let native = &crate::rules::native::settlements().great_leader;
+        static VALIDATED: OnceLock<()> = OnceLock::new();
+        let native = &crate::rules::native::settlements().great_leader;
+        VALIDATED.get_or_init(|| {
             assert!(native.cities_per_army > 0);
             assert!(native.attack_denominator > 0);
             assert!(native.attack_heroic_epic_denominator > 0);
@@ -31,17 +23,8 @@ impl GreatLeaderSettings {
             assert!((0..=100).contains(&native.min_victory_strength_percent));
             assert!((0..=100).contains(&native.scientific_leader_percent));
             assert!((0..=100).contains(&native.scientific_leader_trait_percent));
-            Self {
-                cities_per_army: native.cities_per_army,
-                attack_denominator: native.attack_denominator,
-                attack_heroic_epic_denominator: native.attack_heroic_epic_denominator,
-                defense_denominator: native.defense_denominator,
-                defense_heroic_epic_denominator: native.defense_heroic_epic_denominator,
-                min_victory_strength_percent: native.min_victory_strength_percent,
-                scientific_leader_percent: native.scientific_leader_percent,
-                scientific_leader_trait_percent: native.scientific_leader_trait_percent,
-            }
-        })
+        });
+        native
     }
 }
 
