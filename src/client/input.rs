@@ -184,10 +184,7 @@ impl Game {
             }
             return true;
         }
-        if self.pending_city_view.is_some() {
-            return true;
-        }
-        false
+        self.pending_city_view.is_some()
     }
 
     /// Camera, order and terrain-work hotkeys. Returns true when the press
