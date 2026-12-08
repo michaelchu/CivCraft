@@ -1,6 +1,7 @@
 //! Implements assault transports behavior within the ai subsystem.
 
-use super::*;
+use super::super::{EIGHT_WAY_DIRS, MoveResult, ferries};
+use super::{BARBARIANS, City, GotoTask, Simulation, Unit, UnitKind, diplomacy};
 
 impl Simulation {
     pub(super) fn raider_landing(

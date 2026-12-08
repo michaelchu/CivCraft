@@ -1,6 +1,6 @@
 //! Campaign government table.
 
-use super::*;
+use super::OnceLock;
 
 pub(crate) struct GovernmentCatalog {
     pub(crate) governments: Vec<NativeGovernment>,

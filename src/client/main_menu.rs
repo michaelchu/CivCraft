@@ -4,7 +4,11 @@ use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::preferences_screen::{Preferences, PreferencesArt, SIZE};
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, SaveWords};
-use super::*;
+use super::{
+    BLACK, Color, Game, KeyCode, MouseButton, Overlay, Rect, Texture2D, UiAction, Vec2,
+    draw_rectangle, draw_rectangle_lines, draw_text, is_key_pressed, is_mouse_button_down,
+    measure_cached, screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::{INK, centred, popup_panel, sprite};
 
 /// What the menu asks of the program around the game.

@@ -1,6 +1,10 @@
 //! Map, minimap, and world rendering projections.
 
-use super::*;
+use super::super::{City, HUMAN, ObservedCity, Simulation, Unit};
+use super::{
+    Building, MinimapCityView, MinimapTileView, Production, RenderTileView, RenderedCityView,
+    RenderedUnitView,
+};
 
 impl Simulation {
     pub(crate) fn territory_border_owner_view(&self, x: i32, y: i32) -> Option<usize> {
@@ -229,6 +233,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{UnitKind, UnitLook};
     use super::*;
 
     #[test]

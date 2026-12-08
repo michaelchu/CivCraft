@@ -1,3 +1,5 @@
+use super::super::super::Government;
+use super::super::{HUMAN, Tech, WarReason, war_planning_game};
 use super::*;
 
 #[test]

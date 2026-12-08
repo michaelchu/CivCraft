@@ -1,5 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::super::{Building, Production, Terrain, trace};
+use super::super::Tech;
 use super::*;
 
 /// Mirrors Freeciv behavior.

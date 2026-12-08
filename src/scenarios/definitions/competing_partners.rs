@@ -1,6 +1,7 @@
 //! Comparing military and ordinary trade after cooperation or a breach.
 
-use super::*;
+use super::super::{Control, ScenarioKind};
+use super::{Checks, Scenario};
 use crate::{
     rules::Tech,
     sim::{Pact, Simulation, TreatyOffer, drive::Drive, fixtures::WorldBuilder},

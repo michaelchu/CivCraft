@@ -1,3 +1,7 @@
+use super::super::{
+    CityGovernor, Government, GovernorSettings, Pact, TreatyMap, TreatyOffer, UnitOrder, diplomacy,
+    fixtures, government, notifications, trade_routes,
+};
 use super::*;
 
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {

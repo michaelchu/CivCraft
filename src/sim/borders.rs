@@ -1,7 +1,7 @@
 //! Territory ownership and border interaction rules.
 
 use super::action_rules::SimulationRequirementContext;
-use super::*;
+use super::{City, EffectKind, HUMAN, MapWrap, Simulation};
 use crate::sim::culture::city_culture_border_radius;
 use std::collections::HashMap;
 

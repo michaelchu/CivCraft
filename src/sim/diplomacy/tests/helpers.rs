@@ -1,5 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
+use super::super::super::{
+    Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
+};
 use super::*;
 
 impl Simulation {

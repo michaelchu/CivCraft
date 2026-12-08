@@ -1,5 +1,9 @@
 //! Deterministic data for the opt-in UI screenshot gallery; never used in play.
-use super::*;
+use super::{
+    Base, Building, City, Command, HUMAN, ISOHEX_DIRS, PLAYER_COUNT, Pact, Production, Resource,
+    Simulation, Tech, Terrain, TerrainBase, TreatyOffer, Unit, UnitKind, UnitState, VisualEvent,
+    WorkKind, offset_native_by_map,
+};
 mod diplomacy;
 
 #[cfg(test)]
@@ -1268,7 +1272,7 @@ fn ui_review_terrain_biomes(sim: &mut Simulation) {
 
 /// Place every known resource in view for sprite review.
 pub(crate) fn ui_review_resource_shadows(sim: &mut Simulation) {
-    use Resource::*;
+    use super::Resource::*;
 
     ui_review_terrain_layers(sim, false);
     let land_resources = [

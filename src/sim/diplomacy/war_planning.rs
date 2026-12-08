@@ -1,6 +1,12 @@
 //! AI planning for declaring, preparing, and conducting wars.
 
-use super::*;
+#[cfg(test)]
+use super::super::Terrain;
+use super::super::{City, EIGHT_WAY_DIRS, Government, UnitKind, UnitState};
+use super::{
+    BARBARIANS, HUMAN, Pact, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
+    aggression_war_threshold,
+};
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
 use std::collections::{HashMap, HashSet};
 

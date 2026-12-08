@@ -11,7 +11,7 @@
 //! here in the reference-compatible sequence. Save and unit tests behavior also
 //! depends on this ordering.
 
-use super::*;
+use super::{BARBARIANS, Building, EffectKind, HUMAN, Simulation, Tech, trace};
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::{
     EffectContext, EffectEvaluationError, Requirement, RequirementContext,
@@ -392,6 +392,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{PLAYER_SLOTS, Pact, Terrain, UnitKind, year_label};
     use super::*;
 
     #[test]

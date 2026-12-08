@@ -1,6 +1,6 @@
 //! The report that disease has struck one of our cities.
 
-use super::*;
+use super::{Assets, Game, HUMAN, Rect, UiAction};
 use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 
 const OURS: &str = "$RULER_TITLE1, the people of $CITY0 are dying of disease. \

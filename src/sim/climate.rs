@@ -1,6 +1,6 @@
 //! Climate pressure and its effects on the game world.
 
-use super::*;
+use super::{Contamination, MAP_H, MAP_W, Simulation, Terrain};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct ClimatePressure {

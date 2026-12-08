@@ -8,7 +8,7 @@
 //! gives no numbers, so the pacing below is provisional and lives in one
 //! place for tuning. Police Stations and Universal Suffrage reduce it.
 
-use super::*;
+use super::{Building, City, Pact, Simulation};
 
 /// Turns of war a nation that declared it tolerates before weariness builds.
 const AGGRESSOR_GRACE_TURNS: i32 = 5;
@@ -71,6 +71,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Government, HUMAN};
     use super::*;
 
     fn at_war(game: &mut Simulation, aggressor: Option<usize>, since: i32) {

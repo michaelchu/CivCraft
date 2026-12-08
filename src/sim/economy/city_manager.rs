@@ -1,9 +1,13 @@
 //! Automated city worker assignment and production management.
 
+use super::super::{GovernorSettings, MapWrap, city_radius_order_key};
 use super::ruleset::{
     CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache, GoldUpkeepStyle,
 };
-use super::*;
+use super::{
+    City, CityForecast, CityManagerCandidateOutputs, CityManagerMoodCache, EffectKind, Government,
+    HUMAN, Simulation,
+};
 use crate::sim::upkeep::UnitUpkeep;
 
 // common/aicore/cm.c:estimate_fitness and compare_tile_type_by_fitness.
@@ -1184,6 +1188,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod trade_cache_tests {
+    use super::super::super::{Terrain, offset_native_by_map};
+    use super::super::Building;
     use super::*;
 
     #[test]

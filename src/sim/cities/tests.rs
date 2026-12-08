@@ -1,5 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{
+    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, UnitState, WorkKind,
+    city_radius_order_key, guards, offset_native_by_map,
+};
 use super::*;
 
 #[test]

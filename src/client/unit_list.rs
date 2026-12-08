@@ -5,7 +5,11 @@ use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::research_tree::SCREEN_SIZE;
-use super::*;
+use super::{
+    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
+    clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
+    mouse_wheel, screen_height, screen_width, text_in, vec2,
+};
 use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 

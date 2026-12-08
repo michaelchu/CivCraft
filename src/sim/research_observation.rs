@@ -1,5 +1,5 @@
 //! Passive, run-local research observations. Technology names are catalogued once in the report.
-use super::*;
+use super::{BARBARIANS, Simulation, Tech, trace};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 

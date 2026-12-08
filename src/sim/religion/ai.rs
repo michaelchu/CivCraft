@@ -1,6 +1,10 @@
 //! Religion uses shared strategic goals and only own or public information.
 use super::super::ai_strategy::StrategicPriorities;
-use super::*;
+use super::super::{Building, Pact, ai_traits};
+use super::{
+    BTreeMap, City, FaithDefinition, FaithPolicy, Simulation, Tech, definition, rules, trace,
+};
+use serde::Serialize;
 
 struct GoalContext {
     shared: StrategicPriorities,
@@ -492,6 +496,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{Government, UnitKind, trade_routes};
+    use super::super::HUMAN;
     use super::*;
     use crate::sim::fixtures::WorldBuilder;
     fn pair() -> (Simulation, u32, u32) {
@@ -648,6 +654,7 @@ mod tests {
 
 #[cfg(test)]
 mod research_selection_tests {
+    use super::super::HUMAN;
     use super::*;
     use crate::sim::fixtures::WorldBuilder;
     #[test]

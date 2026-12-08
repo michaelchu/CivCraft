@@ -1,5 +1,6 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
+use super::super::super::{Government, HUMAN, Pact, Terrain, offset_native_by_map};
 use super::*;
 
 #[test]

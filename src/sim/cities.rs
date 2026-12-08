@@ -2,7 +2,12 @@
 
 pub(super) mod observations;
 
-use super::*;
+#[cfg(test)]
+use super::MapWrap;
+use super::{
+    BARBARIANS, Building, City, EffectKind, Government, HUMAN, Simulation, Tech, Unit, UnitKind,
+    VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
+};
 
 mod production;
 use crate::rules::Genus;

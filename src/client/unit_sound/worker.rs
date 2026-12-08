@@ -1,6 +1,5 @@
 //! Filesystem lookup, AMB expansion and decoding without audio-device access.
 use super::super::audio_assets::AudioLibrary;
-use super::*;
 use std::{
     sync::{Arc, mpsc},
     thread,

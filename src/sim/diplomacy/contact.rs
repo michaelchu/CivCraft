@@ -1,6 +1,6 @@
 //! Diplomatic contact creation and contact-state transitions.
 
-use super::*;
+use super::{BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Simulation};
 
 impl Simulation {
     pub(in crate::sim) fn player_has_no_diplomacy(&self, owner: usize) -> bool {

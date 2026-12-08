@@ -1,3 +1,4 @@
+use super::super::{HUMAN, Pact, WarReason, war_planning_game};
 use super::*;
 
 fn writing() -> Tech {

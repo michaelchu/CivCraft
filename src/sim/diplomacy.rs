@@ -1,6 +1,6 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
-use super::*;
+use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Tile, Unit};
 
 pub(in crate::sim) use deals::DealState;
 pub(crate) use deals::DealVerdict;

@@ -1,8 +1,13 @@
 //! Unit exploration and frontier target selection.
 
+#[cfg(test)]
+use super::action_rules;
 use super::movement_rules::MovementRules;
 use super::pathfinding::reconstruct_path;
-use super::*;
+use super::{
+    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, HUMAN, MoveResult, POWER_FACTOR, Simulation,
+    Terrain, Unit, UnitKind, UnitState, campaign_move_fragments, percent_of,
+};
 
 const BEST_NORMAL: i32 = 60_900;
 const HUT_SCORE: i32 = BEST_NORMAL + 2;

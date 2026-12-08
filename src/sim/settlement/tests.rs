@@ -1,5 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{
+    Contamination, HUMAN, Resource, Terrain, UnitKind, WorkKind, offset_native_by_map,
+};
 use super::*;
 
 #[test]

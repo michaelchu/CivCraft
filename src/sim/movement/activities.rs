@@ -1,6 +1,7 @@
 //! Unit activity execution such as fortifying, roads, and terrain work.
 
-use super::*;
+use super::super::{ACTIVITY_FACTOR, Contamination};
+use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecycle};
 
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {

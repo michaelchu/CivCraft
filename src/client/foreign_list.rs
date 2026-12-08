@@ -6,7 +6,11 @@ use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::research_tree::SCREEN_SIZE;
 use super::script_text;
-use super::*;
+use super::{
+    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, YELLOW,
+    clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
+    draw_texture_ex, measure_cached, mouse_position, screen_height, screen_width, vec2,
+};
 use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite, wrap};
 use crate::sim::{ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
 

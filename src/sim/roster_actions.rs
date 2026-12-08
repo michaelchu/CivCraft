@@ -1,10 +1,10 @@
 //! Unit action and upkeep integration checks.
 #[cfg(test)]
-use super::*;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::{
+        Government, HUMAN, MoveResult, Pact, Simulation, Terrain, UnitKind, offset_native_by_map,
+    };
 
     #[test]
     fn malformed_home_ids_rehome_at_a_friendly_city_when_source_flags_allow_it() {

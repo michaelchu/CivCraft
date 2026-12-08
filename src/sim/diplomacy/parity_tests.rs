@@ -1,3 +1,4 @@
+use super::super::{Building, Terrain, UnitKind, trace};
 use super::*;
 
 fn peaceful_fixture() -> Simulation {

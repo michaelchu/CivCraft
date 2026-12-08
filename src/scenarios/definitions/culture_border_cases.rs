@@ -3,7 +3,8 @@
 //! when its city is lost. Every scenario also re-derives the whole map's
 //! ownership from the rule and compares it with the simulation on each turn.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     sim::{
         HUMAN, Simulation,

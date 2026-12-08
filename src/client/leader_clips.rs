@@ -5,7 +5,7 @@ use super::asset_error::AssetResult;
 use super::flc::{Flic, decode_flic};
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
-use super::*;
+use super::{FilterMode, Image, Texture2D, Vec2, WHITE, draw_texture};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -1,6 +1,6 @@
 //! Route and tile ownership projections.
 
-use super::*;
+use super::super::{GotoPreview, Simulation};
 
 impl Simulation {
     pub(crate) fn goto_preview_view(&self, unit_id: u32, x: i32, y: i32) -> Option<GotoPreview> {

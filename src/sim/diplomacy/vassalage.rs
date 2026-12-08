@@ -1,5 +1,5 @@
 //! Owner-authorized Civ IV-style subordination, independent of symmetric pacts.
-use super::*;
+use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyOffer};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

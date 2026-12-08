@@ -1,7 +1,8 @@
 //! End-to-end headless scenarios proving AI war preparation across distant
 //! land fronts, overseas naval invasions, and provoked revenge wars.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

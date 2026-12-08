@@ -1,7 +1,7 @@
 //! Civ III resistance: citizens of a captured city who refuse to work until
 //! the garrison puts them down or their civilization makes peace.
 
-use super::*;
+use super::{BARBARIANS, City, HUMAN, Simulation, notifications};
 
 /// The chance that a citizen resists, by their civilization's culture against
 /// the captor's.
@@ -125,6 +125,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Building, Pact, Production, UnitKind};
     use super::*;
 
     /// A size-`size` rival city just captured by us, with no units left in it.

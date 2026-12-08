@@ -1,6 +1,7 @@
 //! Diplomatic attitude calculation between civilizations.
 
-use super::*;
+use super::super::Production;
+use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
 
 impl Simulation {
     pub(in crate::sim) fn refresh_diplomatic_intelligence(&mut self) {

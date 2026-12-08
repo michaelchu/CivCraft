@@ -1,5 +1,6 @@
 //! Read-only relationship state and structured diplomatic transitions.
-use super::*;
+use super::super::trace;
+use super::{BARBARIANS, Pact, Simulation, TreatyOffer, WarObjective, WarPlan, WarReason};
 use serde::Serialize;
 
 #[derive(Clone, Serialize)]
@@ -146,6 +147,7 @@ impl WarReason {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Relation;
     use super::*;
 
     #[test]

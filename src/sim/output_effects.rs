@@ -1,6 +1,8 @@
 //! Ruleset effects that modify city and player output.
 
-use super::*;
+#[cfg(test)]
+use super::Government;
+use super::{City, Simulation};
 
 impl Simulation {
     #[cfg(test)]
@@ -27,6 +29,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Building, Government, HUMAN};
     use super::*;
 
     #[test]
@@ -80,6 +83,7 @@ mod tests {
 
 #[cfg(test)]
 mod city_output_tests {
+    use super::super::{BARBARIANS, Building, Government, Terrain, offset_native_by_map};
     use super::*;
 
     fn fixture() -> Simulation {

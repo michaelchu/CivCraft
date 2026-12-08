@@ -1,6 +1,11 @@
 //! Opt-in visual QA through the actual renderer, using isolated fixture games.
 use super::diplomacy_screen::{DiplomacyPage, Said};
-use super::*;
+use super::{
+    Assets, ClientSimulation, Command, EspionageMission, EspionageRisk, ForeignTab, Game, HUMAN,
+    Image, MenuPage, Overlay, Pact, Production, Rect, StandingsPage, TILE_H, TargetingMode,
+    TreatyOffer, UiAction, UnitKind, Vec2, ZOOMED_OUT, get_time, map_view, offset_native_by_map,
+    screen_height, screen_width, set_review_pointer, vec2,
+};
 #[cfg(test)]
 use crate::sim::Simulation;
 

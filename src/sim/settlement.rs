@@ -4,7 +4,9 @@ use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
 use super::pathfinding::reconstruct_path_to_root;
 pub(super) mod observations;
 
-use super::*;
+use super::{
+    City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, city_radius_order_key, trace,
+};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct SettlementReservation {

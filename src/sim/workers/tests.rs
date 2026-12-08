@@ -1,5 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{Contamination, MOVE_FRAGMENTS, Pact, Resource, Tech, offset_native_by_map};
 use super::*;
 
 mod helpers;

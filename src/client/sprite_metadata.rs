@@ -1,6 +1,6 @@
 //! Civ III unit-art roles and player-color selection.
 
-use super::*;
+use super::{Color, Terrain, UnitKind};
 
 fn color_from_rgb(rgb: crate::map_palette::Rgb) -> Color {
     let [r, g, b] = rgb.channels();

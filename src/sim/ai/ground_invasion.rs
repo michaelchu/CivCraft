@@ -1,6 +1,11 @@
 //! Implements ground invasion behavior within the ai subsystem.
 
-use super::*;
+use super::super::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments, normal_paths};
+#[cfg(test)]
+use super::super::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
+#[cfg(test)]
+use super::UnitKind;
+use super::{City, GotoTask, POWER_FACTOR, Simulation, Unit, diplomacy};
 
 pub(in crate::sim) type SharedInvasionSupport =
     std::sync::Arc<std::collections::BTreeMap<u32, (i32, i32)>>;

@@ -14,7 +14,7 @@ use advisor_buildings::DefenseEffectContext;
 pub(super) use planning::GuardDangerCache;
 
 use super::unit_catalog::{UnitClass, UnitFlag};
-use super::*;
+use super::{BARBARIANS, Building, City, POWER_FACTOR, Production, Simulation, Tech, UnitKind};
 
 use crate::rules::{Genus, Requirement};
 

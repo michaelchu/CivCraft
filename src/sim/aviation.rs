@@ -1,7 +1,11 @@
 //! Aircraft, fuel, airlift, and paradrop rules.
 
 use super::normal_paths::{GotoTask, NormalPaths};
-use super::*;
+use super::{
+    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Terrain, Unit, UnitKind, UnitOrder,
+    UnitState, VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation,
+    normal_paths, presentation,
+};
 
 mod aircraft_ai;
 mod paradrop;

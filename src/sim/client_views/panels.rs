@@ -1,6 +1,11 @@
 //! Campaign status, government, research, and dialog projections.
 
-use super::*;
+use super::super::{HUMAN, Simulation, unit_rules};
+use super::{
+    Building, Government, GovernmentOptionView, GovernmentView, MusicCueView, Production,
+    ResearchProgressView, SpaceRaceRowView, SpaceshipAssemblyView, SpaceshipPartView, Tech,
+    TechnologyResearchView, TopBarView, UnitKind,
+};
 
 impl Simulation {
     pub(crate) fn campaign_notifications_view(&self) -> &[super::notifications::Notification] {

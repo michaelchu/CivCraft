@@ -1,6 +1,6 @@
 //! The Cultural Advisor: what each city's culture comes from.
 
-use super::super::*;
+use super::super::Simulation;
 use crate::rules::Genus;
 
 pub(crate) struct CultureSource {

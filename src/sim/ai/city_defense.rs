@@ -1,6 +1,13 @@
 //! Implements city defense behavior within the ai subsystem.
 
-use super::*;
+#[cfg(test)]
+use super::super::{
+    Building, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
+};
+use super::super::{EIGHT_WAY_DIRS, EffectKind, UnitState};
+#[cfg(test)]
+use super::UnitKind;
+use super::{BARBARIANS, City, GotoTask, Simulation, Unit, combat_win_chance};
 
 impl Simulation {
     pub(in crate::sim) fn choose_ai_rates(&mut self, owner: usize) {

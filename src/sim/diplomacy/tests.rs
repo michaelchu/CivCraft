@@ -1,5 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{
+    Base, Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map, trace,
+};
 use super::*;
 
 mod helpers;

@@ -1,6 +1,6 @@
 //! Pillage target selection and improvement removal.
 
-use super::*;
+use super::{Base, HUMAN, Simulation, Unit, WorkKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum PillageTarget {
@@ -97,6 +97,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, Terrain, UnitKind, offset_native_by_map};
     use super::*;
 
     #[test]

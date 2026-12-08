@@ -1,6 +1,6 @@
 //! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
 
-use super::*;
+use super::{Building, City, EffectKind, Government, Simulation, ruleset};
 
 #[derive(Clone, Copy)]
 struct CitizenFeelingCounts {

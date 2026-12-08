@@ -1,5 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{
+    Base, Building, Command, Contamination, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact,
+    Production, Resource, Tech, offset_native_by_map,
+};
 use super::*;
 
 fn prepare_zoc_test_map(game: &mut Simulation) {

@@ -1,7 +1,9 @@
 //! Technology exchange rules in diplomacy.
 
 use super::research::campaign_research_settings;
-use super::*;
+use super::{
+    BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap, diplomacy, research_observation,
+};
 use crate::rules::engine_rules::ResearchRulesetSettings;
 
 impl Simulation {

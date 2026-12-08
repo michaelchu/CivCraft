@@ -1,5 +1,6 @@
 //! Bounded directional history of actual diplomatic cooperation and breaches.
-use super::*;
+use super::super::trace;
+use super::{BARBARIANS, Pact, Simulation, TreatyOffer};
 use crate::rules::native::RelationshipPolicy;
 use serde::{Deserialize, Serialize};
 

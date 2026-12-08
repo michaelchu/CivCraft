@@ -1,7 +1,8 @@
 //! AI use of Great Leaders: walk to a city whose building production a Leader
 //! can complete, then complete it. See the Great Leader design spec.
 
-use super::*;
+use super::super::Production;
+use super::{City, GotoTask, Simulation, Unit, military_observation};
 use crate::rules::Genus;
 
 impl Simulation {
@@ -117,6 +118,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{Building, Tech, Terrain};
+    use super::super::UnitKind;
     use super::*;
 
     fn game() -> Simulation {

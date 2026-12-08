@@ -1,6 +1,7 @@
 //! Matched campaigns comparing Commercial/Militaristic and Commercial/Scientific.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

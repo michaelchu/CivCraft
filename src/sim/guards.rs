@@ -2,7 +2,10 @@
 
 use super::normal_paths::GotoTask;
 use super::unit_catalog::UnitClass;
-use super::*;
+use super::{
+    BARBARIANS, Base, EIGHT_WAY_DIRS, POWER_FACTOR, Simulation, Unit, UnitKind, UnitState,
+    advisors, combat_win_chance, exploration, percent_of,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum GuardTarget {

@@ -1,7 +1,7 @@
 //! The Foreign Advisor: the civilizations the human has met and how they all
 //! stand with one another.
 
-use super::super::*;
+use super::super::{BARBARIANS, Pact, Simulation};
 use super::DealView;
 
 pub(crate) struct ForeignLeader {
@@ -183,6 +183,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{HUMAN, Resource};
     use super::*;
     use crate::sim::diplomacy::war_planning_game;
 

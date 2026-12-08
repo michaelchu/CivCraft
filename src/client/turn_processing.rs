@@ -1,5 +1,7 @@
 //! Turn ownership, nonblocking completion polling, and bounded presentation setup.
-use super::*;
+#[cfg(test)]
+use super::preferences_screen;
+use super::{Assets, Game, PresentationEventView, presentation};
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
@@ -116,6 +118,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{HUMAN, UiAction};
     use super::*;
     #[test]
     fn game_freezes_gameplay_until_all_turn_events_are_ready() {

@@ -1,6 +1,6 @@
 //! The City Governor's order sheet and what it builds, as Civ III lays them out.
 
-use super::*;
+use super::{Building, CityGovernor, GovernorOrders, HUMAN, Production, Simulation, UnitKind};
 use crate::rules::Genus;
 
 /// The rows of the popup: seven on General, then one per kind of production.
@@ -343,6 +343,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, Terrain};
     use super::*;
 
     /// A grassland world with one human city and no units.

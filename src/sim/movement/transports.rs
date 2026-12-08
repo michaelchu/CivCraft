@@ -1,6 +1,7 @@
 //! Implements transports behavior within the movement subsystem.
 
-use super::*;
+use super::super::military_observation;
+use super::{City, HUMAN, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
 
 impl Simulation {
     pub(in crate::sim) fn is_port(&self, city: &City) -> bool {

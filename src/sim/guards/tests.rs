@@ -1,5 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::{Building, HUMAN, MoveResult, Pact, Terrain, TerrainBase, offset_native_by_map};
 use super::*;
 fn game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());

@@ -1,3 +1,5 @@
+use super::super::super::{Terrain, UnitKind};
+use super::super::{Tech, TreatyMap};
 use super::*;
 use crate::sim::diplomacy::deals::Deal;
 use crate::sim::diplomacy::war_planning_game;

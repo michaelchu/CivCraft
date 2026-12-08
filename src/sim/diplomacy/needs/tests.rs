@@ -1,3 +1,5 @@
+use super::super::super::{Building, UnitKind};
+use super::super::{HUMAN, war_planning_game};
 use super::*;
 
 fn fixture() -> Simulation {

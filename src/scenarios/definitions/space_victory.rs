@@ -1,7 +1,8 @@
 //! A late-game race that begins before the contender has any spaceship parts.
 //! Civ III rules: ten distinct parts, and the tenth wins the space race.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

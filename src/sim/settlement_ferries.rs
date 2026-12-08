@@ -2,7 +2,10 @@
 
 use super::movement::WorkerRouteZoneCache;
 use super::normal_paths::GotoTask;
-use super::*;
+use super::{
+    BARBARIANS, City, EIGHT_WAY_DIRS, MoveResult, Simulation, Tech, Unit, UnitKind,
+    campaign_move_fragments,
+};
 
 use std::{
     cmp::Reverse,

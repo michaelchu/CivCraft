@@ -1,6 +1,6 @@
 //! Vassal sight and diplomatic map knowledge.
 
-use super::*;
+use super::{HUMAN, Simulation, TreatyMap, Unit};
 
 impl Simulation {
     /// Freeciv's server/diplhand.c shares the requester's map with the

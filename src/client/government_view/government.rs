@@ -2,7 +2,7 @@
 //! Advisor's government box, or Shift+G, asks whether to revolt. When the
 //! anarchy ends the "Government Types" popup takes the choice.
 
-use super::super::*;
+use super::super::{Assets, Game, HUMAN, Rect, UiAction, vec2};
 use crate::client::ui::{INK, centred, choice_rows, choices_height, popup_panel, popup_text, wrap};
 
 const WIDTH: f32 = 360.0;

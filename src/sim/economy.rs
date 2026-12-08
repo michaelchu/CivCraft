@@ -10,7 +10,7 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
-use super::*;
+use super::{Building, City, EffectKind, Government, HUMAN, Simulation, Tech, trace};
 mod observation;
 
 mod city_manager;

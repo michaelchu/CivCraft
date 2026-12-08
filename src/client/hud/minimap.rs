@@ -1,6 +1,10 @@
 //! Minimap rendering and viewport navigation.
 
-use super::*;
+use super::super::{
+    BLACK, ClientSimulation, DrawTextureParams, FilterMode, Image, TILE_H, TILE_W, Texture2D,
+    darken, draw_line, draw_texture_ex, minimap_color, player_color, vec2,
+};
+use super::{Color, Game, Rect, WHITE, draw_rectangle};
 
 /// Terrain/fog changes with campaign commands; camera and playback markers do not.
 #[derive(Default)]

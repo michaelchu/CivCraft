@@ -1,5 +1,5 @@
 //! Shared, read-only AI policy. Advisor legality and emergency rules still apply.
-use super::*;
+use super::{Building, Government, Pact, Simulation, Tech, ai_traits};
 use crate::rules::native::StrategyCatalog;
 use serde::Serialize;
 

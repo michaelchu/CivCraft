@@ -3,7 +3,10 @@
 mod cache;
 pub(in crate::sim) use cache::ResearchCache;
 
-use super::*;
+use super::{
+    BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, UnitKind, ai_strategy,
+    notifications, research_observation,
+};
 use crate::rules::TechEra;
 use crate::rules::engine_rules::ResearchRulesetSettings;
 use crate::sim::action_rules::SimulationRequirementContext;

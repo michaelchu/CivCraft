@@ -4,7 +4,10 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::research_tree::SCREEN_SIZE;
-use super::*;
+use super::{
+    Assets, Game, Overlay, Rect, Texture2D, UiAction, Vec2, mouse_position, screen_height,
+    screen_width, vec2,
+};
 use crate::client::ui::sprite;
 
 /// In the order of the sheet's rows, which is also the order on screen.

@@ -1,5 +1,6 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
+use super::super::super::{Terrain, guards, offset_native_by_map};
 use super::*;
 
 impl super::Simulation {

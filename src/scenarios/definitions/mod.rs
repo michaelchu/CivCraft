@@ -1,6 +1,6 @@
 //! Optional registered catalog, definitions and construction helpers.
 
-use super::*;
+use super::{Check, Checks, Scenario, ScenarioRun};
 
 mod ai_paradrops;
 mod air_warfare;

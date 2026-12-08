@@ -1,6 +1,11 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
-use super::super::*;
+use super::super::{
+    Building, City, CityGovernor, ClimatePressure, GameRng, Government, GovernorSheet, MapWrap,
+    NationScore, Player, ProductionOrders, Simulation, Spaceship, Tech, Tile, Unit, diplomacy,
+    ferries, government, guards, list_order, notifications, observed_map, religion, settlement,
+    trade_routes,
+};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap};
 

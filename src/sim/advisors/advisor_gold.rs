@@ -1,6 +1,7 @@
 //! Advisor evaluation of spending, reserves, and gold priorities.
 
-use super::*;
+use super::super::{EffectKind, ai_strategy};
+use super::{AiBuildChoice, Building, City, Production, Simulation, Tech};
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::{
     EffectRecord, Requirement, RequirementContext, RequirementValue, RulesetData,
@@ -694,6 +695,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod city_sale_tests {
+    use super::super::Genus;
     use super::*;
 
     /// The Civ III catalog has no building made obsolete by another, so pick an
@@ -826,6 +828,7 @@ mod strategy_spending_tests {
 
 #[cfg(test)]
 mod payment_tests {
+    use super::super::super::HUMAN;
     use super::*;
 
     #[test]

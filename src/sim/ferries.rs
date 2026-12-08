@@ -1,6 +1,6 @@
 //! Transport automation for moving land units over water.
 
-use super::*;
+use super::{Simulation, Unit, UnitKind};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -273,6 +273,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::guards;
     use super::*;
 
     #[test]

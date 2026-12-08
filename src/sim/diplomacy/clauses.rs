@@ -4,7 +4,10 @@
 //! Passage, protection and embargo keep running, so they live on the deals in
 //! `deals.rs`. Contacts and workers change hands once.
 
-use super::*;
+use super::super::lifecycle;
+use super::{
+    BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, TreatyOffer, Unit,
+};
 
 /// What the AI will not do for an embargo it has no quarrel with.
 const EMBARGO_BASE_COST: i64 = 80;

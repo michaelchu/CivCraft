@@ -5,7 +5,9 @@ use super::exploration::IndexedExplorerQueue;
 use super::movement::PathZone;
 use super::movement_rules::{MovementRules, campaign_move_fragments};
 use super::pf_actions::PfAction;
-use super::*;
+use super::{
+    BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
+};
 
 const NATIVE: u8 = 1;
 const CITY: u8 = 2;
@@ -1001,6 +1003,7 @@ mod tests;
 
 #[cfg(test)]
 mod selected_rules_tests {
+    use super::super::{HUMAN, Terrain};
     use super::*;
 
     fn world() -> Simulation {

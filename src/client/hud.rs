@@ -1,6 +1,10 @@
 //! Heads-up display composition and its map, overview, and status panels.
 
-use super::*;
+use super::{
+    Assets, Color, GOLD, Game, HUD_MARGIN, Rect, UiAction, WHITE, draw_rectangle,
+    draw_rectangle_lines, draw_text, draw_ui_button, fit_text, measure_cached, panel_frame,
+    screen_height, screen_width, text_in,
+};
 mod console;
 mod icons;
 mod minimap;

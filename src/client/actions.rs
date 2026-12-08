@@ -1,7 +1,10 @@
 //! Dispatch of UI actions into simulation commands and client state changes.
 
 use super::diplomacy_screen::Said;
-use super::*;
+use super::{
+    AppRequest, Command, ForeignTab, Game, HUMAN, MenuPage, Overlay, Pact, StandingsPage,
+    TargetingMode, TreatyOffer, UiAction, city_manager, diplomacy_screen,
+};
 use crate::sim::DealVerdict;
 
 impl Game {

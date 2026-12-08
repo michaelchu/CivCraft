@@ -6,7 +6,9 @@ use super::advisors::AiBuildChoice;
 mod targeting;
 use super::normal_paths::NormalPaths;
 use super::unit_catalog::{UnitAiStrategy, UnitFlag};
-use super::*;
+use super::{
+    City, POWER_FACTOR, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments,
+};
 
 #[derive(Clone)]
 pub(in crate::sim) struct OffensiveTarget {

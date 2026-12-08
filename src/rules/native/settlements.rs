@@ -1,6 +1,6 @@
 //! Settlement AI, Great Leader, village, barbarian and citizen rules.
 
-use super::*;
+use super::{OnceLock, units};
 
 pub(crate) struct SettlementCatalog {
     pub(crate) barbarians: NativeBarbarianUnits,

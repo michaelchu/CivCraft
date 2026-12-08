@@ -1,6 +1,9 @@
 //! Advisor scoring for city buildings and wonders.
 
-use super::*;
+use super::super::Government;
+use super::{
+    Building, City, Genus, Production, Requirement, SHIELD_WEIGHT, Simulation, Tech, UnitKind,
+};
 
 pub(super) struct DefenseEffectContext {
     pub(super) capital: bool,

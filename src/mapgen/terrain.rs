@@ -1,7 +1,10 @@
 //! Terrain sprite selection, blending, and tile surface rendering.
 
 use super::temperature::{TemperatureMap, TemperatureType};
-use super::*;
+use super::{
+    COLD, EIGHT_WAY_DIRS, MapGenerationSettings, MapRng, OceanDepthSettings, TROPICAL, Terrain,
+    TerrainBase, TerrainMapgenProperties, VERY_COLD, random_tile, rank_field,
+};
 use std::collections::VecDeque;
 
 // Values copied from the pinned Freeciv `mapgen_utils.c` implementation and

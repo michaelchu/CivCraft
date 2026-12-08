@@ -1,7 +1,10 @@
 //! Advisor selection and valuation of research goals.
 
+use super::super::EffectKind;
 use super::super::action_rules::SimulationRequirementContext;
-use super::*;
+use super::{
+    Building, City, FOOD_WEIGHT, Genus, Requirement, SHIELD_WEIGHT, Simulation, TRADE_WEIGHT, Tech,
+};
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::{
     EffectRecord, Requirement as EngineRequirement, RequirementContext, RequirementRange,

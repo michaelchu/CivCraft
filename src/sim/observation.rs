@@ -1,7 +1,7 @@
 //! Typed, read-only providers. Snapshot construction never advances gameplay.
 pub(crate) use super::diplomacy::observation::DiplomacySnapshot;
 pub(crate) use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
-use super::*;
+use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};
 use serde::Serialize;
 
 /// Providers return typed values; analyzers never parse JSON to inspect state.

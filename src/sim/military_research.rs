@@ -1,6 +1,6 @@
 //! Threat-counter research feedback from daitech.c:dai_wants_defender_against.
 use super::unit_catalog::UnitFlag;
-use super::*;
+use super::{City, Simulation, Tech, UnitKind};
 
 #[derive(Clone, Copy)]
 struct CounterCandidate {
@@ -161,6 +161,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Terrain;
     use super::*;
 
     #[test]

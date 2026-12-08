@@ -1,5 +1,5 @@
 //! Civ III map visibility shading, shared by world and city tile views.
-use super::*;
+use super::{Assets, DrawTextureParams, Game, Rect, Vec2, WHITE, draw_texture_ex, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Knowledge {

@@ -1,7 +1,7 @@
 //! The Trade Advisor: the goods we have, move and could buy, and which of our
 //! cities share the capital's trade network.
 
-use super::super::*;
+use super::super::{BARBARIANS, Pact, Resource, Simulation};
 
 pub(crate) struct TradeView {
     pub(crate) nation: String,
@@ -152,6 +152,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{HUMAN, Terrain};
     use super::*;
     use crate::sim::diplomacy::war_planning_game;
 

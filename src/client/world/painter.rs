@@ -1,7 +1,14 @@
 //! Dedicated Civ III world painter and ordered map passes.
 
 use super::super::tileset::{DigArt, FieldArt, dig_art, field_art};
-use super::*;
+use super::super::{
+    Assets, Color, Game, TargetingMode, Terrain, TileGeometry, draw_line, draw_rectangle, get_time,
+    map_layers, map_view, ui_pointer,
+};
+use super::{
+    MapWrap, Rect, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, unit_draw_priority, vec2,
+    visible_world_tiles,
+};
 use crate::sim::{Base, RenderTileView, RenderedUnitView, UnitState, WorkKind};
 
 fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::UnitArtAction {

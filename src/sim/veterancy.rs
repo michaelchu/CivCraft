@@ -1,6 +1,6 @@
 //! Unit veteran levels and combat experience.
 
-use super::*;
+use super::{ACTIVITY_FACTOR, Building, City, EffectKind, HUMAN, Simulation, Unit, UnitKind};
 use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
 use std::sync::OnceLock;
 
@@ -202,6 +202,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, Government, POWER_FACTOR, Production, Terrain};
     use super::*;
 
     /// Mirrors Civ III behavior.

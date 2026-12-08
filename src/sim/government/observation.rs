@@ -1,5 +1,6 @@
 //! Passive government advice and adoption evidence. Never refresh the advisor here.
-use super::*;
+use super::super::trace;
+use super::{Government, Simulation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -99,6 +100,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Tech;
     use super::*;
     #[test]
     fn political_observation_and_tracing_preserve_simulation_results() {

@@ -1,5 +1,6 @@
 //! Validation for saved pending vassal submission clauses.
-use super::*;
+use super::super::Concessions;
+use super::{BARBARIANS, Simulation};
 
 impl Simulation {
     pub(in crate::sim) fn validate_vassal_offers(&self) -> Result<(), &'static str> {

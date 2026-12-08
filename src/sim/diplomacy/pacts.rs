@@ -1,6 +1,9 @@
 //! Treaty and pact state transitions.
 
-use super::*;
+use super::super::{lifecycle, movement_rules};
+use super::{
+    BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Relation, Simulation, TreatyOffer,
+};
 
 const DEFAULT_CEASEFIRE_LENGTH: i32 = 16;
 const DEFAULT_ARMISTICE_LENGTH: i32 = 16;
@@ -539,6 +542,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod religion_tests {
+    use super::super::Tech;
     use super::*;
     use crate::sim::{FaithPolicy, fixtures::WorldBuilder};
     #[test]

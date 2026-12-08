@@ -3,7 +3,10 @@
 //! Saves encode the durable part of [`Simulation`] with the current binary
 //! format (`CIVCRAFT\0\x38`). Runtime caches are excluded and reconstructed on load.
 
-use super::*;
+use super::{
+    BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
+    Production, Simulation, Tech, UnitKind,
+};
 use bincode::Options;
 use std::{
     fs::{self, OpenOptions},

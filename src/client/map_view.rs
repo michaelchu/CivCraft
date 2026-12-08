@@ -1,5 +1,5 @@
 //! Horizontal map scrolling and visual ocean padding at bounded polar edges.
-use super::*;
+use super::{BLACK, Color, MAP_W, MapWrap, TILE_H, native_to_map};
 
 // data/misc/colors.tilespec: mapview_unknown = (0,0,0).
 pub(super) const MAP_UNKNOWN: Color = BLACK;
@@ -41,6 +41,7 @@ pub(super) fn normalize_camera_y(wrap: MapWrap, center_y: f32, view_height: f32,
 
 #[cfg(test)]
 mod tests {
+    use super::super::{MAX_ZOOM, START_ZOOM, ZOOMED_IN, ZOOMED_OUT};
     use super::*;
 
     // Literal translation of native get_mapview_scroll_window, using absolute

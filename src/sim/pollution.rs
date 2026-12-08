@@ -1,6 +1,6 @@
 //! Pollution, contamination, and cleanup rules.
 
-use super::*;
+use super::{Building, City, HUMAN, Simulation, Terrain, Tile, percent_of};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Contamination {
@@ -176,6 +176,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Command, UnitKind, WorkKind};
     use super::*;
 
     /// Mirrors the civ2civ3 ruleset behavior.

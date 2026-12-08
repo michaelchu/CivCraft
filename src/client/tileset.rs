@@ -3,7 +3,11 @@ use super::asset_error::{AssetError, AssetResult};
 use super::media::MediaResolver;
 #[cfg(all(test, feature = "desktop-audio"))]
 use super::media::resolve_case_insensitive_path;
-use super::*;
+use super::{
+    BLANK, Color, DrawTextureParams, FilterMode, Game, Image, ImageFormat, Mesh, Rect,
+    RenderedUnitView, Resource, Terrain, Texture2D, UnitKind, Vec2, Vertex, WHITE, WORLD_ART_SCALE,
+    draw_mesh, draw_texture_ex, get_time, vec2,
+};
 use crate::sim::{UnitDress, UnitLook};
 use crate::{sim::RenderTileView, world::TerrainBase};
 use std::{
@@ -3436,6 +3440,7 @@ fn draw_sprite(texture: &Texture2D, center: Vec2, size: Vec2, source: Rect) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{BLACK, BLUE, DARKBLUE, GREEN};
     #[test]
     fn villages_vary_across_the_eight_pictures_of_their_sheet() {
         let cells: std::collections::HashSet<(i32, i32)> = (0..20)
@@ -4092,6 +4097,7 @@ mod tests {
 
 #[cfg(test)]
 mod territory_alignment_tests {
+    use super::super::{TILE_H, TILE_W};
     use super::*;
 
     #[test]

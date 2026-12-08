@@ -1,3 +1,4 @@
+use super::super::super::{Terrain, UnitKind};
 use super::*;
 
 pub(super) fn espionage_game() -> Simulation {

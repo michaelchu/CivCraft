@@ -1,6 +1,9 @@
 //! Diplomacy, treaty, and city deal projections.
 
-use super::*;
+use super::super::{Concessions, HUMAN, Simulation};
+use super::{
+    DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact, TreatyOffer, TreatySideView,
+};
 
 impl Simulation {
     pub(crate) fn diplomacy_meeting_view(

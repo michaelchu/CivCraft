@@ -1,6 +1,6 @@
 //! Unit creation, loss, capture, and state cleanup.
 
-use super::*;
+use super::{City, Simulation, Unit, UnitKind, ferries, lifecycle};
 
 impl Simulation {
     pub(in crate::sim) fn prune_unit_ai_state(&mut self) {

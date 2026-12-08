@@ -1,5 +1,6 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
+use super::super::super::{HUMAN, Pact, Resource, Terrain, offset_native_by_map};
 use super::*;
 
 #[test]
@@ -186,9 +187,9 @@ fn production_compares_domestic_and_military_wants_on_one_scale() {
     game.sign_pact(1, HUMAN, Pact::War);
     game.ai_war_plans.insert(
         (1, HUMAN),
-        super::super::diplomacy::WarPlan {
+        crate::sim::diplomacy::WarPlan {
             countdown: 2,
-            reason: super::super::diplomacy::WarReason::Spoils,
+            reason: crate::sim::diplomacy::WarReason::Spoils,
             objective: None,
             readiness_waited: 0,
         },
@@ -208,9 +209,9 @@ fn production_compares_domestic_and_military_wants_on_one_scale() {
 
     game.ai_war_plans.insert(
         (1, HUMAN),
-        super::super::diplomacy::WarPlan {
+        crate::sim::diplomacy::WarPlan {
             countdown: 2,
-            reason: super::super::diplomacy::WarReason::Space,
+            reason: crate::sim::diplomacy::WarReason::Space,
             objective: None,
             readiness_waited: 0,
         },
@@ -267,9 +268,9 @@ fn routine_settler_rush_requires_no_war_preparation_and_enough_population() {
     game.sign_pact(1, HUMAN, Pact::War);
     game.ai_war_plans.insert(
         (1, HUMAN),
-        super::super::diplomacy::WarPlan {
+        crate::sim::diplomacy::WarPlan {
             countdown: 0,
-            reason: super::super::diplomacy::WarReason::Space,
+            reason: crate::sim::diplomacy::WarReason::Space,
             objective: None,
             readiness_waited: 0,
         },

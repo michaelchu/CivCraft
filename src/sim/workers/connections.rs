@@ -1,6 +1,7 @@
 //! Road jobs that tie an empire together, as Civ III workers do.
 
-use super::*;
+use super::super::BARBARIANS;
+use super::{Simulation, Unit, WorkKind, WorkerRequest};
 use std::collections::VecDeque;
 
 /// One job in flight for every this many workers, so tile work goes on.
@@ -208,6 +209,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::{Pact, Resource, Tech};
+    use super::super::{Terrain, UnitKind};
     use super::*;
 
     /// Player 1 owns a flat, roadless strip with its capital at (8, 20) and

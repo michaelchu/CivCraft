@@ -6,7 +6,6 @@
 //! Each catalog lives in its own submodule with its schema, validation and
 //! cached accessor; this module re-exports them so callers keep one path.
 
-use serde::Deserialize;
 use std::sync::OnceLock;
 
 mod bindings;

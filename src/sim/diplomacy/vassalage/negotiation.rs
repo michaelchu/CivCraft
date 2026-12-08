@@ -1,5 +1,5 @@
 //! Bounded, shared proposal and acceptance policy using visible pressure.
-use super::*;
+use super::{Pact, Simulation, TreatyOffer, VassalKind, VassalTerms, policy};
 
 impl Simulation {
     pub(in crate::sim::diplomacy) fn ai_accepts_vassalage(

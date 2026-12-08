@@ -1,5 +1,6 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
+use super::super::super::{HUMAN, Resource, Terrain, offset_native_by_map};
 use super::*;
 
 #[test]
@@ -101,8 +102,8 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
     assert!(
         game.production_city_defender(city, 100)
             .is_some_and(
-                |kind| super::super::action_rules::unit_has_role(kind, "DefendGood")
-                    || super::super::action_rules::unit_has_role(kind, "DefendOk")
+                |kind| crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+                    || crate::sim::action_rules::unit_has_role(kind, "DefendOk")
             )
     );
 }

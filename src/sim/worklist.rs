@@ -1,6 +1,6 @@
 //! City production queues and their editing rules.
 
-use super::*;
+use super::{City, HUMAN, Production, Simulation, Tech};
 use crate::rules::{Genus, Requirement};
 
 pub(crate) const WORKLIST_LIMIT: usize = 64;
@@ -94,6 +94,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Building, Command, Terrain, UnitKind};
     use super::*;
 
     #[test]

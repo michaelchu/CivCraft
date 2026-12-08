@@ -4,7 +4,11 @@ use super::asset_error::AssetResult;
 use super::main_menu::MenuArt;
 use super::new_game::NewGame;
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
-use super::*;
+use super::{
+    AssetContext, BLACK, Color, KeyCode, MouseButton, Preferences, Rect, Texture2D, UiAction, Vec2,
+    WHITE, clear_background, draw_circle, draw_text, is_key_pressed, is_mouse_button_down,
+    is_mouse_button_pressed, next_frame, screen_height, screen_width, ui_pointer, vec2,
+};
 use crate::client::ui::sprite;
 
 const SIZE: Vec2 = Vec2::new(1024.0, 768.0);

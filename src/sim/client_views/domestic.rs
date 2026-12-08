@@ -1,6 +1,6 @@
 //! The Domestic Advisor's city list and treasury summary.
 
-use super::super::*;
+use super::super::{Building, City, Production, Simulation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Citizen {

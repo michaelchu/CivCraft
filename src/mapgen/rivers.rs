@@ -1,6 +1,9 @@
 //! River generation and drainage selection for generated terrain.
 
-use super::*;
+use super::{
+    EIGHT_WAY_DIRS, GeneratedTile, MapGenerationSettings, MapRng, Terrain, TerrainMapgenProperties,
+    VERY_COLD, filtered_rand_map_pos, random_tile,
+};
 
 fn is_ocean(terrain: Terrain) -> bool {
     matches!(terrain, Terrain::Coast | Terrain::Sea)

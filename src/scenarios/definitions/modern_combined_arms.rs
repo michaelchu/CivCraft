@@ -4,7 +4,8 @@
 //! Army campaign so the `military` analyzer can audit production choices,
 //! bombardment, air missions, missiles, Great Leader rolls, and Army usage.
 
-use super::*;
+use super::super::{Control, RuntimeWorld, ScenarioKind};
+use super::{Check, Checks, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{

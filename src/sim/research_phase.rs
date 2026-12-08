@@ -1,5 +1,6 @@
 //! Checks for the native lifetime and accumulation of AI research feedback.
-use super::*;
+#[cfg(test)]
+use super::{Simulation, Tech};
 
 #[test]
 fn unset_goal_roundtrips_without_becoming_an_invention_or_current_target() {

@@ -1,7 +1,7 @@
 //! The United Nations popups: whether to hold an election, the ballot and how
 //! everyone voted. They look like the other popups of Civ III's `script.txt`.
 
-use super::*;
+use super::{Assets, Game, Rect, UiAction};
 use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 use crate::sim::{Election, ElectionQuestion};
 

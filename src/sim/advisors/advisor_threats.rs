@@ -1,6 +1,14 @@
 //! Advisor assessment of military threats and urgency.
 
-use super::*;
+use super::super::{
+    Base, CITY_DEFEND_BONUS, EIGHT_WAY_DIRS, EffectKind, FORTIFY_DEFENSE_BONUS,
+    LARGE_CITY_DEFEND_BONUS, LARGE_CITY_SIZE, Unit, apply_percent_bonus, campaign_move_fragments,
+    percent_of,
+};
+use super::{
+    ADVISOR_POWER_DIVIDER, Building, City, GuardCityAssessment, POWER_FACTOR, Simulation,
+    UnitClass, UnitFlag, UnitKind,
+};
 use crate::sim::movement_rules::MovementRules;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

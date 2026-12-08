@@ -1,5 +1,8 @@
 //! Regression tests for ai behavior, including edge cases and interactions with the simulation.
 
+use super::super::{
+    Command, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, ferries, offset_native_by_map,
+};
 use super::*;
 
 #[test]

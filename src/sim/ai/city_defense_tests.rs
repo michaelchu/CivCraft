@@ -1,3 +1,5 @@
+use super::super::super::{Base, Government, HUMAN, Pact, Terrain};
+use super::super::UnitKind;
 use super::*;
 
 fn city_fixture(size: i32) -> (Simulation, u32) {

@@ -1,6 +1,6 @@
 //! The Military Advisor: the human's army and the armies embassies reveal.
 
-use super::super::*;
+use super::super::{BARBARIANS, Simulation, UnitKind};
 
 pub(crate) struct ListedUnit {
     pub(crate) id: u32,

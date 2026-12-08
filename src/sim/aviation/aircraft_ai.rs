@@ -1,6 +1,10 @@
 //! AI planning for aircraft missions and refueling.
 
-use super::*;
+use super::super::{EIGHT_WAY_DIRS, Production, combat_win_chance};
+use super::{
+    Base, City, Simulation, Unit, UnitKind, UnitOrder, is_air_superiority_unit,
+    military_observation,
+};
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
 type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));

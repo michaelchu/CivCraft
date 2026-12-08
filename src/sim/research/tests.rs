@@ -1,5 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::super::Command;
 use super::*;
 
 #[test]

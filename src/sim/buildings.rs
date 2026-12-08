@@ -1,6 +1,9 @@
 //! Building completion, availability, and effects.
 
-use super::*;
+use super::{
+    BARBARIANS, Building, City, HUMAN, Production, Resource, Simulation, Tech, Terrain, UnitKind,
+    spaceship, trace,
+};
 use crate::rules::{Genus, Requirement};
 
 /// The resource a building `Resource` requirement index names; the order is
@@ -667,6 +670,7 @@ pub(super) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Command;
     use super::*;
 
     fn building(name: &str) -> Building {
@@ -888,6 +892,7 @@ mod tests {
 
 #[cfg(test)]
 mod transaction_tests {
+    use super::super::Command;
     use super::*;
 
     #[test]

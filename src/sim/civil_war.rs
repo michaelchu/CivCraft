@@ -1,6 +1,9 @@
 //! Civil war and civilization split resolution.
 
-use super::*;
+use super::{
+    BARBARIANS, Building, City, EffectKind, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS,
+    Player, Simulation, Spaceship, Tech, TreatyMap, lifecycle, research_observation,
+};
 use crate::rules::engine_rules::RulesetData;
 
 impl Simulation {

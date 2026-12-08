@@ -3,7 +3,10 @@
 use super::movement::WorkerRouteZoneCache;
 use super::movement_rules::campaign_move_fragments;
 use super::pathfinding::reconstruct_path;
-use super::*;
+use super::{
+    Base, EIGHT_WAY_DIRS, HUMAN, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind,
+    guards,
+};
 
 mod connections;
 mod planning;

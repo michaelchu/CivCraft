@@ -11,7 +11,10 @@
 //! scores: ties can determine unit targets, production, and reference parity.
 
 use super::normal_paths::GotoTask;
-use super::*;
+use super::{
+    BARBARIANS, City, Contamination, POWER_FACTOR, Simulation, Unit, UnitKind, UnitOrder, WorkKind,
+    combat_win_chance, diplomacy, military_observation, percent_of,
+};
 
 mod assault_transports;
 mod city_defense;

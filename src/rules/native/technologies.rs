@@ -1,6 +1,7 @@
 //! Technology catalog schema, validation and accessor.
 
-use super::*;
+use super::OnceLock;
+use serde::Deserialize;
 
 #[allow(
     dead_code,
