@@ -25,6 +25,28 @@ pub(crate) struct Preferences {
     animate_manual_moves: bool,
     animate_automatic_moves: bool,
     animate_enemy_moves: bool,
+    #[serde(default = "default_scroll_speed")]
+    scroll_speed: u8,
+    #[serde(default = "on")]
+    wonder_popup: bool,
+    #[serde(default = "on")]
+    disorder_popup: bool,
+    #[serde(default = "on")]
+    build_orders: bool,
+    capital_governor_default: bool,
+    repeat_units: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+/// The Map Scroll Speed choices, with the camera step each gives per arrow press.
+const SCROLL_SPEEDS: [(&str, f32); 3] = [("Slow", 0.25), ("Normal", 0.5), ("Fast", 1.0)];
+const NORMAL_SCROLL_SPEED: u8 = 1;
+
+fn default_scroll_speed() -> u8 {
+    NORMAL_SCROLL_SPEED
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +56,11 @@ pub(crate) enum Toggle {
     AnimateManualMoves,
     AnimateAutomaticMoves,
     AnimateEnemyMoves,
+    WonderPopup,
+    DisorderPopup,
+    BuildOrders,
+    CapitalGovernorDefault,
+    RepeatUnits,
 }
 
 impl Default for Preferences {
@@ -51,6 +78,12 @@ impl Default for Preferences {
             animate_manual_moves: true,
             animate_automatic_moves: true,
             animate_enemy_moves: true,
+            scroll_speed: NORMAL_SCROLL_SPEED,
+            wonder_popup: true,
+            disorder_popup: true,
+            build_orders: true,
+            capital_governor_default: false,
+            repeat_units: false,
         }
     }
 }
@@ -68,12 +101,16 @@ pub(crate) enum Change {
     Toggle(Toggle),
     ToggleSound(Channel),
     SetVolume(Channel, u8),
+    CycleScrollSpeed,
 }
 
 impl Preferences {
     pub(super) fn apply(&mut self, change: Change) {
         match change {
             Change::ToggleAutosave => self.autosave = !self.autosave,
+            Change::CycleScrollSpeed => {
+                self.scroll_speed = (self.scroll_speed + 1) % SCROLL_SPEEDS.len() as u8;
+            }
             Change::Toggle(toggle) => {
                 let on = self.option(toggle);
                 *on = !*on;
@@ -93,6 +130,11 @@ impl Preferences {
             Toggle::AnimateManualMoves => &mut self.animate_manual_moves,
             Toggle::AnimateAutomaticMoves => &mut self.animate_automatic_moves,
             Toggle::AnimateEnemyMoves => &mut self.animate_enemy_moves,
+            Toggle::WonderPopup => &mut self.wonder_popup,
+            Toggle::DisorderPopup => &mut self.disorder_popup,
+            Toggle::BuildOrders => &mut self.build_orders,
+            Toggle::CapitalGovernorDefault => &mut self.capital_governor_default,
+            Toggle::RepeatUnits => &mut self.repeat_units,
         }
     }
 
@@ -119,6 +161,11 @@ impl Preferences {
             Channel::Music => (&mut self.music_muted, &mut self.music_volume),
             Channel::Effects => (&mut self.sfx_muted, &mut self.sfx_volume),
         }
+    }
+
+    /// The camera step for one arrow-key press, from Map Scroll Speed.
+    pub(crate) fn pan_step(&self) -> f32 {
+        SCROLL_SPEEDS[usize::from(self.scroll_speed) % SCROLL_SPEEDS.len()].1
     }
 
     /// Whether the music is silent, and how loud it is under the master volume.
@@ -186,6 +233,11 @@ fn box_change(word: usize) -> Option<Change> {
         24 => Toggle::AnimateManualMoves,
         25 => Toggle::AnimateAutomaticMoves,
         27 => Toggle::AnimateEnemyMoves,
+        6 => Toggle::WonderPopup,
+        7 => Toggle::DisorderPopup,
+        10 => Toggle::BuildOrders,
+        2 => Toggle::CapitalGovernorDefault,
+        29 => Toggle::RepeatUnits,
         _ => return None,
     };
     Some(Change::Toggle(toggle))
@@ -280,9 +332,14 @@ impl PreferencesArt {
             let change = Change::ToggleSound(channel);
             check(centre, words.get(31 + row), !muted, Some(change));
         }
-        // The scroll speed is not built, so its list stays shut.
-        centred(words.get(0), origin + vec2(794.0, 218.0), 15, GREYED);
-        centred("Normal", origin + vec2(785.0, 241.0), 15, GREYED);
+        // Map Scroll Speed is a list; clicking its box steps to the next choice.
+        centred(words.get(0), origin + vec2(794.0, 218.0), 15, DARK_INK);
+        let speed = SCROLL_SPEEDS[usize::from(preferences.scroll_speed) % SCROLL_SPEEDS.len()].0;
+        centred(speed, origin + vec2(785.0, 241.0), 15, DARK_INK);
+        actions.push((
+            Rect::new(origin.x + 715.0, origin.y + 230.0, 140.0, 22.0),
+            UiAction::Preference(Change::CycleScrollSpeed),
+        ));
 
         for (row, (channel, _, volume)) in sliders.into_iter().enumerate() {
             let top = origin.y + 552.0 + 30.0 * row as f32;
@@ -352,6 +409,9 @@ mod tests {
             (24, Toggle::AnimateManualMoves),
             (25, Toggle::AnimateAutomaticMoves),
             (27, Toggle::AnimateEnemyMoves),
+            (6, Toggle::WonderPopup),
+            (7, Toggle::DisorderPopup),
+            (10, Toggle::BuildOrders),
         ] {
             assert_eq!(box_change(word), Some(Change::Toggle(toggle)));
             assert!(preferences.is_on(toggle));
@@ -359,7 +419,12 @@ mod tests {
             assert!(!preferences.is_on(toggle));
         }
         assert_eq!(box_change(1), Some(Change::ToggleAutosave));
-        assert_eq!(box_change(2), None);
+        assert_eq!(
+            box_change(2),
+            Some(Change::Toggle(Toggle::CapitalGovernorDefault))
+        );
+        assert_eq!(box_change(29), Some(Change::Toggle(Toggle::RepeatUnits)));
+        assert_eq!(box_change(28), None);
     }
 
     #[test]
@@ -372,6 +437,36 @@ mod tests {
         assert_eq!(preferences.effects(), (false, 40));
         preferences.apply(Change::ToggleSound(Channel::All));
         assert!(preferences.music().0 && preferences.effects().0);
+    }
+
+    #[test]
+    fn the_capital_governor_and_repeat_options_start_off() {
+        let preferences = Preferences::default();
+        assert!(!preferences.is_on(Toggle::CapitalGovernorDefault));
+        assert!(!preferences.is_on(Toggle::RepeatUnits));
+    }
+
+    #[test]
+    fn map_scroll_speed_cycles_and_sets_the_pan_step() {
+        let mut preferences = Preferences::default();
+        assert_eq!(preferences.pan_step(), 0.5);
+        preferences.apply(Change::CycleScrollSpeed);
+        assert_eq!(preferences.pan_step(), 1.0);
+        preferences.apply(Change::CycleScrollSpeed);
+        assert_eq!(preferences.pan_step(), 0.25);
+        preferences.apply(Change::CycleScrollSpeed);
+        assert_eq!(preferences.pan_step(), 0.5);
+    }
+
+    #[test]
+    fn a_saved_file_without_a_scroll_speed_keeps_the_normal_speed() {
+        let saved = r#"{"autosave":true,"all_muted":false,"all_volume":100,"music_muted":false,
+            "music_volume":50,"sfx_muted":false,"sfx_volume":50,"always_wait":true,
+            "animate_battles":true,"animate_manual_moves":true,"animate_automatic_moves":true,
+            "animate_enemy_moves":true}"#;
+        let loaded: Preferences = serde_json::from_str(saved).unwrap();
+        assert_eq!(loaded.pan_step(), 0.5);
+        assert!(loaded.autosave);
     }
 
     #[test]

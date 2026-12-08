@@ -1,6 +1,7 @@
 //! Turn ownership, nonblocking completion polling, and bounded presentation setup.
 #[cfg(test)]
 use super::preferences_screen;
+use super::preferences_screen::Toggle;
 use super::{Assets, Game, PresentationEventView, presentation};
 use std::{
     collections::VecDeque,
@@ -42,6 +43,7 @@ impl Game {
         if self.turn_busy() || self.sim.is_over() {
             return;
         }
+        self.sync_build_preferences();
         match self.sim.start_background_turn(self.preferences.autosave) {
             Ok(task) => self.turn_flow.background = Some(task),
             Err(error) => self.notify_important(format!("Could not start turn. {error}")),
@@ -92,7 +94,20 @@ impl Game {
             return Ok(false);
         }
         let prepared = self.turn_flow.preparing.take().unwrap();
+        // Notices for what the player changed since the turn before, then for
+        // what the turn itself changed.
+        let before = self.city_states_now();
+        if let Some(previous) = self.ceremonies.city_states.take() {
+            self.queue_city_notices(&previous, &before);
+        }
         let autosave = prepared.outcome.commit(&mut self.sim);
+        let after = self.city_states_now();
+        self.queue_city_notices(&before, &after);
+        self.ceremonies.city_states = Some(after);
+        let built = self.sim.take_built_units();
+        if self.preferences.is_on(Toggle::BuildOrders) {
+            self.ceremonies.build_order_cities.extend(built);
+        }
         self.flush_pending_notices();
         self.turn_flow.prepared_events.extend(prepared.ready);
         self.selection.waiting.clear();

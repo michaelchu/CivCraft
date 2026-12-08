@@ -361,9 +361,21 @@ impl Simulation {
                 }
                 if snapshot.owner == HUMAN {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
+                    if matches!(target, Production::Unit(_)) {
+                        self.built_units_for_human.push(city_id);
+                    }
                 }
                 if !self.advance_city_worklist(index) {
-                    if let Some(next) = self.take_governor_choice(city_id) {
+                    // The repeat preference keeps the finished unit in production; a
+                    // governor would otherwise pick the next build.
+                    let repeat = self.human_build_preferences.repeat_units
+                        && snapshot.owner == HUMAN
+                        && matches!(target, Production::Unit(kind)
+                            if self.cities[index].size > kind.stats().pop_cost)
+                        && self.can_produce(&self.cities[index], target);
+                    if repeat {
+                        // Nothing to change: the same unit goes on.
+                    } else if let Some(next) = self.take_governor_choice(city_id) {
                         self.cities[index].production = next;
                     } else if self.players[snapshot.owner].ai
                         || !self.can_produce(&self.cities[index], target)

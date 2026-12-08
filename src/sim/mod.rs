@@ -276,6 +276,15 @@ pub(crate) enum MoveResult {
 /// Complete mutable campaign state and the operations that advance its rules.
 ///
 /// The save module defines the disk representation and initializes derived state on load.
+/// Preferences the client passes in for our own cities; both are off by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HumanBuildPreferences {
+    /// New cities copy the capital's governor orders.
+    pub(crate) capital_governor_default: bool,
+    /// A finished unit stays in production while it can still be built.
+    pub(crate) repeat_units: bool,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Simulation {
     pub(crate) trace: trace::Collector,
@@ -294,6 +303,11 @@ pub(crate) struct Simulation {
     caches: caches::QueryCaches,
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
+    /// Our cities that finished a unit since the client last took the list. Not saved.
+    built_units_for_human: Vec<u32>,
+    /// Client preferences that change how our cities pick their orders. Not saved;
+    /// the client sets them before each action and turn.
+    human_build_preferences: HumanBuildPreferences,
     space_race: SpaceRace,
     nation_scores: Vec<NationScore>,
     diplomacy: diplomacy::DiplomacyState,
@@ -561,6 +575,8 @@ impl Simulation {
             caches: Default::default(),
             trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
+            built_units_for_human: Vec::new(),
+            human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),
             nation_scores: vec![NationScore::default(); players.len()],
             diplomacy: Default::default(),

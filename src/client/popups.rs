@@ -8,6 +8,8 @@ impl Game {
     pub(super) fn open_due_popup(&mut self, now: f64) {
         self.open_era_splash(now);
         self.open_celebration();
+        self.open_city_notice();
+        self.open_build_order_city();
         if self.overlay != Overlay::None || self.turn_busy() {
             return;
         }

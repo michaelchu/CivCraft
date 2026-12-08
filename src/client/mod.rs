@@ -49,6 +49,7 @@ mod trade_list;
 use diplomacy_screen::windows_1252;
 mod capture;
 mod celebration;
+mod city_notices;
 mod demographics;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
@@ -267,6 +268,7 @@ pub(crate) enum UiAction {
     /// Close the disease report, going to the city when true.
     AnswerOutbreak(bool),
     CloseCelebration,
+    CloseCityNotice,
     PickEraChoice(usize),
     AcceptEraSplash,
     CloseEraSplash,
@@ -523,6 +525,9 @@ impl Game {
                 election_choice: 0,
                 capture_choice: 0,
                 outbreak_choice: 1,
+                city_notices: Default::default(),
+                build_order_cities: Default::default(),
+                city_states: None,
             },
             unit_audio: Default::default(),
             minimap_cache: Default::default(),
@@ -656,6 +661,15 @@ impl Game {
         self.action_page = 0;
         self.selection.city = None;
         self.stack_menu = None;
+    }
+
+    /// Passes the build preferences to the simulation, which reads them for our cities.
+    pub(super) fn sync_build_preferences(&mut self) {
+        self.sim
+            .set_human_build_preferences(crate::sim::HumanBuildPreferences {
+                capital_governor_default: self.preferences.is_on(Toggle::CapitalGovernorDefault),
+                repeat_units: self.preferences.is_on(Toggle::RepeatUnits),
+            });
     }
 
     pub(super) fn show_city_info(&mut self, city_id: u32) {
@@ -984,6 +998,7 @@ impl Game {
             Overlay::Capture => return self.draw_capture(assets),
             Overlay::Outbreak => return self.draw_outbreak(assets),
             Overlay::Celebration => return self.draw_celebration(assets),
+            Overlay::CityNotice => return self.draw_city_notice(assets),
             Overlay::EraSplash => return self.draw_era_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Espionage => return self.draw_espionage(assets),
