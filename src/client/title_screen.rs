@@ -156,7 +156,7 @@ pub(crate) async fn title_screen(
     let menu = MenuArt::load(&context.media)?;
     // The list of saved games, while it is up.
     let mut loading: Option<SaveDialog> = None;
-    let last_world = NewGame::load(std::path::Path::new(crate::LAST_WORLD_PATH));
+    let last_world = NewGame::load(std::path::Path::new(crate::paths::LAST_WORLD_PATH));
     // What X goes back to, while the Preferences screen is up.
     let mut before = None;
     let mut trouble = String::new();
@@ -212,7 +212,8 @@ pub(crate) async fn title_screen(
             }
             if before.is_none()
                 && *preferences != kept
-                && let Err(error) = preferences.save(std::path::Path::new(crate::PREFERENCES_PATH))
+                && let Err(error) =
+                    preferences.save(std::path::Path::new(crate::paths::PREFERENCES_PATH))
             {
                 trouble = format!("Could not save preferences. {error}");
             }
