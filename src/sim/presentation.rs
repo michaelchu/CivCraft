@@ -3,7 +3,7 @@
 use super::topology;
 use super::{
     AirMissionPresentationKind, AirMissionPresentationView, City, CombatPresentationView, HUMAN,
-    PresentationEventView, Simulation, Unit, WorkKind,
+    PresentationEventView, ShotPresentationView, Simulation, Unit, WorkKind,
 };
 use std::collections::VecDeque;
 
@@ -17,6 +17,18 @@ pub(crate) struct CombatVisual {
     pub(crate) city: Option<City>,
     /// How a bombarding shot lands, for units the Conquests PRTO Bombard
     /// Effects flag marks.
+    pub(crate) trajectory: Option<Trajectory>,
+}
+
+/// A bombarding shot at a city's buildings or people, or at tile improvements,
+/// where no defending unit takes part.
+#[derive(Clone)]
+pub(crate) struct ShotVisual {
+    pub(crate) attacker: Unit,
+    pub(crate) target: (i32, i32),
+    /// The target city as it was before the shot.
+    pub(crate) city: Option<City>,
+    /// As for [`CombatVisual::trajectory`].
     pub(crate) trajectory: Option<Trajectory>,
 }
 
@@ -103,6 +115,7 @@ pub(crate) enum VisualEvent {
         unit: Unit,
     },
     Combat(Box<CombatVisual>),
+    Shot(Box<ShotVisual>),
     AirMission(Box<AirMissionVisual>),
 }
 
@@ -175,6 +188,13 @@ impl VisualEvent {
                     } else {
                         0.0
                     }
+            }
+            Self::Shot(shot) => {
+                0.5 + if shot.trajectory.is_some() {
+                    0.100
+                } else {
+                    0.0
+                }
             }
             Self::AirMission(mission) => {
                 let (fly, action, outcome) = mission.default_timings();
@@ -296,6 +316,30 @@ impl Simulation {
                     round_durations,
                     result_duration: 0.5,
                     impact_duration: if combat.trajectory.is_some() {
+                        0.100
+                    } else {
+                        0.0
+                    },
+                    duration,
+                }))
+            }
+            VisualEvent::Shot(shot) => {
+                let mut attacker = self.rendered_unit_override_view(&shot.attacker);
+                if let Some(facing) =
+                    self.facing_between((shot.attacker.x, shot.attacker.y), shot.target)
+                {
+                    attacker.facing = facing;
+                }
+                PresentationEventView::Shot(Box::new(ShotPresentationView {
+                    attacker,
+                    target: shot.target,
+                    city: shot
+                        .city
+                        .as_ref()
+                        .map(|city| self.rendered_city_override_view(city)),
+                    trajectory: shot.trajectory,
+                    attack_duration: 0.5,
+                    impact_duration: if shot.trajectory.is_some() {
                         0.100
                     } else {
                         0.0
@@ -441,6 +485,13 @@ impl Simulation {
                     || defender.owner == HUMAN
                     || (self.unit_visible_to_human(attacker)
                         && self.unit_visible_to_human(defender))
+            }
+            VisualEvent::Shot(shot) => {
+                let (x, y) = shot.target;
+                shot.attacker.owner == HUMAN
+                    || shot.city.as_ref().is_some_and(|city| city.owner == HUMAN)
+                    || self.tile(x, y).owner == Some(HUMAN)
+                    || (self.tile(x, y).visible && self.unit_visible_to_human(&shot.attacker))
             }
             VisualEvent::AirMission(mission) => {
                 let target_visible = self.tile(mission.to.0, mission.to.1).visible;

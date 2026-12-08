@@ -362,7 +362,7 @@ pub(crate) enum UiAction {
 /// Whether Preferences leaves this event to be played.
 fn animated(preferences: Preferences, event: &PresentationEventView, automatic: bool) -> bool {
     let toggle = match event {
-        PresentationEventView::Combat(_) => Toggle::AnimateBattles,
+        PresentationEventView::Combat(_) | PresentationEventView::Shot(_) => Toggle::AnimateBattles,
         PresentationEventView::Move { unit, .. } if unit.owner != HUMAN => {
             Toggle::AnimateEnemyMoves
         }

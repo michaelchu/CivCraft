@@ -49,7 +49,7 @@ mod client_views;
 pub(crate) use client_api::{ClientSimulation, CompletedTurn};
 pub(crate) use client_views::{
     AirMissionPresentationKind, AirMissionPresentationView, CombatPresentationView,
-    PresentationEventView,
+    PresentationEventView, ShotPresentationView,
 };
 #[cfg(feature = "desktop")]
 pub(crate) use client_views::{

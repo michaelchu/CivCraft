@@ -365,6 +365,7 @@ pub(crate) enum PresentationEventView {
         duration: f64,
     },
     Combat(Box<CombatPresentationView>),
+    Shot(Box<ShotPresentationView>),
     AirMission(Box<AirMissionPresentationView>),
 }
 
@@ -424,6 +425,18 @@ pub(crate) struct CombatPresentationView {
     pub(crate) duration: f64,
 }
 
+#[derive(Clone)]
+pub(crate) struct ShotPresentationView {
+    pub(crate) attacker: RenderedUnitView,
+    pub(crate) target: (i32, i32),
+    pub(crate) city: Option<RenderedCityView>,
+    pub(crate) trajectory: Option<crate::sim::Trajectory>,
+    /// Client may replace these defaults with the resolved source clip timings.
+    pub(crate) attack_duration: f64,
+    pub(crate) impact_duration: f64,
+    pub(crate) duration: f64,
+}
+
 impl PresentationEventView {
     pub(crate) fn duration(&self) -> f64 {
         match self {
@@ -435,6 +448,7 @@ impl PresentationEventView {
             | Self::Fortify { duration, .. }
             | Self::EnterHut { duration, .. } => *duration,
             Self::Combat(combat) => combat.duration,
+            Self::Shot(shot) => shot.duration,
             Self::AirMission(mission) => mission.duration,
         }
     }
@@ -449,6 +463,7 @@ impl PresentationEventView {
             | Self::Fortify { unit, .. }
             | Self::EnterHut { unit, .. } => [Some(unit), None],
             Self::Combat(combat) => [Some(&combat.attacker), Some(&combat.defender)],
+            Self::Shot(shot) => [Some(&shot.attacker), None],
             Self::AirMission(mission) => match &mission.kind {
                 AirMissionPresentationKind::Bombard {
                     defender: Some((defender, _, _)),

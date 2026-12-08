@@ -20,6 +20,14 @@ fn combat_impact_duration(combat: &crate::sim::CombatPresentationView) -> f64 {
     }
 }
 
+fn trajectory_sound(trajectory: crate::sim::Trajectory) -> &'static str {
+    match trajectory {
+        crate::sim::Trajectory::Hit(_) => "TRAJECTORY_HIT",
+        crate::sim::Trajectory::MissLand => "TRAJECTORY_MISS_LAND",
+        crate::sim::Trajectory::MissWater => "TRAJECTORY_MISS_WATER",
+    }
+}
+
 fn air_mission_total_duration(
     kind: &crate::sim::AirMissionPresentationKind,
     fly: f64,
@@ -146,6 +154,14 @@ pub(super) fn configure_event_combat_timing(
             combat.duration = combat.round_durations.iter().sum::<f64>()
                 + combat.result_duration
                 + combat_impact_duration(combat);
+        }
+        PresentationEventView::Shot(shot) => {
+            shot.attack_duration = art.combat_clip_seconds(&shot.attacker, Attack);
+            shot.impact_duration = shot.trajectory.map_or(0.0, |trajectory| {
+                art.trajectory_duration_seconds(trajectory)
+                    .unwrap_or(COMBAT_EXPLOSION_SECONDS)
+            });
+            shot.duration = shot.attack_duration + shot.impact_duration;
         }
         PresentationEventView::AirMission(mission) => {
             match &mission.kind {
@@ -362,6 +378,12 @@ impl Playback {
                 self.city_overrides
                     .entry(city.id)
                     .or_insert_with(|| city.clone());
+            } else if let PresentationEventView::Shot(shot) = event
+                && let Some(city) = &shot.city
+            {
+                self.city_overrides
+                    .entry(city.id)
+                    .or_insert_with(|| city.clone());
             } else if let PresentationEventView::AirMission(mission) = event
                 && let crate::sim::AirMissionPresentationKind::Bombard {
                     city: Some(city), ..
@@ -414,6 +436,7 @@ impl Playback {
                 (a.hp, d.hp) = combat.hp[index];
                 vec![(a, vec2(0.0, index as f32)), (d, vec2(0.0, index as f32))]
             }
+            PresentationEventView::Shot(shot) => vec![(shot.attacker.clone(), vec2(0.0, 0.0))],
             PresentationEventView::AirMission(mission) => {
                 let phase = air_mission_phase(mission, f64::from(p) * mission.duration);
                 let mut aircraft = mission.aircraft.clone();
@@ -591,6 +614,7 @@ fn sound_requests(
     };
     let capacity = match event {
         PresentationEventView::Combat(combat) => combat.hp.len().saturating_sub(1).max(1) + 2,
+        PresentationEventView::Shot(_) => 2,
         _ => 1,
     };
     let mut requests = Vec::with_capacity(capacity);
@@ -659,12 +683,17 @@ fn sound_requests(
             }
             if let Some(trajectory) = combat.trajectory {
                 let impact_start = (combat.duration - combat_impact_duration(combat)).max(0.0);
-                let action = match trajectory {
-                    crate::sim::Trajectory::Hit(_) => "TRAJECTORY_HIT",
-                    crate::sim::Trajectory::MissLand => "TRAJECTORY_MISS_LAND",
-                    crate::sim::Trajectory::MissWater => "TRAJECTORY_MISS_WATER",
-                };
-                request(&combat.attacker, action, impact_start);
+                request(&combat.attacker, trajectory_sound(trajectory), impact_start);
+            }
+        }
+        PresentationEventView::Shot(shot) => {
+            request(&shot.attacker, "ATTACK1", 0.0);
+            if let Some(trajectory) = shot.trajectory {
+                request(
+                    &shot.attacker,
+                    trajectory_sound(trajectory),
+                    shot.attack_duration,
+                );
             }
         }
         PresentationEventView::AirMission(_) => unreachable!("handled above"),
@@ -1003,6 +1032,16 @@ impl Game {
                 PresentationEventView::Celebration { .. } => unreachable!("has no actors"),
                 PresentationEventView::Move { .. } => Action::Run,
                 PresentationEventView::Capture { .. } => Action::Capture,
+                PresentationEventView::Shot(shot) => {
+                    let elapsed = f64::from(progress) * shot.duration;
+                    clip_progress = (elapsed / shot.attack_duration.max(0.001)).min(1.0) as f32;
+                    clip_duration = shot.attack_duration as f32;
+                    if elapsed < shot.attack_duration {
+                        Action::Attack
+                    } else {
+                        Action::Default
+                    }
+                }
                 PresentationEventView::FoundCity { .. } => Action::Build,
                 PresentationEventView::Combat(combat) => {
                     let (attacker_hp, defender_hp) =
@@ -1053,14 +1092,21 @@ impl Game {
                 self.draw_unit_health_at_zoom(assets, &unit, center, view.zoom);
             }
         }
-        if let PresentationEventView::Combat(combat) = event
-            && let Some(trajectory) = combat.trajectory
-        {
-            let impact_duration = combat_impact_duration(combat);
+        let landing = match event {
+            PresentationEventView::Combat(combat) => combat.trajectory.map(|trajectory| {
+                let target = (combat.defender.x, combat.defender.y);
+                (trajectory, target, combat_impact_duration(combat))
+            }),
+            PresentationEventView::Shot(shot) => shot
+                .trajectory
+                .map(|trajectory| (trajectory, shot.target, shot.impact_duration)),
+            _ => None,
+        };
+        if let Some((trajectory, (x, y), impact_duration)) = landing {
             let elapsed = self.playback.progress() as f64 * event.duration();
             let explosion_start = event.duration() - impact_duration;
             if elapsed >= explosion_start {
-                let center = project(combat.defender.x, combat.defender.y);
+                let center = project(x, y);
                 let effect_progress = ((elapsed - explosion_start) / impact_duration.max(0.001))
                     .clamp(0.0, 1.0) as f32;
                 if !assets.art_tileset.draw_trajectory(

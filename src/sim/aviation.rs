@@ -1727,6 +1727,7 @@ impl Simulation {
             observed_targets.push((target.kind, target.owner));
         }
 
+        let mut city_object_hit = false;
         if let Some(
             target @ (CityBombardTarget::Population(_) | CityBombardTarget::Building(_, _)),
         ) = city_target.as_ref()
@@ -1764,6 +1765,7 @@ impl Simulation {
                         }
                         CityBombardTarget::Unit(_) => unreachable!("unit target handled above"),
                     }
+                    city_object_hit = true;
                     break;
                 }
             }
@@ -1789,6 +1791,22 @@ impl Simulation {
                     }
                 }
             }
+        }
+
+        // Shots at units were published above with their defender.
+        if self.visual_events.enabled && !has_unit_targets && !is_fixed_wing && !is_cruise_missile {
+            let hit = city_object_hit || !terrain_damage.is_empty();
+            let water = self.tile(x, y).terrain.is_water();
+            let trajectory = attacker
+                .kind
+                .has_bombard_effects()
+                .then(|| self.visual_events.next_trajectory(hit, water));
+            self.publish_visual_event(VisualEvent::Shot(Box::new(presentation::ShotVisual {
+                attacker: attacker.clone(),
+                target: (x, y),
+                city: city.clone(),
+                trajectory,
+            })));
         }
 
         let missile_expended = attacker.kind == UnitKind::CruiseMissile;

@@ -3020,3 +3020,36 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
         "air-to-air interception should be able to leave the winning CAP fighter wounded before healing at base"
     );
 }
+
+#[test]
+fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (sx, sy) = (10, 20);
+    let (cx, cy) = game.map_wrap.offset(sx, sy, 2, 0).unwrap();
+    let (rx, ry) = game.map_wrap.offset(sx, sy, 0, 2).unwrap();
+    for (x, y) in [(sx, sy), (cx, cy), (rx, ry)] {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).visible = true;
+    }
+    game.create_city(HUMAN, sx, sy);
+    game.create_city(1, cx, cy);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.tile_mut(rx, ry).road = true;
+    game.enable_visual_events();
+
+    for (x, y) in [(cx, cy), (rx, ry)] {
+        let artillery = game.spawn_unit(HUMAN, UnitKind::Artillery, sx, sy);
+        game.take_visual_events();
+        assert!(game.apply(Command::Bombard(artillery, x, y)));
+        assert!(game.take_visual_events().iter().any(|event| matches!(
+            event,
+            VisualEvent::Shot(shot)
+                if shot.target == (x, y)
+                    && shot.attacker.id == artillery
+                    && shot.trajectory.is_some()
+                    && shot.city.is_some() == ((x, y) == (cx, cy))
+        )));
+    }
+}
