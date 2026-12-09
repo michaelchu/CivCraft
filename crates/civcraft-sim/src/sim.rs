@@ -177,64 +177,17 @@ pub use crate::world::MAX_CIVILIZATIONS;
 pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
-/// Follows Freeciv's game identifier generation.
-const GAME_IDENTIFIER_DRAWS: usize = 32;
-/// Follows Freeciv's game identifier alphabet size.
-const BASE64URL_CHARACTERS: u32 = 64;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
+use combat_rules::{
+    CITY_DEFEND_BONUS, FORTIFY_DEFENSE_BONUS, LARGE_CITY_DEFEND_BONUS, LARGE_CITY_SIZE,
+    POWER_FACTOR, combat_win_chance, unit_rating,
+};
 use movement_rules::campaign_move_fragments;
+use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
 // Historical movement fixtures use the original six-fragment scale.
 #[cfg(test)]
 const MOVE_FRAGMENTS: i32 = 6;
 const ACTIVITY_FACTOR: i32 = 10;
-const POWER_FACTOR: i32 = 10;
-const CITY_DEFEND_BONUS: i32 = 50;
-const LARGE_CITY_DEFEND_BONUS: i32 = 50;
-const LARGE_CITY_SIZE: i32 = 9;
-const FORTIFY_DEFENSE_BONUS: i32 = 50;
-
-/// Advances the gameplay stream through `shuffle_players()` after mapgen.
-fn apply_player_shuffle_randomness(rng: &mut crate::random::GameRng) {
-    consume_shuffle_draws(rng, PLAYER_SLOTS);
-}
-
-/// Advances the stream through `init_new_game()`'s game identifier and start
-/// assignment. Freeciv randomizes the identifier before shuffling starts.
-/// CivCraft retains its Civ III roster and player identities. Freeciv's
-/// `map_startpos_iterate` supplies starts in process-address-dependent hash
-/// order; `GeneratedMap::starts` instead has deterministic map-generator
-/// order. Apply the same Fisher-Yates shuffle to that deterministic order as
-/// an explicit adaptation. Pre-map nation/leader draws remain a separate
-/// parity gap.
-fn apply_start_assignment_randomness(rng: &mut crate::random::GameRng, starts: &mut [(i32, i32)]) {
-    // MAX_LEN_GAME_IDENTIFIER is 33, so randomize_base64url_string() draws
-    // once for each of the 32 non-terminator characters from a 64-char set.
-    for _ in 0..GAME_IDENTIFIER_DRAWS {
-        rng.draw(BASE64URL_CHARACTERS);
-    }
-
-    // Current generated starts are all unrestricted, so Freeciv shuffles the
-    // whole list even when fewer players than starts will be assigned.
-    shuffle_with_map_rng(rng, starts);
-}
-
-/// Matches utility/shared.c::array_shuffle(): n - 1 calls with bounds n..2.
-fn consume_shuffle_draws(rng: &mut crate::random::GameRng, item_count: usize) {
-    for bound in (2..=item_count).rev() {
-        rng.draw(bound as u32);
-    }
-}
-
-/// Matches utility/shared.c::array_shuffle()'s Fisher-Yates swaps and bounds.
-///
-/// Uses Freeciv's shuffle primitive.
-fn shuffle_with_map_rng<T>(rng: &mut crate::random::GameRng, items: &mut [T]) {
-    for index in 0..items.len().saturating_sub(1) {
-        let bound = items.len() - index;
-        let swap_index = index + rng.draw(bound as u32) as usize;
-        items.swap(index, swap_index);
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveResult {
@@ -322,47 +275,8 @@ fn percent_of(value: i32, percent: i32) -> i32 {
     value * percent / PERCENT_SCALE
 }
 
-/// The AI's rating of a unit (Freeciv daiunit.c): power × hit points ×
-/// firepower, over `POWER_FACTOR * 3`.
-fn unit_rating(power: i32, hp: i32, firepower: i32) -> i32 {
-    power * hp * firepower / (POWER_FACTOR * 3)
-}
-
 fn apply_percent_bonus(value: i32, bonus: i32) -> i32 {
     percent_of(value, PERCENT_SCALE + bonus)
-}
-
-// common/combat.c:win_chance. This is the probability that the attacker
-// scores every required hit before the defender does, including unequal HP
-// and firepower. The native defender-selection path uses this exact result.
-fn combat_win_chance(
-    attack_strength: i32,
-    attacker_hp: i32,
-    attacker_firepower: i32,
-    defense_strength: i32,
-    defender_hp: i32,
-    defender_firepower: i32,
-) -> f64 {
-    let attacker_rounds_to_lose = (attacker_hp + defender_firepower - 1) / defender_firepower;
-    let defender_rounds_to_lose = (defender_hp + attacker_firepower - 1) / attacker_firepower;
-    let total_strength = attack_strength + defense_strength;
-    let attacker_round_loss = if total_strength == 0 {
-        0.5
-    } else {
-        defense_strength as f64 / total_strength as f64
-    };
-    let defender_round_loss = 1.0 - attacker_round_loss;
-
-    let mut binomial_term = defender_round_loss.powi(defender_rounds_to_lose.saturating_sub(1));
-    let mut accumulated = binomial_term;
-    for lost_rounds in 1..attacker_rounds_to_lose {
-        let series_length = lost_rounds + defender_rounds_to_lose - 1;
-        binomial_term *= series_length as f64;
-        binomial_term /= lost_rounds as f64;
-        binomial_term *= attacker_round_loss;
-        accumulated += binomial_term;
-    }
-    (accumulated * defender_round_loss).clamp(0.0, 1.0)
 }
 
 /// Campaign setup and the trace stream, read through narrow accessors so the
