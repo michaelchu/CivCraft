@@ -700,16 +700,12 @@ impl Game {
         }
         if terms.protection() && side == 0 {
             // One line takes the pact off both sides.
-            let changed = without(&|o| {
-                o.terms = o.terms.clone().map(|side| side.set_protection(false));
-            });
+            let changed = offer.without_mutual_protection();
             rows.push(("Mutual Protection Pact".to_owned(), changed));
         }
         for &target in terms.alliances().iter().filter(|_| side == 0) {
             let name = view_text::player_name(&self.sim, target);
-            let changed = without(&|o| {
-                o.terms = o.terms.clone().map(|side| side.remove_alliance(target));
-            });
+            let changed = offer.without_mutual_alliance(target);
             rows.push((format!("Military Alliance against {name}"), changed));
         }
         for &target in terms.embargoes() {

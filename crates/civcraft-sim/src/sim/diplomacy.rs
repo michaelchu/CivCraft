@@ -360,6 +360,24 @@ impl TreatyOffer {
         offer.terms = offer.terms.map(|side| side.add_alliance(target));
         offer
     }
+
+    /// This offer with the mutual protection pact taken off both sides of the
+    /// table, the inverse of [`Self::with_mutual_protection`].
+    #[must_use]
+    pub fn without_mutual_protection(&self) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.set_protection(false));
+        offer
+    }
+
+    /// This offer with the military alliance against `target` taken off both
+    /// sides of the table, the inverse of [`Self::with_mutual_alliance`].
+    #[must_use]
+    pub fn without_mutual_alliance(&self, target: usize) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.remove_alliance(target));
+        offer
+    }
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
