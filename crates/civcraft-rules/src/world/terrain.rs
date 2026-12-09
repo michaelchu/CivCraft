@@ -157,6 +157,39 @@ pub enum Resource {
 }
 
 impl Resource {
+    /// The player-facing name. Screens sort resource lists by it, so keep it
+    /// rather than `Debug` output, which follows the variant spelling.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Aluminum => "Aluminum",
+            Self::Coal => "Coal",
+            Self::Horses => "Horses",
+            Self::Iron => "Iron",
+            Self::Oil => "Oil",
+            Self::Rubber => "Rubber",
+            Self::Saltpeter => "Saltpeter",
+            Self::Uranium => "Uranium",
+            Self::Dyes => "Dyes",
+            Self::Furs => "Furs",
+            Self::Gems => "Gems",
+            Self::Incense => "Incense",
+            Self::Ivory => "Ivory",
+            Self::Silk => "Silk",
+            Self::Spice => "Spice",
+            Self::Wine => "Wine",
+            Self::Cattle => "Cattle",
+            Self::Fish => "Fish",
+            Self::Gold => "Gold",
+            Self::Game => "Game",
+            Self::Oasis => "Oasis",
+            Self::Sugar => "Sugar",
+            Self::Tobacco => "Tobacco",
+            Self::TropicalFruit => "Tropical Fruit",
+            Self::Whales => "Whales",
+            Self::Wheat => "Wheat",
+        }
+    }
+
     pub fn is_strategic(self) -> bool {
         matches!(
             self,

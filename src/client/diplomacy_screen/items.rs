@@ -125,7 +125,12 @@ pub(super) fn groups(
     let resources = |all: &[Resource]| {
         all.iter()
             .filter(|resource| !terms.resources().contains(resource))
-            .map(|&resource| (format!("{resource:?}"), put(terms.add_resource(resource))))
+            .map(|&resource| {
+                (
+                    resource.name().to_owned(),
+                    put(terms.add_resource(resource)),
+                )
+            })
             .collect()
     };
     let mut gold = Vec::new();

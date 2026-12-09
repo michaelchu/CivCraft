@@ -32,8 +32,8 @@ impl Simulation {
             let (mut luxuries, mut strategics): (Vec<_>, Vec<_>) = spares
                 .filter(|resource| resource.is_luxury() || resource.is_strategic())
                 .partition(|resource| resource.is_luxury());
-            luxuries.sort_by_key(|resource| format!("{resource:?}"));
-            strategics.sort_by_key(|resource| format!("{resource:?}"));
+            luxuries.sort_by_key(|resource| resource.name());
+            strategics.sort_by_key(|resource| resource.name());
             TreatySideView {
                 spare_income: self.diplomacy.spare_income(side),
                 can_grant_passage: self.relational_terms_valid(
@@ -178,7 +178,7 @@ impl Simulation {
                     [0, 1].map(|side| {
                         let mut items: Vec<String> = deal.resources[side]
                             .iter()
-                            .map(|resource| format!("{resource:?}"))
+                            .map(|resource| resource.name().to_owned())
                             .collect();
                         if deal.gold_per_turn[side] > 0 {
                             items.push(format!("{} gold per turn", deal.gold_per_turn[side]));

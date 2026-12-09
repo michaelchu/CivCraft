@@ -612,8 +612,10 @@ fn requirement_name(requirement: Requirement) -> String {
         }
         Requirement::Resource(id) => format!(
             "{} connected to the city",
-            requirement_resource(id)
-                .map_or_else(|| "resource".to_owned(), |resource| format!("{resource:?}"))
+            requirement_resource(id).map_or_else(
+                || "resource".to_owned(),
+                |resource| resource.name().to_owned()
+            )
         ),
     }
 }

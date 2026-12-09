@@ -89,7 +89,7 @@ impl Simulation {
             .active_resource()
             .filter(|&resource| self.resource_visible_to(HUMAN, resource))
         {
-            names.push(format!("{resource:?}"));
+            names.push(resource.name().to_owned());
         }
         if let Some(base) = tile.base {
             names.push(format!("{base:?}"));

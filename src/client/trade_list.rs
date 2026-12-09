@@ -77,9 +77,7 @@ impl TradeArt {
         let line = self.advice.get(tag);
         let words = line.map_or(ours, |line| line.words.as_str());
         let words = match advice {
-            TradeAdvice::OneSource(resource) => {
-                words.replace("$RESOURCE0", &format!("{resource:?}"))
-            }
+            TradeAdvice::OneSource(resource) => words.replace("$RESOURCE0", resource.name()),
             TradeAdvice::NeedRoute(noun) => words.replace("$CIVNOUN0", noun),
             _ => words.to_owned(),
         };
@@ -122,7 +120,7 @@ fn goods(assets: &Assets, resources: &[Resource], start: Vec2, width: f32) {
     for (index, &resource) in resources.iter().enumerate() {
         let at = start + vec2(index as f32 * step + 14.0, 0.0);
         if !assets.art_tileset.draw_resource(resource, at, NATIVE_ICON) {
-            draw_text(format!("{resource:?}"), at.x - 14.0, at.y, 13.0, INK);
+            draw_text(resource.name(), at.x - 14.0, at.y, 13.0, INK);
         }
     }
 }

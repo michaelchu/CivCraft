@@ -50,7 +50,7 @@ impl Simulation {
             .unwrap_or_default();
         goods
             .retain(|&(resource, _)| traded(resource) && self.resource_visible_to(owner, resource));
-        goods.sort_by_key(|&(resource, _)| (resource.is_luxury(), format!("{resource:?}")));
+        goods.sort_by_key(|&(resource, _)| (resource.is_luxury(), resource.name()));
         goods
     }
 
@@ -88,7 +88,7 @@ impl Simulation {
                         traded(resource) && self.resource_visible_to(owner, resource)
                     })
                     .collect();
-                stranded.sort_by_key(|resource| format!("{resource:?}"));
+                stranded.sort_by_key(|resource| resource.name());
                 unconnected_cities.push((city.name.clone(), stranded));
             }
         }

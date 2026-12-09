@@ -686,7 +686,7 @@ impl Game {
         }
         for &resource in terms.resources() {
             let changed = without(&|o| o.terms[side] = terms.remove_resource(resource));
-            rows.push((format!("{resource:?}"), changed));
+            rows.push((resource.name().to_owned(), changed));
         }
         for tech in terms.technologies() {
             let changed = without(&|o| o.terms[side] = terms.remove_technology(tech));
