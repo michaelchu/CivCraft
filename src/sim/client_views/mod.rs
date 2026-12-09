@@ -1125,7 +1125,7 @@ mod tests {
                 n += 1;
             }
         }
-        crate::sim::ui_review::ui_review_reveal_all_tiles(&mut sim);
+        crate::sim::ui_review::ReviewFixture::new(&mut sim).reveal_all_tiles();
         println!(
             "map {w}x{h}, cities {}, units {}",
             sim.cities.len(),

@@ -596,7 +596,8 @@ mod tests {
     fn observer_records_real_results_without_changing_rng_or_saved_campaign() {
         for combat in [false, true] {
             let mut observed = Simulation::new(crate::mapgen::generate(42));
-            let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut observed, combat);
+            let (id, _) =
+                crate::sim::ui_review::ReviewFixture::new(&mut observed).animation_setup(combat);
             let mut unobserved = observed.clone();
             unobserved.visual_events = VisualEvents::default();
             assert_eq!(
@@ -661,8 +662,8 @@ mod tests {
      {
         for attacking in [true, false] {
             let mut observed = Simulation::new(crate::mapgen::generate(42));
-            let (actor, _, army) =
-                crate::sim::ui_review::ui_review_army_combat_setup(&mut observed, attacking);
+            let (actor, _, army) = crate::sim::ui_review::ReviewFixture::new(&mut observed)
+                .army_combat_setup(attacking);
             let mut unobserved = observed.clone();
             unobserved.visual_events = VisualEvents::default();
             assert!(observed.apply(Command::move_by_offset(&observed, actor, 1, 0)));
