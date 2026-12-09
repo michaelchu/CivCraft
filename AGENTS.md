@@ -2,26 +2,37 @@
 
 ## Gameplay authority
 
-CivCraft is a Rust implementation of Freeciv gameplay, using selected Civ III
-content and artwork. The authority split is:
+CivCraft is a Rust game built on the Freeciv engine model, using Civ III
+Conquests content, artwork and rules. On 2026-12-09 the owner directed that
+actual Civ III gameplay rules take priority whenever a definite source for
+them exists. The authority order is:
 
-- **Gameplay logic** (rules, formulas, state transitions, turn processing,
-  AI behavior, and rule interpretation) follows the pinned Freeciv source
-  (`reference/freeciv`) and its `civ2civ3` ruleset, as copied into the
-  tables in `src/rules/engine_rules/`. Civ III game logic is no longer an
-  authority for mechanics.
-- **Civ III content and artwork** are retained only where the port explicitly
-  maps them into the Freeciv model. The installed Conquests data and checked-in
-  native catalogs provide identity and asset provenance; they are not gameplay
-  authority.
-- **Terrain, resources, and other art or asset mappings** stay with the Civ III
-  sources where the port plan retains them.
+1. **Recorded exceptions** below. These are explicit owner decisions,
+   including deliberate departures from both Civ III and Freeciv (custom
+   espionage, vassal states, religion and so on); keep them as written.
+2. **Civ III Conquests rules with a definite source.** Definite sources are
+   the installed game's own data: `conquests.biq` (and other `.biq` files
+   under `$CIVCRAFT_SOURCE_DIR`), extracted fixtures such as
+   `tests/fixtures/civ3_building_records.json`, and the numeric tables in
+   the Conquests Civilopedia text. Where such a source states a rule or value,
+   it wins over Freeciv. Note the source (file, record and field) in the code
+   or a test so the value can be re-checked.
+3. **Freeciv** — the pinned source (`reference/freeciv`) and its `civ2civ3`
+   ruleset, as copied into the tables in `src/rules/engine_rules/` — for
+   everything Civ III leaves undefined, and for mechanics where no definite
+   Civ III source exists.
 
+Manuals, forum posts, community wikis and legacy code are not definite
+sources. When the only Civ III evidence is of that kind, or the definite
+sources conflict, ask the owner rather than choosing; until they decide,
+keep the Freeciv behavior. When Freeciv itself is ambiguous, preserve the
+ambiguity or resolve it from the pinned Freeciv source and ruleset.
+
+Civ III content (identities, catalogs) and artwork remain Civ III-sourced.
 Use [`docs/FREECIV_GAMEPLAY_PORT_PLAN.md`](docs/FREECIV_GAMEPLAY_PORT_PLAN.md)
-and the pinned checkout under `reference/freeciv` for implementation comparisons.
-When Freeciv is ambiguous, preserve the ambiguity or resolve it from the pinned
-Freeciv source and ruleset; do not infer gameplay behavior from Civ III manuals,
-legacy code, or community claims.
+and the pinned checkout under `reference/freeciv` for Freeciv comparisons.
+`conquests.biq` is PKWare DCL-compressed; decompress it (the `blast`/explode
+algorithm) before reading its sections.
 
 ### Recorded exception: Great Leaders (Civ III)
 
@@ -64,7 +75,7 @@ this anti-farming limit is a balance-review addition to the Civ III rule, held
 in `settlements()` and covered by `trivial_victories_cannot_create_leaders`.
 Keep the existing AI preference for rushing buildings. Validate with
 `leader-army`, `army-combat`, `great-leader`, and the source-adjacent Army tests. Keep other
-mechanics on the Freeciv authority above.
+mechanics on the authority order above.
 
 ### Recorded exception: core culture (Civ III Conquests)
 
@@ -443,9 +454,10 @@ avoid volcanoes. Rules and tests live in `src/sim/volcanoes.rs`.
 ## Comparison source checkout
 
 The Freeciv source submodule at `reference/freeciv` tracks the public upstream
-`main` branch. It is the gameplay authority for mechanics, but the pinned revision
+`main` branch. It is the gameplay authority for mechanics that no definite
+Civ III source settles (see the authority order above); the pinned revision
 recorded in the port plan governs what CivCraft ports. Consult it for any
-gameplay logic, formula, or state transition. Content records (units, buildings,
+gameplay logic, formula, or state transition not settled that way. Content records (units, buildings,
 civilizations) still come from Civ III, and Freeciv's content does not replace
 them. For example, the Civ2Civ3 unit rules are in
 `reference/freeciv/data/civ2civ3/units.ruleset`; the Civ III unit catalog
