@@ -133,9 +133,10 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI purchase reserve"));
         }
-        if game.city_records.founders().iter().any(|(&city, &owner)| {
-            city == 0 || city >= game.ids.city || owner >= game.players.len()
-        }) {
+        if !game
+            .city_records
+            .valid_founders(game.ids.city, game.players.len())
+        {
             return Err(invalid("Invalid city founder"));
         }
         if game
@@ -269,11 +270,9 @@ impl Simulation {
         if !game.validate_ai_guards() {
             return Err(invalid("Invalid AI bodyguard assignments"));
         }
-        if game
+        if !game
             .city_records
-            .rapture()
-            .iter()
-            .any(|(&id, &counter)| counter < 0 || !game.cities.iter().any(|city| city.id == id))
+            .valid_rapture(|id| game.cities.iter().any(|city| city.id == id))
         {
             return Err(invalid("Invalid city celebration history"));
         }

@@ -100,6 +100,7 @@ impl<'a> SavedCampaign<'a> {
         let mut list_order = game.list_order.clone();
         list_order.synchronize(&game.units, &game.cities);
         let cargo_order = game.cargo_order_snapshot();
+        let city_records = game.city_records.snapshot();
         Self {
             core: SavedCore {
                 world_seed: game.world_seed,
@@ -151,7 +152,7 @@ impl<'a> SavedCampaign<'a> {
             },
             ai: SavedAi {
                 ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
-                city_founders: Cow::Borrowed(game.city_records.founders()),
+                city_founders: Cow::Borrowed(city_records.founders),
                 ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
                 ai_space_warnings: Cow::Borrowed(&game.ai.memory.space_warnings),
                 ai_free_bulbs: Cow::Borrowed(&game.ai.memory.free_bulbs),
@@ -170,7 +171,7 @@ impl<'a> SavedCampaign<'a> {
                 city_governors: Cow::Borrowed(&game.governors.cities),
                 production_governors: Cow::Borrowed(&game.governors.production),
                 governor_default: game.governors.default,
-                city_rapture: Cow::Borrowed(game.city_records.rapture()),
+                city_rapture: Cow::Borrowed(city_records.rapture),
                 smoking_volcanoes: Cow::Borrowed(game.volcanoes.warnings()),
                 unit_goto_tiles: Cow::Borrowed(game.goto_orders.as_map()),
                 list_order,
