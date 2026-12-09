@@ -139,7 +139,7 @@ impl Simulation {
                     .map(|&building| self.culture_building_history(city, building))
                     .fold(0_i64, i64::saturating_add)
             };
-        building_culture.saturating_add(i64::from(self.religion_culture(city)))
+        building_culture.saturating_add(i64::from(self.religion.religion_culture(city)))
     }
 
     /// Apply Civ III city culture after activity, production, and growth, and

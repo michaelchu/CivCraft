@@ -117,27 +117,101 @@ fn dominant(state: &CityFaith) -> Option<ReligionId> {
         state.influence.get(id).copied().unwrap_or(0) * 100 >= total * r.retention_percent
     })
 }
-impl Simulation {
+impl ReligionState {
     pub(crate) fn national_faith(&self, owner: usize) -> NationalFaith {
-        self.religion
-            .nations
-            .get(&owner)
-            .copied()
-            .unwrap_or_default()
+        self.nations.get(&owner).copied().unwrap_or_default()
     }
-    pub(crate) fn religion_name(&self, id: ReligionId) -> &str {
-        self.religion
-            .religions
+    pub(in crate::sim) fn religion_name(&self, id: ReligionId) -> &str {
+        self.religions
             .iter()
             .find(|f| f.id == id)
             .map_or("Unknown faith", |f| f.name.as_str())
     }
-    pub(crate) fn religion_cooldown(&self, owner: usize) -> i32 {
+    pub(in crate::sim) fn religion_cooldown(&self, owner: usize, turn: i32) -> i32 {
         self.national_faith(owner).changed.map_or(0, |t| {
             t.saturating_add(rules().cooldown_turns)
-                .saturating_sub(self.turn)
+                .saturating_sub(turn)
                 .max(0)
         })
+    }
+    pub(in crate::sim) fn faith_present(&self, city: u32, id: ReligionId) -> bool {
+        self.cities.get(&city).is_some_and(|s| {
+            s.influence.get(&id).copied().unwrap_or(0) * 100
+                >= rules().presence_percent
+                    * (rules().unaligned_weight + s.influence.values().sum::<i32>())
+        })
+    }
+    pub(in crate::sim) fn religion_attitude(&self, owner: usize, other: usize) -> i32 {
+        let a = self.national_faith(owner);
+        let b = self.national_faith(other);
+        match (a.declared, b.declared) {
+            (Some(x), Some(y)) if x == y => rules().shared_attitude,
+            (Some(_), Some(_)) => match a.policy {
+                FaithPolicy::Tolerant => 0,
+                FaithPolicy::Devout => rules().devout_difference,
+                FaithPolicy::Missionary => rules().missionary_difference,
+            },
+            _ => 0,
+        }
+    }
+    pub(in crate::sim) fn religion_culture(&self, city: &City) -> i32 {
+        (if self.national_faith(city.owner).policy == FaithPolicy::Tolerant
+            && self.city_dominant_faith(city.id).is_some()
+        {
+            rules().tolerant_culture
+        } else {
+            0
+        }) + self.city_faith_definition(city).map_or(0, |f| f.culture)
+    }
+    pub(in crate::sim) fn religion_content(&self, city: &City) -> i32 {
+        let n = self.national_faith(city.owner);
+        (if n.policy == FaithPolicy::Devout
+            && n.declared.is_some()
+            && n.declared == self.city_dominant_faith(city.id)
+        {
+            rules().devout_content
+        } else {
+            0
+        }) + self.city_faith_definition(city).map_or(0, |f| f.content)
+    }
+    pub(in crate::sim) fn city_faith_definition(
+        &self,
+        city: &City,
+    ) -> Option<&'static FaithDefinition> {
+        self.city_dominant_faith(city.id).and_then(definition)
+    }
+    pub(in crate::sim) fn religion_output(&self, city: &City, kind: &str) -> i32 {
+        self.city_faith_definition(city).map_or(0, |f| match kind {
+            "Science" => f.science,
+            "Gold" => f.gold,
+            _ => 0,
+        })
+    }
+    pub(in crate::sim) fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
+        self.cities.get(&city).and_then(|s| s.dominant)
+    }
+    pub(in crate::sim) fn religion_catalog(&self) -> &[Religion] {
+        &self.religions
+    }
+    pub(in crate::sim) fn remove_city_religion(&mut self, city: u32) {
+        self.cities.remove(&city);
+    }
+}
+impl Simulation {
+    pub(crate) fn national_faith(&self, owner: usize) -> NationalFaith {
+        self.religion.national_faith(owner)
+    }
+    pub(crate) fn religion_cooldown(&self, owner: usize) -> i32 {
+        self.religion.religion_cooldown(owner, self.turn)
+    }
+    pub(crate) fn religion_attitude(&self, owner: usize, other: usize) -> i32 {
+        self.religion.religion_attitude(owner, other)
+    }
+    pub(crate) fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
+        self.religion.city_dominant_faith(city)
+    }
+    pub(crate) fn religion_catalog(&self) -> &[Religion] {
+        self.religion.religion_catalog()
     }
     pub(crate) fn can_found_religion(&self, owner: usize, city: u32, id: u32) -> bool {
         owner < self.civilization_count
@@ -188,17 +262,10 @@ impl Simulation {
                 self.cities
                     .iter()
                     .filter(|c| c.owner == owner)
-                    .any(|c| self.faith_present(c.id, f.id))
+                    .any(|c| self.religion.faith_present(c.id, f.id))
             })
             .map(|f| f.id)
             .collect()
-    }
-    fn faith_present(&self, city: u32, id: ReligionId) -> bool {
-        self.religion.cities.get(&city).is_some_and(|s| {
-            s.influence.get(&id).copied().unwrap_or(0) * 100
-                >= rules().presence_percent
-                    * (rules().unaligned_weight + s.influence.values().sum::<i32>())
-        })
     }
     pub(in crate::sim) fn declare_faith(
         &mut self,
@@ -233,7 +300,7 @@ impl Simulation {
             } else {
                 self.players[owner].name.clone()
             };
-            let label = faith.map_or("no declared faith", |id| self.religion_name(id));
+            let label = faith.map_or("no declared faith", |id| self.religion.religion_name(id));
             self.add_contextual_notification(
                 format!("{subject}: {label}; {} policy.", policy.name()),
                 NotificationCategory::Religion,
@@ -272,55 +339,6 @@ impl Simulation {
             },
         );
     }
-    pub(crate) fn religion_attitude(&self, owner: usize, other: usize) -> i32 {
-        let a = self.national_faith(owner);
-        let b = self.national_faith(other);
-        match (a.declared, b.declared) {
-            (Some(x), Some(y)) if x == y => rules().shared_attitude,
-            (Some(_), Some(_)) => match a.policy {
-                FaithPolicy::Tolerant => 0,
-                FaithPolicy::Devout => rules().devout_difference,
-                FaithPolicy::Missionary => rules().missionary_difference,
-            },
-            _ => 0,
-        }
-    }
-    pub(in crate::sim) fn religion_culture(&self, city: &City) -> i32 {
-        (if self.national_faith(city.owner).policy == FaithPolicy::Tolerant
-            && self.city_dominant_faith(city.id).is_some()
-        {
-            rules().tolerant_culture
-        } else {
-            0
-        }) + self.city_faith_definition(city).map_or(0, |f| f.culture)
-    }
-    pub(in crate::sim) fn religion_content(&self, city: &City) -> i32 {
-        let n = self.national_faith(city.owner);
-        (if n.policy == FaithPolicy::Devout
-            && n.declared.is_some()
-            && n.declared == self.city_dominant_faith(city.id)
-        {
-            rules().devout_content
-        } else {
-            0
-        }) + self.city_faith_definition(city).map_or(0, |f| f.content)
-    }
-    fn city_faith_definition(&self, city: &City) -> Option<&'static FaithDefinition> {
-        self.city_dominant_faith(city.id).and_then(definition)
-    }
-    pub(in crate::sim) fn religion_output(&self, city: &City, kind: &str) -> i32 {
-        self.city_faith_definition(city).map_or(0, |f| match kind {
-            "Science" => f.science,
-            "Gold" => f.gold,
-            _ => 0,
-        })
-    }
-    pub(crate) fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
-        self.religion.cities.get(&city).and_then(|s| s.dominant)
-    }
-    pub(crate) fn religion_catalog(&self) -> &[Religion] {
-        &self.religion.religions
-    }
     #[cfg(feature = "desktop")]
     pub(crate) fn city_religion_summary(&self, city: u32) -> String {
         let Some(c) = self.city_by_id(city).filter(|c| c.owner == HUMAN) else {
@@ -339,7 +357,7 @@ impl Simulation {
                 used += pct;
                 format!(
                     "{} {}%{}",
-                    self.religion_name(id),
+                    self.religion.religion_name(id),
                     pct,
                     if s.dominant == Some(id) {
                         " (dominant)"
@@ -350,9 +368,6 @@ impl Simulation {
             })
             .collect();
         format!("{} · Unaligned {}%", shares.join(" · "), 100 - used)
-    }
-    pub(in crate::sim) fn remove_city_religion(&mut self, city: u32) {
-        self.religion.cities.remove(&city);
     }
 
     pub(in crate::sim) fn valid_religion(&self) -> bool {
@@ -433,7 +448,7 @@ impl Simulation {
                 let percent = influence * 100 / total;
                 used += percent;
                 shares.push(CityFaithShare {
-                    name: self.religion_name(id).to_owned(),
+                    name: self.religion.religion_name(id).to_owned(),
                     percent,
                     dominant: state.dominant == Some(id),
                 });
@@ -490,7 +505,7 @@ impl Simulation {
         let n = self.national_faith(owner);
         let name = n
             .declared
-            .map_or("No declared faith", |id| self.religion_name(id));
+            .map_or("No declared faith", |id| self.religion.religion_name(id));
         format!(
             "{name} · {} · religion attitude {:+}",
             n.policy.name(),

@@ -158,7 +158,7 @@ impl Simulation {
                     .is_some_and(|c| self.tile(c.x, c.y).visible);
                 if owner == HUMAN || (own_source.is_some() && visible) {
                     let label = faith
-                        .map(|id| self.religion_name(id).to_owned())
+                        .map(|id| self.religion.religion_name(id).to_owned())
                         .unwrap_or_else(|| "mixed beliefs".into());
                     let via = own_source.map_or(String::new(), |c| {
                         format!(" with influence from {}", c.name)

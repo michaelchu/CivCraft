@@ -20,10 +20,10 @@ fn founding_legality_declaration_and_cooldown_are_atomic() {
     assert!(!g.found_religion(HUMAN, a, 2));
     assert!(g.declare_faith(HUMAN, Some(1), FaithPolicy::Devout));
     assert!(!g.declare_faith(HUMAN, None, FaithPolicy::Tolerant));
-    assert_eq!(g.religion_content(g.city_by_id(a).unwrap()), 2);
+    assert_eq!(g.religion.religion_content(g.city_by_id(a).unwrap()), 2);
     g.turn += 10;
     assert!(g.declare_faith(HUMAN, None, FaithPolicy::Tolerant));
-    assert_eq!(g.religion_content(g.city_by_id(a).unwrap()), 1);
+    assert_eq!(g.religion.religion_content(g.city_by_id(a).unwrap()), 1);
 }
 #[test]
 fn spread_is_gradual_and_resumes_identically_without_notification_replay() {
@@ -199,7 +199,7 @@ fn policy_benefits_apply_once_to_city_history_and_mood() {
     assert_eq!(devout.1, original.1 - 1);
     assert_eq!(devout.0, original.0);
     assert_eq!(devout.2, original.2);
-    assert_eq!(g.religion_culture(&g.cities[index]), 0);
+    assert_eq!(g.religion.religion_culture(&g.cities[index]), 0);
 }
 
 #[test]
@@ -259,7 +259,7 @@ fn catalog_unlocks_are_exact_and_each_faith_can_only_be_claimed_once() {
         let foreign = WorldBuilder::new(&mut g).founding_city(1, (24, 24));
         g.players[1].known.push(f.tech());
         assert!(!g.found_religion(1, foreign, f.id));
-        assert_eq!(g.religion_name(f.id), f.name);
+        assert_eq!(g.religion.religion_name(f.id), f.name);
         assert!(g.valid_religion());
     }
 }
@@ -277,10 +277,10 @@ fn predefined_bonuses_match_city_output_and_spread() {
         assert_eq!(output[0] - baseline[0], f.science);
         assert_eq!(output[1] - baseline[1], f.gold);
         assert_eq!(
-            g.religion_culture(&city),
+            g.religion.religion_culture(&city),
             rules().tolerant_culture + f.culture
         );
-        assert_eq!(g.religion_content(&city), f.content);
+        assert_eq!(g.religion.religion_content(&city), f.content);
         let before = g.religion.cities[&a].influence[&id];
         g.advance_religion();
         assert_eq!(
@@ -321,7 +321,7 @@ fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     std::fs::remove_file(path).unwrap();
     assert!(loaded.has_tech(HUMAN, Tech::EDUCATION));
     assert!(loaded.has_tech(HUMAN, Tech::MYSTICISM));
-    assert_eq!(loaded.religion_name(7), "Islam");
+    assert_eq!(loaded.religion.religion_name(7), "Islam");
     assert_eq!(
         g.encode_campaign().unwrap(),
         loaded.encode_campaign().unwrap()
