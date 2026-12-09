@@ -943,8 +943,12 @@ impl Simulation {
         if !self.at_war(owner, target) && self.senate_blocks_cancellation(owner, target) {
             let government = self.players[owner].government;
             self.players[owner].government = Government::during_revolution();
+            // dai_go_to_war revolts past the Senate. CivCraft also asks that
+            // the treasury carry the anarchy, which collects no taxes, rather
+            // than disband units for the sake of the war.
             let revolution_helps = !self.senate_blocks_cancellation(owner, target);
             self.players[owner].government = government;
+            let revolution_helps = revolution_helps && self.ai_can_afford_anarchy(owner);
             self.trace_diplomacy(
                 owner,
                 target,

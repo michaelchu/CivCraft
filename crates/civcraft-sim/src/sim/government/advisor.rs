@@ -439,6 +439,18 @@ impl super::Simulation {
         }
     }
 
+    /// A revolution's anarchy collects no taxes (all trade goes to luxury), so
+    /// upkeep comes out of the treasury until a government is chosen. The
+    /// treasury carries it only outside an economic crisis and with the upkeep
+    /// buffer in hand; that buffer already allows for anarchy's unit support.
+    pub(in crate::sim) fn ai_can_afford_anarchy(&self, owner: usize) -> bool {
+        if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
+            return true;
+        }
+        let strategy = self.strategic_priorities(owner);
+        !strategy.economic_crisis && self.players[owner].gold >= self.strategic_upkeep_buffer(owner)
+    }
+
     pub(in crate::sim) fn government_research_want(&mut self, owner: usize) -> Option<(Tech, i32)> {
         if owner == BARBARIANS
             || !self.players[owner].ai
