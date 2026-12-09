@@ -1,0 +1,21 @@
+[package]
+name = "civcraft-sim"
+version = "0.6.0"
+edition = "2024"
+
+[dependencies]
+civcraft-rules = { path = "../civcraft-rules" }
+civcraft-mapgen = { path = "../civcraft-mapgen", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+bincode.workspace = true
+
+[dev-dependencies]
+civcraft-mapgen = { path = "../civcraft-mapgen" }
+
+[features]
+default = []
+scenarios = []
+minimap-png = []
+desktop = ["minimap-png"]
+test-support = ["dep:civcraft-mapgen"]

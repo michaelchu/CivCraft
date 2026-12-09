@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/civcraft-rules",
     "crates/civcraft-mapgen",
+    "crates/civcraft-sim",
     "crates/civcraft-tools",
 ]
 
@@ -37,6 +38,7 @@ test = false
 [dependencies]
 civcraft-rules = { path = "crates/civcraft-rules" }
 civcraft-mapgen = { path = "crates/civcraft-mapgen" }
+civcraft-sim = { path = "crates/civcraft-sim" }
 serde_json.workspace = true
 bincode.workspace = true
 macroquad = { version = "0.4.14", default-features = false, optional = true }
@@ -51,14 +53,15 @@ image-compare = { version = "0.5", optional = true }
 default = ["scenarios", "desktop"]
 # Registered gameplay scenarios, run by `headless_sim --scenario`.
 # Unit-test builds include the catalog independently of this feature.
-scenarios = []
+scenarios = ["civcraft-sim/scenarios"]
 # PNG minimap snapshots for headless reports without pulling in Macroquad.
-minimap-png = ["dep:image"]
-desktop = ["minimap-png", "dep:macroquad", "dep:image-compare", "dep:toml"]
+minimap-png = ["dep:image", "civcraft-sim/minimap-png"]
+desktop = ["minimap-png", "civcraft-sim/desktop", "dep:macroquad", "dep:image-compare", "dep:toml"]
 desktop-audio = ["desktop", "macroquad/audio", "dep:symphonia", "dep:lewton"]
 
 [dev-dependencies]
 assert_cmd = "2.2"
+civcraft-sim = { path = "crates/civcraft-sim", features = ["test-support"] }
 
 [patch.crates-io]
 miniquad = { path = "vendor/miniquad" }

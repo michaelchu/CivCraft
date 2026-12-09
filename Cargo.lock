@@ -129,6 +129,7 @@ dependencies = [
  "bincode",
  "civcraft-mapgen",
  "civcraft-rules",
+ "civcraft-sim",
  "image 0.25.10",
  "image-compare",
  "lewton",
@@ -157,6 +158,17 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "civcraft-sim"
+version = "0.6.0"
+dependencies = [
+ "bincode",
+ "civcraft-mapgen",
+ "civcraft-rules",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

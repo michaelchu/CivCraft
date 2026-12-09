@@ -1,0 +1,118 @@
+//! Fixtures for popups, advisor screens and campaign events.
+
+use super::{Building, HUMAN, Production, ReviewFixture, Tech};
+
+impl ReviewFixture<'_> {
+    /// Many turns of uneven fortunes, with one civilization dying out.
+    pub fn history(&mut self) {
+        let sim = &mut self.0;
+        for owner in 0..sim.nation_scores.len() {
+            let history = (0..120).map(|turn| {
+                let dies = owner == 2 && turn > 80;
+                let grows = 20 + turn * (owner as i32 % 4 + 1) / 3;
+                crate::sim::score::HistoryRecord {
+                    year: -4000 + turn * 50,
+                    score: if dies { 0 } else { grows },
+                    power: if dies { 0 } else { grows + owner as i32 * 7 },
+                }
+            });
+            sim.nation_scores[owner].history = history.collect();
+            sim.nation_scores[owner].totals = [0, 100 * 120 + owner as i64 * 900, 0, 0];
+        }
+    }
+
+    /// The player's anarchy has ended and no government has been chosen.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn anarchy_over(&mut self) {
+        let turn = self.0.turn;
+        let player = &mut self.0.players[HUMAN];
+        player.revolution_turn = Some(turn);
+        player.government = crate::sim::Government::during_revolution();
+        player.revolution_target = None;
+    }
+
+    /// The player knows every advance before the modern era.
+    pub fn modern_era(&mut self) {
+        self.0.players[HUMAN].known = crate::rules::Tech::all()
+            .filter(|tech| tech.era() < crate::rules::TechEra::Modern)
+            .collect();
+    }
+
+    /// A finished game whose score is high or low.
+    pub fn finished(&mut self, well: bool) {
+        let sim = &mut self.0;
+        let total = if well { 6000 } else { 250 };
+        sim.nation_scores[HUMAN].history = vec![crate::sim::score::HistoryRecord {
+            year: 2050,
+            score: total,
+            power: 1,
+        }];
+        sim.nation_scores[HUMAN].totals = [0, i64::from(total), 0, 0];
+        sim.finish_game(
+            crate::sim::VictoryKind::Score,
+            Some(HUMAN),
+            "The game is over.".to_owned(),
+        );
+    }
+
+    /// A game just ended in `kind`, won by us or by the first rival, with the
+    /// last rival wiped out.
+    pub fn verdict(&mut self, kind: crate::sim::VictoryKind, won: bool) {
+        let sim = &mut self.0;
+        if let Some(last) = sim.campaign_civilizations().last() {
+            sim.units.retain(|unit| unit.owner != last);
+            sim.cities.retain(|city| city.owner != last);
+        }
+        let winner = if won { HUMAN } else { 1 };
+        sim.finish_game(kind, Some(winner), "The game is over.".to_owned());
+    }
+
+    /// The United Nations at `stage`: the offer, the ballot or the results.
+    pub fn election(&mut self, stage: usize) {
+        let sim = &mut self.0;
+        if let Some(city) = sim.cities.iter_mut().find(|city| city.owner == HUMAN) {
+            city.buildings.push(crate::rules::Building::UNITED_NATIONS);
+        }
+        sim.make_diplomatic_contact(HUMAN, 1);
+        sim.advance_united_nations();
+        if stage > 0 {
+            sim.answer_election_offer(true);
+        }
+        if stage > 1 {
+            sim.cast_vote(Some(HUMAN));
+        }
+    }
+
+    /// Prepares the spaceship review scene without adding setup to campaign APIs.
+    pub fn spaceship(&mut self) {
+        let sim = &mut *self.0;
+        let city_id = sim
+            .cities
+            .iter()
+            .find(|city| city.owner == HUMAN)
+            .unwrap()
+            .id;
+        sim.finish_building(city_id, HUMAN, Building::APOLLO_PROGRAM, 600);
+        // A ship part-built: some done, one on the way, the rest not researched.
+        for (project, _) in &crate::sim::spaceship::SPACE_PART_PROJECTS[..9] {
+            for &(requirement, _) in project.data().requirements {
+                if let crate::rules::Requirement::Tech(id) = requirement
+                    && *project != Building::SS_STASIS_CHAMBER
+                {
+                    sim.discover_with_source(
+                        HUMAN,
+                        Tech(id),
+                        crate::sim::research_observation::TechnologySource::FreeAdvance,
+                        None,
+                    );
+                }
+            }
+        }
+        for part in [1, 2, 3, 4, 5, 7, 8] {
+            sim.complete_space_part(HUMAN, part);
+        }
+        if let Some(city) = sim.cities.iter_mut().find(|city| city.id == city_id) {
+            city.production = Production::Building(Building::SS_THRUSTERS);
+        }
+    }
+}

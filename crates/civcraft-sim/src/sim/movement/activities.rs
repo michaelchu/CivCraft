@@ -1,0 +1,287 @@
+//! Unit activity execution such as fortifying, roads, and terrain work.
+
+use super::super::{ACTIVITY_FACTOR, Contamination};
+use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecycle};
+
+impl Simulation {
+    pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
+        let mut rate = unit.activity_rate();
+        if unit.kind == UnitKind::Worker && unit.nationality != unit.owner {
+            // Civ III special data retains captive-worker strength while the
+            // activity rate itself comes from the Freeciv unit move rate and
+            // veteran power. Government and technology do not multiply the
+            // selected C2C3 work rate.
+            let strength = unit.kind.conquests_rule().worker_strength;
+            rate = ((rate as f32 * strength / 2.0).round() as i32).max(1);
+        }
+        rate
+    }
+
+    fn work_turns_left(&self, unit: &Unit) -> i32 {
+        let rate = self.activity_rate(unit);
+        (unit.work_left + rate - 1) / rate
+    }
+
+    pub(in crate::sim) fn begin_work(&mut self, unit_id: u32, kind: WorkKind) -> bool {
+        let Some(index) = self.unit_index_by_id(unit_id) else {
+            return false;
+        };
+        let unit = self.units[index].clone();
+        if !self.work_action_available_fail_closed(unit_id, kind, (unit.x, unit.y))
+            || unit.work_left > 0
+            || (unit.transport.is_some() && kind != WorkKind::OilPlatform)
+        {
+            return false;
+        }
+        let tile = self.tile(unit.x, unit.y);
+        let turns = match kind {
+            WorkKind::Road if !tile.road => self.work_activity_time_fail_closed(kind, tile.terrain),
+            WorkKind::Railroad if !tile.railroad => {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }
+            WorkKind::Irrigation if !tile.irrigation => {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }
+            WorkKind::Farmland if !tile.farmland => {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }
+            WorkKind::Cultivate => self.terrain_work(&unit, kind).map_or(0, |_| {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }),
+            WorkKind::Plant => self.terrain_work(&unit, kind).map_or(0, |_| {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }),
+            WorkKind::BuildBase(base) => self.base_work_time(&unit, base).unwrap_or(0),
+            WorkKind::Clean(target) if tile.has_contamination(target) => {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }
+            WorkKind::Pillage(target) if self.can_pillage(&unit, target) => {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }
+            WorkKind::OilWell | WorkKind::OilPlatform => {
+                self.work_activity_time_fail_closed(kind, tile.terrain)
+            }
+            WorkKind::Mine if !tile.mine => self.work_activity_time_fail_closed(kind, tile.terrain),
+            _ => 0,
+        };
+        if turns <= 0 {
+            return false;
+        }
+        let worker = &mut self.units[index];
+        worker.work_kind = Some(kind);
+        worker.work_left = turns * ACTIVITY_FACTOR;
+        worker.work_done = 0;
+        worker.state = UnitState::Idle;
+        self.publish_visual_event(VisualEvent::WorkStarted {
+            unit: self.units[index].clone(),
+            kind,
+        });
+        true
+    }
+
+    pub(in crate::sim) fn fortify_unit(&mut self, unit_id: u32) -> bool {
+        let Some(unit) = self.unit_by_id(unit_id).cloned() else {
+            return false;
+        };
+        if unit.transport.is_some()
+            || !self.action_available_fail_closed(unit_id, "Fortify", (unit.x, unit.y))
+        {
+            return false;
+        }
+        if let Some(candidate) = self
+            .units
+            .iter_mut()
+            .find(|candidate| candidate.id == unit_id)
+        {
+            candidate.state = UnitState::Fortifying;
+        } else {
+            return false;
+        }
+        let unit = self.unit_by_id(unit_id).unwrap().clone();
+        self.publish_visual_event(VisualEvent::Fortify { unit });
+        true
+    }
+
+    pub fn project_turns_left(&self, unit: &Unit) -> i32 {
+        let Some(project) = unit.work_key() else {
+            return self.work_turns_left(unit);
+        };
+        let (progress, rate) = self
+            .units
+            .iter()
+            .filter(|worker| worker.work_key() == Some(project))
+            .fold((0, 0), |(progress, rate), worker| {
+                (
+                    progress + worker.work_done,
+                    rate + self.activity_rate(worker),
+                )
+            });
+        if rate == 0 {
+            return self.work_turns_left(unit);
+        }
+        let remaining = (unit.work_left + unit.work_done - progress).max(0);
+        (remaining + rate - 1) / rate
+    }
+
+    pub(in crate::sim) fn restore_player_units(&mut self, owner: usize) {
+        self.apply_workshop_upgrades_for(owner);
+        let ids: Vec<_> = self
+            .player_units_ordered(owner)
+            .map(|unit| unit.id)
+            .collect();
+        for id in ids {
+            let Some(unit) = self.unit_by_id(id) else {
+                continue;
+            };
+            if unit.kind.is_aircraft() {
+                self.restore_aircraft_unit(id);
+            } else {
+                self.restore_ground_unit(id);
+            }
+        }
+        self.finish_aircraft_fuel_deaths(owner);
+    }
+
+    fn restore_ground_unit(&mut self, id: u32) {
+        let Some(unit) = self.unit_by_id(id) else {
+            return;
+        };
+        if self.is_army_member(unit) {
+            return;
+        }
+        let army = unit.kind == UnitKind::Army;
+        let old_hp = unit.hp;
+        let hp = unit.hp + self.unit_hitpoint_gain_at(unit, unit.x, unit.y);
+        let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
+        unit.hp = hp;
+        unit.moved = false;
+        unit.defensive_bombarded = false;
+        unit.air_superiority_shot = false;
+        unit.paradropped = false;
+        if army {
+            self.heal_army_members(id, (hp - old_hp).max(0));
+        }
+        if hp <= 0 {
+            self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::Attrition);
+        }
+    }
+
+    // Compatibility fixture helper; runtime uses the two source phases.
+    #[cfg(test)]
+    pub(in crate::sim) fn update_activities_and_restore(&mut self) {
+        let ids: Vec<_> = (0..self.players.len())
+            .flat_map(|owner| self.player_units_ordered(owner))
+            .filter(|unit| !unit.kind.is_aircraft())
+            .map(|unit| unit.id)
+            .collect();
+        for id in ids {
+            self.restore_ground_unit(id);
+        }
+        for owner in 0..self.players.len() {
+            self.progress_player_unit_activities(owner);
+        }
+    }
+
+    pub(in crate::sim) fn progress_player_unit_activities(&mut self, owner: usize) {
+        let mut required = std::collections::HashMap::<_, i32>::new();
+        for unit in &self.units {
+            if let Some(key) = unit.work_key() {
+                let time = required.entry(key).or_default();
+                *time = (*time).max(unit.work_left + unit.work_done);
+            }
+        }
+        let ids: Vec<_> = self
+            .player_units_ordered(owner)
+            .map(|unit| unit.id)
+            .collect();
+        for id in ids {
+            let Some(index) = self.unit_index_by_id(id) else {
+                continue;
+            };
+            let rate = self.activity_rate(&self.units[index]);
+            let unit = &mut self.units[index];
+            let work = unit.work_key();
+            if work.is_some() && unit.moves_left > 0 {
+                // Native activity_count receives a FULL activity rate whenever
+                // any old MP remain, even when that overshoots the project time.
+                unit.work_left = (unit.work_left - rate).max(0);
+                unit.work_done += rate;
+            }
+            let fortifies = unit.state == UnitState::Fortifying && unit.moves_left > 0;
+            let rate = self.unit_move_rate(&self.units[index]);
+            self.units[index].moves_left = rate;
+            if let Some(key @ (x, y, kind)) = work {
+                let progress: i32 = self
+                    .units
+                    .iter()
+                    .filter(|unit| unit.work_key() == Some(key))
+                    .map(|unit| unit.work_done)
+                    .sum();
+                if progress >= required[&key] && self.complete_unit_project(id, x, y, kind) {
+                    // Native completion clears all matching coworkers before
+                    // the next unit's activity/promotion and MP restoration.
+                    for unit in &mut self.units {
+                        if unit.work_key() == Some(key) {
+                            unit.clear_work();
+                        }
+                    }
+                }
+            }
+            if fortifies && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
+                unit.state = UnitState::Fortified;
+            }
+        }
+    }
+
+    fn complete_unit_project(&mut self, id: u32, x: i32, y: i32, kind: WorkKind) -> bool {
+        let Some(unit) = self.unit_by_id(id).cloned() else {
+            return false;
+        };
+        let owner = unit.owner;
+        if matches!(kind, WorkKind::Cultivate | WorkKind::Plant) {
+            let Some((target, _)) = self.terrain_work(&unit, kind) else {
+                return false;
+            };
+            self.alter_terrain(x, y, target);
+            return true;
+        }
+        if let WorkKind::BuildBase(base) = kind {
+            if self.base_work_time(&unit, base).is_none() {
+                return false;
+            }
+            if !super::super::action_rules::apply_work_extra(self.tile_mut(x, y), kind) {
+                return false;
+            }
+            return true;
+        }
+        if let WorkKind::Pillage(target) = kind {
+            self.finish_pillage(owner, x, y, target);
+            return true;
+        }
+        let tile = self.tile(x, y);
+        let valid = self.work_action_available_fail_closed(id, kind, (x, y))
+            && match kind {
+                WorkKind::Road => !tile.road,
+                WorkKind::Railroad => !tile.railroad,
+                WorkKind::Irrigation => !tile.irrigation,
+                WorkKind::Farmland => !tile.farmland,
+                WorkKind::Mine => !tile.mine,
+                WorkKind::OilWell => !tile.oil_well,
+                WorkKind::OilPlatform => !tile.oil_platform,
+                WorkKind::Clean(target) => tile.has_contamination(target),
+                _ => unreachable!(),
+            };
+        if !valid {
+            return false;
+        }
+        let tile = self.tile_mut(x, y);
+        match kind {
+            WorkKind::Clean(Contamination::Pollution) => tile.pollution = false,
+            WorkKind::Clean(Contamination::Fallout) => tile.fallout = false,
+            WorkKind::Clean(Contamination::Craters) => tile.craters = false,
+            _ if super::super::action_rules::apply_work_extra(tile, kind) => {}
+            _ => return false,
+        }
+        true
+    }
+}

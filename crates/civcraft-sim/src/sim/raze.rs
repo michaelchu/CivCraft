@@ -1,0 +1,276 @@
+//! What a conqueror does with a city: keep it, or raze it and leave ruins.
+
+use super::{BARBARIANS, Building, HUMAN, Simulation, UnitKind, lifecycle, notifications};
+use crate::rules::Genus;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// A city we have just taken and not yet decided about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureDecision {
+    pub city_id: u32,
+    pub loot: i32,
+    /// Whom we took it from.
+    pub former: usize,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct Conquests {
+    /// Where a city was burned, and how big it was: 0, 1 or 2.
+    pub(super) ruins: BTreeMap<(i32, i32), u8>,
+    waiting: Vec<CaptureDecision>,
+}
+
+pub(super) fn ruin_size(population: i32) -> u8 {
+    match population {
+        ..=6 => 0,
+        7..=12 => 1,
+        _ => 2,
+    }
+}
+
+/// Whether a computer player would rather burn a city than hold it: only a
+/// small town of mostly foreigners, without a wonder, far from its capital.
+fn rival_razes(size: i32, wonder: bool, foreigners: i32, distance: Option<i32>) -> bool {
+    size <= 2 && !wonder && foreigners * 2 > size && distance.is_some_and(|away| away > 16)
+}
+
+impl Simulation {
+    pub fn ruins_at(&self, x: i32, y: i32) -> Option<u8> {
+        self.conquests.ruins.get(&(x, y)).copied()
+    }
+
+    /// The captured city we are being asked about.
+    pub fn capture_decision(&self) -> Option<CaptureDecision> {
+        if self.game_over.is_some() {
+            return None;
+        }
+        self.conquests
+            .waiting
+            .iter()
+            .copied()
+            .find(|waiting| self.city_is_held_by(waiting.city_id, HUMAN))
+    }
+
+    pub fn captured_city_view(&self, city_id: u32) -> Option<(String, Option<String>)> {
+        let city = &self.cities[self.city_index_by_id(city_id)?];
+        let wonder = city
+            .buildings
+            .iter()
+            .find(|building| building.data().genus == Genus::GreatWonder)
+            .map(|building| building.data().name.to_string());
+        Some((city.name.clone(), wonder))
+    }
+
+    fn city_is_held_by(&self, city_id: u32, owner: usize) -> bool {
+        self.city_index_by_id(city_id)
+            .is_some_and(|index| self.cities[index].owner == owner)
+    }
+
+    /// Settles what becomes of a city that has just fallen to `taker`.
+    pub(super) fn dispose_of_captured_city(
+        &mut self,
+        city_id: u32,
+        taker: usize,
+        former: usize,
+        loot: i32,
+    ) {
+        if !self.city_is_held_by(city_id, taker) || taker == BARBARIANS {
+            return;
+        }
+        if taker == HUMAN && !self.players[HUMAN].ai {
+            self.conquests.waiting.push(CaptureDecision {
+                city_id,
+                loot,
+                former,
+            });
+            return;
+        }
+        let city = &self.cities[self.city_index_by_id(city_id).expect("city is held")];
+        let wonder = city
+            .buildings
+            .iter()
+            .any(|building| building.data().genus == Genus::GreatWonder);
+        let foreigners = city.size - city.domestic_citizens();
+        let distance = self
+            .cities
+            .iter()
+            .find(|other| other.owner == taker && other.has_building(Building::PALACE))
+            .map(|capital| self.map_distance(capital.x, capital.y, city.x, city.y));
+        if rival_razes(city.size, wonder, foreigners, distance) {
+            self.raze_city(city_id, taker, former);
+        }
+    }
+
+    pub(super) fn answer_capture(&mut self, raze: bool) -> bool {
+        let Some(decision) = self.capture_decision() else {
+            return false;
+        };
+        self.conquests
+            .waiting
+            .retain(|waiting| waiting.city_id != decision.city_id);
+        if raze {
+            self.raze_city(decision.city_id, HUMAN, decision.former);
+            self.check_game_over();
+        }
+        true
+    }
+
+    /// Burns a city its holder has taken: its people are marched off as
+    /// Workers, and everyone who knows the razer thinks the worse of them.
+    fn raze_city(&mut self, city_id: u32, razer: usize, former: usize) {
+        let Some(index) = self.city_index_by_id(city_id) else {
+            return;
+        };
+        let city = &self.cities[index];
+        let (x, y, size, name) = (city.x, city.y, city.size, city.name.clone());
+        let mut people: Vec<usize> = city
+            .foreign_citizens
+            .iter()
+            .flat_map(|&(nation, count)| std::iter::repeat_n(nation, count.max(0) as usize))
+            .collect();
+        people.resize(size.max(0) as usize, razer);
+        self.remove_city_because(city_id, lifecycle::CityRemoval::Conquest, Some(razer));
+        self.conquests.ruins.insert((x, y), ruin_size(size));
+        for nationality in people {
+            let id = self.spawn_unit(razer, UnitKind::Worker, x, y);
+            if let Some(worker) = self.units.iter_mut().find(|unit| unit.id == id) {
+                worker.nationality = nationality;
+                worker.moves_left = 0;
+            }
+        }
+        for observer in 0..self.players.len() {
+            self.remember_relationship(observer, razer, "city_razed");
+        }
+        self.refresh_visibility();
+        if former == HUMAN && razer != HUMAN {
+            self.add_contextual_notification(
+                format!("{} burned {name} to the ground.", self.players[razer].name),
+                notifications::NotificationCategory::City,
+                notifications::NotificationPriority::Important,
+                None,
+                None,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Command, Pact};
+    use super::*;
+
+    /// A size-`size` rival city just captured by us.
+    fn captured(size: i32) -> (Simulation, u32) {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.create_city(1, 10, 24);
+        game.create_city(1, 20, 24);
+        game.create_city(HUMAN, 30, 24);
+        game.cities[1].size = size;
+        let id = game.cities[1].id;
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
+        game.capture_city_if_needed(attacker, 20, 24);
+        (game, id)
+    }
+
+    fn workers(game: &Simulation) -> usize {
+        game.units
+            .iter()
+            .filter(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Worker)
+            .count()
+    }
+
+    #[test]
+    fn we_are_asked_about_a_city_we_capture_and_may_keep_it() {
+        let (mut game, id) = captured(6);
+        let decision = game.capture_decision().unwrap();
+        assert_eq!(decision.city_id, id);
+        assert!(game.apply(Command::AnswerCapture(false)));
+        assert!(game.capture_decision().is_none());
+        assert!(game.city_index_by_id(id).is_some());
+        assert!(game.ruins_at(20, 24).is_none());
+    }
+
+    #[test]
+    fn razing_leaves_ruins_and_gives_a_worker_for_each_citizen() {
+        let (mut game, id) = captured(8);
+        let left = game.cities[game.city_index_by_id(id).unwrap()].size;
+        let grievance = game.observe_relationship(1, HUMAN).grievance;
+        assert!(game.apply(Command::AnswerCapture(true)));
+        assert!(game.city_index_by_id(id).is_none());
+        assert_eq!(workers(&game), left as usize);
+        assert_eq!(game.ruins_at(20, 24), Some(1));
+        assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
+        assert!(!game.apply(Command::AnswerCapture(true)));
+    }
+
+    #[test]
+    fn a_size_one_city_burns_unasked() {
+        let (game, id) = captured(1);
+        assert!(game.city_index_by_id(id).is_none());
+        assert!(game.capture_decision().is_none());
+        assert_eq!(game.ruins_at(20, 24), Some(0));
+    }
+
+    #[test]
+    fn a_new_city_clears_the_ruins() {
+        let (mut game, _) = captured(1);
+        game.units.clear();
+        game.create_city(HUMAN, 20, 24);
+        assert!(game.ruins_at(20, 24).is_none());
+    }
+
+    #[test]
+    fn ruins_and_the_open_question_survive_a_save() {
+        let (mut game, id) = captured(6);
+        game.conquests.ruins.insert((3, 5), 2);
+        game.reconcile_city_workers();
+        let path = std::env::temp_dir().join(format!("civcraft-raze-{}", std::process::id()));
+        game.save_campaign(&path).unwrap();
+        let loaded = Simulation::load_campaign(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(loaded.capture_decision().unwrap().city_id, id);
+        assert_eq!(loaded.ruins_at(3, 5), Some(2));
+    }
+
+    #[test]
+    fn the_burned_city_message_goes_to_whoever_just_lost_it() {
+        let (mut game, id) = captured(6);
+        // Its people are ours by birth, but we are the ones burning it.
+        let index = game.city_index_by_id(id).unwrap();
+        game.cities[index].foreign_citizens = vec![(HUMAN, game.cities[index].size)];
+        assert!(game.apply(Command::AnswerCapture(true)));
+        assert!(!told_of_a_burning(&game));
+
+        // A rival burns a city taken from us, whatever its people were.
+        let (mut game, id) = captured(6);
+        game.raze_city(id, 1, HUMAN);
+        assert!(told_of_a_burning(&game));
+    }
+
+    fn told_of_a_burning(game: &Simulation) -> bool {
+        game.notifications
+            .iter()
+            .any(|notice| notice.text.contains("to the ground"))
+    }
+
+    #[test]
+    fn the_screenshot_fixture_leaves_a_capture_to_decide() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        crate::sim::ui_review::ReviewFixture(&mut game).captured_city();
+        assert!(game.capture_decision().is_some());
+    }
+
+    #[test]
+    fn a_rival_burns_only_a_small_foreign_far_off_town() {
+        assert!(rival_razes(2, false, 2, Some(20)));
+        assert!(!rival_razes(3, false, 3, Some(20)));
+        assert!(!rival_razes(2, true, 2, Some(20)));
+        assert!(!rival_razes(2, false, 1, Some(20)));
+        assert!(!rival_razes(2, false, 2, Some(16)));
+        assert!(!rival_razes(2, false, 2, None));
+    }
+}

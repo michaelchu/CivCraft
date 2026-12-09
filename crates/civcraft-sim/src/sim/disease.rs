@@ -1,0 +1,232 @@
+//! Disease from flood plains, jungle and marsh.
+
+use super::{BARBARIANS, City, HUMAN, Simulation, Tech, Terrain, UnitState, lifecycle};
+use serde::{Deserialize, Serialize};
+
+/// Chance per thousand each turn that one unhealthy tile worked strikes a city.
+const TILE_RISK: i32 = 5;
+/// Chance per thousand each turn that a unit fortified on such a tile dies.
+const UNIT_RISK: i32 = 20;
+
+/// A city of ours that disease struck and we have not yet read about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Outbreak {
+    pub city_id: u32,
+    pub terrain: Terrain,
+}
+
+/// Outbreaks waiting to be read, oldest first.
+#[derive(Clone, Default)]
+pub(super) struct OutbreakReports {
+    unread: Vec<Outbreak>,
+}
+
+impl OutbreakReports {
+    pub(super) fn restore(unread: Vec<Outbreak>) -> Self {
+        Self { unread }
+    }
+    /// Every unread report, for saving.
+    pub(super) fn unread(&self) -> &[Outbreak] {
+        &self.unread
+    }
+    pub(super) fn report(&mut self, outbreak: Outbreak) {
+        self.unread.push(outbreak);
+    }
+    /// Drops the first report equal to `shown`.
+    fn dismiss(&mut self, shown: Outbreak) {
+        let at = self.unread.iter().position(|other| *other == shown);
+        self.unread.remove(at.expect("the outbreak is listed"));
+    }
+}
+
+impl Simulation {
+    /// Whether standing or working at `(x, y)` risks disease for `owner`.
+    fn unhealthy(&self, owner: usize, x: i32, y: i32) -> Option<Terrain> {
+        let terrain = self.tile(x, y).terrain;
+        match terrain {
+            Terrain::Jungle | Terrain::Marsh => Some(terrain),
+            Terrain::FloodPlains if !self.has_tech(owner, Tech::SANITATION) => Some(terrain),
+            _ => None,
+        }
+    }
+
+    fn unhealthy_tiles<'a>(&'a self, city: &'a City) -> impl Iterator<Item = Terrain> + 'a {
+        std::iter::once((city.x, city.y))
+            .chain(city.worked_tiles.iter().copied())
+            .filter_map(|(x, y)| self.unhealthy(city.owner, x, y))
+    }
+
+    /// This turn's chance of disease in a city, per thousand.
+    pub fn city_disease_risk(&self, city: &City) -> i32 {
+        if city.size <= 1 {
+            return 0;
+        }
+        (self.unhealthy_tiles(city).count() as i32 * TILE_RISK).min(999)
+    }
+
+    pub(super) fn check_city_disease(&mut self, index: usize) -> bool {
+        let risk = self.city_disease_risk(&self.cities[index]);
+        // A healthy city draws no number.
+        if risk == 0 || self.rand_below(1000) >= risk {
+            return false;
+        }
+        let terrain = self
+            .unhealthy_tiles(&self.cities[index])
+            .next()
+            .expect("a city at risk has an unhealthy tile");
+        let city = &mut self.cities[index];
+        city.size -= 1;
+        city.remove_citizen_assignments(1, self.map_wrap);
+        city.food = city.food.min(Self::growth_box(city.size));
+        if city.owner == HUMAN {
+            let (city_id, name) = (city.id, city.name.clone());
+            self.add_event(format!("Disease strikes {name}."));
+            if !self.players[HUMAN].ai {
+                self.outbreaks.report(Outbreak { city_id, terrain });
+            }
+        }
+        self.remove_citizen_nationalities(index, 1);
+        self.rebuild_city_ownership_for_city_event(self.cities[index].id);
+        true
+    }
+
+    /// Military units fortified in the wild may die of disease.
+    pub(super) fn check_unit_disease(&mut self, owner: usize) {
+        if owner == BARBARIANS {
+            return;
+        }
+        let exposed: Vec<u32> = self
+            .player_units_ordered(owner)
+            .filter(|unit| {
+                let stats = unit.kind.stats();
+                matches!(unit.state, UnitState::Fortifying | UnitState::Fortified)
+                    && unit.transport.is_none()
+                    && (stats.attack > 0 || stats.defense > 0)
+                    && !unit.kind.is_worker()
+                    && self.unhealthy(owner, unit.x, unit.y).is_some()
+                    && !self
+                        .cities
+                        .iter()
+                        .any(|city| (city.x, city.y) == (unit.x, unit.y))
+            })
+            .map(|unit| unit.id)
+            .collect();
+        let mut dead = Vec::new();
+        for id in exposed {
+            if self.rand_below(1000) < UNIT_RISK {
+                dead.push(id);
+            }
+        }
+        if dead.is_empty() {
+            return;
+        }
+        if owner == HUMAN {
+            for &id in &dead {
+                if let Some(name) = self.unit_by_id(id).map(|unit| unit.kind.name()) {
+                    self.add_event(format!("Our {name} has died of disease."));
+                }
+            }
+        }
+        self.remove_units_with_cargo_because(dead, lifecycle::UnitRemoval::Disease);
+    }
+
+    /// The outbreak we are being told about.
+    pub fn outbreak(&self) -> Option<Outbreak> {
+        if self.game_over.is_some() {
+            return None;
+        }
+        self.outbreaks
+            .unread()
+            .iter()
+            .copied()
+            .find(|outbreak| self.city_index_by_id(outbreak.city_id).is_some())
+    }
+
+    pub(super) fn dismiss_outbreak(&mut self) -> bool {
+        let Some(shown) = self.outbreak() else {
+            return false;
+        };
+        self.outbreaks.dismiss(shown);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Command, UnitKind, offset_native_by_map};
+    use super::*;
+
+    /// A city of ours with a jungle, a flood plain and a marsh being worked.
+    fn swamped(size: i32) -> Simulation {
+        let mut game = Simulation::new(crate::mapgen::generate(42));
+        game.units.clear();
+        game.cities.clear();
+        game.create_city(HUMAN, 20, 24);
+        game.tile_mut(20, 24).terrain = Terrain::Grassland;
+        let mut worked = Vec::new();
+        for (dx, terrain) in [Terrain::Jungle, Terrain::FloodPlains, Terrain::Marsh]
+            .into_iter()
+            .enumerate()
+        {
+            let at = offset_native_by_map(20, 24, dx as i32 + 1, 0);
+            game.tile_mut(at.0, at.1).terrain = terrain;
+            worked.push(at);
+        }
+        game.cities[0].size = size;
+        game.cities[0].specialists = [0; 3];
+        game.cities[0].worked_tiles = worked;
+        game
+    }
+
+    fn strike(game: &mut Simulation) {
+        assert!((0..10_000).any(|_| game.check_city_disease(0)));
+    }
+
+    #[test]
+    fn each_unhealthy_tile_worked_adds_half_a_percent() {
+        let mut game = swamped(4);
+        assert_eq!(game.city_disease_risk(&game.cities[0]), 15);
+        // Sanitation cures flood plains only.
+        game.players[HUMAN].known.push(Tech::SANITATION);
+        assert_eq!(game.city_disease_risk(&game.cities[0]), 10);
+        game.cities[0].size = 1;
+        assert_eq!(game.city_disease_risk(&game.cities[0]), 0);
+    }
+
+    #[test]
+    fn an_outbreak_kills_a_citizen_and_tells_us_until_dismissed() {
+        let mut game = swamped(4);
+        game.cities[0].foreign_citizens = vec![(1, 4)];
+        strike(&mut game);
+        assert_eq!(game.cities[0].size, 3);
+        assert_eq!(game.cities[0].foreign_citizens, [(1, 3)]);
+        let outbreak = game.outbreak().expect("we are told");
+        assert_eq!(outbreak.city_id, game.cities[0].id);
+        assert!(game.apply(Command::DismissOutbreak));
+        assert!(game.outbreak().is_none());
+        assert!(!game.apply(Command::DismissOutbreak));
+    }
+
+    #[test]
+    fn only_military_units_fortified_in_the_wild_fall_sick() {
+        let mut game = swamped(4);
+        let jungle = offset_native_by_map(20, 24, 1, 0);
+        let mut place = |kind, at: (i32, i32), state| {
+            let id = game.spawn_unit(HUMAN, kind, at.0, at.1);
+            game.units.iter_mut().find(|u| u.id == id).unwrap().state = state;
+            id
+        };
+        let sick = place(UnitKind::Warrior, jungle, UnitState::Fortified);
+        let spared = [
+            place(UnitKind::Warrior, jungle, UnitState::Idle),
+            place(UnitKind::Worker, jungle, UnitState::Fortified),
+            place(UnitKind::Warrior, (20, 24), UnitState::Fortified),
+        ];
+        game.tile_mut(20, 24).terrain = Terrain::Jungle;
+        for _ in 0..2_000 {
+            game.check_unit_disease(HUMAN);
+        }
+        assert!(game.unit_by_id(sick).is_none());
+        assert!(spared.iter().all(|&id| game.unit_by_id(id).is_some()));
+    }
+}
