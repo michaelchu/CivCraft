@@ -433,7 +433,7 @@ pub(super) enum DiplomaticIncident {
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Relation {
     pub(super) pact: Pact,
-    first_contact: Option<i32>,
+    pub(super) first_contact: Option<i32>,
     cause_until: [i32; 2],
     pub(super) trust: [i32; 2],
     pub(super) offer: Option<TreatyOffer>,

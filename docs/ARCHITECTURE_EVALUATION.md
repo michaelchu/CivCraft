@@ -317,7 +317,6 @@ Still open after Batch 3:
 - **D7:** per-quad overlay drawing (roads, rivers, improvements, borders) and two per-frame `HashMap`s in the painter.
 - **B5:** a shared `UiChrome` and the repeated headless provider/analyzer code.
 - **C4:** event-based notices need an owner decision.
-- Found during this batch: the `diplomacy-negotiation` UI review scene fails its `ai_requires_compensation` check, and the example scenario command in the headless docs fails one of its own checks. Neither has been investigated.
 
 ---
 

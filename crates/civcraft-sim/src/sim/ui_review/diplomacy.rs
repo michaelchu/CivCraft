@@ -104,6 +104,11 @@ impl ReviewFixture<'_> {
     }
 
     /// Controlled war-ending scenario for the diplomacy interaction gallery.
+    ///
+    /// Peace that ends a war is free within 15 turns of contact, and after
+    /// that costs gold only while the AI's love is negative
+    /// (`pact_clause_value`). Contact dates back 15 turns and trust gives a
+    /// love of -25, so the AI asks for 62 gold that the human can pay.
     pub fn compensation_negotiation(&mut self, other: usize) {
         let sim = &mut *self.0;
         sim.players[HUMAN].gold = 250;
@@ -113,7 +118,8 @@ impl ReviewFixture<'_> {
             .get_mut(&Simulation::relation_key(HUMAN, other))
             .expect("the diplomacy fixture establishes contact");
         relation.pact = Pact::War;
-        relation.trust[usize::from(other > HUMAN)] = 1000;
+        relation.first_contact = Some(sim.turn - 15);
+        relation.trust[usize::from(other > HUMAN)] = -250;
     }
 
     /// Worst-case concessions for the isolated, opt-in screenshot gallery.

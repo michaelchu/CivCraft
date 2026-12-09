@@ -23,9 +23,14 @@ const NEXT_BUILD: Production = Production::Building(Building::HARBOR);
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "campaign-readiness-presets",
-    2,
+    3,
     ScenarioKind::Runtime {
-        control: Control::AllAi,
+        // Rome is human-controlled so its AI does not spend the Fighter's
+        // regained move on a recon flight: the AI flies aircraft whenever its
+        // nation is at war with any player slot, and slots it has no relation
+        // with (the inactive ones here) count as War. Researching Germany
+        // stays under AI control.
+        control: Control::Human,
         world: RuntimeWorld::Custom,
         setup,
     },
