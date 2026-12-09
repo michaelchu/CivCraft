@@ -388,7 +388,6 @@ pub struct CityLuxury {
     pub faces: i32,
 }
 
-/// What the Terrain Info card says about a tile.
 /// Something built on or affecting a tile that the Terrain Info panel lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TileFeature {
@@ -405,6 +404,7 @@ pub enum TileFeature {
     Craters,
 }
 
+/// What the Terrain Info card says about a tile.
 pub struct TileInfoView {
     pub terrain: Terrain,
     /// The resource, if the player can see it.

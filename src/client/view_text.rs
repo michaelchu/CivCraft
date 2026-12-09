@@ -92,3 +92,173 @@ pub(super) fn best_city(city: Option<&BestCity>, with_nation: bool) -> String {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{Production, Simulation};
+    use civcraft_rules::world::{Resource, Terrain};
+
+    fn client() -> ClientSimulation {
+        ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()))
+    }
+
+    #[test]
+    fn deal_items_have_player_facing_wording() {
+        assert_eq!(
+            deal_item(&DealItem::Resource(Resource::Iron)),
+            Resource::Iron.name()
+        );
+        assert_eq!(deal_item(&DealItem::GoldPerTurn(5)), "5 gold per turn");
+        assert_eq!(deal_item(&DealItem::GoldPerTurn(0)), "0 gold per turn");
+        assert_eq!(deal_item(&DealItem::RightOfPassage), "Right of Passage");
+        assert_eq!(deal_item(&DealItem::MutualProtection), "Mutual Protection");
+        assert_eq!(
+            deal_item(&DealItem::AllianceAgainst("Rome".to_owned())),
+            "Military Alliance against Rome"
+        );
+        assert_eq!(
+            deal_item(&DealItem::EmbargoAgainst("Egypt".to_owned())),
+            "Embargo against Egypt"
+        );
+    }
+
+    #[test]
+    fn items_join_with_commas_and_empty_side_is_empty() {
+        assert_eq!(items(&[]), "");
+        assert_eq!(items(&[DealItem::RightOfPassage]), "Right of Passage");
+        assert_eq!(
+            items(&[
+                DealItem::GoldPerTurn(3),
+                DealItem::MutualProtection,
+                DealItem::EmbargoAgainst("Zulu".to_owned()),
+            ]),
+            "3 gold per turn, Mutual Protection, Embargo against Zulu"
+        );
+    }
+
+    #[test]
+    fn player_name_uses_the_player_or_a_fallback() {
+        let sim = client();
+        let known = sim.player_name_view(0).expect("seeded map has player 0");
+        assert!(!known.is_empty());
+        assert_eq!(player_name(&sim, 0), known);
+        assert_eq!(player_name(&sim, usize::MAX), "Unknown nation");
+    }
+
+    #[test]
+    fn worker_name_shows_kind_and_position_or_a_fallback() {
+        let sim = client();
+        assert_eq!(worker_name(&sim, u32::MAX), "Unavailable worker");
+        let (id, (kind, x, y)) = (0..10_000u32)
+            .find_map(|id| sim.worker_view(id).map(|view| (id, view)))
+            .expect("seeded map has a unit");
+        assert_eq!(worker_name(&sim, id), format!("{} ({x}, {y})", kind.name()));
+    }
+
+    #[test]
+    fn growth_labels_cover_every_state() {
+        assert_eq!(growth_label(CityGrowth::Blocked), "blocked");
+        assert_eq!(growth_label(CityGrowth::Turns(7)), "7");
+        assert_eq!(growth_label(CityGrowth::Famine(3)), "famine 3");
+        assert_eq!(growth_label(CityGrowth::Stagnant), "-");
+    }
+
+    #[test]
+    fn production_labels_show_name_and_turns() {
+        let building = Production::Building(civcraft_rules::rules::Building(0));
+        let name = building.name();
+        assert_eq!(production_label(CityProduction::Converting(building)), name);
+        assert_eq!(
+            production_label(CityProduction::Item {
+                production: building,
+                turns: Some(12),
+            }),
+            format!("{name} : 12")
+        );
+        // An item that cannot be finished has no completion time.
+        assert_eq!(
+            production_label(CityProduction::Item {
+                production: building,
+                turns: None,
+            }),
+            format!("{name} : -")
+        );
+    }
+
+    #[test]
+    fn feature_names_are_player_facing() {
+        let expected = [
+            (TileFeature::River, "River"),
+            (TileFeature::Road, "Road"),
+            (TileFeature::Railroad, "Railroad"),
+            (TileFeature::Irrigation, "Irrigation"),
+            (TileFeature::Farmland, "Farmland"),
+            (TileFeature::Mine, "Mine"),
+            (TileFeature::OilWell, "Oil well"),
+            (TileFeature::OilPlatform, "Offshore platform"),
+            (TileFeature::Pollution, "Pollution"),
+            (TileFeature::Fallout, "Fallout"),
+            (TileFeature::Craters, "Craters"),
+        ];
+        for (feature, name) in expected {
+            assert_eq!(feature_name(feature), name);
+        }
+    }
+
+    fn tile(
+        resource: Option<Resource>,
+        base: Option<crate::sim::Base>,
+        features: Vec<TileFeature>,
+    ) -> TileInfoView {
+        TileInfoView {
+            terrain: Terrain::Grassland,
+            resource,
+            base,
+            features,
+            food: 0,
+            shields: 0,
+            gold: 0,
+        }
+    }
+
+    #[test]
+    fn tile_names_lists_terrain_then_resource_base_and_features() {
+        assert_eq!(
+            tile_names(&tile(None, None, vec![])),
+            vec![Terrain::Grassland.name().to_owned()]
+        );
+        // Base uses its Debug spelling (current behavior).
+        assert_eq!(
+            tile_names(&tile(
+                Some(Resource::Coal),
+                Some(crate::sim::Base::Fortress),
+                vec![TileFeature::River, TileFeature::OilWell],
+            )),
+            vec![
+                Terrain::Grassland.name().to_owned(),
+                "Coal".to_owned(),
+                "Fortress".to_owned(),
+                "River".to_owned(),
+                "Oil well".to_owned(),
+            ]
+        );
+        assert_eq!(
+            tile_names(&tile(None, None, vec![TileFeature::Road])),
+            vec![Terrain::Grassland.name().to_owned(), "Road".to_owned()]
+        );
+    }
+
+    #[test]
+    fn best_city_words_own_and_rival_cities_and_none() {
+        let city = BestCity {
+            name: "Memphis".to_owned(),
+            nation: "Egypt".to_owned(),
+            culture: 1234,
+        };
+        assert_eq!(best_city(None, false), "");
+        assert_eq!(best_city(None, true), "");
+        assert_eq!(best_city(Some(&city), false), "Memphis: 1234");
+        assert_eq!(best_city(Some(&city), true), "Memphis (Egypt): 1234");
+    }
+}
