@@ -116,6 +116,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Impact:** Medium | **Effort:** Small
 - **Status (2026-12-09, Batch 1):** Mostly done. Terrain cleanup, `hunter_targets`, `PediaIcons` reads and the label helpers were fixed earlier. `fc7f1396` adds `Unit::veteran_attack_power`/`veteran_defense_power` and `unit_rating` (replacing 15 formula copies), `advisor_wall_value`, and `open_ai_advisor_pass`/`close_ai_advisor_pass`, and drops `city_screen.rs`'s `SCREEN` const; a 60-turn seed-42 campaign is byte-identical. Still open: a shared `UiChrome` on `Assets`, the headless provider/analyzer repetition, and `war_planning.rs`'s cache-pass guard (left for the in-progress diplomacy rework).
 - **Status (2026-12-09, Batch 2):** `fa5bcd20` moves `war_planning.rs` onto `open_ai_advisor_pass`/`close_ai_advisor_pass`. `ai_build_choice_mut` keeps its own pass because it saves and restores state inside it. Still open: `UiChrome` and the headless repetition.
+- **Status (2026-12-09, Batch 4):** `9b6bf45a` adds a shared `UiChrome` on `Assets` that loads `exit_art`, `speech_art` and `scroll_art` once; the 13 screen art structs clone its texture handles instead of loading their own copies, and lazy loading from priority 8 is unchanged. Still open: the headless provider/analyzer repetition.
 
 ---
 
@@ -315,7 +316,7 @@ Still open after Batch 3:
 
 - **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md).
 - **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
-- **B5:** a shared `UiChrome` and the repeated headless provider/analyzer code.
+- **B5:** the repeated headless provider/analyzer code.
 - **C4:** event-based notices need an owner decision.
 
 ---
