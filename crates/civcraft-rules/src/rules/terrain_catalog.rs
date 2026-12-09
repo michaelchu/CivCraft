@@ -598,12 +598,13 @@ pub fn road_yields(name: &str) -> Option<RoadYields> {
     }
 }
 
-/// Civ III's Sea and Ocean correspond to Freeciv's Ocean and Deep Ocean. Its
-/// coast and inland-lake IDs both use C2C3's Lake movement record. Flood Plains
-/// and Grassland Shield retain their Civ III terrain identity while using the
-/// Desert and Grassland C2C3 base records, respectively. Volcano has no C2C3
-/// terrain equivalent and remains explicitly unsupported except for the
-/// movement-only rugged-terrain adaptations in cost and native-tile lookups.
+/// Freeciv crosswalk, used for what Civ III leaves undefined: nativity,
+/// terrain flags, work times, terrain-change results and climate. Civ III's
+/// Sea and Ocean correspond to Freeciv's Ocean and Deep Ocean; its coast and
+/// inland-lake IDs both use C2C3's Lake record. Flood Plains and Grassland
+/// Shield use the Desert and Grassland C2C3 records. Volcano has no C2C3
+/// terrain. Yields, improvement bonuses, defense, movement cost and city
+/// founding come from the Conquests records in `rules::civ3_terrain` instead.
 impl Terrain {
     /// See the crosswalk notes on this impl; `None` only for Volcano.
     pub fn engine_rule_name(self) -> Option<&'static str> {
@@ -637,12 +638,48 @@ impl Terrain {
         }
     }
 
-    /// Single-authority terrain defense bonus from `TERRAIN_SPECS`, shared by
-    /// combat and AI threat/exploration/settlement evaluators.
-    pub fn defense_bonus(self) -> i32 {
+    /// Glacier's C2C3 record, the only terrain without a Conquests record.
+    fn civ2civ3_fallback(self) -> &'static TerrainSpec {
         terrain_spec(self.engine_rugged_rule_name())
             .expect("terrain_catalog contains every rugged terrain mapping")
-            .defense_bonus
+    }
+
+    /// Food, shields, commerce, irrigation, mining and road percentages that
+    /// city tile output uses. Conquests records are authoritative (see
+    /// `rules::civ3_terrain`); Glacier keeps its C2C3 record.
+    pub fn tile_yield_rules(self) -> TerrainYields {
+        let Some(record) = self.civ3_record() else {
+            return self.civ2civ3_fallback().yields;
+        };
+        let mut base = record.base;
+        if self == Self::GrasslandShield {
+            base[1] += crate::rules::civ3_terrain::GRASSLAND_SHIELD_BONUS;
+        }
+        TerrainYields {
+            base,
+            // A road adds one commerce (`road_yields("Road")`) where the
+            // Conquests record has a road bonus.
+            road_percent: [0, 0, 100 * record.road_bonus],
+            irrigation: record.irrigation_bonus,
+            mining: record.mining_bonus,
+        }
+    }
+
+    /// Percent added to a defender's strength on this terrain, shared by
+    /// combat and AI threat/exploration/settlement evaluators.
+    pub fn defense_bonus(self) -> i32 {
+        self.civ3_record().map_or_else(
+            || self.civ2civ3_fallback().defense_bonus,
+            |record| record.defense_bonus,
+        )
+    }
+
+    /// Whole movement points needed to enter this terrain.
+    pub fn movement_cost(self) -> i32 {
+        self.civ3_record().map_or_else(
+            || self.civ2civ3_fallback().movement_cost,
+            |record| record.movement_cost,
+        )
     }
 
     /// Fresh-tile yield before worker improvements, shared by generation's
@@ -659,79 +696,57 @@ impl Terrain {
         (food, shields, trade)
     }
 
-    /// The C2C3 record behind worker improvements and city founding. Water
-    /// takes no works; Flood Plains and Volcano keep their Civ III overrides
-    /// (Flood Plains irrigates but cannot be mined; Volcano takes no works).
-    fn worker_spec(self) -> Option<&'static TerrainSpec> {
-        match self {
-            _ if self.is_water() => None,
-            Self::FloodPlains | Self::Volcano => None,
-            _ => terrain_spec(
-                self.engine_rule_name()
-                    .expect("all worker terrains map to terrain_catalog"),
-            ),
-        }
-    }
-
     pub fn irrigation_bonus(self) -> i32 {
-        match self {
-            Self::FloodPlains => 1,
-            _ => self.worker_spec().map_or(0, |spec| spec.yields.irrigation),
-        }
+        self.tile_yield_rules().irrigation
     }
 
     pub fn mine_bonus(self) -> i32 {
-        self.worker_spec().map_or(0, |spec| spec.yields.mining)
+        self.tile_yield_rules().mining
     }
 
     pub fn road_trade_bonus(self) -> i32 {
-        match self {
-            Self::FloodPlains => 1,
-            _ => self
-                .worker_spec()
-                .map_or(0, |spec| spec.yields.road_percent[2] / 100),
-        }
+        self.tile_yield_rules().road_percent[2] / 100
     }
 
+    /// Worker time for irrigation; zero where irrigation adds nothing, which
+    /// also makes it illegal. Civ III stores no per-terrain work times, so the
+    /// time itself comes from the C2C3 record behind this terrain.
     pub fn irrigation_time(self) -> i32 {
-        match self {
-            Self::FloodPlains => 5,
-            _ => self.worker_spec().map_or(0, |spec| spec.irrigation_time),
+        if self.irrigation_bonus() == 0 {
+            return 0;
         }
+        self.engine_rule_name()
+            .and_then(terrain_spec)
+            .map_or(0, |spec| spec.irrigation_time)
     }
 
+    /// Worker time for a mine; zero where a mine adds nothing. Grassland and
+    /// Plains have no C2C3 mine time, so they take Desert's, provisionally.
     pub fn mine_time(self) -> i32 {
-        self.worker_spec().map_or(0, |spec| spec.mining_time)
+        if self.mine_bonus() == 0 {
+            return 0;
+        }
+        let time = self
+            .engine_rule_name()
+            .and_then(terrain_spec)
+            .map_or(0, |spec| spec.mining_time);
+        if time > 0 {
+            time
+        } else {
+            terrain_spec("Desert").expect("Desert record").mining_time
+        }
     }
 
     pub fn allows_city(self) -> bool {
-        match self {
-            Self::FloodPlains => true,
-            _ => self
-                .worker_spec()
-                .is_some_and(|spec| !spec.has_flag("NoCities")),
-        }
+        self.civ3_record().map_or_else(
+            || !self.civ2civ3_fallback().has_flag("NoCities"),
+            |record| record.allows_city,
+        )
     }
 
     pub fn base_yields(self) -> (i32, i32, i32) {
-        match self {
-            Self::Coast => (1, 0, 2),
-            Self::Sea => (1, 0, 1),
-            Self::Ocean => (1, 0, 0),
-            Self::FloodPlains => (3, 0, 0),
-            Self::Volcano => (0, 3, 0),
-            Self::GrasslandShield => (2, 1, 0),
-            _ => {
-                let rule_name = self
-                    .engine_rule_name()
-                    .expect("all non-override terrains map to terrain_catalog");
-                let [food, shield, trade] = terrain_spec(rule_name)
-                    .expect("terrain_catalog contains mapped terrain")
-                    .yields
-                    .base;
-                (food, shield, trade)
-            }
-        }
+        let [food, shields, trade] = self.tile_yield_rules().base;
+        (food, shields, trade)
     }
 }
 
@@ -774,80 +789,90 @@ impl Resource {
 
 #[cfg(test)]
 mod tests {
-    use super::terrain_spec;
+    use crate::rules::civ3_terrain::GRASSLAND_SHIELD_BONUS;
     use crate::world::Terrain;
 
-    /// Every land terrain with its own C2C3 record takes its worker yields,
-    /// work times and city legality from `TERRAIN_SPECS`. Flood Plains and
-    /// Volcano are the Civ III overrides described on the crosswalk.
+    /// Every terrain with a Conquests record takes its yields, improvement
+    /// bonuses, defense, movement and city rule from that record.
     #[test]
-    fn worker_terrain_rules_follow_the_catalog() {
-        use Terrain::*;
-        for terrain in [
-            Glacier,
-            Jungle,
-            Desert,
-            Forest,
-            Grassland,
-            Hills,
-            Mountains,
-            Plains,
-            Marsh,
-            Tundra,
-            GrasslandShield,
-        ] {
-            let spec = terrain_spec(terrain.engine_rule_name().unwrap()).unwrap();
+    fn terrain_rules_follow_the_conquests_records() {
+        for terrain in Terrain::ALL {
+            let Some(record) = terrain.civ3_record() else {
+                continue;
+            };
+            let mut base = record.base;
+            if terrain == Terrain::GrasslandShield {
+                base[1] += GRASSLAND_SHIELD_BONUS;
+            }
+            let (food, shields, commerce) = terrain.base_yields();
+            assert_eq!([food, shields, commerce], base, "{terrain:?}");
             assert_eq!(
                 (
                     terrain.irrigation_bonus(),
                     terrain.mine_bonus(),
                     terrain.road_trade_bonus(),
-                    terrain.irrigation_time(),
-                    terrain.mine_time(),
+                    terrain.defense_bonus(),
+                    terrain.movement_cost(),
                     terrain.allows_city(),
                 ),
                 (
-                    spec.yields.irrigation,
-                    spec.yields.mining,
-                    spec.yields.road_percent[2] / 100,
-                    spec.irrigation_time,
-                    spec.mining_time,
-                    !spec.has_flag("NoCities"),
+                    record.irrigation_bonus,
+                    record.mining_bonus,
+                    record.road_bonus,
+                    record.defense_bonus,
+                    record.movement_cost,
+                    record.allows_city,
                 ),
                 "{terrain:?}"
             );
         }
     }
 
+    /// A worker may start exactly the improvements that add something.
     #[test]
-    fn civ3_overrides_and_water_keep_their_worker_rules() {
-        use Terrain::*;
-        let rules = |terrain: Terrain| {
-            (
-                terrain.irrigation_bonus(),
-                terrain.mine_bonus(),
-                terrain.road_trade_bonus(),
-                terrain.irrigation_time(),
-                terrain.mine_time(),
-                terrain.allows_city(),
-            )
-        };
-        assert_eq!(rules(FloodPlains), (1, 0, 1, 5, 0, true));
-        assert_eq!(rules(Volcano), (0, 0, 0, 0, 0, false));
-        for water in [Sea, Ocean, Lake, Coast] {
-            assert_eq!(rules(water), (0, 0, 0, 0, 0, false), "{water:?}");
+    fn work_times_exist_only_where_the_improvement_adds_output() {
+        for terrain in Terrain::ALL {
+            assert_eq!(
+                terrain.irrigation_time() > 0,
+                terrain.irrigation_bonus() > 0,
+                "{terrain:?} irrigation"
+            );
+            assert_eq!(
+                terrain.mine_time() > 0,
+                terrain.mine_bonus() > 0,
+                "{terrain:?} mine"
+            );
         }
     }
 
     #[test]
-    fn grassland_and_plains_cannot_be_mined() {
-        for terrain in [
-            Terrain::Grassland,
-            Terrain::GrasslandShield,
-            Terrain::Plains,
-        ] {
-            assert_eq!(terrain.mine_bonus(), 0, "{terrain:?}");
-            assert_eq!(terrain.mine_time(), 0, "{terrain:?}");
+    fn conquests_terrain_changes_from_civ2civ3() {
+        use Terrain::*;
+        // Grassland and Plains take mines; their time is provisional
+        // (Desert's C2C3 time) because Civ III stores no per-terrain time.
+        for terrain in [Grassland, GrasslandShield, Plains] {
+            assert_eq!(terrain.mine_bonus(), 1, "{terrain:?}");
+            assert_eq!(terrain.mine_time(), Desert.mine_time(), "{terrain:?}");
         }
+        assert_eq!(Hills.irrigation_bonus(), 0);
+        assert_eq!(FloodPlains.base_yields(), (3, 0, 0));
+        assert_eq!(FloodPlains.mine_bonus(), 0);
+        assert_eq!(Volcano.base_yields(), (0, 3, 0));
+        assert_eq!(Jungle.movement_cost(), 3);
+        assert!(!Marsh.allows_city());
+        assert_eq!(Grassland.defense_bonus(), 10);
+        assert_eq!(Ocean.base_yields(), (0, 0, 0));
+    }
+
+    /// Glacier has no Conquests record and keeps its C2C3 record.
+    #[test]
+    fn glacier_keeps_its_civ2civ3_record() {
+        let spec = super::terrain_spec("Glacier").unwrap();
+        let [food, shields, trade] = spec.yields.base;
+        assert_eq!(Terrain::Glacier.base_yields(), (food, shields, trade));
+        assert_eq!(Terrain::Glacier.mine_bonus(), spec.yields.mining);
+        assert_eq!(Terrain::Glacier.mine_time(), spec.mining_time);
+        assert_eq!(Terrain::Glacier.movement_cost(), spec.movement_cost);
+        assert!(!Terrain::Glacier.allows_city());
     }
 }

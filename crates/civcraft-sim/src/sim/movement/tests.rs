@@ -1142,11 +1142,11 @@ fn combat_terrain_defense_uses_selected_ruleset_terrain_and_class_rules() {
 
     let warrior = game.make_unit(0, HUMAN, UnitKind::Warrior, x, y);
     let base = warrior.kind.stats().defense * POWER_FACTOR;
-    // Civ III Marsh's 20% is not reused: C2C3 Swamp is 25%, yielding
-    // floor(base * 125 / 100) in common/combat.c::get_defense_power.
+    // Conquests Marsh is +20%, applied as floor(base * 120 / 100) in
+    // common/combat.c::get_defense_power.
     assert_eq!(
         game.defense_power_against(&warrior, x, y, UnitKind::Warrior),
-        base * 125 / 100
+        base * 120 / 100
     );
 
     let big_land = game.make_unit(0, HUMAN, UnitKind::Chariot, x, y);
@@ -1161,8 +1161,8 @@ fn combat_terrain_defense_uses_selected_ruleset_terrain_and_class_rules() {
     let base = warrior.kind.stats().defense * POWER_FACTOR;
     assert_eq!(
         game.defense_power_against(&warrior, x, y, UnitKind::Warrior),
-        base * 200 / 100,
-        "Volcano combat defense uses the explicit C2C3 Mountains adapter"
+        base * 180 / 100,
+        "Volcano combat defense uses its Conquests +80%"
     );
 }
 
@@ -1178,7 +1178,8 @@ fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
         tile.base = None;
     }
     let defender = game.make_unit(0, HUMAN, UnitKind::Warrior, x, y);
-    let base_power = defender.kind.stats().defense * POWER_FACTOR;
+    // Conquests Grassland adds 10% before the base's defense effect.
+    let base_power = defender.kind.stats().defense * POWER_FACTOR * 110 / 100;
 
     game.tile_mut(x, y).base = Some(Base::Fort);
     assert_eq!(

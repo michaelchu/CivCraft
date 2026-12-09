@@ -650,6 +650,15 @@ mod tests {
         assert_eq!(game.migrant_nationality(&source, HUMAN), HUMAN);
     }
 
+    /// The seeded test cities sit on Coast and Sea, which feed a citizen
+    /// only with a Harbor under Conquests terrain; give each one, so these
+    /// tests measure migration rather than coastal starvation.
+    fn add_harbors(game: &mut Simulation) {
+        for city in &mut game.cities {
+            city.buildings.push(Building::HARBOR);
+        }
+    }
+
     fn enabled_migration_settings() -> MigrationSettings {
         MigrationSettings {
             enabled: true,
@@ -677,6 +686,7 @@ mod tests {
         game.cities[1].foreign_citizens = vec![(2, 1)];
         game.cities[0].size = 7;
         game.cities[0].history = 20_000;
+        add_harbors(&mut game);
 
         assert!(!game.check_city_migrations(MigrationSettings {
             world_chance: 0,
@@ -708,6 +718,7 @@ mod tests {
         game.cities[2].history = 20_000;
         let source_id = game.cities[1].id;
         let destination_id = game.cities[2].id;
+        add_harbors(&mut game);
 
         assert!(game.check_city_migrations(MigrationSettings {
             nation_chance: 0,
@@ -771,6 +782,7 @@ mod tests {
             city.size = 7;
             city.history = 20_000;
         }
+        add_harbors(&mut game);
         let source = game.cities[1].clone();
         let scores = game
             .cities

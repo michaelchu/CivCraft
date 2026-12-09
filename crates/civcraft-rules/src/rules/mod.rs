@@ -23,6 +23,7 @@ pub mod native;
 // content; simulation adapters bind source identities to stable wrappers.
 pub mod engine_rules;
 
+pub mod civ3_terrain;
 pub mod policies;
 pub mod technologies;
 pub mod terrain_catalog;

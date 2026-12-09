@@ -982,7 +982,9 @@ mod tests {
                 sim.city_tile_yields(city, x, y, false, None)
             );
         }
-        let (x, y) = positions[0];
+        // Despotism cuts the Wheat Plains' three food to two; the raw tile
+        // yield does not.
+        let (x, y) = positions[1];
         assert_ne!(shown_yields((x, y)), sim.tile(x, y).yields());
         assert_eq!(shown_yields(positions[3]), (0, 0, 0));
     }

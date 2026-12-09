@@ -388,11 +388,13 @@ impl<'a> SimulationRequirementContext<'a> {
         let time = if name.eq_ignore_ascii_case("canroad") {
             spec.road_time
         } else if name.eq_ignore_ascii_case("canmine") {
-            // Shares `Terrain::mine_time` with tile yields, so the Civ III
-            // overrides (Flood Plains takes no mine) hold for legality too.
+            // Shares `Terrain::mine_time` with tile output, so the Conquests
+            // mining rules hold for legality too.
             terrain.mine_time()
         } else if name.eq_ignore_ascii_case("canirrigate") {
-            spec.irrigation_time
+            // Shares `Terrain::irrigation_time` with tile output, so the
+            // Conquests irrigation rules hold for legality too.
+            terrain.irrigation_time()
         } else if name.eq_ignore_ascii_case("canbase") {
             spec.base_time
         } else if name.eq_ignore_ascii_case("cancultivate") {

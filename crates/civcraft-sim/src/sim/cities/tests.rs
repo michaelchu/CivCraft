@@ -33,7 +33,9 @@ fn lost_worker_assignment_is_replaced_using_production_yields() {
     city.specialists = [0; 3];
     city.worked_tiles.clear();
     game.reconcile_city_workers();
-    assert_eq!(game.city_by_id(id).unwrap().worked_tiles, [coast]);
+    // Conquests Coast (1/0/2) and Forest (1/2/0) tie on food; the worker
+    // takes the Forest's shields over the Coast's commerce.
+    assert_eq!(game.city_by_id(id).unwrap().worked_tiles, [forest]);
 }
 
 fn kill_citizen_unit_kind() -> UnitKind {

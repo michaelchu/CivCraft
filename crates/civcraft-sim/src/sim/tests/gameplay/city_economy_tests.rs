@@ -122,7 +122,8 @@ impl Simulation {
         let mut city = self.cities[0].clone();
         let center = self.city_tile_yields(&city, 12, 24, true, None) == (2, 2, 1);
         self.tile_mut(12, 24).terrain = Terrain::Forest;
-        let minimum = self.city_tile_yields(&city, 12, 24, true, None) == (1, 3, 0);
+        // The center's road adds a commerce on Conquests Forest.
+        let minimum = self.city_tile_yields(&city, 12, 24, true, None) == (1, 3, 1);
         self.tile_mut(12, 24).terrain = Terrain::Plains;
         let neighbor = offset_native_by_map(12, 24, 1, 0);
         self.tile_mut(neighbor.0, neighbor.1).terrain = Terrain::Sea;

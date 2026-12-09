@@ -156,7 +156,9 @@ impl Simulation {
         let deemphasis = crate::rules::engine_rules::SettlementAiSettings::campaign()
             .growth_potential_deemphasis;
         let remaining = 19 * (68 / deemphasis);
-        let expected = f64::from(298.0_f32 + 100.0_f32 / 299.0 * 200.0 + remaining as f32);
+        // Defense tie-breaker: 100 / (10 + 10% Conquests Plains / 10) = 9
+        // (integer), times the defense emphasis of 20.
+        let expected = f64::from(298.0_f32 + 100.0_f32 / 299.0 * 180.0 + remaining as f32);
         let rounded = baseline.is_some_and(|value| (value - expected).abs() < 0.0001);
         let mut reservations = vec![0; self.tiles.len()];
         let reserved_tile = self

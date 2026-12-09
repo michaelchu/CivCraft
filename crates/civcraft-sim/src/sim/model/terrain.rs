@@ -218,7 +218,8 @@ mod terrain_tests {
     fn water_yields_and_resource_habitats_match_the_ruleset() {
         assert_eq!(Terrain::Coast.base_yields(), (1, 0, 2));
         assert_eq!(Terrain::Sea.base_yields(), (1, 0, 1));
-        assert_eq!(Terrain::Ocean.base_yields(), (1, 0, 0));
+        // Conquests BIQ: Ocean yields nothing on its own.
+        assert_eq!(Terrain::Ocean.base_yields(), (0, 0, 0));
         assert_eq!(Terrain::Coast.resource_options(), &[Resource::Fish]);
         for water in [Terrain::Sea, Terrain::Ocean] {
             assert_eq!(
@@ -233,11 +234,11 @@ mod terrain_tests {
         assert_eq!(Terrain::FloodPlains.base_yields(), (3, 0, 0));
         assert_eq!(Terrain::GrasslandShield.base_yields(), (2, 1, 0));
         assert_eq!(Terrain::GrasslandShield.irrigation_bonus(), 1);
-        // C2C3 Grassland takes no mine (`mining_shield_incr = 0`).
-        assert_eq!(Terrain::GrasslandShield.mine_bonus(), 0);
+        // Conquests Grassland takes a mine (+1 shield).
+        assert_eq!(Terrain::GrasslandShield.mine_bonus(), 1);
         assert_eq!(Terrain::GrasslandShield.road_trade_bonus(), 1);
         assert!(Terrain::GrasslandShield.irrigation_time() > 0);
-        assert_eq!(Terrain::GrasslandShield.mine_time(), 0);
+        assert!(Terrain::GrasslandShield.mine_time() > 0);
         assert_eq!(Terrain::FloodPlains.irrigation_bonus(), 1);
         assert!(Terrain::FloodPlains.irrigation_time() > 0);
         assert_eq!(Terrain::Marsh.name(), "Marsh");

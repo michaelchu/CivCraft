@@ -80,7 +80,8 @@ impl CityEconomySettings {
 }
 
 struct TileYieldRules {
-    terrains: std::collections::BTreeMap<&'static str, TerrainYields>,
+    /// Indexed by `Terrain as usize`: the Conquests terrain records.
+    terrains: [TerrainYields; Terrain::ALL.len()],
     roads: [RoadYields; 3],
 }
 
@@ -88,10 +89,7 @@ impl TileYieldRules {
     fn campaign() -> &'static Self {
         static RULES: OnceLock<TileYieldRules> = OnceLock::new();
         RULES.get_or_init(|| Self {
-            terrains: terrain_catalog::TERRAIN_SPECS
-                .iter()
-                .map(|spec| (spec.rule_name, spec.yields))
-                .collect(),
+            terrains: Terrain::ALL.map(Terrain::tile_yield_rules),
             roads: ["Road", "Railroad", "River"]
                 .map(|name| terrain_catalog::road_yields(name).expect("valid road yields")),
         })
@@ -450,7 +448,7 @@ impl Simulation {
             .with_celebrating(celebrating)
             .with_tile_override(tile_xy, tile);
         let rules = TileYieldRules::campaign();
-        let terrain = rules.terrains[tile.terrain.engine_rugged_rule_name()];
+        let terrain = rules.terrains[tile.terrain as usize];
         let mut output = terrain.base;
         if let Some(resource) = tile.active_resource().and_then(resource_name) {
             let resource = native_resource(resource);

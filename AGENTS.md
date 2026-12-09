@@ -439,6 +439,27 @@ Derive new unit properties the same way, once on `UnitRule`, rather than
 re-deriving them per consumer. This narrows the aircraft exception's statement
 that helicopters retain their existing rules; their capture rule follows Civ III.
 
+### Conquests terrain (definite source: `conquests.biq`)
+
+Applied 2026-12-09 under the authority order above. Terrain base yields,
+irrigation/mine/road bonuses, defense bonus, movement cost and city founding
+come from the 14 `TERR` records of `conquests.biq`, held in
+`rules::civ3_terrain` and checked against
+`tests/fixtures/civ3_terrain_records.json`. `Terrain` methods, city tile
+output (`economy/ruleset.rs`), `MovementRules` and the `CanMine`/
+`CanIrrigate` requirements all read that one table; a worker may build only
+an improvement that adds output. Grassland with Shield is Grassland plus one
+shield (Conquests Civilopedia mine table). Lake uses the Coast record.
+Glacier is not a Civ III terrain and keeps its C2C3 record. The Harbor adds
+a food on every water tile, Coast and Lake included (Civilopedia
+`BLDG_Harbor`). Civ III stores no per-terrain work times, so times stay on
+C2C3; Grassland and Plains mines, new under these rules, provisionally take
+Desert's time. Water keeps its C2C3 mining time as the Oil Platform build
+time. Freeciv still supplies nativity, terrain flags other than city
+founding, terrain-change results, climate and the fractal map generator's
+start-site scoring. Validate with the `civ3_terrain`, `terrain_catalog` and
+`terrain_work` tests.
+
 ### Recorded exception: volcanic eruptions (Civ III Conquests)
 
 The owner authorized eruptions on 2026-12-08. Each volcano erupts about once in

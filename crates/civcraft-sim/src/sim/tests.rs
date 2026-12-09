@@ -558,7 +558,9 @@ fn famine_destroys_size_one_city() {
 fn irrigation_uses_ruleset_water_enablers_and_conflicts_with_mines() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (x, y) = crate::test_support::seeded_map().starts[0];
-    game.tile_mut(x, y).terrain = Terrain::Hills;
+    // Plains take both irrigation and a mine in Conquests (Hills take no
+    // irrigation there).
+    game.tile_mut(x, y).terrain = Terrain::Plains;
     game.tile_mut(x, y).river = false;
     let adjacent: Vec<_> = game.map_wrap.eight_way_neighbors(x, y).collect();
     for &(neighbor_x, neighbor_y) in &adjacent {

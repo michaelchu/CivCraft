@@ -1,0 +1,16 @@
+[
+{"name": "Desert", "food": 0, "shields": 1, "commerce": 0, "irrigation_bonus": 1, "mining_bonus": 1, "road_bonus": 1, "defense_bonus": 10, "movement_cost": 1, "allow_cities": true},
+{"name": "Plains", "food": 1, "shields": 1, "commerce": 0, "irrigation_bonus": 1, "mining_bonus": 1, "road_bonus": 1, "defense_bonus": 10, "movement_cost": 1, "allow_cities": true},
+{"name": "Grassland", "food": 2, "shields": 0, "commerce": 0, "irrigation_bonus": 1, "mining_bonus": 1, "road_bonus": 1, "defense_bonus": 10, "movement_cost": 1, "allow_cities": true},
+{"name": "Tundra", "food": 1, "shields": 0, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 1, "road_bonus": 1, "defense_bonus": 10, "movement_cost": 1, "allow_cities": true},
+{"name": "Flood Plain", "food": 3, "shields": 0, "commerce": 0, "irrigation_bonus": 1, "mining_bonus": 0, "road_bonus": 1, "defense_bonus": 10, "movement_cost": 1, "allow_cities": true},
+{"name": "Hills", "food": 1, "shields": 1, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 2, "road_bonus": 1, "defense_bonus": 50, "movement_cost": 2, "allow_cities": true},
+{"name": "Mountains", "food": 0, "shields": 1, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 2, "road_bonus": 1, "defense_bonus": 100, "movement_cost": 3, "allow_cities": false},
+{"name": "Forest", "food": 1, "shields": 2, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 1, "defense_bonus": 25, "movement_cost": 2, "allow_cities": true},
+{"name": "Jungle", "food": 1, "shields": 0, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 1, "defense_bonus": 25, "movement_cost": 3, "allow_cities": true},
+{"name": "Marsh", "food": 1, "shields": 0, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 1, "defense_bonus": 20, "movement_cost": 2, "allow_cities": false},
+{"name": "Volcano", "food": 0, "shields": 3, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 0, "defense_bonus": 80, "movement_cost": 3, "allow_cities": false},
+{"name": "Coast", "food": 1, "shields": 0, "commerce": 2, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 0, "defense_bonus": 10, "movement_cost": 1, "allow_cities": false},
+{"name": "Sea", "food": 1, "shields": 0, "commerce": 1, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 0, "defense_bonus": 10, "movement_cost": 1, "allow_cities": false},
+{"name": "Ocean", "food": 0, "shields": 0, "commerce": 0, "irrigation_bonus": 0, "mining_bonus": 0, "road_bonus": 0, "defense_bonus": 10, "movement_cost": 1, "allow_cities": false}
+]

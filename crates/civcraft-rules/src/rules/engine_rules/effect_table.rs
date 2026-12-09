@@ -26,8 +26,8 @@ use super::EffectKind::{
 use super::RequirementKind::{
     Action, Activity, Age, Ai, Building, BuildingFlag, BuildingGenus, CityStatus, CityTile,
     DiplRel, Extra, ExtraFlag, Gov, GovFlag, MaxUnitsOnTile, MinCulture, MinSize, MinYear, Nation,
-    NationGroup, OutputType, Specialist, Tech, Terrain, TerrainAlter, TerrainClass, TerrainFlag,
-    UnitClass, UnitClassFlag, UnitState, UnitType, UnitTypeFlag,
+    NationGroup, OutputType, Specialist, Tech, Terrain, TerrainAlter, TerrainClass, UnitClass,
+    UnitClassFlag, UnitState, UnitType, UnitTypeFlag,
 };
 use super::RequirementRange::{Adjacent, City, Local, Player, Tile, World};
 use super::action_enablers::{Req, is, not, requirements};
@@ -286,7 +286,10 @@ static EFFECTS: &[Effect] = &[
     effect("harbor_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Sea", Local)]),
     effect("harbor_trireme_veteran", VeteranBuild, 1, None, &[is(Building, "Harbour", City), is(UnitClass, "Trireme", Local), not(UnitTypeFlag, "NonMil", Local), not(UnitTypeFlag, "NoVeteran", Local)]),
     effect("harbor_trireme_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Trireme", Local)]),
-    effect("harbor", OutputAddTile, 1, None, &[is(TerrainFlag, "Sea", Tile), is(Building, "Harbour", City), is(OutputType, "Food", Local)]),
+    // Conquests Civilopedia (BLDG_Harbor): coastal, sea and ocean squares
+    // all gain a food, so the Harbor covers every Oceanic tile, Coast and
+    // Lake included (C2C3 limits it to its "Sea"-flagged terrains).
+    effect("harbor", OutputAddTile, 1, None, &[is(TerrainClass, "Oceanic", Tile), is(Building, "Harbour", City), is(OutputType, "Food", Local)]),
     effect("hydro_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
     effect("hydro_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
     effect("hydro_plant_2", PolluProdPct, -50, None, &[is(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),

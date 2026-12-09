@@ -93,12 +93,20 @@ impl MovementRules {
         })?;
         Ok(TerrainMovementData {
             rule_name: spec.rule_name.to_owned(),
-            movement_cost: spec.movement_cost,
+            // Conquests movement cost; land irrigation and mine times are zero
+            // where the Conquests record gives no bonus (`Terrain::*_time`).
+            // Water keeps its C2C3 mining time: Civ III has no ocean worker
+            // job, and Deep Ocean's time is the Oil Platform build time.
+            movement_cost: terrain.movement_cost(),
             activity_times: TerrainActivityTimes {
                 base: spec.base_time,
                 road: spec.road_time,
-                irrigation: spec.irrigation_time,
-                mining: spec.mining_time,
+                irrigation: terrain.irrigation_time(),
+                mining: if terrain.is_water() {
+                    spec.mining_time
+                } else {
+                    terrain.mine_time()
+                },
                 cultivate: spec.cultivate_time,
                 plant: spec.plant_time,
                 transform: spec.transform_time,
@@ -119,15 +127,9 @@ impl MovementRules {
         &self,
         terrain: Terrain,
     ) -> Result<i32, MovementRulesError> {
-        // Volcano is a Civ III-only terrain identity. The C2C3 movement
-        // fallback is deliberately scoped to movement cost; all other
-        // terrain lookups (identity, flags, nativity, and work times) remain
-        // unsupported for Volcano.
-        let movement_terrain = match terrain {
-            Terrain::Volcano => Terrain::Mountains,
-            terrain => terrain,
-        };
-        Ok(self.terrain_data(movement_terrain)?.movement_cost)
+        // Conquests movement cost, defined for every terrain including
+        // Volcano (`rules::civ3_terrain`).
+        Ok(terrain.movement_cost())
     }
 
     /// Movement-point fragments per whole movement point; road `move_cost`
@@ -251,6 +253,10 @@ impl MovementRules {
         terrain: Terrain,
         flag: &str,
     ) -> Result<bool, MovementRulesError> {
+        // City founding follows the Conquests records, not the C2C3 flag.
+        if flag.eq_ignore_ascii_case(TerrainFlag::NoCities.rule_name()) {
+            return Ok(!terrain.allows_city());
+        }
         let rule_name = terrain
             .engine_rule_name()
             .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
@@ -277,21 +283,13 @@ impl MovementRules {
         Ok(spec.class_name())
     }
 
-    /// Freeciv `common/combat.c::get_defense_power` terrain stage. Volcano has
-    /// no direct terrain catalog identity; its combat terrain bonus is explicitly
-    /// mapped to Mountains.
+    /// Freeciv `common/combat.c::get_defense_power` terrain stage, using the
+    /// Conquests terrain defense bonus (`rules::civ3_terrain`).
     pub(super) fn terrain_defense_bonus(
         &self,
         terrain: Terrain,
     ) -> Result<i32, MovementRulesError> {
-        let rule_name = terrain.engine_rugged_rule_name();
-        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name).ok_or_else(|| {
-            MovementRulesError::MissingRecord {
-                namespace: "terrain".to_owned(),
-                rule_name: rule_name.to_owned(),
-            }
-        })?;
-        Ok(spec.defense_bonus)
+        Ok(terrain.defense_bonus())
     }
 
     pub(super) fn terrain_is_native_to_class(
@@ -1120,7 +1118,9 @@ mod tests {
 
     const UNIT_CLASS_ADAPTER: [(UnitClass, &str); 8] = UnitClass::RULE_NAMES;
 
-    /// Mirrors the civ2civ3 ruleset and Civ III behavior.
+    /// Work times, results and identity come from the civ2civ3 records;
+    /// movement cost, defense and which improvements exist come from the
+    /// Conquests records (`rules::civ3_terrain`).
     #[test]
     fn full_native_terrain_adapter_reads_costs_and_activity_times_from_ruleset_records() {
         let adapter = MovementRules::campaign();
@@ -1136,10 +1136,15 @@ mod tests {
             let spec = crate::rules::terrain_catalog::terrain_spec(source_name).unwrap();
             let adapted = adapter.terrain_data(terrain).unwrap();
             assert_eq!(adapted.rule_name, spec.rule_name, "{terrain:?}");
-            assert_eq!(adapted.movement_cost, spec.movement_cost, "{terrain:?}");
+            // `Terrain` reads the Conquests record (Glacier: its C2C3 one).
+            assert_eq!(
+                adapted.movement_cost,
+                terrain.movement_cost(),
+                "{terrain:?}"
+            );
             assert_eq!(
                 adapter.terrain_defense_bonus(terrain).unwrap(),
-                spec.defense_bonus,
+                terrain.defense_bonus(),
                 "{terrain:?}.defense_bonus"
             );
             assert_eq!(
@@ -1149,8 +1154,13 @@ mod tests {
             );
             assert_eq!(adapted.activity_times.base, spec.base_time);
             assert_eq!(adapted.activity_times.road, spec.road_time);
-            assert_eq!(adapted.activity_times.irrigation, spec.irrigation_time);
-            assert_eq!(adapted.activity_times.mining, spec.mining_time);
+            assert_eq!(adapted.activity_times.irrigation, terrain.irrigation_time());
+            let mining = if terrain.is_water() {
+                spec.mining_time
+            } else {
+                terrain.mine_time()
+            };
+            assert_eq!(adapted.activity_times.mining, mining, "{terrain:?}");
             assert_eq!(adapted.activity_times.cultivate, spec.cultivate_time);
             assert_eq!(adapted.activity_times.plant, spec.plant_time);
             assert_eq!(adapted.activity_times.transform, spec.transform_time);
@@ -1489,9 +1499,15 @@ mod tests {
                 );
             }
             for flag in TerrainFlag::ALL {
+                // City founding follows the Conquests records.
+                let expected = if flag == TerrainFlag::NoCities {
+                    !terrain.allows_city()
+                } else {
+                    spec.has_flag(flag.rule_name())
+                };
                 assert_eq!(
                     adapter.terrain_has_flag(terrain, flag).unwrap(),
-                    spec.has_flag(flag.rule_name()),
+                    expected,
                     "{terrain:?} / {flag:?}"
                 );
             }
@@ -1672,16 +1688,10 @@ mod tests {
     }
 
     #[test]
-    fn volcano_uses_mountains_movement_cost_without_a_terrain_identity_mapping() {
+    fn volcano_uses_its_conquests_record_without_a_terrain_identity_mapping() {
         let adapter = MovementRules::campaign();
-        assert_eq!(
-            adapter.terrain_movement_cost(Terrain::Volcano).unwrap(),
-            adapter.terrain_movement_cost(Terrain::Mountains).unwrap()
-        );
-        assert_eq!(
-            adapter.terrain_defense_bonus(Terrain::Volcano).unwrap(),
-            adapter.terrain_defense_bonus(Terrain::Mountains).unwrap()
-        );
+        assert_eq!(adapter.terrain_movement_cost(Terrain::Volcano).unwrap(), 3);
+        assert_eq!(adapter.terrain_defense_bonus(Terrain::Volcano).unwrap(), 80);
         assert!(matches!(
             adapter.terrain_data(Terrain::Volcano),
             Err(MovementRulesError::UnsupportedTerrain(Terrain::Volcano))

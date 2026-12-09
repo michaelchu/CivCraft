@@ -129,6 +129,69 @@ mod tests {
     use super::super::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
     use super::*;
 
+    /// City tile output reads each terrain's own Conquests record, so Civ III
+    /// identities no longer fall back to the C2C3 record they borrow.
+    #[test]
+    fn city_tiles_yield_their_conquests_terrain_record() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        let city = game.cities[0].clone();
+        let worked = offset_native_by_map(10, 20, 1, 0);
+        let yields = |game: &Simulation, terrain: Terrain, road: bool, mine: bool| {
+            let mut tile = game.tile(worked.0, worked.1).clone();
+            (tile.terrain, tile.resource, tile.river) = (terrain, None, false);
+            (tile.road, tile.mine, tile.irrigation, tile.railroad) = (road, mine, false, false);
+            game.ruleset_city_tile_yields(
+                &city,
+                worked,
+                &tile,
+                false,
+                false,
+                None,
+                super::super::Government::MONARCHY,
+            )
+        };
+        assert_eq!(yields(&game, Terrain::FloodPlains, false, false), (3, 0, 0));
+        assert_eq!(
+            yields(&game, Terrain::GrasslandShield, false, false),
+            (2, 1, 0)
+        );
+        assert_eq!(yields(&game, Terrain::Volcano, false, false), (0, 3, 0));
+        assert_eq!(yields(&game, Terrain::Grassland, false, true), (2, 1, 0));
+        assert_eq!(yields(&game, Terrain::Hills, true, false), (1, 1, 1));
+        assert_eq!(yields(&game, Terrain::Ocean, false, false), (0, 0, 0));
+    }
+
+    /// Conquests records decide where workers may mine or irrigate and where
+    /// cities may stand.
+    #[test]
+    fn workers_and_settlers_follow_conquests_terrain_rules() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        let (x, y) = (10, 20);
+        let tile = game.tile_mut(x, y);
+        (tile.terrain, tile.resource, tile.river) = (Terrain::Grassland, None, false);
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+        assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
+
+        let hills = offset_native_by_map(x, y, 2, 0);
+        let tile = game.tile_mut(hills.0, hills.1);
+        (tile.terrain, tile.resource, tile.river) = (Terrain::Hills, None, true);
+        let hill_worker = game.spawn_unit(HUMAN, UnitKind::Worker, hills.0, hills.1);
+        assert!(!game.apply(Command::Work(hill_worker, WorkKind::Irrigation)));
+
+        let marsh = offset_native_by_map(x, y, 0, 4);
+        let tile = game.tile_mut(marsh.0, marsh.1);
+        (tile.terrain, tile.resource) = (Terrain::Marsh, None);
+        let settler = game.spawn_unit(HUMAN, UnitKind::Settler, marsh.0, marsh.1);
+        assert!(!game.apply(Command::FoundCity(settler)));
+        game.tile_mut(marsh.0, marsh.1).terrain = Terrain::Plains;
+        assert!(game.apply(Command::FoundCity(settler)));
+    }
+
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn terrain_changes_follow_selected_ruleset_results_and_times() {
