@@ -721,3 +721,80 @@ fn space_race_progress_survives_save_and_reload() {
     assert_eq!(loaded.spaceship_progress(1)[3], 1);
     fs::remove_file(path).unwrap();
 }
+
+/// A save and reload in the middle of a campaign must not change what happens
+/// next. Goto orders are the one deliberate exception (load cancels every route
+/// and the units replan), so the reloaded copy gets them back before the
+/// comparison. Everything else the simulation reads must come from the save or
+/// be rebuilt exactly. Compares complete encoded campaigns every turn.
+#[test]
+fn reloaded_campaign_replays_identically_apart_from_cancelled_goto_orders() {
+    for seed in [42, 7, 99] {
+        let wrap = MapWrap::with_dimensions(36, 48).unwrap();
+        let mut straight = Simulation::new(crate::mapgen::generate_with_wrap(seed, wrap));
+        for _ in 0..30 {
+            straight.simulate_turn();
+        }
+        let path = temporary_save("reload-replay");
+        straight.save_campaign(&path).unwrap();
+        let mut reloaded = Simulation::load_campaign(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        reloaded.goto_orders = straight.goto_orders.clone();
+        for step in 1..=10 {
+            straight.simulate_turn();
+            reloaded.simulate_turn();
+            assert!(
+                straight.encode_campaign().unwrap() == reloaded.encode_campaign().unwrap(),
+                "seed {seed}: reloaded campaign diverged {step} turn(s) after the reload"
+            );
+        }
+    }
+}
+
+/// Counter-air production reads the last air raid on a nation (12 turns) and on
+/// a city (10 turns), so a reload inside that window must not make the AI forget
+/// a raid it had seen.
+#[test]
+fn air_threat_memory_survives_reload() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.ids.city = game.ids.city.max(2); // city 1 has been issued
+    game.ai.memory.air_raid_turn.insert((0, 1), game.turn);
+    game.ai.memory.city_bombed_turn.insert(1, game.turn);
+    let path = temporary_save("air-threat-memory");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.observed_air_raid_turn(0, 1), Some(game.turn));
+    assert_eq!(loaded.city_bombed_turn(1), Some(game.turn));
+}
+
+#[test]
+fn corrupt_air_threat_memory_is_rejected_by_loader() {
+    let corrupt: [fn(&mut Simulation); 4] = [
+        |game| {
+            game.ai.memory.air_raid_turn.insert((0, 0), 1);
+        },
+        |game| {
+            game.ai.memory.air_raid_turn.insert((0, 1), game.turn + 1);
+        },
+        |game| {
+            game.ai.memory.city_bombed_turn.insert(0, 1);
+        },
+        |game| {
+            let unissued = game.ids.city;
+            game.ai.memory.city_bombed_turn.insert(unissued, 1);
+        },
+    ];
+    for (index, apply) in corrupt.into_iter().enumerate() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        apply(&mut game);
+        let path = temporary_save("corrupt-air-threat");
+        game.save_campaign(&path).unwrap();
+        let error = Simulation::load_campaign(&path).err();
+        fs::remove_file(path).unwrap();
+        assert!(
+            error.is_some_and(|error| error.to_string().contains("air threat")),
+            "case {index} was accepted"
+        );
+    }
+}
