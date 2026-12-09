@@ -25,6 +25,8 @@ mod routes;
 mod sentry;
 mod transports;
 use std::{cmp::Reverse, collections::BinaryHeap, sync::OnceLock};
+#[cfg(any(test, feature = "desktop"))]
+pub use transports::TransportAction;
 
 pub(super) struct WorkerRouteZoneCache {
     city_owners: Vec<Option<usize>>,

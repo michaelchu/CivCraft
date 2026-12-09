@@ -90,7 +90,7 @@ pub enum Command {
     OrderGovernor {
         city_id: u32,
         values: crate::sim::GovernorSheet,
-        scopes: [crate::sim::Scope; crate::sim::ROWS],
+        scopes: crate::sim::GovernorScopes,
         default_for_new: bool,
     },
     SetCityGovernor {

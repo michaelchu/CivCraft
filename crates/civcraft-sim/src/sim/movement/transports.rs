@@ -3,6 +3,13 @@
 use super::super::military_observation;
 use super::{City, HUMAN, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
 
+/// Boarding or leaving a transport on the unit's own tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransportAction {
+    Board,
+    Deboard,
+}
+
 impl Simulation {
     pub(in crate::sim) fn is_port(&self, city: &City) -> bool {
         self.map_wrap
@@ -144,7 +151,7 @@ impl Simulation {
         })
     }
 
-    pub fn transport_action(&self, unit: &Unit) -> Option<&'static str> {
+    pub fn transport_action(&self, unit: &Unit) -> Option<TransportAction> {
         if unit.transport.is_some() {
             let can_exit = if unit.kind.is_fixed_wing_aircraft() {
                 self.refuel_site(unit.owner, unit.x, unit.y)
@@ -157,7 +164,7 @@ impl Simulation {
                     "Transport Deboard",
                     (unit.x, unit.y),
                 ))
-            .then_some("Deboard")
+            .then_some(TransportAction::Deboard)
         } else {
             (self.boarding_target(unit, unit.x, unit.y).is_some()
                 && self.action_available_for_unit_fail_closed(
@@ -165,7 +172,7 @@ impl Simulation {
                     "Transport Board",
                     (unit.x, unit.y),
                 ))
-            .then_some("Board")
+            .then_some(TransportAction::Board)
         }
     }
 
@@ -177,7 +184,7 @@ impl Simulation {
             && self.cargo_count(carrier.id) > 0
             && self.units.iter().any(|cargo| {
                 cargo.transport == Some(carrier.id)
-                    && self.transport_action(cargo) == Some("Deboard")
+                    && self.transport_action(cargo) == Some(TransportAction::Deboard)
             })
     }
 
@@ -192,14 +199,14 @@ impl Simulation {
             .units
             .iter()
             .filter(|unit| unit.transport == Some(carrier_id))
-            .filter(|unit| self.transport_action(unit) == Some("Deboard"))
+            .filter(|unit| self.transport_action(unit) == Some(TransportAction::Deboard))
             .map(|unit| unit.id)
             .collect();
         cargo.sort_unstable();
         let mut unloaded = false;
         for id in cargo {
             if let Some(index) = self.unit_index_by_id(id)
-                && self.transport_action(&self.units[index]) == Some("Deboard")
+                && self.transport_action(&self.units[index]) == Some(TransportAction::Deboard)
             {
                 self.set_transport(index, None);
                 unloaded = true;

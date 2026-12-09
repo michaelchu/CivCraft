@@ -5,6 +5,9 @@ use super::{
     draw_rectangle_lines, draw_text, measure_cached, screen_height, screen_width, ui_pointer,
 };
 
+use super::unit_text::move_points;
+use crate::sim::MovePoints;
+
 const MIN_WIDTH: f32 = 200.0;
 const ROW: f32 = 20.0;
 const RULE: f32 = 9.0;
@@ -36,10 +39,11 @@ fn unit_label(
     resting: bool,
     name: &str,
     (attack, defense): (i32, i32),
-    moves: &(String, i32),
+    moves: MovePoints,
 ) -> String {
     let verb = if resting { "Wake" } else { "Activate" };
-    format!("{verb} {name} ({attack}.{defense}.{}/{})", moves.0, moves.1)
+    let left = move_points(moves);
+    format!("{verb} {name} ({attack}.{defense}.{left}/{})", moves.full)
 }
 
 impl Game {
@@ -88,7 +92,7 @@ impl Game {
                 view.resting,
                 view.kind.name(),
                 (view.attack, view.defense),
-                &view.moves,
+                view.moves,
             );
             let action = if view.resting {
                 UiAction::WakeUnit(id)
@@ -241,13 +245,17 @@ mod tests {
 
     #[test]
     fn a_unit_line_says_what_picking_it_does_and_what_it_has_left() {
-        let moves = ("1".to_owned(), 1);
+        let moves = crate::sim::MovePoints {
+            left: 6,
+            fragments: 6,
+            full: 1,
+        };
         assert_eq!(
-            unit_label(false, "Worker", (0, 0), &moves),
+            unit_label(false, "Worker", (0, 0), moves),
             "Activate Worker (0.0.1/1)"
         );
         assert_eq!(
-            unit_label(true, "Spearman", (1, 2), &moves),
+            unit_label(true, "Spearman", (1, 2), moves),
             "Wake Spearman (1.2.1/1)"
         );
     }

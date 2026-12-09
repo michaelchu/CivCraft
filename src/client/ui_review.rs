@@ -584,14 +584,20 @@ impl Game {
             scenes::CITY_GOVERNOR => {
                 self.selection.city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
-                self.perform_action(UiAction::GovernorList(Some((0, false))));
+                self.perform_action(UiAction::GovernorList(Some((
+                    crate::sim::GovernorSetting::General(crate::sim::GeneralOrder::ManageMoods),
+                    false,
+                ))));
                 return;
             }
             scenes::CITY_GOVERNOR_PRODUCTION => {
                 self.selection.city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
                 self.perform_action(UiAction::GovernorTab(true));
-                self.perform_action(UiAction::GovernorList(Some((9, true))));
+                self.perform_action(UiAction::GovernorList(Some((
+                    crate::sim::GovernorSetting::Produce(crate::sim::ProductionKind::Artillery),
+                    true,
+                ))));
                 return;
             }
             scenes::OUTBREAK => {

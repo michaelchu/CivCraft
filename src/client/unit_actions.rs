@@ -1,6 +1,7 @@
 //! Unit-specific action availability and control construction.
 
 use super::hud::{ConsoleArt, HudIcon, button_state, draw_hud_card, draw_hud_icon};
+use super::unit_text::{automate_label, transport_label, work_order_label};
 use super::{
     Color, Game, HUD_MARGIN, Production, Rect, UiAction, UnitKind, WHITE, WorkKind, draw_circle,
     draw_text, fit_text, measure_cached, screen_height, screen_width, short_unit_name, ui_pointer,
@@ -115,8 +116,12 @@ impl Game {
                         view.nuclear_strike,
                     ));
                 }
-                if let Some(label) = &view.transport_action {
-                    entries.push((format!("{label} [L]"), UiAction::BoardOrDeboard, true));
+                if let Some(action) = view.transport_action {
+                    entries.push((
+                        transport_label(action).to_owned(),
+                        UiAction::BoardOrDeboard,
+                        true,
+                    ));
                 }
                 if view.unload_all {
                     entries.push(("Unload all".to_owned(), UiAction::UnloadAll, true));
@@ -130,14 +135,18 @@ impl Game {
                 if let Some(enabled) = view.found_city {
                     entries.push(("Found city [B]".to_owned(), UiAction::FoundCity, enabled));
                 }
-                if let Some((label, enabled)) = &view.road_action {
-                    entries.push((label.clone(), UiAction::Road, *enabled));
-                }
-                if let Some((label, enabled)) = &view.irrigation_action {
-                    entries.push((label.clone(), UiAction::Irrigate, *enabled));
-                }
-                if let Some((label, enabled)) = &view.mine_action {
-                    entries.push((label.clone(), UiAction::Mine, *enabled));
+                for (work, offered, action) in [
+                    (view.road_work, view.road_action, UiAction::Road),
+                    (
+                        view.irrigation_work,
+                        view.irrigation_action,
+                        UiAction::Irrigate,
+                    ),
+                    (view.mine_work, view.mine_action, UiAction::Mine),
+                ] {
+                    if let Some(enabled) = offered {
+                        entries.push((work_order_label(work), action, enabled));
+                    }
                 }
                 for &kind in &view.terrain_work {
                     let label = match kind {
@@ -151,33 +160,33 @@ impl Game {
                         view.work_left == 0,
                     ));
                 }
-                for (target, label) in &view.clean_targets {
+                for &target in &view.clean_targets {
                     entries.insert(
                         0,
                         (
-                            format!("Clean {label}"),
-                            UiAction::TerrainWork(WorkKind::Clean(*target)),
+                            format!("Clean {}", target.name()),
+                            UiAction::TerrainWork(WorkKind::Clean(target)),
                             view.work_left == 0,
                         ),
                     );
                 }
-                for (base, name) in &view.base_work {
+                for &base in &view.base_work {
                     entries.push((
-                        format!("Build {name}"),
-                        UiAction::TerrainWork(WorkKind::BuildBase(*base)),
+                        format!("Build {}", base.name()),
+                        UiAction::TerrainWork(WorkKind::BuildBase(base)),
                         view.work_left == 0,
                     ));
                 }
-                for (target, name) in &view.pillage_targets {
+                for &target in &view.pillage_targets {
                     entries.push((
-                        format!("Pillage {name}"),
-                        UiAction::TerrainWork(WorkKind::Pillage(*target)),
+                        format!("Pillage {}", target.name()),
+                        UiAction::TerrainWork(WorkKind::Pillage(target)),
                         view.work_left == 0,
                     ));
                 }
                 entries.push(("Go to [G]".to_owned(), UiAction::BeginGoto, true));
                 entries.push(("Sentry [Y]".to_owned(), UiAction::Sentry, true));
-                automate_explores = view.automate_label.contains("Explor");
+                automate_explores = view.automate_explores;
                 if view.fortify {
                     entries.push(("Fortify [F]".to_owned(), UiAction::Fortify, true));
                 }
@@ -185,8 +194,11 @@ impl Game {
                     entries.push(("Set home city [H]".to_owned(), UiAction::HomeCity, true));
                 }
                 if view.automate {
-                    let label = view.automate_label;
-                    entries.push((format!("{label} [A / X]"), UiAction::Automate, true));
+                    entries.push((
+                        automate_label(view.automate_explores).to_owned(),
+                        UiAction::Automate,
+                        true,
+                    ));
                 }
                 entries.push(("Skip turn [Space]".to_owned(), UiAction::Skip, true));
                 entries.push(("Wait [W]".to_owned(), UiAction::Wait, true));

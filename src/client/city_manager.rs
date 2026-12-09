@@ -5,24 +5,70 @@ use super::{
     screen_height, screen_width, ui_pointer, vec2,
 };
 use crate::client::ui::{DARK_INK, centred, sprite, wrap};
-use crate::sim::{CATEGORIES, FIRST_CATEGORY, GovernorSheet, ROWS, Scope};
+use crate::sim::{
+    Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind, Scope,
+};
+
+/// The popup's rows, page by page, as Civ III lays them out: the General
+/// orders, then one row per kind of production.
+fn page_rows(production_page: bool) -> Vec<GovernorSetting> {
+    if production_page {
+        ProductionKind::ALL
+            .into_iter()
+            .map(GovernorSetting::Produce)
+            .collect()
+    } else {
+        GeneralOrder::ALL
+            .into_iter()
+            .map(GovernorSetting::General)
+            .collect()
+    }
+}
+
+/// A row's place in the popup, counted across both pages: the line its label
+/// follows in `labels.txt`.
+fn popup_row(setting: GovernorSetting) -> usize {
+    match setting {
+        GovernorSetting::General(order) => order as usize,
+        GovernorSetting::Produce(kind) => GeneralOrder::ALL.len() + kind as usize,
+    }
+}
+
+const ROWS: usize = GeneralOrder::ALL.len() + ProductionKind::ALL.len();
+
+/// The list entry a setting shows: No or Yes, or Never, Sometimes or Often.
+fn choice_of(sheet: &GovernorSheet, setting: GovernorSetting) -> usize {
+    match setting {
+        GovernorSetting::General(order) => usize::from(sheet.order(order)),
+        GovernorSetting::Produce(kind) => sheet.frequency(kind) as usize,
+    }
+}
+
+fn choose(sheet: &mut GovernorSheet, setting: GovernorSetting, choice: usize) {
+    match setting {
+        GovernorSetting::General(order) => sheet.set_order(order, choice != 0),
+        GovernorSetting::Produce(kind) => {
+            sheet.set_frequency(kind, Frequency::ALL[choice.min(Frequency::ALL.len() - 1)]);
+        }
+    }
+}
 
 /// The popup in progress: nothing changes until its O.
 #[derive(Clone, Copy)]
 pub(crate) struct GovernorDraft {
     pub(super) values: GovernorSheet,
-    pub(super) scopes: [Scope; ROWS],
+    pub(super) scopes: GovernorScopes,
     pub(super) default_for_new: bool,
     pub(super) production_page: bool,
     /// The row whose list is open, and whether it is its list of cities.
-    pub(super) open: Option<(usize, bool)>,
+    pub(super) open: Option<(GovernorSetting, bool)>,
 }
 
 impl GovernorDraft {
     pub(super) fn new(values: GovernorSheet) -> Self {
         Self {
             values,
-            scopes: [Scope::City; ROWS],
+            scopes: GovernorScopes::default(),
             default_for_new: false,
             production_page: false,
             open: None,
@@ -56,7 +102,7 @@ impl GovernorWords {
             "Never build Wonders",
             "Never build Small Wonders",
         ];
-        let kinds: [&str; CATEGORIES] = [
+        let kinds: [&str; ProductionKind::ALL.len()] = [
             "Offensive Ground Units",
             "Defensive Ground Units",
             "Artillery",
@@ -78,7 +124,10 @@ impl GovernorWords {
             tabs: [line(1, "General"), line(2, "Production")],
             rows: std::array::from_fn(|row| match general.get(row) {
                 Some(ours) => line(3 + row, ours),
-                None => line(3 + row, &format!("Produce {}", kinds[row - FIRST_CATEGORY])),
+                None => line(
+                    3 + row,
+                    &format!("Produce {}", kinds[row - GeneralOrder::ALL.len()]),
+                ),
             }),
             priorities: [line(25, "Never"), line(26, "Sometimes"), line(27, "Often")],
             scopes: [
@@ -92,11 +141,10 @@ impl GovernorWords {
     }
 
     /// What a row can be set to.
-    fn choices(&self, row: usize) -> &[String] {
-        if row < FIRST_CATEGORY {
-            &self.no_yes
-        } else {
-            &self.priorities
+    fn choices(&self, setting: GovernorSetting) -> &[String] {
+        match setting {
+            GovernorSetting::General(_) => &self.no_yes,
+            GovernorSetting::Produce(_) => &self.priorities,
         }
     }
 }
@@ -156,20 +204,18 @@ impl Game {
             hit
         };
 
-        let rows = if draft.production_page {
-            FIRST_CATEGORY..ROWS
-        } else {
-            0..FIRST_CATEGORY
-        };
-        let first = rows.start;
-        for row in rows {
-            let y = 175.0 + (row - first) as f32 * ROW;
+        let rows = page_rows(draft.production_page);
+        for (place, &row) in rows.iter().enumerate() {
+            let y = 175.0 + place as f32 * ROW;
             // A long label takes a second line, as in Civ III.
-            for (line, label) in wrap(&words.rows[row], 15, 180.0).iter().enumerate() {
+            for (line, label) in wrap(&words.rows[popup_row(row)], 15, 180.0)
+                .iter()
+                .enumerate()
+            {
                 text(label, 177.0, y + 13.0 + line as f32 * 13.0, DARK_INK);
             }
             text(&words.within, 577.0, y + 13.0, DARK_INK);
-            let choice = &words.choices(row)[usize::from(draft.values[row])];
+            let choice = &words.choices(row)[choice_of(&draft.values, row)];
             let value = dropdown(358.0, y, choice);
             actions.push((value, UiAction::GovernorList(Some((row, false)))));
             let scope = &words.scopes[draft.scopes[row] as usize];
@@ -196,7 +242,10 @@ impl Game {
         let Some((row, cities)) = draft.open else {
             return;
         };
-        let top = 197.0 + (row - first) as f32 * ROW;
+        let Some(place) = rows.iter().position(|&shown| shown == row) else {
+            return;
+        };
+        let top = 197.0 + place as f32 * ROW;
         let x = if cities { 618.0 } else { 358.0 };
         // A click anywhere else only puts the list away.
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
@@ -217,7 +266,7 @@ impl Game {
             if cities {
                 changed.scopes[row] = SCOPES[choice];
             } else {
-                changed.values[row] = choice as u8;
+                choose(&mut changed.values, row, choice);
             }
             actions.push((hit, UiAction::GovernorChoice(Box::new(changed))));
         }

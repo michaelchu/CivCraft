@@ -428,7 +428,7 @@ fn automated_crusader_explores_and_never_takes_terrain_work() {
     game.refresh_visibility();
 
     let view = game.unit_action_view(id).unwrap();
-    assert_eq!(view.automate_label, "Explore");
+    assert!(view.automate_explores);
     assert!(view.automate);
 
     assert!(game.apply(Command::Automate(id)));

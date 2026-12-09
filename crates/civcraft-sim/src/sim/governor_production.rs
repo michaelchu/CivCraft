@@ -1,36 +1,186 @@
-//! The City Governor's order sheet and what it builds, as Civ III lays them out.
+//! The City Governor's orders and what it builds, as Civ III defines them.
 
 use super::{Building, CityGovernor, GovernorOrders, HUMAN, Production, Simulation, UnitKind};
 use crate::rules::Genus;
 
-/// The rows of the popup: seven on General, then one per kind of production.
-pub const ROWS: usize = 22;
-pub(super) const MANAGE_PRODUCTION: usize = 4;
-const NO_WONDERS: usize = 5;
-const NO_SMALL_WONDERS: usize = 6;
-pub const FIRST_CATEGORY: usize = 7;
-pub const CATEGORIES: usize = 15;
+/// An order on the governor's General page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GeneralOrder {
+    ManageMoods,
+    EmphasizeFood,
+    EmphasizeProduction,
+    EmphasizeCommerce,
+    ManageProduction,
+    NoWonders,
+    NoSmallWonders,
+}
 
-// The kinds, in the order Civ III lists them.
-const OFFENSE: usize = 0;
-const DEFENSE: usize = 1;
-const ARTILLERY: usize = 2;
-const SETTLERS: usize = 3;
-const WORKERS: usize = 4;
-const NAVAL: usize = 5;
-const AIR: usize = 6;
-const GROWTH: usize = 7;
-const SHIELDS: usize = 8;
-const HAPPINESS: usize = 9;
-const SCIENCE: usize = 10;
-const WEALTH: usize = 11;
-const TRADE: usize = 12;
-const EXPLORATION: usize = 13;
-const CULTURE: usize = 14;
+const GENERAL_ORDERS: usize = 7;
 
-/// A value per row: No or Yes on the General rows, and Never, Sometimes or
-/// Often on the others.
-pub type GovernorSheet = [u8; ROWS];
+impl GeneralOrder {
+    pub const ALL: [Self; GENERAL_ORDERS] = [
+        Self::ManageMoods,
+        Self::EmphasizeFood,
+        Self::EmphasizeProduction,
+        Self::EmphasizeCommerce,
+        Self::ManageProduction,
+        Self::NoWonders,
+        Self::NoSmallWonders,
+    ];
+}
+
+/// A kind of production the governor can be told to favor, in the order
+/// Civ III lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProductionKind {
+    Offense,
+    Defense,
+    Artillery,
+    Settlers,
+    Workers,
+    Naval,
+    Air,
+    Growth,
+    Shields,
+    Happiness,
+    Science,
+    Wealth,
+    Trade,
+    Exploration,
+    Culture,
+}
+
+const CATEGORIES: usize = 15;
+
+impl ProductionKind {
+    pub const ALL: [Self; CATEGORIES] = [
+        Self::Offense,
+        Self::Defense,
+        Self::Artillery,
+        Self::Settlers,
+        Self::Workers,
+        Self::Naval,
+        Self::Air,
+        Self::Growth,
+        Self::Shields,
+        Self::Happiness,
+        Self::Science,
+        Self::Wealth,
+        Self::Trade,
+        Self::Exploration,
+        Self::Culture,
+    ];
+}
+
+/// How often the governor builds a kind of production. Often has twice the
+/// share of Sometimes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Frequency {
+    Never,
+    Sometimes,
+    Often,
+}
+
+impl Frequency {
+    pub const ALL: [Self; 3] = [Self::Never, Self::Sometimes, Self::Often];
+
+    /// Turns out of the governor's rotation: 0, 1 or 2.
+    fn shares(self) -> u8 {
+        self as u8
+    }
+
+    fn from_shares(shares: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(shares)).copied()
+    }
+}
+
+/// One of the governor's orders, wherever the client shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GovernorSetting {
+    General(GeneralOrder),
+    Produce(ProductionKind),
+}
+
+impl GovernorSetting {
+    pub fn all() -> impl Iterator<Item = Self> {
+        let general = GeneralOrder::ALL.into_iter().map(Self::General);
+        general.chain(ProductionKind::ALL.into_iter().map(Self::Produce))
+    }
+}
+
+/// A city's governor orders: Yes or No for each General order, and how
+/// often to build each kind of production.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(into = "SavedSheet", try_from = "SavedSheet")]
+pub struct GovernorSheet {
+    general: [bool; GENERAL_ORDERS],
+    produce: [Frequency; CATEGORIES],
+}
+
+impl GovernorSheet {
+    pub fn order(&self, order: GeneralOrder) -> bool {
+        self.general[order as usize]
+    }
+
+    pub fn set_order(&mut self, order: GeneralOrder, value: bool) {
+        self.general[order as usize] = value;
+    }
+
+    pub fn frequency(&self, kind: ProductionKind) -> Frequency {
+        self.produce[kind as usize]
+    }
+
+    pub fn set_frequency(&mut self, kind: ProductionKind, value: Frequency) {
+        self.produce[kind as usize] = value;
+    }
+
+    fn copy_setting(&mut self, from: &Self, setting: GovernorSetting) {
+        match setting {
+            GovernorSetting::General(order) => self.set_order(order, from.order(order)),
+            GovernorSetting::Produce(kind) => self.set_frequency(kind, from.frequency(kind)),
+        }
+    }
+}
+
+/// The save format of a [`GovernorSheet`], unchanged from when the sheet was
+/// stored row by row: the General orders as 0 or 1 in [`GeneralOrder::ALL`]
+/// order, then each kind's shares (0 to 2) in [`ProductionKind::ALL`] order.
+type SavedSheet = [u8; GENERAL_ORDERS + CATEGORIES];
+
+impl From<GovernorSheet> for SavedSheet {
+    fn from(sheet: GovernorSheet) -> Self {
+        let general = sheet.general.map(u8::from);
+        let produce = sheet.produce.map(Frequency::shares);
+        std::array::from_fn(|at| match at.checked_sub(GENERAL_ORDERS) {
+            None => general[at],
+            Some(kind) => produce[kind],
+        })
+    }
+}
+
+impl TryFrom<SavedSheet> for GovernorSheet {
+    type Error = String;
+
+    fn try_from(saved: SavedSheet) -> Result<Self, String> {
+        let (general, produce) = saved.split_at(GENERAL_ORDERS);
+        let mut sheet = Self {
+            general: [false; GENERAL_ORDERS],
+            produce: [Frequency::Never; CATEGORIES],
+        };
+        for (slot, &value) in sheet.general.iter_mut().zip(general) {
+            *slot = match value {
+                0 => false,
+                1 => true,
+                _ => return Err(format!("governor order {value} is not 0 or 1")),
+            };
+        }
+        for (slot, &value) in sheet.produce.iter_mut().zip(produce) {
+            *slot = Frequency::from_shares(value)
+                .ok_or_else(|| format!("governor production share {value} is above 2"))?;
+        }
+        Ok(sheet)
+    }
+}
 
 /// Which cities an order is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,6 +189,33 @@ pub enum Scope {
     City,
     All,
     Continent,
+}
+
+/// The cities each of a sheet's orders goes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GovernorScopes {
+    general: [Scope; GENERAL_ORDERS],
+    produce: [Scope; CATEGORIES],
+}
+
+impl std::ops::Index<GovernorSetting> for GovernorScopes {
+    type Output = Scope;
+
+    fn index(&self, setting: GovernorSetting) -> &Scope {
+        match setting {
+            GovernorSetting::General(order) => &self.general[order as usize],
+            GovernorSetting::Produce(kind) => &self.produce[kind as usize],
+        }
+    }
+}
+
+impl std::ops::IndexMut<GovernorSetting> for GovernorScopes {
+    fn index_mut(&mut self, setting: GovernorSetting) -> &mut Scope {
+        match setting {
+            GovernorSetting::General(order) => &mut self.general[order as usize],
+            GovernorSetting::Produce(kind) => &mut self.produce[kind as usize],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -54,8 +231,8 @@ pub struct ProductionOrders {
 impl Default for ProductionOrders {
     fn default() -> Self {
         let mut priority = [1; CATEGORIES];
-        priority[SETTLERS] = 0;
-        priority[WORKERS] = 0;
+        priority[ProductionKind::Settlers as usize] = 0;
+        priority[ProductionKind::Workers as usize] = 0;
         Self {
             manage: false,
             no_wonders: false,
@@ -78,12 +255,12 @@ impl ProductionOrders {
 }
 
 /// Whether a building serves a kind. One can serve several.
-fn serves(building: Building, category: usize) -> bool {
+fn serves(building: Building, kind: ProductionKind) -> bool {
     use Building as B;
     let name = building.data().name;
     let listed = |list: &[B]| list.contains(&building);
-    match category {
-        GROWTH => listed(&[
+    match kind {
+        ProductionKind::Growth => listed(&[
             B::GRANARY,
             B::AQUEDUCT,
             B::HOSPITAL,
@@ -91,7 +268,7 @@ fn serves(building: Building, category: usize) -> bool {
             B::PYRAMIDS,
             B::LONGEVITY,
         ]),
-        SHIELDS => listed(&[
+        ProductionKind::Shields => listed(&[
             B::FACTORY,
             B::MFG_PLANT,
             B::POWER_PLANT,
@@ -102,7 +279,7 @@ fn serves(building: Building, category: usize) -> bool {
             B::IRON_WORKS,
             B::HOOVER_DAM,
         ]),
-        HAPPINESS => listed(&[
+        ProductionKind::Happiness => listed(&[
             B::TEMPLE,
             B::CATHEDRAL,
             B::COLOSSEUM,
@@ -115,7 +292,7 @@ fn serves(building: Building, category: usize) -> bool {
             B::ORACLE,
             B::UNIVERSAL_SUFFRAGE,
         ]),
-        SCIENCE => listed(&[
+        ProductionKind::Science => listed(&[
             B::LIBRARY,
             B::UNIVERSITY,
             B::RESEARCH_LAB,
@@ -125,7 +302,7 @@ fn serves(building: Building, category: usize) -> bool {
             B::THEORY_OF_EVOLUTION,
             B::SETI_PROGRAM,
         ]),
-        WEALTH => listed(&[
+        ProductionKind::Wealth => listed(&[
             B::MARKETPLACE,
             B::BANK,
             B::STOCK_EXCHANGE,
@@ -134,36 +311,38 @@ fn serves(building: Building, category: usize) -> bool {
             B::A_SMITHS_TRADING_CO,
             B::FORBIDDEN_PALACE,
         ]),
-        TRADE => listed(&[B::AIRPORT, B::HARBOR, B::COLOSSUS]) || name == "Commercial Dock",
-        EXPLORATION => listed(&[B::LIGHTHOUSE, B::MAGELLANS_EXPEDITION]),
-        CULTURE => building.data().culture_per_turn > 0,
+        ProductionKind::Trade => {
+            listed(&[B::AIRPORT, B::HARBOR, B::COLOSSUS]) || name == "Commercial Dock"
+        }
+        ProductionKind::Exploration => listed(&[B::LIGHTHOUSE, B::MAGELLANS_EXPEDITION]),
+        ProductionKind::Culture => building.data().culture_per_turn > 0,
         _ => false,
     }
 }
 
 /// The kind a unit is, and how good it is at that.
-fn unit_role(kind: UnitKind) -> Option<(usize, i32)> {
+fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
     if kind == UnitKind::Army || kind.is_nuclear_weapon() || kind.is_missile() {
         return None;
     }
     let stats = kind.stats();
     let bombard = kind.bombard_strength();
     Some(if stats.can_found {
-        (SETTLERS, 0)
+        (ProductionKind::Settlers, 0)
     } else if stats.can_work {
-        (WORKERS, 0)
+        (ProductionKind::Workers, 0)
     } else if matches!(kind, UnitKind::Scout | UnitKind::Explorer) {
-        (EXPLORATION, stats.moves)
+        (ProductionKind::Exploration, stats.moves)
     } else if kind.is_aircraft() {
-        (AIR, stats.attack + bombard)
+        (ProductionKind::Air, stats.attack + bombard)
     } else if kind.is_naval() {
-        (NAVAL, stats.attack + stats.defense)
+        (ProductionKind::Naval, stats.attack + stats.defense)
     } else if stats.attack == 0 && bombard > 0 {
-        (ARTILLERY, bombard)
+        (ProductionKind::Artillery, bombard)
     } else if stats.attack > stats.defense {
-        (OFFENSE, stats.attack)
+        (ProductionKind::Offense, stats.attack)
     } else if stats.defense > 0 {
-        (DEFENSE, stats.defense)
+        (ProductionKind::Defense, stats.defense)
     } else {
         return None;
     })
@@ -184,31 +363,38 @@ impl Simulation {
             .get(&id)
             .copied()
             .unwrap_or_default();
-        let mut sheet = [0; ROWS];
-        for (row, value) in [
-            citizens.moods,
-            citizens.food,
-            citizens.production,
-            citizens.commerce,
-            production.manage,
-            production.no_wonders,
-            production.no_small_wonders,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            sheet[row] = u8::from(value);
+        let mut sheet = GovernorSheet {
+            general: [false; GENERAL_ORDERS],
+            produce: [Frequency::Never; CATEGORIES],
+        };
+        for order in GeneralOrder::ALL {
+            let value = match order {
+                GeneralOrder::ManageMoods => citizens.moods,
+                GeneralOrder::EmphasizeFood => citizens.food,
+                GeneralOrder::EmphasizeProduction => citizens.production,
+                GeneralOrder::EmphasizeCommerce => citizens.commerce,
+                GeneralOrder::ManageProduction => production.manage,
+                GeneralOrder::NoWonders => production.no_wonders,
+                GeneralOrder::NoSmallWonders => production.no_small_wonders,
+            };
+            sheet.set_order(order, value);
         }
-        sheet[FIRST_CATEGORY..].copy_from_slice(&production.priority);
+        for kind in ProductionKind::ALL {
+            let shares = production.priority[kind as usize];
+            sheet.set_frequency(
+                kind,
+                Frequency::from_shares(shares).unwrap_or(Frequency::Often),
+            );
+        }
         sheet
     }
 
     fn set_governor_sheet(&mut self, id: u32, sheet: GovernorSheet) {
         let citizens = GovernorOrders {
-            moods: sheet[0] != 0,
-            food: sheet[1] != 0,
-            production: sheet[2] != 0,
-            commerce: sheet[3] != 0,
+            moods: sheet.order(GeneralOrder::ManageMoods),
+            food: sheet.order(GeneralOrder::EmphasizeFood),
+            production: sheet.order(GeneralOrder::EmphasizeProduction),
+            commerce: sheet.order(GeneralOrder::EmphasizeCommerce),
         };
         // Orders already being carried out keep their settings.
         if self
@@ -223,10 +409,10 @@ impl Simulation {
             self.governors.cities.insert(id, citizens.governor());
         }
         let orders = self.governors.production.entry(id).or_default();
-        orders.manage = sheet[MANAGE_PRODUCTION] != 0;
-        orders.no_wonders = sheet[NO_WONDERS] != 0;
-        orders.no_small_wonders = sheet[NO_SMALL_WONDERS] != 0;
-        orders.priority.copy_from_slice(&sheet[FIRST_CATEGORY..]);
+        orders.manage = sheet.order(GeneralOrder::ManageProduction);
+        orders.no_wonders = sheet.order(GeneralOrder::NoWonders);
+        orders.no_small_wonders = sheet.order(GeneralOrder::NoSmallWonders);
+        orders.priority = sheet.produce.map(Frequency::shares);
     }
 
     /// The popup's O: this city takes the whole sheet, and each row also
@@ -235,19 +421,12 @@ impl Simulation {
         &mut self,
         id: u32,
         values: GovernorSheet,
-        scopes: [Scope; ROWS],
+        scopes: GovernorScopes,
         default_for_new: bool,
     ) -> bool {
         let Some(city) = self.city_by_id(id).filter(|city| city.owner == HUMAN) else {
             return false;
         };
-        if values
-            .iter()
-            .enumerate()
-            .any(|(row, &value)| value > if row < FIRST_CATEGORY { 1 } else { 2 })
-        {
-            return false;
-        }
         let land = self.continent_labels();
         let home = land[self.map_wrap.index(city.x, city.y)];
         let others: Vec<_> = self
@@ -263,9 +442,10 @@ impl Simulation {
         for (other, near) in others {
             let mut sheet = self.governor_sheet(other);
             let before = sheet;
-            for row in 0..ROWS {
-                if scopes[row] == Scope::All || (scopes[row] == Scope::Continent && near) {
-                    sheet[row] = values[row];
+            for setting in GovernorSetting::all() {
+                let scope = scopes[setting];
+                if scope == Scope::All || (scope == Scope::Continent && near) {
+                    sheet.copy_setting(&values, setting);
                 }
             }
             if sheet != before {
@@ -291,7 +471,7 @@ impl Simulation {
             Some(capital) => self.governor_sheet(capital),
             None => self.governors.default.unwrap_or_else(|| {
                 let mut sheet = self.governor_sheet(id);
-                sheet[0] = 1;
+                sheet.set_order(GeneralOrder::ManageMoods, true);
                 sheet
             }),
         };
@@ -327,7 +507,7 @@ impl Simulation {
             })
             .collect();
         // The strongest unit of a kind, or else its cheapest building.
-        let best = |category: usize| {
+        let best = |category: ProductionKind| {
             units
                 .iter()
                 .filter(|(_, (role, _))| *role == category)
@@ -341,15 +521,18 @@ impl Simulation {
                         .map(|&building| Production::Building(building))
                 })
         };
-        let (category, choice) = (0..CATEGORIES)
-            .filter(|&category| orders.priority[category] > 0)
+        let (category, choice) = ProductionKind::ALL
+            .into_iter()
+            .filter(|&category| orders.priority[category as usize] > 0)
             .filter_map(|category| best(category).map(|choice| (category, choice)))
             .min_by(|&(a, _), &(b, _)| {
-                let share =
-                    |c: usize| f64::from(orders.served[c] + 1) / f64::from(orders.priority[c]);
+                let share = |c: ProductionKind| {
+                    let c = c as usize;
+                    f64::from(orders.served[c] + 1) / f64::from(orders.priority[c])
+                };
                 share(a).total_cmp(&share(b))
             })?;
-        self.governors.production.get_mut(&id)?.served[category] += 1;
+        self.governors.production.get_mut(&id)?.served[category as usize] += 1;
         Some(choice)
     }
 }
@@ -358,6 +541,9 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Terrain};
     use super::*;
+    use GeneralOrder as G;
+    use GovernorSetting::{General, Produce};
+    use ProductionKind as K;
 
     /// A grassland world with one human city and no units.
     fn world() -> (Simulation, u32) {
@@ -368,12 +554,26 @@ mod tests {
         (game, id)
     }
 
-    fn order(game: &mut Simulation, id: u32, changes: &[(usize, u8)], scope: Scope, keep: bool) {
+    /// Sets one order: 0 or 1 for a General order, 0 to 2 for a kind.
+    fn set(sheet: &mut GovernorSheet, setting: GovernorSetting, value: u8) {
+        match setting {
+            General(order) => sheet.set_order(order, value != 0),
+            Produce(kind) => sheet.set_frequency(kind, Frequency::ALL[usize::from(value)]),
+        }
+    }
+
+    fn order(
+        game: &mut Simulation,
+        id: u32,
+        changes: &[(GovernorSetting, u8)],
+        scope: Scope,
+        keep: bool,
+    ) {
         let mut values = game.governor_sheet(id);
-        let mut scopes = [Scope::City; ROWS];
-        for &(row, value) in changes {
-            values[row] = value;
-            scopes[row] = scope;
+        let mut scopes = GovernorScopes::default();
+        for &(setting, value) in changes {
+            set(&mut values, setting, value);
+            scopes[setting] = scope;
         }
         assert!(game.apply(Command::OrderGovernor {
             city_id: id,
@@ -384,10 +584,10 @@ mod tests {
     }
 
     /// Orders that build only the given kinds.
-    fn only(wanted: &[(usize, u8)]) -> Vec<(usize, u8)> {
-        let mut changes: Vec<_> = (0..CATEGORIES).map(|c| (FIRST_CATEGORY + c, 0)).collect();
-        changes.push((MANAGE_PRODUCTION, 1));
-        changes.extend(wanted.iter().map(|&(c, v)| (FIRST_CATEGORY + c, v)));
+    fn only(wanted: &[(ProductionKind, u8)]) -> Vec<(GovernorSetting, u8)> {
+        let mut changes: Vec<_> = K::ALL.into_iter().map(|k| (Produce(k), 0)).collect();
+        changes.push((General(G::ManageProduction), 1));
+        changes.extend(wanted.iter().map(|&(k, v)| (Produce(k), v)));
         changes
     }
 
@@ -395,10 +595,10 @@ mod tests {
     fn a_new_sheet_builds_nothing_by_itself_and_skips_settlers_and_workers() {
         let (game, id) = world();
         let sheet = game.governor_sheet(id);
-        assert_eq!(sheet[MANAGE_PRODUCTION], 0);
-        assert_eq!(sheet[FIRST_CATEGORY + SETTLERS], 0);
-        assert_eq!(sheet[FIRST_CATEGORY + WORKERS], 0);
-        assert_eq!(sheet[FIRST_CATEGORY + OFFENSE], 1);
+        assert!(!sheet.order(G::ManageProduction));
+        assert_eq!(sheet.frequency(K::Settlers), Frequency::Never);
+        assert_eq!(sheet.frequency(K::Workers), Frequency::Never);
+        assert_eq!(sheet.frequency(K::Offense), Frequency::Sometimes);
     }
 
     #[test]
@@ -406,10 +606,22 @@ mod tests {
         let (mut game, id) = world();
         game.create_city(HUMAN, 18, 24);
         let other = game.cities[1].id;
-        order(&mut game, other, &[(1, 1)], Scope::City, false);
-        order(&mut game, id, &[(2, 1)], Scope::All, false);
+        order(
+            &mut game,
+            other,
+            &[(General(G::EmphasizeFood), 1)],
+            Scope::City,
+            false,
+        );
+        order(
+            &mut game,
+            id,
+            &[(General(G::EmphasizeProduction), 1)],
+            Scope::All,
+            false,
+        );
         let sheet = game.governor_sheet(other);
-        assert_eq!((sheet[1], sheet[2]), (1, 1));
+        assert!(sheet.order(G::EmphasizeFood) && sheet.order(G::EmphasizeProduction));
         assert!(game.governor_controls(other));
     }
 
@@ -426,16 +638,17 @@ mod tests {
                 game.tile_mut(x, y).terrain = Terrain::Ocean;
             }
         }
-        order(&mut game, id, &[(1, 1)], Scope::Continent, false);
-        assert_eq!(game.governor_sheet(near)[1], 1);
-        assert_eq!(game.governor_sheet(far)[1], 0);
+        let food = General(G::EmphasizeFood);
+        order(&mut game, id, &[(food, 1)], Scope::Continent, false);
+        assert!(game.governor_sheet(near).order(G::EmphasizeFood));
+        assert!(!game.governor_sheet(far).order(G::EmphasizeFood));
     }
 
     #[test]
     fn the_default_setting_is_given_to_cities_founded_later() {
         let (mut game, id) = world();
-        let mut changes = only(&[(SCIENCE, 2)]);
-        changes.push((3, 1));
+        let mut changes = only(&[(K::Science, 2)]);
+        changes.push((General(G::EmphasizeCommerce), 1));
         order(&mut game, id, &changes, Scope::City, true);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
         assert!(game.apply(Command::FoundCity(settler)));
@@ -447,8 +660,8 @@ mod tests {
     fn the_capital_default_gives_new_cities_the_capitals_orders() {
         let (mut game, id) = world();
         game.cities[0].buildings.push(Building::PALACE);
-        let mut changes = only(&[(SCIENCE, 2)]);
-        changes.push((3, 1));
+        let mut changes = only(&[(K::Science, 2)]);
+        changes.push((General(G::EmphasizeCommerce), 1));
         order(&mut game, id, &changes, Scope::City, false);
         game.human_build_preferences.capital_governor_default = true;
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
@@ -464,7 +677,13 @@ mod tests {
         let mut outcomes = Vec::new();
         for repeat in [false, true] {
             let (mut game, id) = world();
-            order(&mut game, id, &only(&[(SETTLERS, 2)]), Scope::City, false);
+            order(
+                &mut game,
+                id,
+                &only(&[(K::Settlers, 2)]),
+                Scope::City,
+                false,
+            );
             let city = game.cities.iter_mut().find(|c| c.id == id).unwrap();
             city.production = Production::Unit(UnitKind::Warrior);
             city.shields = 1000;
@@ -490,7 +709,7 @@ mod tests {
         order(
             &mut game,
             id,
-            &only(&[(DEFENSE, 2), (SETTLERS, 1)]),
+            &only(&[(K::Defense, 2), (K::Settlers, 1)]),
             Scope::City,
             false,
         );
@@ -520,7 +739,13 @@ mod tests {
     #[test]
     fn a_managed_city_moves_on_to_the_governors_choice() {
         let (mut game, id) = world();
-        order(&mut game, id, &only(&[(SETTLERS, 1)]), Scope::City, false);
+        order(
+            &mut game,
+            id,
+            &only(&[(K::Settlers, 1)]),
+            Scope::City,
+            false,
+        );
         game.cities[0].production = Production::Unit(UnitKind::Warrior);
         game.cities[0].shields = 500;
         game.process_player_cities(HUMAN);
@@ -533,12 +758,34 @@ mod tests {
     #[test]
     fn production_orders_survive_a_save() {
         let (mut game, id) = world();
-        order(&mut game, id, &only(&[(CULTURE, 2)]), Scope::City, true);
+        order(&mut game, id, &only(&[(K::Culture, 2)]), Scope::City, true);
         let path = std::env::temp_dir().join(format!("governor-sheet-{}", std::process::id()));
         game.save_campaign(&path).unwrap();
         let loaded = Simulation::load_campaign(&path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(loaded.governor_sheet(id), game.governor_sheet(id));
         assert_eq!(loaded.governors.default, game.governors.default);
+    }
+
+    #[test]
+    fn a_sheet_keeps_its_saved_layout() {
+        let (mut game, id) = world();
+        let mut changes = only(&[(K::Offense, 2), (K::Culture, 1)]);
+        changes.push((General(G::NoWonders), 1));
+        order(&mut game, id, &changes, Scope::City, false);
+        let saved = SavedSheet::from(game.governor_sheet(id));
+        assert_eq!(
+            saved,
+            [
+                0, 0, 0, 0, 1, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+            ]
+        );
+        assert_eq!(GovernorSheet::try_from(saved), Ok(game.governor_sheet(id)));
+        let mut bad = saved;
+        bad[0] = 2;
+        assert!(GovernorSheet::try_from(bad).is_err());
+        bad = saved;
+        bad[21] = 3;
+        assert!(GovernorSheet::try_from(bad).is_err());
     }
 }

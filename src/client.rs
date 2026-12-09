@@ -99,6 +99,7 @@ mod unit_actions;
 mod unit_animation_pacing;
 mod unit_list;
 mod unit_sound;
+mod unit_text;
 mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::{NewGame, choose_new_game};
@@ -204,7 +205,7 @@ pub(crate) enum UiAction {
     Specialist(u32, usize, i32),
     CityGovernorPage,
     /// Opens the City Governor popup's list on a row, or shuts it.
-    GovernorList(Option<(usize, bool)>),
+    GovernorList(Option<(crate::sim::GovernorSetting, bool)>),
     GovernorChoice(Box<city_manager::GovernorDraft>),
     GovernorTab(bool),
     /// Ticks "Default Setting for New Cities".

@@ -53,6 +53,8 @@ pub use client_views::{
     PresentationEventView, ShotPresentationView,
 };
 #[cfg(feature = "desktop")]
+pub use client_views::{AirStatus, MovePoints, UnitActivity};
+#[cfg(feature = "desktop")]
 pub use client_views::{
     ArmyView, CultureCity, CultureView, DemographicsView, ForeignLeader, ForeignView, ListedUnit,
     MilitaryView, NationStanding, Race, StandingsView, Statistic, TradeAdvice, TradePartner,
@@ -68,6 +70,8 @@ pub use client_views::{
 };
 #[cfg(feature = "desktop")]
 pub use diplomacy::{EspionageAssets, EspionageRivalView};
+#[cfg(feature = "desktop")]
+pub use movement::TransportAction;
 #[doc(hidden)]
 pub use notifications::NotificationCategory;
 #[cfg(feature = "desktop")]
@@ -213,9 +217,10 @@ pub use model::*;
 mod governor;
 mod governor_production;
 pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
-#[cfg(any(test, feature = "desktop"))]
-pub use governor_production::{CATEGORIES, FIRST_CATEGORY};
-pub use governor_production::{GovernorSheet, ProductionOrders, ROWS, Scope};
+pub use governor_production::{
+    Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
+    ProductionOrders, Scope,
+};
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"

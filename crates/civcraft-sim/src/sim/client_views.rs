@@ -1,5 +1,6 @@
 //! Read-only projections for client screens.
 
+use super::movement::TransportAction;
 use super::{
     Base, Building, CityGovernor, Contamination, Government, Pact, PillageTarget, Production,
     Resource, Tech, Terrain, TerrainBase, TreatyOffer, UnitKind, UnitState, WorkKind,
@@ -56,17 +57,62 @@ pub struct UnitContextView {
     pub hp: i32,
     pub max_hp: i32,
     pub terrain_name: &'static str,
-    pub status: String,
+    pub activity: UnitActivity,
+    /// Range or fuel, for aircraft only.
+    pub air: Option<AirStatus>,
     pub moves_left: i32,
     pub rank: &'static str,
     pub attack: i32,
     pub defense: i32,
     /// Movement as the info box shows it: points left and a full turn's.
-    pub moves: (String, i32),
+    pub moves: MovePoints,
     /// Free to join a stack move.
     pub can_march: bool,
     /// Fortifying, fortified or on sentry duty.
     pub resting: bool,
+}
+
+/// What a unit is doing, as its context card describes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitActivity {
+    /// Building a terrain improvement; `work` is `None` when it is unknown.
+    Working {
+        work: Option<WorkKind>,
+        turns_left: i32,
+    },
+    /// Carried by a transport; `carrier` is `None` when it cannot be seen.
+    Aboard {
+        carrier: Option<UnitKind>,
+    },
+    /// A transport with its cargo count and capacity.
+    Carrying {
+        cargo: usize,
+        capacity: usize,
+    },
+    Automated,
+    /// Not otherwise busy: idle, fortifying, fortified or on sentry.
+    Standing(UnitState),
+}
+
+/// An aircraft's reach, shown beside its activity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AirStatus {
+    /// A fixed-wing aircraft's operational range, and whether it is flying
+    /// an air-superiority patrol.
+    Range { range: i32, air_superiority: bool },
+    /// A helicopter or missile's fuel left and capacity.
+    Fuel { left: u8, capacity: u8 },
+}
+
+/// Movement points left in a turn, counted in road fragments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MovePoints {
+    /// Fragments left this turn, never negative.
+    pub left: i32,
+    /// Fragments in one whole movement point.
+    pub fragments: i32,
+    /// Whole points in a full turn.
+    pub full: i32,
 }
 
 /// Research progress and goal for a single player.
@@ -240,25 +286,29 @@ pub struct UnitActionView {
     pub cities: Vec<UnitCityActionView>,
     pub nuclear_weapon: bool,
     pub nuclear_strike: bool,
-    pub transport_action: Option<String>,
+    pub transport_action: Option<TransportAction>,
     pub unload_all: bool,
     pub can_connect: bool,
     pub can_patrol: bool,
     pub found_city: Option<bool>,
-    pub road_action: Option<(String, bool)>,
+    /// Offered with `road_work`; `true` when it can start now.
+    pub road_action: Option<bool>,
     pub road_work: WorkKind,
-    pub irrigation_action: Option<(String, bool)>,
+    /// Offered with `irrigation_work`; `true` when it can start now.
+    pub irrigation_action: Option<bool>,
     pub irrigation_work: WorkKind,
-    pub mine_action: Option<(String, bool)>,
+    /// Offered with `mine_work`; `true` when it can start now.
+    pub mine_action: Option<bool>,
     pub mine_work: WorkKind,
     pub terrain_work: Vec<WorkKind>,
-    pub clean_targets: Vec<(Contamination, String)>,
-    pub base_work: Vec<(Base, String)>,
-    pub pillage_targets: Vec<(PillageTarget, String)>,
+    pub clean_targets: Vec<Contamination>,
+    pub base_work: Vec<Base>,
+    pub pillage_targets: Vec<PillageTarget>,
     pub fortify: bool,
     pub set_home_city: bool,
     pub automate: bool,
-    pub automate_label: &'static str,
+    /// Automation explores rather than improving terrain.
+    pub automate_explores: bool,
     pub can_disband: bool,
     pub disband_cities: Vec<(u32, String)>,
 }
@@ -536,7 +586,7 @@ pub struct CityManagerView {
     pub production_cost: i32,
     pub bought_production: bool,
     pub governor: CityGovernor,
-    /// The governor's orders, row by row as its popup shows them.
+    /// The governor's orders.
     pub sheet: super::GovernorSheet,
     pub worklist: Vec<CityWorklistItemView>,
     pub food_net: i32,
@@ -775,7 +825,7 @@ mod tests {
         let view = sim.unit_action_view(settler).unwrap();
         assert!(view.found_city.is_some());
         assert!(
-            view.automate && view.automate_label == "Explore",
+            view.automate && view.automate_explores,
             "Settlers explore, not work"
         );
         assert!(view.road_action.is_none());
@@ -785,7 +835,7 @@ mod tests {
 
         let view = sim.unit_action_view(worker).unwrap();
         assert!(view.found_city.is_none());
-        assert_eq!(view.automate_label, "Automate");
+        assert!(!view.automate_explores);
         assert!(view.road_action.is_some());
         assert!(view.irrigation_action.is_some());
         assert!(view.mine_action.is_some());

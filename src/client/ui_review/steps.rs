@@ -251,7 +251,11 @@ impl Game {
             let view = self.sim.unit_context_view_by_id(id).unwrap();
             sequence.check(
                 "pentagon_capacity_in_context",
-                view.status.contains("Cargo 3/4"),
+                view.activity
+                    == crate::sim::UnitActivity::Carrying {
+                        cargo: 3,
+                        capacity: 4,
+                    },
             )?;
             sequence.check(
                 "loaded_army_selected",
@@ -1029,12 +1033,25 @@ impl Game {
                     let clicks: [(&str, Is); 4] = [
                         ("open_governor", |a| matches!(a, UiAction::CityGovernorPage)),
                         ("open_moods_list", |a| {
-                            matches!(a, UiAction::GovernorList(Some((0, false))))
+                            matches!(
+                                a,
+                                UiAction::GovernorList(Some((
+                                    crate::sim::GovernorSetting::General(
+                                        crate::sim::GeneralOrder::ManageMoods
+                                    ),
+                                    false
+                                )))
+                            )
                         }),
-                        (
-                            "choose_no",
-                            |a| matches!(a, UiAction::GovernorChoice(draft) if draft.values[0] == 0),
-                        ),
+                        ("choose_no", |a| {
+                            matches!(
+                                a,
+                                UiAction::GovernorChoice(draft)
+                                    if !draft
+                                        .values
+                                        .order(crate::sim::GeneralOrder::ManageMoods)
+                            )
+                        }),
                         ("accept_governor", |a| {
                             matches!(a, UiAction::CloseGovernor(true))
                         }),

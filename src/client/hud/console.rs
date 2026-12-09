@@ -295,7 +295,10 @@ impl Game {
         };
         let stats = format!(
             "{}.{}.{}/{}",
-            view.attack, view.defense, view.moves.0, view.moves.1
+            view.attack,
+            view.defense,
+            super::super::unit_text::move_points(view.moves),
+            view.moves.full
         );
         let mut rank = view.rank.to_owned();
         if let Some(first) = rank.get_mut(0..1) {
