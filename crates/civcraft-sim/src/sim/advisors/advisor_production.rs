@@ -2,11 +2,11 @@
 
 use super::super::workers::WorkMap;
 use super::super::{
-    EffectKind, Government, Unit, buildings, combat_win_chance, military_observation, percent_of,
+    EffectKind, Government, Unit, buildings, combat_win_chance, military_observation,
 };
 use super::{
     AiBuildChoice, BARBARIANS, Building, City, DOMESTIC_WANT_MAX, FOOD_WEIGHT, Genus,
-    GuardCityAssessment, MILITARY_EMERGENCY_WANT, POWER_FACTOR, Production, Simulation, UnitKind,
+    GuardCityAssessment, MILITARY_EMERGENCY_WANT, Production, Simulation, UnitKind,
 };
 
 impl Simulation {
@@ -341,10 +341,7 @@ impl Simulation {
         defender: &Unit,
         building: Option<Building>,
     ) -> f64 {
-        let full_strength = percent_of(
-            enemy.kind.stats().attack * POWER_FACTOR,
-            enemy.veteran_power(),
-        );
+        let full_strength = enemy.veteran_attack_power();
         let (attack_fp, defense_fp) = self.combat_firepower(enemy, defender);
         combat_win_chance(
             full_strength,

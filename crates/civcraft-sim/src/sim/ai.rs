@@ -12,8 +12,8 @@
 
 use super::normal_paths::GotoTask;
 use super::{
-    BARBARIANS, City, Contamination, POWER_FACTOR, Simulation, Unit, UnitKind, UnitOrder, WorkKind,
-    combat_win_chance, diplomacy, military_observation, percent_of,
+    BARBARIANS, City, Contamination, Simulation, Unit, UnitKind, UnitOrder, WorkKind,
+    combat_win_chance, diplomacy, military_observation,
 };
 
 mod assault_transports;
@@ -100,10 +100,7 @@ impl Simulation {
                 .iter()
                 .map(|defender| {
                     let (attack_fp, defense_fp) = self.combat_firepower(attacker, defender);
-                    let attack = percent_of(
-                        attacker.kind.stats().attack * POWER_FACTOR,
-                        attacker.veteran_power(),
-                    );
+                    let attack = attacker.veteran_attack_power();
                     combat_win_chance(
                         attack,
                         attacker.hp,
@@ -238,14 +235,9 @@ impl Simulation {
     fn refresh_ai_registries(&mut self, owner: usize) {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.first_activity.tech_wants");
-        let owns_advisor_cache = !self.ai.advisor_cache.active();
-        if owns_advisor_cache {
-            self.begin_ai_advisor_cache();
-        }
+        let owns_advisor_cache = self.open_ai_advisor_pass();
         self.record_ai_first_activity_tech_wants(owner);
-        if owns_advisor_cache {
-            self.end_ai_advisor_cache();
-        }
+        self.close_ai_advisor_pass(owns_advisor_cache);
         drop(_profile);
         let _profile = profiler.scope("ai.registries.refresh_ferries");
         self.refresh_ai_ferries();

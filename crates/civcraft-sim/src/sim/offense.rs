@@ -6,9 +6,7 @@ use super::advisors::AiBuildChoice;
 mod targeting;
 use super::normal_paths::NormalPaths;
 use super::unit_catalog::{UnitAiStrategy, UnitFlag};
-use super::{
-    City, POWER_FACTOR, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments,
-};
+use super::{City, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments};
 
 #[derive(Clone)]
 pub(in crate::sim) struct OffensiveTarget {
@@ -39,7 +37,11 @@ fn kill_desire(benefit: f32, attack: i32, loss: i32, vulnerability: i32, victims
 
 impl Simulation {
     fn offensive_attack_rating(unit: &Unit) -> i32 {
-        Self::attack_power(unit) * unit.hp * unit.kind.stats().firepower / (POWER_FACTOR * 3)
+        super::unit_rating(
+            Self::attack_power(unit),
+            unit.hp,
+            unit.kind.stats().firepower,
+        )
     }
 
     fn offensive_balanced_cost(kind: UnitKind) -> i32 {
@@ -153,10 +155,11 @@ impl Simulation {
         } else {
             defender.hp
         };
-        let rating = self.defense_power_against(defender, x, y, attacker)
-            * hp
-            * defender.kind.stats().firepower
-            / (POWER_FACTOR * 3);
+        let rating = super::unit_rating(
+            self.defense_power_against(defender, x, y, attacker),
+            hp,
+            defender.kind.stats().firepower,
+        );
         rating * rating
     }
 

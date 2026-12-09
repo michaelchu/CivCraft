@@ -14,7 +14,7 @@ use super::{
     is_key_down, measure_cached, measure_text, mouse_wheel, research_art, screen_height,
     screen_width, ui::vertical_scrollbar, ui_pointer, vec2, year_label,
 };
-use crate::client::ui::{DARK_INK, centred, sprite};
+use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
 use std::collections::HashMap;
 
@@ -166,7 +166,6 @@ impl CityScreenArt {
 }
 
 const FAINT: Color = Color::new(0.45, 0.4, 0.33, 0.8);
-const SCREEN: Vec2 = Vec2::new(1024.0, 768.0);
 /// The window in the background, where the map shows.
 const WINDOW: Rect = Rect {
     x: 0.0,
@@ -327,10 +326,10 @@ fn turns_label(verb: &str, turns: Option<i32>) -> String {
 impl Game {
     pub(super) fn city_manager_rect() -> Rect {
         Rect::new(
-            ((screen_width() - SCREEN.x) * 0.5).floor().max(0.0),
-            ((screen_height() - SCREEN.y) * 0.5).floor().max(0.0),
-            SCREEN.x,
-            SCREEN.y,
+            ((screen_width() - SCREEN_SIZE.x) * 0.5).floor().max(0.0),
+            ((screen_height() - SCREEN_SIZE.y) * 0.5).floor().max(0.0),
+            SCREEN_SIZE.x,
+            SCREEN_SIZE.y,
         )
     }
 
@@ -351,7 +350,7 @@ impl Game {
         self.draw_city_tiles_map(assets, &city, window, actions);
         sprite(
             &art.background,
-            Rect::new(0.0, 0.0, SCREEN.x, SCREEN.y),
+            Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y),
             origin,
         );
         // Only the window passes clicks on to the map.

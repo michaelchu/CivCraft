@@ -36,10 +36,7 @@ impl Simulation {
         if owner == BARBARIANS {
             return reserved;
         }
-        let owns_advisor_cache = !self.ai.advisor_cache.active();
-        if owns_advisor_cache {
-            self.begin_ai_advisor_cache();
-        }
+        let owns_advisor_cache = self.open_ai_advisor_pass();
 
         let city_ids: Vec<_> = self
             .cities
@@ -53,11 +50,7 @@ impl Simulation {
             };
             let mut defense = 0_i64;
             let attack = self.advisor_guard_city_assessment(&city).danger;
-            let wall_value = if attack > 0 { 90 } else { 5 };
-            let mut walls = 0;
-            while walls * walls < wall_value * 10 {
-                walls += 1;
-            }
+            let walls = super::super::advisors::advisor_wall_value(attack > 0);
             let has_defense = self.advisor_city_has_defense_effect(&city);
             let government = self.players[owner].government;
             let martial_max = self
@@ -204,9 +197,7 @@ impl Simulation {
                 count += 1;
             }
         }
-        if owns_advisor_cache {
-            self.end_ai_advisor_cache();
-        }
+        self.close_ai_advisor_pass(owns_advisor_cache);
         reserved
     }
 
@@ -330,10 +321,7 @@ impl Simulation {
         if owner == BARBARIANS {
             return dispatched;
         }
-        let owns_advisor_cache = !self.ai.advisor_cache.active();
-        if owns_advisor_cache {
-            self.begin_ai_advisor_cache();
-        }
+        let owns_advisor_cache = self.open_ai_advisor_pass();
         let cities: Vec<_> = {
             let _profile = self
                 .trace

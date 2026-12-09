@@ -5,8 +5,8 @@ use super::action_rules;
 use super::movement_rules::MovementRules;
 use super::pathfinding::reconstruct_path;
 use super::{
-    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, HUMAN, MoveResult, POWER_FACTOR, Simulation,
-    Terrain, Unit, UnitKind, UnitState, campaign_move_fragments, percent_of,
+    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, HUMAN, MoveResult, Simulation, Terrain, Unit,
+    UnitKind, UnitState, campaign_move_fragments,
 };
 
 const BEST_NORMAL: i32 = 60_900;
@@ -556,10 +556,7 @@ impl Simulation {
             return false;
         }
         let stats = unit.kind.stats();
-        let defense = percent_of(stats.defense * POWER_FACTOR, unit.veteran_power())
-            * unit.hp
-            * stats.firepower
-            / (POWER_FACTOR * 3);
+        let defense = super::unit_rating(unit.veteran_defense_power(), unit.hp, stats.firepower);
         let mut db = 10 + self.tile(x, y).terrain.defense_bonus() / 10;
         db += db * self.pf_extra_class_defense(unit.kind, x, y) / 100;
         let has_untransported = self.any_unit_at(x, y, |target| target.transport.is_none());
@@ -582,12 +579,11 @@ impl Simulation {
             {
                 continue;
             }
-            let rating = percent_of(
-                enemy.kind.stats().attack * POWER_FACTOR,
-                enemy.veteran_power(),
-            ) * enemy.hp
-                * enemy.kind.stats().firepower
-                / (POWER_FACTOR * 3);
+            let rating = super::unit_rating(
+                enemy.veteran_attack_power(),
+                enemy.hp,
+                enemy.kind.stats().firepower,
+            );
             attack += i64::from(rating);
             if attack * attack * 10 >= i64::from(defense) * i64::from(defense) * i64::from(db) {
                 return true;

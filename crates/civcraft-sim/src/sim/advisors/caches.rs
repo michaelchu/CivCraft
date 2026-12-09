@@ -145,6 +145,24 @@ impl Simulation {
         self.ai.advisor_cache.finish();
     }
 
+    /// Opens an advisor cache pass unless one is already open. Returns
+    /// whether this call opened it, for `close_ai_advisor_pass`.
+    pub(in crate::sim) fn open_ai_advisor_pass(&self) -> bool {
+        let opened = !self.ai.advisor_cache.active();
+        if opened {
+            self.begin_ai_advisor_cache();
+        }
+        opened
+    }
+
+    /// Ends the pass `open_ai_advisor_pass` opened; a no-op for a caller
+    /// nested inside someone else's pass.
+    pub(in crate::sim) fn close_ai_advisor_pass(&self, opened: bool) {
+        if opened {
+            self.end_ai_advisor_cache();
+        }
+    }
+
     pub(in crate::sim) fn end_ai_advisor_cache_preserving_threat_routes(&self) {
         self.ai.advisor_cache.finish_preserving_threats();
     }

@@ -212,10 +212,7 @@ impl Simulation {
         // Freeciv applies these as separate integer-multiplication stages:
         // terrain and nativity in get_defense_power, unit-type multipliers,
         // Defend_Bonus, unit-type dividers, extras, then fortification.
-        let mut power = percent_of(
-            unit.kind.stats().defense * POWER_FACTOR,
-            unit.veteran_power(),
-        );
+        let mut power = unit.veteran_defense_power();
         let movement_rules = MovementRules::campaign();
         let defender_class = movement_rules
             .unit_class_for_kind(unit.kind)

@@ -6,6 +6,7 @@ mod advisor_gold;
 mod advisor_production;
 mod advisor_research;
 mod advisor_threats;
+pub(in crate::sim) use advisor_threats::advisor_wall_value;
 mod caches;
 pub(super) use caches::AdvisorCaches;
 mod planning;

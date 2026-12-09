@@ -5,7 +5,7 @@ use super::super::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments, normal_p
 use super::super::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 #[cfg(test)]
 use super::UnitKind;
-use super::{City, GotoTask, POWER_FACTOR, Simulation, Unit, diplomacy};
+use super::{City, GotoTask, Simulation, Unit, diplomacy};
 
 pub(in crate::sim) type SharedInvasionSupport =
     std::sync::Arc<std::collections::BTreeMap<u32, (i32, i32)>>;
@@ -414,10 +414,7 @@ impl Simulation {
 
         // Only target bookkeeping changes while the attackers are scored, so
         // they can share tile occupancy, trade networks and ferry maps.
-        let owns_advisor_cache = !self.ai.advisor_cache.active();
-        if owns_advisor_cache {
-            self.begin_ai_advisor_cache();
-        }
+        let owns_advisor_cache = self.open_ai_advisor_pass();
         for unit in actors {
             if reserved.contains(&unit.id) {
                 self.ai.memory.ground_targets.remove(&unit.id);
@@ -452,9 +449,7 @@ impl Simulation {
                 missions.insert(unit.id, target);
             }
         }
-        if owns_advisor_cache {
-            self.end_ai_advisor_cache();
-        }
+        self.close_ai_advisor_pass(owns_advisor_cache);
         missions
     }
 
@@ -462,7 +457,11 @@ impl Simulation {
         // daiunit.c:is_my_turn: strongest ready attacker against this defender
         // strikes first, so a weak unit cannot sacrifice the entire stack.
         let rating = |unit: &Unit| {
-            Self::attack_power(unit) * unit.hp * unit.kind.stats().firepower / (POWER_FACTOR * 3)
+            super::super::unit_rating(
+                Self::attack_power(unit),
+                unit.hp,
+                unit.kind.stats().firepower,
+            )
         };
         let own = rating(actor);
         let own_defense = self.defense_power_against(defender, defender.x, defender.y, actor.kind);

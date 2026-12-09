@@ -3,7 +3,7 @@
 use super::normal_paths::GotoTask;
 use super::{
     BARBARIANS, Base, EIGHT_WAY_DIRS, POWER_FACTOR, Simulation, Unit, UnitKind, UnitState,
-    advisors, combat_win_chance, exploration, percent_of,
+    advisors, combat_win_chance, exploration,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -165,21 +165,19 @@ impl Simulation {
     }
 
     pub(super) fn guard_basic_defense(unit: &Unit) -> i32 {
-        percent_of(
-            unit.kind.stats().defense * POWER_FACTOR,
-            unit.veteran_power(),
-        ) * unit.hp
-            * unit.kind.stats().firepower
-            / (POWER_FACTOR * 3)
+        super::unit_rating(
+            unit.veteran_defense_power(),
+            unit.hp,
+            unit.kind.stats().firepower,
+        )
     }
 
     fn guard_attack_rating(unit: &Unit) -> i32 {
-        percent_of(
-            unit.kind.stats().attack * POWER_FACTOR,
-            unit.veteran_power(),
-        ) * unit.hp
-            * unit.kind.stats().firepower
-            / (POWER_FACTOR * 3)
+        super::unit_rating(
+            unit.veteran_attack_power(),
+            unit.hp,
+            unit.kind.stats().firepower,
+        )
     }
 
     pub(super) fn guard_defender_role(kind: UnitKind) -> bool {
@@ -266,10 +264,7 @@ impl Simulation {
         if actor.kind.stats().ignores_terrain {
             danger = (f64::from(danger) / 1.5) as i32;
         }
-        let defense = percent_of(
-            actor.kind.stats().defense * POWER_FACTOR,
-            actor.veteran_power(),
-        ) * actor.hp;
+        let defense = actor.veteran_defense_power() * actor.hp;
         // A zero-attack destination is safe even for a zero-defense civilian
         // (for example, a Settler). Equality is meaningful only after some
         // hostile force contributes danger.

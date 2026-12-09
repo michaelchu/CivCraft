@@ -369,6 +369,12 @@ fn percent_of(value: i32, percent: i32) -> i32 {
     value * percent / PERCENT_SCALE
 }
 
+/// The AI's rating of a unit (Freeciv daiunit.c): power × hit points ×
+/// firepower, over `POWER_FACTOR * 3`.
+fn unit_rating(power: i32, hp: i32, firepower: i32) -> i32 {
+    power * hp * firepower / (POWER_FACTOR * 3)
+}
+
 fn apply_percent_bonus(value: i32, bonus: i32) -> i32 {
     percent_of(value, PERCENT_SCALE + bonus)
 }

@@ -81,6 +81,22 @@ impl Unit {
         selected_veteran_level(self).power_factor
     }
 
+    /// Attack strength in power units, scaled by veteran level.
+    pub(super) fn veteran_attack_power(&self) -> i32 {
+        super::percent_of(
+            self.kind.stats().attack * super::POWER_FACTOR,
+            self.veteran_power(),
+        )
+    }
+
+    /// Defense strength in power units, scaled by veteran level.
+    pub(super) fn veteran_defense_power(&self) -> i32 {
+        super::percent_of(
+            self.kind.stats().defense * super::POWER_FACTOR,
+            self.veteran_power(),
+        )
+    }
+
     pub(super) fn veteran_move_bonus(&self) -> i32 {
         selected_veteran_level(self).move_bonus
     }

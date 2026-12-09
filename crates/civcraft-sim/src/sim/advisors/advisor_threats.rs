@@ -607,13 +607,7 @@ impl Simulation {
             defense: 0,
             defense_igwall: 0,
         };
-        // Native chooses 90 whenever danger is nonzero, 5 otherwise, then
-        // finds the integer ceiling square root of wallvalue*10.
-        let wall_value = if result.danger > 0 { 90 } else { 5 };
-        let mut walls = 0;
-        while walls * walls < wall_value * 10 {
-            walls += 1;
-        }
+        let walls = advisor_wall_value(result.danger > 0);
         // city_got_defense_effect(NULL) calls get_city_bonus without a
         // unittype. All class-specific effects are MAYBE and fail CERTAIN.
         // Only these unconditional extra effects survive in this ruleset.
@@ -674,10 +668,8 @@ impl Simulation {
     ) -> i32 {
         let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
         let stats = enemy.kind.stats();
-        let mut danger = percent_of(stats.attack * POWER_FACTOR, enemy.veteran_power())
-            * enemy.hp
-            * stats.firepower
-            / ADVISOR_POWER_DIVIDER;
+        let mut danger =
+            enemy.veteran_attack_power() * enemy.hp * stats.firepower / ADVISOR_POWER_DIVIDER;
         // Only_Native_Attack cannot attack a land city. Zero-attack
         // occupation carriers still require any protector.
         if enemy.kind == UnitKind::Submarine {
@@ -706,7 +698,7 @@ impl Simulation {
             return 0;
         }
         let stats = unit.kind.stats();
-        let mut power = percent_of(stats.defense * POWER_FACTOR, unit.veteran_power());
+        let mut power = unit.veteran_defense_power();
         if !unit.kind.is_aircraft()
             && !unit.kind.is_naval()
             && unit.kind.unit_class() != UnitClass::BigLand
@@ -826,6 +818,18 @@ impl Simulation {
             Some((unit, rating.max(1) / turns.max(1), turns))
         })
     }
+}
+
+/// The advisor's walls weight: native chooses a wall value of 90 whenever
+/// danger is nonzero and 5 otherwise, then takes the integer ceiling square
+/// root of wallvalue*10.
+pub(in crate::sim) fn advisor_wall_value(danger: bool) -> i32 {
+    let wall_value = if danger { 90 } else { 5 };
+    let mut walls = 0;
+    while walls * walls < wall_value * 10 {
+        walls += 1;
+    }
+    walls
 }
 
 #[cfg(test)]
