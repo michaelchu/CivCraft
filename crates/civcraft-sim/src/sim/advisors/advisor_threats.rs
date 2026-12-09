@@ -302,7 +302,8 @@ impl Simulation {
                 continue;
             }
             (actor.x, actor.y) = self.map_wrap.position(index);
-            let remaining = allowance - spent % allowance;
+            // Threat maps time every route from the start of a turn.
+            let remaining = crate::sim::movement::remaining_moves_after(spent, 0, allowance);
             let steps = steps.for_tile(index);
             for (neighbor, (x, y)) in self
                 .map_wrap
@@ -377,7 +378,8 @@ impl Simulation {
                 return Some(spent / allowance);
             }
             (actor.x, actor.y) = self.map_wrap.position(index);
-            let remaining = allowance - spent % allowance;
+            // Threat maps time every route from the start of a turn.
+            let remaining = crate::sim::movement::remaining_moves_after(spent, 0, allowance);
             for (x, y) in self.map_wrap.eight_way_neighbors(actor.x, actor.y) {
                 let index = self.map_wrap.index(x, y);
                 let cost = self

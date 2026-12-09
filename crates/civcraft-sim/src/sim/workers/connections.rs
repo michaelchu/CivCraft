@@ -8,10 +8,10 @@ use std::collections::VecDeque;
 const WORKERS_PER_ROAD_JOB: usize = 3;
 
 /// The fewest-new-tiles routes found from our network.
-struct RoadSearch {
-    parents: Vec<Option<usize>>,
+pub(super) struct RoadSearch {
+    pub(super) parents: Vec<Option<usize>>,
     /// Tiles in order of the new road needed to reach them.
-    reached: Vec<usize>,
+    pub(super) reached: Vec<usize>,
 }
 
 impl Simulation {
@@ -89,7 +89,7 @@ impl Simulation {
             gaps.extend(path.into_iter().rev());
         };
 
-        let home = self.road_search(owner, None, &network, &mut can_build);
+        let home = self.road_search(owner, network_tiles(&network), None, false, &mut can_build);
         let mut targets: Vec<(u8, usize)> = Vec::new();
         for &index in home.reached.iter().filter(|&&index| !network[index]) {
             let (x, y) = self.map_wrap.position(index);
@@ -137,7 +137,13 @@ impl Simulation {
                 }
                 // Head for their own network, so both sides build one road.
                 let (_, goal) = self.city_resource_flood(theirs);
-                let search = self.road_search(owner, Some(other), &network, &mut can_build);
+                let search = self.road_search(
+                    owner,
+                    network_tiles(&network),
+                    Some(other),
+                    false,
+                    &mut can_build,
+                );
                 if let Some(&target) = search.reached.iter().find(|&&index| goal[index]) {
                     add_route(&mut gaps, &search, target);
                 }
@@ -155,13 +161,16 @@ impl Simulation {
             .collect()
     }
 
-    /// Searches known land from `network`, free along existing roads. Our own
-    /// and unclaimed tiles must be buildable; `through` may also be crossed.
-    fn road_search(
+    /// Searches known land from `starts`, free along existing roads, each
+    /// missing road costing one job (a 0-1 BFS). Our own and, unless
+    /// `own_land_only`, unclaimed tiles must be buildable; `through` may also
+    /// be crossed. Equal-cost ties keep the order of `starts`.
+    pub(super) fn road_search(
         &self,
         owner: usize,
+        starts: impl IntoIterator<Item = usize>,
         through: Option<usize>,
-        network: &[bool],
+        own_land_only: bool,
         can_build: &mut dyn FnMut(usize) -> bool,
     ) -> RoadSearch {
         let mut costs = vec![usize::MAX; self.tiles.len()];
@@ -170,7 +179,7 @@ impl Simulation {
             reached: Vec::new(),
         };
         let mut frontier = VecDeque::new();
-        for index in (0..self.tiles.len()).filter(|&index| network[index]) {
+        for index in starts {
             costs[index] = 0;
             frontier.push_back((index, 0));
         }
@@ -187,6 +196,7 @@ impl Simulation {
                 let next_cost = cost + usize::from(build);
                 let foreign = tile.owner.is_some_and(|other| other != owner);
                 if (foreign && tile.owner != through)
+                    || (own_land_only && tile.owner.is_none())
                     || !tile.known_by[owner]
                     || tile.terrain.is_water()
                     || next_cost >= costs[next]
@@ -205,6 +215,11 @@ impl Simulation {
         }
         search
     }
+}
+
+/// The tiles of a road network, in map order.
+fn network_tiles(network: &[bool]) -> impl Iterator<Item = usize> + '_ {
+    (0..network.len()).filter(|&index| network[index])
 }
 
 #[cfg(test)]

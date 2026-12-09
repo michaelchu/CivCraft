@@ -403,11 +403,8 @@ impl Simulation {
             }
             (actor.x, actor.y) = self.map_wrap.position(index);
             sites.push((spent, actor.x, actor.y));
-            let remaining = if spent < guard.moves_left {
-                guard.moves_left - spent
-            } else {
-                allowance - (spent - guard.moves_left.max(0)) % allowance
-            };
+            let remaining =
+                super::movement::remaining_moves_after(spent, guard.moves_left, allowance);
             let from_no_zoc = ignores_zoc
                 || self.city_at_cached(actor.x, actor.y).is_some()
                 || Self::terrain_has_no_zoc(self.tiles[index].terrain);
