@@ -759,6 +759,15 @@ impl Simulation {
             .any(|(_, _, turns)| turns <= 1)
     }
 
+    /// Grave danger from players actually at war with the city's owner (or
+    /// with no treaty at all, such as barbarians). A distrusted neighbour at
+    /// peace still counts for `city_has_grave_danger`, but cannot attack
+    /// without first declaring war.
+    pub(in crate::sim) fn city_has_wartime_grave_danger(&self, city: &City) -> bool {
+        self.city_threat_arrivals_for(city, true)
+            .any(|(unit, _, turns)| turns <= 1 && self.at_war(city.owner, unit.owner))
+    }
+
     pub(in crate::sim) fn city_threat_arrivals<'a>(
         &'a self,
         city: &'a City,

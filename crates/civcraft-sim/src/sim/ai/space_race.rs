@@ -18,10 +18,16 @@ impl Simulation {
             .filter_map(|city| {
                 let output = self.city_forecast(city);
                 let shields = output.shield_surplus();
-                (!output.disorder && shields >= 4 && !self.city_has_grave_danger(city)).then(|| {
-                    let urgent = self.advisor_guard_city_assessment(city).urgency > 1;
-                    (city, shields, urgent)
-                })
+                // An enemy at war a turn away rules a site out. A distrusted
+                // neighbour at peace only makes it a poorer one: its army can
+                // sit on the border indefinitely, and would otherwise stall
+                // the space race for the whole peace.
+                (!output.disorder && shields >= 4 && !self.city_has_wartime_grave_danger(city))
+                    .then(|| {
+                        let exposed = self.city_has_grave_danger(city)
+                            || self.advisor_guard_city_assessment(city).urgency > 1;
+                        (city, shields, exposed)
+                    })
             })
             .collect();
         // After Apollo, a slower city may be the only one with the resources
