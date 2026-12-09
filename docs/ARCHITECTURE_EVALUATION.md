@@ -68,6 +68,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - 75+ `#[cfg(test)] pub fn *_test(&mut self) -> (bool, bool, ...)` methods on `Simulation` (e.g. `sim/tests/gameplay/*.rs`, `sim/government/advisor.rs:489`, `sim/ai/hunter.rs:91`) returning opaque boolean tuples that obscure test failure diagnostics.
 - **Impact:** Low–Medium | **Effort:** Small–Medium
 - **Status (2026-12-09, Batch 1):** Partial. `b838372a` renamed `roster_actions.rs` to `roster_actions_tests.rs` under `#[cfg(test)]` (`research_phase` was fixed earlier). Still open: 14 `mod.rs` files beside the `foo.rs + foo/` layout, and 64 `*_test` helpers that return `bool` instead of asserting.
+- **Status (2026-12-09, Batch 2):** Done. `e6d0f810` makes the 49 bool-returning scenario helpers assert each check where it is made (with `assert_eq!` for comparisons), so a failure names the check; it also runs `native_random_stream_test`, which no test called. The 32 helpers returning bool tuples already show which position failed and were left. `c17497e3` moves the 14 `foo/mod.rs` modules to the `foo.rs` + `foo/` layout used by the other 64.
 
 ---
 
@@ -111,6 +112,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - **Headless boilerplate:** 3×-repeated snapshot provider list in [`analytics/providers.rs`](../crates/civcraft-headless/src/analytics/providers.rs#L9-L133) and 3 copy-pasted event-counter blocks in [`analytics/analyzers/diplomacy.rs`](../crates/civcraft-headless/src/analytics/analyzers/diplomacy.rs#L41-L86).
 - **Impact:** Medium | **Effort:** Small
 - **Status (2026-12-09, Batch 1):** Mostly done. Terrain cleanup, `hunter_targets`, `PediaIcons` reads and the label helpers were fixed earlier. `fc7f1396` adds `Unit::veteran_attack_power`/`veteran_defense_power` and `unit_rating` (replacing 15 formula copies), `advisor_wall_value`, and `open_ai_advisor_pass`/`close_ai_advisor_pass`, and drops `city_screen.rs`'s `SCREEN` const; a 60-turn seed-42 campaign is byte-identical. Still open: a shared `UiChrome` on `Assets`, the headless provider/analyzer repetition, and `war_planning.rs`'s cache-pass guard (left for the in-progress diplomacy rework).
+- **Status (2026-12-09, Batch 2):** `fa5bcd20` moves `war_planning.rs` onto `open_ai_advisor_pass`/`close_ai_advisor_pass`. `ai_build_choice_mut` keeps its own pass because it saves and restores state inside it. Still open: `UiChrome` and the headless repetition.
 
 ---
 
@@ -147,6 +149,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - Rule duplication in [`diplomacy_screen/items.rs`](../src/client/diplomacy_screen/items.rs#L86-L105) (treaty symmetry mirroring), [`research_tree.rs`](../src/client/research_tree.rs#L85-L106) (era-gate graph traversal), and [`city_screen.rs`](../src/client/city_screen.rs#L241-L254) (reading raw static `building.data().cost` instead of `Simulation::production_cost`).
 - **Impact:** High | **Effort:** Medium
 - **Status (2026-12-09, Batch 1):** Partial, re-assessed. The espionage truncation bug and treaty/vassalage scraping were fixed in P6. The `city_screen.rs` cost is not a visible bug: only AI players pay a handicapped cost, so a human's base cost is the real cost; routing it through `production_cost` needs the city view struct and is deferred. UI/IO errors reach campaign notifications by design (`client_notices_are_campaign_notifications`, from the inbox commit); moving them is an owner decision. Still open: view-diffing in `turn_processing.rs`/`city_notices.rs`, and the treaty-symmetry and era-gate rule copies in the client.
+- **Status (2026-12-09, Batch 2):** Not started; needs an owner decision. Disorder could come from the sim (the city `anarchy` counter going 0 to 1 marks the turn), but wonder starts have no single production setter (33 assignment sites) and treaty proposals belong to the diplomacy rework, so the view diff is the one place that sees every path today.
 
 #### C5. `src/layering_tests.rs` blind spots in the multi-crate workspace
 - **Locations:** [`src/layering_tests.rs`](../src/layering_tests.rs#L19-L64), [L94-L100](../src/layering_tests.rs#L94-L100), [L300-L338](../src/layering_tests.rs#L300-L338).
@@ -221,6 +224,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - [`src/client/fog.rs`](../src/client/fog.rs#L56-L71), [`src/client/tileset/improvements.rs`](../src/client/tileset/improvements.rs#L250-L321), [`src/client/tileset/overlays.rs`](../src/client/tileset/overlays.rs#L224-L309), [`src/client/tileset/territory.rs`](../src/client/tileset/territory.rs#L148-L178): unbatched single-quad draw calls on dense layers (300–600+ fog quads/frame).
   - [`src/client.rs`](../src/client.rs#L942-L1005): renders full world map + HUD behind opaque fullscreen `MenuPage::Preferences` (and behind `Overlay::Diplomacy` whose HUD actions are immediately discarded).
 - **Impact:** High | **Effort:** Medium (quick wins: Small)
+- **Status (2026-12-09, Batch 2):** Verified. P9 covered the painter, masks and batching; the Preferences overdraw was fixed in `8513e89a`. The Diplomacy overdraw is not waste: the talk, counter and consider backgrounds are transparent around the leader and panel, and the map and HUD are meant to show through (checked with the `diplomacy` UI review scene at 1376x774).
 
 #### D8. Startup loading of all 18 screen bundles before title screen, synchronous FLC decoding, unbounded caches, & 60 FPS title-screen `read_dir`
 - **Locations:**
@@ -273,6 +277,15 @@ Small fixes for findings the 10 priorities left open. Per-finding detail is unde
 | **B3** | Done | `7c524e3a` | Explorer nativity from the movement rules (fixes ship and wheeled-unit exploration); combat class flags precomputed. |
 | **B5** | Mostly done | `fc7f1396` | Shared power ratings, walls weight and cache-pass guards; `UiChrome` and headless repetition open. |
 | **C4** | Re-assessed | — | Cost display is correct for humans; client notices in the campaign log are by design. View-diffing open. |
+
+### Batch 2 Follow-up on Open Findings (2026-12-09)
+
+| Finding | Status | Commit(s) | Summary |
+| :---: | :---: | :---: | :--- |
+| **A3** | Done | `e6d0f810`, `c17497e3` | Scenario helpers assert each check; one module layout (`foo.rs` + `foo/`). |
+| **B5** | Mostly done | `fa5bcd20` | War planning uses the shared cache-pass guard; `UiChrome` and headless repetition open. |
+| **C4** | Needs decision | — | Event-based notices need a production-change hook and the diplomacy rework; view diffing kept. |
+| **D7** | Done | (verified) | Remaining items checked; drawing the map behind Diplomacy is intended, since its art is transparent. |
 
 ---
 
