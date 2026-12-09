@@ -204,18 +204,22 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn connected_trade_city_components(&self) -> BTreeMap<u32, usize> {
+        use super::harbor_network::{HARBOR_WATER_TIERS, harbor_water_tier_of};
         let tile_count = self.tiles.len();
-        let city_offset = tile_count * 2;
+        // Nodes: land tiles, then one copy of the water per Harbor tier
+        // (coastal; with sea; with sea and ocean), then the cities.
+        let water_layer = |tier: u8, index: usize| tile_count * (1 + usize::from(tier)) + index;
+        let city_offset = tile_count * (1 + usize::from(HARBOR_WATER_TIERS));
         let mut components = TradeNetworkComponents::new(city_offset + self.cities.len());
         let road_tiles: Vec<_> = self
             .tiles
             .iter()
             .map(|tile| !tile.terrain.is_water() && (tile.road || tile.railroad))
             .collect();
-        let water_tiles: Vec<_> = self
+        let water_tiers: Vec<_> = self
             .tiles
             .iter()
-            .map(|tile| tile.terrain.is_water())
+            .map(|tile| harbor_water_tier_of(tile.terrain))
             .collect();
 
         for index in 0..tile_count {
@@ -225,8 +229,10 @@ impl Simulation {
                 if road_tiles[index] && road_tiles[neighbor] {
                     components.connect(index, neighbor);
                 }
-                if water_tiles[index] && water_tiles[neighbor] {
-                    components.connect(tile_count + index, tile_count + neighbor);
+                if let (Some(here), Some(there)) = (water_tiers[index], water_tiers[neighbor]) {
+                    for tier in here.max(there)..HARBOR_WATER_TIERS {
+                        components.connect(water_layer(tier, index), water_layer(tier, neighbor));
+                    }
                 }
             }
         }
@@ -237,13 +243,20 @@ impl Simulation {
             if road_tiles[center] {
                 components.connect(hub, center);
             }
+            let harbor = city
+                .has_building(crate::rules::Building::HARBOR)
+                .then(|| self.harbor_water_tier(city.owner));
             for (nx, ny) in self.map_wrap.eight_way_neighbors(city.x, city.y) {
                 let neighbor = self.map_wrap.index(nx, ny);
                 if road_tiles[neighbor] {
                     components.connect(hub, neighbor);
                 }
-                if city.has_building(crate::rules::Building::HARBOR) && water_tiles[neighbor] {
-                    components.connect(hub, tile_count + neighbor);
+                // A Harbor joins every water layer its owner may use, so two
+                // cities link by water only along a route both can use.
+                if let (Some(reach), Some(needed)) = (harbor, water_tiers[neighbor]) {
+                    for tier in needed..=reach {
+                        components.connect(hub, water_layer(tier, neighbor));
+                    }
                 }
             }
         }
@@ -1040,6 +1053,15 @@ mod tests {
             .unwrap()
             .buildings
             .push(Building::HARBOR);
+        // Harbors link across Sea only after Astronomy.
+        for owner in game
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .collect::<Vec<_>>()
+        {
+            game.players[owner].known.push(Tech::ASTRONOMY);
+        }
         game.establish_connected_trade_routes();
         assert_eq!(game.trade_routes.len(), 1);
         assert_eq!(

@@ -221,12 +221,12 @@ mod terrain_tests {
         // Conquests BIQ: Ocean yields nothing on its own.
         assert_eq!(Terrain::Ocean.base_yields(), (0, 0, 0));
         assert_eq!(Terrain::Coast.resource_options(), &[Resource::Fish]);
-        for water in [Terrain::Sea, Terrain::Ocean] {
-            assert_eq!(
-                water.resource_options(),
-                &[Resource::Fish, Resource::Whales]
-            );
-        }
+        assert_eq!(
+            Terrain::Sea.resource_options(),
+            &[Resource::Fish, Resource::Whales]
+        );
+        // Conquests BIQ: Ocean holds no resources.
+        assert!(Terrain::Ocean.resource_options().is_empty());
     }
 
     #[test]

@@ -82,6 +82,7 @@ pub use diplomacy::VassalTerms;
 pub use diplomacy::{VassalKind, WarObjectiveKind};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
+mod harbor_network;
 mod tech_trade;
 mod trade_routes;
 #[cfg(any(test, feature = "test-support"))]

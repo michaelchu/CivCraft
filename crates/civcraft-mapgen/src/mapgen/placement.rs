@@ -1049,7 +1049,7 @@ mod tests {
         let wrap = MapWrap::with_dimensions(16, 16).unwrap();
         let (generator, mut settings, properties) = fractal_generator(wrap);
         settings.specials_per_thousand = 0;
-        let mut tiles = vec![tile(Terrain::Ocean, None, false); wrap.tile_count()];
+        let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
         let resource_tile = wrap.index(8, 8);
         tiles[resource_tile].resource = Some(Resource::Fish);
         let skipped: Vec<_> = generator.within(resource_tile, 1).collect();
@@ -1063,7 +1063,7 @@ mod tests {
             tiles
                 .iter()
                 .filter(|tile| tile.resource.is_some())
-                .all(|tile| tile.terrain == Terrain::Ocean)
+                .all(|tile| tile.terrain == Terrain::Sea)
         );
     }
 
@@ -1073,7 +1073,7 @@ mod tests {
         let wrap = MapWrap::with_dimensions(16, 16).unwrap();
         let (generator, mut settings, properties) = fractal_generator(wrap);
         settings.specials_per_thousand = 1000;
-        let mut tiles = vec![tile(Terrain::Ocean, None, false); wrap.tile_count()];
+        let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
         let mut rng = ScriptedRng::default();
 
         generator.place_resources(&mut tiles, &mut rng, Some(settings), Some(&properties));
@@ -1082,7 +1082,7 @@ mod tests {
         assert_eq!(rng.limits, vec![1000; wrap.tile_count()]);
 
         settings.ocean_resources = true;
-        let mut tiles = vec![tile(Terrain::Ocean, None, false); wrap.tile_count()];
+        let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
         let mut rng = ScriptedRng::default();
         generator.place_resources(&mut tiles, &mut rng, Some(settings), Some(&properties));
 

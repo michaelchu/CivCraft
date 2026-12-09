@@ -80,7 +80,9 @@ impl Terrain {
         match self {
             Self::Lake => &[Fish],
             Self::Coast => &[Fish],
-            Self::Sea | Self::Ocean => &[Fish, Whales],
+            Self::Sea => &[Fish, Whales],
+            // conquests.biq TERR "Ocean" allows no resources.
+            Self::Ocean => &[],
             Self::Glacier => &[], // legacy polar marker; not a Civ III terrain
             Self::FloodPlains => &[Wheat],
             Self::GrasslandShield => &[Cattle, Horses, Wine, Tobacco],

@@ -333,8 +333,8 @@ impl Simulation {
     }
 
     /// Breadth-first walk of a city's trade network: roads on tiles its owner
-    /// holds or nobody owns, jumping between the owner's Harbors and between
-    /// its Airports. `visit` gets each reached tile, whether one of the owner's
+    /// holds or nobody owns, jumping between the owner's Harbors on water its
+    /// techs let them use (see `harbor_network`) and between its Airports. `visit` gets each reached tile, whether one of the owner's
     /// cities stands on it, and may stop the walk early. Returns the tiles
     /// reached so far, indexed by `map_wrap.index`.
     fn walk_resource_network(
@@ -347,7 +347,10 @@ impl Simulation {
         reached[self.map_wrap.index(city.x, city.y)] = true;
         queue.push_back((city.x, city.y));
 
-        let mut sea_network_expanded = false;
+        // Harbor links depend on which water bodies the owner may cross.
+        // Label it on the first Harbor reached; expand each body once.
+        let mut harbor_water: Option<Vec<Option<u32>>> = None;
+        let mut expanded_water: Vec<u32> = Vec::new();
         let mut air_network_expanded = false;
         while let Some((x, y)) = queue.pop_front() {
             // City tiles are unique, so the indexed lookup (O(1) while an
@@ -359,19 +362,35 @@ impl Simulation {
                 break;
             }
             if let Some(hub) = hub {
-                for (expanded, building) in [
-                    (&mut sea_network_expanded, Building::HARBOR),
-                    (&mut air_network_expanded, Building::AIRPORT),
-                ] {
-                    if *expanded || !hub.has_building(building) {
-                        continue;
+                if hub.has_building(Building::HARBOR) {
+                    let labels = harbor_water.get_or_insert_with(|| {
+                        self.harbor_water_labels(self.harbor_water_tier(city.owner))
+                    });
+                    for body in self.harbor_water_labels_beside(labels, hub.x, hub.y) {
+                        if expanded_water.contains(&body) {
+                            continue;
+                        }
+                        expanded_water.push(body);
+                        for peer in self.cities.iter().filter(|peer| {
+                            peer.owner == city.owner
+                                && peer.has_building(Building::HARBOR)
+                                && self
+                                    .harbor_water_labels_beside(labels, peer.x, peer.y)
+                                    .contains(&body)
+                        }) {
+                            let idx = self.map_wrap.index(peer.x, peer.y);
+                            if !reached[idx] {
+                                reached[idx] = true;
+                                queue.push_back((peer.x, peer.y));
+                            }
+                        }
                     }
-                    *expanded = true;
-                    for peer in self
-                        .cities
-                        .iter()
-                        .filter(|peer| peer.owner == city.owner && peer.has_building(building))
-                    {
+                }
+                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
+                    air_network_expanded = true;
+                    for peer in self.cities.iter().filter(|peer| {
+                        peer.owner == city.owner && peer.has_building(Building::AIRPORT)
+                    }) {
                         let idx = self.map_wrap.index(peer.x, peer.y);
                         if !reached[idx] {
                             reached[idx] = true;
@@ -984,11 +1003,20 @@ mod transaction_tests {
         game.create_city(HUMAN, 30, 20);
         game.players[HUMAN].known.push(Tech::REFINING);
         game.tile_mut(30, 20).resource = Some(Resource::Oil);
+        // Two one-tile islands in an open ocean.
+        for index in 0..game.tiles.len() {
+            if ![(10, 20), (30, 20)].contains(&game.map_wrap.position(index)) {
+                game.tiles[index].terrain = Terrain::Ocean;
+                game.tiles[index].road = false;
+            }
+        }
 
         // Separate landmasses with no port or airport cannot share Oil.
         assert!(!game.resource_connected_to_city(&game.cities[0], Resource::Oil));
 
-        // Connecting both cities with Harbors shares Oil across water.
+        // Connecting both cities with Harbors shares Oil across water, once
+        // the owner may cross ocean (Navigation; see harbor_network).
+        game.players[HUMAN].known.push(Tech::NAVIGATION);
         game.cities[0].buildings.push(Building::HARBOR);
         game.cities[1].buildings.push(Building::HARBOR);
         assert!(game.resource_connected_to_city(&game.cities[0], Resource::Oil));

@@ -809,8 +809,8 @@ fn default_worlds_match_civcraft_resource_goldens() {
     let cases: [ResourceGolden; 5] = [
         (
             1,
-            0xcc4a5772549ae681,
-            [(3, 18), (9, 13), (15, 17), (15, 32), (27, 28), (34, 34)],
+            0x81429fb73faedd41,
+            [(5, 13), (13, 16), (15, 32), (27, 28), (32, 21), (34, 34)],
         ),
         (
             42,
