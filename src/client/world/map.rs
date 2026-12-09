@@ -83,7 +83,7 @@ impl Game {
                 }
                 assets
                     .art_tileset
-                    .draw_base(self, x, y, center, vec2(tile_w, tile_h));
+                    .queue_base(self, x, y, center, vec2(tile_w, tile_h));
             }
         }
     }

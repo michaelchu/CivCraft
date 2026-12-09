@@ -572,9 +572,9 @@ impl<'a> WorldPainter<'a> {
             }
         }
         game.draw_edge_water(assets, view);
-        // Draw every tile base first. Tall terrain sprites are a separate
-        // layer so later diamond bases cannot cut horizontal bands through
-        // forests, hills, and mountains.
+        // Draw every tile base first in a single batched pass per atlas page.
+        // Tall terrain sprites are a separate layer so later diamond bases
+        // cannot cut horizontal bands through forests, hills, and mountains.
         for &(x, y, center) in &order {
             let tile = game.sim.render_tile_view(x, y);
             // OpenCiv3's terrain pass contributes neighboring base sprites
@@ -590,8 +590,11 @@ impl<'a> WorldPainter<'a> {
             if !tile.seen && !fog_fringe {
                 continue;
             }
-            self.draw_map_base(x, y, center, tile_w, tile_h);
+            assets
+                .art_tileset
+                .queue_base(game, x, y, center, vec2(tile_w, tile_h));
         }
+        assets.art_tileset.flush_base_batch();
         if view.interactive
             && let Some(unit_id) = game.selection.unit
             && let Some((targets, color)) = match game.targeting {
@@ -705,7 +708,11 @@ impl<'a> WorldPainter<'a> {
         for y in game.edge_water_rows().chain(bottom_corner) {
             for x in 0..game.sim.map_wrap().width() {
                 let center = view.project(game.sim.map_wrap(), x, y);
-                if center.y > viewport.bottom() + tile_h || center.y < viewport.y - tile_h {
+                if center.x < viewport.x - tile_w
+                    || center.x > viewport.right() + tile_w
+                    || center.y > viewport.bottom() + tile_h
+                    || center.y < viewport.y - tile_h
+                {
                     continue;
                 }
                 let clamped_y = y.clamp(0, game.sim.map_wrap().height() - 1);
@@ -737,9 +744,8 @@ impl<'a> WorldPainter<'a> {
             }
         }
         for &(x, y, center) in &order {
-            let tile = game.sim.render_tile_view(x, y);
-            if tile.seen
-                && let Some(city) = cities.get(&(x, y)).copied()
+            if let Some(city) = cities.get(&(x, y)).copied()
+                && game.sim.render_tile_view(x, y).seen
             {
                 game.draw_city_label_at_zoom(assets, city, center, view.zoom);
             }

@@ -376,7 +376,7 @@ impl BaseTerrain {
         })
     }
 
-    fn draw_corner(&self, key: Junction, side: usize, center: Vec2, size: Vec2) {
+    fn queue_corner(&self, key: Junction, side: usize, center: Vec2, size: Vec2) {
         let mut atlas = self.atlas.borrow_mut();
         let next = atlas.cells.len();
         let index = *atlas.cells.entry(key).or_insert(next);
@@ -389,8 +389,8 @@ impl BaseTerrain {
             let texture = Texture2D::from_image(&image);
             texture.set_filter(FilterMode::Linear);
             atlas.pages.push(Mesh {
-                vertices: vec![Vertex::new(0., 0., 0., 0., 0., WHITE); 4],
-                indices: vec![0, 1, 2, 0, 2, 3],
+                vertices: Vec::new(),
+                indices: Vec::new(),
                 texture: Some(texture),
             });
         }
@@ -405,12 +405,14 @@ impl BaseTerrain {
                 CELL_H as i32,
             );
         }
+        if mesh.vertices.len() + 4 > usize::from(u16::MAX) {
+            draw_mesh(mesh);
+            mesh.vertices.clear();
+            mesh.indices.clear();
+        }
+        let base = mesh.vertices.len() as u16;
         let (sx, sy) = SIDES[side];
-        for (vertex, (mut x, mut y)) in
-            mesh.vertices
-                .iter_mut()
-                .zip([(0.0, 0.0), (0.25, -0.25), (0.0, -0.5), (-0.25, -0.25)])
-        {
+        for (mut x, mut y) in [(0.0, 0.0), (0.25, -0.25), (0.0, -0.5), (-0.25, -0.25)] {
             for _ in 0..side {
                 (x, y) = (-y, x);
             }
@@ -418,16 +420,28 @@ impl BaseTerrain {
                 / (PAGE * CELL_W) as f32;
             let v = (top as f32 + 1.0 + (0.5 + y - sy as f32 * 0.5) * HEIGHT as f32)
                 / (PAGE * CELL_H) as f32;
-            *vertex = Vertex::new(
+            mesh.vertices.push(Vertex::new(
                 center.x + x * size.x,
                 center.y + y * size.y,
                 0.0,
                 u,
                 v,
                 WHITE,
-            );
+            ));
         }
-        draw_mesh(mesh);
+        mesh.indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    fn flush_batch(&self) {
+        let mut atlas = self.atlas.borrow_mut();
+        for mesh in &mut atlas.pages {
+            if !mesh.indices.is_empty() {
+                draw_mesh(mesh);
+                mesh.vertices.clear();
+                mesh.indices.clear();
+            }
+        }
     }
 
     fn junctions(game: &Game, x: i32, y: i32) -> [Junction; 4] {
@@ -436,20 +450,36 @@ impl BaseTerrain {
         // Use neighboring base art beneath the fog overlay, including for
         // unexplored cells. This preserves terrain transitions at the known
         // frontier without drawing hidden overlays or units.
-        let ground = |x: i32, y: i32| {
-            wrap.normalize(x.div_euclid(2), y)
+        let ground = |gx: i32, gy: i32| {
+            wrap.normalize(gx.div_euclid(2), gy)
                 .map_or(Ocean, |(nx, ny)| {
                     render_ground(&game.sim.render_tile_view(nx, ny))
                 })
         };
+        // A tile's four corner junctions share the center and four diagonal
+        // neighbors; sample the 9 distinct tiles once instead of 16 lookups.
+        let c = ground(px, y);
+        let nn = ground(px, y - 2);
+        let ne = ground(px + 1, y - 1);
+        let ee = ground(px + 2, y);
+        let se = ground(px + 1, y + 1);
+        let ss = ground(px, y + 2);
+        let sw = ground(px - 1, y + 1);
+        let ww = ground(px - 2, y);
+        let nw = ground(px - 1, y - 1);
+        let corner_tiles = [
+            [nn, ne, c, nw],
+            [ne, ee, se, c],
+            [c, se, ss, sw],
+            [nw, c, sw, ww],
+        ];
         std::array::from_fn(|side| {
-            let (dx, dy) = SIDES[side];
-            let (jx, jy) = (px + dx, y + dy);
-            let tiles = SIDES.map(|(sx, sy)| ground(jx + sx, jy + sy));
+            let tiles = corner_tiles[side];
             let variant = if tiles == [Ocean; 4] {
-                let x = jx.rem_euclid(2 * wrap.width());
-                let y = jy;
-                spatial_variant_hash(x, y, 8)
+                let (dx, dy) = SIDES[side];
+                let jx = (px + dx).rem_euclid(2 * wrap.width());
+                let jy = y + dy;
+                spatial_variant_hash(jx, jy, 8)
             } else {
                 0
             };
@@ -460,14 +490,34 @@ impl BaseTerrain {
         })
     }
 
-    fn draw_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
+    fn queue_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
         for (side, key) in Self::junctions(game, x, y).into_iter().enumerate() {
-            self.draw_corner(key, side, center, size);
+            self.queue_corner(key, side, center, size);
         }
+    }
+
+    fn draw_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
+        self.queue_base(game, x, y, center, size);
+        self.flush_batch();
     }
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn queue_base(
+        &self,
+        game: &Game,
+        x: i32,
+        y: i32,
+        center: Vec2,
+        size: Vec2,
+    ) {
+        self.ground.queue_base(game, x, y, center, size)
+    }
+
+    pub(in crate::client) fn flush_base_batch(&self) {
+        self.ground.flush_batch()
+    }
+
     pub(in crate::client) fn draw_base(
         &self,
         game: &Game,
