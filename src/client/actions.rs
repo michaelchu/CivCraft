@@ -9,7 +9,7 @@ use crate::sim::DealVerdict;
 
 impl Game {
     /// The screen as it opens on `target`: at the table if they have an offer.
-    fn meeting_with(&self, target: Option<usize>) -> diplomacy_screen::DiplomacyState {
+    pub(super) fn meeting_with(&self, target: Option<usize>) -> diplomacy_screen::DiplomacyState {
         let offering = target.is_some_and(|owner| {
             self.sim
                 .diplomacy_meeting_view(owner, None)
