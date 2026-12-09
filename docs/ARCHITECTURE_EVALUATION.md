@@ -53,12 +53,14 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - [`src/client/ui_review.rs`](../src/client/ui_review.rs#L13-L113) & [L192-L599](../src/client/ui_review.rs#L192-L599) vs [`src/client/ui_review/steps.rs`](../src/client/ui_review/steps.rs#L25-L89)
 - **Issue:** Splitting `UiAction` dispatch via a fallthrough chain ending in `_ => unreachable!()` defeats Rust's compiler exhaustiveness check whenever a new variant is added. Meanwhile, `ui_review.rs` dispatches ~70 raw out-of-order integer indices (`49 | 50`, `scene - 76`, `86..=89`) against the 98-entry `UI_REVIEW_SCENES` array while `steps.rs` uses compile-time `const fn scene("name")` lookups — reordering `UI_REVIEW_SCENES` silently breaks scene setup.
 - **Impact:** High | **Effort:** Medium (Small for `ui_review` & nested `UiAction` sub-enums; Large for `Simulation`/`Game` decomposition)
+- **Status (2026-12-09, Batch 3):** Partial for `Simulation`. `d8ce2adb` makes every `Simulation` field private: scenarios and the headless runner use `world_seed()`, `map_seed()`, `civilization_count()`, `game_rules()`, `map_wrap()` and `trace()`/`trace_mut()`/`set_trace()`. `5bdae49d` is the first split step (the root keeps only wiring, the struct, its constructor and accessors). The remaining steps (owned sub-states, subsystem folders, a read-only `WorldView` for the AI, then crates) are in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md). `UiAction` and `Game` were not touched in this batch.
 
 #### A2. Oversized modules (>1,000 LOC) and flat directory sprawl
 - **Locations:**
   - **29 files ≥ 1,000 LOC** (25 production, 4 test), led by: [`sim/aviation/tests.rs`](../crates/civcraft-sim/src/sim/aviation/tests.rs) (3,044), [`sim/movement/tests.rs`](../crates/civcraft-sim/src/sim/movement/tests.rs) (2,001), [`sim/aviation.rs`](../crates/civcraft-sim/src/sim/aviation.rs) (1,994), [`sim/action_rules/requirements.rs`](../crates/civcraft-sim/src/sim/action_rules/requirements.rs) (1,979), [`src/client/presentation.rs`](../src/client/presentation.rs) (1,923), [`mapgen/tests.rs`](../crates/civcraft-mapgen/src/mapgen/tests.rs) (1,827), [`sim/movement_rules.rs`](../crates/civcraft-sim/src/sim/movement_rules.rs) (1,808), [`sim/movement.rs`](../crates/civcraft-sim/src/sim/movement.rs) (1,805), [`sim/movement/combat.rs`](../crates/civcraft-sim/src/sim/movement/combat.rs) (1,625), [`sim/economy/city_manager.rs`](../crates/civcraft-sim/src/sim/economy/city_manager.rs) (1,400), [`src/client.rs`](../src/client.rs) (1,390), [`sim/advisors/advisor_production.rs`](../crates/civcraft-sim/src/sim/advisors/advisor_production.rs) (1,331).
   - [`crates/civcraft-sim/src/sim/`](../crates/civcraft-sim/src/sim/) has **104 top-level `.rs` files + 36 subdirectories** (140 flat peers) mixing core engine, AI, pathfinding, and client projections; [`src/client/`](../src/client/) has **73 top-level `.rs` files + 8 subdirectories** mixing media decoders, map rendering, advisor screens, and popups.
 - **Impact:** Medium | **Effort:** Medium–Large
+- **Status (2026-12-09, Batch 3):** Planned, not started. Grouping the flat `sim/*.rs` files into subsystem folders is step 3 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md), best done when few other branches are open.
 
 #### A3. Mixed module layouts (`mod.rs` vs `foo.rs + foo/`), 5 test conventions, and stray test-only files
 - **Locations:**
@@ -98,6 +100,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - 20+ non-evaluator gameplay call sites performing case-insensitive linear `Vec<String>` scans via `unit_type_flag` / `unit_class_flag` ([`action_rules/unit_lookups.rs`](../crates/civcraft-sim/src/sim/action_rules/unit_lookups.rs#L71-L99)) instead of typed `UnitKind::has_flag(...)` (`movement.rs:62,64,451,471,669,702,920,1016`, `normal_paths.rs:276,278`, `offense.rs:500,503`, `pf_actions.rs:13,44,322`, `movement/combat.rs:593,635,674`). Three queried string literals (`"CoastStrict"`, `"IgZOC"`, `"NeverProtects"`) are never emitted by `native_unit_rules::derive` ([`native_unit_rules.rs`](../crates/civcraft-sim/src/sim/native_unit_rules.rs#L21-L63)) and silently evaluate to `false`.
 - **Impact:** High | **Effort:** Small–Medium
 - **Status (2026-12-09, Batch 1):** Done. `guard_native_sets` already read `MovementRules`. `7c524e3a` makes `explorer_native` use the movement rules, fixing AI explorers that planned trireme-class ships into Ocean (and ignored rivers) and wheeled/siege units into Jungle, Marsh, Mountains and Volcano without roads; it precomputes the `Missile`, `NonNatBombardTgt` and `AttackNonNative` class flags used by `movement/combat.rs`. The remaining name lookups are a test and the data-driven combat-bonus flag.
+- **Status (2026-12-09, Batch 3):** `3a52e97b` types unit class flags as a `UnitClassFlag` set, declared once by a `flag_vocabulary!` macro that `Capability` now shares. Rulesets still name class flags as data: the loader rejects unknown names and resolves known ones to typed flags, so the evaluator no longer compares strings. `army-combat`, `air-warfare` and `nuclear-warfare` at seed 42 are identical.
 
 #### B4. Untyped JSON scraping & divergent `turn_profiles` aggregation across `civcraft-tools` and `civcraft-headless`
 - **Locations:** [`crates/civcraft-sim/src/sim/trace.rs`](../crates/civcraft-sim/src/sim/trace.rs#L137-L161) (`TurnProfile`, Serialize-only), [`crates/civcraft-headless/src/headless/profile_summary.rs`](../crates/civcraft-headless/src/headless/profile_summary.rs#L8-L50), [`crates/civcraft-tools/src/profile_diff.rs`](../crates/civcraft-tools/src/profile_diff.rs#L11-L54), [`crates/civcraft-tools/src/ramp_report.rs`](../crates/civcraft-tools/src/ramp_report.rs#L6-L167).
@@ -124,6 +127,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - [`crates/civcraft-sim/src/sim/client_api.rs`](../crates/civcraft-sim/src/sim/client_api.rs#L1-L758) (758 LOC), [`client_views/`](../crates/civcraft-sim/src/sim/client_views/) (14 files, 4,071 LOC), [`ui_review/`](../crates/civcraft-sim/src/sim/ui_review/) (10 files, 1,852 LOC), and [`presentation/views.rs`](../crates/civcraft-sim/src/sim/presentation/views.rs#L66-L120) (191 LOC — embeds OpenCiv3 FLC row math `(facing + 4) % 8` and animation durations `0.5` / `0.100`s duplicating `src/client/presentation.rs:9`).
 - **Issue:** 6,872 LOC of desktop-specific projection and screenshot-gallery setup live inside the core simulation crate behind `feature = "desktop"`. `ClientSimulation::review_fixture(&mut self)` (`client_api.rs:543`) is also exposed unconditionally in `desktop` production builds.
 - **Impact:** High | **Effort:** Large
+- **Status (2026-12-09, Batch 3):** Partial. `7c714e62` stops the unit views formatting UI text (labels and hotkeys are built in the client's `unit_text` module) and moves the governor popup's row layout into `city_manager.rs`; the sim keys governor orders by meaning and still saves the same 22 bytes. `977a19b4` puts everything the desktop uses behind one `civcraft_sim::client` façade and review staging behind a hidden `civcraft_sim::review`. Since `ac39c134`, review fixtures are compiled into desktop builds again (to share one sim build with tests); a workspace `clippy.toml` rejects any call to them outside tests and the root crate's `ui-review` feature. Still open: `client_views` and `ui_review` live in the sim crate, and the diplomacy, map and standings views still format some display text.
 
 #### C2. Overly wide `pub` surface & `test-support` leakage after the workspace split
 - **Locations:**
@@ -132,6 +136,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - [`crates/civcraft-rules/src/lib.rs`](../crates/civcraft-rules/src/lib.rs#L9) (`pub mod test_support;` unconditionally public, plus mechanical duplicate `.strip_prefix("pub const ")` at [`test_support.rs`](../crates/civcraft-rules/src/test_support.rs#L21-L23)) and [`crates/civcraft-mapgen/src/lib.rs`](../crates/civcraft-mapgen/src/lib.rs#L14) (`pub fn seeded_map()` unconditionally public).
 - **Impact:** High | **Effort:** Medium (Small for `test_support` & `espionage_ready_game` cleanup)
 - **Status (2026-12-09, Batch 1):** Partial. The `civcraft-mapgen` dependency and the `strip_prefix` duplicate were fixed earlier. `d1fed117` puts `civcraft-rules::test_support` and `civcraft-mapgen::seeded_map` behind a `test-support` feature enabled only by dev-dependencies. Still open: narrowing the unused `pub fn` surface and the `pub` fields on `Simulation`.
+- **Status (2026-12-09, Batch 3):** `ac39c134` removes the `test-support` features: their few helpers are always compiled and `#[doc(hidden)]`, so `cargo build` and `cargo test` share one build of rules, mapgen and sim. `d8ce2adb` makes every `Simulation` field private, and `977a19b4` routes consumers through the `client`, `scenario` and `review` façades. Still open: the unused `pub fn` count has not been re-measured.
 
 #### C3. Unused / overly broad Cargo manifest dependencies
 - **Locations:**
@@ -225,6 +230,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - [`src/client.rs`](../src/client.rs#L942-L1005): renders full world map + HUD behind opaque fullscreen `MenuPage::Preferences` (and behind `Overlay::Diplomacy` whose HUD actions are immediately discarded).
 - **Impact:** High | **Effort:** Medium (quick wins: Small)
 - **Status (2026-12-09, Batch 2):** Verified. P9 covered the painter, masks and batching; the Preferences overdraw was fixed in `8513e89a`. The Diplomacy overdraw is not waste: the talk, counter and consider backgrounds are transparent around the leader and panel, and the map and HUD are meant to show through (checked with the `diplomacy` UI review scene at 1376x774).
+- **Status (2026-12-09, Batch 3):** Correction: P9 had not cached the tile views. `2cccf9dc` builds every tile's `RenderTileView` once per view revision in `ClientSimulation`, so the painter's repeated tile and neighbor lookups read a cache (a 60x40 view: about 9 µs instead of 21 µs; a rebuild costs about 24 µs). The terrain batching from priority 7 (`9584ff24`) overflowed Macroquad's per-draw-call limit and blacked out terrain; `6ed41d32` fixed it and the same limit in the fog batch. Still open: roads, rivers, improvements and borders draw quad by quad, and the painter still allocates two `HashMap`s per frame.
 
 #### D8. Startup loading of all 18 screen bundles before title screen, synchronous FLC decoding, unbounded caches, & 60 FPS title-screen `read_dir`
 - **Locations:**
@@ -242,6 +248,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - 214 non-mapgen test sites across `crates/civcraft-sim` and `crates/civcraft-headless` still regenerate the full fractal world via `mapgen::generate(42)` instead of cloning `OnceLock`-cached `seeded_map()`.
   - [`Cargo.toml`](../Cargo.toml#L96-L99): `civcraft-sim` is 76% of the non-client workspace (114.2k LOC) compiled as one unit with `[profile.test] opt-level = 1` applied to every inline test module as well.
 - **Impact:** Medium–High | **Effort:** Small (`seeded_map` replacement & per-crate test profile tuning) to Large (splitting `civcraft-sim` into `civcraft-sim-core` + `civcraft-ai`)
+- **Status (2026-12-09, Batch 3):** `ac39c134` makes `cargo build` and `cargo test` resolve the same features and profiles for the library crates, so switching between them no longer recompiles sim. The crate split is planned in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md).
 
 ---
 
@@ -259,8 +266,8 @@ Ordered by payoff-to-effort ratio:
 | **6** | Done | `4fd52529` | **Fix 500-notification espionage bug, structured `CommandOutcome`, & workspace hygiene** | [`client/actions.rs`](../src/client/actions.rs#L583-L682), [`Cargo.toml`](../Cargo.toml), [`civcraft-headless/Cargo.toml`](../crates/civcraft-headless/Cargo.toml), [`civcraft-sim/Cargo.toml`](../crates/civcraft-sim/Cargo.toml), [`layering_tests.rs`](../src/layering_tests.rs), [`test_support.rs`](../crates/civcraft-rules/src/test_support.rs) | High | Small–Medium | Return structured command outcomes (fixing `[before..]` empty espionage reports past 500 notifications & removing treaty/vassalage log scraping); remove unused `bincode` / `civcraft-rules` manifest deps and gate desktop-only root deps; pass `GeneratedMap` into `espionage_ready_game` so `civcraft-sim` drops `dep:civcraft-mapgen`; narrow unused `pub fn`s in `civcraft-sim`; fix `layering_tests.rs` `civcraft_*::` scanning & `research_phase.rs`/`roster_actions.rs`. |
 | **7** | Done | `0035ebd0`, `ea7a045b`, `7b99cce3`, `6edc22d5` | **Unify remaining rule/helper duplications & typed `TurnProfile` schema** | [`world/terrain.rs`](../crates/civcraft-rules/src/world/terrain.rs#L126-L190), [`guards.rs`](../crates/civcraft-sim/src/sim/guards.rs#L190-L209), [`exploration.rs`](../crates/civcraft-sim/src/sim/exploration.rs#L186-L195), [`action_rules/unit_lookups.rs`](../crates/civcraft-sim/src/sim/action_rules/unit_lookups.rs#L71-L99), [`civcraft-tools/`](../crates/civcraft-tools/), [`terrain_work.rs`](../crates/civcraft-sim/src/sim/terrain_work.rs#L65-L90) | High | Small–Medium | Reconcile Glacier/Volcano/Grassland/Plains discrepancies between `world/terrain.rs` and `TERRAIN_SPECS`; replace `guard_native_sets`/`explorer_native` and hot `unit_type_flag` string scans with `MovementRules` / `UnitKind::has_flag`; share `Tile::apply_terrain_change`, `remaining_moves`, 0-1 road BFS, and typed `TurnProfile` between `civcraft-headless` and `civcraft-tools`. |
 | **8** | Done | `3dc91227` | **Lazy-load client screen bundles, cap FLC caches, & fix startup decodes** | [`desktop.rs`](../src/desktop.rs#L210-L237), [`assets.rs`](../src/client/assets.rs#L169-L259), [`verdict.rs`](../src/client/verdict.rs#L116-L165), [`tileset/units.rs`](../src/client/tileset/units.rs#L480-L585), [`leader_clips.rs`](../src/client/leader_clips.rs#L113-L170), [`script_text.rs`](../src/client/script_text.rs) | High | Medium | Defer `Assets::new` past `title_screen` and lazy-load `VerdictArt`/`RankingArt`/`SpaceshipArt`/advisors via `OnceCell`; load only active game portraits in `VerdictArt`; add `PediaIcons` index + shared `UiChrome` on `Assets`; add bounded LRU eviction & background decoding for unit/leader FLCs; fix `airfields` double decode & `Theme::read_images_only`. |
-| **9** | Done | `584db767` | **Cache static world-map tile bitmasks by `view_revision` & batch dense overlays** | [`world/painter.rs`](../src/client/world/painter.rs#L224-L798), [`fog.rs`](../src/client/fog.rs#L56-L71), [`tileset/improvements.rs`](../src/client/tileset/improvements.rs#L250-L321), [`tileset/territory.rs`](../src/client/tileset/territory.rs#L148-L178) | Medium–High | Medium | Quick wins first: short-circuit `fog_fringe` behind `!tile.seen`, gate `Terrain` neighbor lookups to `Hills|Mountains|Volcano`, track `selected_unit` position in O(1), reuse `FrameScratch` buffers. Then cache static tile render masks by `view_revision()` and batch fog/road/rail/river/border quads per atlas. |
-| **10** | Partial | `2fd1cc08` | **Accelerate test runs (`seeded_map`), type `UiAction`/`ui_review`, & split `civcraft-sim`** | 214 `mapgen::generate(42)` test sites, [`src/client/ui_review.rs`](../src/client/ui_review.rs), [`src/client/actions.rs`](../src/client/actions.rs), [`crates/civcraft-sim/`](../crates/civcraft-sim/) | Medium–High | Small (tests & `ui_review`) / Large (`sim` split) | Replace 214 `mapgen::generate(42)` calls with `seeded_map()`; unify `UI_REVIEW_SCENES` into a typed enum/table and split `UiAction` into exhaustive sub-enums; optionally extract desktop `client_views`/`ui_review` out of `civcraft-sim` (removing `#![allow(dead_code)]`) and split `civcraft-sim` into core vs AI crates. |
+| **9** | Mostly done | `584db767`, `6ed41d32`, `2cccf9dc` | **Cache static world-map tile bitmasks by `view_revision` & batch dense overlays** | [`world/painter.rs`](../src/client/world/painter.rs#L224-L798), [`fog.rs`](../src/client/fog.rs#L56-L71), [`tileset/improvements.rs`](../src/client/tileset/improvements.rs#L250-L321), [`tileset/territory.rs`](../src/client/tileset/territory.rs#L148-L178) | Medium–High | Medium | Quick wins first: short-circuit `fog_fringe` behind `!tile.seen`, gate `Terrain` neighbor lookups to `Hills|Mountains|Volcano`, track `selected_unit` position in O(1), reuse `FrameScratch` buffers. Then cache static tile render masks by `view_revision()` and batch fog/road/rail/river/border quads per atlas. |
+| **10** | Partial | `2fd1cc08`, `977a19b4`, `d8ce2adb`, `5bdae49d` | **Accelerate test runs (`seeded_map`), type `UiAction`/`ui_review`, & split `civcraft-sim`** | 214 `mapgen::generate(42)` test sites, [`src/client/ui_review.rs`](../src/client/ui_review.rs), [`src/client/actions.rs`](../src/client/actions.rs), [`crates/civcraft-sim/`](../crates/civcraft-sim/) | Medium–High | Small (tests & `ui_review`) / Large (`sim` split) | Replace 214 `mapgen::generate(42)` calls with `seeded_map()`; unify `UI_REVIEW_SCENES` into a typed enum/table and split `UiAction` into exhaustive sub-enums; optionally extract desktop `client_views`/`ui_review` out of `civcraft-sim` (removing `#![allow(dead_code)]`) and split `civcraft-sim` into core vs AI crates. |
 
 
 ### Batch 1 Follow-up on Open Findings (2026-12-09)
@@ -270,7 +277,7 @@ Small fixes for findings the 10 priorities left open. Per-finding detail is unde
 | Finding | Status | Commit(s) | Summary |
 | :---: | :---: | :---: | :--- |
 | **B1** | Done | `ea7a045b`, `7b99cce3`, `6edc22d5` | Terrain methods read one table, now the Conquests BIQ terrain records. |
-| **C2** | Partial | `d1fed117` | `test_support` and `seeded_map` behind a `test-support` feature; `pub` surface review open. |
+| **C2** | Mostly done | `d1fed117`, `ac39c134`, `d8ce2adb` | `test-support` features removed; `Simulation` fields private; unused `pub fn` count not re-measured. |
 | **C3** | Done | (earlier) | `civcraft-mapgen` reaches `civcraft-scenarios` only through its `scenarios` feature. |
 | **A3** | Partial | `b838372a` | `roster_actions` compiled only for tests; module layouts and bool-returning test helpers open. |
 | **B2** | Partial | `4af77795` | Shared `road_search` and `remaining_moves_after`; worker planning's formula kept apart deliberately. |
@@ -285,7 +292,32 @@ Small fixes for findings the 10 priorities left open. Per-finding detail is unde
 | **A3** | Done | `e6d0f810`, `c17497e3` | Scenario helpers assert each check; one module layout (`foo.rs` + `foo/`). |
 | **B5** | Mostly done | `fa5bcd20` | War planning uses the shared cache-pass guard; `UiChrome` and headless repetition open. |
 | **C4** | Needs decision | — | Event-based notices need a production-change hook and the diplomacy rework; view diffing kept. |
-| **D7** | Done | (verified) | Remaining items checked; drawing the map behind Diplomacy is intended, since its art is transparent. |
+| **D7** | Done | (verified) | Remaining items checked; drawing the map behind Diplomacy is intended, since its art is transparent. (Batch 3 corrects this: the tile cache was still missing.) |
+
+### Batch 3 Follow-up: Recheck Plan (2026-12-09)
+
+A recheck at `fc7f1396` listed nine items. Its IDs were its own: its "D7" is the build/test feature split (finding D9 here), and its "D1" is the tile cache (finding D7 here). Every commit kept gameplay identical: the 60-turn seed-42 report, or the named scenarios, matched before and after.
+
+| Recheck item | Finding here | Status | Commit(s) | Summary |
+| :---: | :---: | :---: | :---: | :--- |
+| **D1** | D7 | Done | `2cccf9dc` | Tile render views cached per view revision. |
+| **D4** | — | Done | `cb2105ce` | `FuelPaths` buffers pooled like `NormalPaths`; `Node` is `Copy`. The base set is still rebuilt per search: no revision covers city, airbase, knowledge and carrier changes. |
+| **A5** | — | Done | `1ecfe0e0` | AGENTS.md and the headless/scenario docs name the `crates/civcraft-*` paths; `profile_diff` and `ramp_report` take `-p civcraft-tools`. |
+| **D7** | D9, C2 | Done | `ac39c134` | One feature set and profile for build and test; `test-support` features removed. |
+| **N2** | B1 | Done | `f63e4b9b` | Terrain rules read const tables indexed by `Terrain`, 2–12× faster lookups; values unchanged. |
+| **N1** | — | Dropped | — | The government advisor's full `Simulation` clone is a fallback that ran 8 times in 100 turns; removing it saves nothing measurable. |
+| **C1/C2** | C1 | Done | `7c714e62` | Unit action labels and the governor row layout moved to the client. |
+| **B2** | B3 | Done | `3a52e97b` | Typed unit class flags, still named as data in rulesets. |
+| **A2/C5, A1** | A1, C1, C2 | Partial | `977a19b4`, `d8ce2adb`, `5bdae49d`, `b9febb5b` | Façade modules, private `Simulation` fields, first split step; the rest is in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md). |
+
+Still open after Batch 3:
+
+- **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md).
+- **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
+- **D7:** per-quad overlay drawing (roads, rivers, improvements, borders) and two per-frame `HashMap`s in the painter.
+- **B5:** a shared `UiChrome` and the repeated headless provider/analyzer code.
+- **C4:** event-based notices need an owner decision.
+- Found during this batch: the `diplomacy-negotiation` UI review scene fails its `ai_requires_compensation` check, and the example scenario command in the headless docs fails one of its own checks. Neither has been investigated.
 
 ---
 
