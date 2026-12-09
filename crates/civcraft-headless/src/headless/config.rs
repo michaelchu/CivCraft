@@ -8,7 +8,7 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-pub(crate) struct Config {
+pub struct Config {
     pub seed: u64,
     pub turns: u32,
     pub world: WorldSetup,
@@ -261,7 +261,7 @@ impl Config {
             "profile_prefixes":self.profile_selection.prefixes})
     }
 }
-pub(crate) const HELP: &str = "Headless AI simulator\n\
+pub const HELP: &str = "Headless AI simulator\n\
 --seed 42 --turns 30 --map-size tiny --report report.json\n\
 --engine freeciv [--freeciv-server PATH] (uses seed, turns, map size, and report options)\n\
 --analytics growth,settlement,production,government,diplomacy,military (or none); --list-analyzers\n\

@@ -50,7 +50,7 @@ fn operation_totals(profiles: &[TurnProfile]) -> Vec<(&'static str, u64)> {
 }
 
 /// Machine-readable summary stored in the report as `profile_summary`.
-pub(crate) fn summarize(profiles: &[TurnProfile]) -> Value {
+pub fn summarize(profiles: &[TurnProfile]) -> Value {
     let seconds = profiled_seconds(profiles);
     let spans: Vec<Value> = span_totals(profiles)
         .into_iter()
@@ -82,7 +82,7 @@ fn share(part: f64, whole: f64) -> f64 {
 
 /// Human-readable table for stderr: the top spans by self time, then the top
 /// operation counts. Returns `None` when no turn recorded span detail.
-pub(crate) fn table(profiles: &[TurnProfile], limit: usize) -> Option<String> {
+pub fn table(profiles: &[TurnProfile], limit: usize) -> Option<String> {
     let seconds = profiled_seconds(profiles);
     if seconds <= 0.0 {
         return None;

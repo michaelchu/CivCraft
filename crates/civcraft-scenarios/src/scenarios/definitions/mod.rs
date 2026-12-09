@@ -48,7 +48,7 @@ mod war_preparation;
 mod wartime_funding;
 
 impl Checks {
-    pub(crate) fn push(&mut self, (name, passed, detail): (&'static str, bool, String)) {
+    pub fn push(&mut self, (name, passed, detail): (&'static str, bool, String)) {
         self.0.push(Check {
             name,
             passed,
@@ -56,7 +56,7 @@ impl Checks {
         });
     }
 
-    pub(crate) fn extend<I>(&mut self, checks: I)
+    pub fn extend<I>(&mut self, checks: I)
     where
         I: IntoIterator<Item = (&'static str, bool, String)>,
     {

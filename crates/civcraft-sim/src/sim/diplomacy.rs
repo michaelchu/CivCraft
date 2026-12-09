@@ -710,6 +710,7 @@ impl Simulation {
         }
     }
 
+    #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn set_scenario_provocation(&mut self, victim: usize, offender: usize) {
         self.record_provocation(victim, offender);
         if let Some(relation) = self

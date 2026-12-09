@@ -1,0 +1,22 @@
+[package]
+name = "civcraft-headless"
+version = "0.6.0"
+edition = "2024"
+
+[dependencies]
+civcraft-rules = { path = "../civcraft-rules" }
+civcraft-mapgen = { path = "../civcraft-mapgen" }
+civcraft-sim = { path = "../civcraft-sim" }
+civcraft-scenarios = { path = "../civcraft-scenarios" }
+serde.workspace = true
+serde_json.workspace = true
+image = { workspace = true, optional = true }
+
+[dev-dependencies]
+civcraft-sim = { path = "../civcraft-sim", features = ["scenarios", "test-support"] }
+civcraft-scenarios = { path = "../civcraft-scenarios", features = ["scenarios"] }
+
+[features]
+default = []
+scenarios = ["civcraft-sim/scenarios", "civcraft-scenarios/scenarios"]
+minimap-png = ["dep:image", "civcraft-sim/minimap-png"]

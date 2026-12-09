@@ -10,6 +10,6 @@ fi
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 cargo fmt --all -- --check
-cargo clippy --offline --all-targets -- -D warnings
-cargo test --all-targets
-cargo test --doc
+cargo clippy --workspace --offline --all-targets -- -D warnings
+cargo test --workspace --all-targets
+cargo test --workspace --doc

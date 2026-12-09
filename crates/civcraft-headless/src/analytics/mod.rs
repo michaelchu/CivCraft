@@ -1,18 +1,18 @@
 //! Independent observers. Adding an analyzer requires a module and registry entry,
 //! never a change to the simulation loop or reporter.
-pub(crate) mod analyzers;
-pub(crate) mod finding;
-pub(crate) mod providers;
-pub(crate) mod registry;
+pub mod analyzers;
+pub mod finding;
+pub mod providers;
+pub mod registry;
 
 use crate::sim::{observation::Snapshot, trace::Event};
-pub(crate) use finding::AnalysisOutput;
+pub use finding::AnalysisOutput;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Serialize)]
-pub(crate) struct Descriptor {
+pub struct Descriptor {
     pub id: &'static str,
     pub version: u16,
     pub events: Vec<&'static str>,
@@ -20,7 +20,7 @@ pub(crate) struct Descriptor {
     pub configuration: Value,
 }
 
-pub(crate) trait Analyzer {
+pub trait Analyzer {
     fn descriptor(&self) -> Descriptor;
     fn on_start(&mut self, _snapshot: &Snapshot, _out: &mut AnalysisOutput) {}
     fn on_event(&mut self, _event: &Event, _out: &mut AnalysisOutput) {}
@@ -29,7 +29,7 @@ pub(crate) trait Analyzer {
     fn finish(&mut self, _out: &mut AnalysisOutput) {}
 }
 
-pub(crate) struct Registry {
+pub struct Registry {
     analyzers: Vec<Box<dyn Analyzer>>,
     pub output: AnalysisOutput,
 }

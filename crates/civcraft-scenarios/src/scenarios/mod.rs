@@ -7,14 +7,14 @@
 use crate::{sim::Simulation, world::GeneratedMap};
 
 mod catalog;
-pub(crate) use catalog::{all, find};
+pub use catalog::{all, find};
 
 #[cfg(any(test, feature = "scenarios"))]
 mod definitions;
 
 /// One run of a scenario: actions, observations and final checks.
 /// Preparatory and ordinary turns are advanced by the runner.
-pub(crate) trait ScenarioRun {
+pub trait ScenarioRun {
     fn trace_kinds(&self) -> &'static [&'static str] {
         &[]
     }
@@ -49,24 +49,24 @@ pub(crate) trait ScenarioRun {
     }
 }
 
-pub(crate) type ScenarioSetup = fn(GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>);
+pub type ScenarioSetup = fn(GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>);
 
 /// One named assertion made by a scenario.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub(crate) struct Check {
-    pub(crate) name: &'static str,
-    pub(crate) passed: bool,
-    pub(crate) detail: String,
+pub struct Check {
+    pub name: &'static str,
+    pub passed: bool,
+    pub detail: String,
 }
 
 /// Collects a scenario's checks in the order they were made.
 #[derive(Default)]
-pub(crate) struct Checks(Vec<Check>);
+pub struct Checks(Vec<Check>);
 
 /// Which seats run under AI control before a scenario's actions or turns.
 #[derive(Clone, Copy)]
 #[cfg_attr(not(any(test, feature = "scenarios")), allow(dead_code))]
-pub(crate) enum Control {
+pub enum Control {
     Human,
     AllAi,
 }
@@ -74,17 +74,17 @@ pub(crate) enum Control {
 /// Whether a runtime retains the reference generator's world or replaces it.
 #[derive(Clone, Copy)]
 #[cfg_attr(not(any(test, feature = "scenarios")), allow(dead_code))]
-pub(crate) enum RuntimeWorld {
+pub enum RuntimeWorld {
     Reference,
     Custom,
 }
 
-pub(crate) type ScenarioActions = fn(&mut Simulation, &mut Checks);
+pub type ScenarioActions = fn(&mut Simulation, &mut Checks);
 
 /// Valid execution forms, with their setup requirements kept together.
 #[derive(Clone, Copy)]
 #[cfg_attr(not(any(test, feature = "scenarios")), allow(dead_code))]
-pub(crate) enum ScenarioKind {
+pub enum ScenarioKind {
     /// Generate the map using the caller's options and run every seat as AI.
     Generated,
     /// Defer a command script until the runner attaches tracing.
@@ -102,22 +102,22 @@ pub(crate) enum ScenarioKind {
 
 /// A named deterministic scenario. Versions are explicit report contracts,
 /// independent of the execution form or choice of starting world.
-pub(crate) struct Scenario {
-    pub(crate) id: &'static str,
-    pub(crate) version: u16,
+pub struct Scenario {
+    pub id: &'static str,
+    pub version: u16,
     kind: ScenarioKind,
 }
 
 impl Scenario {
-    pub(crate) const fn new(id: &'static str, version: u16, kind: ScenarioKind) -> Self {
+    pub const fn new(id: &'static str, version: u16, kind: ScenarioKind) -> Self {
         Self { id, version, kind }
     }
 
-    pub(crate) fn accepts_world_options(&self) -> bool {
+    pub fn accepts_world_options(&self) -> bool {
         matches!(self.kind, ScenarioKind::Generated)
     }
 
-    pub(crate) fn uses_custom_world(&self) -> bool {
+    pub fn uses_custom_world(&self) -> bool {
         matches!(
             self.kind,
             ScenarioKind::Runtime {
@@ -128,7 +128,7 @@ impl Scenario {
     }
 
     /// Prepare the world; actions wait until the runner attaches tracing.
-    pub(crate) fn start(&self, map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    pub fn start(&self, map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         let (mut game, runtime, control): (Simulation, Box<dyn ScenarioRun>, Control) =
             match self.kind {
                 ScenarioKind::Generated => (

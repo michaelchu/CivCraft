@@ -1,13 +1,13 @@
-pub(crate) mod config;
+pub mod config;
 mod event_compaction;
 mod freeciv;
 #[cfg(feature = "minimap-png")]
 mod minimap;
 mod observation_changes;
 mod profile_summary;
-pub(crate) mod read_report;
+pub mod read_report;
 mod report;
-pub(crate) mod scenario;
+pub mod scenario;
 mod verbose_codec;
 
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
 use config::Config;
 use std::io::Write;
 
-pub(crate) fn run(config: Config) -> Result<(), String> {
+pub fn run(config: Config) -> Result<(), String> {
     // Validate registration before generating a world or touching output files.
     let mut registry = analytics::registry::build(
         &config.analyzers,

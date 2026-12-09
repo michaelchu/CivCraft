@@ -7,7 +7,7 @@ use crate::sim::{
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 #[derive(Default)]
-pub(crate) struct Government {
+pub struct Government {
     decisions: u64,
     changes: u64,
     gaps: u64,

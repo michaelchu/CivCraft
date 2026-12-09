@@ -27,7 +27,7 @@ const LEADER_SHORTFALL_EXPECTED_THRESHOLD: f64 = 3.0;
 const RECENT_LIMIT: usize = 24;
 
 #[derive(Default)]
-pub(crate) struct Military {
+pub struct Military {
     nations: BTreeMap<usize, NationMilitary>,
     wars: Vec<WarEpisode>,
     active_wars: BTreeMap<(usize, usize), usize>,

@@ -3,7 +3,7 @@ use crate::sim::{observation::Snapshot, trace::Entity};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub(crate) struct Growth {
+pub struct Growth {
     threshold: u32,
     previous: BTreeMap<u32, (i32, i32)>,
     stalled: BTreeMap<u32, u32>,

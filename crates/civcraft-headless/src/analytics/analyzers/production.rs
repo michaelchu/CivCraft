@@ -3,7 +3,7 @@ use crate::analytics::{AnalysisOutput, Analyzer, Descriptor};
 use crate::sim::trace::Event;
 use serde_json::json;
 #[derive(Default)]
-pub(crate) struct Production {
+pub struct Production {
     completions: u64,
 }
 impl Analyzer for Production {

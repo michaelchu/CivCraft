@@ -14,7 +14,7 @@ struct ExpansionCounts {
     selected_sites: u64,
 }
 
-pub(crate) struct Settlement {
+pub struct Settlement {
     every: i32,
     expansion: BTreeMap<usize, ExpansionCounts>,
 }

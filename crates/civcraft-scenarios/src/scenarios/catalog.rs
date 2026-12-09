@@ -8,10 +8,10 @@ const CATALOG: &[&[Scenario]] = &[
     super::definitions::SCENARIOS,
 ];
 
-pub(crate) fn all() -> impl Iterator<Item = &'static Scenario> {
+pub fn all() -> impl Iterator<Item = &'static Scenario> {
     CATALOG.iter().flat_map(|group| group.iter())
 }
 
-pub(crate) fn find(id: &str) -> Option<&'static Scenario> {
+pub fn find(id: &str) -> Option<&'static Scenario> {
     all().find(|scenario| scenario.id == id)
 }

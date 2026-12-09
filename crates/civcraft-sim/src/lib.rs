@@ -5,6 +5,7 @@
 #[cfg(test)]
 use civcraft_mapgen as mapgen;
 use civcraft_rules as rules;
+#[cfg(any(test, feature = "minimap-png", feature = "desktop"))]
 use civcraft_rules::map_palette;
 use civcraft_rules::random;
 use civcraft_rules::world;

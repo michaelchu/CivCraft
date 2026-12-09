@@ -2,7 +2,7 @@
 use crate::sim::{Simulation, observation::Snapshot, trace::Phase};
 use std::collections::BTreeSet;
 
-pub(crate) trait SnapshotProvider {
+pub trait SnapshotProvider {
     fn id(&self) -> &'static str;
     fn capture(&self, simulation: &Simulation, snapshot: &mut Snapshot);
 }
@@ -98,7 +98,7 @@ impl SnapshotProvider for Territory {
         snapshot.insert(self.id(), game.observe_territory());
     }
 }
-pub(crate) const IDS: &[&str] = &[
+pub const IDS: &[&str] = &[
     "cities",
     "civilizations",
     "territory",
@@ -111,7 +111,7 @@ pub(crate) const IDS: &[&str] = &[
     #[cfg(feature = "minimap-png")]
     "minimap",
 ];
-pub(crate) fn build(ids: &BTreeSet<String>) -> Result<Vec<Box<dyn SnapshotProvider>>, String> {
+pub fn build(ids: &BTreeSet<String>) -> Result<Vec<Box<dyn SnapshotProvider>>, String> {
     ids.iter()
         .map(|id| -> Result<Box<dyn SnapshotProvider>, String> {
             Ok(match id.as_str() {
@@ -131,7 +131,7 @@ pub(crate) fn build(ids: &BTreeSet<String>) -> Result<Vec<Box<dyn SnapshotProvid
         })
         .collect()
 }
-pub(crate) fn capture(
+pub fn capture(
     game: &Simulation,
     providers: &[Box<dyn SnapshotProvider>],
     phase: Phase,

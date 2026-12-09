@@ -41,7 +41,7 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
          set xsize {width}\nset ysize {height}\nset endturn {turns}\nhard\nstart\n"
     );
 
-    let reference = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("reference/freeciv");
+    let reference = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/freeciv");
     let server = options.get("--freeciv-server").map_or_else(
         || {
             reference.join(format!(

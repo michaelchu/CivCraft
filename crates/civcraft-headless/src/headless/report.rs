@@ -16,7 +16,7 @@ use std::{
     time::Instant,
 };
 
-pub(crate) struct Report {
+pub struct Report {
     path: PathBuf,
     snapshot_path: PathBuf,
     event_path: PathBuf,

@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct EvidenceRef {
+pub struct EvidenceRef {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_turn: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -12,7 +12,7 @@ pub(crate) struct EvidenceRef {
     pub available: bool,
 }
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct Finding {
+pub struct Finding {
     pub id: u64,
     pub analyzer: String,
     pub key: String,
@@ -30,7 +30,7 @@ pub(crate) struct Finding {
     pub evidence: Vec<EvidenceRef>,
 }
 
-pub(crate) struct AnalysisOutput {
+pub struct AnalysisOutput {
     pub findings: Vec<Finding>,
     pub event_coverage_complete: bool,
     pub metrics: BTreeMap<String, Value>,

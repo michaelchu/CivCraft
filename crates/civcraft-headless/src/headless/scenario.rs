@@ -14,12 +14,12 @@ use std::path::Path;
 
 use crate::scenarios::{self, Check, ScenarioRun};
 
-pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+pub fn names() -> impl Iterator<Item = &'static str> {
     scenarios::all().map(|scenario| scenario.id)
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct Provenance {
+pub struct Provenance {
     pub kind: &'static str,
     pub name: String,
     pub version: u16,
@@ -31,14 +31,14 @@ pub(crate) struct Provenance {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct Observation {
+pub struct Observation {
     completed_turns: u32,
     campaign_turn: i32,
     state: serde_json::Value,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct WorldProvenance {
+pub struct WorldProvenance {
     pub seed: u64,
     pub size: MapSize,
     pub generator: Option<Generator>,
@@ -62,7 +62,7 @@ impl WorldProvenance {
     }
 }
 
-pub(crate) struct Run {
+pub struct Run {
     pub game: Simulation,
     pub provenance: Provenance,
     runtime: Option<Box<dyn ScenarioRun>>,
@@ -144,7 +144,7 @@ impl Run {
     }
 }
 
-pub(crate) fn load(path: &Path) -> Result<Run, String> {
+pub fn load(path: &Path) -> Result<Run, String> {
     let mut game = Simulation::load_campaign(path)
         .map_err(|error| format!("could not load campaign {}: {error}", path.display()))?;
     game.enable_all_civilizations_as_ai();
@@ -162,7 +162,7 @@ pub(crate) fn load(path: &Path) -> Result<Run, String> {
     })
 }
 
-pub(crate) fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
+pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
     let scenario = scenarios::find(name).ok_or_else(|| {
         format!(
             "unknown scenario {name}; available: {}",
@@ -211,7 +211,7 @@ pub(crate) fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, Str
     })
 }
 
-pub(crate) fn generated(seed: u64, setup: WorldSetup) -> Run {
+pub fn generated(seed: u64, setup: WorldSetup) -> Run {
     let mut game = Simulation::new(setup.generate(seed));
     game.enable_all_civilizations_as_ai();
     Run {

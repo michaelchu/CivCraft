@@ -39,7 +39,7 @@ pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
     },
 );
 
-pub(crate) fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+pub fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (game, audit) = campaign(map);
     (game, Box::new(audit))
 }

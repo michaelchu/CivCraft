@@ -127,6 +127,7 @@ version = "0.6.0"
 dependencies = [
  "assert_cmd",
  "bincode",
+ "civcraft-headless",
  "civcraft-mapgen",
  "civcraft-rules",
  "civcraft-sim",
@@ -138,6 +139,19 @@ dependencies = [
  "serde_json",
  "symphonia",
  "toml",
+]
+
+[[package]]
+name = "civcraft-headless"
+version = "0.6.0"
+dependencies = [
+ "civcraft-mapgen",
+ "civcraft-rules",
+ "civcraft-scenarios",
+ "civcraft-sim",
+ "image 0.25.10",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -158,6 +172,17 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "civcraft-scenarios"
+version = "0.6.0"
+dependencies = [
+ "civcraft-mapgen",
+ "civcraft-rules",
+ "civcraft-sim",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

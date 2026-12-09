@@ -8,7 +8,7 @@ use crate::sim::{
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 #[derive(Default)]
-pub(crate) struct Diplomacy {
+pub struct Diplomacy {
     counts: BTreeMap<String, u64>,
     dropped: u64,
     recent_activity: VecDeque<Value>,

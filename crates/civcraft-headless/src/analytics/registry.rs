@@ -7,7 +7,7 @@ use super::{
     },
 };
 
-pub(crate) const IDS: &[&str] = &[
+pub const IDS: &[&str] = &[
     "growth",
     "settlement",
     "production",
@@ -15,7 +15,7 @@ pub(crate) const IDS: &[&str] = &[
     "diplomacy",
     "military",
 ];
-pub(crate) fn build(
+pub fn build(
     names: &[String],
     growth_stall_turns: u32,
     settlement_every: i32,
