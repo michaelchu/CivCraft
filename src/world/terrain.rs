@@ -152,27 +152,6 @@ impl Terrain {
         }
     }
 
-    pub(crate) fn base_yields(self) -> (i32, i32, i32) {
-        match self {
-            Self::Coast => (1, 0, 2),
-            Self::Sea => (1, 0, 1),
-            Self::Ocean => (1, 0, 0),
-            Self::FloodPlains => (3, 0, 0),
-            Self::Volcano => (0, 3, 0),
-            Self::GrasslandShield => (2, 1, 0),
-            _ => {
-                let rule_name = self
-                    .engine_rule_name()
-                    .expect("all non-override terrains map to terrain_catalog");
-                let [food, shield, trade] = crate::rules::terrain_catalog::terrain_spec(rule_name)
-                    .expect("terrain_catalog contains mapped terrain")
-                    .yields
-                    .base;
-                (food, shield, trade)
-            }
-        }
-    }
-
     pub(crate) fn irrigation_bonus(self) -> i32 {
         match self {
             Self::Desert

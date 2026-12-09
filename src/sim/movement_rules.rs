@@ -916,33 +916,7 @@ pub(super) enum MovementRulesError {
     },
 }
 
-/// Civ III's Sea and Ocean correspond to Freeciv's Ocean and Deep Ocean. Its
-/// coast and inland-lake IDs both use C2C3's Lake movement record. Flood Plains
-/// and Grassland Shield retain their Civ III terrain identity while using the
-/// Desert and Grassland C2C3 base records, respectively. Volcano has no C2C3
-/// terrain equivalent and remains explicitly unsupported except for the
-/// movement-only rugged-terrain adaptations in cost and native-tile lookups.
 impl Terrain {
-    /// See the crosswalk notes above; `None` only for Volcano.
-    pub(crate) fn engine_rule_name(self) -> Option<&'static str> {
-        Some(match self {
-            Terrain::Sea => "Ocean",
-            Terrain::Ocean => "Deep Ocean",
-            Terrain::Lake | Terrain::Coast => "Lake",
-            Terrain::Glacier => "Glacier",
-            Terrain::Jungle => "Jungle",
-            Terrain::Desert | Terrain::FloodPlains => "Desert",
-            Terrain::Forest => "Forest",
-            Terrain::Grassland | Terrain::GrasslandShield => "Grassland",
-            Terrain::Hills => "Hills",
-            Terrain::Mountains => "Mountains",
-            Terrain::Plains => "Plains",
-            Terrain::Marsh => "Swamp",
-            Terrain::Tundra => "Tundra",
-            Terrain::Volcano => return None,
-        })
-    }
-
     /// [`Self::engine_rule_name`] with CivCraft's rugged-terrain adaptation:
     /// Volcano borrows the Mountains record for defense, output and terrain
     /// class. Its exact identity, terrain flags and worker actions stay distinct.

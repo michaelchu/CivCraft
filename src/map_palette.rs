@@ -1,5 +1,5 @@
 //! Graphics-independent map and civilization RGB values shared by simulation and client.
-use crate::sim::{MAX_CIVILIZATIONS, Terrain};
+use crate::world::{MAX_CIVILIZATIONS, Terrain};
 
 /// Normalized channels preserve the renderer's original float values, including
 /// rebel colors that are not exact byte fractions. No graphics types cross here.

@@ -14,6 +14,8 @@ pub(crate) use terrain::{Resource, Terrain, TerrainBase};
 
 /// Default number of active civilizations in a standard generated world.
 pub(crate) const DEFAULT_CIVILIZATION_COUNT: usize = 6;
+/// The number of playable civilization slots; barbarians take the next index.
+pub(crate) const MAX_CIVILIZATIONS: usize = 16;
 pub(crate) const TILES_PER_PLAYER: i32 = 100;
 pub(crate) const PERCENT_SCALE: i32 = 100;
 
