@@ -339,9 +339,7 @@ static ENABLERS: &[Enabler] = &[
         "Help Wonder",
         &[
             is(UnitTypeFlag, "HelpWonder", Local),
-            not(DiplRel, "Armistice", Local),
             not(DiplRel, "War", Local),
-            not(DiplRel, "Cease-fire", Local),
             not(DiplRel, "Peace", Local),
             is(MinMoveFrags, "1", Local),
         ],
@@ -353,8 +351,6 @@ static ENABLERS: &[Enabler] = &[
         &[
             not(UnitTypeFlag, "EvacuateFirst", Local),
             not(DiplRel, "War", Local),
-            not(DiplRel, "Cease-fire", Local),
-            not(DiplRel, "Armistice", Local),
             not(DiplRel, "Peace", Local),
         ],
         &[],
@@ -921,9 +917,7 @@ static ENABLERS: &[Enabler] = &[
         "board",
         "Transport Board",
         &[
-            not(DiplRel, "Armistice", Local),
             not(DiplRel, "War", Local),
-            not(DiplRel, "Cease-fire", Local),
             not(DiplRel, "Peace", Local),
             not(DiplRel, "Never met", Local),
         ],
@@ -974,9 +968,7 @@ static ENABLERS: &[Enabler] = &[
         "Transport Embark",
         &[
             is(MinMoveFrags, "1", Local),
-            not(DiplRel, "Armistice", Local),
             not(DiplRel, "War", Local),
-            not(DiplRel, "Cease-fire", Local),
             not(DiplRel, "Peace", Local),
             not(DiplRel, "Never met", Local),
         ],

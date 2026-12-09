@@ -414,8 +414,6 @@ identifier_enum! {
         TechLeakage => "Tech_Leakage",
         ImprUpkeepReduction => "Impr_Upkeep_Reduction",
         CulturePct => "Culture_Pct",
-        ArmisticeLengthPct => "Armistice_Length_Pct",
-        CeasefireLengthPct => "Ceasefire_Length_Pct",
         UserEffect1 => "User_Effect_1",
         UserEffect2 => "User_Effect_2",
         UserEffect3 => "User_Effect_3",
@@ -644,9 +642,7 @@ pub(super) const UNIT_CLASS_FLAG_NAMES: &[&str] = &[
 ];
 
 pub(super) const DIPLO_REL_NAMES: &[&str] = &[
-    "Armistice",
     "War",
-    "Cease-fire",
     "Peace",
     "Alliance",
     "Never met",

@@ -149,9 +149,8 @@ none of them runs out: there is no treaty timer.
   after contact, otherwise breaking even at neutral love), and `pact_refusal`
   lets an AI committed to its war, or tied to the proposer's enemies, still
   accept it.
-- Ruleset requirements on the `Ceasefire` and `Armistice` diplomatic relations
-  are never met. Their treaty-length effects remain in the copied effect table
-  but nothing reads them.
+- The `Armistice` and `Cease-fire` diplomatic relations and their
+  treaty-length effects are removed from the engine rules.
 
 ### Recorded exception: proactive diplomacy policy
 
