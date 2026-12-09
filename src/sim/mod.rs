@@ -43,11 +43,11 @@ mod cities;
 mod civil_war;
 #[cfg(feature = "desktop")]
 mod client_api;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 mod client_views;
 #[cfg(feature = "desktop")]
 pub(crate) use client_api::{ClientSimulation, CompletedTurn};
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use client_views::{
     AirMissionPresentationKind, AirMissionPresentationView, CombatPresentationView,
     PresentationEventView, ShotPresentationView,
@@ -86,9 +86,9 @@ mod tech_trade;
 mod trade_routes;
 #[cfg(test)]
 pub(crate) use client_views::TreatySideView;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use client_views::{UnitDress, UnitLook};
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use diplomacy::{Concessions, DealVerdict};
 pub(crate) use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod economy;
@@ -123,7 +123,7 @@ mod movement_rules;
 mod notifications;
 mod presentation;
 mod random_state;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use presentation::Trajectory;
 pub(crate) use presentation::VisualEvent;
 #[cfg(test)]
@@ -131,7 +131,7 @@ pub(crate) use presentation::{AirMissionVisual, AirMissionVisualKind, CombatVisu
 mod normal_paths;
 mod observed_map;
 mod pathfinding;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use observed_map::ObservedCity;
 mod output_effects;
 mod partisans;
@@ -142,10 +142,10 @@ mod route_preview;
 pub(crate) use crate::random::GameRng;
 #[cfg(feature = "desktop")]
 pub(crate) use route_preview::GotoPoint;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use route_preview::GotoPreview;
 mod save;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use save::SaveSummary;
 mod score;
 mod settlement;
@@ -171,7 +171,7 @@ mod research;
 #[cfg(test)]
 mod research_phase;
 mod terrain_work;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) mod ui_review;
 pub(crate) use commands::Command;
 mod military_research;
@@ -186,10 +186,10 @@ mod unit_catalog_data;
 mod upgrades;
 mod upkeep;
 mod uprisings;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use raze::CaptureDecision;
 mod verdict;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use verdict::VerdictView;
 pub(crate) use verdict::{GameResult, VictoryKind};
 mod veterancy;
@@ -199,7 +199,7 @@ use volcanoes::VolcanoState;
 mod war_weariness;
 mod workers;
 mod worklist;
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use worklist::WORKLIST_LIMIT;
 pub(crate) use worklist::WorklistEdit;
 
@@ -209,7 +209,7 @@ pub(crate) use model::*;
 mod governor;
 mod governor_production;
 pub(crate) use governor::{CityGovernor, GovernorOrders, GovernorSettings};
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use governor_production::{CATEGORIES, FIRST_CATEGORY};
 pub(crate) use governor_production::{GovernorSheet, ProductionOrders, ROWS, Scope};
 #[allow(

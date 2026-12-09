@@ -4,7 +4,7 @@ use super::topology;
 use super::{City, HUMAN, Simulation, Unit, WorkKind};
 use std::collections::VecDeque;
 
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 mod views;
 
 #[derive(Clone)]

@@ -13,7 +13,7 @@ pub(crate) use visibility::KnownBy;
 mod unit_stats;
 mod units;
 
-#[cfg(feature = "desktop")]
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use crate::world::TerrainBase;
 pub(crate) use crate::world::{Resource, Terrain};
 pub(crate) use entities::{
