@@ -111,7 +111,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 
 #### B5. Copy-pasted terrain cleanup, AI combat/role/cache boilerplate, and client `PediaIcons`/`labels.txt`/chrome duplication
 - **Locations:**
-- **Status (2026-12-09, Batch 4):** Headless part done. `582c4ced` declares the snapshot providers once with a `providers!` macro (struct, `IDS` and id lookup) and tallies the three diplomacy decision-event kinds through one block; a 60-turn seed-42 report and its sidecar files are identical apart from the report's file names and elapsed time. Still open: a shared `UiChrome` on `Assets`.
+- **Status (2026-12-09, Batch 4):** Headless part done. `582c4ced` declares the snapshot providers once with a `providers!` macro (struct, `IDS` and id lookup) and tallies the three diplomacy decision-event kinds through one block; a 60-turn seed-42 report and its sidecar files are identical apart from the report's file names and elapsed time. The shared `UiChrome` followed below.
   - **Terrain cleanup drift:** [`terrain_work.rs`](../crates/civcraft-sim/src/sim/terrain_work.rs#L65-L90) vs [`workers/planning.rs`](../crates/civcraft-sim/src/sim/workers/planning.rs#L405-L429) (verbatim copy, except `planning.rs` omits `tile.river_edges = 0`).
   - **AI formulas & lifecycle cleanup:** power rating `(power * hp * firepower) / (POWER_FACTOR * 3)` across 5 sites (`offense.rs:41,156`, `ground_invasion.rs:464`, `guards.rs:168`, `exploration.rs:568,597`); wall ceiling-sqrt loop (`advisor_threats.rs:610` vs `city_defense.rs:56`); `discard_unit_ai` (`unit_lifecycle.rs:6-38`) omitting `hunter_targets.remove(&id)` while `city_defense.rs:177` removes it; 6 manual `owns_advisor_cache` begin/end guard patterns (`war_planning.rs:316`, `ai.rs:241`, `city_defense.rs:39,333`, `ground_invasion.rs:417`, `funding.rs:76`).
   - **Client text/asset duplication:** 4 files bypass `script_text::read` to re-read `PediaIcons.txt` directly from disk and run O(N×M) linear `#KEY` scans (`research_art.rs:131`, `city_screen.rs:135`, `new_game_art.rs:104`, `foreign_list.rs:82`, `verdict.rs:134`); 7 identical `fn label/word` fallback helpers and 4 duplicate `#LABELS` `Vec<String>` copies; `exit_art` / `speech_art` / `scroll_art` loaded independently into 11 / 6 / 4 screen structs instead of a shared `UiChrome` on `Assets`; `city_screen.rs:177` still keeps a leftover `const SCREEN` duplicating `ui::SCREEN_SIZE`.
@@ -119,7 +119,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Impact:** Medium | **Effort:** Small
 - **Status (2026-12-09, Batch 1):** Mostly done. Terrain cleanup, `hunter_targets`, `PediaIcons` reads and the label helpers were fixed earlier. `fc7f1396` adds `Unit::veteran_attack_power`/`veteran_defense_power` and `unit_rating` (replacing 15 formula copies), `advisor_wall_value`, and `open_ai_advisor_pass`/`close_ai_advisor_pass`, and drops `city_screen.rs`'s `SCREEN` const; a 60-turn seed-42 campaign is byte-identical. Still open: a shared `UiChrome` on `Assets`, the headless provider/analyzer repetition, and `war_planning.rs`'s cache-pass guard (left for the in-progress diplomacy rework).
 - **Status (2026-12-09, Batch 2):** `fa5bcd20` moves `war_planning.rs` onto `open_ai_advisor_pass`/`close_ai_advisor_pass`. `ai_build_choice_mut` keeps its own pass because it saves and restores state inside it. Still open: `UiChrome` and the headless repetition.
-- **Status (2026-12-09, Batch 4):** `9b6bf45a` adds a shared `UiChrome` on `Assets` that loads `exit_art`, `speech_art` and `scroll_art` once; the 13 screen art structs clone its texture handles instead of loading their own copies, and lazy loading from priority 8 is unchanged. Still open: the headless provider/analyzer repetition.
+- **Status (2026-12-09, Batch 4):** `9b6bf45a` adds a shared `UiChrome` on `Assets` that loads `exit_art`, `speech_art` and `scroll_art` once; the 13 screen art structs clone its texture handles instead of loading their own copies, and lazy loading from priority 8 is unchanged. The headless repetition is covered by the status above. B5 is done.
 
 ---
 
@@ -274,7 +274,7 @@ Ordered by payoff-to-effort ratio:
 | **7** | Done | `0035ebd0`, `ea7a045b`, `7b99cce3`, `6edc22d5` | **Unify remaining rule/helper duplications & typed `TurnProfile` schema** | [`world/terrain.rs`](../crates/civcraft-rules/src/world/terrain.rs#L126-L190), [`guards.rs`](../crates/civcraft-sim/src/sim/guards.rs#L190-L209), [`exploration.rs`](../crates/civcraft-sim/src/sim/exploration.rs#L186-L195), [`action_rules/unit_lookups.rs`](../crates/civcraft-sim/src/sim/action_rules/unit_lookups.rs#L71-L99), [`civcraft-tools/`](../crates/civcraft-tools/), [`terrain_work.rs`](../crates/civcraft-sim/src/sim/terrain_work.rs#L65-L90) | High | Small–Medium | Reconcile Glacier/Volcano/Grassland/Plains discrepancies between `world/terrain.rs` and `TERRAIN_SPECS`; replace `guard_native_sets`/`explorer_native` and hot `unit_type_flag` string scans with `MovementRules` / `UnitKind::has_flag`; share `Tile::apply_terrain_change`, `remaining_moves`, 0-1 road BFS, and typed `TurnProfile` between `civcraft-headless` and `civcraft-tools`. |
 | **8** | Done | `3dc91227` | **Lazy-load client screen bundles, cap FLC caches, & fix startup decodes** | [`desktop.rs`](../src/desktop.rs#L210-L237), [`assets.rs`](../src/client/assets.rs#L169-L259), [`verdict.rs`](../src/client/verdict.rs#L116-L165), [`tileset/units.rs`](../src/client/tileset/units.rs#L480-L585), [`leader_clips.rs`](../src/client/leader_clips.rs#L113-L170), [`script_text.rs`](../src/client/script_text.rs) | High | Medium | Defer `Assets::new` past `title_screen` and lazy-load `VerdictArt`/`RankingArt`/`SpaceshipArt`/advisors via `OnceCell`; load only active game portraits in `VerdictArt`; add `PediaIcons` index + shared `UiChrome` on `Assets`; add bounded LRU eviction & background decoding for unit/leader FLCs; fix `airfields` double decode & `Theme::read_images_only`. |
 | **9** | Done | `584db767`, `6ed41d32`, `2cccf9dc` | **Cache static world-map tile bitmasks by `view_revision` & batch dense overlays** | [`world/painter.rs`](../src/client/world/painter.rs#L224-L798), [`fog.rs`](../src/client/fog.rs#L56-L71), [`tileset/improvements.rs`](../src/client/tileset/improvements.rs#L250-L321), [`tileset/territory.rs`](../src/client/tileset/territory.rs#L148-L178) | Medium–High | Medium | Quick wins first: short-circuit `fog_fringe` behind `!tile.seen`, gate `Terrain` neighbor lookups to `Hills|Mountains|Volcano`, track `selected_unit` position in O(1), reuse `FrameScratch` buffers. Then cache static tile render masks by `view_revision()` and batch fog/road/rail/river/border quads per atlas. |
-| **10** | Partial | `2fd1cc08`, `977a19b4`, `d8ce2adb`, `5bdae49d` | **Accelerate test runs (`seeded_map`), type `UiAction`/`ui_review`, & split `civcraft-sim`** | 214 `mapgen::generate(42)` test sites, [`src/client/ui_review.rs`](../src/client/ui_review.rs), [`src/client/actions.rs`](../src/client/actions.rs), [`crates/civcraft-sim/`](../crates/civcraft-sim/) | Medium–High | Small (tests & `ui_review`) / Large (`sim` split) | Replace 214 `mapgen::generate(42)` calls with `seeded_map()`; unify `UI_REVIEW_SCENES` into a typed enum/table and split `UiAction` into exhaustive sub-enums; optionally extract desktop `client_views`/`ui_review` out of `civcraft-sim` (removing `#![allow(dead_code)]`) and split `civcraft-sim` into core vs AI crates. |
+| **10** | Partial | `2fd1cc08`, `977a19b4`, `d8ce2adb`, `5bdae49d`, `2ba91326` | **Accelerate test runs (`seeded_map`), type `UiAction`/`ui_review`, & split `civcraft-sim`** | 214 `mapgen::generate(42)` test sites, [`src/client/ui_review.rs`](../src/client/ui_review.rs), [`src/client/actions.rs`](../src/client/actions.rs), [`crates/civcraft-sim/`](../crates/civcraft-sim/) | Medium–High | Small (tests & `ui_review`) / Large (`sim` split) | Replace 214 `mapgen::generate(42)` calls with `seeded_map()`; unify `UI_REVIEW_SCENES` into a typed enum/table and split `UiAction` into exhaustive sub-enums; optionally extract desktop `client_views`/`ui_review` out of `civcraft-sim` (removing `#![allow(dead_code)]`) and split `civcraft-sim` into core vs AI crates. |
 
 
 ### Batch 1 Follow-up on Open Findings (2026-12-09)
@@ -317,11 +317,26 @@ A recheck at `fc7f1396` listed nine items. Its IDs were its own: its "D7" is the
 | **B2** | B3 | Done | `3a52e97b` | Typed unit class flags, still named as data in rulesets. |
 | **A2/C5, A1** | A1, C1, C2 | Partial | `977a19b4`, `d8ce2adb`, `5bdae49d`, `b9febb5b` | Façade modules, private `Simulation` fields, first split step; the rest is in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md). |
 
-Still open after Batch 3:
+### Batch 4 Follow-up: Parallel Cleanup (2026-12-09)
 
-- **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md).
+Four small items run in parallel, one branch each, merged into `main`. Workspace and doc tests pass on the merge; the `--ui-review` comparison was run only for `UiChrome` (against a baseline built from its parent commit) and skipped for A1 (no baseline).
+
+| Finding | Status | Commit(s) | Summary |
+| :---: | :---: | :---: | :--- |
+| **B5** | Done | `582c4ced`, `9b6bf45a` | Headless providers and diplomacy counters shared; `UiChrome` on `Assets`. |
+| **A1** | Partial | `2ba91326` | Client scene indices named; `UiAction` already had one exhaustive match, so sub-enums were skipped. `Simulation`/`Game` split open. |
+| **C2** | Mostly done | `dcbb4516` | 220 of 599 unused `pub fn` names narrowed. |
+| **B4** | Partial | (Batch 4) | `civcraft-tools` shares one typed schema; `civcraft-headless` keeps its own Serialize-only `TurnProfile`. |
+| **C5** | Done | (verified) | Layering test scans `civcraft_*::` imports; phantom `sim -> mapgen` edge gone. |
+
+Still open after Batch 4:
+
+- **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the `Game` decomposition.
+- **A2, D9:** subsystem folders and the `civcraft-sim` crate split ([`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)).
+- **B2:** wider pathfinder consolidation.
+- **B4:** one `TurnProfile` definition shared by the sim and `civcraft-tools`.
 - **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
-- **B5:** done in Batch 4 (`UiChrome` and the headless helpers).
+- **C2:** the crate-wide `allow(dead_code)` until the desktop views leave the crate.
 - **C4:** event-based notices need an owner decision.
 
 ---
