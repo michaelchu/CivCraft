@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 
 #[cfg(any(test, feature = "desktop"))]
 mod views;
+pub use views::{COMBAT_CLIP_SECONDS, COMBAT_IMPACT_SECONDS};
 
 #[derive(Clone)]
 pub struct CombatVisual {

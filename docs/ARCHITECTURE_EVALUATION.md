@@ -132,6 +132,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Issue:** 6,872 LOC of desktop-specific projection and screenshot-gallery setup live inside the core simulation crate behind `feature = "desktop"`. `ClientSimulation::review_fixture(&mut self)` (`client_api.rs:543`) is also exposed unconditionally in `desktop` production builds.
 - **Impact:** High | **Effort:** Large
 - **Status (2026-12-09, Batch 3):** Partial. `7c714e62` stops the unit views formatting UI text (labels and hotkeys are built in the client's `unit_text` module) and moves the governor popup's row layout into `city_manager.rs`; the sim keys governor orders by meaning and still saves the same 22 bytes. `977a19b4` puts everything the desktop uses behind one `civcraft_sim::client` façade and review staging behind a hidden `civcraft_sim::review`. Since `ac39c134`, review fixtures are compiled into desktop builds again (to share one sim build with tests); a workspace `clippy.toml` rejects any call to them outside tests and the root crate's `ui-review` feature. Still open: `client_views` and `ui_review` live in the sim crate, and the diplomacy, map and standings views still format some display text.
+- **Status (2026-12-09, Batch 5):** `4d55057a` moves the remaining display text for deals, city map banners, the Terrain Info panel and the culture race out of the sim: the views return `DealItem`, `CityGrowth`/`CityProduction`, `TileFeature` plus terrain, resource and base, and `BestCity`, and `player_name_view`/`worker_view` return data. The wording lives in the client's `view_text` module. The combat clip and impact fallbacks (0.5 s, 0.100 s) are now two constants in `presentation/views.rs` that `src/client/presentation.rs` imports. Still open: the diplomacy meeting's `attitude` word and `workers` labels (`diplomacy_screen/items.rs` builds both and another change owns that file), and moving `client_views`/`ui_review` out of the crate.
 
 #### C2. Overly wide `pub` surface & `test-support` leakage after the workspace split
 - **Locations:**
@@ -336,7 +337,7 @@ Still open after Batch 4:
 - **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the `Game` decomposition.
 - **A2, D9:** subsystem folders and the `civcraft-sim` crate split ([`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)).
 - **B2:** wider pathfinder consolidation.
-- **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
+- **C1:** `client_views`/`ui_review` still in the sim crate; the diplomacy meeting's `attitude` and `workers` text.
 - **C2:** the crate-wide `allow(dead_code)` until the desktop views leave the crate.
 - **C4:** event-based notices need an owner decision (the treaty-symmetry and era-gate copies moved to the sim in Batch 5).
 

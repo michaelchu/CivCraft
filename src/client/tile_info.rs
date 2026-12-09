@@ -88,7 +88,7 @@ impl Game {
             text(line, 118.0, y);
         }
         // Names stand level with the lower lines of the output.
-        let names = name_lines(&info.names);
+        let names = name_lines(&super::view_text::tile_names(&info));
         for (name, y) in names
             .iter()
             .zip(&LINES[LINES.len().saturating_sub(names.len().max(2))..])

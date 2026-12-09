@@ -100,6 +100,7 @@ mod unit_animation_pacing;
 mod unit_list;
 mod unit_sound;
 mod unit_text;
+mod view_text;
 mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::{NewGame, choose_new_game};

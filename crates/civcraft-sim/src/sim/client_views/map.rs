@@ -3,8 +3,8 @@
 use super::super::observed_map::ObservedCity;
 use super::super::{City, HUMAN, Simulation, Unit};
 use super::{
-    Building, MinimapCityView, MinimapTileView, Production, RenderTileView, RenderedCityView,
-    RenderedUnitView, TileInfoView,
+    Building, CityGrowth, CityProduction, MinimapCityView, MinimapTileView, Production,
+    RenderTileView, RenderedCityView, RenderedUnitView, TileFeature, TileInfoView,
 };
 
 impl Simulation {
@@ -72,7 +72,6 @@ impl Simulation {
     /// What the Terrain Info panel says about a tile the player has seen.
     pub fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
         let tile = self.human_known_tile(x, y)?;
-        let mut names = vec![tile.terrain.name().to_owned()];
         // Output depends on who works the tile, so ask the nearest own city.
         // Before the first one, give what the land yields by nature.
         let nearest = self
@@ -97,34 +96,31 @@ impl Simulation {
                 .filter(|&resource| self.resource_visible_to(HUMAN, resource));
             tile.terrain.yields_with_resource(resource, tile.river)
         };
-        if let Some(resource) = tile
+        let resource = tile
             .active_resource()
-            .filter(|&resource| self.resource_visible_to(HUMAN, resource))
-        {
-            names.push(resource.name().to_owned());
-        }
-        if let Some(base) = tile.base {
-            names.push(format!("{base:?}"));
-        }
+            .filter(|&resource| self.resource_visible_to(HUMAN, resource));
         let features = [
-            (tile.river, "River"),
-            (tile.road, "Road"),
-            (tile.railroad, "Railroad"),
-            (tile.irrigation, "Irrigation"),
-            (tile.farmland, "Farmland"),
-            (tile.mine, "Mine"),
-            (tile.oil_well, "Oil well"),
-            (tile.oil_platform, "Offshore platform"),
-            (tile.pollution, "Pollution"),
-            (tile.fallout, "Fallout"),
-            (tile.craters, "Craters"),
+            (tile.river, TileFeature::River),
+            (tile.road, TileFeature::Road),
+            (tile.railroad, TileFeature::Railroad),
+            (tile.irrigation, TileFeature::Irrigation),
+            (tile.farmland, TileFeature::Farmland),
+            (tile.mine, TileFeature::Mine),
+            (tile.oil_well, TileFeature::OilWell),
+            (tile.oil_platform, TileFeature::OilPlatform),
+            (tile.pollution, TileFeature::Pollution),
+            (tile.fallout, TileFeature::Fallout),
+            (tile.craters, TileFeature::Craters),
         ]
         .into_iter()
         .filter(|&(present, _)| present)
-        .map(|(_, name)| name.to_owned());
-        names.extend(features);
+        .map(|(_, feature)| feature)
+        .collect();
         Some(TileInfoView {
-            names,
+            terrain: tile.terrain,
+            resource,
+            base: tile.base,
+            features,
             food,
             shields,
             gold,
@@ -230,27 +226,27 @@ impl Simulation {
         observed: &ObservedCity,
     ) -> RenderedCityView {
         let city = &observed.city;
-        let (growth_label, production_label) = if city.owner == HUMAN {
+        let (growth, production) = if city.owner == HUMAN {
             let forecast = self.city_forecast(city);
             let capacity = Self::growth_box(city.size);
             let surplus = forecast.food_surplus(city.size, forecast.support.food);
             let can_grow = city.size < self.city_size_limit(city);
             let growth = if city.food + surplus >= capacity && !can_grow {
-                "blocked".to_owned()
+                CityGrowth::Blocked
             } else if city.food + surplus >= capacity {
-                "1".to_owned()
+                CityGrowth::Turns(1)
             } else if surplus > 0 {
-                ((capacity - city.food + surplus - 1) / surplus).to_string()
+                CityGrowth::Turns((capacity - city.food + surplus - 1) / surplus)
             } else if surplus < 0 {
-                format!("famine {}", 1 - city.food / surplus)
+                CityGrowth::Famine(1 - city.food / surplus)
             } else {
-                "-".to_owned()
+                CityGrowth::Stagnant
             };
             let production = match city.production {
                 Production::Building(building)
                     if building.data().genus == crate::rules::Genus::Convert =>
                 {
-                    city.production.name().to_owned()
+                    CityProduction::Converting(city.production)
                 }
                 _ => {
                     let available = match city.production {
@@ -275,11 +271,10 @@ impl Simulation {
                         None
                     }
                     .filter(|turns| *turns <= 999);
-                    format!(
-                        "{} : {}",
-                        city.production.name(),
-                        turns.map_or_else(|| "-".to_owned(), |turns| turns.to_string())
-                    )
+                    CityProduction::Item {
+                        production: city.production,
+                        turns,
+                    }
                 }
             };
             (Some(growth), Some(production))
@@ -305,8 +300,8 @@ impl Simulation {
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
             espionage: self.shows_espionage_shield(city),
-            growth_label,
-            production_label,
+            growth,
+            production,
         }
     }
 }
@@ -356,26 +351,12 @@ mod tests {
         let expected: Vec<_> = all_cities
             .iter()
             .filter(|city| tiles.contains(&(city.x, city.y)))
-            .map(|city| {
-                (
-                    city.id,
-                    &city.name,
-                    &city.growth_label,
-                    &city.production_label,
-                )
-            })
+            .map(|city| (city.id, &city.name, &city.growth, &city.production))
             .collect();
         let filtered = sim.rendered_city_views_in(&tiles);
         let actual: Vec<_> = filtered
             .iter()
-            .map(|city| {
-                (
-                    city.id,
-                    &city.name,
-                    &city.growth_label,
-                    &city.production_label,
-                )
-            })
+            .map(|city| (city.id, &city.name, &city.growth, &city.production))
             .collect();
         assert!(!actual.is_empty());
         assert_eq!(actual, expected);

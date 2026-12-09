@@ -8,23 +8,23 @@
 
 pub use super::client_api::{ClientSimulation, CompletedTurn};
 pub use super::client_views::{
-    AirMissionPresentationKind, AirMissionPresentationView, AirStatus, ArmyView, Citizen,
-    CityListRow, CityManagerView, CombatPresentationView, CultureCity, CultureView,
-    DemographicsView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView, ForeignLeader,
-    ForeignView, GovernmentView, ListedUnit, MilitaryView, MinimapCityView, MinimapTileView,
-    MovePoints, MusicCueView, Nation, NationStanding, PresentationEventView, Race, RenderTileView,
-    RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
-    ShotPresentationView, SpaceshipAssemblyView, SpaceshipPartView, StandingsView, Statistic,
-    TechnologyResearchView, TileInfoView, TopBarView, TradeAdvice, TradePartner, TradeView,
-    TreatyKind, TreatyLink, UnitActionView, UnitActivity, UnitContextView, UnitDress,
-    UnitFidgetView, UnitGroup, UnitLook,
+    AirMissionPresentationKind, AirMissionPresentationView, AirStatus, ArmyView, BestCity, Citizen,
+    CityGrowth, CityListRow, CityManagerView, CityProduction, CombatPresentationView, CultureCity,
+    CultureView, DealItem, DemographicsView, DiplomacyMeetingView, DiplomacyRivalView,
+    DomesticView, ForeignLeader, ForeignView, GovernmentView, ListedUnit, MilitaryView,
+    MinimapCityView, MinimapTileView, MovePoints, MusicCueView, Nation, NationStanding,
+    PresentationEventView, Race, RenderTileView, RenderedCityView, RenderedUnitView,
+    ResearchProgressView, SelectableUnitView, ShotPresentationView, SpaceshipAssemblyView,
+    SpaceshipPartView, StandingsView, Statistic, TechnologyResearchView, TileFeature, TileInfoView,
+    TopBarView, TradeAdvice, TradePartner, TradeView, TreatyKind, TreatyLink, UnitActionView,
+    UnitActivity, UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
 };
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};
 pub use super::movement::TransportAction;
 pub use super::notifications::{Notification, NotificationPriority};
 pub use super::observed_map::ObservedCity;
-pub use super::presentation::Trajectory;
+pub use super::presentation::{COMBAT_CLIP_SECONDS, COMBAT_IMPACT_SECONDS, Trajectory};
 pub use super::raze::CaptureDecision;
 pub use super::route_preview::{GotoPoint, GotoPreview};
 pub use super::save::SaveSummary;

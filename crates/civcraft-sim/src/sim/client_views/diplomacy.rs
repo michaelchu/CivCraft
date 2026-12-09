@@ -1,9 +1,10 @@
 //! Diplomacy, treaty, and city deal projections.
 
 use super::super::diplomacy::Concessions;
-use super::super::{HUMAN, Simulation};
+use super::super::{HUMAN, Simulation, UnitKind};
 use super::{
-    DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact, TreatyOffer, TreatySideView,
+    DealItem, DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact, TreatyOffer,
+    TreatySideView,
 };
 
 impl Simulation {
@@ -176,29 +177,28 @@ impl Simulation {
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
         self.deals_between(HUMAN, owner)
             .map(|deal| {
-                let [ours, theirs] =
-                    [0, 1].map(|side| {
-                        let mut items: Vec<String> = deal.resources[side]
-                            .iter()
-                            .map(|resource| resource.name().to_owned())
-                            .collect();
-                        if deal.gold_per_turn[side] > 0 {
-                            items.push(format!("{} gold per turn", deal.gold_per_turn[side]));
-                        }
-                        if deal.passage[side] {
-                            items.push("Right of Passage".to_owned());
-                        }
-                        if deal.protection {
-                            items.push("Mutual Protection".to_owned());
-                        }
-                        items.extend(deal.alliance.iter().map(|&target| {
-                            format!("Military Alliance against {}", self.players[target].name)
-                        }));
-                        items.extend(deal.embargo[side].iter().map(|&target| {
-                            format!("Embargo against {}", self.players[target].name)
-                        }));
-                        items
-                    });
+                let [ours, theirs] = [0, 1].map(|side| {
+                    let mut items: Vec<DealItem> = deal.resources[side]
+                        .iter()
+                        .map(|&resource| DealItem::Resource(resource))
+                        .collect();
+                    if deal.gold_per_turn[side] > 0 {
+                        items.push(DealItem::GoldPerTurn(deal.gold_per_turn[side]));
+                    }
+                    if deal.passage[side] {
+                        items.push(DealItem::RightOfPassage);
+                    }
+                    if deal.protection {
+                        items.push(DealItem::MutualProtection);
+                    }
+                    items.extend(deal.alliance.iter().map(|&target| {
+                        DealItem::AllianceAgainst(self.players[target].name.clone())
+                    }));
+                    items.extend(deal.embargo[side].iter().map(|&target| {
+                        DealItem::EmbargoAgainst(self.players[target].name.clone())
+                    }));
+                    items
+                });
                 DealView {
                     id: deal.id,
                     ours,
@@ -238,17 +238,14 @@ impl Simulation {
         self.players.get(owner).map(|player| player.gold)
     }
 
-    pub fn player_name_view(&self, owner: usize) -> String {
-        self.players
-            .get(owner)
-            .map_or_else(|| "Unknown nation".to_owned(), |player| player.name.clone())
+    pub fn player_name_view(&self, owner: usize) -> Option<String> {
+        self.players.get(owner).map(|player| player.name.clone())
     }
 
-    pub fn worker_name_view(&self, unit_id: u32) -> String {
-        self.unit_by_id(unit_id).map_or_else(
-            || "Unavailable worker".to_owned(),
-            |unit| format!("{} ({}, {})", unit.kind.name(), unit.x, unit.y),
-        )
+    /// The worker's kind and position, if it still exists.
+    pub fn worker_view(&self, unit_id: u32) -> Option<(UnitKind, i32, i32)> {
+        self.unit_by_id(unit_id)
+            .map(|unit| (unit.kind, unit.x, unit.y))
     }
 
     pub fn city_name_view(&self, city_id: u32) -> Option<String> {

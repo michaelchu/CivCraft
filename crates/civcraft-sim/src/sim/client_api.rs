@@ -388,12 +388,12 @@ impl ClientSimulation {
         self.simulation.city_name_view(city_id)
     }
 
-    pub fn player_name_view(&self, owner: usize) -> String {
+    pub fn player_name_view(&self, owner: usize) -> Option<String> {
         self.simulation.player_name_view(owner)
     }
 
-    pub fn worker_name_view(&self, unit_id: u32) -> String {
-        self.simulation.worker_name_view(unit_id)
+    pub fn worker_view(&self, unit_id: u32) -> Option<(super::UnitKind, i32, i32)> {
+        self.simulation.worker_view(unit_id)
     }
 
     pub fn goto_preview_view(&self, unit_id: u32, x: i32, y: i32) -> Option<Rc<GotoPreview>> {

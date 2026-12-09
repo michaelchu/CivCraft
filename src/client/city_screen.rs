@@ -552,7 +552,10 @@ impl Game {
             sprite(&art.head_highlight, Rect::new(0.0, 0.0, 50.0, 50.0), at);
         }
         if let Some((at, nation)) = resister_under_pointer {
-            let label = format!("Resisting Laborer ({})", self.sim.player_name_view(nation));
+            let label = format!(
+                "Resisting Laborer ({})",
+                super::view_text::player_name(&self.sim, nation)
+            );
             let size = measure_text(&label, None, 13, 1.0);
             let frame = Rect::new(at.x, at.y - 19.0, size.width + 10.0, 17.0);
             draw_rectangle(frame.x, frame.y, frame.w, frame.h, WHITE);

@@ -6,7 +6,9 @@ use super::{
 };
 use std::collections::{BTreeMap, VecDeque};
 
-const COMBAT_EXPLOSION_SECONDS: f64 = 0.100;
+#[cfg(any(test, feature = "ui-review"))]
+use crate::sim::COMBAT_CLIP_SECONDS;
+use crate::sim::COMBAT_IMPACT_SECONDS as COMBAT_EXPLOSION_SECONDS;
 
 fn combat_impact_duration(combat: &crate::sim::CombatPresentationView) -> f64 {
     if combat.trajectory.is_some() {
@@ -337,7 +339,11 @@ impl Playback {
         let Some(PresentationEventView::Combat(combat)) = self.events.front() else {
             return false;
         };
-        let seconds = combat.round_durations.first().copied().unwrap_or(0.5);
+        let seconds = combat
+            .round_durations
+            .first()
+            .copied()
+            .unwrap_or(COMBAT_CLIP_SECONDS);
         self.review_progress = Some((fraction * seconds / combat.duration) as f32);
         true
     }

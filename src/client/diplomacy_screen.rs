@@ -9,6 +9,7 @@ use super::asset_error::{AssetError, AssetResult};
 use super::leader_clips::{LeaderClips, approach, mood_position};
 use super::media::MediaResolver;
 use super::new_game_art::leader_portraits;
+use super::view_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, measure_cached, text_in,
@@ -705,24 +706,24 @@ impl Game {
             rows.push(("Mutual Protection Pact".to_owned(), changed));
         }
         for &target in terms.alliances().iter().filter(|_| side == 0) {
-            let name = self.sim.player_name_view(target);
+            let name = view_text::player_name(&self.sim, target);
             let changed = without(&|o| {
                 o.terms = o.terms.clone().map(|side| side.remove_alliance(target));
             });
             rows.push((format!("Military Alliance against {name}"), changed));
         }
         for &target in terms.embargoes() {
-            let name = self.sim.player_name_view(target);
+            let name = view_text::player_name(&self.sim, target);
             let changed = without(&|o| o.terms[side] = terms.remove_embargo(target));
             rows.push((format!("Embargo {name}"), changed));
         }
         for &other in terms.contacts() {
-            let name = self.sim.player_name_view(other);
+            let name = view_text::player_name(&self.sim, other);
             let changed = without(&|o| o.terms[side] = terms.remove_contact(other));
             rows.push((format!("Contact with {name}"), changed));
         }
         for &unit in terms.workers() {
-            let name = self.sim.worker_name_view(unit);
+            let name = view_text::worker_name(&self.sim, unit);
             let changed = without(&|o| o.terms[side] = terms.remove_worker(unit));
             rows.push((name, changed));
         }
@@ -889,11 +890,11 @@ impl Game {
             frame.lines("No deals are running between us.", y + 30.0, DARK_INK, 1);
         }
         for deal in view.deals.iter().skip(first).take(3) {
-            let side = |items: &[String]| {
+            let side = |items: &[crate::sim::DealItem]| {
                 if items.is_empty() {
                     "nothing".to_owned()
                 } else {
-                    items.join(", ")
+                    view_text::items(items)
                 }
             };
             frame.lines(
