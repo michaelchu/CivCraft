@@ -139,7 +139,8 @@ impl Simulation {
             {
                 self.players[owner].gold += self.players[owner].gold.max(0) / 20;
             }
-            self.record_turn_income(owner, self.players[owner].gold - treasury);
+            self.diplomacy
+                .record_turn_income(owner, self.players[owner].gold - treasury);
             drop(_profile);
         }
         // Freeciv summons barbarians at end_turn(), after city activity. They

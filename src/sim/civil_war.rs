@@ -95,7 +95,7 @@ impl Simulation {
         if candidates.is_empty() {
             return;
         }
-        self.clear_outgoing_embassies(owner);
+        self.diplomacy.clear_outgoing_embassies(owner);
         let rebel = self.players.len();
         let original = &mut self.players[owner];
         let gold = original.gold / 2;

@@ -2,7 +2,27 @@
 
 use super::{BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Simulation};
 
+impl crate::sim::diplomacy::DiplomacyState {
+    pub(in crate::sim) fn clear_outgoing_embassies(&mut self, owner: usize) {
+        for (&(a, b), relation) in &mut self.relations {
+            if owner == a {
+                relation.embassy[0] = false;
+            } else if owner == b {
+                relation.embassy[1] = false;
+            }
+        }
+    }
+    pub(crate) fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
+        self.relations
+            .get(&Self::relation_key(owner, other))
+            .is_some_and(|relation| relation.embassy[usize::from(owner > other)])
+    }
+}
+
 impl Simulation {
+    pub(crate) fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
+        self.diplomacy.has_real_embassy(owner, other)
+    }
     pub(in crate::sim) fn player_has_no_diplomacy(&self, owner: usize) -> bool {
         self.player_effect(owner, EffectKind::NoDiplomacy) > 0
     }
@@ -25,7 +45,7 @@ impl Simulation {
             && self.player_alive(other)
             && !self.player_has_no_diplomacy(owner)
             && !self.player_has_no_diplomacy(other)
-            && (self.same_vassal_group(owner, other)
+            && (self.diplomacy.same_vassal_group(owner, other)
                 || self.has_embassy(owner, other)
                 || self.has_embassy(other, owner)
                 || self
@@ -136,28 +156,11 @@ impl Simulation {
         }
     }
 
-    pub(crate) fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(owner, other))
-            .is_some_and(|relation| relation.embassy[usize::from(owner > other)])
-    }
-
     pub(crate) fn has_embassy(&self, owner: usize, other: usize) -> bool {
         owner != other
             && other != BARBARIANS
             && (self.has_real_embassy(owner, other)
                 || (self.contacted_pact(owner, other).is_some()
                     && self.player_effect(owner, EffectKind::HaveEmbassies) > 0))
-    }
-
-    pub(in crate::sim) fn clear_outgoing_embassies(&mut self, owner: usize) {
-        for (&(a, b), relation) in &mut self.diplomacy.relations {
-            if owner == a {
-                relation.embassy[0] = false;
-            } else if owner == b {
-                relation.embassy[1] = false;
-            }
-        }
     }
 }

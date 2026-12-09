@@ -538,7 +538,7 @@ impl Simulation {
 
     pub(in crate::sim) fn ai_potentially_hostile(&self, owner: usize, other: usize) -> bool {
         owner != other
-            && !self.same_vassal_group(owner, other)
+            && !self.diplomacy.same_vassal_group(owner, other)
             && (self.at_war(owner, other)
                 || self.ai_war_countdown(owner, other) >= 0
                 || self
@@ -549,7 +549,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn advisor_player_dangerous(&self, owner: usize, other: usize) -> bool {
-        if self.same_vassal_group(owner, other) {
+        if self.diplomacy.same_vassal_group(owner, other) {
             return false;
         }
         // advdata.c:adv_is_player_dangerous and the default-AI override.
@@ -670,7 +670,7 @@ impl Simulation {
                     return None;
                 };
                 (target != BARBARIANS
-                    && !self.same_vassal_group(owner, target)
+                    && !self.diplomacy.same_vassal_group(owner, target)
                     && self.player_alive(target)
                     && self.diplomacy.relations[&(a, b)].first_contact.is_some())
                 .then_some(target)

@@ -125,7 +125,7 @@ impl Simulation {
                     || self.relationship_caution(owner, other)
                     || (!self.allied(owner, other)
                         && self.diplomatic_love(owner, other) * 10 < policy().map_minimum_trust)
-                    || !self.vision_safe(owner, other)
+                    || !self.diplomacy.vision_safe(owner, other)
                     || (!self.allied(owner, other)
                         && self.tech_trade_partner_is_dangerous(owner, other)))
             {
@@ -343,7 +343,7 @@ impl Simulation {
             for &resource in spares {
                 let asked =
                     (self.resource_value(buyer, resource) / 2 / i64::from(DEAL_TURNS)).max(1);
-                let price = asked.min(i64::from(self.spare_income(buyer))) as i32;
+                let price = asked.min(i64::from(self.diplomacy.spare_income(buyer))) as i32;
                 if price == 0 {
                     continue;
                 }

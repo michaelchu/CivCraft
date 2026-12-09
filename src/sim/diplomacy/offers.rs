@@ -7,14 +7,18 @@ use super::{
     BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer,
 };
 
-impl Simulation {
+impl crate::sim::diplomacy::DiplomacyState {
     pub(crate) fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
-        self.diplomacy
-            .relations
+        self.relations
             .get(&Self::relation_key(HUMAN, other))
             .and_then(|relation| relation.offer.clone())
     }
+}
 
+impl Simulation {
+    pub(crate) fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
+        self.diplomacy.treaty_offer(other)
+    }
     #[cfg(test)]
     pub(crate) fn pact_offer(&self, other: usize) -> Option<Pact> {
         self.treaty_offer(other).and_then(|offer| offer.pact)

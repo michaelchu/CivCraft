@@ -786,7 +786,7 @@ fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!([game.players[HUMAN].gold, game.players[1].gold], balances);
     assert!(!game.has_tech(HUMAN, offer.terms[1].technology.unwrap()));
-    assert_eq!(game.vision_recipients(1), vec![1]);
+    assert_eq!(game.diplomacy.vision_recipients(1), vec![1]);
 }
 
 #[test]

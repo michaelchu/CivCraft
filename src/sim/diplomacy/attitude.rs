@@ -3,7 +3,18 @@
 use super::super::Production;
 use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
 
+impl crate::sim::diplomacy::DiplomacyState {
+    pub(crate) fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
+        self.relations
+            .get(&Self::relation_key(owner, other))
+            .is_some_and(|relation| relation.first_contact.is_some() && relation.pact == Pact::War)
+    }
+}
+
 impl Simulation {
+    pub(crate) fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
+        self.diplomacy.diplomatic_at_war(owner, other)
+    }
     pub(in crate::sim) fn refresh_diplomatic_intelligence(&mut self) {
         let mut cache = std::collections::BTreeMap::new();
         for owner in 0..self.players.len() {
@@ -42,13 +53,6 @@ impl Simulation {
             .get(&(owner, other))
             .copied()
             .unwrap_or_default()
-    }
-
-    pub(crate) fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(owner, other))
-            .is_some_and(|relation| relation.first_contact.is_some() && relation.pact == Pact::War)
     }
 
     #[cfg(test)]

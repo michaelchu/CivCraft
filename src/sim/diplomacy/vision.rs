@@ -2,6 +2,32 @@
 
 use super::{HUMAN, Simulation, TreatyMap, Unit};
 
+impl crate::sim::diplomacy::DiplomacyState {
+    pub(in crate::sim) fn vision_recipients(&self, giver: usize) -> Vec<usize> {
+        let mut recipients = vec![giver];
+        let mut next = 0;
+        while let Some(&source) = recipients.get(next) {
+            if let Some(master) = self.vassal_master(source)
+                && !recipients.contains(&master)
+            {
+                recipients.push(master);
+            }
+            next += 1;
+        }
+        recipients
+    }
+    pub(in crate::sim) fn vision_safe(&self, giver: usize, receiver: usize) -> bool {
+        self.vision_recipients(receiver).into_iter().all(|third| {
+            third == giver
+                || third == receiver
+                || self.allied(giver, third)
+                || !self
+                    .relations
+                    .contains_key(&Self::relation_key(giver, third))
+        })
+    }
+}
+
 impl Simulation {
     /// Freeciv's server/diplhand.c shares the requester's map with the
     /// counterpart when a new City clause is added and the counterpart is not
@@ -40,7 +66,7 @@ impl Simulation {
             .map(|(x, y)| self.map_wrap.index(x, y))
             .collect();
         // Freeciv uses the packet sender's private map for a city clause.
-        for recipient in self.vision_recipients(receiver) {
+        for recipient in self.diplomacy.vision_recipients(receiver) {
             self.transfer_map_observations(HUMAN, recipient, TreatyMap::World, |index| {
                 scope.contains(&index)
             });
@@ -54,7 +80,7 @@ impl Simulation {
         receiver: usize,
         map: TreatyMap,
     ) {
-        for recipient in self.vision_recipients(receiver) {
+        for recipient in self.diplomacy.vision_recipients(receiver) {
             self.transfer_map_observations(giver, recipient, map, |_| true);
         }
     }
@@ -68,32 +94,6 @@ impl Simulation {
                 && unit.transport.is_none()
                 && (!self.unit_vision_layer_for(unit.kind).requires_detection()
                     || tile.stealth_visible))
-    }
-
-    pub(in crate::sim) fn vision_safe(&self, giver: usize, receiver: usize) -> bool {
-        self.vision_recipients(receiver).into_iter().all(|third| {
-            third == giver
-                || third == receiver
-                || self.allied(giver, third)
-                || !self
-                    .diplomacy
-                    .relations
-                    .contains_key(&Self::relation_key(giver, third))
-        })
-    }
-
-    pub(in crate::sim) fn vision_recipients(&self, giver: usize) -> Vec<usize> {
-        let mut recipients = vec![giver];
-        let mut next = 0;
-        while let Some(&source) = recipients.get(next) {
-            if let Some(master) = self.vassal_master(source)
-                && !recipients.contains(&master)
-            {
-                recipients.push(master);
-            }
-            next += 1;
-        }
-        recipients
     }
 }
 

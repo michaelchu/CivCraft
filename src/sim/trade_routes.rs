@@ -526,7 +526,7 @@ impl Simulation {
                 {
                     return false;
                 }
-                if self.embargoed(from.owner, to.owner) {
+                if self.diplomacy.embargoed(from.owner, to.owner) {
                     return false;
                 }
                 let route_type = self.trade_route_type(from, to, &continents);
@@ -622,7 +622,7 @@ impl Simulation {
                 .iter()
                 .any(|route| route.unordered_city_pair() == pair)
             || !self.city_provides_good(from, good)
-            || self.embargoed(from.owner, to.owner)
+            || self.diplomacy.embargoed(from.owner, to.owner)
         {
             return false;
         }

@@ -178,7 +178,7 @@ fn cannot_promise_more_than_spare_income() {
     let mut game = trading_game(1);
     game.diplomacy.deals.income.insert(HUMAN, 5);
     assert!(game.execute_offer(HUMAN, 1, &paying(5)));
-    assert_eq!(game.spare_income(HUMAN), 0);
+    assert_eq!(game.diplomacy.spare_income(HUMAN), 0);
     assert!(!game.execute_offer(HUMAN, 1, &paying(1)));
 }
 
@@ -236,7 +236,7 @@ fn grievance(game: &Simulation, observer: usize, other: usize) -> i32 {
 fn received_gold_per_turn_counts_as_income() {
     let mut game = trading_game(1);
     paying_five(&mut game);
-    assert_eq!(game.spare_income(1), 5);
+    assert_eq!(game.diplomacy.spare_income(1), 5);
 }
 
 #[test]

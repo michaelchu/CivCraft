@@ -8,22 +8,41 @@ use super::{
 const DEFAULT_CEASEFIRE_LENGTH: i32 = 16;
 const DEFAULT_ARMISTICE_LENGTH: i32 = 16;
 
-impl Simulation {
-    pub(crate) fn pact(&self, a: usize, b: usize) -> Pact {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(a, b))
-            .map_or(Pact::War, |relation| relation.pact)
+impl crate::sim::diplomacy::DiplomacyState {
+    pub(crate) fn allied(&self, a: usize, b: usize) -> bool {
+        a == b || self.pact(a, b) == Pact::Alliance
     }
 
     pub(crate) fn at_war(&self, a: usize, b: usize) -> bool {
         a != b && self.pact(a, b) == Pact::War
     }
 
-    pub(crate) fn allied(&self, a: usize, b: usize) -> bool {
-        a == b || self.pact(a, b) == Pact::Alliance
+    pub(crate) fn pact(&self, a: usize, b: usize) -> Pact {
+        self.relations
+            .get(&Self::relation_key(a, b))
+            .map_or(Pact::War, |relation| relation.pact)
     }
 
+    pub(crate) fn pact_turns(&self, a: usize, b: usize, turn: i32) -> i32 {
+        self.relations
+            .get(&Self::relation_key(a, b))
+            .map_or(0, |relation| (relation.until - turn).max(0))
+    }
+}
+
+impl Simulation {
+    pub(crate) fn allied(&self, a: usize, b: usize) -> bool {
+        self.diplomacy.allied(a, b)
+    }
+    pub(crate) fn at_war(&self, a: usize, b: usize) -> bool {
+        self.diplomacy.at_war(a, b)
+    }
+    pub(crate) fn pact(&self, a: usize, b: usize) -> Pact {
+        self.diplomacy.pact(a, b)
+    }
+    pub(crate) fn pact_turns(&self, a: usize, b: usize) -> i32 {
+        self.diplomacy.pact_turns(a, b, self.turn)
+    }
     pub(in crate::sim) fn pact_masks(&self, owner: usize) -> (u64, u64, u64) {
         let mut allied = 0_u64;
         let mut war = 0_u64;
@@ -41,13 +60,6 @@ impl Simulation {
             }
         }
         (allied, war, peace)
-    }
-
-    pub(crate) fn pact_turns(&self, a: usize, b: usize) -> i32 {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(a, b))
-            .map_or(0, |relation| (relation.until - self.turn).max(0))
     }
 
     pub(crate) fn next_pact(&self, a: usize, b: usize) -> Option<Pact> {
@@ -347,7 +359,7 @@ impl Simulation {
 
     pub(super) fn cancel_pact_inner(&mut self, owner: usize, other: usize, forced: bool) -> bool {
         let pact = self.pact(owner, other);
-        if self.same_vassal_group(owner, other)
+        if self.diplomacy.same_vassal_group(owner, other)
             || (!forced && !self.pact_transition_allowed(owner, other))
         {
             return false;
@@ -499,14 +511,14 @@ impl Simulation {
             .iter()
             .filter(|unit| {
                 // Right of Passage lets one side's army stay on the other's land.
-                (!self.military_access(a, b)
+                (!self.diplomacy.military_access(a, b)
                     && unit.owner == a
                     && self.tile(unit.x, unit.y).owner == Some(b)
-                    && !self.passage_granted(b, a)
-                    || !self.military_access(a, b)
+                    && !self.diplomacy.passage_granted(b, a)
+                    || !self.diplomacy.military_access(a, b)
                         && unit.owner == b
                         && self.tile(unit.x, unit.y).owner == Some(a)
-                        && !self.passage_granted(a, b))
+                        && !self.diplomacy.passage_granted(a, b))
                     && !unit.kind.is_civilian()
                     && !movement_rules::MovementRules::campaign()
                         .terrain_has_named_flag(self.tile(unit.x, unit.y).terrain, "EnterBorders")

@@ -340,7 +340,7 @@ impl Simulation {
             && !self.tile(unexplored.0, unexplored.1).seen
             && !self.tile(sea.0, sea.1).visible
             && !self.tile(land.0, land.1).visible
-            && self.vision_recipients(1) == [1];
+            && self.diplomacy.vision_recipients(1) == [1];
         refused && paid && world
     }
 

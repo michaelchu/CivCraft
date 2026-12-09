@@ -187,7 +187,7 @@ impl Simulation {
         }
 
         let recipients: Vec<_> = (0..self.players.len())
-            .map(|owner| self.vision_recipients(owner))
+            .map(|owner| self.diplomacy.vision_recipients(owner))
             .collect();
         let mut discovered = vec![vec![false; self.tiles.len()]; self.players.len()];
         let mut discovered_any = false;

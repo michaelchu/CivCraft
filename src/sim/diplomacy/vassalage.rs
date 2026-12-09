@@ -44,24 +44,25 @@ pub(in crate::sim) struct VassalState {
     offer_after: BTreeMap<(usize, usize), i32>,
 }
 
-impl Simulation {
-    pub(crate) fn vassal_master(&self, owner: usize) -> Option<usize> {
-        self.diplomacy
-            .vassalage
-            .agreements
-            .get(&owner)
-            .map(|a| a.master)
+impl crate::sim::diplomacy::DiplomacyState {
+    /// Access deliberately does not confer alliance scoring or transport rights.
+    pub(crate) fn military_access(&self, a: usize, b: usize) -> bool {
+        self.allied(a, b) || self.same_vassal_group(a, b)
     }
 
     pub(crate) fn same_vassal_group(&self, a: usize, b: usize) -> bool {
         a != b && self.vassal_master(a).unwrap_or(a) == self.vassal_master(b).unwrap_or(b)
     }
 
-    /// Access deliberately does not confer alliance scoring or transport rights.
-    pub(crate) fn military_access(&self, a: usize, b: usize) -> bool {
-        self.allied(a, b) || self.same_vassal_group(a, b)
+    pub(crate) fn vassal_master(&self, owner: usize) -> Option<usize> {
+        self.vassalage.agreements.get(&owner).map(|a| a.master)
     }
+}
 
+impl Simulation {
+    pub(crate) fn vassal_master(&self, owner: usize) -> Option<usize> {
+        self.diplomacy.vassal_master(owner)
+    }
     fn vassal_land(&self, owner: usize) -> usize {
         self.tiles
             .iter()
@@ -436,7 +437,7 @@ impl Simulation {
                     third == v
                         || third == a.master
                         || !self.player_alive(third)
-                        || if self.same_vassal_group(v, third) {
+                        || if self.diplomacy.same_vassal_group(v, third) {
                             self.contacted_pact(v, third) == Some(Pact::Peace)
                                 && self.diplomacy.relations[&Self::relation_key(v, third)].until
                                     == 0

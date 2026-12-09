@@ -52,8 +52,11 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
         Concessions::default().set_passage(true),
     );
     assert!(run(&mut game, &table));
-    assert!(game.passage_granted(1, HUMAN));
-    assert!(!game.passage_granted(HUMAN, 1), "passage is one way");
+    assert!(game.diplomacy.passage_granted(1, HUMAN));
+    assert!(
+        !game.diplomacy.passage_granted(HUMAN, 1),
+        "passage is one way"
+    );
     assert!(!game.treaty_blocks_move(game.unit_by_id(id).unwrap(), 11, 24));
 
     // It cannot be cancelled early; afterwards the army is escorted out.
@@ -64,7 +67,7 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
     game.units.iter_mut().find(|u| u.id == id).unwrap().y = 24;
     game.turn += super::super::deals::DEAL_TURNS;
     assert!(game.cancel_deal(HUMAN, deal));
-    assert!(!game.passage_granted(1, HUMAN));
+    assert!(!game.diplomacy.passage_granted(1, HUMAN));
     assert!(game.unit_by_id(id).is_none(), "the army is expelled");
 }
 
@@ -90,7 +93,7 @@ fn an_ai_never_lets_a_planned_target_in() {
         Concessions::default().set_gold(500),
         Concessions::default().set_passage(true),
     );
-    assert!(!run(&mut game, &table) || game.passage_granted(1, HUMAN));
+    assert!(!run(&mut game, &table) || game.diplomacy.passage_granted(1, HUMAN));
 }
 
 #[test]
@@ -106,7 +109,7 @@ fn mutual_protection_binds_both_sides_or_neither() {
         Concessions::default().set_protection(true),
     );
     assert!(run(&mut game, &both));
-    assert!(game.protection_between(HUMAN, 1));
+    assert!(game.diplomacy.protection_between(HUMAN, 1));
     assert!(!run(&mut game, &both), "one pact at a time");
 }
 
@@ -177,9 +180,9 @@ fn a_trade_embargo_stops_the_embargoer_trading_with_the_target() {
         Concessions::default().add_embargo(2),
     );
     assert!(run(&mut game, &table));
-    assert!(game.embargoed(1, 2));
-    assert!(game.embargoed(2, 1));
-    assert!(!game.embargoed(HUMAN, 2));
+    assert!(game.diplomacy.embargoed(1, 2));
+    assert!(game.diplomacy.embargoed(2, 1));
+    assert!(!game.diplomacy.embargoed(HUMAN, 2));
 
     // Nothing but a treaty of friendship passes between them now.
     let gift = TreatyOffer {
@@ -234,7 +237,7 @@ fn war_between_the_partners_ends_passage_protection_and_embargo() {
     assert!(game.deals_between(HUMAN, 1).count() == 1);
     assert!(game.cancel_pact(HUMAN, 1));
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
-    assert!(!game.embargoed(1, 2));
+    assert!(!game.diplomacy.embargoed(1, 2));
 }
 
 #[test]
@@ -371,8 +374,8 @@ fn protection_deals_survive_a_save() {
         loaded.deals_between(HUMAN, 1).collect::<Vec<_>>(),
         game.deals_between(HUMAN, 1).collect::<Vec<_>>()
     );
-    assert!(loaded.protection_between(HUMAN, 1));
-    assert!(loaded.passage_granted(HUMAN, 1));
+    assert!(loaded.diplomacy.protection_between(HUMAN, 1));
+    assert!(loaded.diplomacy.passage_granted(HUMAN, 1));
 }
 
 /// What `owner` has put on the table for the human, if anything.
@@ -444,7 +447,7 @@ fn a_military_alliance_takes_both_partners_to_war_with_its_target() {
     deal.terms[0].gold = 600;
     assert!(run(&mut game, &deal));
     assert!(game.at_war(HUMAN, 2) && game.at_war(1, 2));
-    assert!(game.allied_against(HUMAN, 1, 2));
+    assert!(game.diplomacy.allied_against(HUMAN, 1, 2));
     assert!(!run(&mut game, &against(2)), "already signed");
 }
 
@@ -475,7 +478,7 @@ fn a_separate_peace_breaks_the_alliance_and_is_remembered() {
 
     game.sign_pact(HUMAN, 2, Pact::Ceasefire);
 
-    assert!(!game.allied_against(HUMAN, 1, 2));
+    assert!(!game.diplomacy.allied_against(HUMAN, 1, 2));
     assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
 }
 
