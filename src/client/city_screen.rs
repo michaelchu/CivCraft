@@ -366,6 +366,14 @@ impl Game {
         }
         self.draw_city_stores(art, &city, row, origin);
         self.draw_city_lists(assets, &city, origin, actions);
+        // A click anywhere else closes the production panel. This goes in
+        // before the button and the panel, which take their own clicks.
+        if self.city_panel.worklist_page.is_some() {
+            actions.push((
+                Rect::new(0.0, 0.0, screen_width(), screen_height()),
+                UiAction::WorklistPage(None),
+            ));
+        }
         self.draw_production_button(assets, &city, row, origin, actions);
         if let Some(first) = self.city_panel.worklist_page {
             self.draw_production_queue(assets, &city, origin, first, actions);
