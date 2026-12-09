@@ -91,6 +91,9 @@ mod tile_info;
 mod tileset;
 pub(crate) use tileset::Tileset;
 mod ui;
+// The review gallery stages scenes through `ClientSimulation::review_fixture`,
+// so only review builds and tests have it.
+#[cfg(any(test, feature = "ui-review"))]
 mod ui_review;
 mod unit_actions;
 mod unit_animation_pacing;
@@ -104,13 +107,17 @@ mod preferences_screen;
 mod title_screen;
 pub(crate) use preferences_screen::Preferences;
 use preferences_screen::Toggle;
-pub(crate) use title_screen::{TitleChoice, capture_title_screen, title_screen};
+#[cfg(any(test, feature = "ui-review"))]
+pub(crate) use title_screen::capture_title_screen;
+pub(crate) use title_screen::{TitleChoice, title_screen};
+#[cfg(any(test, feature = "ui-review"))]
 pub(crate) use ui::set_review_pointer;
 #[allow(
     clippy::wildcard_imports,
     reason = "screen modules share these UI and topology names"
 )]
 use ui::*;
+#[cfg(any(test, feature = "ui-review"))]
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
 
 use crate::rules::{Building, Requirement, Tech};
@@ -564,6 +571,7 @@ impl Game {
         self.sim.map_wrap()
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub(crate) fn ui_review_sources(&self) -> UiReviewSources {
         UiReviewSources::new(&self.sim)
     }

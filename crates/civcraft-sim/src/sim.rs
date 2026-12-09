@@ -172,7 +172,7 @@ mod research;
 #[cfg(test)]
 mod research_phase_tests;
 mod terrain_work;
-#[cfg(any(test, feature = "desktop"))]
+#[cfg(any(test, feature = "ui-review"))]
 pub mod ui_review;
 pub use commands::Command;
 mod military_research;

@@ -135,6 +135,7 @@ fn draw(
 
 /// Writes the screen to `dir/title-screen.png`, for `--ui-review`. It comes
 /// before any game, so it is not one of the scenes a game steps through.
+#[cfg(any(test, feature = "ui-review"))]
 pub(crate) async fn capture_title_screen(context: &AssetContext, dir: &str) -> Result<(), String> {
     let art = TitleArt::load(context).map_err(|error| error.to_string())?;
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;

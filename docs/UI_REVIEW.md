@@ -115,12 +115,16 @@ The executable also rejects a missing or invalid source directory, but agents
 should perform the preflight below rather than launching a review expected to
 fail during startup.
 
-From the app directory:
+The gallery and `--ui-watch` stage their scenes by editing the simulation
+directly, outside `Command`, so they exist only in builds with the
+`ui-review` feature. A normal build refuses `--ui-review`, `--ui-watch`,
+`--ui-scene`, `--ui-baseline` and `--ui-min-similarity`. The commands below
+assume a binary built this way. From the app directory:
 
 ```sh
 export CIVCRAFT_SOURCE_DIR="$HOME/Documents/projects/CivCraft/source"
 test -d "$CIVCRAFT_SOURCE_DIR/Conquests/Art/Terrain"
-cargo build --offline --release
+cargo build --offline --release --features desktop-audio,ui-review
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-ui-review --window-size 1376x774
 ```
 

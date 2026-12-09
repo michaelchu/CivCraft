@@ -314,6 +314,7 @@ impl Playback {
     pub(super) fn take_sound_requests(&mut self) -> VecDeque<super::unit_sound::UnitSoundRequest> {
         std::mem::take(&mut self.sound_requests)
     }
+    #[cfg(any(test, feature = "ui-review"))]
     pub(super) fn finish(&mut self) {
         self.events.clear();
         self.unit_overrides.clear();
@@ -331,6 +332,7 @@ impl Playback {
             })
             .clamp(0.0, 1.0)
     }
+    #[cfg(any(test, feature = "ui-review"))]
     pub(super) fn review_first_combat_clip(&mut self, fraction: f64) -> bool {
         let Some(PresentationEventView::Combat(combat)) = self.events.front() else {
             return false;
@@ -340,6 +342,7 @@ impl Playback {
         true
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub(super) fn review_combat_exchange(&mut self, exchange: usize, fraction: f64) -> bool {
         let Some(index) = self
             .events
@@ -357,6 +360,7 @@ impl Playback {
         self.review_first_combat_clip(fraction)
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub(super) fn review_first_air_mission(&mut self, progress: f32) -> bool {
         let Some(PresentationEventView::AirMission(_)) = self.events.front() else {
             return false;

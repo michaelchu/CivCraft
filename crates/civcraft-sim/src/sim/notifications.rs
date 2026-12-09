@@ -108,6 +108,7 @@ impl Simulation {
         &self.events
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub(in crate::sim) fn clear_notifications(&mut self) {
         self.notifications.clear();
         #[cfg(test)]

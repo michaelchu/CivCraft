@@ -125,9 +125,10 @@ CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
 
 Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
 
-To regenerate the screenshots in `docs/screenshots/`, run the capture gallery. It needs a complete *Civilization III* install:
+To regenerate the screenshots in `docs/screenshots/`, run the capture gallery. It needs a complete *Civilization III* install and a build with the `ui-review` feature, which normal builds leave out:
 
 ```sh
+cargo build --release --features desktop-audio,ui-review
 ./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-shots --window-size 1376x774
 ```
 

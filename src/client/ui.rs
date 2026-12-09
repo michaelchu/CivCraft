@@ -154,6 +154,7 @@ pub(super) fn ui_pointer() -> Vec2 {
             vec2(x, y)
         })
 }
+#[cfg(any(test, feature = "ui-review"))]
 pub(crate) fn set_review_pointer(pointer: Option<Vec2>) {
     REVIEW_POINTER.with(|value| value.set(pointer));
 }

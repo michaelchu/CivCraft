@@ -180,6 +180,7 @@ impl TerritoryArt {
         );
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     fn cache_stats(&self) -> (u64, u64, usize) {
         (
             self.cache_hits.get(),
@@ -270,6 +271,7 @@ impl ArtTileset {
         self.territory.draw(center, row, hilly, colors, zoom);
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub(in crate::client) fn territory_cache_stats(&self) -> (u64, u64, usize) {
         self.territory.cache_stats()
     }

@@ -34,6 +34,8 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (UI review build)
+        run: cargo clippy --features desktop-audio,ui-review -- -D warnings
       - name: Test
         run: cargo nextest run --workspace --profile ci --all-targets
       - name: Test documentation

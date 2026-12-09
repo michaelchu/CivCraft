@@ -675,7 +675,9 @@ Keep reusable setup in simulation-level helpers. See
 the builder and registration examples.
 
 For focused screenshot galleries and visual review, see `docs/UI_REVIEW.md` and
-the `--ui-review` instructions in `README.md`. For a visual regression
+the `--ui-review` instructions in `README.md`. The review flags need a build
+with the `ui-review` feature (`cargo build --offline --release --features
+desktop-audio,ui-review`); normal builds refuse them. For a visual regression
 comparison, supply both the current output and an explicit baseline:
 
 ```sh

@@ -3,6 +3,7 @@
 //! Screen code receives read-only projections and submits gameplay commands
 //! through this type. The underlying campaign model stays private to `sim`.
 
+#[cfg(any(test, feature = "ui-review"))]
 use super::ui_review::{ReviewFixture, ReviewState};
 use super::{
     CityManagerView, Command, DiplomacyMeetingView, DiplomacyRivalView, EspionageRivalView,
@@ -608,15 +609,20 @@ impl ClientSimulation {
         self.simulation.pact(first, second)
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub fn fork_for_review(&self) -> Self {
         Self::new(self.simulation.clone())
     }
 
+    /// Edits the campaign directly to stage a UI review scene, outside
+    /// `Command`; only review builds and tests have it.
+    #[cfg(any(test, feature = "ui-review"))]
     pub fn review_fixture(&mut self) -> ReviewFixture<'_> {
         self.invalidate_views();
         ReviewFixture(&mut self.simulation)
     }
 
+    #[cfg(any(test, feature = "ui-review"))]
     pub fn review_state(&self) -> ReviewState<'_> {
         ReviewState(&self.simulation)
     }

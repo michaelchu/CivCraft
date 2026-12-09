@@ -68,16 +68,19 @@ desktop = [
     "dep:serde_json",
     "dep:image",
     "dep:macroquad",
-    "dep:image-compare",
     "dep:toml",
 ]
+# The UI review gallery (--ui-review, --ui-watch, --ui-scene). It stages each
+# scene by editing the simulation directly, so it stays out of normal builds.
+ui-review = ["desktop", "civcraft-sim/ui-review", "dep:image-compare"]
 desktop-audio = ["desktop", "macroquad/audio", "dep:symphonia", "dep:lewton"]
 
 [dev-dependencies]
 assert_cmd = "2.2"
+image-compare = "0.5"
 civcraft-mapgen = { path = "crates/civcraft-mapgen", features = ["test-support"] }
 serde_json.workspace = true
-civcraft-sim = { path = "crates/civcraft-sim", features = ["test-support"] }
+civcraft-sim = { path = "crates/civcraft-sim", features = ["test-support", "ui-review"] }
 
 [patch.crates-io]
 miniquad = { path = "vendor/miniquad" }

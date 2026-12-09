@@ -18,4 +18,6 @@ default = []
 scenarios = []
 minimap-png = []
 desktop = ["minimap-png"]
+# Review fixtures that stage UI scenes by editing the simulation directly.
+ui-review = ["desktop"]
 test-support = []
