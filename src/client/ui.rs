@@ -14,6 +14,13 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 pub(super) const UI_PAD: f32 = 18.0;
+/// Native size of Civ III's full-screen artwork (1024×768).
+pub(super) const SCREEN_SIZE: Vec2 = Vec2::new(1024.0, 768.0);
+
+/// Top-left of a fixed 1024×768 Civ III screen centered inside the window.
+pub(super) fn screen_origin() -> Vec2 {
+    ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor()
+}
 
 /// Upper bound on cached strings; reaching it simply restarts the cache.
 const TEXT_CACHE_LIMIT: usize = 4096;
@@ -181,6 +188,20 @@ pub(super) fn scroll_art(media: &MediaResolver) -> AssetResult<Texture2D> {
 /// The advisor's speech bubble, for [`speech_bubble`].
 pub(super) fn speech_art(media: &MediaResolver) -> AssetResult<Texture2D> {
     art(media, "Advisors/dialogbox")
+}
+
+/// An advisor's head in the era's dress, wearing one of the sheet's moods.
+pub(super) fn advisor_head(sheet: &Texture2D, era: usize, mood: usize, at: Vec2) {
+    sprite(
+        sheet,
+        Rect::new(
+            1.0 + mood as f32 * 150.0,
+            era as f32 * 150.0 + 40.0,
+            149.0,
+            110.0,
+        ),
+        at,
+    );
 }
 
 /// What an advisor says: a bubble `height` tall at `at`, each of `sentences`

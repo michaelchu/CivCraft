@@ -3,13 +3,14 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text::{self, Line};
 use super::{
     Assets, Color, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, clear_background,
-    draw_text, draw_texture, mouse_position, mouse_wheel, screen_height, screen_width, vec2,
+    draw_text, draw_texture, mouse_position, mouse_wheel, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite, vertical_scrollbar, wrap};
+use crate::client::ui::{
+    INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, vertical_scrollbar, wrap,
+};
 use crate::sim::{TradeAdvice, TradePartner, TradeView};
 use crate::world::Resource;
 use std::collections::HashMap;
@@ -144,7 +145,7 @@ impl Game {
         if wheel == 0.0 {
             return;
         }
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let x = mouse_position().0 - origin.x;
         let column = COLUMNS.iter().rposition(|&left| x >= left).unwrap_or(0);
         self.step_trade_list(column, wheel > 0.0);
@@ -169,7 +170,7 @@ impl Game {
     pub(super) fn draw_trade_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.trade;
         let view: TradeView = self.sim.trade_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();
         let write = |text: &str, x: f32, y: f32, color: Color| {
@@ -239,16 +240,7 @@ impl Game {
 
         // The advisor, with the remark below.
         let (words, mood) = art.remark(&view.advice);
-        sprite(
-            &art.advisor,
-            Rect::new(
-                1.0 + mood as f32 * 150.0,
-                view.era as f32 * 150.0 + 40.0,
-                149.0,
-                110.0,
-            ),
-            at(860.0, 0.0),
-        );
+        advisor_head(&art.advisor, view.era, mood, at(860.0, 0.0));
         speech_bubble(&art.speech, at(806.0, 109.0), 132.0, &[&words], 16.0);
 
         exit_box(&art.exit, origin, UiAction::ToggleTradeList, &mut actions);

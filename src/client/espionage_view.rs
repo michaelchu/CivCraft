@@ -7,10 +7,9 @@ use super::{
     Assets, BLACK, Color, EspionageMission, EspionageRisk, Rect, Texture2D, UiAction, Vec2, WHITE,
     draw_rectangle, draw_text, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::client::ui::{DARK_INK, centred, popup_panel, sprite, wrap};
+use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, popup_panel, screen_origin, sprite, wrap};
 use crate::sim::EspionageRivalView;
 
-const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const GREYED: Color = Color::new(0.72, 0.7, 0.62, 0.75);
 const RIVAL_ROWS: usize = 10;
 const CITY_ROWS: usize = 13;
@@ -115,28 +114,9 @@ impl Choices {
         let mission = self.mission?;
         let risk = self.risk?;
         let city = mission.needs_city().then(|| self.city_of(&rival)).flatten();
-        open(&rival, self.spy, mission).then_some((rival.owner, mission, city, risk))
-    }
-}
-
-/// Whether `mission` can be ordered against `rival` from the chosen list.
-fn open(rival: &EspionageRivalView, spy_list: bool, mission: EspionageMission) -> bool {
-    use EspionageMission::*;
-    let diplomatic = matches!(
-        mission,
-        EstablishEmbassy | InvestigateCity | StealTechnology
-    );
-    if diplomatic == spy_list || (mission.needs_city() && rival.cities.is_empty()) {
-        return false;
-    }
-    match mission {
-        EstablishEmbassy => rival.can_establish_embassy,
-        InvestigateCity => rival.embassy && !rival.at_war,
-        PlantSpy => rival.can_plant_spy,
-        StealTechnology | StealWorldMap | StealMilitaryPlans | SabotageProduction => {
-            rival.espionage_ready && (rival.embassy || rival.spy)
-        }
-        InitiatePropaganda | ExposeEnemySpy => rival.espionage_ready && rival.spy,
+        rival
+            .mission_open(self.spy, mission)
+            .then_some((rival.owner, mission, city, risk))
     }
 }
 
@@ -224,13 +204,17 @@ pub(super) fn draw_espionage(
     let mouse = ui_pointer();
     let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
     draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);
-    let origin = ((vec2(screen.w, screen.h) - SIZE) * 0.5).floor();
+    let origin = screen_origin();
     let at = |x: f32, y: f32| origin + vec2(x, y);
     let write = |text: &str, x: f32, y: f32, size: f32, color: Color| {
         draw_text(text, origin.x + x, origin.y + y, size, color);
     };
     let mut actions = vec![(screen, UiAction::BlockMapClick)];
-    sprite(&art.screen, Rect::new(0.0, 0.0, SIZE.x, SIZE.y), origin);
+    sprite(
+        &art.screen,
+        Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y),
+        origin,
+    );
     centred(art.word(0, "ESPIONAGE"), at(512.0, 38.0), 26, DARK_INK);
     let (met, target) = picked.met(sim.espionage_rivals_view());
 
@@ -286,7 +270,7 @@ pub(super) fn draw_espionage(
         let y = 162.0 + 32.0 * row as f32;
         let enabled = target
             .as_ref()
-            .is_some_and(|rival| open(rival, picked.spy, mission));
+            .is_some_and(|rival| rival.mission_open(picked.spy, mission));
         let hit = Rect::new(origin.x + 402.0, origin.y + y, 270.0, 23.0);
         let chosen = picked.mission == Some(mission);
         art.check(hit.point(), enabled, chosen, hit.contains(mouse));
@@ -385,7 +369,7 @@ pub(super) fn draw_espionage(
     let mission = target
         .as_ref()
         .zip(picked.mission)
-        .filter(|(rival, mission)| open(rival, picked.spy, *mission));
+        .filter(|(rival, mission)| rival.mission_open(picked.spy, *mission));
     for (row, risk) in RISKS.into_iter().enumerate() {
         let y = 527.0 + 32.0 * row as f32;
         let hit = Rect::new(origin.x + 718.0, origin.y + y - 4.0, 275.0, 31.0);
@@ -493,7 +477,7 @@ mod tests {
         let offered = |rival: &EspionageRivalView, spy| {
             MISSIONS
                 .into_iter()
-                .filter(|&mission| open(rival, spy, mission))
+                .filter(|&mission| rival.mission_open(spy, mission))
                 .collect::<Vec<_>>()
         };
         use EspionageMission::*;

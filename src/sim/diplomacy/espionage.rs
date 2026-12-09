@@ -112,6 +112,31 @@ pub(crate) struct EspionageRivalView {
 }
 
 #[cfg(any(test, feature = "desktop"))]
+impl EspionageRivalView {
+    /// Whether `mission` can be ordered against this rival from the chosen list
+    /// (`spy_list == false` for diplomatic missions, `true` for spy missions).
+    pub(crate) fn mission_open(&self, spy_list: bool, mission: EspionageMission) -> bool {
+        use EspionageMission::*;
+        let diplomatic = matches!(
+            mission,
+            EstablishEmbassy | InvestigateCity | StealTechnology
+        );
+        if diplomatic == spy_list || (mission.needs_city() && self.cities.is_empty()) {
+            return false;
+        }
+        match mission {
+            EstablishEmbassy => self.can_establish_embassy,
+            InvestigateCity => self.embassy && !self.at_war,
+            PlantSpy => self.can_plant_spy,
+            StealTechnology | StealWorldMap | StealMilitaryPlans | SabotageProduction => {
+                self.espionage_ready && (self.embassy || self.spy)
+            }
+            InitiatePropaganda | ExposeEnemySpy => self.espionage_ready && self.spy,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "desktop"))]
 /// What the player brings to espionage.
 #[derive(Clone, Debug)]
 pub(crate) struct EspionageAssets {

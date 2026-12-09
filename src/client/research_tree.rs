@@ -3,9 +3,6 @@
 use crate::rules::{Tech, TechEra};
 use macroquad::prelude::*;
 
-/// Native size of the Civ III science screens.
-pub(crate) const SCREEN_SIZE: Vec2 = vec2(1024.0, 768.0);
-
 pub(crate) const RESEARCH_AGES: [(&str, TechEra); 4] = [
     ("Ancient Times", TechEra::Ancient),
     ("Middle Ages", TechEra::MiddleAges),
@@ -144,6 +141,7 @@ pub(super) fn shared_tree() -> &'static ResearchTree {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ui::SCREEN_SIZE;
     use super::*;
 
     #[test]

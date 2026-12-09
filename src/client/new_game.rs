@@ -5,8 +5,7 @@ use super::asset_error::AssetResult;
 use super::assets::AssetContext;
 use super::font::draw_text;
 use super::new_game_art::NewGameArt;
-use super::ui::measure_cached;
-use crate::client::ui::INK;
+use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
 use crate::mapgen::{
     Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
@@ -15,7 +14,6 @@ use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
 use crate::world_setup::{Generator, WorldSetup};
 use macroquad::prelude::*;
 
-const SCREEN_SIZE: Vec2 = vec2(1024.0, 768.0);
 const FADED: Color = Color { a: 0.4, ..INK };
 
 const SIZES: [(MapSize, &str); 5] = [
@@ -492,7 +490,7 @@ impl Canvas<'_> {
 
 fn draw(setup: &Setup, art: &NewGameArt) -> Controls {
     let mut canvas = Canvas {
-        origin: ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor(),
+        origin: screen_origin(),
         mouse: Vec2::from(mouse_position()),
         art,
         controls: Vec::new(),

@@ -2,15 +2,17 @@
 //! chosen city's share.
 
 use super::asset_error::AssetResult;
+use super::list_state::step_scroll;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
-use super::research_tree::SCREEN_SIZE;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
-    mouse_wheel, screen_height, screen_width, text_in, vec2,
+    mouse_wheel, text_in, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{
+    INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite,
+};
 use crate::sim::{CultureCity, CultureView, year_label};
 
 pub(super) struct CultureArt {
@@ -53,7 +55,7 @@ impl Game {
             return;
         }
         let view = self.sim.culture_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         // The panel scrolls its buildings; the rest of the screen the cities.
         let panel = PANEL.offset(origin).contains(mouse_position().into());
         let (offset, last) = if panel {
@@ -70,11 +72,7 @@ impl Game {
                 view.cities.len().saturating_sub(ROWS),
             )
         };
-        *offset = if wheel < 0.0 {
-            (*offset + 1).min(last)
-        } else {
-            offset.saturating_sub(1).min(last)
-        };
+        step_scroll(offset, wheel, last);
     }
 
     /// The chosen city, or the first if none is chosen or it has been lost.
@@ -88,7 +86,7 @@ impl Game {
     pub(super) fn draw_culture_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.culture;
         let view = self.sim.culture_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mouse = Vec2::from(mouse_position());
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();
@@ -113,11 +111,7 @@ impl Game {
         } else {
             "Our culture is growing."
         };
-        sprite(
-            &art.advisor,
-            Rect::new(1.0, view.era as f32 * 150.0 + 40.0, 149.0, 110.0),
-            at(860.0, 0.0),
-        );
+        advisor_head(&art.advisor, view.era, 0, at(860.0, 0.0));
         speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[advice], 16.0);
 
         draw_text("Cities", origin.x + 124.0, origin.y + 273.0, 16.0, INK);

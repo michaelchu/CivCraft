@@ -3,12 +3,8 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::research_tree::SCREEN_SIZE;
-use super::{
-    Assets, Game, Overlay, Rect, Texture2D, UiAction, Vec2, mouse_position, screen_height,
-    screen_width, vec2,
-};
-use crate::client::ui::sprite;
+use super::{Assets, Game, Overlay, Rect, Texture2D, UiAction, Vec2, mouse_position};
+use crate::client::ui::{screen_origin, sprite};
 
 /// In the order of the sheet's rows, which is also the order on screen.
 const ADVISORS: [(Overlay, UiAction); 6] = [
@@ -48,7 +44,7 @@ impl Game {
         assets: &Assets,
         mut actions: Vec<(Rect, UiAction)>,
     ) -> Vec<(Rect, UiAction)> {
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mouse = Vec2::from(mouse_position());
         for (row, (advisor, open)) in ADVISORS.into_iter().enumerate() {
             let rect = face(row).offset(origin);

@@ -4,9 +4,8 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::{Color, Rect, Texture2D, UiAction, Vec2, draw_text, measure_cached, ui_pointer, vec2};
-use crate::client::ui::{DARK_INK, centred, sprite};
+use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
 
-pub(super) const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
 
 /// What the screen sets, kept from one run to the next.
@@ -280,7 +279,7 @@ impl PreferencesArt {
         let mouse = ui_pointer();
         sprite(
             &self.background,
-            Rect::new(0.0, 0.0, SIZE.x, SIZE.y),
+            Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y),
             origin,
         );
         let words = &self.words;

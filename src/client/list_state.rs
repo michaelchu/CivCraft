@@ -13,3 +13,12 @@ pub(super) struct ListState {
     pub(super) culture_city: Option<u32>,
     pub(super) trade_scroll: [usize; 3],
 }
+
+/// Steps a list's first visible row by one mouse-wheel tick, clamped to `0..=last`.
+pub(super) fn step_scroll(offset: &mut usize, wheel: f32, last: usize) {
+    *offset = if wheel < 0.0 {
+        (*offset + 1).min(last)
+    } else {
+        offset.saturating_sub(1).min(last)
+    };
+}

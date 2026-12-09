@@ -1,20 +1,16 @@
 //! Research selection and progress display.
 
 use super::research_art::{ResearchArt, icon_key};
-use super::research_tree::{MAX_CARD_ICONS, SCREEN_SIZE};
+use super::research_tree::MAX_CARD_ICONS;
 use super::{
     Building, ClientSimulation, Color, DrawTextureParams, Game, Government, HUMAN, MouseButton,
     RESEARCH_AGES, Rect, Requirement, Tech, Texture2D, UiAction, Vec2, WHITE, clear_background,
-    draw_rectangle, draw_rectangle_lines, draw_text, draw_texture, draw_texture_ex,
-    is_mouse_button_down, is_mouse_button_pressed, measure_cached, mouse_position, screen_height,
-    screen_width, text_in, vec2,
+    draw_rectangle, draw_rectangle_lines, draw_texture, draw_texture_ex, is_mouse_button_down,
+    is_mouse_button_pressed, measure_cached, mouse_position, text_in, vec2,
 };
-use crate::client::ui::{INK, exit_box, speech_bubble};
-
-/// Top-left of the science screen, which never scales with the window.
-fn screen_origin() -> Vec2 {
-    ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor()
-}
+use crate::client::ui::{
+    INK, SCREEN_SIZE, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite, wrap,
+};
 
 /// Which era page and technology the research screen is showing.
 #[derive(Default)]
@@ -137,7 +133,7 @@ impl Game {
                 );
             }
             if tech.optional_for_era() {
-                draw_sprite(
+                sprite(
                     &art.optional,
                     Rect::new(1.0, 1.0, 26.0, 26.0),
                     vec2(rect.right() - 12.0, rect.y - 10.0),
@@ -153,15 +149,12 @@ impl Game {
             "S C I E N C E    A D V I S O R",
             origin + vec2(512.0, 39.0),
             24,
+            INK,
         );
-        centred(RESEARCH_AGES[age].0, origin + vec2(512.0, 750.0), 24);
+        centred(RESEARCH_AGES[age].0, origin + vec2(512.0, 750.0), 24, INK);
 
         // The advisor stands in the notch at the top right of the art.
-        draw_sprite(
-            &art.advisor,
-            Rect::new(1.0, age as f32 * 150.0 + 40.0, 149.0, 110.0),
-            origin + vec2(860.0, 0.0),
-        );
+        advisor_head(&art.advisor, age, 0, origin + vec2(860.0, 0.0));
         let advice = if current == Tech::FUTURE && goal == Tech::UNSET {
             "We have learned all we can name.".to_owned()
         } else {
@@ -188,18 +181,18 @@ impl Game {
             } else {
                 35.0
             };
-            draw_sprite(
+            sprite(
                 &art.button,
                 Rect::new(1.0, row, 128.0, 33.0),
                 button.point(),
             );
-            draw_sprite(
+            sprite(
                 &art.button,
                 Rect::new(arrow_column, 103.0, 44.0, 9.0),
                 origin + vec2(arrow_x, 739.0),
             );
             let label = format!("To {}", RESEARCH_AGES[index].0);
-            centred(&label, button.center() + vec2(0.0, 5.0), 15);
+            centred(&label, button.center() + vec2(0.0, 5.0), 15, INK);
             actions.push((button, UiAction::ResearchAge(index)));
         }
         exit_box(&art.exit, origin, UiAction::CloseResearch, &mut actions);
@@ -221,24 +214,6 @@ impl Game {
         }
         actions
     }
-}
-
-fn draw_sprite(texture: &Texture2D, source: Rect, at: Vec2) {
-    draw_texture_ex(
-        texture,
-        at.x,
-        at.y,
-        WHITE,
-        DrawTextureParams {
-            source: Some(source),
-            ..Default::default()
-        },
-    );
-}
-
-fn centred(text: &str, at: Vec2, size: u16) {
-    let width = measure_cached(text, size).width;
-    draw_text(text, at.x - width * 0.5, at.y, f32::from(size), INK);
 }
 
 /// Requirements, cost and unlocks for the card under the pointer.
@@ -340,31 +315,7 @@ fn draw_card_frame(boxes: &Texture2D, era: usize, size: usize, state: usize, rec
         height,
     );
     let corner = (rect.center() - source.size() * 0.5).floor();
-    draw_texture_ex(
-        boxes,
-        corner.x,
-        corner.y,
-        WHITE,
-        DrawTextureParams {
-            source: Some(source),
-            ..Default::default()
-        },
-    );
-}
-
-/// Greedy word wrap.
-fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if measure_cached(&format!("{line} {word}"), size).width <= width => {
-                line.push(' ');
-                line.push_str(word);
-            }
-            _ => lines.push(word.to_owned()),
-        }
-    }
-    lines
+    sprite(boxes, source, corner);
 }
 
 fn focused_research_tech(goal: Tech, current: Tech) -> Tech {

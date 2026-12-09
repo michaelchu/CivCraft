@@ -7,11 +7,10 @@ use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
 use super::{
     AssetContext, BLACK, Color, KeyCode, MouseButton, Preferences, Rect, Texture2D, UiAction, Vec2,
     WHITE, clear_background, draw_circle, draw_text, is_key_pressed, is_mouse_button_down,
-    is_mouse_button_pressed, next_frame, screen_height, screen_width, ui_pointer, vec2,
+    is_mouse_button_pressed, next_frame, ui_pointer, vec2,
 };
-use crate::client::ui::sprite;
+use crate::client::ui::{SCREEN_SIZE, screen_origin, sprite};
 
-const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const BUTTON: f32 = 39.0;
 const ROW: f32 = 42.0;
 /// The middle of the first button, in the picture's blank column.
@@ -96,7 +95,11 @@ fn draw(
     has_save: bool,
     has_world: bool,
 ) -> Vec<(Rect, Entry)> {
-    sprite(&art.background, Rect::new(0.0, 0.0, SIZE.x, SIZE.y), origin);
+    sprite(
+        &art.background,
+        Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y),
+        origin,
+    );
     let mut controls = Vec::new();
     for (row, (entry, label)) in ENTRIES.into_iter().enumerate() {
         let centre = origin + FIRST + vec2(0.0, ROW * row as f32);
@@ -138,7 +141,7 @@ pub(crate) async fn capture_title_screen(context: &AssetContext, dir: &str) -> R
     for _ in 0..10 {
         next_frame().await;
         clear_background(BLACK);
-        let origin = ((vec2(screen_width(), screen_height()) - SIZE) * 0.5).floor();
+        let origin = screen_origin();
         draw(&art, origin, vec2(-1.0, -1.0), false, false);
     }
     let path = std::path::Path::new(dir).join("title-screen.png");
@@ -162,7 +165,7 @@ pub(crate) async fn title_screen(
     let mut trouble = String::new();
     loop {
         clear_background(BLACK);
-        let origin = ((vec2(screen_width(), screen_height()) - SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mouse = ui_pointer();
         let controls = draw(&art, origin, mouse, has_saves(), last_world.is_some());
         if !trouble.is_empty() {

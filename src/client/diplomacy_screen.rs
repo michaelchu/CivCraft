@@ -9,13 +9,12 @@ use super::asset_error::{AssetError, AssetResult};
 use super::leader_clips::{LeaderClips, approach, mood_position};
 use super::media::MediaResolver;
 use super::new_game_art::leader_portraits;
-use super::research_tree::SCREEN_SIZE;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
-    draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, measure_cached, screen_height,
-    screen_width, text_in, ui_pointer, vec2,
+    draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, measure_cached, text_in,
+    ui_pointer, vec2,
 };
-use crate::client::ui::{DARK_INK, centred, sprite, wrap};
+use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
 use crate::sim::{DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
@@ -279,7 +278,7 @@ impl Game {
     pub(super) fn draw_diplomacy(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.diplomacy;
         let mut frame = Frame {
-            origin: ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor(),
+            origin: screen_origin(),
             mouse: ui_pointer(),
             actions: Vec::new(),
         };

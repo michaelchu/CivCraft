@@ -2,14 +2,13 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::sprite_metadata::player_color;
 use super::{
     Assets, Color, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, draw_rectangle,
-    draw_rectangle_lines, draw_text, measure_cached, screen_height, screen_width, ui_pointer, vec2,
+    draw_rectangle_lines, draw_text, measure_cached, ui_pointer, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, sprite, wrap};
+use crate::client::ui::{INK, SCREEN_SIZE, centred, exit_box, screen_origin, sprite, wrap};
 use crate::sim::{NationStanding, Race, StandingsView, year_label};
 use std::collections::HashMap;
 
@@ -108,7 +107,7 @@ impl Game {
     pub(super) fn draw_standings(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.standings;
         let view = self.sim.standings_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mut actions = Vec::new();
         if self.standings_page == StandingsPage::Victory {
             sprite(

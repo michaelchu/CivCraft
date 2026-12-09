@@ -388,16 +388,6 @@ pub async fn run_desktop() {
         if ui_review.is_some() && was_processing_turn {
             game.update(&assets);
             buttons = game.draw(&assets);
-            if !automated {
-                game.end_turn_if_done();
-                // Written once the screen is closed, so X leaves the file alone.
-                if !game.menu_open() && game.preferences != saved_preferences {
-                    saved_preferences = game.preferences;
-                    if let Err(error) = saved_preferences.save(preferences_path) {
-                        game.notify_important(format!("Could not save preferences. {error}"));
-                    }
-                }
-            }
             next_frame().await;
             continue;
         }
@@ -520,6 +510,16 @@ pub async fn run_desktop() {
         let draw_started = ui_profile.as_ref().map(|_| std::time::Instant::now());
         game.update(&assets);
         buttons = game.draw(&assets);
+        if !automated {
+            game.end_turn_if_done();
+            // Written once the screen is closed, so X leaves the file alone.
+            if !game.menu_open() && game.preferences != saved_preferences {
+                saved_preferences = game.preferences;
+                if let Err(error) = saved_preferences.save(preferences_path) {
+                    game.notify_important(format!("Could not save preferences. {error}"));
+                }
+            }
+        }
         let sound_requests = game
             .take_unit_sound_requests()
             .into_iter()

@@ -3,13 +3,9 @@
 
 use super::asset_error::{AssetError, AssetResult};
 use super::media::MediaResolver;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text;
-use super::{
-    Assets, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, get_time, screen_height, screen_width,
-    vec2,
-};
-use crate::client::ui::{DARK_INK, centred, exit_box, sprite};
+use super::{Assets, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, get_time, vec2};
+use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, exit_box, screen_origin, sprite};
 
 const TITLES: usize = 14;
 /// Every one of the warrior's animations has this many frames.
@@ -135,7 +131,7 @@ const NAMES: [&str; TITLES] = [
 impl Game {
     pub(super) fn draw_ranking_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.ranking;
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let screen = Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y);
         let elapsed = get_time() - self.ceremonies.ranking_opened;
         let (pose, frame, lit) = climb(elapsed, self.sim.historical_title(HUMAN));

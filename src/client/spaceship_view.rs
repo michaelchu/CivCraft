@@ -8,11 +8,10 @@ use super::{
     WHITE, draw_line, draw_rectangle, draw_rectangle_lines, draw_text, draw_texture,
     measure_cached, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::client::ui::{centred, exit_box, sprite};
+use crate::client::ui::{SCREEN_SIZE, centred, exit_box, screen_origin, sprite};
 use crate::sim::SpaceshipPartView;
 use std::collections::HashMap;
 
-const SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 const HEADING: Color = Color::new(0.2, 0.52, 0.8, 1.0);
 const PART: Color = Color::new(0.86, 0.38, 0.24, 1.0);
 const PART_LIT: Color = Color::new(1.0, 0.76, 0.5, 1.0);
@@ -170,7 +169,7 @@ impl SpaceshipArt {
             bar: upload(&image("progressbar")?),
             button: upload(&image("launchbutton")?),
             eye: upload(&image("bigbrother")?),
-            exit: upload(&art("Art/exitBox-backgroundStates.pcx")?),
+            exit: crate::client::ui::exit_art(media)?,
             words,
         })
     }
@@ -187,13 +186,17 @@ impl Game {
         let mouse = ui_pointer();
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
         draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);
-        let origin = ((vec2(screen.w, screen.h) - SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let write = |text: &str, x: f32, y: f32, color: Color| {
             draw_text(text, origin.x + x, origin.y + y, f32::from(TEXT), color);
         };
         let mut actions = vec![(screen, UiAction::BlockMapClick)];
-        sprite(&art.background, Rect::new(0.0, 0.0, SIZE.x, SIZE.y), origin);
+        sprite(
+            &art.background,
+            Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y),
+            origin,
+        );
 
         // Where each component is written, to know which one is pointed at.
         let rows: Vec<(usize, f32, f32, Rect)> = GROUPS

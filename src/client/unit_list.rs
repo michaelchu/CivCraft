@@ -3,15 +3,15 @@
 
 use super::asset_error::AssetResult;
 use super::hud::button_state;
+use super::list_state::step_scroll;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
-use super::research_tree::SCREEN_SIZE;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
-    mouse_wheel, screen_height, screen_width, text_in, vec2,
+    mouse_wheel, text_in, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{INK, advisor_head, centred, exit_box, screen_origin, speech_bubble};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 use std::f32::consts::FRAC_PI_2;
 
@@ -67,7 +67,7 @@ impl Game {
             return;
         }
         let view = self.sim.military_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let side = usize::from(mouse_position().0 > origin.x + SIDES[1]);
         let army = if side == 0 {
             Some(&view.army)
@@ -75,12 +75,7 @@ impl Game {
             self.shown_rival(&view)
         };
         let last = army.map_or(0, |army| army_rows(army).len().saturating_sub(ROWS));
-        let first = self.lists.unit_scroll[side];
-        self.lists.unit_scroll[side] = if wheel < 0.0 {
-            (first + 1).min(last)
-        } else {
-            first.saturating_sub(1).min(last)
-        };
+        step_scroll(&mut self.lists.unit_scroll[side], wheel, last);
     }
 
     /// The chosen rival, or the last one if the list has since shortened.
@@ -92,7 +87,7 @@ impl Game {
     pub(super) fn draw_unit_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.military;
         let view = self.sim.military_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mouse = Vec2::from(mouse_position());
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();
@@ -141,24 +136,15 @@ impl Game {
         // The advisor compares the two armies on screen.
         let (mood, advice) = match rival {
             Some(rival) if total > rival.total() * 5 / 4 => {
-                (0.0, "Compared to these guys, we have a strong military!")
+                (0, "Compared to these guys, we have a strong military!")
             }
             Some(rival) if total * 5 / 4 < rival.total() => {
-                (2.0, "Compared to these guys, our military is weak.")
+                (2, "Compared to these guys, our military is weak.")
             }
-            Some(_) => (0.0, "Our military is about a match for theirs."),
-            None => (0.0, "With an embassy I could compare our army with theirs."),
+            Some(_) => (0, "Our military is about a match for theirs."),
+            None => (0, "With an embassy I could compare our army with theirs."),
         };
-        sprite(
-            &art.advisor,
-            Rect::new(
-                1.0 + mood * 150.0,
-                view.era as f32 * 150.0 + 40.0,
-                149.0,
-                110.0,
-            ),
-            at(860.0, 0.0),
-        );
+        advisor_head(&art.advisor, view.era, mood, at(860.0, 0.0));
         speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[advice], 16.0);
 
         let title =

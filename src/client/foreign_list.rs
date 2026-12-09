@@ -4,14 +4,15 @@
 use super::asset_error::{AssetError, AssetResult};
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, YELLOW,
     clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
-    draw_texture_ex, measure_cached, mouse_position, screen_height, screen_width, vec2,
+    draw_texture_ex, measure_cached, mouse_position, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite, wrap};
+use crate::client::ui::{
+    INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite, wrap,
+};
 use crate::sim::{ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
 
 /// The two a link joins.
@@ -163,16 +164,7 @@ impl ForeignArt {
     /// The advisor in the top right with something to say. `mood` is 0 when
     /// content and 1 when not.
     pub(super) fn draw_advice(&self, advice: &str, mood: usize, era: usize, origin: Vec2) {
-        sprite(
-            &self.advisor,
-            Rect::new(
-                1.0 + mood as f32 * 150.0,
-                era as f32 * 150.0 + 40.0,
-                149.0,
-                110.0,
-            ),
-            origin + vec2(860.0, 0.0),
-        );
+        advisor_head(&self.advisor, era, mood, origin + vec2(860.0, 0.0));
         // Shorter than the art, to stay clear of the diplomacy columns.
         let at = origin + vec2(808.0, 103.0);
         speech_bubble(&self.speech, at, 104.0, &[advice], 16.0);
@@ -251,7 +243,7 @@ impl Game {
     pub(super) fn draw_foreign_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.foreign;
         let view = self.sim.foreign_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mouse = Vec2::from(mouse_position());
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();

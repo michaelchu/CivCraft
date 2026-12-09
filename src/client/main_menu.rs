@@ -2,14 +2,14 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::preferences_screen::{Preferences, PreferencesArt, SIZE};
+use super::preferences_screen::{Preferences, PreferencesArt};
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, SaveWords};
 use super::{
     BLACK, Color, Game, KeyCode, MouseButton, Overlay, Rect, Texture2D, UiAction, Vec2,
     draw_rectangle, draw_rectangle_lines, draw_text, is_key_pressed, is_mouse_button_down,
     measure_cached, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::client::ui::{INK, centred, popup_panel, sprite};
+use crate::client::ui::{INK, centred, popup_panel, screen_origin, sprite};
 
 /// What the menu asks of the program around the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +79,7 @@ impl MenuArt {
     pub(super) fn draw_preferences(&self, preferences: Preferences) -> Vec<(Rect, UiAction)> {
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
         draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);
-        let origin = ((vec2(screen.w, screen.h) - SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mut actions = vec![(screen, UiAction::BlockMapClick)];
         self.preferences.draw(preferences, origin, &mut actions);
         self.ok_cancel(

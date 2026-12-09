@@ -3,13 +3,12 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::{
     Assets, DrawTextureParams, Game, Rect, Texture2D, UiAction, Vec2, WHITE, draw_text,
-    draw_texture, draw_texture_ex, screen_height, screen_width, ui_pointer, vec2,
+    draw_texture, draw_texture_ex, ui_pointer, vec2,
 };
-use crate::client::ui::{DARK_INK, exit_box, sprite, wrap};
+use crate::client::ui::{DARK_INK, SCREEN_SIZE, exit_box, screen_origin, sprite, wrap};
 use crate::sim::VictoryKind;
 use std::collections::HashMap;
 
@@ -207,7 +206,7 @@ impl Game {
         let Some(verdict) = self.sim.verdict_view() else {
             return actions;
         };
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let whole = |size: Vec2| Rect::new(0.0, 0.0, size.x, size.y);
         let (won, kind) = (verdict.won, verdict.kind);
         if let Some(backdrop) = art.backdrops.get(backdrop(won, kind)) {

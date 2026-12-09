@@ -4,16 +4,18 @@
 use super::asset_error::AssetResult;
 use super::government_view::rates::rebalanced_rates;
 use super::hud::button_state;
+use super::list_state::step_scroll;
 use super::media::MediaResolver;
 use super::research_art::icon_key;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
-    mouse_wheel, screen_height, screen_width, text_in, vec2,
+    mouse_wheel, text_in, vec2,
 };
-use crate::client::ui::{INK, centred, exit_box, speech_bubble, sprite};
+use crate::client::ui::{
+    INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite,
+};
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
 
@@ -62,16 +64,7 @@ impl DomesticArt {
 
     /// The advisor's head in the era's dress, wearing one of the sheet's moods.
     pub(super) fn draw_head(&self, era: usize, mood: usize, at: Vec2) {
-        sprite(
-            &self.advisor,
-            Rect::new(
-                1.0 + mood as f32 * 150.0,
-                era as f32 * 150.0 + 40.0,
-                149.0,
-                110.0,
-            ),
-            at,
-        );
+        advisor_head(&self.advisor, era, mood, at);
     }
 }
 
@@ -105,18 +98,17 @@ impl Game {
             return;
         }
         let cities = self.sim.domestic_view(HUMAN).cities.len();
-        if wheel < 0.0 {
-            self.lists.city_scroll += 1;
-        } else if wheel > 0.0 {
-            self.lists.city_scroll = self.lists.city_scroll.saturating_sub(1);
-        }
-        self.lists.city_scroll = self.lists.city_scroll.min(cities.saturating_sub(ROWS));
+        step_scroll(
+            &mut self.lists.city_scroll,
+            wheel,
+            cities.saturating_sub(ROWS),
+        );
     }
 
     pub(super) fn draw_city_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.domestic;
         let view = self.sim.domestic_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mouse = Vec2::from(mouse_position());
         let mut actions = Vec::new();
 
@@ -128,17 +120,8 @@ impl Game {
 
         // The advisor's mood follows the cities.
         let rioting = view.cities.iter().find(|city| city.disorder);
-        let mood = if rioting.is_some() { 1.0 } else { 0.0 };
-        sprite(
-            &art.advisor,
-            Rect::new(
-                1.0 + mood * 150.0,
-                view.era as f32 * 150.0 + 40.0,
-                149.0,
-                110.0,
-            ),
-            origin + vec2(860.0, 0.0),
-        );
+        let mood = usize::from(rioting.is_some());
+        art.draw_head(view.era, mood, origin + vec2(860.0, 0.0));
         let advice = match rioting {
             Some(city) => format!("The citizens of {} are rioting!", city.name),
             None if view.cities.is_empty() => "We have not founded a city yet.".to_owned(),

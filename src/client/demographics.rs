@@ -2,13 +2,12 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::research_tree::SCREEN_SIZE;
 use super::script_text;
 use super::{
     Assets, Color, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WORLD_ART_SCALE,
-    draw_rectangle_lines, screen_height, screen_width, vec2,
+    draw_rectangle_lines, vec2,
 };
-use crate::client::ui::{DARK_INK, centred, exit_box, sprite};
+use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, exit_box, screen_origin, sprite};
 use crate::sim::{DemographicsView, Statistic};
 
 pub(super) struct DemographicsArt {
@@ -106,7 +105,7 @@ impl Game {
     pub(super) fn draw_demographics(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.demographics;
         let view = self.sim.demographics_view(HUMAN);
-        let origin = ((vec2(screen_width(), screen_height()) - SCREEN_SIZE) * 0.5).floor();
+        let origin = screen_origin();
         let mut actions = Vec::new();
         sprite(
             &art.background,
