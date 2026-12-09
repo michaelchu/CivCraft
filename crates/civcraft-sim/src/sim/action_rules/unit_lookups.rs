@@ -1,6 +1,6 @@
 //! Facts about unit types, read from the native unit rules.
 
-use crate::rules::unit_capabilities::Capability;
+use crate::rules::unit_capabilities::{Capability, UnitClassFlag};
 use crate::sim::UnitKind;
 
 /// Derived view of native PRTO capabilities for the requirement evaluator.
@@ -95,13 +95,15 @@ pub fn unit_can_target_class(attacker: UnitKind, defender: UnitKind) -> Option<b
 /// Resolve one selected C2C3 class flag through the Civ III unit-class
 /// crosswalk. Callers receive `None` when the runtime identity has no explicit
 /// class mapping or the selected ruleset omits the mapped record.
+pub fn unit_has_class_flag(unit: UnitKind, flag: UnitClassFlag) -> Option<bool> {
+    Some(native_unit_capabilities(unit)?.has_class_flag(flag))
+}
+
+/// [`unit_has_class_flag`] by ruleset spelling, matched case-insensitively. A
+/// name outside the class flag vocabulary is a flag no unit carries.
 pub fn unit_class_flag(unit: UnitKind, flag: &str) -> Option<bool> {
-    Some(
-        native_unit_capabilities(unit)?
-            .class_flags
-            .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(flag)),
-    )
+    let native = native_unit_capabilities(unit)?;
+    Some(UnitClassFlag::from_name(flag).is_some_and(|flag| native.has_class_flag(flag)))
 }
 
 #[cfg(test)]
@@ -149,7 +151,6 @@ mod tests {
         for kind in UnitKind::all() {
             let native = native_unit_capabilities(kind).unwrap();
             assert_eq!(Some(native.id), kind.conquests_id());
-            assert!(native.class_flags.iter().all(|flag| !flag.is_empty()));
         }
         assert_eq!(unit_type_flag(UnitKind::Guerilla, "IgZOC"), Some(false));
         assert_eq!(unit_type_flag(UnitKind::Leader, "GameLoss"), Some(false));
@@ -194,6 +195,12 @@ mod tests {
         assert_eq!(
             unit_class_flag(UnitKind::Warrior, "AttackNonNative"),
             Some(false)
+        );
+        assert_eq!(unit_class_flag(UnitKind::Fighter, "aerial"), Some(true));
+        assert_eq!(unit_class_flag(UnitKind::Fighter, "Flying"), Some(false));
+        assert_eq!(
+            unit_has_class_flag(UnitKind::CruiseMissile, UnitClassFlag::Missile),
+            Some(true)
         );
     }
 }

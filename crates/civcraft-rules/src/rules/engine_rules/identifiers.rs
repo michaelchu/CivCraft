@@ -615,31 +615,6 @@ pub(super) const UNIT_CLASS_NAMES: &[&str] = &[
     "Missile",
 ];
 
-pub(super) const UNIT_CLASS_FLAG_NAMES: &[&str] = &[
-    "TerrainSpeed",
-    "TerrainDefense",
-    "DamageSlows",
-    "CanOccupyCity",
-    "BuildAnywhere",
-    "Unreachable",
-    "CollectRansom",
-    "ZOC",
-    "DoesntOccupyTile",
-    "AttackNonNative",
-    "KillCitizen",
-    "HutFrighten",
-    "NonNatBombardTgt",
-    // Flags the campaign defines itself (Freeciv's custom class flags).
-    "Airliftable",
-    "AttFromNonNative",
-    "Missile",
-    "CanPillage",
-    "CanFortify",
-    "Barracks",
-    "Ground",
-    "Aerial",
-];
-
 pub(super) const DIPLO_REL_NAMES: &[&str] = &[
     "War",
     "Peace",

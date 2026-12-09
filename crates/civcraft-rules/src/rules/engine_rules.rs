@@ -219,6 +219,9 @@ impl Requirement {
             (Some(ResolvedRequirementValue::Terrain(value)), _) => {
                 value.name().eq_ignore_ascii_case(expected)
             }
+            (Some(ResolvedRequirementValue::UnitClassFlag(value)), _) => {
+                value.name().eq_ignore_ascii_case(expected)
+            }
             (_, RequirementValue::String(value)) => value.eq_ignore_ascii_case(expected),
             (_, RequirementValue::Integer(value)) => {
                 value.to_string().eq_ignore_ascii_case(expected)
@@ -236,6 +239,7 @@ pub enum ResolvedRequirementValue {
     Tech(crate::rules::Tech),
     Building(crate::rules::Building),
     Terrain(crate::world::Terrain),
+    UnitClassFlag(crate::rules::unit_capabilities::UnitClassFlag),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

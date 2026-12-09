@@ -1,6 +1,9 @@
 //! Evaluates ruleset requirements and effects against simulation state.
 
-use super::{native_unit_capabilities, unit_class_flag, unit_class_rule_name, unit_type_flag};
+use super::{
+    native_unit_capabilities, unit_class_flag, unit_class_rule_name, unit_has_class_flag,
+    unit_type_flag,
+};
 use crate::rules::engine_rules::RequirementKind;
 #[cfg(test)]
 use crate::rules::engine_rules::effect_value;
@@ -412,13 +415,18 @@ impl<'a> SimulationRequirementContext<'a> {
         unit_class_rule_name(unit).ok_or_else(|| Self::unsupported(requirement))
     }
 
+    /// Uses the flag resolved at ruleset load; a requirement built without
+    /// resolution falls back to its spelling.
     fn unit_class_flag(
         &self,
         unit: UnitKind,
-        flag: &str,
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
-        unit_class_flag(unit, flag).ok_or_else(|| Self::unsupported(requirement))
+        let carried = match requirement.resolved {
+            Some(ResolvedRequirementValue::UnitClassFlag(flag)) => unit_has_class_flag(unit, flag),
+            _ => unit_class_flag(unit, Self::string_name(requirement)?),
+        };
+        carried.ok_or_else(|| Self::unsupported(requirement))
     }
 
     fn tech_present(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
@@ -890,11 +898,11 @@ impl RequirementContext for SimulationRequirementContext<'_> {
                 self.unit_class_present(requirement)
             }
             RequirementKind::UnitClassFlag if range == Range::Local => {
-                let name = Self::string_name(requirement)?;
+                Self::string_name(requirement)?;
                 let Some(unit) = self.unit else {
                     return Ok(false);
                 };
-                self.unit_class_flag(unit.kind, name, requirement)
+                self.unit_class_flag(unit.kind, requirement)
             }
             RequirementKind::UnitTypeFlag if range == Range::Local => {
                 self.unit_type_flag_present(requirement)

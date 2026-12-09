@@ -1,6 +1,7 @@
 //! Builds the campaign's rule tables into one validated, indexed ruleset.
 
 use crate::rules::engine_rules::RequirementKind;
+use crate::rules::unit_capabilities::UnitClassFlag;
 use crate::rules::{Building, Tech};
 use crate::world::Terrain;
 
@@ -53,6 +54,9 @@ pub(super) fn resolve_requirements(requirements: &mut [Requirement]) {
             }
             RequirementKind::Terrain => {
                 resolve_terrain(name).map(ResolvedRequirementValue::Terrain)
+            }
+            RequirementKind::UnitClassFlag => {
+                UnitClassFlag::from_name(name).map(ResolvedRequirementValue::UnitClassFlag)
             }
             _ => None,
         };
@@ -278,10 +282,7 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         RequirementKind::Topology => {
             super::identifiers::contains_case_insensitive(super::identifiers::TOPOLOGY_NAMES, &name)
         }
-        RequirementKind::UnitClassFlag => super::identifiers::contains_case_insensitive(
-            super::identifiers::UNIT_CLASS_FLAG_NAMES,
-            &name,
-        ),
+        RequirementKind::UnitClassFlag => UnitClassFlag::from_name(&name).is_some(),
         RequirementKind::UnitClass => super::identifiers::contains_case_insensitive(
             super::identifiers::UNIT_CLASS_NAMES,
             &name,
@@ -333,6 +334,37 @@ fn unit_name_exists(name: &str) -> bool {
 #[cfg(test)]
 mod bundle_tests {
     use super::*;
+
+    #[test]
+    fn unit_class_flag_requirements_resolve_and_unknown_names_are_rejected() {
+        let rules = RulesetData::campaign_default();
+        let mut class_flag_requirements = rules
+            .action_enablers
+            .iter()
+            .flat_map(|enabler| enabler.actor_requirements.iter())
+            .chain(rules.effects.iter().flat_map(|effect| &effect.requirements))
+            .filter(|requirement| requirement.kind == RequirementKind::UnitClassFlag)
+            .peekable();
+        let mut unknown = (*class_flag_requirements
+            .peek()
+            .expect("class flag requirement"))
+        .clone();
+        for requirement in class_flag_requirements {
+            let RequirementValue::String(name) = &requirement.name else {
+                panic!("class flag requirement without a name");
+            };
+            assert_eq!(
+                requirement.resolved,
+                UnitClassFlag::from_name(name).map(ResolvedRequirementValue::UnitClassFlag),
+                "{name}"
+            );
+            assert!(requirement.resolved.is_some(), "{name}");
+        }
+        unknown.name = RequirementValue::String("ground".into());
+        assert!(requirement_value_is_valid(&unknown));
+        unknown.name = RequirementValue::String("Flying".into());
+        assert!(!requirement_value_is_valid(&unknown));
+    }
 
     #[test]
     fn compiled_requirements_and_runtime_use_the_same_technology_aliases() {

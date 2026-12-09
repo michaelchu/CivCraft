@@ -390,8 +390,8 @@ impl Simulation {
         mut attack: i32,
         mut defense: i32,
     ) -> (i32, i32) {
-        let non_native_bombard_target =
-            super::super::native_unit_rules::get(defender.kind).non_native_bombard_target;
+        let non_native_bombard_target = super::super::native_unit_rules::get(defender.kind)
+            .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::NonNatBombardTgt);
         if non_native_bombard_target
             && !self.combat_unit_is_native_at(attacker.kind, defender.x, defender.y)
             && (!self.combat_unit_can_exist_at_tile(defender, attacker.x, attacker.y)
@@ -497,7 +497,8 @@ impl Simulation {
         let destination_native = self.combat_unit_is_native_at(attacker.kind, x, y);
         let capabilities = super::super::native_unit_rules::get(attacker.kind);
         let (attack_non_native, only_native_attack) = (
-            capabilities.attack_non_native,
+            capabilities
+                .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::AttackNonNative),
             capabilities.only_native_attack,
         );
         if !destination_native && (!attack_non_native || only_native_attack) {
@@ -571,7 +572,9 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn combat_action_for_unit(&self, attacker: &Unit) -> &'static str {
-        if super::super::native_unit_rules::get(attacker.kind).missile {
+        if super::super::native_unit_rules::get(attacker.kind)
+            .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::Missile)
+        {
             "Suicide Attack"
         } else {
             "Attack"

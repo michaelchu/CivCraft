@@ -1,16 +1,17 @@
 //! Derived capabilities of native Conquests units. No foreign unit identities
-//! or parallel stat catalog participate in this view. String flags are only
-//! the vocabulary of the retained generic requirement evaluator.
+//! or parallel stat catalog participate in this view. Unit type flags are
+//! strings, the vocabulary of the retained generic requirement evaluator;
+//! class flags are a typed set whose names ruleset requirements resolve to.
 use super::UnitKind;
 use super::unit_catalog::{UnitAiStrategy, UnitClass, UnitFlag};
-use crate::rules::unit_capabilities::Capability;
+use crate::rules::unit_capabilities::{Capability, UnitClassFlag, UnitClassFlagSet};
 use std::sync::OnceLock;
 
 pub(super) struct UnitCapabilities {
     pub(super) id: &'static str,
     pub(super) unit_class: String,
     pub(super) flags: Vec<String>,
-    pub(super) class_flags: Vec<String>,
+    pub(super) class_flags: UnitClassFlagSet,
     // Precomputed O(1) flags matching `action_rules::unit_type_flag` for hot paths.
     pub(super) ignores_terrain: bool,
     pub(super) coast_strict: bool,
@@ -26,10 +27,12 @@ pub(super) struct UnitCapabilities {
     pub(super) never_protects: bool,
     pub(super) coast: bool,
     pub(super) one_attack: bool,
-    // Precomputed class flags matching `action_rules::unit_class_flag`.
-    pub(super) missile: bool,
-    pub(super) non_native_bombard_target: bool,
-    pub(super) attack_non_native: bool,
+}
+
+impl UnitCapabilities {
+    pub(super) fn has_class_flag(&self, flag: UnitClassFlag) -> bool {
+        self.class_flags.contains(flag)
+    }
 }
 
 pub(super) fn get(kind: UnitKind) -> &'static UnitCapabilities {
@@ -87,33 +90,34 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     }
     let ground = class.is_ground();
     let aerial = rule.unit_type == 2 || class == UnitClass::Missile;
-    let mut class_flags = Vec::new();
-    for (name, enabled) in [
-        ("Ground", ground),
-        ("TerrainSpeed", ground),
-        ("TerrainDefense", ground),
-        ("ZOC", ground),
-        ("CanFortify", rule.can_fortify()),
-        ("CanPillage", ground && rule.attack > 0),
-        ("CanOccupyCity", rule.can_occupy_city()),
-        ("BuildAnywhere", ground),
-        ("Barracks", class.has_barracks()),
-        ("Airliftable", rule.has_capability(Capability::Airlift)),
-        ("Aerial", aerial),
-        ("Missile", class == UnitClass::Missile),
-        ("Unreachable", class.is_unreachable()),
-        ("NonNatBombardTgt", ground),
-        ("AttackNonNative", rule.unit_type == 1),
-        ("AttFromNonNative", rule.unit_type == 1),
+    let class_flags = [
+        (UnitClassFlag::Ground, ground),
+        (UnitClassFlag::TerrainSpeed, ground),
+        (UnitClassFlag::TerrainDefense, ground),
+        (UnitClassFlag::ZOC, ground),
+        (UnitClassFlag::CanFortify, rule.can_fortify()),
+        (UnitClassFlag::CanPillage, ground && rule.attack > 0),
+        (UnitClassFlag::CanOccupyCity, rule.can_occupy_city()),
+        (UnitClassFlag::BuildAnywhere, ground),
+        (UnitClassFlag::Barracks, class.has_barracks()),
         (
-            "DoesntOccupyTile",
+            UnitClassFlag::Airliftable,
+            rule.has_capability(Capability::Airlift),
+        ),
+        (UnitClassFlag::Aerial, aerial),
+        (UnitClassFlag::Missile, class == UnitClass::Missile),
+        (UnitClassFlag::Unreachable, class.is_unreachable()),
+        (UnitClassFlag::NonNatBombardTgt, ground),
+        (UnitClassFlag::AttackNonNative, rule.unit_type == 1),
+        (UnitClassFlag::AttFromNonNative, rule.unit_type == 1),
+        (
+            UnitClassFlag::DoesntOccupyTile,
             aerial || (rule.attack == 0 && kind != UnitKind::Army),
         ),
-    ] {
-        if enabled {
-            class_flags.push(name.to_owned());
-        }
-    }
+    ]
+    .into_iter()
+    .filter_map(|(flag, enabled)| enabled.then_some(flag))
+    .collect();
     let has = |flag_name: &str| {
         flags
             .iter()
@@ -133,10 +137,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let never_protects = has("NeverProtects");
     let coast = has("Coast");
     let one_attack = has("OneAttack");
-    let has_class = |flag_name: &str| class_flags.iter().any(|candidate| candidate == flag_name);
-    let missile = has_class("Missile");
-    let non_native_bombard_target = has_class("NonNatBombardTgt");
-    let attack_non_native = has_class("AttackNonNative");
     UnitCapabilities {
         id: rule.id,
         unit_class: class.rule_name().to_owned(),
@@ -156,9 +156,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         never_protects,
         coast,
         one_attack,
-        missile,
-        non_native_bombard_target,
-        attack_non_native,
     }
 }
 
@@ -283,18 +280,6 @@ mod single_definition_tests {
             assert_eq!(
                 kind.unit_class().has_barracks(),
                 flag("Barracks"),
-                "{kind:?}"
-            );
-            let capabilities = get(kind);
-            assert_eq!(capabilities.missile, flag("Missile"), "{kind:?}");
-            assert_eq!(
-                capabilities.non_native_bombard_target,
-                flag("NonNatBombardTgt"),
-                "{kind:?}"
-            );
-            assert_eq!(
-                capabilities.attack_non_native,
-                flag("AttackNonNative"),
                 "{kind:?}"
             );
         }

@@ -1,29 +1,66 @@
-//! Supported native unit capability and AI role vocabulary.
+//! Supported native unit capability, unit class flag and AI role vocabulary.
 
-/// Declares the capability enum and its catalog names from one list, so the
-/// TOML vocabulary and the code-side names cannot drift apart.
-macro_rules! capabilities {
-    ($($name:ident),* $(,)?) => {
-        /// A native unit capability, as the unit catalog spells it.
+/// Declares a flag enum, its catalog names and its bitset from one list, so
+/// the data vocabulary and the code-side names cannot drift apart.
+macro_rules! flag_vocabulary {
+    (
+        $(#[$enum_doc:meta])* $flag:ident,
+        $(#[$set_doc:meta])* $set:ident { $($name:ident),* $(,)? }
+    ) => {
+        $(#[$enum_doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-        pub enum Capability {
+        pub enum $flag {
             $($name),*
         }
 
-        impl Capability {
-            pub const ALL: &'static [Capability] = &[$(Capability::$name),*];
+        impl $flag {
+            pub const ALL: &'static [$flag] = &[$($flag::$name),*];
 
             /// The catalog spelling.
             pub fn name(self) -> &'static str {
                 match self {
-                    $(Capability::$name => stringify!($name)),*
+                    $($flag::$name => stringify!($name)),*
                 }
+            }
+
+            /// This flag's bit in its set.
+            const fn bit(self) -> u64 {
+                1 << self as u32
+            }
+        }
+
+        const _: () = assert!($flag::ALL.len() <= u64::BITS as usize);
+
+        $(#[$set_doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub struct $set(u64);
+
+        impl $set {
+            pub fn contains(self, flag: $flag) -> bool {
+                self.0 & flag.bit() != 0
+            }
+
+            pub fn iter(self) -> impl Iterator<Item = $flag> {
+                $flag::ALL
+                    .iter()
+                    .copied()
+                    .filter(move |&flag| self.contains(flag))
+            }
+        }
+
+        impl FromIterator<$flag> for $set {
+            fn from_iter<I: IntoIterator<Item = $flag>>(flags: I) -> Self {
+                Self(flags.into_iter().fold(0, |set, flag| set | flag.bit()))
             }
         }
     };
 }
 
-capabilities! {
+flag_vocabulary! {
+    /// A native unit capability, as the unit catalog spells it.
+    Capability,
+    /// A unit's capabilities as one bitset, so tests on them cost a mask.
+    CapabilitySet {
     Wheeled,
     Foot,
     CruiseMissile,
@@ -56,8 +93,7 @@ capabilities! {
     CarryFootOnly,
     Worker,
 }
-
-const _: () = assert!(Capability::ALL.len() <= u64::BITS as usize);
+}
 
 impl Capability {
     pub fn from_name(name: &str) -> Option<Self> {
@@ -66,33 +102,47 @@ impl Capability {
             .copied()
             .find(|capability| capability.name() == name)
     }
+}
 
-    /// This capability's bit in a [`CapabilitySet`].
-    const fn bit(self) -> u64 {
-        1 << self as u32
+flag_vocabulary! {
+    /// A unit class flag, as ruleset `UnitClassFlag` requirements name it.
+    /// Requirements stay data; loading rejects a name outside this list.
+    #[allow(clippy::upper_case_acronyms)]
+    UnitClassFlag,
+    /// The class flags one unit carries.
+    UnitClassFlagSet {
+        TerrainSpeed,
+        TerrainDefense,
+        DamageSlows,
+        CanOccupyCity,
+        BuildAnywhere,
+        Unreachable,
+        CollectRansom,
+        ZOC,
+        DoesntOccupyTile,
+        AttackNonNative,
+        KillCitizen,
+        HutFrighten,
+        NonNatBombardTgt,
+        // Flags the campaign defines itself (Freeciv's custom class flags).
+        Airliftable,
+        AttFromNonNative,
+        Missile,
+        CanPillage,
+        CanFortify,
+        Barracks,
+        Ground,
+        Aerial,
     }
 }
 
-/// A unit's capabilities as one bitset, so tests on them cost a mask.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CapabilitySet(u64);
-
-impl CapabilitySet {
-    pub fn contains(self, capability: Capability) -> bool {
-        self.0 & capability.bit() != 0
-    }
-
-    pub fn iter(self) -> impl Iterator<Item = Capability> {
-        Capability::ALL
+impl UnitClassFlag {
+    /// Requirement names match case-insensitively, as Freeciv's do.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
             .iter()
             .copied()
-            .filter(move |&capability| self.contains(capability))
-    }
-}
-
-impl FromIterator<Capability> for CapabilitySet {
-    fn from_iter<I: IntoIterator<Item = Capability>>(capabilities: I) -> Self {
-        Self(capabilities.into_iter().fold(0, |set, c| set | c.bit()))
+            .find(|flag| flag.name().eq_ignore_ascii_case(name))
     }
 }
 
@@ -136,5 +186,20 @@ mod tests {
             set.iter().collect::<Vec<_>>(),
             [Capability::Foot, Capability::Worker]
         );
+    }
+
+    #[test]
+    fn class_flag_names_round_trip_case_insensitively() {
+        for &flag in UnitClassFlag::ALL {
+            assert_eq!(UnitClassFlag::from_name(flag.name()), Some(flag));
+            let lower = flag.name().to_ascii_lowercase();
+            assert_eq!(UnitClassFlag::from_name(&lower), Some(flag));
+        }
+        assert_eq!(UnitClassFlag::from_name("Flying"), None);
+        let set: UnitClassFlagSet = [UnitClassFlag::Ground, UnitClassFlag::Aerial]
+            .into_iter()
+            .collect();
+        assert!(set.contains(UnitClassFlag::Ground) && set.contains(UnitClassFlag::Aerial));
+        assert!(!set.contains(UnitClassFlag::Missile));
     }
 }
