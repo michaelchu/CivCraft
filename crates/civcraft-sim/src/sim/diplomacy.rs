@@ -342,6 +342,24 @@ impl TreatyOffer {
     pub fn bundled(&self) -> bool {
         self.vassalage.is_some() || self.terms != [Concessions::default(), Concessions::default()]
     }
+
+    /// This offer with a mutual protection pact added. A pact binds both
+    /// nations, so it is written on both sides of the table.
+    #[must_use]
+    pub fn with_mutual_protection(&self) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.set_protection(true));
+        offer
+    }
+
+    /// This offer with a military alliance against `target` added. An alliance
+    /// binds both nations, so it is written on both sides of the table.
+    #[must_use]
+    pub fn with_mutual_alliance(&self, target: usize) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.add_alliance(target));
+        offer
+    }
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]

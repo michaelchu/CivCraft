@@ -491,3 +491,27 @@ fn only_real_advances_can_be_world_first_discoveries() {
         "someone knows it"
     );
 }
+
+#[test]
+fn goal_branch_follows_prerequisites_and_the_era_gate() {
+    assert!(Simulation::research_goal_branch(Tech::UNSET).is_empty());
+
+    let branch = Simulation::research_goal_branch(Tech::COMPUTERS);
+    assert_eq!(branch[0], Tech::COMPUTERS);
+    for tech in Tech::COMPUTERS.prerequisites() {
+        assert!(branch.contains(tech), "missing prerequisite {tech:?}");
+    }
+    let gate: Vec<_> = Tech::all()
+        .filter(|tech| tech.era() < Tech::COMPUTERS.era() && tech.is_required_for_era())
+        .collect();
+    assert!(!gate.is_empty(), "fixture must exercise the era gate");
+    assert!(gate.iter().all(|tech| branch.contains(tech)));
+    let mut indices: Vec<_> = branch.iter().map(|tech| tech.0).collect();
+    indices.sort_unstable();
+    indices.dedup();
+    assert_eq!(indices.len(), branch.len());
+
+    let future = Simulation::research_goal_branch(Tech::FUTURE);
+    assert!(future.contains(&Tech::FUTURE));
+    assert!(Tech::all().all(|tech| future.contains(&tech)));
+}

@@ -160,6 +160,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Impact:** High | **Effort:** Medium
 - **Status (2026-12-09, Batch 1):** Partial, re-assessed. The espionage truncation bug and treaty/vassalage scraping were fixed in P6. The `city_screen.rs` cost is not a visible bug: only AI players pay a handicapped cost, so a human's base cost is the real cost; routing it through `production_cost` needs the city view struct and is deferred. UI/IO errors reach campaign notifications by design (`client_notices_are_campaign_notifications`, from the inbox commit); moving them is an owner decision. Still open: view-diffing in `turn_processing.rs`/`city_notices.rs`, and the treaty-symmetry and era-gate rule copies in the client.
 - **Status (2026-12-09, Batch 2):** Not started; needs an owner decision. Disorder could come from the sim (the city `anarchy` counter going 0 to 1 marks the turn), but wonder starts have no single production setter (33 assignment sites) and treaty proposals belong to the diplomacy rework, so the view diff is the one place that sees every path today.
+- **Status (2026-12-09, Batch 5):** Client rule copies removed (`f486d6e6`). Treaty symmetry now lives in `TreatyOffer::with_mutual_protection`/`with_mutual_alliance` and the era-gate traversal in `Simulation::research_goal_branch`; the client calls them, with sim tests for both. Workspace and doc tests pass; `--ui-review` diplomacy, research, negotiation and leader-diplomacy scenes matched a baseline built from the parent commit (similarity ≥ 0.9999). Still open: view-diffing, client notices in campaign notifications (owner decisions) and the `city_screen.rs` cost.
 
 #### C5. `src/layering_tests.rs` blind spots in the multi-crate workspace
 - **Locations:** [`src/layering_tests.rs`](../src/layering_tests.rs#L19-L64), [L94-L100](../src/layering_tests.rs#L94-L100), [L300-L338](../src/layering_tests.rs#L300-L338).
@@ -337,7 +338,7 @@ Still open after Batch 4:
 - **B2:** wider pathfinder consolidation.
 - **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
 - **C2:** the crate-wide `allow(dead_code)` until the desktop views leave the crate.
-- **C4:** event-based notices need an owner decision.
+- **C4:** event-based notices need an owner decision (the treaty-symmetry and era-gate copies moved to the sim in Batch 5).
 
 ---
 
