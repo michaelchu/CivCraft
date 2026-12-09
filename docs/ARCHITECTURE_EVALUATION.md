@@ -345,6 +345,8 @@ Four items run in parallel and merged into `main`; workspace and doc tests pass 
 | **C4** | Partial | `f486d6e6` | Treaty symmetry and era-gate rules read from the sim; view-diffing and client notices wait for an owner decision. |
 | **D9** | Partial | `6772e48b` | `seeded_map` migration verified done by `2fd1cc08`; the `civcraft-sim` crate split remains. |
 
+Review follow-up (Batch 5): the headless build (`--no-default-features --features scenarios`) failed on `main` after Batch 5 because `presentation.rs` re-exported desktop-only `views` constants ungated; it is gated on `desktop` again, the six desktop-only `clippy.toml` paths take `allow-invalid`, and `.githooks/pre-commit` and `scripts/check-rust.sh` now run headless clippy (CI already built that configuration).
+
 Still open after Batch 5:
 
 - **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the `Game` decomposition.
