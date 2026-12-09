@@ -224,45 +224,53 @@ impl<'a> WorldPainter<'a> {
             map_layers::MapLayer::Terrain => {
                 let tile = self.game.sim.render_tile_view(x, y);
                 let mut hilly_neighbors = 0;
-                let mut forests = 0;
-                let mut jungles = 0;
-                // The mountain/hill atlases store NW, NE, SW, SE adjacency
-                // masks. Use Civ III's staggered-grid directions here: the
-                // legacy render_neighbor offsets resolve to different tiles.
-                for (bit, direction) in [7, 1, 5, 3].into_iter().enumerate() {
-                    let Some((nx, ny)) =
-                        self.game.sim.map_wrap().eight_way_neighbor(x, y, direction)
-                    else {
-                        continue;
-                    };
-                    let neighbor = self.game.sim.render_tile_view(nx, ny);
-                    if !neighbor.seen {
-                        continue;
+                let mut dominant_vegetation = None;
+                // Only hills, mountains, and volcanoes read neighbor relief or
+                // vegetation bias in `overlay_cell`; skip the 4-neighbor scan
+                // on all other terrains (~90% of tiles).
+                if matches!(
+                    tile.terrain,
+                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+                ) {
+                    let mut forests = 0;
+                    let mut jungles = 0;
+                    let wrap = self.game.sim.map_wrap();
+                    // The mountain/hill atlases store NW, NE, SW, SE adjacency
+                    // masks. Use Civ III's staggered-grid directions here: the
+                    // legacy render_neighbor offsets resolve to different tiles.
+                    for (bit, direction) in [7, 1, 5, 3].into_iter().enumerate() {
+                        let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, direction) else {
+                            continue;
+                        };
+                        let neighbor = self.game.sim.render_tile_view(nx, ny);
+                        if !neighbor.seen {
+                            continue;
+                        }
+                        if matches!(
+                            neighbor.terrain,
+                            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+                        ) {
+                            hilly_neighbors |= 1 << bit;
+                        } else if neighbor.terrain == Terrain::Forest {
+                            forests += 1;
+                        } else if neighbor.terrain == Terrain::Jungle {
+                            jungles += 1;
+                        }
                     }
-                    if matches!(
-                        neighbor.terrain,
-                        Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                    ) {
-                        hilly_neighbors |= 1 << bit;
-                    } else if neighbor.terrain == Terrain::Forest {
-                        forests += 1;
-                    } else if neighbor.terrain == Terrain::Jungle {
-                        jungles += 1;
-                    }
-                }
-                let dominant_vegetation = if forests > jungles {
-                    Some(Terrain::Forest)
-                } else if jungles > forests {
-                    Some(Terrain::Jungle)
-                } else if forests > 0 {
-                    Some(if x.rem_euclid(2) == 0 {
-                        Terrain::Forest
+                    dominant_vegetation = if forests > jungles {
+                        Some(Terrain::Forest)
+                    } else if jungles > forests {
+                        Some(Terrain::Jungle)
+                    } else if forests > 0 {
+                        Some(if x.rem_euclid(2) == 0 {
+                            Terrain::Forest
+                        } else {
+                            Terrain::Jungle
+                        })
                     } else {
-                        Terrain::Jungle
-                    })
-                } else {
-                    None
-                };
+                        None
+                    };
+                }
                 self.assets.art_tileset.draw_overlay(
                     tile.terrain,
                     super::super::tileset::TerrainOverlayContext {
@@ -575,6 +583,7 @@ impl<'a> WorldPainter<'a> {
         // Draw every tile base first in a single batched pass per atlas page.
         // Tall terrain sprites are a separate layer so later diamond bases
         // cannot cut horizontal bands through forests, hills, and mountains.
+        let wrap = game.sim.map_wrap();
         for &(x, y, center) in &order {
             let tile = game.sim.render_tile_view(x, y);
             // OpenCiv3's terrain pass contributes neighboring base sprites
@@ -582,12 +591,11 @@ impl<'a> WorldPainter<'a> {
             // so provide a one-tile underlay around the entire known boundary.
             // The fog atlas masks this fringe into black; deeper unknown
             // terrain remains hidden.
-            let fog_fringe = game
-                .sim
-                .map_wrap()
-                .eight_way_neighbors(x, y)
-                .any(|(nx, ny)| game.sim.render_tile_view(nx, ny).seen);
-            if !tile.seen && !fog_fringe {
+            if !tile.seen
+                && !wrap
+                    .eight_way_neighbors(x, y)
+                    .any(|(nx, ny)| game.sim.render_tile_view(nx, ny).seen)
+            {
                 continue;
             }
             assets
@@ -691,9 +699,10 @@ impl<'a> WorldPainter<'a> {
         let target_tile = (view.interactive && viewport.contains(pointer))
             .then(|| game.screen_to_world(pointer))
             .flatten();
+        let mut fog_batch = super::super::fog::FogBatch::new(assets, order.len());
         for &(x, y, center) in &order {
-            game.draw_fog_intersection(
-                assets,
+            fog_batch.push_intersection(
+                wrap,
                 center,
                 tile_w,
                 tile_h,
@@ -703,11 +712,11 @@ impl<'a> WorldPainter<'a> {
             );
         }
         // Complete corner fog for the decorative rows and their southern edge.
-        let bottom = game.sim.map_wrap().height() + map_view::EDGE_WATER_ROWS;
+        let bottom = wrap.height() + map_view::EDGE_WATER_ROWS;
         let bottom_corner = Some(bottom);
         for y in game.edge_water_rows().chain(bottom_corner) {
-            for x in 0..game.sim.map_wrap().width() {
-                let center = view.project(game.sim.map_wrap(), x, y);
+            for x in 0..wrap.width() {
+                let center = view.project(wrap, x, y);
                 if center.x < viewport.x - tile_w
                     || center.x > viewport.right() + tile_w
                     || center.y > viewport.bottom() + tile_h
@@ -715,9 +724,9 @@ impl<'a> WorldPainter<'a> {
                 {
                     continue;
                 }
-                let clamped_y = y.clamp(0, game.sim.map_wrap().height() - 1);
-                game.draw_fog_intersection(
-                    assets,
+                let clamped_y = y.clamp(0, wrap.height() - 1);
+                fog_batch.push_intersection(
+                    wrap,
                     center,
                     tile_w,
                     tile_h,
@@ -727,6 +736,7 @@ impl<'a> WorldPainter<'a> {
                 );
             }
         }
+        fog_batch.flush();
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
         if game
@@ -750,11 +760,16 @@ impl<'a> WorldPainter<'a> {
                 game.draw_city_label_at_zoom(assets, city, center, view.zoom);
             }
         }
+        let mut selected_draw = None;
         for &(x, y, center) in &order {
             if let Some((unit, count)) = stacks.get(&(x, y)) {
                 // All visible city stacks use their representative unit, including
                 // idle defenders. Focused units have a later foreground layer.
-                if Some(unit.id) != game.selection.unit && !game.playback.is_active(unit.id) {
+                if Some(unit.id) == game.selection.unit {
+                    if !game.playback.is_active(unit.id) {
+                        selected_draw = Some((unit, center, *count));
+                    }
+                } else if !game.playback.is_active(unit.id) {
                     let action = unit_animation_action(unit);
                     let (action, progress, duration) = unit_animation_progress(
                         action,
@@ -775,26 +790,21 @@ impl<'a> WorldPainter<'a> {
         for &(x, y, center) in &order {
             game.draw_visible_base_foreground(assets, x, y, center, tile_w, tile_h);
         }
-        for &(x, y, center) in &order {
-            if let Some((unit, count)) = stacks.get(&(x, y))
-                && Some(unit.id) == game.selection.unit
-                && !game.playback.is_active(unit.id)
-            {
-                let action = unit_animation_action(unit);
-                let (action, progress, duration) = unit_animation_progress(
-                    action,
-                    true,
-                    self.assets.art_tileset.fidget_pacing(unit.kind),
-                    self.game
-                        .unit_audio
-                        .fortify_started_at
-                        .get(&unit.id)
-                        .copied(),
-                );
-                game.draw_unit_at_zoom(
-                    assets, unit, center, *count, action, progress, duration, view.zoom,
-                );
-            }
+        if let Some((unit, center, count)) = selected_draw {
+            let action = unit_animation_action(unit);
+            let (action, progress, duration) = unit_animation_progress(
+                action,
+                true,
+                self.assets.art_tileset.fidget_pacing(unit.kind),
+                self.game
+                    .unit_audio
+                    .fortify_started_at
+                    .get(&unit.id)
+                    .copied(),
+            );
+            game.draw_unit_at_zoom(
+                assets, unit, center, count, action, progress, duration, view.zoom,
+            );
         }
         game.draw_playback(assets, view);
         if view.interactive {

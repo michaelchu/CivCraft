@@ -1,11 +1,94 @@
 //! Civ III map visibility shading, shared by world and city tile views.
-use super::{Assets, DrawTextureParams, Game, Rect, Vec2, WHITE, draw_texture_ex, vec2};
+use super::{Assets, Game, Mesh, Vec2, Vertex, WHITE, draw_mesh};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Knowledge {
     Unknown,
     Remembered,
     Visible,
+}
+
+/// Batches `source_fog` intersection quads into a single Macroquad `Mesh` draw
+/// call per frame instead of issuing one `draw_texture_ex` per visible tile.
+pub(super) struct FogBatch {
+    mesh: Mesh,
+    tex_w: f32,
+    tex_h: f32,
+}
+
+impl FogBatch {
+    pub(super) fn new(assets: &Assets, capacity_quads: usize) -> Self {
+        let texture = assets.source_fog.clone();
+        let tex_w = texture.width().max(1.0);
+        let tex_h = texture.height().max(1.0);
+        Self {
+            mesh: Mesh {
+                vertices: Vec::with_capacity(capacity_quads * 4),
+                indices: Vec::with_capacity(capacity_quads * 6),
+                texture: Some(texture),
+            },
+            tex_w,
+            tex_h,
+        }
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Fog batching mirrors draw_fog_intersection parameters."
+    )]
+    pub(super) fn push_intersection(
+        &mut self,
+        wrap: crate::world::topology::MapWrap,
+        center: Vec2,
+        w: f32,
+        h: f32,
+        tile: (i32, i32),
+        target_tile: Option<(i32, i32)>,
+        at: impl Fn(i32, i32) -> Knowledge,
+    ) {
+        let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, target_tile, &at);
+        let north = neighbor(0);
+        let south = fog_status(tile, target_tile, &at);
+        let east = neighbor(1);
+        let west = neighbor(7);
+        let (row, col) = source_fog_cell(north, south, east, west);
+        if (row, col) == (8, 8) {
+            return;
+        }
+        if self.mesh.vertices.len() + 4 > usize::from(u16::MAX) {
+            self.flush_in_place();
+        }
+        let x0 = center.x - w * 0.5;
+        let y0 = center.y - h;
+        let x1 = x0 + w;
+        let y1 = y0 + h;
+        let u0 = col as f32 * 128.0 / self.tex_w;
+        let v0 = row as f32 * 64.0 / self.tex_h;
+        let u1 = (col as f32 * 128.0 + 128.0 * 0.999) / self.tex_w;
+        let v1 = (row as f32 * 64.0 + 64.0 * 0.999) / self.tex_h;
+        let base = self.mesh.vertices.len() as u16;
+        self.mesh.vertices.extend_from_slice(&[
+            Vertex::new(x0, y0, 0.0, u0, v0, WHITE),
+            Vertex::new(x1, y0, 0.0, u1, v0, WHITE),
+            Vertex::new(x1, y1, 0.0, u1, v1, WHITE),
+            Vertex::new(x0, y1, 0.0, u0, v1, WHITE),
+        ]);
+        self.mesh
+            .indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    fn flush_in_place(&mut self) {
+        if !self.mesh.indices.is_empty() {
+            draw_mesh(&self.mesh);
+            self.mesh.vertices.clear();
+            self.mesh.indices.clear();
+        }
+    }
+
+    pub(super) fn flush(mut self) {
+        self.flush_in_place();
+    }
 }
 
 impl Game {
@@ -21,54 +104,6 @@ impl Game {
         } else {
             Knowledge::Remembered
         }
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Fog rendering needs geometry, tile knowledge, and an independent lookup callback."
-    )]
-    pub(super) fn draw_fog_intersection(
-        &self,
-        assets: &Assets,
-        center: Vec2,
-        w: f32,
-        h: f32,
-        tile: (i32, i32),
-        target_tile: Option<(i32, i32)>,
-        at: impl Fn(i32, i32) -> Knowledge,
-    ) {
-        // OpenCiv3 renders the north intersection of each tile: its north
-        // neighbor, the tile itself as south, and its northeast/northwest
-        // neighbors as east/west. Resolve them through the same staggered
-        // Civ III topology used by movement and visibility.
-        let neighbor =
-            |direction| neighbor_knowledge(self.sim.map_wrap(), tile, direction, target_tile, &at);
-        let north = neighbor(0); // NORTH
-        let south = fog_status(tile, target_tile, &at);
-        let east = neighbor(1); // NORTHEAST
-        let west = neighbor(7); // NORTHWEST
-        let (row, col) = source_fog_cell(north, south, east, west);
-        // OpenCiv3 skips atlas cell (8, 8), where all four surrounding tiles
-        // are currently visible.
-        if (row, col) == (8, 8) {
-            return;
-        }
-        draw_texture_ex(
-            &assets.source_fog,
-            center.x - w * 0.5,
-            center.y - h,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(w, h)),
-                source: Some(Rect::new(
-                    col as f32 * 128.0,
-                    row as f32 * 64.0,
-                    128.0 * 0.999,
-                    64.0 * 0.999,
-                )),
-                ..Default::default()
-            },
-        );
     }
 }
 

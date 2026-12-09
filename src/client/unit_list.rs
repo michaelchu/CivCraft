@@ -232,16 +232,29 @@ impl Game {
         }
         let rows = army_rows(army);
         let first = self.lists.unit_scroll[side].min(rows.len().saturating_sub(ROWS));
+        let palette = self.sim.player_team_palette_view(army.owner);
         for (row, &(group, units)) in rows.iter().skip(first).take(ROWS).enumerate() {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let label = format!("({}) {}", group.units.len(), group.name);
             text_in(&label, left, y + 5.0, 15.0, 105.0, INK);
             // Icons overlap more as the group grows, to stay on their side.
             let step = (ICON_SPAN / group.units.len().min(ICONS_PER_ROW) as f32).min(32.0);
+            let sprite = small_unit_sprite(assets, group.name, palette);
             for (index, unit) in units.iter().enumerate() {
                 let centre = vec2(left + 126.0 + index as f32 * step, y).floor();
-                let palette = self.sim.player_team_palette_view(army.owner);
-                draw_small_unit(assets, group.name, palette, centre);
+                if let Some((texture, source)) = &sprite {
+                    draw_texture_ex(
+                        texture,
+                        (centre.x - 16.0).floor(),
+                        (centre.y - 16.0).floor(),
+                        WHITE,
+                        DrawTextureParams {
+                            source: *source,
+                            dest_size: Some(vec2(32.0, 32.0)),
+                            ..Default::default()
+                        },
+                    );
+                }
                 if side == 0 {
                     // Later icons cover earlier ones, as they are drawn.
                     let hit = Rect::new(centre.x - 16.0, centre.y - 16.0, 32.0, 32.0);
@@ -282,9 +295,11 @@ impl Game {
     }
 }
 
-/// A unit's small picture from Civ III's icon sheet, at its own size and in
-/// its owner's colour.
-pub(super) fn draw_small_unit(assets: &Assets, name: &str, palette: Option<u8>, centre: Vec2) {
+fn small_unit_sprite(
+    assets: &Assets,
+    name: &str,
+    palette: Option<u8>,
+) -> Option<(crate::client::Texture2D, Option<Rect>)> {
     let key = icon_key(name);
     let colored = assets.research.unit_cells.get(&key).and_then(|&cell| {
         let sheet = &assets.research.unit_sheet;
@@ -292,7 +307,13 @@ pub(super) fn draw_small_unit(assets: &Assets, name: &str, palette: Option<u8>, 
         Some((texture, Some(cell)))
     });
     let plain = || Some((assets.research.unlocks.get(&key)?.clone(), None));
-    if let Some((texture, source)) = colored.or_else(plain) {
+    colored.or_else(plain)
+}
+
+/// A unit's small picture from Civ III's icon sheet, at its own size and in
+/// its owner's colour.
+pub(super) fn draw_small_unit(assets: &Assets, name: &str, palette: Option<u8>, centre: Vec2) {
+    if let Some((texture, source)) = small_unit_sprite(assets, name, palette) {
         draw_texture_ex(
             &texture,
             (centre.x - 16.0).floor(),

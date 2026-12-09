@@ -103,18 +103,29 @@ fn visible_world_tiles(
     let last = (camera.y + (viewport.bottom() + 80.0 - origin) / step)
         .ceil()
         .min((wrap.height() - 1) as f32) as i32;
-    let (first, last) = (first, last);
+    let geometry = DiamondGeometry::new(wrap.width() * 2, wrap.height(), true)
+        .expect("valid Civ III world geometry");
+    let camera_px = (camera.x + 1.0) * DIAMOND_CELL_W;
+    let camera_py = (camera.y + 1.0) * DIAMOND_CELL_H;
+    let width_px = wrap.width() as f32 * 2.0 * DIAMOND_CELL_W;
+    let vp_cx = viewport.x + viewport.w * 0.5;
+    let vp_cy = viewport.y + viewport.h * 0.5;
+    let min_x = viewport.x - TILE_W * zoom;
+    let max_x = viewport.right() + TILE_W * zoom;
+    let min_y = viewport.y - 80.0;
+    let max_y = viewport.bottom() + 80.0;
     let mut tiles = Vec::with_capacity(((last - first + 1).max(0) * wrap.width()) as usize);
     for y in first..=last {
+        let row_parity = y.rem_euclid(2);
         for x in 0..wrap.width() {
-            let center = super::diamond_projection::world_screen_position(
-                wrap, viewport, camera, zoom, x, y,
+            let (tile_px, tile_py) = geometry.tile_center_virtual(2 * x + row_parity, y);
+            let dx = (tile_px - camera_px + width_px * 0.5).rem_euclid(width_px) - width_px * 0.5;
+            let dy = tile_py - camera_py;
+            let center = vec2(
+                vp_cx + dx * WORLD_ART_SCALE * zoom,
+                vp_cy + dy * WORLD_ART_SCALE * zoom,
             );
-            if center.x < viewport.x - TILE_W * zoom
-                || center.x > viewport.right() + TILE_W * zoom
-                || center.y < viewport.y - 80.0
-                || center.y > viewport.bottom() + 80.0
-            {
+            if center.x < min_x || center.x > max_x || center.y < min_y || center.y > max_y {
                 continue;
             }
             tiles.push((x, y, center));

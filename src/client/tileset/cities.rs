@@ -42,6 +42,9 @@ pub(super) fn civilization_city_style<'a>(
     civilization_name: &str,
     mappings: &'a HashMap<String, String>,
 ) -> Option<&'a str> {
+    if mappings.is_empty() {
+        return None;
+    }
     let slug = civilization_name.to_ascii_lowercase().replace(' ', "-");
     mappings.get(&slug).map(String::as_str)
 }

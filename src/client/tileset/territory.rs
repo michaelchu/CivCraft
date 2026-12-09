@@ -147,15 +147,18 @@ impl TerritoryArt {
 
     fn draw(&self, center: Vec2, row: usize, hilly: bool, colors: TerritoryColorPair, zoom: f32) {
         let mut textures = self.textures.borrow_mut();
-        if let std::collections::hash_map::Entry::Vacant(e) = textures.entry(colors) {
-            let image = self.source.rasterize(colors.0, colors.1);
-            let texture = nearest_texture(&image);
-            e.insert(texture);
-            self.cache_misses.set(self.cache_misses.get() + 1);
-        } else {
-            self.cache_hits.set(self.cache_hits.get() + 1);
-        }
-        let texture = textures.get(&colors).unwrap();
+        let texture = match textures.entry(colors) {
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let image = self.source.rasterize(colors.0, colors.1);
+                let texture = nearest_texture(&image);
+                self.cache_misses.set(self.cache_misses.get() + 1);
+                &*e.insert(texture)
+            }
+            std::collections::hash_map::Entry::Occupied(e) => {
+                self.cache_hits.set(self.cache_hits.get() + 1);
+                e.into_mut()
+            }
+        };
         let rect = territory_sprite_rect(center, zoom);
         let size = vec2(rect.w, rect.h);
         let position = vec2(rect.x, rect.y);
