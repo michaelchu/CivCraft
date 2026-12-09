@@ -25,6 +25,10 @@ pub(super) struct UnitCapabilities {
     pub(super) never_protects: bool,
     pub(super) coast: bool,
     pub(super) one_attack: bool,
+    // Precomputed class flags matching `action_rules::unit_class_flag`.
+    pub(super) missile: bool,
+    pub(super) non_native_bombard_target: bool,
+    pub(super) attack_non_native: bool,
 }
 
 pub(super) fn get(kind: UnitKind) -> &'static UnitCapabilities {
@@ -124,6 +128,10 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let never_protects = has("NeverProtects");
     let coast = has("Coast");
     let one_attack = has("OneAttack");
+    let has_class = |flag_name: &str| class_flags.iter().any(|candidate| candidate == flag_name);
+    let missile = has_class("Missile");
+    let non_native_bombard_target = has_class("NonNatBombardTgt");
+    let attack_non_native = has_class("AttackNonNative");
     UnitCapabilities {
         id: rule.id,
         unit_class: class.rule_name().to_owned(),
@@ -143,6 +151,9 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         never_protects,
         coast,
         one_attack,
+        missile,
+        non_native_bombard_target,
+        attack_non_native,
     }
 }
 
@@ -265,6 +276,18 @@ mod single_definition_tests {
             assert_eq!(
                 kind.unit_class().has_barracks(),
                 flag("Barracks"),
+                "{kind:?}"
+            );
+            let capabilities = get(kind);
+            assert_eq!(capabilities.missile, flag("Missile"), "{kind:?}");
+            assert_eq!(
+                capabilities.non_native_bombard_target,
+                flag("NonNatBombardTgt"),
+                "{kind:?}"
+            );
+            assert_eq!(
+                capabilities.attack_non_native,
+                flag("AttackNonNative"),
                 "{kind:?}"
             );
         }

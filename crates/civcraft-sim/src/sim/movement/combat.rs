@@ -394,8 +394,7 @@ impl Simulation {
         mut defense: i32,
     ) -> (i32, i32) {
         let non_native_bombard_target =
-            super::super::action_rules::unit_class_flag(defender.kind, "NonNatBombardTgt")
-                .expect("campaign C2C3 defender unit class is explicitly mapped");
+            super::super::native_unit_rules::get(defender.kind).non_native_bombard_target;
         if non_native_bombard_target
             && !self.combat_unit_is_native_at(attacker.kind, defender.x, defender.y)
             && (!self.combat_unit_can_exist_at_tile(defender, attacker.x, attacker.y)
@@ -499,11 +498,11 @@ impl Simulation {
         y: i32,
     ) -> PhysicalAttackResult {
         let destination_native = self.combat_unit_is_native_at(attacker.kind, x, y);
-        let attack_non_native =
-            crate::sim::action_rules::unit_class_flag(attacker.kind, "AttackNonNative")
-                .expect("campaign C2C3 attacker AttackNonNative class flag is explicitly mapped");
-        let only_native_attack =
-            super::super::native_unit_rules::get(attacker.kind).only_native_attack;
+        let capabilities = super::super::native_unit_rules::get(attacker.kind);
+        let (attack_non_native, only_native_attack) = (
+            capabilities.attack_non_native,
+            capabilities.only_native_attack,
+        );
         if !destination_native && (!attack_non_native || only_native_attack) {
             return PhysicalAttackResult::NonNativeTarget;
         }
@@ -575,9 +574,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn combat_action_for_unit(&self, attacker: &Unit) -> &'static str {
-        if crate::sim::action_rules::unit_class_flag(attacker.kind, "Missile")
-            .expect("campaign C2C3 attacker Missile class flag is explicitly mapped")
-        {
+        if super::super::native_unit_rules::get(attacker.kind).missile {
             "Suicide Attack"
         } else {
             "Attack"

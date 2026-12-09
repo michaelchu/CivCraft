@@ -183,15 +183,10 @@ struct ExplorerRoutes {
 }
 
 impl Simulation {
+    /// Whether `kind` may move onto this tile, from its class's nativity in
+    /// the movement rules (autoexplorer.c uses is_native_tile).
     fn explorer_native(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        let tile = self.tile(x, y);
-        if kind.is_aircraft() {
-            true
-        } else if kind == UnitKind::Galley {
-            matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Lake) || tile.river
-        } else {
-            tile.terrain.is_water() == kind.is_naval()
-        }
+        self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
     }
 
     fn explorer_likely_native(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> i32 {
