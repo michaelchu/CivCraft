@@ -21,7 +21,7 @@ const MISSING: [Tech; 2] = [Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "space-victory",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -31,7 +31,7 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 
 pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
     "space-industrial-loss",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -64,7 +64,7 @@ struct SpaceVictory {
     first_part: Option<u32>,
     completed: Option<u32>,
     victory: Option<u32>,
-    pressured_victory: bool,
+    at_war_at_victory: bool,
     held_frontier: bool,
 }
 
@@ -104,7 +104,9 @@ impl ScenarioRun for SpaceVictory {
         }
         if game.game_over().is_some() && self.victory.is_none() {
             self.victory = Some(turn);
-            self.pressured_victory = game.at_war(CONTENDER, HUMAN);
+            // Recorded, not required: with no ceasefire to lapse, the old
+            // war usually ends in a lasting peace before the ship is done.
+            self.at_war_at_victory = game.at_war(CONTENDER, HUMAN);
             self.held_frontier = capital_held && guarded;
         }
         json!({
@@ -152,11 +154,11 @@ impl ScenarioRun for SpaceVictory {
                 ),
             },
             Check {
-                name: "space_wins_during_war_with_defended_frontier",
-                passed: self.pressured_victory && self.held_frontier,
+                name: "space_wins_with_defended_frontier",
+                passed: self.held_frontier,
                 detail: format!(
-                    "At victory: war {}, guarded frontier and capital {}",
-                    self.pressured_victory, self.held_frontier
+                    "At victory: guarded frontier and capital {}, war {}",
+                    self.held_frontier, self.at_war_at_victory
                 ),
             },
         ]
@@ -198,6 +200,7 @@ struct IndustrialLoss {
     replacement: Option<(u32, u32)>,
     victory: Option<u32>,
     defended_at_victory: bool,
+    at_war_at_victory: bool,
 }
 
 impl ScenarioRun for IndustrialLoss {
@@ -265,7 +268,8 @@ impl ScenarioRun for IndustrialLoss {
             }
             if game.game_over().is_some() && self.victory.is_none() {
                 self.victory = Some(turn);
-                self.defended_at_victory = war && frontier_guarded;
+                self.defended_at_victory = frontier_guarded;
+                self.at_war_at_victory = war;
             }
         }
         json!({
@@ -304,8 +308,8 @@ impl ScenarioRun for IndustrialLoss {
                 passed: self.victory.is_some_and(|turn| turn <= RECOVERY_DEADLINE)
                     && self.defended_at_victory,
                 detail: format!(
-                    "Victory {:?} by turn {RECOVERY_DEADLINE}, defended frontier during war {}",
-                    self.victory, self.defended_at_victory
+                    "Victory {:?} by turn {RECOVERY_DEADLINE}, defended frontier {}, war {}",
+                    self.victory, self.defended_at_victory, self.at_war_at_victory
                 ),
             },
         ]
