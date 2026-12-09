@@ -30,7 +30,7 @@ pub(super) enum BorderRefresh {
 /// only source of border growth: a new city claims the 3×3 square (radius 1),
 /// and each threshold extends every side one tile outward as a "fat X" (see
 /// `MapWrap::border_shape_contains`).
-pub fn city_culture_border_radius(culture: i64) -> i32 {
+pub(crate) fn city_culture_border_radius(culture: i64) -> i32 {
     let tiers = CULTURE_BORDER_THRESHOLDS
         .iter()
         .filter(|threshold| culture >= **threshold)
@@ -38,7 +38,7 @@ pub fn city_culture_border_radius(culture: i64) -> i32 {
     1 + tiers as i32
 }
 
-pub fn next_city_culture_border_threshold(culture: i64) -> Option<i64> {
+pub(crate) fn next_city_culture_border_threshold(culture: i64) -> Option<i64> {
     CULTURE_BORDER_THRESHOLDS
         .into_iter()
         .find(|threshold| culture < *threshold)

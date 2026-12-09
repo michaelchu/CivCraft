@@ -19,7 +19,7 @@ pub struct GotoPreview {
 }
 
 impl Simulation {
-    pub fn preview_goto(&self, unit_id: u32, tx: i32, ty: i32) -> Option<GotoPreview> {
+    pub(crate) fn preview_goto(&self, unit_id: u32, tx: i32, ty: i32) -> Option<GotoPreview> {
         if !(0..self.map_wrap.height()).contains(&ty) {
             return None;
         }

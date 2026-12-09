@@ -3,7 +3,7 @@
 use super::{Building, Simulation, Unit, UnitKind, movement_rules};
 
 impl Simulation {
-    pub fn unit_transport_capacity(&self, carrier: &Unit) -> usize {
+    pub(crate) fn unit_transport_capacity(&self, carrier: &Unit) -> usize {
         carrier.kind.transport_capacity()
             + usize::from(
                 carrier.kind == UnitKind::Army

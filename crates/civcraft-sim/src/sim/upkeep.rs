@@ -141,7 +141,7 @@ impl Simulation {
         UnitGoldUpkeep { paid }
     }
 
-    pub fn city_unit_upkeep(&self, city: &City) -> UnitUpkeep {
+    pub(crate) fn city_unit_upkeep(&self, city: &City) -> UnitUpkeep {
         let paid = self.national_unit_gold_upkeep(city.owner).paid;
         let mut per_unit = Vec::new();
         let mut gold = 0;
@@ -171,7 +171,7 @@ impl Simulation {
         }
     }
 
-    pub fn city_unit_happiness(&self, _city: &City) -> i32 {
+    pub(crate) fn city_unit_happiness(&self, _city: &City) -> i32 {
         // Civ III uses war weariness, not per-home-city field-unit unhappiness.
         // A full war-weariness model is separate from this unit-stat migration.
         0
@@ -335,7 +335,7 @@ impl Simulation {
         i32::try_from(value).unwrap_or_else(|_| panic!("unit shield value exceeds i32"))
     }
 
-    pub fn home_city_target(&self, unit: &Unit) -> Option<u32> {
+    pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<u32> {
         if unit.kind.has_no_home() || unit.home_city.is_none() {
             return None;
         }

@@ -895,7 +895,7 @@ impl Simulation {
 }
 
 impl City {
-    pub fn tile_workers(&self) -> i32 {
+    pub(crate) fn tile_workers(&self) -> i32 {
         (self.size - self.resisting() - self.specialists.iter().sum::<i32>()).max(0)
     }
 
@@ -1106,7 +1106,7 @@ impl Simulation {
             })
     }
 
-    pub fn can_assign_city_tile(&self, city: &City, x: i32, y: i32) -> bool {
+    pub(crate) fn can_assign_city_tile(&self, city: &City, x: i32, y: i32) -> bool {
         self.map_city_radius(city)
             .any(|(_, _, tx, ty)| (x, y) == (tx, ty))
             && self.tile_can_support_worker(city, x, y)

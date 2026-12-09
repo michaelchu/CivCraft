@@ -161,7 +161,7 @@ impl Concessions {
         self.edited(|c| c.gold = gold.max(0))
     }
 
-    pub fn set_technology(&self, technology: Option<Tech>) -> Self {
+    pub(crate) fn set_technology(&self, technology: Option<Tech>) -> Self {
         self.edited(|c| {
             c.technology = technology;
             c.additional_technologies.clear();
@@ -233,7 +233,7 @@ impl Concessions {
         &self.cities
     }
 
-    pub fn cities_are_unique(&self) -> bool {
+    pub(crate) fn cities_are_unique(&self) -> bool {
         let mut ids = std::collections::BTreeSet::new();
         self.cities.iter().all(|&id| ids.insert(id))
     }

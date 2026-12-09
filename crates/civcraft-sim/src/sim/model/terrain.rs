@@ -174,7 +174,7 @@ impl Tile {
         self.oil_platform = false;
     }
 
-    pub fn active_resource(&self) -> Option<Resource> {
+    pub(crate) fn active_resource(&self) -> Option<Resource> {
         self.resource
             .filter(|resource| self.terrain.resource_options().contains(resource))
     }

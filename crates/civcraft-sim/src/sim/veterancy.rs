@@ -68,12 +68,12 @@ impl Unit {
 
     #[cfg(test)]
     #[allow(dead_code)]
-    pub fn work_turns_left(&self) -> i32 {
+    pub(crate) fn work_turns_left(&self) -> i32 {
         let rate = self.activity_rate();
         (self.work_left + rate - 1) / rate
     }
 
-    pub fn rank_name(&self) -> &'static str {
+    pub(crate) fn rank_name(&self) -> &'static str {
         ["conscript", "regular", "veteran", "elite"][self.veteran.min(3)]
     }
 

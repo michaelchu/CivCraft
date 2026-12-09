@@ -102,7 +102,7 @@ impl Simulation {
         true
     }
 
-    pub fn project_turns_left(&self, unit: &Unit) -> i32 {
+    pub(crate) fn project_turns_left(&self, unit: &Unit) -> i32 {
         let Some(project) = unit.work_key() else {
             return self.work_turns_left(unit);
         };

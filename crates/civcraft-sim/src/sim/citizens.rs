@@ -3,7 +3,7 @@
 use super::{City, Simulation};
 
 impl City {
-    pub fn domestic_citizens(&self) -> i32 {
+    pub(crate) fn domestic_citizens(&self) -> i32 {
         self.size
             - self
                 .foreign_citizens

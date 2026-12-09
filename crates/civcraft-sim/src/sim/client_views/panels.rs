@@ -13,18 +13,11 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn unread_notifications_view(&self) -> usize {
+    pub(crate) fn unread_notifications_view(&self) -> usize {
         self.notifications
             .iter()
             .filter(|notification| !notification.read)
             .count()
-    }
-
-    pub fn campaign_messages_view(&self) -> Vec<String> {
-        self.notifications
-            .iter()
-            .map(|item| item.text.clone())
-            .collect()
     }
 
     pub fn music_cue_view(&self, owner: usize) -> Option<MusicCueView> {

@@ -39,7 +39,7 @@ const WORKER_GOLD_PER_SHIELD: i64 = 2;
 
 impl Simulation {
     /// Worker units `giver` could hand to `receiver`.
-    pub fn treaty_trade_workers(&self, giver: usize, receiver: usize) -> Vec<u32> {
+    pub(crate) fn treaty_trade_workers(&self, giver: usize, receiver: usize) -> Vec<u32> {
         if giver == receiver
             || giver >= self.players.len()
             || !self.cities.iter().any(|city| city.owner == receiver)
@@ -80,7 +80,7 @@ impl Simulation {
     }
 
     /// Civilizations `giver` knows and `receiver` has not met.
-    pub fn treaty_trade_contacts(&self, giver: usize, receiver: usize) -> Vec<usize> {
+    pub(crate) fn treaty_trade_contacts(&self, giver: usize, receiver: usize) -> Vec<usize> {
         (0..self.players.len())
             .filter(|&target| self.contact_can_be_introduced(giver, receiver, target))
             .collect()
@@ -100,7 +100,7 @@ impl Simulation {
     }
 
     /// Civilizations `giver` could promise to stop trading with.
-    pub fn treaty_embargo_targets(&self, giver: usize, receiver: usize) -> Vec<usize> {
+    pub(crate) fn treaty_embargo_targets(&self, giver: usize, receiver: usize) -> Vec<usize> {
         let terms = Concessions::default();
         (0..self.players.len())
             .filter(|&target| {

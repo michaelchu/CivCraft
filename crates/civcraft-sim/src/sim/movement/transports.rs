@@ -176,7 +176,7 @@ impl Simulation {
         }
     }
 
-    pub fn can_unload_all(&self, carrier: &Unit) -> bool {
+    pub(crate) fn can_unload_all(&self, carrier: &Unit) -> bool {
         carrier.owner == HUMAN
             && self
                 .ruleset_transport_capacity(carrier.kind)

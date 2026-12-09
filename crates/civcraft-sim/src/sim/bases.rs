@@ -42,7 +42,7 @@ impl Base {
 }
 
 impl Simulation {
-    pub fn base_work_time(&self, unit: &Unit, base: Base) -> Option<i32> {
+    pub(crate) fn base_work_time(&self, unit: &Unit, base: Base) -> Option<i32> {
         let tile = self.tile(unit.x, unit.y);
         if unit.transport.is_some()
             || self

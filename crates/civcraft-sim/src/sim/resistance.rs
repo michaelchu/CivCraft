@@ -29,7 +29,7 @@ impl City {
         })
     }
 
-    pub fn resisting(&self) -> i32 {
+    pub(crate) fn resisting(&self) -> i32 {
         let resisting: i32 = self.resister_cohorts().map(|(_, count)| count).sum();
         resisting.min(self.size)
     }

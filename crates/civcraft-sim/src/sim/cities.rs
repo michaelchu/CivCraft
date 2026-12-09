@@ -24,7 +24,7 @@ impl Simulation {
         MapWrap::X.city_radius(x, y)
     }
 
-    pub fn map_city_radius(
+    pub(crate) fn map_city_radius(
         &self,
         city: &City,
     ) -> impl Iterator<Item = (i32, i32, i32, i32)> + use<> {
@@ -175,7 +175,7 @@ impl Simulation {
         name
     }
 
-    pub fn can_join_city(&self, unit: &Unit, city: &City) -> bool {
+    pub(crate) fn can_join_city(&self, unit: &Unit, city: &City) -> bool {
         unit.kind == UnitKind::Settler
             && unit.owner == city.owner
             && unit.moves_left > 0
@@ -973,7 +973,7 @@ impl Simulation {
         }
     }
 
-    pub fn city_yields(&self, city: &City) -> (i32, i32, i32) {
+    pub(crate) fn city_yields(&self, city: &City) -> (i32, i32, i32) {
         self.city_yields_with_tech(city, None)
     }
 

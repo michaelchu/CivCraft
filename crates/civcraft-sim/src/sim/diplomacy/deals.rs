@@ -30,7 +30,7 @@ pub struct Deal {
 
 impl Deal {
     /// Whether anything is paid or delivered turn by turn.
-    pub fn has_payments(&self) -> bool {
+    pub(crate) fn has_payments(&self) -> bool {
         self.gold_per_turn != [0; 2] || self.resources.iter().any(|items| !items.is_empty())
     }
 }
@@ -93,12 +93,12 @@ impl Concessions {
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Whether the two are bound to fight `target` together.
-    pub fn allied_against(&self, a: usize, b: usize, target: usize) -> bool {
+    pub(crate) fn allied_against(&self, a: usize, b: usize, target: usize) -> bool {
         self.deals_between(a, b)
             .any(|deal| deal.alliance.contains(&target))
     }
 
-    pub fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
+    pub(crate) fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
         let key = Self::relation_key(a, b);
         self.deals
             .deals
@@ -107,7 +107,7 @@ impl crate::sim::diplomacy::DiplomacyState {
     }
 
     /// Whether either of the two is bound not to trade with the other.
-    pub fn embargoed(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn embargoed(&self, a: usize, b: usize) -> bool {
         a != b && (self.embargoes_target(a, b) || self.embargoes_target(b, a))
     }
 
@@ -174,7 +174,7 @@ impl crate::sim::diplomacy::DiplomacyState {
     }
 
     /// Whether `giver` lets `mover`'s military enter its borders by treaty.
-    pub fn passage_granted(&self, giver: usize, mover: usize) -> bool {
+    pub(crate) fn passage_granted(&self, giver: usize, mover: usize) -> bool {
         let key = Self::relation_key(giver, mover);
         let side = usize::from(giver == key.1);
         self.deals
@@ -184,7 +184,7 @@ impl crate::sim::diplomacy::DiplomacyState {
     }
 
     /// Whether a Mutual Protection pact binds the two.
-    pub fn protection_between(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn protection_between(&self, a: usize, b: usize) -> bool {
         let key = Self::relation_key(a, b);
         self.deals
             .deals
@@ -233,7 +233,7 @@ impl crate::sim::diplomacy::DiplomacyState {
 }
 
 impl Simulation {
-    pub fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
+    pub(crate) fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
         self.diplomacy.deals_between(a, b)
     }
     /// Records a deal under a fresh id.
@@ -346,7 +346,7 @@ impl Simulation {
     }
 
     /// Whether `observer` currently refuses to rely on `other`'s promises.
-    pub fn promise_distrusted(&self, observer: usize, other: usize) -> bool {
+    pub(crate) fn promise_distrusted(&self, observer: usize, other: usize) -> bool {
         self.observe_relationship(observer, other).grievance
             >= super::trade_policy::relationship_policy().caution_threshold
     }
@@ -662,7 +662,7 @@ impl Simulation {
     }
 
     /// Copies free to sell: one is always kept and each export uses another.
-    pub fn spare_copies(&self, owner: usize, resource: Resource) -> i32 {
+    pub(crate) fn spare_copies(&self, owner: usize, resource: Resource) -> i32 {
         let exported = self
             .diplomacy
             .deals
@@ -678,13 +678,13 @@ impl Simulation {
     }
 
     /// The city holding the owner's Palace.
-    pub fn capital_of(&self, owner: usize) -> Option<&City> {
+    pub(crate) fn capital_of(&self, owner: usize) -> Option<&City> {
         self.cities_owned_by(owner)
             .find(|city| city.has_building(Building::PALACE))
     }
 
     /// Whether goods can travel between the two capitals.
-    pub fn capitals_connected(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn capitals_connected(&self, a: usize, b: usize) -> bool {
         let (Some(a), Some(b)) = (self.capital_of(a), self.capital_of(b)) else {
             return false;
         };
@@ -694,7 +694,7 @@ impl Simulation {
     }
 
     /// Tiles of `resource` on the capital's own network.
-    pub fn resource_copies(&self, owner: usize, resource: Resource) -> i32 {
+    pub(crate) fn resource_copies(&self, owner: usize, resource: Resource) -> i32 {
         self.capital_of(owner).map_or(0, |capital| {
             self.city_resource_flood(capital)
                 .0
@@ -729,7 +729,7 @@ impl Simulation {
             }
     }
 
-    pub fn deal_verdict(&self, other: usize, offer: &TreatyOffer) -> DealVerdict {
+    pub(crate) fn deal_verdict(&self, other: usize, offer: &TreatyOffer) -> DealVerdict {
         if self.would_accept(other, offer) {
             DealVerdict::Acceptable
         } else if self.asking_price(other, offer).is_some() {
@@ -741,7 +741,7 @@ impl Simulation {
 
     /// `wanted` with our side filled until they accept, or `None` if nothing
     /// we have would do.
-    pub fn asking_price(&self, other: usize, wanted: &TreatyOffer) -> Option<TreatyOffer> {
+    pub(crate) fn asking_price(&self, other: usize, wanted: &TreatyOffer) -> Option<TreatyOffer> {
         let mut offer = wanted.clone();
         if self.would_accept(other, &offer) {
             return Some(offer);

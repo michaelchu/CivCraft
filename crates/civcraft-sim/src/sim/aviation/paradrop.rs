@@ -125,7 +125,7 @@ impl Simulation {
         true
     }
 
-    pub fn can_begin_paradrop(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_begin_paradrop(&self, unit: &Unit) -> bool {
         !unit.paradropped
             && unit.work_left == 0
             && unit.transport.is_none()

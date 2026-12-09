@@ -149,7 +149,7 @@ pub struct EspionageAssets {
 
 impl Simulation {
     /// Writing opens the espionage panel: embassies and city reports.
-    pub fn espionage_available(&self) -> bool {
+    pub(crate) fn espionage_available(&self) -> bool {
         self.has_tech(HUMAN, Tech::WRITING)
     }
 
@@ -446,7 +446,7 @@ impl Simulation {
         }
     }
 
-    pub fn perform_espionage(
+    pub(crate) fn perform_espionage(
         &mut self,
         opponent: usize,
         mission: EspionageMission,

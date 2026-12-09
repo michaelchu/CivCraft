@@ -150,7 +150,7 @@ impl CampaignExtra {
 }
 
 impl<'a> SimulationRequirementContext<'a> {
-    pub fn for_unit(simulation: &'a Simulation, unit: &'a Unit) -> Self {
+    pub(crate) fn for_unit(simulation: &'a Simulation, unit: &'a Unit) -> Self {
         Self::for_unit_at(simulation, unit, (unit.x, unit.y))
     }
 
@@ -178,7 +178,11 @@ impl<'a> SimulationRequirementContext<'a> {
         }
     }
 
-    pub fn for_unit_at(simulation: &'a Simulation, unit: &'a Unit, tile: (i32, i32)) -> Self {
+    pub(crate) fn for_unit_at(
+        simulation: &'a Simulation,
+        unit: &'a Unit,
+        tile: (i32, i32),
+    ) -> Self {
         Self {
             unit: Some(unit),
             tile: Some(tile),
@@ -187,7 +191,7 @@ impl<'a> SimulationRequirementContext<'a> {
         }
     }
 
-    pub fn for_player_at(
+    pub(crate) fn for_player_at(
         simulation: &'a Simulation,
         owner: usize,
         tile: Option<(i32, i32)>,
@@ -198,7 +202,7 @@ impl<'a> SimulationRequirementContext<'a> {
         }
     }
 
-    pub fn for_city_at(
+    pub(crate) fn for_city_at(
         simulation: &'a Simulation,
         city: &'a crate::sim::City,
         tile: Option<(i32, i32)>,
@@ -215,7 +219,7 @@ impl<'a> SimulationRequirementContext<'a> {
     /// Freeciv uses this for effects such as `Inspire_Partisans`, where the
     /// transferred city supplies local requirements but the defeated owner
     /// supplies player requirements.
-    pub fn for_player_in_city(
+    pub(crate) fn for_player_in_city(
         simulation: &'a Simulation,
         owner: usize,
         city: &'a crate::sim::City,
@@ -225,17 +229,17 @@ impl<'a> SimulationRequirementContext<'a> {
         context
     }
 
-    pub fn with_output_type(mut self, output_type: &'a str) -> Self {
+    pub(crate) fn with_output_type(mut self, output_type: &'a str) -> Self {
         self.output_type = Some(output_type);
         self
     }
 
-    pub fn with_building_override(mut self, building: Option<Building>) -> Self {
+    pub(crate) fn with_building_override(mut self, building: Option<Building>) -> Self {
         self.building_override = building;
         self
     }
 
-    pub fn with_unit(mut self, unit: &'a Unit) -> Self {
+    pub(crate) fn with_unit(mut self, unit: &'a Unit) -> Self {
         self.owner = unit.owner;
         self.unit = Some(unit);
         self.native_unit_capabilities = native_unit_capabilities(unit.kind);
@@ -245,43 +249,43 @@ impl<'a> SimulationRequirementContext<'a> {
     /// Attach an actor unit while preserving the target-owner scope of a city
     /// or player context. Effects such as Unit_No_Lose_Pop evaluate both the
     /// target city's buildings and the attacking unit's class/type.
-    pub fn with_unit_preserving_owner(mut self, unit: &'a Unit) -> Self {
+    pub(crate) fn with_unit_preserving_owner(mut self, unit: &'a Unit) -> Self {
         self.unit = Some(unit);
         self.native_unit_capabilities = native_unit_capabilities(unit.kind);
         self
     }
 
-    pub fn with_specialist(mut self, specialist: &'a str) -> Self {
+    pub(crate) fn with_specialist(mut self, specialist: &'a str) -> Self {
         self.specialist = Some(specialist);
         self
     }
 
-    pub fn with_action(mut self, action: &'a str) -> Self {
+    pub(crate) fn with_action(mut self, action: &'a str) -> Self {
         self.action = Some(action);
         self
     }
 
-    pub fn with_government(mut self, government: crate::sim::Government) -> Self {
+    pub(crate) fn with_government(mut self, government: crate::sim::Government) -> Self {
         self.government = Some(government);
         self
     }
 
-    pub fn with_granted_tech(mut self, tech: Option<Tech>) -> Self {
+    pub(crate) fn with_granted_tech(mut self, tech: Option<Tech>) -> Self {
         self.granted_tech = tech;
         self
     }
 
-    pub fn with_celebrating(mut self, celebrating: bool) -> Self {
+    pub(crate) fn with_celebrating(mut self, celebrating: bool) -> Self {
         self.celebrating = Some(celebrating);
         self
     }
 
-    pub fn with_disordered(mut self, disordered: bool) -> Self {
+    pub(crate) fn with_disordered(mut self, disordered: bool) -> Self {
         self.disordered = Some(disordered);
         self
     }
 
-    pub fn with_relation_target(mut self, owner: Option<usize>) -> Self {
+    pub(crate) fn with_relation_target(mut self, owner: Option<usize>) -> Self {
         self.relation_target = owner;
         self
     }
@@ -821,7 +825,7 @@ impl<'a> SimulationRequirementContext<'a> {
 /// Evaluate selected-ruleset obsolescence for a mapped runtime building.
 /// `None` means the selected ruleset has no mapped record, allowing the
 /// caller to apply the explicit content fallback for that building.
-pub fn selected_building_is_obsolete(
+pub(crate) fn selected_building_is_obsolete(
     simulation: &Simulation,
     city: &City,
     building: Building,
@@ -1317,7 +1321,7 @@ impl SimulationRequirementContext<'_> {
     /// Most bonus rules name a unit class, type or flag, which a unit kind
     /// either satisfies for good or never does. Evaluate only the rules the
     /// kind can satisfy, which for most land units is none or one.
-    pub fn move_bonus(&self, kind: UnitKind) -> i64 {
+    pub(crate) fn move_bonus(&self, kind: UnitKind) -> i64 {
         static BY_KIND: OnceLock<Vec<OnceLock<Vec<&'static EffectRecord>>>> = OnceLock::new();
         let by_kind =
             BY_KIND.get_or_init(|| (0..UnitKind::count()).map(|_| OnceLock::new()).collect());
@@ -1355,7 +1359,7 @@ impl SimulationRequirementContext<'_> {
     }
 
     /// [`Self::effect`] narrowed to the `i32` range used by most game values.
-    pub fn effect_i32(&self, kind: EffectKind) -> i32 {
+    pub(crate) fn effect_i32(&self, kind: EffectKind) -> i32 {
         i32::try_from(self.effect(kind))
             .unwrap_or_else(|_| panic!("{kind} effect value exceeds the i32 range"))
     }
@@ -1363,12 +1367,12 @@ impl SimulationRequirementContext<'_> {
 
 impl Simulation {
     /// The value of a city-range effect evaluated at the city's own tile.
-    pub fn city_effect(&self, city: &crate::sim::City, kind: EffectKind) -> i64 {
+    pub(crate) fn city_effect(&self, city: &crate::sim::City, kind: EffectKind) -> i64 {
         SimulationRequirementContext::for_city_at(self, city, Some((city.x, city.y))).effect(kind)
     }
 
     /// The value of a player-range effect with no city, unit, or tile.
-    pub fn player_effect(&self, owner: usize, kind: EffectKind) -> i64 {
+    pub(crate) fn player_effect(&self, owner: usize, kind: EffectKind) -> i64 {
         SimulationRequirementContext::for_player_at(self, owner, None).effect(kind)
     }
 }

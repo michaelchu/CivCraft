@@ -73,7 +73,7 @@ impl CityForecast {
         output - self.support.shields
     }
 
-    pub fn gold_surplus(&self, unit_gold: i32) -> i32 {
+    pub(crate) fn gold_surplus(&self, unit_gold: i32) -> i32 {
         let settings = ruleset::CityEconomySettings::campaign();
         let building_upkeep = if settings.gold_upkeep_style == ruleset::GoldUpkeepStyle::Nation {
             0
@@ -96,7 +96,7 @@ impl City {
 }
 
 impl Simulation {
-    pub fn citizen_food_cost() -> i32 {
+    pub(crate) fn citizen_food_cost() -> i32 {
         ruleset::CityEconomySettings::campaign().food_cost
     }
 
@@ -224,7 +224,7 @@ impl Simulation {
         valid
     }
 
-    pub fn city_trade(&self, city: &City, trade: i32) -> [i32; 3] {
+    pub(crate) fn city_trade(&self, city: &City, trade: i32) -> [i32; 3] {
         self.split_city_trade(city, trade, self.players[city.owner].rates)
     }
 
@@ -429,7 +429,7 @@ impl Simulation {
         self.building_upkeep_free_limit(city)
     }
 
-    pub fn building_upkeep(&self, city: &City) -> i32 {
+    pub(crate) fn building_upkeep(&self, city: &City) -> i32 {
         let free = self.free_building_upkeep(city);
         city.buildings
             .iter()
@@ -443,7 +443,7 @@ impl Simulation {
             .sum()
     }
 
-    pub fn city_size_limit(&self, city: &City) -> i32 {
+    pub(crate) fn city_size_limit(&self, city: &City) -> i32 {
         self.city_size_limit_from_ruleset(city)
     }
 

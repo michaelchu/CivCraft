@@ -205,7 +205,7 @@ impl CitizenFeelingCounts {
 }
 
 impl Simulation {
-    pub fn city_in_disorder(&self, city: &City, luxury: i32) -> bool {
+    pub(crate) fn city_in_disorder(&self, city: &City, luxury: i32) -> bool {
         self.city_mood(city, luxury).0
     }
 

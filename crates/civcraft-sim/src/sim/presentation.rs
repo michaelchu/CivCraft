@@ -125,7 +125,7 @@ pub enum VisualEvent {
 }
 
 impl AirMissionVisual {
-    pub fn default_timings(&self) -> (f64, f64, f64) {
+    pub(crate) fn default_timings(&self) -> (f64, f64, f64) {
         let manhattan = (self.to.0 - self.from.0)
             .abs()
             .max((self.to.1 - self.from.1).abs());
@@ -147,7 +147,12 @@ impl AirMissionVisual {
         }
     }
 
-    pub fn total_duration(kind: &AirMissionVisualKind, fly: f64, action: f64, outcome: f64) -> f64 {
+    pub(crate) fn total_duration(
+        kind: &AirMissionVisualKind,
+        fly: f64,
+        action: f64,
+        outcome: f64,
+    ) -> f64 {
         match kind {
             AirMissionVisualKind::Rebase => fly,
             AirMissionVisualKind::CruiseMissileStrike { .. } => fly + action,

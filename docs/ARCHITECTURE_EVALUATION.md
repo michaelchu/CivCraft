@@ -141,6 +141,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Impact:** High | **Effort:** Medium (Small for `test_support` & `espionage_ready_game` cleanup)
 - **Status (2026-12-09, Batch 1):** Partial. The `civcraft-mapgen` dependency and the `strip_prefix` duplicate were fixed earlier. `d1fed117` puts `civcraft-rules::test_support` and `civcraft-mapgen::seeded_map` behind a `test-support` feature enabled only by dev-dependencies. Still open: narrowing the unused `pub fn` surface and the `pub` fields on `Simulation`.
 - **Status (2026-12-09, Batch 3):** `ac39c134` removes the `test-support` features: their few helpers are always compiled and `#[doc(hidden)]`, so `cargo build` and `cargo test` share one build of rules, mapgen and sim. `d8ce2adb` makes every `Simulation` field private, and `977a19b4` routes consumers through the `client`, `scenario` and `review` façades. Still open: the unused `pub fn` count has not been re-measured.
+- **Status (2026-12-09, Batch 4):** Re-measured: 220 of 599 distinct non-test `pub fn` names (36.7%) were referenced nowhere in `src/`, `tests/`, `civcraft-scenarios`, `civcraft-headless` or `civcraft-tools` (the 233 of 676 above counted differently and predates the façades). `dcbb4516` narrows them to `pub(crate)` (the notification and `try_move_unit_by_offset` mutators to `pub(in crate::sim)`), re-exports in `action_rules.rs` included, so none remain unused; 379 names stay public. It also deletes three methods the narrowing exposed as dead (`map_seed`, two `campaign_messages_view`). Visibility only, no behavior change; workspace and doc tests pass. Still open: the crate-wide `allow(dead_code)` stays until the desktop-only views leave the crate.
 
 #### C3. Unused / overly broad Cargo manifest dependencies
 - **Locations:**
@@ -283,7 +284,7 @@ Small fixes for findings the 10 priorities left open. Per-finding detail is unde
 | Finding | Status | Commit(s) | Summary |
 | :---: | :---: | :---: | :--- |
 | **B1** | Done | `ea7a045b`, `7b99cce3`, `6edc22d5` | Terrain methods read one table, now the Conquests BIQ terrain records. |
-| **C2** | Mostly done | `d1fed117`, `ac39c134`, `d8ce2adb` | `test-support` features removed; `Simulation` fields private; unused `pub fn` count not re-measured. |
+| **C2** | Mostly done | `d1fed117`, `ac39c134`, `d8ce2adb`, `dcbb4516` | `test-support` features removed; `Simulation` fields private; unused `pub fn` re-measured (220 of 599) and narrowed (Batch 4). |
 | **C3** | Done | (earlier) | `civcraft-mapgen` reaches `civcraft-scenarios` only through its `scenarios` feature. |
 | **A3** | Partial | `b838372a` | `roster_actions` compiled only for tests; module layouts and bool-returning test helpers open. |
 | **B2** | Partial | `4af77795` | Shared `road_search` and `remaining_moves_after`; worker planning's formula kept apart deliberately. |

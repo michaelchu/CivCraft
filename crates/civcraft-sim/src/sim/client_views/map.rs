@@ -179,7 +179,7 @@ impl Simulation {
             .collect()
     }
 
-    pub fn rendered_city_override_view(&self, city: &City) -> RenderedCityView {
+    pub(crate) fn rendered_city_override_view(&self, city: &City) -> RenderedCityView {
         let observed = self.observed_city(city);
         self.rendered_city_view_from_observed(&observed)
     }

@@ -105,7 +105,7 @@ impl Simulation {
         Some((radius, tiles))
     }
 
-    pub fn displayed_tile_owner(&self, x: i32, y: i32) -> Option<usize> {
+    pub(crate) fn displayed_tile_owner(&self, x: i32, y: i32) -> Option<usize> {
         let tile = self.tile(x, y);
         if tile.visible {
             tile.owner

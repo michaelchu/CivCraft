@@ -47,7 +47,7 @@ pub(super) const CITY_MAP_RADIUS_5: [(i32, i32); 19] = [
 
 impl Tile {
     #[cfg(test)]
-    pub fn contamination_output(&self, value: i32) -> i32 {
+    pub(crate) fn contamination_output(&self, value: i32) -> i32 {
         let value = (value - i32::from(self.craters)).max(0);
         let penalty = match (self.pollution, self.fallout) {
             (true, true) => 75,
@@ -57,7 +57,7 @@ impl Tile {
         value - percent_of(value, penalty)
     }
 
-    pub fn has_contamination(&self, target: Contamination) -> bool {
+    pub(crate) fn has_contamination(&self, target: Contamination) -> bool {
         match target {
             Contamination::Pollution => self.pollution,
             Contamination::Fallout => self.fallout,

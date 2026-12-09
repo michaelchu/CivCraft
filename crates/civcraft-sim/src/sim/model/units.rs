@@ -128,7 +128,7 @@ impl UnitKind {
     }
 
     /// Looks up a unit by its Civ III catalog name.
-    pub fn from_catalog_name(name: &str) -> Option<Self> {
+    pub(crate) fn from_catalog_name(name: &str) -> Option<Self> {
         crate::rules::native::units()
             .units
             .iter()
@@ -136,7 +136,7 @@ impl UnitKind {
             .map(Self)
     }
 
-    pub fn from_conquests_id(id: &str) -> Option<Self> {
+    pub(crate) fn from_conquests_id(id: &str) -> Option<Self> {
         crate::rules::native::units()
             .units
             .iter()
@@ -196,11 +196,11 @@ impl UnitKind {
         )
     }
 
-    pub fn transport_capacity(self) -> usize {
+    pub(crate) fn transport_capacity(self) -> usize {
         self.metadata().capacity
     }
 
-    pub fn can_clean(self) -> bool {
+    pub(crate) fn can_clean(self) -> bool {
         self.is_worker()
     }
 
@@ -217,7 +217,7 @@ impl UnitKind {
     /// Whether a unit may start Automate. common/unit.c: ACTIVITY_EXPLORE
     /// excludes fuelled types and helicopter-class units that lose HP away
     /// from a base.
-    pub fn can_automate(self) -> bool {
+    pub(crate) fn can_automate(self) -> bool {
         self.fuel_capacity() == 0 && self != UnitKind::Helicopter
     }
 
@@ -245,11 +245,11 @@ impl UnitKind {
         self.unit_class() == unit_catalog::UnitClass::Missile
     }
 
-    pub fn is_nuclear_weapon(self) -> bool {
+    pub(crate) fn is_nuclear_weapon(self) -> bool {
         self.has_flag(unit_catalog::UnitFlag::Nuclear)
     }
 
-    pub fn is_aircraft(self) -> bool {
+    pub(crate) fn is_aircraft(self) -> bool {
         self.fuel_capacity() > 0 || self.unit_class() == unit_catalog::UnitClass::Helicopter
     }
 
@@ -303,11 +303,11 @@ impl UnitKind {
         self.conquests_rule().can_occupy_city()
     }
 
-    pub fn can_carry(self, kind: Self) -> bool {
+    pub(crate) fn can_carry(self, kind: Self) -> bool {
         crate::sim::native_unit_rules::can_carry(self, kind)
     }
 
-    pub fn has_hostile_action(self) -> bool {
+    pub(crate) fn has_hostile_action(self) -> bool {
         use unit_catalog::UnitFlag;
         !self.has_flag(UnitFlag::NonMil) || self.has_flag(UnitFlag::Capturer)
     }
@@ -318,12 +318,12 @@ impl UnitKind {
 
     /// Strength consumed by the retained combat-action engine. Ordinary attacks
     /// use PRTO attack; its Cruise Missile action consumes PRTO bombard strength.
-    pub fn attack_strength(self) -> i32 {
+    pub(crate) fn attack_strength(self) -> i32 {
         crate::sim::action_rules::missile_attack_strength(self)
             .unwrap_or_else(|| self.stats().attack)
     }
 
-    pub fn is_civilian(self) -> bool {
+    pub(crate) fn is_civilian(self) -> bool {
         self.has_flag(unit_catalog::UnitFlag::NonMil)
     }
 

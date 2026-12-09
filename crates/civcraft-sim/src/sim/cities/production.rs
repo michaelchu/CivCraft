@@ -186,7 +186,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn choose_ai_production(&self, owner: usize, city_id: u32) -> Production {
+    pub(crate) fn choose_ai_production(&self, owner: usize, city_id: u32) -> Production {
         let Some(city) = self.city_by_id(city_id) else {
             return Production::Unit(UnitKind::Warrior);
         };
