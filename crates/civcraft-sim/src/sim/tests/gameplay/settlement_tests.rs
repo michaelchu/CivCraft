@@ -96,7 +96,7 @@ impl Simulation {
         (wants_settlers, reachable, fourth_city)
     }
 
-    pub fn ai_settlement_goal_government_test(&mut self) -> bool {
+    pub fn ai_settlement_goal_government_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.settlement_targets.clear();
@@ -118,17 +118,19 @@ impl Simulation {
         let map = self.settlement_citymap(1, None);
         let current = self.city_site_result(1, 15, 40, Government::ANARCHY, &map);
         let projected = self.city_site_result(1, 15, 40, goal, &map);
-        goal.requirement()
-            .is_some_and(|tech| !self.has_tech(1, tech))
-            && current.zip(projected).is_some_and(|(current, projected)| {
-                current.value != projected.value
-                    && self.city_site_value(1, 15, 40) == Some(projected.value)
-            })
-            && self.players[1].government == Government::ANARCHY
-            && self.players[1].rates == [60, 40, 0]
+        assert!(
+            goal.requirement()
+                .is_some_and(|tech| !self.has_tech(1, tech))
+        );
+        assert!(current.zip(projected).is_some_and(|(current, projected)| {
+            current.value != projected.value
+                && self.city_site_value(1, 15, 40) == Some(projected.value)
+        }));
+        assert_eq!(self.players[1].government, Government::ANARCHY);
+        assert_eq!(self.players[1].rates, [60, 40, 0]);
     }
 
-    pub fn ai_settlement_value_test(&mut self) -> bool {
+    pub fn ai_settlement_value_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         for tile in &mut self.tiles {
@@ -171,14 +173,16 @@ impl Simulation {
             .city_site_result(1, home.0, home.1, Government::COMMUNISM, &reservations)
             .is_some_and(|site| site.value < baseline.unwrap());
         self.tile_mut(home.0, home.1).pollution = true;
-        rounded && crowded && self.city_site_value(1, home.0, home.1).is_none()
+        assert!(rounded);
+        assert!(crowded);
+        assert!(self.city_site_value(1, home.0, home.1).is_none());
     }
 }
 
 impl Simulation {}
 
 impl Simulation {
-    pub fn settlement_reservation_order_test(&mut self) -> bool {
+    pub fn settlement_reservation_order_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.settlement_targets.clear();
@@ -244,6 +248,10 @@ impl Simulation {
             });
         let reserved =
             self.settlement_citymap(1, None)[self.map_wrap.index(first.0, first.1)] == -1;
-        source_first && source_next && overlap_rejected && stored && reserved
+        assert!(source_first);
+        assert!(source_next);
+        assert!(overlap_rejected);
+        assert!(stored);
+        assert!(reserved);
     }
 }

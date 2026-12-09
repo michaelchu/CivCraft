@@ -212,7 +212,7 @@ fn destroyed_or_captured_cities_remain_at_last_observed_state() {
 #[test]
 fn sea_map_copies_the_sellers_visual_snapshot_not_live_world() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.map_snapshot_test());
+    game.map_snapshot_test();
     assert_eq!(game.render_tile(23, 36).terrain, Terrain::Sea);
     assert_eq!(game.tile(23, 36).terrain, Terrain::Ocean);
 }

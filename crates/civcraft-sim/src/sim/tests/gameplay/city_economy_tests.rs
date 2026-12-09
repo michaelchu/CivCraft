@@ -74,7 +74,7 @@ impl Simulation {
         )
     }
 
-    pub fn barbarian_output_waste_test(&mut self) -> bool {
+    pub fn barbarian_output_waste_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.flatten_terrain(Terrain::Grassland);
@@ -91,10 +91,13 @@ impl Simulation {
         let ordinary =
             self.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM)
                 == (0, 0);
-        no_center && base && courthouse && ordinary
+        assert!(no_center);
+        assert!(base);
+        assert!(courthouse);
+        assert!(ordinary);
     }
 
-    pub fn city_output_rules_test(&mut self) -> bool {
+    pub fn city_output_rules_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.city_records.clear_rapture();
@@ -161,17 +164,17 @@ impl Simulation {
         city.was_happy = true;
         let celebrating_trade = self.city_tile_yields(&city, city.x, city.y, true, None).2;
         let celebration = celebrating_trade == ordinary_trade + 1;
-        center
-            && minimum
-            && harbor
-            && pyramids
-            && commerce
-            && feudalism_has_no_extra_trade
-            && waste
-            && celebration
+        assert!(center);
+        assert!(minimum);
+        assert!(harbor);
+        assert!(pyramids);
+        assert!(commerce);
+        assert!(feudalism_has_no_extra_trade);
+        assert!(waste);
+        assert!(celebration);
     }
 
-    pub fn industrial_output_test(&mut self) -> bool {
+    pub fn industrial_output_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         let home = (10, 24);
@@ -210,7 +213,12 @@ impl Simulation {
         city.buildings
             .retain(|&building| !matches!(building, Building::FACTORY | Building::MFG_PLANT));
         let no_industry = self.city_yields(&city).1 == baseline;
-        baseline > 3 && factory && manufacturing && powered && no_stacking && no_industry
+        assert!(baseline > 3);
+        assert!(factory);
+        assert!(manufacturing);
+        assert!(powered);
+        assert!(no_stacking);
+        assert!(no_industry);
     }
 
     pub fn city_worker_lifecycle_test(&self) -> (bool, bool, bool) {
@@ -254,7 +262,7 @@ impl Simulation {
 }
 
 impl Simulation {
-    pub fn ai_city_manager_test(&self) -> bool {
+    pub fn ai_city_manager_test(&self) {
         let mut scratch = self.clone();
         scratch.units.clear();
         scratch.cities.clear();
@@ -277,10 +285,12 @@ impl Simulation {
             .take(arranged.worked_tiles.len())
             .map(|(_, _, x, y)| (x, y))
             .collect();
-        arranged.worked_tiles.len() + arranged.specialists.iter().sum::<i32>() as usize == 6
-            && !output.disorder
-            && output.food_surplus(6, output.support.food) >= 0
-            && arranged.worked_tiles != city.worked_tiles
-            && arranged.worked_tiles == expected
+        assert!(
+            arranged.worked_tiles.len() + arranged.specialists.iter().sum::<i32>() as usize == 6
+        );
+        assert!(!output.disorder);
+        assert!(output.food_surplus(6, output.support.food) >= 0);
+        assert!(arranged.worked_tiles != city.worked_tiles);
+        assert_eq!(arranged.worked_tiles, expected);
     }
 }

@@ -550,7 +550,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_defender_forecast_test(&mut self) -> bool {
+    pub fn ai_defender_forecast_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.ground_targets.clear();
@@ -596,7 +596,9 @@ impl Simulation {
                 && u.veteran > 0
                 && u.hp >= u.kind.stats().hp
         });
-        immediate && musketman_buildable && prepared
+        assert!(immediate);
+        assert!(musketman_buildable);
+        assert!(prepared);
     }
 }
 

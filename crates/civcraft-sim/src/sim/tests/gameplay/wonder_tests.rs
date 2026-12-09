@@ -65,7 +65,7 @@ impl Simulation {
         )
     }
 
-    pub fn theatre_output_test(&mut self) -> bool {
+    pub fn theatre_output_test(&mut self) {
         let (x, y) = (self.cities[0].x, self.cities[0].y);
         let width = self.map_wrap.width();
         let (tx, ty) = ((x + 8).rem_euclid(width), y);
@@ -84,6 +84,8 @@ impl Simulation {
         self.cities[1]
             .buildings
             .retain(|&b| b != Building::SHAKESPEARES_THEATER);
-        theatre && luxury(self, 0) == 0 && luxury(self, 2) == 3
+        assert!(theatre);
+        assert_eq!(luxury(self, 0), 0);
+        assert_eq!(luxury(self, 2), 3);
     }
 }

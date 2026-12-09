@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn transported_workers_build_oil_platforms_but_not_land_improvements() {
         let game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.transport_worker_actions_test());
+        game.transport_worker_actions_test();
     }
 
     #[test]

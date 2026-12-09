@@ -816,10 +816,10 @@ impl Simulation {
         (self.random.legacy, self.random.native) = snapshot;
     }
 
-    /// Reports whether the native random stream remains usable in unit tests state.
+    /// Checks the native random stream is seeded per world and matches the
+    /// fc_srand/fc_rand oracle.
     #[cfg(test)]
-    #[allow(dead_code)]
-    pub fn native_random_stream_test(&mut self) -> bool {
+    pub fn native_random_stream_test(&mut self) {
         let same = Self::new(crate::mapgen::generate_with_wrap(
             self.world_seed,
             self.map_wrap,
@@ -849,7 +849,10 @@ impl Simulation {
         let before = self.random_snapshot();
         let trivial =
             self.rand_below(0) == 0 && self.rand_below(1) == 0 && self.random_snapshot() == before;
-        reproducible && seed_matters && equal && trivial
+        assert!(reproducible);
+        assert!(seed_matters);
+        assert!(equal);
+        assert!(trivial);
     }
 
     /// Checks whether a player has unlocked a unit kind.

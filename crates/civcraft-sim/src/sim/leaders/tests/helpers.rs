@@ -11,7 +11,7 @@ impl super::Simulation {
         })
     }
 
-    pub fn ai_zero_attack_carrier_path_test(&mut self) -> bool {
+    pub fn ai_zero_attack_carrier_path_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.prune_unit_ai_state();
@@ -25,10 +25,12 @@ impl super::Simulation {
             .iter()
             .any(|&(cost, x, y)| (x, y) == blocker && cost > 0);
         let target = self.pf_default_action(UnitKind::Carrier, HUMAN, blocker, true, true, false);
-        endpoint
-            && UnitKind::Carrier.stats().attack > 0
-            && target == super::PfAction::Attack
-            && self.leader_paths(&unit, None).costs[self.map_wrap.index(blocker.0, blocker.1)]
+        assert!(endpoint);
+        assert!(UnitKind::Carrier.stats().attack > 0);
+        assert_eq!(target, super::PfAction::Attack);
+        assert!(
+            self.leader_paths(&unit, None).costs[self.map_wrap.index(blocker.0, blocker.1)]
                 < i32::MAX
+        );
     }
 }

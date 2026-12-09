@@ -145,7 +145,7 @@ impl Simulation {
         (assigned_cap && bomber_stays_at_base, skipped, refueled)
     }
 
-    pub fn ai_embarked_paradrop_danger_test(&mut self) -> bool {
+    pub fn ai_embarked_paradrop_danger_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.players[1].known = vec![Tech::BRONZE_WORKING];
@@ -167,9 +167,8 @@ impl Simulation {
         let ferry = self.spawn_unit(HUMAN, UnitKind::Transport, sea.0, sea.1);
         let infantry = self.spawn_unit(HUMAN, UnitKind::Warrior, sea.0, sea.1);
         let marine = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-        if !self.board_specific_ship(infantry, ferry) || !self.board_specific_ship(marine, ferry) {
-            return false;
-        }
+        assert!(self.board_specific_ship(infantry, ferry));
+        assert!(self.board_specific_ship(marine, ferry));
         self.tile_mut(sea.0, sea.1).known_by.set(1, false);
         let city = self.cities[0].clone();
         let arrival = |sim: &Self, id| {
@@ -203,7 +202,10 @@ impl Simulation {
         );
         let anticipated = arrival(self, para) == Some(0);
         let after = self.unit_by_id(para).map(|u| (u.x, u.y));
-        transported && airborne && anticipated && before == after
+        assert!(transported);
+        assert!(airborne);
+        assert!(anticipated);
+        assert_eq!(before, after);
     }
 }
 

@@ -297,7 +297,7 @@ fn native_pair_spam_delays_first_ai_offer_without_delaying_human_offers() {
 #[test]
 fn cached_diplomatic_intelligence_changes_real_negotiation_commands() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.ai_diplomatic_intelligence_test());
+    game.ai_diplomatic_intelligence_test();
 }
 
 #[test]
@@ -380,9 +380,9 @@ fn shared_ally_greed_discount_is_a_phase_snapshot() {
 #[test]
 fn treaty_map_and_city_clause_fixtures_use_negotiated_terms() {
     let fresh = || Simulation::new(crate::test_support::seeded_map());
-    assert!(fresh().treaty_map_test());
-    assert!(fresh().city_clause_test());
-    assert!(fresh().city_clause_bundle_test());
+    fresh().treaty_map_test();
+    fresh().city_clause_test();
+    fresh().city_clause_bundle_test();
 }
 
 #[test]
@@ -485,7 +485,7 @@ fn positive_most_hated_target_still_suppresses_source_offer_cadence() {
 #[test]
 fn phase_love_and_gift_response_match_reference_integer_order() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.ai_diplomatic_love_test());
+    game.ai_diplomatic_love_test();
 }
 
 #[test]
@@ -702,7 +702,7 @@ fn balanced_trades_do_not_count_as_all_beneficial_gifts() {
 #[test]
 fn treaty_giver_policies_alliance_jump_and_senate_callback_match_source() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.ai_treaty_policy_test());
+    game.ai_treaty_policy_test();
 }
 
 #[test]

@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn sea_map_transfers_the_sellers_last_observation() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.map_snapshot_test());
+        game.map_snapshot_test();
     }
 
     #[test]

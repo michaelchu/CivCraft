@@ -78,7 +78,7 @@ impl Simulation {
         )
     }
 
-    pub fn ai_treaty_policy_test(&mut self) -> bool {
+    pub fn ai_treaty_policy_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -128,11 +128,13 @@ impl Simulation {
         let declared = self.players[1].government == Government::ANARCHY
             && self.at_war(1, HUMAN)
             && !self.ai.memory.pending_war_targets.contains_key(&1);
-        received && compensated && declared
+        assert!(received);
+        assert!(compensated);
+        assert!(declared);
     }
 
     #[cfg(test)]
-    pub fn ai_diplomatic_intelligence_test(&mut self) -> bool {
+    pub fn ai_diplomatic_intelligence_test(&mut self) {
         self.units.clear();
         self.turn = 30;
         for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
@@ -158,11 +160,14 @@ impl Simulation {
         self.refresh_diplomatic_intelligence();
         let agreed = self.apply(Command::Negotiate(1, Pact::Alliance))
             && self.pact(HUMAN, 1) == Pact::Alliance;
-        remembered && broken && held && agreed
+        assert!(remembered);
+        assert!(broken);
+        assert!(held);
+        assert!(agreed);
     }
 
     #[cfg(test)]
-    pub fn ai_observer_incident_cadence_test(&mut self) -> bool {
+    pub fn ai_observer_incident_cadence_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (18, 24)), (2, (28, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -190,11 +195,16 @@ impl Simulation {
         self.advance_diplomatic_offers();
         let paced = self.pact_offer(1).is_none()
             && self.ai.memory.diplomatic_memory[&(1, HUMAN)].asked_peace == 11;
-        fogged && stealth && detected && offended && offered && paced
+        assert!(fogged);
+        assert!(stealth);
+        assert!(detected);
+        assert!(offended);
+        assert!(offered);
+        assert!(paced);
     }
 
     #[cfg(test)]
-    pub fn ai_diplomatic_love_test(&mut self) -> bool {
+    pub fn ai_diplomatic_love_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -220,10 +230,13 @@ impl Simulation {
         let mut gift = TreatyOffer::default();
         gift.terms[0].gold = 110;
         let accepted = self.execute_offer(HUMAN, 1, &gift);
-        growth && resentment && accepted && self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -200
+        assert!(growth);
+        assert!(resentment);
+        assert!(accepted);
+        assert_eq!(self.diplomacy.relations[&(HUMAN, 1)].trust[1], -200);
     }
 
-    pub fn ai_space_strategy_test(&mut self) -> bool {
+    pub fn ai_space_strategy_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -242,10 +255,11 @@ impl Simulation {
             && self.allied(HUMAN, 1);
         self.advance_ai_war_plans();
         let quiet = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000;
-        warned && quiet
+        assert!(warned);
+        assert!(quiet);
     }
 
-    pub fn city_clause_test(&mut self) -> bool {
+    pub fn city_clause_test(&mut self) {
         self.units.clear();
         // This fixture exercises server-side clause validation and transfer;
         // AI acceptance of city clauses has its own C2C3-specific checks.
@@ -257,9 +271,7 @@ impl Simulation {
         let capital = self.cities[1].id;
         let id = self.cities[2].id;
         let value = self.city_clause_value(&self.cities[2], HUMAN);
-        if value <= 0 {
-            return false;
-        }
+        assert!(value > 0, "city clause has no value");
         let seller_gold = self.players[1].gold;
         self.players[HUMAN].gold = value;
         let mut offer = TreatyOffer::default();
@@ -276,14 +288,14 @@ impl Simulation {
             && self.players[HUMAN].gold == value
             && self.cities[1].owner == 1;
         let executed = self.execute_offer(HUMAN, 1, &offer);
-        rejected
-            && executed
-            && self.players[HUMAN].gold == 0
-            && self.players[1].gold == seller_gold + value
-            && self.cities[2].owner == HUMAN
+        assert!(rejected);
+        assert!(executed);
+        assert_eq!(self.players[HUMAN].gold, 0);
+        assert_eq!(self.players[1].gold, seller_gold + value);
+        assert_eq!(self.cities[2].owner, HUMAN);
     }
 
-    pub fn treaty_map_test(&mut self) -> bool {
+    pub fn treaty_map_test(&mut self) {
         self.units.clear();
         // Freeciv prices maps outside peace (pplayers_in_peace).
         self.sign_pact(HUMAN, 1, Pact::War);
@@ -338,10 +350,12 @@ impl Simulation {
             && !self.tile(sea.0, sea.1).visible
             && !self.tile(land.0, land.1).visible
             && self.diplomacy.vision_recipients(1) == [1];
-        refused && paid && world
+        assert!(refused);
+        assert!(paid);
+        assert!(world);
     }
 
-    pub fn city_clause_bundle_test(&mut self) -> bool {
+    pub fn city_clause_bundle_test(&mut self) {
         self.units.clear();
         // Keep this fixture focused on atomic server validation/transfer;
         // C2C3 AI refusal rules are tested separately.
@@ -387,10 +401,10 @@ impl Simulation {
         self.cities[2]
             .buildings
             .retain(|building| *building != Building::PALACE);
-        rejected
-            && self.execute_offer(HUMAN, 1, &offer)
-            && self.players[HUMAN].gold == 20_000 - total
-            && self.cities[2].owner == HUMAN
-            && self.tile(point.0, point.1).seen
+        assert!(rejected);
+        assert!(self.execute_offer(HUMAN, 1, &offer));
+        assert_eq!(self.players[HUMAN].gold, 20_000 - total);
+        assert_eq!(self.cities[2].owner, HUMAN);
+        assert!(self.tile(point.0, point.1).seen);
     }
 }

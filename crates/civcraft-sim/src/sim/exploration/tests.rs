@@ -22,7 +22,7 @@ fn world() -> Simulation {
 
 #[test]
 fn human_warriors_and_ships_explore_but_fuelled_and_losing_hp_types_cannot_activate_it() {
-    assert!(world().ai_exploration_legality_test());
+    world().ai_exploration_legality_test();
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn automate_command_acts_immediately_when_unit_has_moves_left() {
 
 #[test]
 fn idle_ai_military_and_ferries_use_frontier_exploration() {
-    assert!(world().ai_idle_exploration_test());
+    world().ai_idle_exploration_test();
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn end_of_turn_danger_uses_native_combined_attack_and_terrain_defense() {
 #[test]
 fn exploration_fixture_uses_real_automation_and_movement() {
     let mut game = world();
-    assert!(game.ai_exploration_test());
+    game.ai_exploration_test();
 }
 
 #[test]

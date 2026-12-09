@@ -5,7 +5,7 @@ use super::super::{Building, Terrain, UnitKind};
 use super::*;
 
 impl super::Simulation {
-    pub fn ai_tax_manager_test(&mut self) -> bool {
+    pub fn ai_tax_manager_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.war_plans.clear();
@@ -80,7 +80,12 @@ impl super::Simulation {
         self.players[1].government = Government::ANARCHY;
         self.choose_ai_rates(1);
         let anarchy = self.players[1].rates == saved;
-        ordinary && refill && rich && war && future && anarchy
+        assert!(ordinary);
+        assert!(refill);
+        assert!(rich);
+        assert!(war);
+        assert!(future);
+        assert!(anarchy);
     }
 
     pub fn ai_tax_phase_test(&mut self) -> (bool, bool) {

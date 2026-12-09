@@ -148,7 +148,7 @@ fn player_research_keeps_the_selected_goal_after_an_advance() {
 #[test]
 fn switching_respects_investment_and_exempts_discovery_overflow() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.ai_research_switching_test());
+    game.ai_research_switching_test();
 }
 
 /// Mirrors the civ2civ3 ruleset behavior.

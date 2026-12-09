@@ -5,7 +5,7 @@ use super::{Simulation, Tech};
 #[test]
 fn unset_goal_roundtrips_without_becoming_an_invention_or_current_target() {
     let game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.native_unset_goal_save_test());
+    game.native_unset_goal_save_test();
 }
 
 #[test]

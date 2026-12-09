@@ -59,7 +59,7 @@ impl Simulation {
         (prepended && arrival, ownership, cities)
     }
 
-    pub fn native_cargo_order_test(&mut self) -> bool {
+    pub fn native_cargo_order_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.sync_list_order();
@@ -76,18 +76,19 @@ impl Simulation {
             .collect::<Vec<_>>()
             == [second, first];
         let reboarded = self.board_or_deboard(second) && self.board_or_deboard(second);
-        boarded
-            && order
-            && reboarded
-            && self
-                .cargo_units_ordered(boat)
+        assert!(boarded);
+        assert!(order);
+        assert!(reboarded);
+        assert!(
+            self.cargo_units_ordered(boat)
                 .map(|unit| unit.id)
                 .collect::<Vec<_>>()
                 == [first, second]
-            && self.valid_cargo_order()
+        );
+        assert!(self.valid_cargo_order());
     }
 
-    pub fn native_city_activity_order_test(&mut self) -> bool {
+    pub fn native_city_activity_order_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.sync_list_order();
@@ -129,6 +130,7 @@ impl Simulation {
             .iter()
             .filter(|unit| unit.kind == UnitKind::Warrior)
             .count();
-        first_unit_home == Some(expected_first_city) && warrior_count == 2
+        assert_eq!(first_unit_home, Some(expected_first_city));
+        assert_eq!(warrior_count, 2);
     }
 }

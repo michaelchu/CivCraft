@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn combat_population_test(&mut self) -> bool {
+    pub fn combat_population_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         // Isolate population and automatic rearrangement from random terrain.
@@ -74,6 +74,10 @@ impl Simulation {
         self.cities[target].size = 1;
         self.cities[target].specialists = [0; 3];
         self.apply_combat_population_loss(&attacker, nx, ny);
-        light_attack && walls && great_wall && exposed && self.cities[target].size == 1
+        assert!(light_attack);
+        assert!(walls);
+        assert!(great_wall);
+        assert!(exposed);
+        assert_eq!(self.cities[target].size, 1);
     }
 }

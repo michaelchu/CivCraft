@@ -182,7 +182,7 @@ fn first_contact_skips_the_first_decrement_and_common_allies_start_at_peace() {
 #[test]
 fn observer_incidents_and_offer_cadence_work_together() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.ai_observer_incident_cadence_test());
+    game.ai_observer_incident_cadence_test();
 }
 
 #[test]

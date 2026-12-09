@@ -58,7 +58,7 @@ impl Simulation {
         (positive, negative, precision)
     }
 
-    pub fn ai_research_switching_test(&mut self) -> bool {
+    pub fn ai_research_switching_test(&mut self) {
         self.units.clear();
         let home = (10, 24);
         for (x, y) in super::terrain_work::neighbors(home.0, home.1).chain([home]) {
@@ -96,7 +96,7 @@ impl Simulation {
             let (_, want, current) = self.select_ai_research(1);
             want - current > 3
         }) else {
-            return false;
+            panic!("ai_research_switching_test: no match for `(_, want, current)`");
         };
         self.players[1].researching = alternative;
         let near_completion = self.target_cost(1, alternative) - 1;
@@ -111,10 +111,13 @@ impl Simulation {
         self.players[1].research = 3;
         self.ai.memory.free_bulbs.insert(1, 3);
         self.manage_ai_research(1);
-        held && switched && self.players[1].researching == best && self.players[1].research == 3
+        assert!(held);
+        assert!(switched);
+        assert_eq!(self.players[1].researching, best);
+        assert_eq!(self.players[1].research, 3);
     }
 
-    pub fn native_unset_goal_save_test(&self) -> bool {
+    pub fn native_unset_goal_save_test(&self) {
         let mut game = self.clone();
         let human_goal = game.players[HUMAN].research_goal;
         let command_guard = !game.apply(Command::Research(Tech::UNSET))
@@ -139,7 +142,9 @@ impl Simulation {
         let invalid_known =
             game.save_campaign(&path).is_ok() && Self::load_campaign(&path).is_err();
         let _ = std::fs::remove_file(path);
-        command_guard && roundtrip && invalid_known
+        assert!(command_guard);
+        assert!(roundtrip);
+        assert!(invalid_known);
     }
 
     pub fn native_research_phase_test(&self) -> (bool, bool, bool, bool) {

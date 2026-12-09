@@ -1297,13 +1297,13 @@ fn combat_firepower_uses_selected_ruleset_unit_flags() {
 #[test]
 fn civilian_peace_borders_follow_ruleset_flags_and_still_exclude_foreign_stacks() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.civilian_border_test());
+    game.civilian_border_test();
 }
 
 #[test]
 fn movement_rates_scale_damage_before_effects_and_use_whole_move_class_minima() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.damaged_movement_test());
+    game.damaged_movement_test();
     game.players[HUMAN]
         .known
         .retain(|&tech| tech != Tech::NUCLEAR_POWER);

@@ -155,7 +155,7 @@ fn domestic_wants_penalize_discarding_invested_unit_production() {
 #[test]
 fn growth_and_expansion_options_remain_available_to_city_advisor() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert!(game.ai_growth_expansion_test());
+    game.ai_growth_expansion_test();
 }
 
 #[test]

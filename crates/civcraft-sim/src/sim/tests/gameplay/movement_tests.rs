@@ -4,7 +4,7 @@ use super::super::normal_paths::GotoTask;
 use super::*;
 
 impl Simulation {
-    pub fn remembered_route_test(&mut self) -> bool {
+    pub fn remembered_route_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         for tile in &mut self.tiles {
@@ -45,7 +45,9 @@ impl Simulation {
             route.len() == 2 && self.plan_route(&warrior, goal.0, goal.1, true) == route;
         self.tile_mut(bridge.0, bridge.1).visible = true;
         let updated = self.plan_route(&warrior, goal.0, goal.1, true);
-        remembered && updated.len() == 2 && updated != route
+        assert!(remembered);
+        assert_eq!(updated.len(), 2);
+        assert!(updated != route);
     }
 
     pub fn nested_cargo_rescue_test(&mut self) -> (bool, bool, bool) {
@@ -406,7 +408,7 @@ impl Simulation {
         )
     }
 
-    pub fn civilian_border_test(&mut self) -> bool {
+    pub fn civilian_border_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         for tile in &mut self.tiles {
@@ -422,9 +424,7 @@ impl Simulation {
         self.create_city(1, 20, 40);
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.diplomacy_test_tick(16);
-        if self.pact(HUMAN, 1) != Pact::Peace {
-            return false;
-        }
+        assert_eq!(self.pact(HUMAN, 1), Pact::Peace);
         let home = (10, 24);
         let goal = offset_native_by_map(home.0, home.1, 1, 0);
         for (kind, allowed) in [
@@ -454,19 +454,21 @@ impl Simulation {
             let unit = self.units.last().unwrap().clone();
             let planned = self.plan_route(&unit, goal.0, goal.1, true);
             let moved = self.try_move_unit_by_offset(id, 1, 0) == MoveResult::Moved;
-            if planned.is_empty() == allowed || moved != allowed {
-                return false;
-            }
+            assert_eq!(planned.is_empty(), !allowed);
+            assert_eq!(moved, allowed);
         }
         self.units.clear();
         self.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
         self.tile_mut(goal.0, goal.1).terrain = Terrain::Grassland;
         let explorer = self.spawn_unit(HUMAN, UnitKind::Explorer, home.0, home.1);
         self.spawn_unit(1, UnitKind::Warrior, goal.0, goal.1);
-        self.try_move_unit_by_offset(explorer, 1, 0) == MoveResult::Blocked
+        assert_eq!(
+            self.try_move_unit_by_offset(explorer, 1, 0),
+            MoveResult::Blocked
+        );
     }
 
-    pub fn damaged_movement_test(&mut self) -> bool {
+    pub fn damaged_movement_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.players[HUMAN]
@@ -496,12 +498,13 @@ impl Simulation {
         ship.hp = ship.max_hit_points();
         self.players[HUMAN].known.push(Tech::NUCLEAR_POWER);
         let ship = self.unit_by_id(ship_id).unwrap();
-        restored
-            && self.unit_move_rate(ship)
-                == ship.kind.stats().moves * MOVE_FRAGMENTS + MOVE_FRAGMENTS
+        assert!(restored);
+        assert!(
+            self.unit_move_rate(ship) == ship.kind.stats().moves * MOVE_FRAGMENTS + MOVE_FRAGMENTS
+        );
     }
 
-    pub fn ai_source_goto_test(&mut self) -> bool {
+    pub fn ai_source_goto_test(&mut self) {
         self.set_random_seed(1);
         self.units.clear();
         self.cities.clear();
@@ -550,11 +553,11 @@ impl Simulation {
         let defender = self.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
         self.goto_orders.set(id, (20, 40));
         let result = self.ai_goto_unit(id, target, GotoTask::Attack);
-        risky_detour
-            && sailed
-            && result.alive
-            && result.moved
-            && self.units.iter().all(|unit| unit.id != defender)
-            && self.goto_orders.get(id) == Some((20, 40))
+        assert!(risky_detour);
+        assert!(sailed);
+        assert!(result.alive);
+        assert!(result.moved);
+        assert!(self.units.iter().all(|unit| unit.id != defender));
+        assert_eq!(self.goto_orders.get(id), Some((20, 40)));
     }
 }

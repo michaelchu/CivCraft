@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn cargo_appends_on_boarding_and_reboarding_independently_of_unit_creation() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.native_cargo_order_test());
+        game.native_cargo_order_test();
     }
 
     #[test]
@@ -634,7 +634,7 @@ mod tests {
     #[test]
     fn city_activity_uses_native_list_then_random_selection_after_conversion() {
         let mut game = city_activity_order_game();
-        assert!(game.native_city_activity_order_test());
+        game.native_city_activity_order_test();
     }
 
     #[test]

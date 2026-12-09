@@ -506,7 +506,7 @@ impl super::Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_government_cache_test(&mut self) -> bool {
+    pub fn ai_government_cache_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.government_cache.clear();
@@ -548,13 +548,13 @@ impl super::Simulation {
         self.refresh_government_advisor(1);
         let recomputed = self.ai.memory.government_cache[&1].evaluated_turn == self.turn
             && self.ai.memory.government_cache[&1].scores != before.scores;
-        wanted
-            && available
-            && held
-            && recomputed
-            && before.next_evaluation == 5
-            && self.players[1].government == Government::DESPOTISM
-            && self.players[1].rates == [60, 40, 0]
+        assert!(wanted);
+        assert!(available);
+        assert!(held);
+        assert!(recomputed);
+        assert_eq!(before.next_evaluation, 5);
+        assert_eq!(self.players[1].government, Government::DESPOTISM);
+        assert_eq!(self.players[1].rates, [60, 40, 0]);
     }
 }
 

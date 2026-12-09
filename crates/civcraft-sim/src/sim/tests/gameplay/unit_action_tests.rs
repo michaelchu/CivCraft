@@ -82,7 +82,7 @@ impl Simulation {
         self.spawn_unit(HUMAN, UnitKind::Worker, x, y)
     }
 
-    pub fn transport_worker_actions_test(&self) -> bool {
+    pub fn transport_worker_actions_test(&self) {
         let mut game = self.clone();
         game.units.clear();
         game.cities.clear();
@@ -106,13 +106,13 @@ impl Simulation {
         for _ in 0..10 {
             game.progress_player_unit_activities(HUMAN);
         }
-
-        gated
-            && started
-            && boarded
-            && game.tile(10, 24).oil_platform
-            && game
-                .unit_by_id(worker)
+        assert!(gated);
+        assert!(started);
+        assert!(boarded);
+        assert!(game.tile(10, 24).oil_platform);
+        assert!(
+            game.unit_by_id(worker)
                 .is_some_and(|unit| unit.work_kind.is_none() && unit.transport == Some(ship))
+        );
     }
 }

@@ -4,7 +4,7 @@ use super::super::exploration::ExploreResult;
 use super::*;
 
 impl Simulation {
-    pub fn ai_reserve_test(&mut self) -> bool {
+    pub fn ai_reserve_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.war_plans.clear();
@@ -49,7 +49,7 @@ impl Simulation {
         // technology; Workers have no Conquests upgrade successor.
         self.spawn_unit(1, UnitKind::Catapult, home.0, home.1);
         let Some((_, price)) = self.paid_upgrade(self.units.last().unwrap()) else {
-            return false;
+            panic!("ai_reserve_test: no match for `Some((_, price))`");
         };
         self.players[1].gold = self.strategic_priorities(1).gold_reserve;
         self.choose_ai_rates(1);
@@ -65,10 +65,12 @@ impl Simulation {
         self.players[1].gold = price + target + 1;
         self.spend_ai_defense_gold(1);
         self.choose_ai_rates(1);
-        refilling && self.ai_gold_reserve(1) == 2 && self.players[1].rates[1] <= refill_tax
+        assert!(refilling);
+        assert_eq!(self.ai_gold_reserve(1), 2);
+        assert!(self.players[1].rates[1] <= refill_tax);
     }
 
-    pub fn civilian_upgrade_roster_test(&mut self) -> bool {
+    pub fn civilian_upgrade_roster_test(&mut self) {
         self.units.clear();
         let home = (10, 24);
         self.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
@@ -76,13 +78,13 @@ impl Simulation {
         let worker = self.spawn_unit(1, UnitKind::Worker, home.0, home.1);
         let settler = self.spawn_unit(1, UnitKind::Settler, home.0, home.1);
         self.players[1].gold = i32::MAX;
-        [worker, settler].into_iter().all(|id| {
+        assert!([worker, settler].into_iter().all(|id| {
             self.unit_by_id(id)
                 .is_some_and(|unit| self.paid_upgrade(unit).is_none())
-        })
+        }));
     }
 
-    pub fn ai_ground_invasion_test(&mut self) -> bool {
+    pub fn ai_ground_invasion_test(&mut self) {
         let (infantry, bomber, city) = self.ai_ground_invasion_fixture();
         let target = self.city_by_id(city).unwrap();
         let actor = self.unit_by_id(infantry).unwrap();
@@ -95,26 +97,32 @@ impl Simulation {
         // make a one-way attack unrecoverable. Validate the assigned ground
         // force and city-occupation role directly instead of asserting AI
         // mission priority or a successful random combat outcome.
-        distant && source_force
+        assert!(distant);
+        assert!(source_force);
     }
 
-    pub fn ai_aircraft_advisor_test(&mut self) -> bool {
+    pub fn ai_aircraft_advisor_test(&mut self) {
         let (fighter, victim) = self.ai_aircraft_advisor_fixture();
         let plane = self.unit_by_id(fighter).unwrap().clone();
         let target = self.unit_by_id(victim).unwrap();
         // Confirm imported aircraft fuel/range and Oil build requirements.
         // Target profitability and whether the AI launches are policy
         // choices not specified by the Conquests unit roster.
-        plane.kind.fuel_capacity() > 0
-            && self.map_distance(plane.x, plane.y, target.x, target.y)
+        assert!(plane.kind.fuel_capacity() > 0);
+        assert!(
+            self.map_distance(plane.x, plane.y, target.x, target.y)
                 <= plane.kind.operational_range()
-            && plane.kind.required_resources().contains(&Resource::Oil)
+        );
+        assert!(plane.kind.required_resources().contains(&Resource::Oil));
     }
 
-    pub fn nuclear_ai_role_test(&self) -> bool {
-        !super::super::action_rules::unit_has_role(UnitKind::TacticalNuke, "Hunter")
+    pub fn nuclear_ai_role_test(&self) {
+        assert!(!super::super::action_rules::unit_has_role(
+            UnitKind::TacticalNuke,
+            "Hunter"
+        ));
     }
-    pub fn ai_threat_route_cost_test(&mut self) -> bool {
+    pub fn ai_threat_route_cost_test(&mut self) {
         self.units.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Mountains;
@@ -160,10 +168,13 @@ impl Simulation {
         let friendly_roads = self
             .search_route(&friendly, city.0, city.1, false, i32::MAX)
             .is_some_and(|(_, cost)| cost / self.unit_move_rate(&friendly) == 0);
-        rough && open && hostile_roads && friendly_roads
+        assert!(rough);
+        assert!(open);
+        assert!(hostile_roads);
+        assert!(friendly_roads);
     }
 
-    pub fn ai_idle_exploration_test(&mut self) -> bool {
+    pub fn ai_idle_exploration_test(&mut self) {
         let mut explored = true;
         for kind in [UnitKind::Warrior, UnitKind::Caravel] {
             self.units.clear();
@@ -192,10 +203,10 @@ impl Simulation {
                 .any(|unit| unit.id == id && (unit.x, unit.y) != (10, 20))
                 && self.tiles.iter().filter(|tile| tile.known_by[1]).count() > before;
         }
-        explored
+        assert!(explored);
     }
 
-    pub fn ai_exploration_legality_test(&mut self) -> bool {
+    pub fn ai_exploration_legality_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.prune_unit_ai_state();
@@ -260,10 +271,11 @@ impl Simulation {
             self.units.clear();
             self.prune_unit_ai_state();
         }
-        rejected && explored
+        assert!(rejected);
+        assert!(explored);
     }
 
-    pub fn ai_exploration_test(&mut self) -> bool {
+    pub fn ai_exploration_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         for tile in &mut self.tiles {
@@ -306,13 +318,14 @@ impl Simulation {
             .unwrap()
             .moves_left = MOVE_FRAGMENTS;
         self.run_automated_unit(human);
-        constrained
-            && automated
-            && moved
-            && discovered
-            && self
-                .units
+        assert!(constrained);
+        assert!(automated);
+        assert!(moved);
+        assert!(discovered);
+        assert!(
+            self.units
                 .iter()
                 .any(|unit| unit.id == human && !unit.automated)
+        );
     }
 }

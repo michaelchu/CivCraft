@@ -5,7 +5,7 @@ use super::super::villages::BARBARIAN_ONSET;
 use super::*;
 
 impl Simulation {
-    pub fn run_disaster_test(&mut self, nuclear: bool) -> bool {
+    pub fn run_disaster_test(&mut self, nuclear: bool) {
         let index = self
             .cities
             .iter()
@@ -35,10 +35,11 @@ impl Simulation {
                         .offset(city.x, city.y, dx, dy)
                         .is_some_and(|(x, y)| self.tile(x, y).has_contamination(contamination))
                 });
-        city.size == 1 && nearby_contamination
+        assert_eq!(city.size, 1);
+        assert!(nearby_contamination);
     }
 
-    pub fn uprising_test(&mut self, sea: bool, advanced: bool) -> bool {
+    pub fn uprising_test(&mut self, sea: bool, advanced: bool) {
         self.units.clear();
         self.cities.clear();
         if advanced {
@@ -102,9 +103,7 @@ impl Simulation {
             && self.rand_below(30) == 0
             && self.rand_below(100) <= self.players[HUMAN].government.civil_war_chance();
         self.restore_random(snapshot);
-        if !targeted {
-            return false;
-        }
+        assert!(targeted, "sea={sea} advanced={advanced}");
         self.turn = BARBARIAN_ONSET - 1;
         self.summon_barbarians();
         let gated = !self.units.iter().any(|unit| unit.owner == BARBARIANS) && self.tile(x, y).hut;
@@ -137,6 +136,37 @@ impl Simulation {
                     .iter()
                     .any(|unit| unit.kind == expected && unit.transport == Some(boat.id))
             });
-        gated && composition && sea_roster && !self.tile(x, y).hut
+        assert!(
+            gated,
+            "sea={sea} advanced={advanced} roster={:?}",
+            self.units
+                .iter()
+                .map(|unit| (unit.kind, unit.transport))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            composition,
+            "sea={sea} advanced={advanced} roster={:?}",
+            self.units
+                .iter()
+                .map(|unit| (unit.kind, unit.transport))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            sea_roster,
+            "sea={sea} advanced={advanced} roster={:?}",
+            self.units
+                .iter()
+                .map(|unit| (unit.kind, unit.transport))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            !self.tile(x, y).hut,
+            "sea={sea} advanced={advanced} roster={:?}",
+            self.units
+                .iter()
+                .map(|unit| (unit.kind, unit.transport))
+                .collect::<Vec<_>>()
+        );
     }
 }

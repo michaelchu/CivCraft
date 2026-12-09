@@ -47,7 +47,7 @@ mod ai_integration_tests {
         let source_turn = game.turn;
         let source_units = game.units.len();
         let mut isolated = game.clone();
-        assert!(isolated.despotism_upkeep_test());
+        isolated.despotism_upkeep_test();
         assert_eq!(game.turn, source_turn);
         assert_eq!(game.units.len(), source_units);
     }
@@ -96,13 +96,13 @@ mod ai_integration_tests {
                 .unwrap()
                 .clone();
             game.create_city(HUMAN, settler.x, settler.y);
-            assert!(game.run_disaster_test(nuclear));
+            game.run_disaster_test(nuclear);
         }
     }
     #[test]
     fn combat_population_protection_and_native_worker_rearrangement() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.combat_population_test());
+        game.combat_population_test();
     }
     #[test]
     fn fortifications_follow_native_urgency_and_land_sea_effect_classes() {
@@ -125,14 +125,13 @@ mod ai_integration_tests {
     fn uprising_test_targets_the_active_map_topology() {
         for (sea, advanced) in [(false, false), (true, false), (true, true)] {
             let mut game = Simulation::new(crate::test_support::seeded_map());
-            let passed = game.uprising_test(sea, advanced);
-            let roster = game
-                .units
-                .iter()
-                .map(|unit| (unit.kind, unit.transport))
-                .collect::<Vec<_>>();
-            assert!(passed, "sea={sea} advanced={advanced} roster={roster:?}");
+            game.uprising_test(sea, advanced);
         }
+    }
+
+    #[test]
+    fn native_random_stream_is_seeded_per_world_and_matches_the_oracle() {
+        Simulation::new(crate::test_support::seeded_map()).native_random_stream_test();
     }
 
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
@@ -153,7 +152,7 @@ mod ai_integration_tests {
     #[test]
     fn nuclear_ai_role_scenario_matches_the_selected_ruleset_record() {
         let game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.nuclear_ai_role_test());
+        game.nuclear_ai_role_test();
     }
     #[test]
     fn shakespeares_theater_trade_effect_is_local_and_enduring() {
@@ -165,7 +164,7 @@ mod ai_integration_tests {
             .unwrap()
             .id;
         assert!(game.apply(Command::FoundCity(id)));
-        assert!(game.theatre_output_test());
+        game.theatre_output_test();
     }
 
     #[test]
@@ -193,7 +192,7 @@ mod ai_integration_tests {
     #[test]
     fn civilian_upgrade_scenario_has_no_paid_worker_or_settler_successor() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.civilian_upgrade_roster_test());
+        game.civilian_upgrade_roster_test();
     }
 
     #[test]
@@ -207,19 +206,19 @@ mod ai_integration_tests {
     #[test]
     fn threat_route_scenario_checks_hostile_city_entry_cost() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.ai_threat_route_cost_test());
+        game.ai_threat_route_cost_test();
     }
 
     #[test]
     fn ground_invasion_scenario_checks_a_distant_assigned_occupation_force() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.ai_ground_invasion_test());
+        game.ai_ground_invasion_test();
     }
 
     #[test]
     fn aircraft_scenario_checks_fuel_range_and_oil_requirement() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert!(game.ai_aircraft_advisor_test());
+        game.ai_aircraft_advisor_test();
     }
 
     #[test]

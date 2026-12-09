@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn map_snapshot_test(&mut self) -> bool {
+    pub fn map_snapshot_test(&mut self) {
         self.units.clear();
         let (x, y) = (23, 36);
         self.tile_mut(x, y).terrain = Terrain::Sea;
@@ -15,11 +15,12 @@ impl Simulation {
         self.tile_mut(x, y).seen = false;
         self.tile_mut(x, y).known_by.set(HUMAN, false);
         self.transfer_treaty_map(1, HUMAN, TreatyMap::Sea);
-        self.tile(x, y).seen
-            && !self.tile(x, y).visible
-            && self
-                .observed_route_tile(x, y)
+        assert!(self.tile(x, y).seen);
+        assert!(!self.tile(x, y).visible);
+        assert!(
+            self.observed_route_tile(x, y)
                 .is_some_and(|tile| tile.terrain == Terrain::Sea)
+        );
     }
 
     pub fn diplomacy_test_tick(&mut self, turns: i32) {

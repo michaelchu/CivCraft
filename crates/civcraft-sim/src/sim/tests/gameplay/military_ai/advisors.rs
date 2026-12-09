@@ -161,7 +161,7 @@ impl Simulation {
         (quiet, first, defended, police)
     }
 
-    pub fn ai_growth_expansion_test(&mut self) -> bool {
+    pub fn ai_growth_expansion_test(&mut self) {
         self.units.clear();
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Plains;
@@ -197,6 +197,9 @@ impl Simulation {
         let advisor_choice = self.choose_ai_production(1, id);
         self.prepare_ai_city_defenses(1);
         let selected = self.cities[0].production == advisor_choice;
-        aqueduct_extends_city_limit && aqueduct_available && expansion_available && selected
+        assert!(aqueduct_extends_city_limit);
+        assert!(aqueduct_available);
+        assert!(expansion_available);
+        assert!(selected);
     }
 }

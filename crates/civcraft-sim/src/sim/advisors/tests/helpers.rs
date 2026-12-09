@@ -4,7 +4,7 @@ use super::super::super::{Government, Resource, Terrain, offset_native_by_map};
 use super::*;
 
 impl super::Simulation {
-    pub fn ai_happiness_effects_test(&mut self) -> bool {
+    pub fn ai_happiness_effects_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.completed_wonders.clear();
@@ -44,11 +44,14 @@ impl super::Simulation {
         }
         let ranged = self.building_happiness_want(&self.cities[0], Building::HANGING_GARDENS) > 0.0
             && self.building_happiness_want(&self.cities[0], Building::SISTINE_CHAPEL) == 0.0;
-        independent && wartime && removal && ranged
+        assert!(independent);
+        assert!(wartime);
+        assert!(removal);
+        assert!(ranged);
     }
 
     #[cfg(test)]
-    pub fn ai_wonder_advisor_test(&mut self) -> bool {
+    pub fn ai_wonder_advisor_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.completed_wonders.clear();
@@ -77,7 +80,7 @@ impl super::Simulation {
         }
         self.reconcile_city_workers();
         let Some(id) = self.ai_wonder_city(1) else {
-            return false;
+            panic!("ai_wonder_advisor_test: no match for `Some(id)`");
         };
         let city = self
             .cities
@@ -86,13 +89,13 @@ impl super::Simulation {
             .unwrap()
             .clone();
         let Some(choice) = self.wonder_build_choice(&city) else {
-            return false;
+            panic!("ai_wonder_advisor_test: no match for `Some(choice)`");
         };
         let Production::Building(_) = choice.production else {
-            return false;
+            panic!("ai_wonder_advisor_test: no match for `Production::Building(_)`");
         };
         let chosen = self.choose_ai_production(1, id) == choice.production;
         self.change_production(id, choice.production);
-        chosen
+        assert!(chosen);
     }
 }

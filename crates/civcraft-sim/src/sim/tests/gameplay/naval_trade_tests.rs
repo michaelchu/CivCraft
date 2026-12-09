@@ -104,7 +104,7 @@ impl Simulation {
         (submarine, missile, target, doubled)
     }
 
-    pub fn ai_ferry_registry_test(&mut self) -> bool {
+    pub fn ai_ferry_registry_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.ferries = Default::default();
@@ -129,12 +129,12 @@ impl Simulation {
         let boss = self.ferry_boss(ship).unwrap();
         self.remove_units_with_cargo(vec![boss]);
         let death_released = self.ferry_available_count(1) == 1;
-        available
-            && assigned
-            && kept_boss
-            && released
-            && appointed
-            && death_released
-            && self.ai.memory.ferries.valid(&self.units)
+        assert!(available);
+        assert!(assigned);
+        assert!(kept_boss);
+        assert!(released);
+        assert!(appointed);
+        assert!(death_released);
+        assert!(self.ai.memory.ferries.valid(&self.units));
     }
 }
