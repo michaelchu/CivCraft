@@ -11,7 +11,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-civcraft-mapgen = { path = "../civcraft-mapgen" }
+civcraft-mapgen = { path = "../civcraft-mapgen", features = ["test-support"] }
 civcraft-sim = { path = "../civcraft-sim", features = ["scenarios", "test-support"] }
 
 [features]

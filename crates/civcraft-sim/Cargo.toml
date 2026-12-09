@@ -10,7 +10,8 @@ serde_json.workspace = true
 bincode.workspace = true
 
 [dev-dependencies]
-civcraft-mapgen = { path = "../civcraft-mapgen" }
+civcraft-mapgen = { path = "../civcraft-mapgen", features = ["test-support"] }
+civcraft-rules = { path = "../civcraft-rules", features = ["test-support"] }
 
 [features]
 default = []

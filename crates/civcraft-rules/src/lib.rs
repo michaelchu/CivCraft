@@ -6,6 +6,7 @@
 pub mod map_palette;
 pub mod random;
 pub mod rules;
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod world;
 

@@ -75,6 +75,7 @@ desktop-audio = ["desktop", "macroquad/audio", "dep:symphonia", "dep:lewton"]
 
 [dev-dependencies]
 assert_cmd = "2.2"
+civcraft-mapgen = { path = "crates/civcraft-mapgen", features = ["test-support"] }
 serde_json.workspace = true
 civcraft-sim = { path = "crates/civcraft-sim", features = ["test-support"] }
 
