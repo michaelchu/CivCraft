@@ -1,16 +1,17 @@
 # CivCraft Architecture Evaluation (Round 2)
 
-**Date:** 2026-12-09 (evaluated against `main` at `2054e559`, following Round 1 Priorities 1–10 and the 7-crate Cargo workspace split)  
-**Scope:** Read-only architectural evaluation of the `civcraft` 7-crate Cargo workspace (`Cargo.toml`, `crates/*`, `src/`, `tests/`), covering **188,106 LOC across 542 Rust files**.
+**Date:** 2026-12-09 (evaluated against `main` at `2054e559`, following Round 1 Priorities 1–10 and the 7-crate Cargo workspace split; Batch 5 added `civcraft-profile-schema`, making it 8)  
+**Scope:** Read-only architectural evaluation of the `civcraft` 8-crate Cargo workspace (`Cargo.toml`, `crates/*`, `src/`, `tests/`), covering **188,106 LOC across 542 Rust files**.
 
 ---
 
 ## 1. Architecture Overview
 
-`civcraft` is now a 7-crate Rust (`edition = "2024"`, resolver `"3"`) Cargo workspace with compiler-enforced inter-crate layering plus an intra-workspace source scanner ([`src/layering_tests.rs`](../src/layering_tests.rs)):
+`civcraft` is now an 8-crate Rust (`edition = "2024"`, resolver `"3"`) Cargo workspace with compiler-enforced inter-crate layering plus an intra-workspace source scanner ([`src/layering_tests.rs`](../src/layering_tests.rs)):
 
 ```text
-crates/civcraft-tools (0.4k LOC) — ramp_report, profile_diff [deps: serde_json only]
+crates/civcraft-profile-schema (0.1k LOC) — shared TurnProfile schema [deps: serde only]
+crates/civcraft-tools (0.4k LOC) — ramp_report, profile_diff [deps: serde_json + profile-schema]
 
 crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_support
    ├──► crates/civcraft-mapgen (7.8k LOC) — mapgen, world_setup, seeded_map
@@ -30,6 +31,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 | `crates/civcraft-scenarios` | 50 | 10,799 | Deterministic scripted gameplay scenarios (`--scenario`) |
 | `crates/civcraft-mapgen` | 13 | 7,820 | Fractal & OpenSimplex world generators, `world_setup`, `seeded_map` |
 | `crates/civcraft-headless` | 28 | 6,022 | Analytics pipeline/analyzers, headless CLI runner, report reader, optional PNG minimap |
+| `crates/civcraft-profile-schema` | 1 | 52 | The one `TurnProfile`/`ProfileReport` schema, serialized by the sim and read by `civcraft-tools` |
 | `crates/civcraft-tools` | 2 | 440 | Standalone `ramp_report` & `profile_diff` profiling utilities |
 | `tests/` | 1 | 932 | CLI integration test suite (`headless_cli.rs`) |
 | **Total** | **542** | **188,106** | |
@@ -332,14 +334,25 @@ Four small items run in parallel, one branch each, merged into `main`. Workspace
 | **B4** | Done | f2e840a1 (Batch 5) | One `civcraft-profile-schema` `TurnProfile` is serialized by the sim and read by `civcraft-tools`. |
 | **C5** | Done | (verified) | Layering test scans `civcraft_*::` imports; phantom `sim -> mapgen` edge gone. |
 
-Still open after Batch 4:
+### Batch 5 Follow-up: Pre-split Cleanup (2026-12-09)
+
+Four items run in parallel and merged into `main`; workspace and doc tests pass on the merge. `--ui-review` was compared by the C1 session (above the 0.99 threshold, extra diffs only in animated unit sprites) and not re-run on the merged result.
+
+| Finding | Status | Commit(s) | Summary |
+| :---: | :---: | :---: | :--- |
+| **B4** | Done | `f2e840a1` | One `TurnProfile` in the new `civcraft-profile-schema` crate. |
+| **C1** | Partial | `4d55057a` | Deal, city banner, Terrain Info and culture text moved to the client; the diplomacy meeting's `attitude` and `workers` text remains. |
+| **C4** | Partial | `f486d6e6` | Treaty symmetry and era-gate rules read from the sim; view-diffing and client notices wait for an owner decision. |
+| **D9** | Partial | `6772e48b` | `seeded_map` migration verified done by `2fd1cc08`; the `civcraft-sim` crate split remains. |
+
+Still open after Batch 5:
 
 - **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the `Game` decomposition.
 - **A2, D9:** subsystem folders and the `civcraft-sim` crate split ([`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)).
 - **B2:** wider pathfinder consolidation.
 - **C1:** `client_views`/`ui_review` still in the sim crate; the diplomacy meeting's `attitude` and `workers` text.
 - **C2:** the crate-wide `allow(dead_code)` until the desktop views leave the crate.
-- **C4:** event-based notices need an owner decision (the treaty-symmetry and era-gate copies moved to the sim in Batch 5).
+- **C4:** event-based notices need an owner decision; the `city_screen.rs` cost still reads the raw building cost.
 
 ---
 
