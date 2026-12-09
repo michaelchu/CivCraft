@@ -154,6 +154,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.year_0_hack = true;
     game.set_random_seed(42);
     game.rand_below(1000);
+    game.add_event("A routine notice.");
     game.notifications[0].read = true;
     game.add_contextual_notification(
         "A city was captured.",

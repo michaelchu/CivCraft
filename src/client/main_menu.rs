@@ -164,8 +164,6 @@ fn tiles(panel: Rect, art: Vec2) -> impl Iterator<Item = (Vec2, Vec2)> {
     })
 }
 
-/// Where the buttons end, for what is drawn below them.
-pub(super) const NAV_BOTTOM: f32 = 41.0;
 const LIT: Color = Color::new(0.1, 0.35, 0.65, 1.0);
 const FAINT: Color = Color::new(0.45, 0.4, 0.33, 0.75);
 const PANEL: Vec2 = Vec2::new(380.0, 320.0);

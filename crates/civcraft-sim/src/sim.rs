@@ -612,7 +612,7 @@ impl Simulation {
             ids: ids::Ids {
                 unit: 1,
                 city: 1,
-                notification: 4,
+                notification: 1,
             },
             random: random_state::RandomState {
                 legacy: 0x9e37_79b9_7f4a_7c15,
@@ -621,41 +621,7 @@ impl Simulation {
             visual_events: Default::default(),
             #[cfg(test)]
             events: Vec::new(),
-            notifications: vec![
-                notifications::Notification {
-                    id: 1,
-                    turn: 1,
-                    category: notifications::NotificationCategory::General,
-                    priority: notifications::NotificationPriority::Routine,
-                    text: format!(
-                        "{} - Your people are ready to settle.",
-                        year_label(start_year)
-                    ),
-                    related_city: None,
-                    related_civilization: None,
-                    read: false,
-                },
-                notifications::Notification {
-                    id: 2,
-                    turn: 1,
-                    category: notifications::NotificationCategory::General,
-                    priority: notifications::NotificationPriority::Routine,
-                    text: "Choose the Settlers and press B to found a city.".to_owned(),
-                    related_city: None,
-                    related_civilization: None,
-                    read: false,
-                },
-                notifications::Notification {
-                    id: 3,
-                    turn: 1,
-                    category: notifications::NotificationCategory::General,
-                    priority: notifications::NotificationPriority::Routine,
-                    text: "Explore, research, grow, and unite the world.".to_owned(),
-                    related_city: None,
-                    related_civilization: None,
-                    read: false,
-                },
-            ],
+            notifications: Vec::new(),
             religion: Default::default(),
             game_over: None,
             game_result: None,

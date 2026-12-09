@@ -28,8 +28,8 @@ pub(super) fn new_important_toast(
 pub(super) use console::{ConsoleArt, button_state};
 pub(super) use icons::{HudIcon, draw_hud_icon};
 
-/// Messages start under the three buttons.
-const MESSAGE_TOP: f32 = super::main_menu::NAV_BOTTOM + 6.0;
+/// Messages stack down from the top right corner, level with the buttons.
+const MESSAGE_TOP: f32 = 12.0;
 
 impl Game {
     pub(super) fn draw_hud(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -108,12 +108,7 @@ impl Game {
         let toast_visible = self.toast.message().is_some();
         if let Some(message) = self.toast.message() {
             let clipped = fit_text(message, 15.0, width - 16.0);
-            let rect = Rect::new(
-                HUD_MARGIN,
-                MESSAGE_TOP,
-                measure_cached(&clipped, 15).width + 16.0,
-                23.0,
-            );
+            let rect = right_aligned(MESSAGE_TOP, measure_cached(&clipped, 15).width + 16.0, 23.0);
             draw_rectangle(
                 rect.x,
                 rect.y,
@@ -129,12 +124,7 @@ impl Game {
             let clipped = fit_text(notification, 15.0, width - 16.0);
             let y =
                 MESSAGE_TOP + if toast_visible { 25.0 } else { 0.0 } + (1 - index) as f32 * 21.0;
-            let rect = Rect::new(
-                HUD_MARGIN,
-                y,
-                measure_cached(&clipped, 15).width + 16.0,
-                21.0,
-            );
+            let rect = right_aligned(y, measure_cached(&clipped, 15).width + 16.0, 21.0);
             draw_rectangle(
                 rect.x,
                 rect.y,
@@ -151,6 +141,11 @@ impl Game {
             actions.push((rect, UiAction::BlockMapClick));
         }
     }
+}
+
+/// A message box of `width` against the right edge, `top` pixels down.
+fn right_aligned(top: f32, width: f32, height: f32) -> Rect {
+    Rect::new(screen_width() - HUD_MARGIN - width, top, width, height)
 }
 
 pub(super) fn draw_hud_card(card: Rect) {
