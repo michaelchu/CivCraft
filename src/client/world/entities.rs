@@ -137,7 +137,7 @@ impl Game {
             side_width,
             height,
             Color {
-                a: 205.0,
+                a: 205.0 / 255.0,
                 ..owner_color
             },
         );
@@ -155,7 +155,7 @@ impl Game {
                 side_width,
                 height,
                 Color {
-                    a: 205.0,
+                    a: 205.0 / 255.0,
                     ..owner_color
                 },
             );

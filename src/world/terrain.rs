@@ -123,17 +123,6 @@ impl Terrain {
         matches!(self, Self::Coast | Self::Sea | Self::Ocean | Self::Lake)
     }
 
-    pub(crate) fn defense_bonus(self) -> i32 {
-        match self {
-            Self::Forest | Self::Jungle => 25,
-            Self::Hills => 50,
-            Self::Mountains => 100,
-            Self::Marsh => 20,
-            Self::Volcano => 80,
-            _ => 0,
-        }
-    }
-
     pub(crate) fn irrigation_bonus(self) -> i32 {
         match self {
             Self::Desert

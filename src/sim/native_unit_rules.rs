@@ -25,6 +25,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let mut flags = Vec::new();
     for flag in [
         UnitFlag::Workers,
+        UnitFlag::NonMil,
         UnitFlag::NoVeteran,
         UnitFlag::NoBuild,
         UnitFlag::Cities,
@@ -38,6 +39,9 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         UnitFlag::Capturable,
         UnitFlag::GameLoss,
         UnitFlag::AirAttacker,
+        UnitFlag::IgTer,
+        UnitFlag::HasNoZOC,
+        UnitFlag::AddToCity,
     ] {
         if kind.has_flag(flag) {
             flags.push(format!("{flag:?}"));
@@ -45,24 +49,13 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     }
     // Unique-unit civilization availability does not mean “one instance only”.
     for (name, enabled) in [
-        (
-            "NonMil",
-            rule.attack == 0
-                && rule.defense == 0
-                && rule.bombard_strength == 0
-                && class != UnitClass::Missile
-                && kind != UnitKind::Army,
-        ),
-        ("IgTer", rule.has_capability("IgnoreTerrain")),
-        ("HasNoZOC", rule.zone_of_control == 0),
         ("Flagless", rule.has_capability("HiddenNationality")),
         (
             "Coast",
             rule.has_capability("SinksInSea") || rule.has_capability("SinksInOcean"),
         ),
         ("Paratroopers", rule.has_capability("Paradrop")),
-        ("AddToCity", rule.has_capability("JoinCity")),
-        ("Cant_Fortify", !rule.can_fortify()),
+        ("Cant_Fortify", kind.has_flag(UnitFlag::CantFortify)),
     ] {
         if enabled {
             flags.push(name.to_owned());
@@ -200,6 +193,27 @@ mod single_definition_tests {
             assert_eq!(kind.can_occupy_city(), movement.can_occupy_city, "{kind:?}");
             assert_eq!(kind.can_fortify(), flag("CanFortify"), "{kind:?}");
             assert_eq!(kind.can_fortify(), !kind.has_flag(UnitFlag::CantFortify));
+            let type_flag = |name| crate::sim::action_rules::unit_type_flag(kind, name).unwrap();
+            assert_eq!(
+                kind.has_flag(UnitFlag::HasNoZOC),
+                type_flag("HasNoZOC"),
+                "{kind:?}"
+            );
+            assert_eq!(
+                kind.has_flag(UnitFlag::NonMil),
+                type_flag("NonMil"),
+                "{kind:?}"
+            );
+            assert_eq!(
+                kind.has_flag(UnitFlag::IgTer),
+                type_flag("IgTer"),
+                "{kind:?}"
+            );
+            assert_eq!(
+                kind.has_flag(UnitFlag::AddToCity),
+                type_flag("AddToCity"),
+                "{kind:?}"
+            );
             assert_eq!(
                 kind.unit_class().has_barracks(),
                 flag("Barracks"),

@@ -996,20 +996,6 @@ pub(super) enum MovementRulesError {
     },
 }
 
-impl Terrain {
-    /// [`Self::engine_rule_name`] with CivCraft's rugged-terrain adaptation:
-    /// Volcano borrows the Mountains record for defense, output and terrain
-    /// class. Its exact identity, terrain flags and worker actions stay distinct.
-    pub(in crate::sim) fn engine_rugged_rule_name(self) -> &'static str {
-        match self {
-            Terrain::Volcano => "Mountains",
-            terrain => terrain
-                .engine_rule_name()
-                .expect("every terrain except Volcano has a C2C3 record"),
-        }
-    }
-}
-
 impl UnitClass {
     /// The selected C2C3 unit-class rule name.
     pub(in crate::sim) fn rule_name(self) -> &'static str {
@@ -1134,6 +1120,11 @@ mod tests {
                 adapter.terrain_defense_bonus(terrain).unwrap(),
                 spec.defense_bonus,
                 "{terrain:?}.defense_bonus"
+            );
+            assert_eq!(
+                terrain.defense_bonus(),
+                adapter.terrain_defense_bonus(terrain).unwrap(),
+                "{terrain:?} single-authority defense bonus"
             );
             assert_eq!(adapted.activity_times.base, spec.base_time);
             assert_eq!(adapted.activity_times.road, spec.road_time);

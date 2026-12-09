@@ -38,10 +38,10 @@ pub(super) struct UnitRule {
     pub(super) worker_strength: f32,
     #[allow(dead_code)]
     pub(super) air_defense: i32,
-    /// `;`-joined civilization nouns; empty means no extra limit.
-    pub(super) restricted_to: &'static str,
-    /// `;`-joined civilization nouns that cannot build this unit.
-    pub(super) excluded_from: &'static str,
+    /// Civilization nouns allowed to build this unit; empty means no extra limit.
+    pub(super) restricted_to: &'static [String],
+    /// Civilization nouns that cannot build this unit.
+    pub(super) excluded_from: &'static [String],
     #[allow(dead_code)]
     pub(super) unique_civilization: &'static str,
     #[allow(dead_code)]
@@ -66,7 +66,7 @@ fn experience_levels() -> &'static [ExperienceRule] {
             .levels
             .iter()
             .map(|level| ExperienceRule {
-                name: leak(&level.name),
+                name: level.name.as_str(),
                 base_hit_points: level.base_hit_points,
                 retreat_bonus_percent: level.retreat_bonus_percent,
                 promotion_chance_per_mille: level.promotion_chance_per_mille,
@@ -179,10 +179,9 @@ impl UnitRule {
             (self.attack > 0 || self.defense > 0) && class != C::Missile && self.id != "leader";
         set_flag(F::NoVeteran, !can_gain_ranks);
         set_flag(F::CantFortify, !self.can_fortify());
-        set_flag(
-            F::HasNoZOC,
-            matches!(class, C::Air | C::Helicopter | C::Missile),
-        );
+        set_flag(F::HasNoZOC, self.zone_of_control == 0);
+        set_flag(F::IgTer, self.has_capability("IgnoreTerrain"));
+        set_flag(F::AddToCity, self.has_capability("JoinCity"));
         set_flag(
             F::NoBuild,
             // Leaders come from combat; Armies can only be formed by consuming one.
@@ -235,11 +234,11 @@ impl UnitRule {
         (self.restricted_to.is_empty()
             || self
                 .restricted_to
-                .split(';')
+                .iter()
                 .any(|allowed| allowed == source_noun))
             && !self
                 .excluded_from
-                .split(';')
+                .iter()
                 .any(|excluded| excluded == source_noun)
     }
 
@@ -310,10 +309,6 @@ impl UnitRule {
     }
 }
 
-fn leak(value: &str) -> &'static str {
-    Box::leak(value.to_owned().into_boxed_str())
-}
-
 fn rules() -> &'static [UnitRule] {
     static RULES: OnceLock<Vec<UnitRule>> = OnceLock::new();
     RULES.get_or_init(|| {
@@ -321,19 +316,15 @@ fn rules() -> &'static [UnitRule] {
         for native in &crate::rules::native::units().units {
             let mut required_resources = [""; 3];
             for (slot, resource) in native.required_resources.iter().take(3).enumerate() {
-                required_resources[slot] = leak(resource);
+                required_resources[slot] = resource.as_str();
             }
-            let restricted_to = leak(&native.restricted_to.join(";"));
-            let excluded_from = leak(&native.excluded_from.join(";"));
-            let unique_civilization = leak(&native.unique_civilization);
-            let replaces = leak(&native.replaces);
             parsed.push(UnitRule {
-                id: leak(&native.id),
-                name: leak(&native.name),
+                id: native.id.as_str(),
+                name: native.name.as_str(),
                 category: native.category.as_str(),
-                required_technology: leak(&native.required_technology),
+                required_technology: native.required_technology.as_str(),
                 required_resources,
-                upgrade_to: leak(&native.upgrade_to),
+                upgrade_to: native.upgrade_to.as_str(),
                 cost: native.cost_shields,
                 population_cost: native.population_cost,
                 attack: native.attack,
@@ -357,13 +348,13 @@ fn rules() -> &'static [UnitRule] {
                 zone_of_control: native.zone_of_control,
                 bombard_effects: native.bombard_effects,
                 require_support: native.require_support,
-                enslave_result: leak(&native.enslave_result),
+                enslave_result: native.enslave_result.as_str(),
                 worker_strength: native.worker_strength,
                 air_defense: native.air_defense,
-                restricted_to,
-                excluded_from,
-                unique_civilization,
-                replaces,
+                restricted_to: &native.restricted_to,
+                excluded_from: &native.excluded_from,
+                unique_civilization: native.unique_civilization.as_str(),
+                replaces: native.replaces.as_str(),
             });
         }
         assert!(
@@ -575,8 +566,8 @@ mod tests {
                     .collect::<Vec<_>>()
             );
             assert_eq!(migrated.upgrade_to, source.upgrade_to);
-            assert_eq!(migrated.restricted_to.join(";"), source.restricted_to);
-            assert_eq!(migrated.excluded_from.join(";"), source.excluded_from);
+            assert_eq!(migrated.restricted_to.as_slice(), source.restricted_to);
+            assert_eq!(migrated.excluded_from.as_slice(), source.excluded_from);
             assert_eq!(migrated.unique_civilization, source.unique_civilization);
             assert_eq!(migrated.replaces, source.replaces);
             assert_eq!(migrated.domain.index(), source.unit_type);

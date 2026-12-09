@@ -625,6 +625,26 @@ impl Terrain {
         })
     }
 
+    /// [`Self::engine_rule_name`] with CivCraft's rugged-terrain adaptation:
+    /// Volcano borrows the Mountains record for defense, output and terrain
+    /// class. Its exact identity, terrain flags and worker actions stay distinct.
+    pub(crate) fn engine_rugged_rule_name(self) -> &'static str {
+        match self {
+            Terrain::Volcano => "Mountains",
+            terrain => terrain
+                .engine_rule_name()
+                .expect("every terrain except Volcano has a C2C3 record"),
+        }
+    }
+
+    /// Single-authority terrain defense bonus from `TERRAIN_SPECS`, shared by
+    /// combat and AI threat/exploration/settlement evaluators.
+    pub(crate) fn defense_bonus(self) -> i32 {
+        terrain_spec(self.engine_rugged_rule_name())
+            .expect("terrain_catalog contains every rugged terrain mapping")
+            .defense_bonus
+    }
+
     /// Fresh-tile yield before worker improvements, shared by generation's
     /// start-site scoring and campaign tile calculations.
     pub(crate) fn yields_with_resource(
