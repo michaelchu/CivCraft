@@ -18,7 +18,7 @@ them exists. The authority order is:
    it wins over Freeciv. Note the source (file, record and field) in the code
    or a test so the value can be re-checked.
 3. **Freeciv** — the pinned source (`reference/freeciv`) and its `civ2civ3`
-   ruleset, as copied into the tables in `src/rules/engine_rules/` — for
+   ruleset, as copied into the tables in `crates/civcraft-rules/src/rules/engine_rules/` — for
    everything Civ III leaves undefined, and for mechanics where no definite
    Civ III source exists.
 
@@ -42,7 +42,7 @@ city's current improvement or Small Wonder (or form an Army). This is not a
 Freeciv mechanic, and the Leader is not a `GameLoss` unit. The design is in
 [`docs/superpowers/specs/2026-11-17-great-leader-design.md`](docs/superpowers/specs/2026-11-17-great-leader-design.md);
 the odds are community-documented for Civ III patch 1.29f and live in
-`settlements()` in `src/rules/native/settlements.rs`. On 2026-11-20 the owner also
+`settlements()` in `crates/civcraft-rules/src/rules/native/settlements.rs`. On 2026-11-20 the owner also
 authorized consuming a Great Leader in an owned city to form an Army, with one
 Army per four owned cities. Armies cannot be produced or queued by cities,
 including cities with a Military Academy, as an explicit owner preference.
@@ -110,7 +110,7 @@ upkeep is the practical limit on wide culture play. Headless reports include per
 
 The owner confirmed on 2026-11-18 that the existing custom espionage system is
 intentional and must be preserved. Its player-to-player embassy/Spy assets,
-mission costs, risk tiers and AI use remain in `src/sim/diplomacy/espionage.rs`.
+mission costs, risk tiers and AI use remain in `crates/civcraft-sim/src/sim/diplomacy/espionage.rs`.
 Propaganda (city incitement) pricing also counts the target city's buildings
 (wonders at double weight, Palace excluded) so a small wonder city is not
 cheap; this was added after a balance review and is covered by
@@ -171,15 +171,15 @@ as a potential war target. Technology purchases, sales and swaps use a shared
 valuation for proposing and accepting offers, incorporating verified Conquests
 traits, research priorities, treasury reserves and military/victory export risk.
 Policy parameters and trait interests live in
-`default_diplomacy()` in `src/rules/policies.rs`. Treaty legality, atomic execution,
+`default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Treaty legality, atomic execution,
 technology prerequisites/transfer and the custom espionage system remain under
 their existing rules. Preserve deterministic decisions, bounded searches and
 human approval of incoming offers. Do not infer missing civ traits from names.
 
 The same owner-authorized AI policy now includes shared strategic priorities
 across research, trade, tax reserves, routine spending and optional war planning.
-Weights live in `default_strategy()` in `src/rules/policies.rs`; technology interests remain shared in
-`default_diplomacy()` in `src/rules/policies.rs`. Preserve advisor legality, research switching costs,
+Weights live in `default_strategy()` in `crates/civcraft-rules/src/rules/policies.rs`; technology interests remain shared in
+`default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality, research switching costs,
 emergency defense and ally obligations. Economic recovery may postpone optional
 wars, and an actual space program can favor science; traits are preferences,
 not guaranteed victory routes or mechanical bonuses. Read each civilization's
@@ -213,7 +213,7 @@ military obligations retain their existing rules.
 Validate with the `relationship-memory` release scenario. Inspect
 `diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
 each pair's directional `relationship_memory`; use event evidence to distinguish
-a completed action from an intention. Parameters live in `default_diplomacy()` (`src/rules/policies.rs`).
+a completed action from an intention. Parameters live in `default_diplomacy()` (`crates/civcraft-rules/src/rules/policies.rs`).
 
 Needs-based negotiation extends that AI policy to bounded allied gold assistance,
 useful map exchanges/purchases and war recovery. Aid uses the recipient AI's own
@@ -231,8 +231,8 @@ Repeated unmet decisions compact in lean mode and remain complete in verbose.
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
 The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
-lacked. They live in `src/sim/diplomacy/clauses.rs` (valuation, validation,
-execution) and `deals.rs`; every other treaty rule still follows Freeciv.
+lacked. They live in `crates/civcraft-sim/src/sim/diplomacy/clauses.rs` (valuation, validation,
+execution) and `crates/civcraft-sim/src/sim/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
 Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
@@ -284,7 +284,7 @@ scope. Preserve directional agreements separately from symmetric pacts, shared
 master-controlled war transitions, deterministic AI evaluation, human approval
 of incoming offers and independent city/unit ownership. Do not equate military
 access with alliance scoring or transport rights. Mechanical thresholds live in
-`default_vassalage()` in `src/rules/policies.rs`. Validate with the `vassal-capitulation` and
+`default_vassalage()` in `crates/civcraft-rules/src/rules/policies.rs`. Validate with the `vassal-capitulation` and
 `vassal-voluntary` release scenarios and the source-adjacent rule/save tests.
 For autonomous AI-to-AI behavior, run `ai-vassal-capitulation` and
 `ai-vassal-voluntary` for two turns, `ai-vassal-war-peace` for five, and
@@ -304,7 +304,7 @@ The owner subsequently chose the seven fixed Civ IV religion names, each
 claimed once globally and unlocked by its catalog technology. Religion adds no
 technologies of its own (Buddhism uses Mysticism, Islam uses Education).
 Technology IDs 103/104 are retired; never reuse them.
-Parameters and faith bonuses live in `content/religion.toml`. Preserve deterministic snapshot
+Parameters and faith bonuses live in `data/rulesets/civcraft/content/religion.toml`. Preserve deterministic snapshot
 resolution, visibility-safe notifications, shared human/AI command legality,
 and existing treaty/war obligations. Validate with the `religion-spread` (12
 turns), `religion-competition` (2 turns), and `religion-ai` (2 turns) release
@@ -347,7 +347,7 @@ contacted) civilization, Monarchy/Communism/Fascism/Feudalism get one, scaled
 down for a civilization without a wartime trait (`militaristic`), which also
 leans toward that family in any situation. A nation with no civilization record
 counts as willing. All parameters live in `default_government_situation()` in
-`src/rules/policies.rs`. A different government replaces the current one only
+`crates/civcraft-rules/src/rules/policies.rs`. A different government replaces the current one only
 when its biased score beats the current biased score by the retention margin
 (prevents Democracy/Feudalism style flip-flops). A government whose city is about
 to trigger the disorder revolution is dropped in favor of governments without
@@ -392,7 +392,7 @@ missiles retain their existing rules. AI counter-air production (`SAM_BATTERY`,
 threats (visible aircraft or recent air raids/interceptions), never omniscient
 fog peeking. Validate with `air-counter-defense` (6 turns), its parallel
 control `air-counter-defense-control` (6 turns), and `air-warfare` (10 turns)
-at seeds 42, 7 and 99, plus source-adjacent tests in `src/sim/aviation/tests.rs`.
+at seeds 42, 7 and 99, plus source-adjacent tests in `crates/civcraft-sim/src/sim/aviation/tests.rs`.
 
 ### Recorded exception: nuclear weapons & fallout (Civ III Conquests)
 
@@ -413,7 +413,7 @@ floored at 1 HP). `SDI_DEFENSE` is an empire-wide Small Wonder that intercepts
 enemy nuclear strikes targeting any city, tile, or unit of its owner inside the
 3×3 blast zone with a 75% chance against ICBMs and 37.5% (75% detection with
 50% tactical evasion) against Tactical Nukes. Validate with `nuclear-warfare`
-(3 turns at seeds 42, 7 and 99) and the tests in `src/sim/nuclear.rs`.
+(3 turns at seeds 42, 7 and 99) and the tests in `crates/civcraft-sim/src/sim/nuclear.rs`.
 
 ### Recorded exception: Civ III precedence for unit, building, technology and government rules
 
@@ -423,7 +423,7 @@ the conflict toward Civ III, and asks the owner when the Civ III behavior is
 unclear. City capture is the first applied case: a land unit with attack above
 zero, or an Army, can capture a city. Zero-attack bombard units (Catapult,
 Cannon, Artillery) and Helicopters cannot. This is defined once in
-`UnitRule::can_occupy_city` (`src/sim/unit_rules.rs`) and read by the
+`UnitRule::can_occupy_city` (`crates/civcraft-sim/src/sim/unit_rules.rs`) and read by the
 movement table, the `CanOccupyCity` class flag and `UnitKind::can_occupy_city`.
 Fortifying follows the same rule: only land units fortify, so ships and
 aircraft get neither the Fortify order nor the fortified/city-fortified defense
@@ -472,7 +472,7 @@ The Pentagon era gate and culture rates are owner-authorized deviations.
 War weariness follows Civ III too (owner-directed 2026-11-23): the Conquests GOVT
 rating (Republic and Feudalism 1, Democracy 2, others 0) lives in
 `NativeGovernment::war_weariness`. A war records its start turn and declarer on
-the diplomatic `Relation`; `src/sim/war_weariness.rs` turns the rating into
+the diplomatic `Relation`; `crates/civcraft-sim/src/sim/war_weariness.rs` turns the rating into
 unhappy citizens after the final mood stage, so luxury and Make_Content effects
 cannot offset it (No_Unhappy can). Police Stations and Universal Suffrage each
 remove half. The Pedia gives no numbers, so the grace periods, per-turn rates
@@ -490,7 +490,7 @@ irrigation/mine/road bonuses, defense bonus, movement cost and city founding
 come from the 14 `TERR` records of `conquests.biq`, held in
 `rules::civ3_terrain` and checked against
 `tests/fixtures/civ3_terrain_records.json`. `Terrain` methods, city tile
-output (`economy/ruleset.rs`), `MovementRules` and the `CanMine`/
+output (`crates/civcraft-sim/src/sim/economy/ruleset.rs`), `MovementRules` and the `CanMine`/
 `CanIrrigate` requirements all read that one table; a worker may build only
 an improvement that adds output. Grassland with Shield is Grassland plus one
 shield (Conquests Civilopedia mine table). Lake uses the Coast record.
@@ -514,7 +514,7 @@ A struck city loses a third of its citizens (never its last) and survives, and
 takes no pollution or unit losses. The Conquests Civilopedia gives the smoke
 warning and the lava pollution; the period comes from owner-supplied community
 notes; the percentages and damage limits are design choices. The AI does not
-avoid volcanoes. Rules and tests live in `src/sim/volcanoes.rs`.
+avoid volcanoes. Rules and tests live in `crates/civcraft-sim/src/sim/volcanoes.rs`.
 
 ## Comparison source checkout
 
@@ -549,15 +549,15 @@ Use the narrowest test path that exercises the behavior being changed:
 Run the regular Rust suite locally with Cargo:
 
 ```sh
-cargo test --all-targets
-cargo test --doc
+cargo test --workspace --all-targets
+cargo test --workspace --doc
 ```
 
 Use focused test filters while iterating. Run the broader commands before
-hand-off when the change warrants it. Keep the separate `cargo test --doc` step
+hand-off when the change warrants it. Keep the separate `cargo test --workspace --doc` step
 because `--all-targets` does not run documentation tests. Nextest is for CI:
-CI runs `cargo nextest run --profile ci --all-targets` using
-`.config/nextest.toml`, followed by `cargo test --doc`.
+CI runs `cargo nextest run --workspace --profile ci --all-targets` using
+`.config/nextest.toml`, followed by `cargo test --workspace --doc`.
 
 Run headless simulations in release mode: use
 `cargo run --offline --release --bin headless_sim -- ...` or a freshly built
@@ -625,8 +625,8 @@ for coverage and retention semantics.
 
 ### Headless scenarios and saved campaigns
 
-Registered gameplay definitions and their catalog belong in `src/scenarios`.
-Use `sim/fixtures` for typed state preparation, and keep private rule assertions
+Registered gameplay definitions and their catalog belong in `crates/civcraft-scenarios/src/scenarios`.
+Use `crates/civcraft-sim/src/sim/fixtures` for typed state preparation, and keep private rule assertions
 in ordinary source-adjacent `tests` modules under `cfg(test)`. Shared simulation
 checks enter through `sim::tests::gameplay`; subsystem helpers belong under their
 local `tests` module. Keep root `tests/` for executable/CLI contracts. The headless
@@ -660,7 +660,7 @@ totals as `profile_summary` in the report. To compare two profiled reports
 (for example before and after a change), use:
 
 ```sh
-cargo run --offline --release --bin profile_diff -- /tmp/before.json /tmp/after.json 25
+cargo run --offline --release -p civcraft-tools --bin profile_diff -- /tmp/before.json /tmp/after.json 25
 ```
 
 Spans shown by `profile_diff` are only the ones wrapped in `profiler.scope(...)`.

@@ -9,16 +9,16 @@ state and never participate in gameplay decisions.
 
 | Component | Location | Responsibility |
 | --- | --- | --- |
-| CLI and orchestration | `src/headless_sim.rs`, `src/lib.rs`, `src/headless/` | Configuration, advancing turns, dispatch, checkpoints |
-| Runtime collector and event envelope | `src/sim/trace/` | Lazy capture, subscriptions, phase labels, sequence IDs, overflow accounting |
-| Domain event payloads | `src/sim/cities/observations.rs`, `src/sim/settlement/observations.rs` | Typed, versioned facts about actual execution |
-| Read-only adapters and typed snapshots | `src/sim/observation.rs` | Expose observational state without JSON strings or mutation |
-| Snapshot provider registry | `src/analytics/providers.rs` | Capture requested domains once per observation boundary |
-| Analyzer interface and registry | `src/analytics.rs`, `src/analytics/registry.rs` | Select independent modules and union their requirements |
-| Analyzers | `src/analytics/analyzers/` | State, thresholds, findings, metrics |
-| Finding lifecycle | `src/analytics/finding.rs` | Episodes, recovery, recurrence, evidence references |
-| Output | `src/headless/report.rs` | Stream JSONL and atomically replace summary checkpoints |
-| Scenario inputs | `src/headless/scenario.rs`, `src/scenarios/` | Prepare registered scenarios or load persisted campaigns, then run traced actions |
+| CLI and orchestration | `src/headless_sim.rs`, `src/lib.rs`, `crates/civcraft-headless/src/headless/` | Configuration, advancing turns, dispatch, checkpoints |
+| Runtime collector and event envelope | `crates/civcraft-sim/src/sim/trace.rs` | Lazy capture, subscriptions, phase labels, sequence IDs, overflow accounting |
+| Domain event payloads | `crates/civcraft-sim/src/sim/cities/observations.rs`, `crates/civcraft-sim/src/sim/settlement/observations.rs` | Typed, versioned facts about actual execution |
+| Read-only adapters and typed snapshots | `crates/civcraft-sim/src/sim/observation.rs` | Expose observational state without JSON strings or mutation |
+| Snapshot provider registry | `crates/civcraft-headless/src/analytics/providers.rs` | Capture requested domains once per observation boundary |
+| Analyzer interface and registry | `crates/civcraft-headless/src/analytics.rs`, `crates/civcraft-headless/src/analytics/registry.rs` | Select independent modules and union their requirements |
+| Analyzers | `crates/civcraft-headless/src/analytics/analyzers/` | State, thresholds, findings, metrics |
+| Finding lifecycle | `crates/civcraft-headless/src/analytics/finding.rs` | Episodes, recovery, recurrence, evidence references |
+| Output | `crates/civcraft-headless/src/headless/report.rs` | Stream JSONL and atomically replace summary checkpoints |
+| Scenario inputs | `crates/civcraft-headless/src/headless/scenario.rs`, `crates/civcraft-scenarios/src/scenarios/` | Prepare registered scenarios or load persisted campaigns, then run traced actions |
 
 There are two extension paths: events for transitions/decisions and providers
 for persistent state. A new analyzer can use either or both. No runner or
@@ -45,17 +45,17 @@ Scenario actions therefore emit ordinary retained events and produce a typed
 snapshot before turn simulation begins. Generated campaigns and loaded saves
 without scripted actions omit that extra boundary.
 
-Typed fixture construction belongs in the domain modules under `src/sim/fixtures/`.
-Registered definitions and checks belong in `src/scenarios/definitions`. Scenario
+Typed fixture construction belongs in the domain modules under `crates/civcraft-sim/src/sim/fixtures/`.
+Registered definitions and checks belong in `crates/civcraft-scenarios/src/scenarios/definitions`. Scenario
 definitions compose setup, actions, and checks; desktop-only input/rendering
 assertions belong in the visual review path without coupling the headless
 runner to UI code.
 
 ### Registering a scenario
 
-The catalog entry point is `src/scenarios/catalog.rs`. It includes `generated-ai`
-and the optional definitions registered in `src/scenarios/definitions.rs`.
-Direct definitions live in `src/scenarios/definitions`. A scripted definition is
+The catalog entry point is `crates/civcraft-scenarios/src/scenarios/catalog.rs`. It includes `generated-ai`
+and the optional definitions registered in `crates/civcraft-scenarios/src/scenarios/definitions.rs`.
+Direct definitions live in `crates/civcraft-scenarios/src/scenarios/definitions`. A scripted definition is
 a function over a newly generated campaign that records named checks:
 
 ```rust
@@ -176,13 +176,13 @@ normal turn completes the Worker, advances the Harbor from the worklist,
 and discovers Alphabet.
 
 The naval assault is defined in
-`src/scenarios/definitions/naval/ai_assault.rs`. Run it with
+`crates/civcraft-scenarios/src/scenarios/definitions/naval/ai_assault.rs`. Run it with
 `--scenario naval-ai-assault --seed 42 --turns 30`. It starts with a blank sea
 map and an established war, then watches the original Galleon and its troops.
 The short run path is covered in the CLI integration tests. The registry unit
 test checks scenario names and exercises the scripted cases.
 
-The ship combat scenario in `src/scenarios/definitions/naval/ship_combat.rs` uses the
+The ship combat scenario in `crates/civcraft-scenarios/src/scenarios/definitions/naval/ship_combat.rs` uses the
 same API. Run it with `--scenario naval-ship-combat --seed 42 --turns 1`.
 An elite Submarine intercepts a damaged Battleship on open water. The
 observer tracks both ships by ID and requires a combat kill credited to
@@ -367,7 +367,7 @@ reserves and the selected offer's gains for both sides. The named metrics
 decisions. Lean mode suppresses identical repeated unsuccessful decisions;
 verbose mode retains them all. Use `--scenario proactive-trade --turns 1` for
 focused coverage. The policy is intentionally independent of Freeciv's AI;
-parameters and trait interests are in `default_diplomacy()` in `src/rules/policies.rs`.
+parameters and trait interests are in `default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`.
 Directional `relationship_memory` rows expose decayed commerce, loyalty and
 grievance scores, their last credited actions, and derived attitude/trade effects.
 `diplomacy.relationship_memory` events record completed mutual technology
@@ -531,7 +531,7 @@ compare its map expansions with the number of pickup destinations queried.
 
 ## Add an analyzer
 
-1. Create a module under `src/analytics/analyzers/` and implement `Analyzer`.
+1. Create a module under `crates/civcraft-headless/src/analytics/analyzers/` and implement `Analyzer`.
 2. Return a `Descriptor` containing a unique stable ID, analyzer version,
    event kinds, snapshot provider IDs, and effective thresholds.
 3. Add its module declaration and factory entry in `registry.rs` (including
@@ -884,14 +884,14 @@ span by span and operation by operation (reads `turn_profiles`, so it also works
 on older reports):
 
 ```sh
-cargo run --offline --release --bin profile_diff -- \
+cargo run --offline --release -p civcraft-tools --bin profile_diff -- \
   /tmp/civcraft-ramp80-before.json /tmp/civcraft-ramp80-after.json 25
 ```
 
 Summarize one run, or emit an array of summaries for directly comparable runs:
 
 ```sh
-cargo run --offline --release --bin ramp_report -- \
+cargo run --offline --release -p civcraft-tools --bin ramp_report -- \
   /tmp/civcraft-ramp80-before.json /tmp/civcraft-ramp80-after.json
 ```
 
@@ -1023,8 +1023,8 @@ Both executables are thin wrappers around the library. Shared simulation,
 analytics, UI, and CLI tests run once in the library harness:
 
 ```sh
-cargo test --offline --lib -- analytics:: headless:: sim::trace::
-cargo test --offline --no-fail-fast -- --test-threads=4
+cargo test --offline -p civcraft-headless -p civcraft-sim --lib -- analytics:: headless:: sim::trace::
+cargo test --offline --workspace --no-fail-fast -- --test-threads=4
 ```
 
 The binaries have `test = false`; select `--lib` rather than `--bin headless_sim`
@@ -1053,8 +1053,8 @@ or `space_race`; crisis, war count, preparation and space-program flags expose
 the reasons. `projected_income` and `gold_reserve` are retained in full snapshots
 but omitted from lean changes to avoid routine financial noise. Strategy is a
 read-only current-state assessment, not a persisted commitment or a prediction
-of victory. Trait weights and pressure bonuses live in `default_strategy()` in `src/rules/policies.rs`;
-both research and trade use the technology interests in `default_diplomacy()` in `src/rules/policies.rs`.
+of victory. Trait weights and pressure bonuses live in `default_strategy()` in `crates/civcraft-rules/src/rules/policies.rs`;
+both research and trade use the technology interests in `default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`.
 
 For example, list posture changes from a lean report:
 
