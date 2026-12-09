@@ -56,6 +56,9 @@ pub(super) struct Ceremonies {
     pub(super) ranking_opened: f64,
     pub(super) ranking_seen: bool,
     pub(super) verdict_seen: bool,
+    /// A leader whose new proposal opens the diplomacy screen once the turn
+    /// has finished playing out.
+    pub(super) proposal_from: Option<usize>,
     pub(super) election_choice: usize,
     pub(super) capture_choice: usize,
     pub(super) outbreak_choice: usize,

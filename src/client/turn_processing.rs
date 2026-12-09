@@ -100,7 +100,18 @@ impl Game {
         if let Some(previous) = self.ceremonies.city_states.take() {
             self.queue_city_notices(&previous, &before);
         }
+        let offering_before = self.offering_leaders();
         let autosave = prepared.outcome.commit(&mut self.sim);
+        // A proposal that arrived this turn opens the diplomacy screen at the
+        // table once the turn has played out (see `open_due_popup`); one
+        // already waiting (and left pending) does not reopen it.
+        if let Some(owner) = self
+            .offering_leaders()
+            .into_iter()
+            .find(|owner| !offering_before.contains(owner))
+        {
+            self.ceremonies.proposal_from = Some(owner);
+        }
         let after = self.city_states_now();
         self.queue_city_notices(&before, &after);
         self.ceremonies.city_states = Some(after);
@@ -119,6 +130,16 @@ impl Game {
             None => {}
         }
         Ok(true)
+    }
+
+    /// Leaders with a treaty proposal waiting for the player.
+    fn offering_leaders(&self) -> Vec<usize> {
+        self.sim
+            .diplomacy_overview_view()
+            .iter()
+            .filter(|rival| rival.treaty_offer.is_some())
+            .map(|rival| rival.owner)
+            .collect()
     }
 
     fn flush_pending_notices(&mut self) {

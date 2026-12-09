@@ -128,6 +128,20 @@ impl ReviewFixture<'_> {
         ui_review_resource_shadows(self.0)
     }
 
+    /// A plain gold proposal from `other`, waiting on the table.
+    #[cfg(test)]
+    pub(crate) fn proposal_from(&mut self, other: usize) {
+        self.0.make_diplomatic_contact(HUMAN, other);
+        let mut offer = TreatyOffer::default();
+        offer.terms[1] = super::diplomacy::Concessions::default().set_gold(10);
+        self.0
+            .diplomacy
+            .relations
+            .get_mut(&Simulation::relation_key(HUMAN, other))
+            .expect("contact exists")
+            .offer = Some(offer);
+    }
+
     pub(crate) fn offer(&mut self) -> TreatyOffer {
         self::diplomacy::ui_review_offer(self.0)
     }
