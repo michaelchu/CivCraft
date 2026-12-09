@@ -358,15 +358,11 @@ fn draw_victory(art: &StandingsArt, view: &StandingsView, origin: Vec2) {
     if let Some(culture) = &view.culture {
         heading(231.0, art.label(831, "Cultural"));
         part(249.0, art.label(832, "One city"));
-        let city = |held: &Option<(String, i64)>| {
-            held.as_ref()
-                .map_or_else(String::new, |(name, points)| format!("{name}: {points}"))
-        };
         line(
             249.0,
             &culture.city_target.to_string(),
-            &city(&culture.own_city),
-            &city(&culture.rival_city),
+            &super::view_text::best_city(culture.own_city.as_ref(), false),
+            &super::view_text::best_city(culture.rival_city.as_ref(), true),
         );
         part(267.0, art.label(833, "Entire civilization"));
         let (own, rival) = both(&culture.empire);

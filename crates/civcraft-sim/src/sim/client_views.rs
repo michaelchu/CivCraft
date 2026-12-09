@@ -25,7 +25,7 @@ pub use foreign::{ForeignLeader, ForeignView, TreatyKind, TreatyLink};
 #[cfg(feature = "desktop")]
 pub use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 #[cfg(feature = "desktop")]
-pub use standings::{NationStanding, Race, StandingsView};
+pub use standings::{BestCity, NationStanding, Race, StandingsView};
 #[cfg(feature = "desktop")]
 pub use trade::{TradeAdvice, TradePartner, TradeView};
 
@@ -218,10 +218,23 @@ pub struct Nation {
     pub adjective: String,
 }
 
+/// One term of a running deal, as the client words it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DealItem {
+    Resource(Resource),
+    GoldPerTurn(i32),
+    RightOfPassage,
+    MutualProtection,
+    /// A military alliance against this nation.
+    AllianceAgainst(String),
+    /// An embargo against this nation.
+    EmbargoAgainst(String),
+}
+
 pub struct DealView {
     pub id: u32,
-    pub ours: Vec<String>,
-    pub theirs: Vec<String>,
+    pub ours: Vec<DealItem>,
+    pub theirs: Vec<DealItem>,
     /// Turns until either side may cancel; 0 once it may.
     pub turns_left: i32,
 }
@@ -376,9 +389,28 @@ pub struct CityLuxury {
 }
 
 /// What the Terrain Info card says about a tile.
+/// Something built on or affecting a tile that the Terrain Info panel lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TileFeature {
+    River,
+    Road,
+    Railroad,
+    Irrigation,
+    Farmland,
+    Mine,
+    OilWell,
+    OilPlatform,
+    Pollution,
+    Fallout,
+    Craters,
+}
+
 pub struct TileInfoView {
-    /// The terrain, then its resource and whatever has been built there.
-    pub names: Vec<String>,
+    pub terrain: Terrain,
+    /// The resource, if the player can see it.
+    pub resource: Option<Resource>,
+    pub base: Option<Base>,
+    pub features: Vec<TileFeature>,
     pub food: i32,
     pub shields: i32,
     pub gold: i32,
@@ -628,8 +660,32 @@ pub struct RenderedCityView {
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or
     /// a rival's capital we have an embassy or a spy in.
     pub espionage: bool,
-    pub growth_label: Option<String>,
-    pub production_label: Option<String>,
+    /// Own cities only.
+    pub growth: Option<CityGrowth>,
+    pub production: Option<CityProduction>,
+}
+
+/// How an own city's food box is going, for its map banner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CityGrowth {
+    /// Full, and the city may not grow.
+    Blocked,
+    Turns(i32),
+    /// Turns until the city starves.
+    Famine(i32),
+    Stagnant,
+}
+
+/// What an own city is making, for its map banner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CityProduction {
+    /// A conversion such as Coinage, which has no completion time.
+    Converting(Production),
+    /// `turns` is `None` when the item cannot be finished.
+    Item {
+        production: Production,
+        turns: Option<i32>,
+    },
 }
 
 /// Unit data consumed by world rendering and animation selection.

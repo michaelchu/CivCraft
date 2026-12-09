@@ -8,6 +8,11 @@ use crate::sim::client_views::{
 };
 use std::collections::VecDeque;
 
+/// Fallback clip lengths in seconds, used until the client measures the art's
+/// own clips; the client shares these rather than keeping copies.
+pub const COMBAT_CLIP_SECONDS: f64 = 0.5;
+pub const COMBAT_IMPACT_SECONDS: f64 = 0.100;
+
 impl Simulation {
     pub fn take_presentation_event_views(&mut self) -> VecDeque<PresentationEventView> {
         std::mem::take(&mut self.visual_events.queue)
@@ -77,7 +82,8 @@ impl Simulation {
                     attacker.facing = facing;
                     defender.facing = (facing + 4) % 8;
                 }
-                let round_durations = vec![0.5; combat.hp.len().saturating_sub(1).max(1)];
+                let round_durations =
+                    vec![COMBAT_CLIP_SECONDS; combat.hp.len().saturating_sub(1).max(1)];
                 PresentationEventView::Combat(Box::new(CombatPresentationView {
                     attacker,
                     defender,
@@ -89,9 +95,9 @@ impl Simulation {
                     trajectory: combat.trajectory,
                     battle_ended: combat.battle_ended,
                     round_durations,
-                    result_duration: 0.5,
+                    result_duration: COMBAT_CLIP_SECONDS,
                     impact_duration: if combat.trajectory.is_some() {
-                        0.100
+                        COMBAT_IMPACT_SECONDS
                     } else {
                         0.0
                     },
@@ -113,9 +119,9 @@ impl Simulation {
                         .as_ref()
                         .map(|city| self.rendered_city_override_view(city)),
                     trajectory: shot.trajectory,
-                    attack_duration: 0.5,
+                    attack_duration: COMBAT_CLIP_SECONDS,
                     impact_duration: if shot.trajectory.is_some() {
-                        0.100
+                        COMBAT_IMPACT_SECONDS
                     } else {
                         0.0
                     },

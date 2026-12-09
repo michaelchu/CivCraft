@@ -568,7 +568,7 @@ fn draw_foreign_deals(art: &ForeignArt, opponent: Option<&ForeignLeader>, origin
             for deal in &leader.deals {
                 for (side, items) in [("We give", &deal.ours), ("We get", &deal.theirs)] {
                     if !items.is_empty() {
-                        text.push(format!("{side}: {}", items.join(", ")));
+                        text.push(format!("{side}: {}", super::view_text::items(items)));
                     }
                 }
                 text.push(match deal.turns_left {

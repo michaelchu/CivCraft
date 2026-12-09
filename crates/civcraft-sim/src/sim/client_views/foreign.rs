@@ -188,6 +188,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::super::super::{HUMAN, Resource};
+    use super::super::DealItem;
     use super::*;
     use crate::sim::diplomacy::war_planning_game;
 
@@ -212,8 +213,11 @@ mod tests {
         assert_eq!(view.trades, [(0, 1)], "one line however many deals");
         assert!(view.leaders[0].deals.is_empty());
         assert_eq!(view.leaders[1].deals.len(), 2);
-        assert_eq!(view.leaders[1].deals[0].ours, ["Wine"]);
-        assert_eq!(view.leaders[1].deals[0].theirs, ["5 gold per turn"]);
+        assert_eq!(
+            view.leaders[1].deals[0].ours,
+            [DealItem::Resource(Resource::Wine)]
+        );
+        assert_eq!(view.leaders[1].deals[0].theirs, [DealItem::GoldPerTurn(5)]);
     }
 
     #[test]

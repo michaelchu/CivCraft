@@ -180,8 +180,8 @@ impl Simulation {
             .map(|(city, _)| {
                 let mut view = self.rendered_city_override_view(city);
                 // Only the name goes on this screen's label.
-                view.growth_label = None;
-                view.production_label = None;
+                view.growth = None;
+                view.production = None;
                 view.disorder = false;
                 view.espionage = false;
                 let wonders = city

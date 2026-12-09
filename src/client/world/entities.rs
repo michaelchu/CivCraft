@@ -81,14 +81,22 @@ impl Game {
         center: Vec2,
         zoom: f32,
     ) {
-        let top_text = city.growth_label.as_ref().map_or_else(
+        let production_text = city
+            .production
+            .map(super::super::view_text::production_label);
+        let top_text = city.growth.map_or_else(
             || city.name.clone(),
-            |growth| format!("{} : {growth}", city.name),
+            |growth| {
+                format!(
+                    "{} : {}",
+                    city.name,
+                    super::super::view_text::growth_label(growth)
+                )
+            },
         );
         let center_font = (11.0 * zoom).max(9.0);
         let top_metrics = measure_cached(&top_text, center_font as u16);
-        let bottom_metrics = city
-            .production_label
+        let bottom_metrics = production_text
             .as_ref()
             .map(|production| measure_cached(production, center_font as u16));
         // The reference selection ring is tile-sized; its bottom must clear
@@ -104,16 +112,12 @@ impl Game {
             + horizontal_padding * 2.0)
             .max((94.0 * zoom).max(82.0));
         let row_height = (center_font + vertical_padding * 0.5).max(12.0);
-        let row_count = if city.production_label.is_some() {
-            2.0
-        } else {
-            1.0
-        };
+        let row_count = if production_text.is_some() { 2.0 } else { 1.0 };
         let icon_size = (18.0 * zoom).max(14.0).round();
         // A one-line banner still has room around the icons and the name.
         let height =
             (row_height * row_count + vertical_padding).max(icon_size + (6.0 * zoom).max(4.0));
-        let top_row_height = if city.production_label.is_some() {
+        let top_row_height = if production_text.is_some() {
             row_height
         } else {
             height
@@ -186,7 +190,7 @@ impl Game {
                 Color::from_rgba(15, 15, 13, 235),
             );
         }
-        if city.production_label.is_some() {
+        if production_text.is_some() {
             draw_line(
                 left + side_width,
                 top + row_height,
@@ -216,7 +220,7 @@ impl Game {
             Color::from_rgba(244, 235, 201, 255),
         );
         if let (Some(production), Some(metrics)) =
-            (city.production_label.as_ref(), bottom_metrics.as_ref())
+            (production_text.as_ref(), bottom_metrics.as_ref())
         {
             draw_text(
                 production,

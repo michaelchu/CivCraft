@@ -1,6 +1,6 @@
 //! The histograph and the victory status screen.
 
-use super::super::Simulation;
+use super::super::{City, Simulation};
 
 /// One civilization's column of the histograph.
 pub struct NationStanding {
@@ -45,16 +45,31 @@ pub struct Domination {
     pub people: Race,
 }
 
+/// A nation's highest-culture city.
+pub struct BestCity {
+    pub name: String,
+    /// The nation that owns it.
+    pub nation: String,
+    pub culture: i64,
+}
+
 pub struct CultureRace {
     pub city_target: i64,
-    /// Name and culture of our best city, and the best rival city's.
-    pub own_city: Option<(String, i64)>,
-    pub rival_city: Option<(String, i64)>,
+    pub own_city: Option<BestCity>,
+    pub rival_city: Option<BestCity>,
     pub empire_target: i64,
     pub empire: Race,
 }
 
 impl Simulation {
+    fn best_city(&self, city: &City, culture: i64) -> BestCity {
+        BestCity {
+            name: city.name.clone(),
+            nation: self.players[city.owner].name.clone(),
+            culture,
+        }
+    }
+
     pub fn standings_view(&self, owner: usize) -> StandingsView {
         let scored = self.score_standings();
         let rivals: Vec<usize> = scored
@@ -102,11 +117,8 @@ impl Simulation {
             }),
             culture: allowed(Culture).then(|| CultureRace {
                 city_target: super::super::culture::CULTURE_VICTORY_CITY_POINTS,
-                own_city: best_city(&[owner]).map(|(city, culture)| (city.name.clone(), culture)),
-                rival_city: best_city(&rivals).map(|(city, culture)| {
-                    let name = format!("{} ({})", city.name, self.players[city.owner].name);
-                    (name, culture)
-                }),
+                own_city: best_city(&[owner]).map(|(city, culture)| self.best_city(city, culture)),
+                rival_city: best_city(&rivals).map(|(city, culture)| self.best_city(city, culture)),
                 empire_target: self.culture_empire_target(),
                 empire: race(&|other| self.civilization_culture(other)),
             }),

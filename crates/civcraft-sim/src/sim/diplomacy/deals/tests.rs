@@ -1,6 +1,7 @@
 use super::super::super::Terrain;
 use super::super::{VassalKind, VassalTerms};
 use super::*;
+use crate::sim::client_views::DealItem;
 use crate::sim::commands::Command;
 use crate::sim::diplomacy::war_planning_game;
 
@@ -541,8 +542,8 @@ fn meeting_lists_running_deals_with_turns_left() {
     offer.terms[1] = Concessions::default().set_gold_per_turn(5);
     assert!(game.execute_offer(HUMAN, 1, &offer));
     let view = game.diplomacy_meeting_view(1, None).unwrap();
-    assert_eq!(view.deals[0].ours, ["Wine"]);
-    assert_eq!(view.deals[0].theirs, ["5 gold per turn"]);
+    assert_eq!(view.deals[0].ours, [DealItem::Resource(Resource::Wine)]);
+    assert_eq!(view.deals[0].theirs, [DealItem::GoldPerTurn(5)]);
     assert_eq!(view.deals[0].turns_left, DEAL_TURNS);
     game.turn += DEAL_TURNS + 3;
     let view = game.diplomacy_meeting_view(1, None).unwrap();
