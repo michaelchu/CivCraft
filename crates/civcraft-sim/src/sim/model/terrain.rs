@@ -233,10 +233,11 @@ mod terrain_tests {
         assert_eq!(Terrain::FloodPlains.base_yields(), (3, 0, 0));
         assert_eq!(Terrain::GrasslandShield.base_yields(), (2, 1, 0));
         assert_eq!(Terrain::GrasslandShield.irrigation_bonus(), 1);
-        assert_eq!(Terrain::GrasslandShield.mine_bonus(), 1);
+        // C2C3 Grassland takes no mine (`mining_shield_incr = 0`).
+        assert_eq!(Terrain::GrasslandShield.mine_bonus(), 0);
         assert_eq!(Terrain::GrasslandShield.road_trade_bonus(), 1);
         assert!(Terrain::GrasslandShield.irrigation_time() > 0);
-        assert!(Terrain::GrasslandShield.mine_time() > 0);
+        assert_eq!(Terrain::GrasslandShield.mine_time(), 0);
         assert_eq!(Terrain::FloodPlains.irrigation_bonus(), 1);
         assert!(Terrain::FloodPlains.irrigation_time() > 0);
         assert_eq!(Terrain::Marsh.name(), "Marsh");

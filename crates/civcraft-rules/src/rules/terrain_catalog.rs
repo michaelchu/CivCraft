@@ -659,6 +659,60 @@ impl Terrain {
         (food, shields, trade)
     }
 
+    /// The C2C3 record behind worker improvements and city founding. Water
+    /// takes no works; Flood Plains and Volcano keep their Civ III overrides
+    /// (Flood Plains irrigates but cannot be mined; Volcano takes no works).
+    fn worker_spec(self) -> Option<&'static TerrainSpec> {
+        match self {
+            _ if self.is_water() => None,
+            Self::FloodPlains | Self::Volcano => None,
+            _ => terrain_spec(
+                self.engine_rule_name()
+                    .expect("all worker terrains map to terrain_catalog"),
+            ),
+        }
+    }
+
+    pub fn irrigation_bonus(self) -> i32 {
+        match self {
+            Self::FloodPlains => 1,
+            _ => self.worker_spec().map_or(0, |spec| spec.yields.irrigation),
+        }
+    }
+
+    pub fn mine_bonus(self) -> i32 {
+        self.worker_spec().map_or(0, |spec| spec.yields.mining)
+    }
+
+    pub fn road_trade_bonus(self) -> i32 {
+        match self {
+            Self::FloodPlains => 1,
+            _ => self
+                .worker_spec()
+                .map_or(0, |spec| spec.yields.road_percent[2] / 100),
+        }
+    }
+
+    pub fn irrigation_time(self) -> i32 {
+        match self {
+            Self::FloodPlains => 5,
+            _ => self.worker_spec().map_or(0, |spec| spec.irrigation_time),
+        }
+    }
+
+    pub fn mine_time(self) -> i32 {
+        self.worker_spec().map_or(0, |spec| spec.mining_time)
+    }
+
+    pub fn allows_city(self) -> bool {
+        match self {
+            Self::FloodPlains => true,
+            _ => self
+                .worker_spec()
+                .is_some_and(|spec| !spec.has_flag("NoCities")),
+        }
+    }
+
     pub fn base_yields(self) -> (i32, i32, i32) {
         match self {
             Self::Coast => (1, 0, 2),
@@ -714,6 +768,86 @@ impl Resource {
             | Self::TropicalFruit
             | Self::Whales
             | Self::Wheat => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::terrain_spec;
+    use crate::world::Terrain;
+
+    /// Every land terrain with its own C2C3 record takes its worker yields,
+    /// work times and city legality from `TERRAIN_SPECS`. Flood Plains and
+    /// Volcano are the Civ III overrides described on the crosswalk.
+    #[test]
+    fn worker_terrain_rules_follow_the_catalog() {
+        use Terrain::*;
+        for terrain in [
+            Glacier,
+            Jungle,
+            Desert,
+            Forest,
+            Grassland,
+            Hills,
+            Mountains,
+            Plains,
+            Marsh,
+            Tundra,
+            GrasslandShield,
+        ] {
+            let spec = terrain_spec(terrain.engine_rule_name().unwrap()).unwrap();
+            assert_eq!(
+                (
+                    terrain.irrigation_bonus(),
+                    terrain.mine_bonus(),
+                    terrain.road_trade_bonus(),
+                    terrain.irrigation_time(),
+                    terrain.mine_time(),
+                    terrain.allows_city(),
+                ),
+                (
+                    spec.yields.irrigation,
+                    spec.yields.mining,
+                    spec.yields.road_percent[2] / 100,
+                    spec.irrigation_time,
+                    spec.mining_time,
+                    !spec.has_flag("NoCities"),
+                ),
+                "{terrain:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn civ3_overrides_and_water_keep_their_worker_rules() {
+        use Terrain::*;
+        let rules = |terrain: Terrain| {
+            (
+                terrain.irrigation_bonus(),
+                terrain.mine_bonus(),
+                terrain.road_trade_bonus(),
+                terrain.irrigation_time(),
+                terrain.mine_time(),
+                terrain.allows_city(),
+            )
+        };
+        assert_eq!(rules(FloodPlains), (1, 0, 1, 5, 0, true));
+        assert_eq!(rules(Volcano), (0, 0, 0, 0, 0, false));
+        for water in [Sea, Ocean, Lake, Coast] {
+            assert_eq!(rules(water), (0, 0, 0, 0, 0, false), "{water:?}");
+        }
+    }
+
+    #[test]
+    fn grassland_and_plains_cannot_be_mined() {
+        for terrain in [
+            Terrain::Grassland,
+            Terrain::GrasslandShield,
+            Terrain::Plains,
+        ] {
+            assert_eq!(terrain.mine_bonus(), 0, "{terrain:?}");
+            assert_eq!(terrain.mine_time(), 0, "{terrain:?}");
         }
     }
 }
