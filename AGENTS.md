@@ -491,6 +491,14 @@ above remain unchanged. Choose the shortest scenario or turn count that reaches
 the behavior under review. Use focused fixtures for late-game transitions;
 reserve 200-turn runs for questions that need long-term simulation evidence.
 
+For rebuild-heavy iteration, `--profile fast-release` (`cargo run --offline
+--profile fast-release --bin headless_sim -- ...`) rebuilds about 2.7 times
+faster than `release` after a `sim` edit (16 codegen units, same thin LTO) and
+produces the same scenario reports. On a 200-turn run it was within noise of
+`release`, but that is one workload on one machine: use `release` for
+profiling, absolute timings and final verification, and compare timings only
+within one profile.
+
 For analytics review, start with `report.json` findings and the named summaries
 under `analytics.metrics` (`government.nations`, `government.recent_changes`,
 `diplomacy.relationships`, and `diplomacy.recent_activity`). Follow their evidence

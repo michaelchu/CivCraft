@@ -68,6 +68,14 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 
+# Fast iteration build: release optimization and thin LTO, but codegen runs in
+# 16 parallel units instead of one. Rebuilds after a sim edit take about a
+# third as long. Use it for rebuild-heavy scenario work; use `release` for
+# profiling, absolute timings and final verification. See AGENTS.md.
+[profile.fast-release]
+inherits = "release"
+codegen-units = 16
+
 # Simulation searches are CPU-bound; keep debug assertions and symbols while
 # reducing the cost of repeated ruleset lookups in unoptimized builds.
 [profile.test]
