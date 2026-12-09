@@ -96,10 +96,17 @@ impl MediaResolver {
             .into_iter()
             .map(|(p, c)| (resolve_case_insensitive_path(&p, ".").unwrap_or(p), c))
             .collect();
-        let boundaries = roots.iter().map(|(p, _)| p.clone()).collect();
+        let boundaries = roots
+            .iter()
+            .filter_map(|(p, _)| fs::canonicalize(p).ok())
+            .collect();
+        let origins = roots
+            .iter()
+            .filter_map(|(p, c)| fs::canonicalize(p).ok().map(|canon| (canon, *c)))
+            .collect();
         Self {
             trace: false,
-            origins: roots.clone(),
+            origins,
             roots,
             boundaries,
         }
@@ -158,10 +165,10 @@ impl MediaResolver {
         result
             .roots
             .insert(0, (root.to_owned(), MediaClass::Explicit));
-        result.boundaries.push(root.to_owned());
-        result
-            .origins
-            .insert(0, (root.to_owned(), MediaClass::Explicit));
+        if let Ok(canon) = fs::canonicalize(root) {
+            result.boundaries.push(canon.clone());
+            result.origins.insert(0, (canon, MediaClass::Explicit));
+        }
         result
     }
     pub fn base_policy(&self) -> Self {
@@ -185,48 +192,51 @@ impl MediaResolver {
         self.lookup_io(name)
             .map_err(|e| AssetError::io("resolve", Path::new(name), e))
     }
+    fn lookup_in_root(
+        &self,
+        root: &Path,
+        class: MediaClass,
+        name: &str,
+    ) -> io::Result<Option<ResolvedMedia>> {
+        let Some(path) = resolve_path(root, name)? else {
+            return Ok(None);
+        };
+        let path = fs::canonicalize(path)?;
+        let contained = self
+            .boundaries
+            .iter()
+            .any(|boundary| path.starts_with(boundary));
+        if !contained {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("Media '{name}' escapes configured roots"),
+            ));
+        }
+        let (source_root, source_class) = self
+            .origins
+            .iter()
+            .find_map(|(source, class)| path.starts_with(source).then(|| (source.clone(), *class)))
+            .unwrap_or_else(|| (root.to_owned(), class));
+        let resolved = ResolvedMedia {
+            path,
+            class: source_class,
+            root: source_root,
+        };
+        if self.trace {
+            eprintln!(
+                "Media {name:?}: {:?} root={} path={}",
+                resolved.class,
+                resolved.root.display(),
+                resolved.path.display()
+            );
+        }
+        Ok(Some(resolved))
+    }
     fn lookup_io(&self, name: &str) -> io::Result<Option<ResolvedMedia>> {
         for (root, class) in &self.roots {
-            let Some(path) = resolve_path(root, name)? else {
-                continue;
-            };
-            let path = fs::canonicalize(path)?;
-            let mut contained = false;
-            for boundary in &self.boundaries {
-                match fs::canonicalize(boundary) {
-                    Ok(boundary) => contained |= path.starts_with(boundary),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(e),
-                }
+            if let Some(resolved) = self.lookup_in_root(root, *class, name)? {
+                return Ok(Some(resolved));
             }
-            if !contained {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("Media '{name}' escapes configured roots"),
-                ));
-            }
-            let (source_root, source_class) = self
-                .origins
-                .iter()
-                .find_map(|(source, class)| {
-                    let source = source.canonicalize().ok()?;
-                    path.starts_with(&source).then_some((source, *class))
-                })
-                .unwrap_or_else(|| (root.clone(), *class));
-            let resolved = ResolvedMedia {
-                path,
-                class: source_class,
-                root: source_root,
-            };
-            if self.trace {
-                eprintln!(
-                    "Media {name:?}: {:?} root={} path={}",
-                    resolved.class,
-                    resolved.root.display(),
-                    resolved.path.display()
-                );
-            }
-            return Ok(Some(resolved));
         }
         Ok(None)
     }
@@ -255,15 +265,12 @@ impl MediaResolver {
         result
     }
     pub fn lookup_variants(&self, names: &[String]) -> AssetResult<Option<ResolvedMedia>> {
-        for entry in &self.roots {
-            let resolver = Self {
-                roots: vec![entry.clone()],
-                boundaries: self.boundaries.clone(),
-                origins: self.origins.clone(),
-                trace: self.trace,
-            };
+        for (root, class) in &self.roots {
             for name in names {
-                if let Some(found) = resolver.lookup(name)? {
+                if let Some(found) = self
+                    .lookup_in_root(root, *class, name)
+                    .map_err(|e| AssetError::io("resolve", Path::new(name), e))?
+                {
                     return Ok(Some(found));
                 }
             }
@@ -274,11 +281,7 @@ impl MediaResolver {
         let path = path
             .canonicalize()
             .map_err(|e| AssetError::io("canonicalize", path, e))?;
-        if self
-            .boundaries
-            .iter()
-            .any(|root| root.canonicalize().is_ok_and(|root| path.starts_with(root)))
-        {
+        if self.boundaries.iter().any(|root| path.starts_with(root)) {
             Ok(path)
         } else {
             Err(format!("{} is outside configured media roots", path.display()).into())

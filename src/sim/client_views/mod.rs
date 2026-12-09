@@ -27,7 +27,7 @@ pub(crate) use standings::{NationStanding, Race, StandingsView};
 pub(crate) use trade::{TradeAdvice, TradePartner, TradeView};
 
 /// A unit whose art differs from the usual one for its kind.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum UnitLook {
     #[default]
     Plain,
@@ -38,7 +38,7 @@ pub(crate) enum UnitLook {
 }
 
 /// What picks a unit's art and sounds, besides its kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct UnitDress {
     pub(crate) era: usize,
     pub(crate) look: UnitLook,

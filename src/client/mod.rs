@@ -957,7 +957,16 @@ impl Game {
             Overlay::Foreign => {
                 return self.with_advisor_tabs(assets, self.draw_foreign_list(assets));
             }
+            Overlay::Espionage => {
+                return espionage_view::draw_espionage(&self.sim, &self.espionage, assets);
+            }
             _ => {}
+        }
+        if self.overlay == Overlay::None && self.selected_city_index().is_some() {
+            let mut actions = Vec::new();
+            self.draw_city_manager(assets, &mut actions);
+            actions.extend(self.draw_stack_menu(assets));
+            return actions;
         }
         self.draw_world_map(assets);
         let mut actions = self.draw_hud(assets);
@@ -985,9 +994,6 @@ impl Game {
             Overlay::CityNotice => return self.draw_city_notice(assets),
             Overlay::EraSplash => return self.draw_era_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
-            Overlay::Espionage => {
-                return espionage_view::draw_espionage(&self.sim, &self.espionage, assets);
-            }
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
             Overlay::Saves => {
                 return self

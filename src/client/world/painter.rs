@@ -639,6 +639,9 @@ impl<'a> WorldPainter<'a> {
             }
         }
         for layer in map_layers::MAP_LAYERS {
+            if layer == map_layers::MapLayer::Blend {
+                continue;
+            }
             if layer == map_layers::MapLayer::Grid {
                 before_borders();
             }

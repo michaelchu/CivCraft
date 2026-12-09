@@ -153,25 +153,37 @@ impl Game {
             values.get(turn).copied().unwrap_or(0)
         };
         let turns = view.years.len();
-        let colour = |owner| player_color(self.sim.player_team_palette_view(owner), owner);
+        let nation_colors: Vec<Color> = nations
+            .iter()
+            .map(|nation| {
+                player_color(
+                    self.sim.player_team_palette_view(nation.owner),
+                    nation.owner,
+                )
+            })
+            .collect();
         let corner = origin + GRAPH.point();
+        let rows = GRAPH.h as usize;
         let mut last = Vec::new();
-        for row in 0..GRAPH.h as usize {
-            let turn = (row * turns / GRAPH.h as usize).min(turns - 1);
-            let values: Vec<i32> = nations.iter().map(|nation| series(nation, turn)).collect();
-            last = columns(&values, GRAPH.w);
-            for (nation, &(left, width)) in nations.iter().zip(&last) {
-                draw_rectangle(
-                    corner.x + left,
-                    corner.y + row as f32,
-                    width,
-                    1.0,
-                    colour(nation.owner),
-                );
+        let mut values = Vec::with_capacity(nations.len());
+        let mut row = 0;
+        while row < rows {
+            let turn = (row * turns / rows).min(turns - 1);
+            let mut end = row + 1;
+            while end < rows && (end * turns / rows).min(turns - 1) == turn {
+                end += 1;
             }
+            values.clear();
+            values.extend(nations.iter().map(|nation| series(nation, turn)));
+            last = columns(&values, GRAPH.w);
+            let height = (end - row) as f32;
+            for (&color, &(left, width)) in nation_colors.iter().zip(&last) {
+                draw_rectangle(corner.x + left, corner.y + row as f32, width, height, color);
+            }
+            row = end;
         }
         // Name tabs over the columns as they stand now, where there is room.
-        for (nation, &(left, width)) in nations.iter().zip(&last) {
+        for ((nation, &color), &(left, width)) in nations.iter().zip(&nation_colors).zip(&last) {
             let room = width - 4.0;
             if room < 16.0 {
                 continue;
@@ -180,13 +192,7 @@ impl Game {
             while !name.is_empty() && measure_cached(&name, 14).width > room {
                 name.pop();
             }
-            draw_rectangle(
-                corner.x + left,
-                origin.y + 73.0,
-                width,
-                20.0,
-                colour(nation.owner),
-            );
+            draw_rectangle(corner.x + left, origin.y + 73.0, width, 20.0, color);
             draw_rectangle(corner.x + left + 1.0, origin.y + 75.0, width - 2.0, 16.0, {
                 Color::new(1.0, 0.96, 0.84, 0.85)
             });

@@ -7,12 +7,16 @@ use super::super::{
 use super::{Color, Game, Rect, WHITE, draw_rectangle};
 
 /// Terrain, blended toward the civilization color on claimed tiles.
-fn tile_color(sim: &ClientSimulation, tile: &crate::sim::MinimapTileView) -> Color {
+fn tile_color(
+    owner_colors: &mut Vec<Option<Color>>,
+    sim: &ClientSimulation,
+    tile: &crate::sim::MinimapTileView,
+) -> Color {
     let terrain = minimap_color(tile.terrain);
     let Some(owner) = tile.owner else {
         return terrain;
     };
-    let player = player_color(sim.player_team_palette_view(owner), owner);
+    let player = cached_owner_color(owner_colors, sim, owner);
     let blend = |a: f32, b: f32| a * 0.375 + b * 0.625;
     Color::new(
         blend(terrain.r, player.r),
@@ -20,6 +24,18 @@ fn tile_color(sim: &ClientSimulation, tile: &crate::sim::MinimapTileView) -> Col
         blend(terrain.b, player.b),
         1.0,
     )
+}
+
+fn cached_owner_color(
+    owner_colors: &mut Vec<Option<Color>>,
+    sim: &ClientSimulation,
+    owner: usize,
+) -> Color {
+    if owner >= owner_colors.len() {
+        owner_colors.resize(owner + 1, None);
+    }
+    *owner_colors[owner]
+        .get_or_insert_with(|| player_color(sim.player_team_palette_view(owner), owner))
 }
 
 /// Terrain/fog changes with campaign commands; camera and playback markers do not.
@@ -34,15 +50,16 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
     let wrap = sim.map_wrap();
     let width = 2 * wrap.width();
     let mut image = Image::gen_image_color(width as u16, wrap.height() as u16, BLACK);
+    let mut owner_colors = Vec::new();
     for y in 0..wrap.height() {
         for x in 0..wrap.width() {
             let tile = sim.minimap_tile_view(x, y);
             let color = if !tile.seen {
                 Color::from_rgba(7, 13, 17, 255)
             } else if tile.visible {
-                tile_color(sim, &tile)
+                tile_color(&mut owner_colors, sim, &tile)
             } else {
-                darken(tile_color(sim, &tile), 0.53)
+                darken(tile_color(&mut owner_colors, sim, &tile), 0.53)
             };
             let pixel = 2 * x + y % 2;
             image.set_pixel(pixel as u32, y as u32, color);
@@ -108,10 +125,11 @@ impl Game {
             .iter()
             .filter(|city| !city_overrides.contains_key(&city.id))
             .chain(override_views.iter());
+        let mut owner_colors = Vec::new();
         for city in cities {
             let origin = self.minimap_tile_origin(rect, city.x, city.y);
             let marker = Rect::new(origin.x, origin.y, 2.0 * scale.x, scale.y);
-            let color = player_color(self.sim.player_team_palette_view(city.owner), city.owner);
+            let color = cached_owner_color(&mut owner_colors, &self.sim, city.owner);
             if let Some(part) = marker.intersect(rect) {
                 draw_rectangle(part.x, part.y, part.w, part.h, color);
             }

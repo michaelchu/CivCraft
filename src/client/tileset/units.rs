@@ -54,7 +54,7 @@ struct UnitArt {
 }
 
 /// Civ III unit animation actions.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[allow(dead_code)] // Retain the full Civ III action vocabulary for INI animation mappings.
 pub(in crate::client) enum UnitArtAction {
     #[default]
@@ -277,6 +277,8 @@ pub(super) fn load_unit_team_palettes(theme: &Theme) -> AssetResult<Vec<UnitTeam
         .collect()
 }
 
+type ResolvedUnitRoleCache = HashMap<(UnitKind, UnitDress, UnitArtAction), Option<(String, bool)>>;
+
 /// Everything the unit sprites need: clip sources, the team palettes they are
 /// tinted with, and the textures built from them on demand.
 pub(super) struct UnitSprites {
@@ -289,6 +291,7 @@ pub(super) struct UnitSprites {
     team_disc: Texture2D,
     unit_animation_sources: HashMap<String, UnitAnimationSource>,
     unit_sound_sources: HashMap<String, HashMap<String, UnitSoundSource>>,
+    resolved_roles: RefCell<ResolvedUnitRoleCache>,
     animation_pacing: UnitAnimationPacing,
 }
 
@@ -313,6 +316,7 @@ impl UnitSprites {
             team_disc,
             unit_animation_sources,
             unit_sound_sources,
+            resolved_roles: RefCell::default(),
             animation_pacing,
         })
     }
@@ -653,33 +657,44 @@ impl UnitSprites {
         zoom: f32,
         _has_moves: bool,
     ) -> bool {
-        let role = self.unit_animation_role(kind, dress);
-        let action_role = action
-            .role_suffix()
-            .map_or_else(|| role.clone(), |suffix| format!("{role}{suffix}"));
-        let alternate_role = match action {
-            UnitArtAction::Attack2 | UnitArtAction::Attack3 | UnitArtAction::Defend => {
-                Some(format!("{role}-attack"))
-            }
-            UnitArtAction::FortifyHold => Some(format!("{role}-fortify")),
-            UnitArtAction::PauseRoad => Some(format!("{role}-road")),
-            UnitArtAction::PauseMine => Some(format!("{role}-mine")),
-            UnitArtAction::PauseIrrigate => Some(format!("{role}-irrigate")),
-            UnitArtAction::PauseForest => Some(format!("{role}-forest")),
-            UnitArtAction::Plant => Some(format!("{role}-jungle")),
-            _ => None,
-        };
-        let selected_role = [
-            Some(action_role.as_str()),
-            alternate_role.as_deref(),
-            Some(role.as_str()),
-        ]
-        .into_iter()
-        .flatten()
-        .find(|candidate| self.unit_animation_sources.contains_key(*candidate));
-        let Some(selected_role) = selected_role else {
+        let key = (kind, dress, action);
+        if !self.resolved_roles.borrow().contains_key(&key) {
+            let role = self.unit_animation_role(kind, dress);
+            let action_role = action
+                .role_suffix()
+                .map_or_else(|| role.clone(), |suffix| format!("{role}{suffix}"));
+            let alternate_role = match action {
+                UnitArtAction::Attack2 | UnitArtAction::Attack3 | UnitArtAction::Defend => {
+                    Some(format!("{role}-attack"))
+                }
+                UnitArtAction::FortifyHold => Some(format!("{role}-fortify")),
+                UnitArtAction::PauseRoad => Some(format!("{role}-road")),
+                UnitArtAction::PauseMine => Some(format!("{role}-mine")),
+                UnitArtAction::PauseIrrigate => Some(format!("{role}-irrigate")),
+                UnitArtAction::PauseForest => Some(format!("{role}-forest")),
+                UnitArtAction::Plant => Some(format!("{role}-jungle")),
+                _ => None,
+            };
+            let selected = [
+                Some(action_role.as_str()),
+                alternate_role.as_deref(),
+                Some(role.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            .find(|candidate| self.unit_animation_sources.contains_key(*candidate))
+            .map(|candidate| {
+                let used_alternate = alternate_role.as_deref() == Some(candidate);
+                (candidate.to_owned(), used_alternate)
+            });
+            self.resolved_roles.borrow_mut().insert(key, selected);
+        }
+        let roles = self.resolved_roles.borrow();
+        let Some((selected_role, used_alternate)) = roles.get(&key).and_then(Option::as_ref) else {
             return false;
         };
+        let selected_role = selected_role.as_str();
+        let used_alternate = *used_alternate;
         if self
             .load_unit_animation(selected_role, team_palette_index)
             .is_err()
@@ -689,10 +704,7 @@ impl UnitSprites {
         let _ = self.ensure_unit_palette_texture(selected_role, team_palette_index);
         let loaded_unit_art = self.unit_art.borrow();
         let art = loaded_unit_art.get(selected_role).unwrap();
-        let frame = if let Some(still) = action.fixed_frame(
-            art.frame_count,
-            alternate_role.as_deref() == Some(selected_role),
-        ) {
+        let frame = if let Some(still) = action.fixed_frame(art.frame_count, used_alternate) {
             still
         } else {
             let event_duration = playback_duration_seconds.unwrap_or(1.0).max(0.001);

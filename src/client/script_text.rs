@@ -17,13 +17,27 @@ pub(super) struct Line {
 }
 
 /// The Conquests copy of a text file, or the original game's.
+/// Cached by canonical path so repeated startup reads of `labels.txt`,
+/// `script.txt`, and `PediaIcons.txt` only touch disk and decode once.
 pub(super) fn read(media: &MediaResolver, name: &str) -> AssetResult<String> {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    thread_local! {
+        static CACHE: RefCell<HashMap<PathBuf, String>> = RefCell::new(HashMap::new());
+    }
     let path = match media.lookup(&format!("Conquests/Text/{name}"))? {
         Some(found) => found.path,
         None => media.resolve(&format!("Text/{name}"))?,
     };
+    if let Some(cached) = CACHE.with(|cache| cache.borrow().get(&path).cloned()) {
+        return Ok(cached);
+    }
     let bytes = std::fs::read(&path).map_err(|error| AssetError::io("read asset", &path, error))?;
-    Ok(bytes.into_iter().map(super::windows_1252).collect())
+    let text: String = bytes.into_iter().map(super::windows_1252).collect();
+    CACHE.with(|cache| {
+        cache.borrow_mut().insert(path, text.clone());
+    });
+    Ok(text)
 }
 
 /// The entries listed under `#tag` in a labels file, up to the next blank line.
