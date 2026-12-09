@@ -38,49 +38,40 @@ impl Analyzer for Diplomacy {
         self.on_boundary(snapshot, out);
     }
     fn on_event(&mut self, event: &Event, out: &mut AnalysisOutput) {
-        if event.kind == "diplomacy.negotiation_decision" {
+        let tally = match event.kind.as_str() {
+            "diplomacy.negotiation_decision" => Some((
+                &mut self.negotiation_counts,
+                &mut self.recent_negotiations,
+                "decision",
+                "negotiation_decisions",
+                "recent_negotiation_decisions",
+            )),
+            "diplomacy.relationship_memory" => Some((
+                &mut self.memory_counts,
+                &mut self.recent_memories,
+                "memory",
+                "relationship_memories",
+                "recent_relationship_memories",
+            )),
+            "diplomacy.trade_decision" => Some((
+                &mut self.trade_counts,
+                &mut self.recent_trades,
+                "decision",
+                "trade_decisions",
+                "recent_trade_decisions",
+            )),
+            _ => None,
+        };
+        if let Some((counts, recent, payload_key, counts_metric, recent_metric)) = tally {
             if let Some(reason) = event.payload["reason"].as_str() {
-                *self
-                    .negotiation_counts
-                    .entry(reason.to_owned())
-                    .or_default() += 1;
-                self.recent_negotiations.push_back(json!({"turn":event.turn,
-                    "evidence":out.evidence(),"decision":event.payload}));
-                if self.recent_negotiations.len() > 8 {
-                    self.recent_negotiations.pop_front();
+                *counts.entry(reason.to_owned()).or_default() += 1;
+                recent.push_back(json!({"turn":event.turn,
+                    "evidence":out.evidence(),payload_key:event.payload}));
+                if recent.len() > 8 {
+                    recent.pop_front();
                 }
-                out.metric("negotiation_decisions", json!(self.negotiation_counts));
-                out.metric(
-                    "recent_negotiation_decisions",
-                    json!(self.recent_negotiations),
-                );
-            }
-            return;
-        }
-        if event.kind == "diplomacy.relationship_memory" {
-            if let Some(reason) = event.payload["reason"].as_str() {
-                *self.memory_counts.entry(reason.to_owned()).or_default() += 1;
-                self.recent_memories.push_back(
-                    json!({"turn":event.turn,"evidence":out.evidence(),"memory":event.payload}),
-                );
-                if self.recent_memories.len() > 8 {
-                    self.recent_memories.pop_front();
-                }
-                out.metric("relationship_memories", json!(self.memory_counts));
-                out.metric("recent_relationship_memories", json!(self.recent_memories));
-            }
-            return;
-        }
-        if event.kind == "diplomacy.trade_decision" {
-            if let Some(reason) = event.payload["reason"].as_str() {
-                *self.trade_counts.entry(reason.to_owned()).or_default() += 1;
-                self.recent_trades.push_back(json!({"turn":event.turn,
-                    "evidence":out.evidence(),"decision":event.payload}));
-                if self.recent_trades.len() > 8 {
-                    self.recent_trades.pop_front();
-                }
-                out.metric("trade_decisions", json!(self.trade_counts));
-                out.metric("recent_trade_decisions", json!(self.recent_trades));
+                out.metric(counts_metric, json!(counts));
+                out.metric(recent_metric, json!(recent));
             }
             return;
         }

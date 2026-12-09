@@ -6,129 +6,49 @@ pub trait SnapshotProvider {
     fn id(&self) -> &'static str;
     fn capture(&self, simulation: &Simulation, snapshot: &mut Snapshot);
 }
-struct Cities;
-impl SnapshotProvider for Cities {
-    fn id(&self) -> &'static str {
-        "cities"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_cities());
-    }
+/// Declares one provider per `id => observe_method` pair. Each provider
+/// inserts `game.observe_method()` into the snapshot under its id.
+macro_rules! providers {
+    ($($(#[$cfg:meta])* $name:ident, $id:literal => $observe:ident;)*) => {
+        $(
+            $(#[$cfg])*
+            struct $name;
+            $(#[$cfg])*
+            impl SnapshotProvider for $name {
+                fn id(&self) -> &'static str {
+                    $id
+                }
+                fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
+                    snapshot.insert(self.id(), game.$observe());
+                }
+            }
+        )*
+        /// Every provider id, in the order they are listed here.
+        pub const IDS: &[&str] = &[$($(#[$cfg])* $id),*];
+        fn provider(id: &str) -> Option<Box<dyn SnapshotProvider>> {
+            match id {
+                $($(#[$cfg])* $id => Some(Box::new($name)),)*
+                _ => None,
+            }
+        }
+    };
 }
-struct Civilizations;
-impl SnapshotProvider for Civilizations {
-    fn id(&self) -> &'static str {
-        "civilizations"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_civilizations());
-    }
-}
-struct Units;
-impl SnapshotProvider for Units {
-    fn id(&self) -> &'static str {
-        "units"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_units());
-    }
-}
-struct Research;
-impl SnapshotProvider for Research {
-    fn id(&self) -> &'static str {
-        "research"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_research());
-    }
-}
-struct Governments;
-impl SnapshotProvider for Governments {
-    fn id(&self) -> &'static str {
-        "governments"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_governments());
-    }
-}
-struct Diplomacy;
-impl SnapshotProvider for Diplomacy {
-    fn id(&self) -> &'static str {
-        "diplomacy"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_diplomacy());
-    }
-}
-struct Religion;
-impl SnapshotProvider for Religion {
-    fn id(&self) -> &'static str {
-        "religion"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_religion());
-    }
-}
-struct Territory;
-#[cfg(feature = "minimap-png")]
-struct Minimap;
-#[cfg(feature = "minimap-png")]
-impl SnapshotProvider for Minimap {
-    fn id(&self) -> &'static str {
-        "minimap"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_minimap());
-    }
-}
-struct Lifecycle;
-impl SnapshotProvider for Lifecycle {
-    fn id(&self) -> &'static str {
-        "lifecycle"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_lifecycle());
-    }
-}
-impl SnapshotProvider for Territory {
-    fn id(&self) -> &'static str {
-        "territory"
-    }
-    fn capture(&self, game: &Simulation, snapshot: &mut Snapshot) {
-        snapshot.insert(self.id(), game.observe_territory());
-    }
-}
-pub const IDS: &[&str] = &[
-    "cities",
-    "civilizations",
-    "territory",
-    "units",
-    "lifecycle",
-    "research",
-    "governments",
-    "diplomacy",
-    "religion",
+providers! {
+    Cities, "cities" => observe_cities;
+    Civilizations, "civilizations" => observe_civilizations;
+    Territory, "territory" => observe_territory;
+    Units, "units" => observe_units;
+    Lifecycle, "lifecycle" => observe_lifecycle;
+    Research, "research" => observe_research;
+    Governments, "governments" => observe_governments;
+    Diplomacy, "diplomacy" => observe_diplomacy;
+    Religion, "religion" => observe_religion;
     #[cfg(feature = "minimap-png")]
-    "minimap",
-];
+    Minimap, "minimap" => observe_minimap;
+}
 pub fn build(ids: &BTreeSet<String>) -> Result<Vec<Box<dyn SnapshotProvider>>, String> {
     ids.iter()
-        .map(|id| -> Result<Box<dyn SnapshotProvider>, String> {
-            Ok(match id.as_str() {
-                "cities" => Box::new(Cities),
-                "civilizations" => Box::new(Civilizations),
-                "units" => Box::new(Units),
-                "territory" => Box::new(Territory),
-                "lifecycle" => Box::new(Lifecycle),
-                "research" => Box::new(Research),
-                "governments" => Box::new(Governments),
-                "religion" => Box::new(Religion),
-                "diplomacy" => Box::new(Diplomacy),
-                #[cfg(feature = "minimap-png")]
-                "minimap" => Box::new(Minimap),
-                _ => return Err(format!("unknown snapshot provider {id}")),
-            })
-        })
+        .map(|id| provider(id).ok_or_else(|| format!("unknown snapshot provider {id}")))
         .collect()
 }
 pub fn capture(

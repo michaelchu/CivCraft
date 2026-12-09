@@ -106,9 +106,11 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Locations:** [`crates/civcraft-sim/src/sim/trace.rs`](../crates/civcraft-sim/src/sim/trace.rs#L137-L161) (`TurnProfile`, Serialize-only), [`crates/civcraft-headless/src/headless/profile_summary.rs`](../crates/civcraft-headless/src/headless/profile_summary.rs#L8-L50), [`crates/civcraft-tools/src/profile_diff.rs`](../crates/civcraft-tools/src/profile_diff.rs#L11-L54), [`crates/civcraft-tools/src/ramp_report.rs`](../crates/civcraft-tools/src/ramp_report.rs#L6-L167).
 - **Issue:** `profile_diff` and `ramp_report` scrape untyped `serde_json::Value` keys and duplicate span/operation aggregation from `profile_summary.rs` — and already diverge (`profile_summary` and `profile_diff` filter `details_recorded == true`, whereas `ramp_report` averages across all profiles regardless of `details_recorded`). Sharing a tiny zero-dep `TurnProfile` schema (or putting `Deserialize` on a shared lightweight schema crate/module) eliminates drift.
 - **Impact:** Medium–High | **Effort:** Small
+- **Status (2026-12-09, Batch 4):** Partial. `civcraft-tools` now has one typed, `Deserialize` `TurnProfile`/`ProfileReport` schema (`lib.rs`) shared by `ramp_report` and `profile_diff`; both filter `details_recorded` like `profile_summary`, so the untyped scraping and the aggregation drift are gone. Still open: `civcraft-headless` keeps the sim's own Serialize-only `TurnProfile` (it holds `&'static str` names), so the two crates still have two definitions of the schema.
 
 #### B5. Copy-pasted terrain cleanup, AI combat/role/cache boilerplate, and client `PediaIcons`/`labels.txt`/chrome duplication
 - **Locations:**
+- **Status (2026-12-09, Batch 4):** Headless part done. `582c4ced` declares the snapshot providers once with a `providers!` macro (struct, `IDS` and id lookup) and tallies the three diplomacy decision-event kinds through one block; a 60-turn seed-42 report and its sidecar files are identical apart from the report's file names and elapsed time. Still open: a shared `UiChrome` on `Assets`.
   - **Terrain cleanup drift:** [`terrain_work.rs`](../crates/civcraft-sim/src/sim/terrain_work.rs#L65-L90) vs [`workers/planning.rs`](../crates/civcraft-sim/src/sim/workers/planning.rs#L405-L429) (verbatim copy, except `planning.rs` omits `tile.river_edges = 0`).
   - **AI formulas & lifecycle cleanup:** power rating `(power * hp * firepower) / (POWER_FACTOR * 3)` across 5 sites (`offense.rs:41,156`, `ground_invasion.rs:464`, `guards.rs:168`, `exploration.rs:568,597`); wall ceiling-sqrt loop (`advisor_threats.rs:610` vs `city_defense.rs:56`); `discard_unit_ai` (`unit_lifecycle.rs:6-38`) omitting `hunter_targets.remove(&id)` while `city_defense.rs:177` removes it; 6 manual `owns_advisor_cache` begin/end guard patterns (`war_planning.rs:316`, `ai.rs:241`, `city_defense.rs:39,333`, `ground_invasion.rs:417`, `funding.rs:76`).
   - **Client text/asset duplication:** 4 files bypass `script_text::read` to re-read `PediaIcons.txt` directly from disk and run O(N×M) linear `#KEY` scans (`research_art.rs:131`, `city_screen.rs:135`, `new_game_art.rs:104`, `foreign_list.rs:82`, `verdict.rs:134`); 7 identical `fn label/word` fallback helpers and 4 duplicate `#LABELS` `Vec<String>` copies; `exit_art` / `speech_art` / `scroll_art` loaded independently into 11 / 6 / 4 screen structs instead of a shared `UiChrome` on `Assets`; `city_screen.rs:177` still keeps a leftover `const SCREEN` duplicating `ui::SCREEN_SIZE`.
@@ -160,6 +162,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Locations:** [`src/layering_tests.rs`](../src/layering_tests.rs#L19-L64), [L94-L100](../src/layering_tests.rs#L94-L100), [L300-L338](../src/layering_tests.rs#L300-L338).
 - **Issue:** `crate_modules_named` only matches `crate::<module>` and is blind to direct `civcraft_*::` crate imports; `ALLOWED` line 59 still lists a phantom `sim -> mapgen` production edge because `crates/civcraft-sim/src/sim/research_phase.rs` (declared under `#[cfg(test)] mod research_phase;`) lacks `_tests` in its filename and is misclassified as production code.
 - **Impact:** Medium | **Effort:** Small
+- **Status (2026-12-09, Batch 4):** Done (verified in code). `crate_modules_named` also scans direct `civcraft_*::` imports (`WORKSPACE_CRATE_PREFIXES`), the research phase tests live in `research_phase_tests.rs` (so they count as test code), and `ALLOWED` no longer lists a `sim -> mapgen` edge.
 
 ---
 
@@ -315,7 +318,7 @@ Still open after Batch 3:
 
 - **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md).
 - **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
-- **B5:** a shared `UiChrome` and the repeated headless provider/analyzer code.
+- **B5:** a shared `UiChrome` (the headless repetition is done in Batch 4).
 - **C4:** event-based notices need an owner decision.
 
 ---
