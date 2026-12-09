@@ -51,10 +51,15 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("map_palette", &["rules", "world"]),
     ("mapgen", &["random", "world"]),
     ("paths", &[]),
+    ("profile_schema", &[]),
     ("random", &[]),
     ("rules", &["world"]),
     ("scenarios", &["mapgen", "rules", "sim", "world"]),
-    ("sim", &["map_palette", "random", "rules", "world"]),
+    (
+        "sim",
+        &["map_palette", "profile_schema", "random", "rules", "world"],
+    ),
+    ("tools", &["profile_schema"]),
     ("visual_test", &[]),
     ("world", &["random"]),
     ("world_setup", &["mapgen", "world"]),
@@ -299,7 +304,20 @@ const WORKSPACE_CRATE_PREFIXES: &[(&str, &str)] = &[
     ("civcraft_sim::", "sim"),
     ("civcraft_scenarios::", "scenarios"),
     ("civcraft_headless::", "headless"),
+    ("civcraft_profile_schema::", "profile_schema"),
+    ("civcraft_tools::", "tools"),
 ];
+
+/// Crates whose whole source tree is one layer rather than a set of top-level
+/// modules (their `src` has no `mod` tree, only `lib.rs` and binaries).
+fn single_layer_crate(src_root: &Path) -> Option<&'static str> {
+    let crate_dir = src_root.parent()?.file_name()?.to_str()?;
+    match crate_dir {
+        "civcraft-profile-schema" => Some("profile_schema"),
+        "civcraft-tools" => Some("tools"),
+        _ => None,
+    }
+}
 
 /// The top-level modules named by `crate::name`, grouped imports such as
 /// `use crate::{sim::Simulation, rules::Tech};`, and direct workspace crate
@@ -367,14 +385,18 @@ fn collect_edges(include_tests: bool) -> BTreeMap<String, BTreeMap<String, Strin
         rust_files(&root, &mut files);
         for path in files {
             let relative = path.strip_prefix(&root).unwrap();
-            let top = relative
-                .components()
-                .next()
-                .unwrap()
-                .as_os_str()
-                .to_string_lossy()
-                .trim_end_matches(".rs")
-                .to_string();
+            let top = single_layer_crate(&root)
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    relative
+                        .components()
+                        .next()
+                        .unwrap()
+                        .as_os_str()
+                        .to_string_lossy()
+                        .trim_end_matches(".rs")
+                        .to_string()
+                });
             if !known.contains(top.as_str()) || (!include_tests && is_test_file(relative)) {
                 continue;
             }
