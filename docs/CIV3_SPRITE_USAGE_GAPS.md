@@ -23,7 +23,7 @@ counts once across base, `civ3PTW` and `Conquests`.
 ## Work items
 
 Claim an item by editing its status in your pull request. Items are independent,
-but most of 1–4 touch `src/client/tileset.rs` and `src/client/world/`.
+but most of 1–4 touch `src/client/tileset/` and `src/client/world/`.
 
 ### 1. Improvements that draw nothing (bug) — done
 

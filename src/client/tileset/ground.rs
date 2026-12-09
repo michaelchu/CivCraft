@@ -1,0 +1,611 @@
+//! Base terrain: ground junction art, water depth and the corner mesh atlas.
+use super::theme::Theme;
+use super::{ArtTileset, HEIGHT, WIDTH};
+use crate::client::asset_error::AssetResult;
+use crate::client::{
+    BLANK, FilterMode, Game, Image, Mesh, Terrain, Texture2D, Vec2, Vertex, WHITE, draw_mesh,
+};
+use crate::{sim::RenderTileView, world::TerrainBase};
+use std::{cell::RefCell, collections::HashMap};
+
+const CELL_W: usize = WIDTH + 2;
+const CELL_H: usize = HEIGHT + 2;
+const PAGE: usize = 12;
+const SIDES: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Ground {
+    Grass,
+    Plains,
+    Desert,
+    Tundra,
+    Coast,
+    Sea,
+    Ocean,
+    Ice,
+}
+use Ground::*;
+
+pub(super) const LAND_SHEETS: [(&str, &str, [Ground; 3]); 6] = [
+    ("desert-grass-plains", "XDGP", [Desert, Grass, Plains]),
+    ("desert-grass-coast", "XDGC", [Desert, Grass, Coast]),
+    ("desert-plains-coast", "XDPC", [Desert, Plains, Coast]),
+    ("plains-grass-coast", "XPGC", [Plains, Grass, Coast]),
+    ("tundra-grass-coast", "XTGC", [Tundra, Grass, Coast]),
+    ("grass-coast", "XGGC", [Grass, Grass, Coast]),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Junction {
+    ground: [Ground; 4],
+    variant: u8,
+}
+
+fn spatial_variant_hash(x: i32, y: i32, choices: u8) -> u8 {
+    let mut value = (u64::from(x as u32) << 32) | u64::from(y as u32);
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^= value >> 31;
+    (value % u64::from(choices)) as u8
+}
+
+#[derive(Clone, Copy)]
+struct SheetCell<'a> {
+    image: &'a Image,
+    offset: usize,
+}
+
+impl<'a> SheetCell<'a> {
+    fn new(image: &'a Image, row: usize, col: usize) -> Self {
+        Self {
+            image,
+            offset: row * HEIGHT * image.width() + col * WIDTH,
+        }
+    }
+
+    fn lookup(image: &'a Image, [n, e, s, w]: [usize; 4]) -> Self {
+        Self::new(image, e + 3 * s, n + 3 * w)
+    }
+
+    fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
+        self.image.get_image_data()[self.offset + y * self.image.width() + x]
+    }
+}
+
+struct GroundArt {
+    land: Vec<Image>,
+    water: Image,
+    sea: Image,
+    ocean: Image,
+}
+
+fn render_ground(tile: &RenderTileView) -> Ground {
+    use Terrain::*;
+    if TerrainBase::is_feature_terrain(tile.terrain) {
+        return match tile.base_terrain {
+            TerrainBase::Grassland => Ground::Grass,
+            TerrainBase::Plains => Ground::Plains,
+            TerrainBase::Desert => Ground::Desert,
+            TerrainBase::Tundra => Ground::Tundra,
+            TerrainBase::Coast => Ground::Coast,
+            TerrainBase::Sea => Ground::Sea,
+            TerrainBase::Ocean => Ground::Ocean,
+            TerrainBase::Ice => Ground::Ice,
+        };
+    }
+    match tile.terrain {
+        Glacier => Ground::Ice,
+        Tundra => Ground::Tundra,
+        Coast | Lake => Ground::Coast,
+        Sea => Ground::Sea,
+        Ocean => Ground::Ocean,
+        FloodPlains | Desert => Ground::Desert,
+        Plains => Ground::Plains,
+        Grassland | GrasslandShield => Ground::Grass,
+        Forest | Jungle | Hills | Mountains | Marsh | Volcano => unreachable!(),
+    }
+}
+
+fn smooth(value: f32) -> f32 {
+    let value = value.clamp(0.0, 1.0);
+    value * value * (3.0 - 2.0 * value)
+}
+
+fn mix(a: [u8; 4], b: [u8; 4], weight: f32) -> [u8; 4] {
+    std::array::from_fn(|i| {
+        (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * weight).round() as u8
+    })
+}
+
+fn water_depth(ground: Ground) -> usize {
+    match ground {
+        Coast => 0,
+        Sea => 1,
+        _ => 2,
+    }
+}
+
+fn is_water(ground: Ground) -> bool {
+    matches!(ground, Coast | Sea | Ocean)
+}
+
+impl GroundArt {
+    fn land_sheet(&self, ground: [Ground; 4], tip: Option<Ground>) -> usize {
+        if tip.is_none()
+            && ground.contains(&Coast)
+            && ground.contains(&Grass)
+            && ground.iter().all(|&tile| tile == Grass || tile == Coast)
+        {
+            return 5;
+        }
+        let mut best = (0, 0);
+        for (index, (_, _, codes)) in LAND_SHEETS.iter().enumerate() {
+            let score = ground.iter().filter(|tile| codes.contains(tile)).count()
+                + 5 * usize::from(tip.is_some_and(|tile| codes.contains(&tile)));
+            if score > best.1 {
+                best = (index, score);
+            }
+        }
+        best.0
+    }
+
+    fn rasterize_base(&self, key: Junction) -> Image {
+        let mut image = self.rasterize_cell(key);
+        if key.ground.iter().all(|&ground| ground == key.ground[0])
+            || key.ground.iter().all(|&ground| is_water(ground))
+        {
+            return image;
+        }
+        // A junction's remote corners may require another atlas. Along a
+        // shared edge, however, both junctions must use only its two endpoints.
+        // Blend a narrow rim from that canonical two-terrain cell so changing
+        // either remote corner cannot cut a different biome into the edge.
+        let [n, e, south, w] = key.ground;
+        let edges = [
+            [n, e, e, n],
+            [e, e, south, south],
+            [w, south, south, w],
+            [n, n, w, w],
+        ];
+        let rims = edges.map(|ground| self.rasterize_cell(Junction { ground, variant: 0 }));
+        for (index, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
+            let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
+            let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
+            let x = (index % CELL_W)
+                .saturating_sub(1)
+                .clamp(64 - half, 63 + half);
+            let dx = (x as f32 + 0.5) / 64.0 - 1.0;
+            let dy = (y as f32 + 0.5) / 32.0 - 1.0;
+            let distances = [1.0 - dx + dy, 1.0 - dx - dy, 1.0 + dx - dy, 1.0 + dx + dy];
+            for (edge, distance) in distances.into_iter().enumerate() {
+                let weight = 1.0 - smooth((distance - 0.05) / 0.20);
+                if weight > 0.0 {
+                    *pixel = mix(*pixel, rims[edge].get_image_data()[index], weight);
+                }
+            }
+        }
+        image
+    }
+
+    fn rasterize_land_blend(&self, ground: [Ground; 4]) -> Image {
+        // No native atlas contains both tundra and desert/plains. Blend the
+        // actual biome textures directly instead of leaving the grass proxy
+        // around a snowy tile and cutting another atlas into a triangular tip.
+        let cells = ground.map(|tile| {
+            let sheet = self.land_sheet([tile; 4], Some(tile));
+            let code = LAND_SHEETS[sheet]
+                .2
+                .iter()
+                .position(|&g| g == tile)
+                .unwrap();
+            SheetCell::lookup(&self.land[sheet], [code; 4])
+        });
+        let mut image = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLANK);
+        for (index, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
+            let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
+            let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
+            let x = (index % CELL_W)
+                .saturating_sub(1)
+                .clamp(64 - half, 63 + half);
+            let dx = (x as f32 + 0.5) / 64.0 - 1.0;
+            let dy = (y as f32 + 0.5) / 32.0 - 1.0;
+            let weights = [-dy - dx.abs(), dx - dy.abs(), dy - dx.abs(), -dx - dy.abs()]
+                .map(|distance| smooth(0.5 + distance / 0.75));
+            let total: f32 = weights.iter().sum();
+            let colors = cells.map(|cell| cell.pixel(x, y));
+            // Normalize all four contributions, including three-biome corners.
+            *pixel = std::array::from_fn(|channel| {
+                (colors
+                    .iter()
+                    .zip(weights)
+                    .map(|(color, weight)| f32::from(color[channel]) * weight)
+                    .sum::<f32>()
+                    / total)
+                    .round() as u8
+            });
+        }
+        image
+    }
+
+    fn rasterize_cell(&self, key: Junction) -> Image {
+        // Ice is a legacy land marker, not a water depth. Bounded off-map
+        // water is supplied by junctions rather than masquerading as Ice.
+        let ground = key
+            .ground
+            .map(|tile| if tile == Ice { Tundra } else { tile });
+        if ground.contains(&Tundra)
+            && ground.iter().any(|&tile| matches!(tile, Desert | Plains))
+            && !ground.iter().any(|&tile| is_water(tile))
+        {
+            return self.rasterize_land_blend(ground);
+        }
+        let variant = usize::from(key.variant);
+        let pure_water = ground.iter().all(|&tile| is_water(tile));
+        let depths = ground.map(water_depth);
+        let water_transition = SheetCell::lookup(&self.water, depths);
+        let land_water_transition = SheetCell::lookup(
+            &self.water,
+            ground.map(|tile| match tile {
+                Coast => 0,
+                Sea => 1,
+                Ocean => 2,
+                // The water atlas has no land entries. Use its shallow-water
+                // edge for land corners when drawing a land/water junction.
+                _ => 0,
+            }),
+        );
+        let mut patch = [None, None, None, None];
+        let mut tundra_blend = false;
+        let blend_land_water = !pure_water && ground.iter().any(|&tile| is_water(tile));
+        let main = if pure_water && depths == [1; 4] {
+            SheetCell::new(&self.sea, variant, (variant * 5) % 9)
+        } else if pure_water && depths == [2; 4] {
+            SheetCell::new(&self.ocean, variant, (variant * 5) % 9)
+        } else if pure_water {
+            water_transition
+        } else {
+            let land = ground.map(|tile| match tile {
+                Ice => Tundra,
+                Sea | Ocean => Coast,
+                tile => tile,
+            });
+            tundra_blend = land.contains(&Tundra)
+                && land
+                    .iter()
+                    .any(|tile| ![Tundra, Grass, Coast].contains(tile));
+            let index = if tundra_blend {
+                4
+            } else {
+                self.land_sheet(land, None)
+            };
+            let codes = LAND_SHEETS[index].2;
+            for (i, tile) in land.into_iter().enumerate() {
+                if !codes.contains(&tile) {
+                    let other = self.land_sheet(land, Some(tile));
+                    let other_codes = LAND_SHEETS[other].2;
+                    let fallback = other_codes
+                        .iter()
+                        .position(|&code| code == tile)
+                        .unwrap_or(0);
+                    patch[i] = Some(SheetCell::lookup(
+                        &self.land[other],
+                        land.map(|t| {
+                            other_codes
+                                .iter()
+                                .position(|&code| code == t)
+                                .unwrap_or(fallback)
+                        }),
+                    ));
+                }
+            }
+            SheetCell::lookup(
+                &self.land[index],
+                land.map(|tile| {
+                    codes
+                        .iter()
+                        .position(|&code| code == tile)
+                        .unwrap_or(usize::from(tundra_blend))
+                }),
+            )
+        };
+        let mut image = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLANK);
+        for (index, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
+            let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
+            // Extend the diamond colors into its transparent perimeter. The
+            // mesh clips to the diamond, so fractional zoom samples real art.
+            let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
+            let x = (index % CELL_W)
+                .saturating_sub(1)
+                .clamp(64 - half, 63 + half);
+            let dx = (x as f32 + 0.5) / 64.0 - 1.0;
+            let dy = (y as f32 + 0.5) / 32.0 - 1.0;
+            let mut color = main.pixel(x, y);
+            let signed_tip = [-dy - dx.abs(), dx - dy.abs(), dy - dx.abs(), -dx - dy.abs()];
+            for (i, distance) in signed_tip.into_iter().enumerate() {
+                if blend_land_water && is_water(ground[i]) {
+                    // Keep the selected land sprite on the shore side, while
+                    // carrying the generated water depths into the junction.
+                    color = mix(
+                        color,
+                        land_water_transition.pixel(x, y),
+                        // Fade the shoreline art across the mixed junction so
+                        // its edge does not read as a clipped tile.
+                        smooth(0.5 + distance / 0.5),
+                    );
+                } else if let Some(other) = &patch[i] {
+                    let width = if tundra_blend { 0.28 } else { 0.08 };
+                    color = mix(color, other.pixel(x, y), smooth(0.5 + distance / width));
+                }
+            }
+            *pixel = [color[0], color[1], color[2], 255];
+        }
+        image
+    }
+}
+
+#[derive(Default)]
+struct Atlas {
+    cells: HashMap<Junction, usize>,
+    pages: Vec<Mesh>,
+}
+
+/// The ground tiles and the atlas of the corner junctions drawn from them.
+pub(super) struct BaseTerrain {
+    art: GroundArt,
+    atlas: RefCell<Atlas>,
+}
+
+impl BaseTerrain {
+    pub(super) fn load(theme: &Theme) -> AssetResult<Self> {
+        let required = |key: &str, file: &str, size| theme.required_terrain_sheet(key, file, size);
+        let land = LAND_SHEETS
+            .iter()
+            .map(|(key, file, _)| required(key, file, (1152, 576)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let art = GroundArt {
+            land,
+            water: required("water", "wCSO", (1152, 576))?,
+            sea: required("sea", "wSSS", (1152, 576))?,
+            ocean: required("ocean", "wOOO", (1152, 576))?,
+        };
+        Ok(Self {
+            art,
+            atlas: RefCell::default(),
+        })
+    }
+
+    fn draw_corner(&self, key: Junction, side: usize, center: Vec2, size: Vec2) {
+        let mut atlas = self.atlas.borrow_mut();
+        let next = atlas.cells.len();
+        let index = *atlas.cells.entry(key).or_insert(next);
+        let page = index / (PAGE * PAGE);
+        let cell = index % (PAGE * PAGE);
+        let (left, top) = (cell % PAGE * CELL_W, cell / PAGE * CELL_H);
+        if page == atlas.pages.len() {
+            let image =
+                Image::gen_image_color((PAGE * CELL_W) as u16, (PAGE * CELL_H) as u16, BLANK);
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Linear);
+            atlas.pages.push(Mesh {
+                vertices: vec![Vertex::new(0., 0., 0., 0., 0., WHITE); 4],
+                indices: vec![0, 1, 2, 0, 2, 3],
+                texture: Some(texture),
+            });
+        }
+        let mesh = &mut atlas.pages[page];
+        if index == next {
+            let image = self.art.rasterize_base(key);
+            mesh.texture.as_ref().unwrap().update_part(
+                &image,
+                left as i32,
+                top as i32,
+                CELL_W as i32,
+                CELL_H as i32,
+            );
+        }
+        let (sx, sy) = SIDES[side];
+        for (vertex, (mut x, mut y)) in
+            mesh.vertices
+                .iter_mut()
+                .zip([(0.0, 0.0), (0.25, -0.25), (0.0, -0.5), (-0.25, -0.25)])
+        {
+            for _ in 0..side {
+                (x, y) = (-y, x);
+            }
+            let u = (left as f32 + 1.0 + (0.5 + x - sx as f32 * 0.5) * WIDTH as f32)
+                / (PAGE * CELL_W) as f32;
+            let v = (top as f32 + 1.0 + (0.5 + y - sy as f32 * 0.5) * HEIGHT as f32)
+                / (PAGE * CELL_H) as f32;
+            *vertex = Vertex::new(
+                center.x + x * size.x,
+                center.y + y * size.y,
+                0.0,
+                u,
+                v,
+                WHITE,
+            );
+        }
+        draw_mesh(mesh);
+    }
+
+    fn junctions(game: &Game, x: i32, y: i32) -> [Junction; 4] {
+        let wrap = game.sim.map_wrap();
+        let px = 2 * x + y.rem_euclid(2);
+        // Use neighboring base art beneath the fog overlay, including for
+        // unexplored cells. This preserves terrain transitions at the known
+        // frontier without drawing hidden overlays or units.
+        let ground = |x: i32, y: i32| {
+            wrap.normalize(x.div_euclid(2), y)
+                .map_or(Ocean, |(nx, ny)| {
+                    render_ground(&game.sim.render_tile_view(nx, ny))
+                })
+        };
+        std::array::from_fn(|side| {
+            let (dx, dy) = SIDES[side];
+            let (jx, jy) = (px + dx, y + dy);
+            let tiles = SIDES.map(|(sx, sy)| ground(jx + sx, jy + sy));
+            let variant = if tiles == [Ocean; 4] {
+                let x = jx.rem_euclid(2 * wrap.width());
+                let y = jy;
+                spatial_variant_hash(x, y, 8)
+            } else {
+                0
+            };
+            Junction {
+                ground: tiles,
+                variant,
+            }
+        })
+    }
+
+    fn draw_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
+        for (side, key) in Self::junctions(game, x, y).into_iter().enumerate() {
+            self.draw_corner(key, side, center, size);
+        }
+    }
+}
+
+impl ArtTileset {
+    pub(in crate::client) fn draw_base(
+        &self,
+        game: &Game,
+        x: i32,
+        y: i32,
+        center: Vec2,
+        size: Vec2,
+    ) {
+        self.ground.draw_base(game, x, y, center, size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{HEIGHT, WIDTH};
+    use super::Ground::{Coast, Desert, Grass, Ice, Ocean, Plains, Sea, Tundra};
+    use super::{CELL_W, GroundArt, Junction, LAND_SHEETS};
+    use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image, WHITE};
+
+    #[test]
+    fn tundra_transition_uses_only_the_biomes_that_are_present() {
+        // Green is a sentinel for the old grass proxy. Only native pure-biome
+        // cells are white/red/blue, so any proxy halo fails these assertions.
+        let land = LAND_SHEETS
+            .iter()
+            .map(|(_, _, codes)| {
+                let mut image = Image::gen_image_color(1152, 576, GREEN);
+                for (code, ground) in codes.iter().enumerate() {
+                    let color = match ground {
+                        Tundra => WHITE,
+                        Desert => Color::from_rgba(255, 0, 0, 255),
+                        Plains => Color::from_rgba(0, 0, 255, 255),
+                        _ => continue,
+                    };
+                    for y in code * 4 * HEIGHT..(code * 4 + 1) * HEIGHT {
+                        for x in code * 4 * WIDTH..(code * 4 + 1) * WIDTH {
+                            image.set_pixel(x as u32, y as u32, color);
+                        }
+                    }
+                }
+                image
+            })
+            .collect::<Vec<_>>();
+        let art = GroundArt {
+            land,
+            water: Image::gen_image_color(1152, 576, GREEN),
+            sea: Image::gen_image_color(1152, 576, GREEN),
+            ocean: Image::gen_image_color(1152, 576, GREEN),
+        };
+        for neighbor in [Desert, Plains] {
+            for rotation in 0..4 {
+                let mut ground = [Tundra, neighbor, neighbor, Tundra];
+                ground.rotate_left(rotation);
+                let image = art.rasterize_base(Junction { ground, variant: 0 });
+                let channel = if neighbor == Desert { 0 } else { 2 };
+                for pixel in image.get_image_data() {
+                    assert_eq!(pixel[channel], 255, "grass proxy at {ground:?}");
+                    assert_eq!(pixel[3], 255);
+                }
+                let channel_values: std::collections::HashSet<_> =
+                    image.get_image_data().iter().map(|p| p[1]).collect();
+                assert!(channel_values.len() > 32, "transition must fade, not cut");
+            }
+        }
+    }
+
+    #[test]
+    fn shared_edge_art_does_not_depend_on_remote_junction_corners() {
+        let sheet = |color| Image::gen_image_color(1152, 576, color);
+        let art = GroundArt {
+            land: (0..6)
+                .map(|i| sheet(Color::from_rgba(30 + i * 20, 90, 40, 255)))
+                .collect(),
+            water: sheet(BLUE),
+            sea: sheet(DARKBLUE),
+            ocean: sheet(BLACK),
+        };
+        for (edge, (x, y)) in [(94, 16), (94, 47), (33, 47), (33, 16)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut a = [Grass, Coast, Desert, Tundra];
+            let mut b = [Grass, Coast, Plains, Ocean];
+            a.rotate_right(edge);
+            b.rotate_right(edge);
+            let a = art.rasterize_base(Junction {
+                ground: a,
+                variant: 0,
+            });
+            let b = art.rasterize_base(Junction {
+                ground: b,
+                variant: 0,
+            });
+            let index = (y + 1) * CELL_W + x + 1;
+            assert_eq!(
+                a.get_image_data()[index],
+                b.get_image_data()[index],
+                "edge {edge}"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_ice_uses_land_transitions_in_every_neighbor_context() {
+        // Distinct atlas colors expose the old switch from water to land
+        // when a third terrain entered an Ice/Sea junction.
+        let sheet = |color| Image::gen_image_color(1152, 576, color);
+        let art = GroundArt {
+            land: (0..6)
+                .map(|i| sheet(Color::from_rgba(30 + i * 20, 90, 40, 255)))
+                .collect(),
+            water: sheet(BLUE),
+            sea: sheet(DARKBLUE),
+            ocean: sheet(BLACK),
+        };
+        for neighbor in [Grass, Plains, Desert, Tundra, Coast, Sea, Ocean, Ice] {
+            for position in 0..4 {
+                let mut ground = [Ice, Sea, neighbor, neighbor];
+                ground.rotate_left(position);
+                let ice = art.rasterize_base(Junction { ground, variant: 0 });
+                let tundra = art.rasterize_base(Junction {
+                    ground: ground.map(|g| if g == Ice { Tundra } else { g }),
+                    variant: 0,
+                });
+                assert_eq!(ice.bytes, tundra.bytes, "{ground:?}");
+            }
+        }
+        let land = art.rasterize_base(Junction {
+            ground: [Ice; 4],
+            variant: 0,
+        });
+        assert_ne!(
+            land.bytes,
+            art.rasterize_base(Junction {
+                ground: [Ocean; 4],
+                variant: 0
+            })
+            .bytes
+        );
+    }
+}
