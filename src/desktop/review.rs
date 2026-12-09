@@ -5,7 +5,7 @@
 //! feature (and in tests). Without it, `review_disabled` takes its place and
 //! the flags are refused.
 
-use crate::client::{self, AssetContext, Assets, Game, UiAction, UnitSoundPlayer};
+use crate::client::{self, AssetContext, Assets, Game, UiAction, UnitSoundPlayer, scenes};
 use crate::visual_test;
 use macroquad::prelude::{Rect, next_frame, screen_height, screen_width, vec2};
 use std::{path::Path, time::Instant};
@@ -180,7 +180,14 @@ fn watched_scene(
 
 /// Frames each scene is given.
 fn duration(scene: usize) -> u32 {
-    if (13..=15).contains(&scene) { 120 } else { 10 }
+    if matches!(
+        scene,
+        scenes::CAMPAIGN_CITY | scenes::CAMPAIGN_WORKED_TILES | scenes::CAMPAIGN_AFTER_TURN
+    ) {
+        120
+    } else {
+        10
+    }
 }
 
 /// A gallery run in progress, driven once per frame.
@@ -247,7 +254,13 @@ impl ReviewRun {
                 }
                 match result {
                     Ok(changed) => {
-                        if phase == 6 || (phase == 7 && matches!(scene, 14 | 15)) {
+                        if phase == 6
+                            || (phase == 7
+                                && matches!(
+                                    scene,
+                                    scenes::CAMPAIGN_WORKED_TILES | scenes::CAMPAIGN_AFTER_TURN
+                                ))
+                        {
                             self.changed_page = changed;
                         }
                     }
@@ -321,7 +334,7 @@ impl ReviewRun {
     pub(super) fn after_frame(&mut self, frame: u32, game: &Game) -> bool {
         let (scene, _, phase) = self.position.expect("review scene is active");
         let next = phase == 8 && self.changed_page;
-        let main_capture_phase = if scene == 13 { 8 } else { 5 };
+        let main_capture_phase = if scene == scenes::CAMPAIGN_CITY { 8 } else { 5 };
         if phase == main_capture_phase || next {
             self.capture(scene, next, game);
         }
@@ -399,9 +412,9 @@ impl ReviewRun {
                 std::process::exit(1);
             }
         }
-        if matches!(scene, 31 | 32) {
+        if matches!(scene, scenes::NORTH_POLE | scenes::SOUTH_POLE) {
             let polar_edge_has_no_black_gaps =
-                game.ui_review_polar_edge_has_no_black_gaps(&image, scene == 31);
+                game.ui_review_polar_edge_has_no_black_gaps(&image, scene == scenes::NORTH_POLE);
             profile.check(
                 scene,
                 "polar_edge_has_no_black_gaps",

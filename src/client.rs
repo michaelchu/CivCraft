@@ -119,7 +119,7 @@ pub(crate) use ui::set_review_pointer;
 )]
 use ui::*;
 #[cfg(any(test, feature = "ui-review"))]
-pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
+pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources, scenes};
 
 use crate::rules::{Building, Requirement, Tech};
 #[cfg(test)]
