@@ -369,4 +369,328 @@ mod tests {
         }));
         assert!(game.cities[0].worked_tiles.contains(&shared));
     }
+
+    /// The governor's own objective: the weighted sum of the city's real
+    /// surplus, or `None` when the arrangement breaks a minimum or riots.
+    /// It reads the full city forecast, so it checks the search's internal
+    /// candidate evaluator rather than trusting it.
+    fn governor_score(
+        game: &Simulation,
+        city: &super::super::City,
+        settings: &GovernorSettings,
+    ) -> Option<i64> {
+        let forecast = game.city_forecast(city);
+        if forecast.disorder {
+            return None;
+        }
+        let surplus = game.city_manager_surplus(city, &forecast);
+        if (0..6).any(|i| surplus[i] < settings.minimum[i]) {
+            return None;
+        }
+        Some(
+            (0..6)
+                .map(|i| i64::from(surplus[i]) * i64::from(settings.weight[i]))
+                .sum(),
+        )
+    }
+
+    /// Every way to work up to `size` of `tiles` and make specialists of the
+    /// remaining citizens; the best score among the arrangements that pass.
+    fn brute_force_best(
+        game: &Simulation,
+        city: &super::super::City,
+        tiles: &[(i32, i32)],
+        settings: &GovernorSettings,
+    ) -> Option<i64> {
+        fn walk(
+            game: &Simulation,
+            city: &mut super::super::City,
+            tiles: &[(i32, i32)],
+            from: usize,
+            settings: &GovernorSettings,
+            best: &mut Option<i64>,
+        ) {
+            let idle = city.size - city.worked_tiles.len() as i32;
+            for scientists in 0..=idle {
+                for taxmen in 0..=idle - scientists {
+                    city.specialists = [scientists, taxmen, idle - scientists - taxmen];
+                    if let Some(score) = governor_score(game, city, settings) {
+                        *best = Some(best.map_or(score, |b| b.max(score)));
+                    }
+                }
+            }
+            if idle == 0 {
+                return;
+            }
+            for next in from..tiles.len() {
+                city.worked_tiles.push(tiles[next]);
+                walk(game, city, tiles, next + 1, settings, best);
+                city.worked_tiles.pop();
+            }
+        }
+        let mut candidate = city.clone();
+        candidate.worked_tiles.clear();
+        let mut best = None;
+        walk(game, &mut candidate, tiles, 0, settings, &mut best);
+        best
+    }
+
+    /// A city on a varied, deterministic patch of land with a few specials.
+    fn varied_city(seed: u64, size: i32) -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 12, 24);
+        let terrains = [
+            Terrain::Grassland,
+            Terrain::Plains,
+            Terrain::Hills,
+            Terrain::Forest,
+            Terrain::Desert,
+            Terrain::Marsh,
+            Terrain::Mountains,
+            Terrain::Grassland,
+        ];
+        let mut state = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let mut next = || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+        let around: Vec<_> = game
+            .map_city_radius(&game.cities[0])
+            .map(|(_, _, x, y)| (x, y))
+            .collect();
+        for (x, y) in around {
+            let terrain = terrains[next() % terrains.len()];
+            let tile = game.tile_mut(x, y);
+            tile.terrain = terrain;
+            tile.owner = Some(HUMAN);
+            tile.resource = match (terrain, next() % 6) {
+                (Terrain::Grassland, 0) => Some(Resource::Wheat),
+                (Terrain::Hills, 0) => Some(Resource::Coal),
+                (Terrain::Forest, 0) => Some(Resource::Game),
+                _ => None,
+            };
+        }
+        game.cities[0].size = size;
+        game.cities[0].worked_tiles.clear();
+        game.cities[0].specialists = [0; 3];
+        game
+    }
+
+    /// Compare the governor with the brute-force best for one city; true
+    /// when some arrangement was feasible. `occupied` tiles belong to
+    /// neighbors, so neither side may work them.
+    fn assert_governor_is_optimal(
+        game: &Simulation,
+        city: &super::super::City,
+        occupied: &std::collections::HashSet<(i32, i32)>,
+        governor: &GovernorSettings,
+        oracle: &GovernorSettings,
+        label: &str,
+    ) -> bool {
+        let tiles: Vec<_> = game
+            .map_city_radius(city)
+            .map(|(_, _, x, y)| (x, y))
+            .filter(|tile| {
+                !occupied.contains(tile) && game.tile_can_support_worker(city, tile.0, tile.1)
+            })
+            .collect();
+        let best = brute_force_best(game, city, &tiles, oracle);
+        let chosen = game
+            .governor_assignment(city, occupied, *governor)
+            .and_then(|result| {
+                assert!(
+                    result
+                        .worked_tiles
+                        .iter()
+                        .all(|tile| !occupied.contains(tile)),
+                    "{label}: worked an occupied tile"
+                );
+                governor_score(game, &result, oracle)
+            });
+        assert_eq!(
+            chosen, best,
+            "{label}: the governor scored {chosen:?} but the best assignment scores {best:?}"
+        );
+        best.is_some()
+    }
+
+    /// The presets' minimums are demanding on poor land; the larger and
+    /// crowded cases compare the weighted objective alone.
+    fn without_minimums(
+        settings: Vec<(&'static str, GovernorSettings)>,
+    ) -> Vec<(&'static str, GovernorSettings)> {
+        settings
+            .into_iter()
+            .map(|(name, mut preset)| {
+                preset.minimum = [-20; 6];
+                (name, preset)
+            })
+            .collect()
+    }
+
+    fn comparison_settings() -> Vec<(&'static str, GovernorSettings)> {
+        let custom = GovernorSettings {
+            minimum: [0, 1, 0, -20, 0, 0],
+            weight: [3, 12, 0, 7, 0, 18],
+            celebration_weight: 0,
+            ..Default::default()
+        };
+        let mut settings: Vec<_> = GovernorSettings::PRESETS
+            .iter()
+            .map(|&(name, mut preset)| {
+                // Celebration is a separate objective; compare on outputs.
+                preset.celebration_weight = 0;
+                (name, preset)
+            })
+            .collect();
+        settings.push(("Custom", custom));
+        settings
+    }
+
+    #[test]
+    fn governor_matches_a_brute_force_search_for_the_best_assignment() {
+        let (mut compared, mut feasible) = (0, 0);
+        for seed in 0..6 {
+            for size in [3, 4, 5] {
+                let game = varied_city(seed, size);
+                let city = game.cities[0].clone();
+                for (name, preset) in comparison_settings() {
+                    let label = format!("{name} at size {size}, seed {seed}");
+                    feasible += usize::from(assert_governor_is_optimal(
+                        &game,
+                        &city,
+                        &Default::default(),
+                        &preset,
+                        &preset,
+                        &label,
+                    ));
+                    compared += 1;
+                }
+            }
+        }
+        // A vacuous pass, where nothing was ever feasible, proves nothing.
+        assert!(
+            feasible * 2 > compared,
+            "only {feasible} of {compared} cases were feasible"
+        );
+    }
+
+    #[test]
+    fn governor_stays_optimal_in_larger_cities() {
+        let (mut compared, mut feasible) = (0, 0);
+        for (seed, size) in [(0, 6), (1, 6), (2, 7)] {
+            let game = varied_city(seed, size);
+            let city = game.cities[0].clone();
+            for (name, preset) in without_minimums(comparison_settings())
+                .into_iter()
+                .filter(|(name, _)| ["Food", "Production", "Custom"].contains(name))
+            {
+                let label = format!("{name} at size {size}, seed {seed}");
+                feasible += usize::from(assert_governor_is_optimal(
+                    &game,
+                    &city,
+                    &Default::default(),
+                    &preset,
+                    &preset,
+                    &label,
+                ));
+                compared += 1;
+            }
+        }
+        assert!(
+            feasible * 2 > compared,
+            "only {feasible} of {compared} cases were feasible"
+        );
+    }
+
+    #[test]
+    fn governor_stays_optimal_when_neighbors_hold_tiles() {
+        let (mut compared, mut feasible) = (0, 0);
+        for seed in 0..4 {
+            let game = varied_city(seed, 4);
+            let city = game.cities[0].clone();
+            let around: Vec<_> = game
+                .map_city_radius(&city)
+                .map(|(_, _, x, y)| (x, y))
+                .collect();
+            // Neighbors hold the tiles with the best food or most shields.
+            let mut ranked = around.clone();
+            ranked.sort_by_key(|&(x, y)| {
+                let (food, shields, _) = game.city_tile_yields(&city, x, y, false, None);
+                std::cmp::Reverse(food * 10 + shields)
+            });
+            for held in [3, 7] {
+                let occupied: std::collections::HashSet<_> =
+                    ranked.iter().copied().take(held).collect();
+                for (name, preset) in without_minimums(comparison_settings()) {
+                    let label = format!("{name}, seed {seed}, {held} tiles held");
+                    feasible += usize::from(assert_governor_is_optimal(
+                        &game, &city, &occupied, &preset, &preset, &label,
+                    ));
+                    compared += 1;
+                }
+            }
+        }
+        assert!(
+            feasible * 2 > compared,
+            "only {feasible} of {compared} cases were feasible"
+        );
+    }
+
+    /// Fastest growth asks for the smallest food surplus that still grows
+    /// the city as quickly as possible: derive it from the best food any
+    /// arrangement could make, then compare against the brute force.
+    #[test]
+    fn fastest_growth_demands_the_fastest_reachable_growth() {
+        let (mut compared, mut feasible) = (0, 0);
+        for seed in 0..6 {
+            for size in [3, 4] {
+                let mut game = varied_city(seed, size);
+                game.cities[0].food = 0;
+                let city = game.cities[0].clone();
+                let center_food = game.city_tile_yields(&city, city.x, city.y, true, None).0;
+                let mut food: Vec<_> = game
+                    .map_city_radius(&city)
+                    .map(|(_, _, x, y)| (x, y))
+                    .filter(|&(x, y)| game.tile_can_support_worker(&city, x, y))
+                    .map(|(x, y)| game.city_tile_yields(&city, x, y, false, None).0)
+                    .collect();
+                food.sort_by_key(|&f| std::cmp::Reverse(f));
+                let center = center_food - size * Simulation::citizen_food_cost();
+                let maximum = center + food.iter().take(size as usize).sum::<i32>();
+                let needed = Simulation::growth_box(size) - city.food;
+                let required = if center <= 0 {
+                    center
+                } else {
+                    let turns = (needed + maximum - 1) / maximum;
+                    (needed + turns - 1) / turns
+                };
+                for (name, mut preset) in comparison_settings() {
+                    let mut oracle = preset;
+                    oracle.minimum[0] = required;
+                    preset.fastest_growth = true;
+                    let label = format!(
+                        "{name} with fastest growth at size {size}, seed {seed} (needs +{required} food)"
+                    );
+                    feasible += usize::from(assert_governor_is_optimal(
+                        &game,
+                        &city,
+                        &Default::default(),
+                        &preset,
+                        &oracle,
+                        &label,
+                    ));
+                    compared += 1;
+                }
+            }
+        }
+        assert!(
+            feasible * 2 > compared,
+            "only {feasible} of {compared} cases were feasible"
+        );
+    }
 }
