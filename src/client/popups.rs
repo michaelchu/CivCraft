@@ -50,7 +50,7 @@ impl Game {
             self.overlay = Overlay::Government;
         } else if !city_open
             && !animating
-            && let Some(owner) = self.ceremonies.proposal_from.take()
+            && let Some(owner) = self.ceremonies.proposals.pop_front()
         {
             // The AI's proposal waits at the start of the player's turn.
             if (self.sim.diplomacy_meeting_view(owner, None))
@@ -176,7 +176,7 @@ mod tests {
         let mut game = game();
         game.ceremonies.seen_era = TechEra::Modern;
         game.sim.review_fixture().proposal_from(1);
-        game.ceremonies.proposal_from = Some(1);
+        game.ceremonies.proposals.push_back(1);
         game.selection.city = Some(1);
         assert_eq!(
             opened(&mut game),
@@ -187,16 +187,35 @@ mod tests {
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
         assert_eq!(game.diplomacy.target, Some(1));
         assert_eq!(game.diplomacy.page, DiplomacyPage::Table);
-        assert_eq!(game.ceremonies.proposal_from, None);
+        assert!(game.ceremonies.proposals.is_empty());
+    }
+
+    #[test]
+    fn simultaneous_proposals_open_one_after_another() {
+        let mut game = game();
+        game.ceremonies.seen_era = TechEra::Modern;
+        for leader in [1, 2] {
+            game.sim.review_fixture().proposal_from(leader);
+            game.ceremonies.proposals.push_back(leader);
+        }
+        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(game.diplomacy.target, Some(1));
+        // The second waits while the first is open, then follows it.
+        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(game.diplomacy.target, Some(1));
+        game.overlay = Overlay::None;
+        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(game.diplomacy.target, Some(2));
+        assert!(game.ceremonies.proposals.is_empty());
     }
 
     #[test]
     fn a_proposal_that_is_no_longer_waiting_opens_nothing() {
         let mut game = game();
         game.ceremonies.seen_era = TechEra::Modern;
-        game.ceremonies.proposal_from = Some(1);
+        game.ceremonies.proposals.push_back(1);
         assert_eq!(opened(&mut game), Overlay::None);
-        assert_eq!(game.ceremonies.proposal_from, None);
+        assert!(game.ceremonies.proposals.is_empty());
     }
 
     #[test]
