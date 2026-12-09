@@ -70,7 +70,7 @@ mod tests {
     use crate::sim::{PresentationEventView, Simulation, VictoryKind};
 
     fn game() -> Game {
-        let mut game = Game::new(Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
         game.perform_action(UiAction::DismissIntro);
         game.selection.city = None;
         game

@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn disasters_check_local_conditions_and_protect_wonders() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let city = &mut game.cities[0];
         city.size = 9;

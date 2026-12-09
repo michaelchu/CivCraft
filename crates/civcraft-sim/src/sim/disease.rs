@@ -158,7 +158,7 @@ mod tests {
 
     /// A city of ours with a jungle, a flood plain and a marsh being worked.
     fn swamped(size: i32) -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.create_city(HUMAN, 20, 24);

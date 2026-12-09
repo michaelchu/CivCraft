@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn bases_require_their_prerequisites_and_fortresses_apply_selected_healing() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Plains;
@@ -118,7 +118,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn ruleset_airstrip_requirements_replace_a_conflicting_fort() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Plains;

@@ -132,7 +132,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn terrain_changes_follow_selected_ruleset_results_and_times() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
 
@@ -159,13 +159,13 @@ mod tests {
 
     #[test]
     fn transported_workers_build_oil_platforms_but_not_land_improvements() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.transport_worker_actions_test());
     }
 
     #[test]
     fn deep_ocean_oil_platform_requires_technology_and_enables_offshore_shields() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let (sx, sy) = offset_native_by_map(x, y, 1, 0);
         game.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn oil_well_requires_refining_and_mined_oil_terrain_then_adds_a_shield() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let (x, y) = (10, 20);
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn workers_cultivate_terrain_but_have_no_transform_action() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Forest;

@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn advanced_raiders_use_the_native_configured_unit() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for owner in 0..game.civilization_count {
             game.players[owner].known = vec![Tech::HORSEBACK_RIDING];
         }

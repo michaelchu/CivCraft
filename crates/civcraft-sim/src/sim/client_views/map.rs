@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn captured_workers_and_scientific_leaders_get_their_own_looks() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         let own = sim.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
         let slave = sim.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn viewport_projections_preserve_visible_entities_and_city_labels() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         sim.create_city(HUMAN, 40, 24);
         sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
@@ -386,7 +386,7 @@ mod tests {
 
     #[test]
     fn territory_border_owner_tracks_current_claim_on_fogged_known_tiles() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (20, 24);
         sim.create_city(1, x, y);
         assert_eq!(sim.tile(x, y).owner, Some(1));
@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn territory_border_owner_hides_never_seen_tiles() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (20, 20);
         let tile = sim.tile_mut(x, y);
         tile.seen = false;

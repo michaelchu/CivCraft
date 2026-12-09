@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn catalog_fixture_checks_source_stats_capabilities_and_independent_native_order() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.native_unit_catalog_test(), (true, true, true));
     }
 
@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn civ_availability_comes_from_conquests_and_wonder_units_are_not_buildable() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.players[0].name, "Romans");
         assert!(game.unit_available(0, UnitKind::Warrior));
         game.players[0].known.push(Tech::BRONZE_WORKING);

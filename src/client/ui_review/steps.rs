@@ -3,10 +3,13 @@
 //! A scene with no entry only gets its screenshots; every handler returns
 //! whether the scene is ready to capture.
 
+#[cfg(test)]
+use super::UI_REVIEW_SCENES;
+use super::scene_index as scene;
 use super::{
     Assets, Command, EspionageMission, EspionageRisk, Game, HUMAN, Overlay, Pact, Production, Rect,
-    Said, TILE_H, TargetingMode, UI_REVIEW_SCENES, UiAction, UiReviewSequence, UnitKind, Vec2,
-    ZOOMED_OUT, map_view, offset_native_by_map, set_review_pointer, vec2,
+    Said, TILE_H, TargetingMode, UiAction, UiReviewSequence, UnitKind, Vec2, ZOOMED_OUT, map_view,
+    offset_native_by_map, set_review_pointer, vec2,
 };
 
 /// What a handler is told about the frame being reviewed.
@@ -20,26 +23,6 @@ pub(super) struct Step<'a> {
 
 type StepResult = Result<bool, &'static str>;
 type StepFn = for<'a> fn(&mut Game, Step<'a>, &mut UiReviewSequence) -> StepResult;
-
-/// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
-const fn scene(name: &str) -> usize {
-    let wanted = name.as_bytes();
-    let mut index = 0;
-    while index < UI_REVIEW_SCENES.len() {
-        let candidate = UI_REVIEW_SCENES[index].as_bytes();
-        if candidate.len() == wanted.len() {
-            let mut at = 0;
-            while at < wanted.len() && candidate[at] == wanted[at] {
-                at += 1;
-            }
-            if at == wanted.len() {
-                return index;
-            }
-        }
-        index += 1;
-    }
-    panic!("unknown UI review scene")
-}
 
 const CITY_BUILDINGS: usize = scene("city-buildings");
 const CITY_TILES: usize = scene("city-tiles");

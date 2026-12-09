@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn campaign_victory_flags_match_the_selected_ruleset() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.victory_enabled(VictoryCondition::SpaceRace));
         assert!(game.victory_enabled(VictoryCondition::Domination));
         assert!(game.victory_enabled(VictoryCondition::Culture));
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn diplomacy_phase_checks_expiry_before_the_turn_clock_advances() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let starting_turn = game.turn;
         let starting_year = game.year;
         let mut relation = crate::sim::diplomacy::Relation::default();
@@ -516,7 +516,7 @@ mod tests {
 
     #[test]
     fn barbarians_move_in_the_begin_phase_after_the_turn_clock_advances() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.turn = 1;
@@ -549,7 +549,7 @@ mod tests {
 
     #[test]
     fn elimination_waits_until_a_civilization_has_no_units_or_cities() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
         game.spawn_unit(HUMAN, UnitKind::Warrior, 4, 10);

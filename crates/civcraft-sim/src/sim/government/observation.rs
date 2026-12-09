@@ -104,7 +104,7 @@ mod tests {
     use super::*;
     #[test]
     fn political_observation_and_tracing_preserve_simulation_results() {
-        let mut plain = Simulation::new(crate::mapgen::generate(42));
+        let mut plain = Simulation::new(crate::test_support::seeded_map());
         plain.enable_all_civilizations_as_ai();
         let mut observed = plain.clone();
         observed.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
@@ -121,7 +121,7 @@ mod tests {
     }
     #[test]
     fn observing_does_not_populate_or_refresh_advice() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.ai.memory.government_cache.clear();
         let rng = game.random.legacy;
         let before = game.encode_campaign().unwrap();
@@ -148,7 +148,7 @@ mod tests {
     }
     #[test]
     fn decisions_include_scores_and_actual_adoption_is_a_separate_event() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
         game.create_city(1, 10, 20);
         game.choose_ai_government(1);

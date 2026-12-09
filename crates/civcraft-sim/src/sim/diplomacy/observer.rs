@@ -44,7 +44,7 @@ mod tests {
     use super::*;
 
     fn observers() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (18, 24)), (2, (28, 24))] {
             game.tile_mut(x, y).terrain = Terrain::Grassland;

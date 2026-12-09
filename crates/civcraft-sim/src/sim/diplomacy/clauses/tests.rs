@@ -313,7 +313,7 @@ fn the_ai_prices_a_worker_it_gives_away() {
 
 #[test]
 fn a_territory_map_carries_only_the_givers_borders() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.observed_map = Default::default();
     for tile in &mut game.tiles {

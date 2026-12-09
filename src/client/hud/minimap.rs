@@ -183,8 +183,9 @@ mod tests {
 
     #[test]
     fn minimap_tints_owned_tiles() {
-        let mut sim =
-            ClientSimulation::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut sim = ClientSimulation::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         sim.review_fixture().leader_army();
         let image = minimap_image(&sim);
         // (10, 24) holds one of the fixture's cities, so it is owned and visible.
@@ -196,8 +197,9 @@ mod tests {
 
     #[test]
     fn minimap_texture_preserves_staggered_tiles_and_horizontal_seam() {
-        let mut sim =
-            ClientSimulation::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut sim = ClientSimulation::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         sim.review_fixture().reveal_all_tiles();
         let image = minimap_image(&sim);
         let wrap = sim.map_wrap();

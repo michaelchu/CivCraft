@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn threat_counter_feedback_uses_the_source_assessment_without_a_second_danger_heuristic() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.counter_defender_research_test(), (true, true, true));
     }
 

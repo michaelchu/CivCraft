@@ -310,13 +310,13 @@ mod tests {
 
     #[test]
     fn boat_assignment_availability_is_independent_of_cargo_and_released_on_death() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.ai_ferry_registry_test());
     }
 
     #[test]
     fn a_displaced_boss_can_rebook_another_available_ferry() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.ai.memory.ferries = Default::default();
         let first_boat = game.spawn_unit(1, UnitKind::Transport, 10, 24);
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn loss_of_a_reserved_boat_returns_its_waiting_passenger_to_requests() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.ai.memory.ferries = Default::default();
         let boat = game.spawn_unit(1, UnitKind::Transport, 10, 24);
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn cargo_boss_uses_first_non_escort_or_last_escort_in_boarding_order() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.native_cargo_order_test());
         let boat = game
             .units

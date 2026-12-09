@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_players_finished_ship_wins_when_launched() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for part in 0..9 {
             game.complete_space_part(HUMAN, part);
         }
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn computer_players_launch_with_their_tenth_part() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for part in 0..10 {
             game.complete_space_part(1, part);
         }
@@ -231,7 +231,7 @@ mod view_tests {
     use super::*;
 
     fn game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 18, 24);
         game
     }

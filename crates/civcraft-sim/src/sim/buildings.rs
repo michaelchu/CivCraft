@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn researched_building_completes_and_unlocks_its_successor() {
         assert_eq!(Building::all().count(), 83);
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let settler = game
             .units
             .iter()
@@ -671,7 +671,7 @@ mod tests {
 
     #[test]
     fn strategic_resource_requirements_need_a_connected_resource() {
-        let map = crate::mapgen::generate(42);
+        let map = crate::test_support::seeded_map();
         let (x, y) = map.starts[0];
         let mut game = Simulation::new(map);
         game.create_city(HUMAN, x, y);
@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn coastal_and_aqueduct_requirements_distinguish_lakes_sea_and_rivers() {
-        let map = crate::mapgen::generate(42);
+        let map = crate::test_support::seeded_map();
         let (x, y) = map.starts[0];
         let mut game = Simulation::new(map);
         game.create_city(HUMAN, x, y);
@@ -749,7 +749,7 @@ mod tests {
 
     #[test]
     fn added_unit_resource_requirements_need_owned_road_connected_resources() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         let city = game.cities[0].clone();
@@ -772,7 +772,7 @@ mod tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn native_wonder_catalog_uses_small_wonder_uniqueness_for_apollo_and_sdi() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         game.create_city(HUMAN, 20, 20);
@@ -818,8 +818,8 @@ mod tests {
 
     #[test]
     fn great_wonder_cannot_finish_in_two_cities() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
-        let starts = crate::mapgen::generate(42).starts;
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let starts = crate::test_support::seeded_map().starts;
         let wonder = building("Pyramids");
         let target = Production::Building(wonder);
         for (owner, (x, y)) in starts.into_iter().take(2).enumerate() {
@@ -879,7 +879,7 @@ mod transaction_tests {
 
     #[test]
     fn rush_fills_shield_stock_at_reference_prices_and_locks_the_target() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(24, 15) {
             let tile = game.tile_mut(x, y);
             tile.terrain = Terrain::Grassland;
@@ -917,7 +917,7 @@ mod transaction_tests {
 
     #[test]
     fn only_regular_buildings_can_be_sold_and_only_one_per_turn() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
             game.tile_mut(x, y).terrain = Terrain::Grassland;
         }
@@ -941,7 +941,7 @@ mod transaction_tests {
 
     #[test]
     fn unit_obsolescence_requires_successor_resources() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.tile_mut(10, 20).terrain = Terrain::Grassland;
         game.create_city(HUMAN, 10, 20);
         game.players[HUMAN].known.extend([
@@ -975,7 +975,7 @@ mod transaction_tests {
 
     #[test]
     fn harbor_and_airport_share_strategic_resources_across_water() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.tile_mut(10, 20).terrain = Terrain::Grassland;
         game.tile_mut(30, 20).terrain = Terrain::Desert;
         game.create_city(HUMAN, 10, 20);
@@ -1001,7 +1001,7 @@ mod transaction_tests {
 
     #[test]
     fn civil_defense_and_commercial_dock_follow_the_civ3_pedia() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         game.players[HUMAN].known = Tech::all().collect();
@@ -1032,7 +1032,7 @@ mod transaction_tests {
 
     #[test]
     fn spaceship_parts_need_apollo_and_connected_strategic_resources() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         game.players[HUMAN].known = Tech::all().collect();

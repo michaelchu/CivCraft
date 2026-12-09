@@ -111,6 +111,131 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "celebration",
     "era-splash",
 ];
+
+/// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
+const fn scene_index(name: &str) -> usize {
+    let wanted = name.as_bytes();
+    let mut index = 0;
+    while index < UI_REVIEW_SCENES.len() {
+        let candidate = UI_REVIEW_SCENES[index].as_bytes();
+        if candidate.len() == wanted.len() {
+            let mut at = 0;
+            while at < wanted.len() && candidate[at] == wanted[at] {
+                at += 1;
+            }
+            if at == wanted.len() {
+                return index;
+            }
+        }
+        index += 1;
+    }
+    panic!("unknown UI review scene")
+}
+
+/// Compile-time validated indices into `UI_REVIEW_SCENES`.
+mod scenes {
+    use super::scene_index as scene;
+
+    pub(super) const WORLD: usize = scene("world");
+    pub(super) const CITY_UNITS: usize = scene("city-units");
+    pub(super) const CITY_BUILDINGS: usize = scene("city-buildings");
+    pub(super) const CITY_TILES: usize = scene("city-tiles");
+    pub(super) const WORKLIST: usize = scene("worklist");
+    pub(super) const GOVERNMENT: usize = scene("government");
+    pub(super) const DIPLOMACY: usize = scene("diplomacy");
+    pub(super) const TREATY_DRAFT: usize = scene("treaty-draft");
+    pub(super) const TREATY: usize = scene("treaty");
+    pub(super) const RESEARCH: usize = scene("research");
+    pub(super) const SPACESHIP: usize = scene("spaceship");
+    pub(super) const WORKER_ACTIONS: usize = scene("worker-actions");
+    pub(super) const TOUCHING_BORDERS: usize = scene("touching-borders");
+    pub(super) const CAMPAIGN_CITY: usize = scene("campaign-city");
+    pub(super) const CAMPAIGN_WORKED_TILES: usize = scene("campaign-worked-tiles");
+    pub(super) const CAMPAIGN_AFTER_TURN: usize = scene("campaign-after-turn");
+    pub(super) const RIVERS_SIX_DIRECTIONS: usize = scene("rivers-six-directions");
+    pub(super) const RIVERS_FOGGED: usize = scene("rivers-fogged");
+    pub(super) const RIVERS_GENERATED: usize = scene("rivers-generated");
+    pub(super) const CITY_GARRISON_IDLE: usize = scene("city-garrison-idle");
+    pub(super) const CITY_GARRISON_SELECTED: usize = scene("city-garrison-selected");
+    pub(super) const UNIT_STATUS: usize = scene("unit-status");
+    pub(super) const CITY_APPEARANCE: usize = scene("city-appearance");
+    pub(super) const UNIT_MOVEMENT: usize = scene("unit-movement");
+    pub(super) const CITY_COMBAT: usize = scene("city-combat");
+    pub(super) const CITY_COMBAT_EXPLOSION: usize = scene("city-combat-explosion");
+    pub(super) const FOG_TRANSITIONS: usize = scene("fog-transitions");
+    pub(super) const TERRAIN_BLENDING: usize = scene("terrain-blending");
+    pub(super) const MAP_LAYERS: usize = scene("map-layers");
+    pub(super) const REMEMBERED_MAP: usize = scene("remembered-map");
+    pub(super) const GOTO_PREVIEW: usize = scene("goto-preview");
+    pub(super) const NORTH_POLE: usize = scene("north-pole");
+    pub(super) const SOUTH_POLE: usize = scene("south-pole");
+    pub(super) const WRAP_SEAM: usize = scene("wrap-seam");
+    pub(super) const TERRAIN_SEAMS_SMALL: usize = scene("terrain-seams-small");
+    pub(super) const TERRAIN_SEAMS_DEFAULT: usize = scene("terrain-seams-default");
+    pub(super) const TERRAIN_SEAMS_LARGE: usize = scene("terrain-seams-large");
+    pub(super) const ICE_TRANSITIONS: usize = scene("ice-transitions");
+    pub(super) const FIRST_CONTACT: usize = scene("first-contact");
+    pub(super) const LEADER_DIPLOMACY: usize = scene("leader-diplomacy");
+    pub(super) const CAMPAIGN_INTRO: usize = scene("campaign-intro");
+    pub(super) const DIPLOMACY_NEGOTIATION: usize = scene("diplomacy-negotiation");
+    pub(super) const RESOURCE_SHADOWS: usize = scene("resource-shadows");
+    pub(super) const CIV3_CITY_SPRITES: usize = scene("civ3-city-sprites");
+    pub(super) const CIV3_WATER_DEPTHS: usize = scene("civ3-water-depths");
+    pub(super) const RELIGION: usize = scene("religion");
+    pub(super) const BORDERS_FOG_CITIES: usize = scene("borders-fog-cities");
+    pub(super) const AI_CITY_GARRISONS: usize = scene("ai-city-garrisons");
+    pub(super) const COMBAT_ANIMATION_FRAMES: usize = scene("combat-animation-frames");
+    pub(super) const LEADER_FORM_ARMY: usize = scene("leader-form-army");
+    pub(super) const ARMY_LOADED: usize = scene("army-loaded");
+    pub(super) const ARMY_ATTACK_SWORDSMAN: usize = scene("army-attack-swordsman");
+    pub(super) const ARMY_ATTACK_HORSEMAN: usize = scene("army-attack-horseman");
+    pub(super) const ARMY_ATTACK_SPEARMAN: usize = scene("army-attack-spearman");
+    pub(super) const ARMY_DEFEND_SWORDSMAN: usize = scene("army-defend-swordsman");
+    pub(super) const ARMY_DEFEND_SPEARMAN: usize = scene("army-defend-spearman");
+    pub(super) const ARMY_DEFEND_HORSEMAN: usize = scene("army-defend-horseman");
+    pub(super) const AIR_BOMBARD: usize = scene("air-bombard");
+    pub(super) const AIR_SAM_INTERCEPT: usize = scene("air-sam-intercept");
+    pub(super) const NUKE_DETONATION: usize = scene("nuke-detonation");
+    pub(super) const NUKE_SDI_INTERCEPT: usize = scene("nuke-sdi-intercept");
+    pub(super) const NUKE_FALLOUT: usize = scene("nuke-fallout");
+    pub(super) const TRADE_ADVISOR: usize = scene("trade-advisor");
+    pub(super) const TRADE_ADVISOR_LONG: usize = scene("trade-advisor-long");
+    pub(super) const ADVISOR_DOMESTIC: usize = scene("advisor-domestic");
+    pub(super) const ADVISOR_MILITARY: usize = scene("advisor-military");
+    pub(super) const ADVISOR_FOREIGN: usize = scene("advisor-foreign");
+    pub(super) const ADVISOR_CULTURE: usize = scene("advisor-culture");
+    pub(super) const FOREIGN_TRADES: usize = scene("foreign-trades");
+    pub(super) const FOREIGN_DETAILS: usize = scene("foreign-details");
+    pub(super) const MAIN_MENU: usize = scene("main-menu");
+    pub(super) const PREFERENCES: usize = scene("preferences");
+    pub(super) const ESPIONAGE: usize = scene("espionage");
+    pub(super) const HISTOGRAPH: usize = scene("histograph");
+    pub(super) const HISTOGRAPH_POWER: usize = scene("histograph-power");
+    pub(super) const VICTORY_STATUS: usize = scene("victory-status");
+    pub(super) const UN_OFFER: usize = scene("un-offer");
+    pub(super) const UN_BALLOT: usize = scene("un-ballot");
+    pub(super) const UN_RESULTS: usize = scene("un-results");
+    pub(super) const DEMOGRAPHICS: usize = scene("demographics");
+    pub(super) const RANKING: usize = scene("ranking");
+    pub(super) const RANKING_LOW: usize = scene("ranking-low");
+    pub(super) const SAVE_GAME: usize = scene("save-game");
+    pub(super) const LOAD_GAME: usize = scene("load-game");
+    pub(super) const SAVED_GAME: usize = scene("saved-game");
+    pub(super) const IMPROVEMENTS: usize = scene("improvements");
+    pub(super) const DEFEAT: usize = scene("defeat");
+    pub(super) const VICTORY_DOMINATION: usize = scene("victory-domination");
+    pub(super) const VICTORY_CULTURE: usize = scene("victory-culture");
+    pub(super) const VICTORY_SPACE: usize = scene("victory-space");
+    pub(super) const SPRITE_GAPS: usize = scene("sprite-gaps");
+    pub(super) const CAPTURE_CITY: usize = scene("capture-city");
+    pub(super) const RUINS: usize = scene("ruins");
+    pub(super) const SPECIAL_UNITS: usize = scene("special-units");
+    pub(super) const OUTBREAK: usize = scene("outbreak");
+    pub(super) const CITY_GOVERNOR: usize = scene("city-governor");
+    pub(super) const CITY_GOVERNOR_PRODUCTION: usize = scene("city-governor-production");
+    pub(super) const CELEBRATION: usize = scene("celebration");
+    pub(super) const ERA_SPLASH: usize = scene("era-splash");
+}
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
 pub(crate) struct UiReviewSources {
@@ -190,7 +315,17 @@ impl Game {
     }
 
     pub(crate) fn prepare_ui_review(&mut self, scene: usize, sources: &UiReviewSources) {
-        let baseline = if matches!(scene, 0 | 13..=15 | 18 | 31 | 32 | 40) {
+        let baseline = if matches!(
+            scene,
+            scenes::WORLD
+                | scenes::CAMPAIGN_CITY
+                | scenes::CAMPAIGN_WORKED_TILES
+                | scenes::CAMPAIGN_AFTER_TURN
+                | scenes::RIVERS_GENERATED
+                | scenes::NORTH_POLE
+                | scenes::SOUTH_POLE
+                | scenes::CAMPAIGN_INTRO
+        ) {
             &sources.initial
         } else {
             &sources.fixture
@@ -198,7 +333,7 @@ impl Game {
         *self = Game::from_client_simulation(baseline.fork_for_review());
         set_review_pointer(Some(vec2(-1.0, -1.0)));
         self.preferences.autosave = false;
-        if scene == 0 {
+        if scene == scenes::WORLD {
             self.sim.review_fixture().reveal_all_tiles();
             self.map_camera.zoom = ZOOMED_OUT;
             self.focus_camera_on(
@@ -207,24 +342,30 @@ impl Game {
             );
             return;
         }
-        if scene == 40 {
+        if scene == scenes::CAMPAIGN_INTRO {
             self.overlay = Overlay::Intro;
             return;
         }
-        if scene == 43 {
+        if scene == scenes::CIV3_CITY_SPRITES {
             self.sim.review_fixture().city_sprites();
             self.map_camera.zoom = 0.78;
             self.focus_camera_on(20, 24);
             return;
         }
-        if matches!(scene, 0 | 13..=15) {
+        if matches!(
+            scene,
+            scenes::WORLD
+                | scenes::CAMPAIGN_CITY
+                | scenes::CAMPAIGN_WORKED_TILES
+                | scenes::CAMPAIGN_AFTER_TURN
+        ) {
             return;
         }
         let (city, _rival) = sources.ids;
         self.set_unit_selection(Vec::new(), None);
         match scene {
-            49 | 50 => {
-                let id = if scene == 50 {
+            scenes::LEADER_FORM_ARMY | scenes::ARMY_LOADED => {
+                let id = if scene == scenes::ARMY_LOADED {
                     self.sim.review_fixture().loaded_army()
                 } else {
                     self.sim.review_fixture().leader_army()
@@ -234,36 +375,33 @@ impl Game {
                 self.map_camera.zoom = 1.25;
                 return;
             }
-            47 => {
+            scenes::AI_CITY_GARRISONS => {
                 self.sim.review_fixture().ai_city_garrisons();
                 self.map_camera.zoom = 0.65;
                 self.focus_camera_on(21, 25);
                 return;
             }
-            46 => {
+            scenes::BORDERS_FOG_CITIES => {
                 self.sim.review_fixture().borders_fog_cities();
                 self.map_camera.zoom = 0.65;
                 self.focus_camera_on(22, 24);
                 return;
             }
-            1..=4 => {
+            scenes::CITY_UNITS | scenes::CITY_BUILDINGS | scenes::CITY_TILES | scenes::WORKLIST => {
                 self.selection.city = Some(city);
-                self.city_panel.worklist_page = (scene == 4).then_some(0);
+                self.city_panel.worklist_page = (scene == scenes::WORKLIST).then_some(0);
             }
-            45 => {
+            scenes::RELIGION => {
                 self.sim.review_fixture().religion(city);
                 self.overlay = Overlay::Religion;
                 self.religion.choice = 0;
             }
-            5 => self.overlay = Overlay::Government,
-            6 => self.overlay = Overlay::Diplomacy,
-            38 => {
+            scenes::GOVERNMENT => self.overlay = Overlay::Government,
+            scenes::DIPLOMACY => self.overlay = Overlay::Diplomacy,
+            scenes::FIRST_CONTACT | scenes::LEADER_DIPLOMACY => {
                 self.sim.review_fixture().first_contact();
             }
-            39 => {
-                self.sim.review_fixture().first_contact();
-            }
-            41 => {
+            scenes::DIPLOMACY_NEGOTIATION => {
                 self.sim.review_fixture().compensation_negotiation(1);
                 self.overlay = Overlay::Diplomacy;
                 let pact = self
@@ -277,41 +415,41 @@ impl Game {
                 self.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, offer);
             }
-            42 => {
+            scenes::RESOURCE_SHADOWS => {
                 self.sim.review_fixture().resource_shadows();
                 self.map_camera.zoom = 1.15;
             }
-            7 => {
+            scenes::TREATY_DRAFT => {
                 self.overlay = Overlay::Diplomacy;
                 self.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, TreatyOffer::default());
                 self.diplomacy.open = [Some(5), Some(3)];
             }
-            8 => {
+            scenes::TREATY => {
                 self.overlay = Overlay::Diplomacy;
                 let offer = self.sim.review_fixture().offer();
                 self.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, offer);
             }
-            62 => {
+            scenes::TRADE_ADVISOR => {
                 self.sim.review_fixture().trade(false);
                 self.overlay = Overlay::Trade;
             }
-            63 => {
+            scenes::TRADE_ADVISOR_LONG => {
                 self.sim.review_fixture().trade(true);
                 self.overlay = Overlay::Trade;
                 self.lists.trade_scroll = [2, 0, 0];
             }
-            64 => self.perform_action(UiAction::ToggleCityList),
-            65 => self.perform_action(UiAction::ToggleUnitList),
-            66 => self.perform_action(UiAction::ToggleForeignList),
-            67 => self.perform_action(UiAction::ToggleCultureList),
-            70 => self.perform_action(UiAction::ToggleMenu),
-            71 => self.perform_action(UiAction::MenuPage(MenuPage::Preferences)),
-            68 | 69 => {
+            scenes::ADVISOR_DOMESTIC => self.perform_action(UiAction::ToggleCityList),
+            scenes::ADVISOR_MILITARY => self.perform_action(UiAction::ToggleUnitList),
+            scenes::ADVISOR_FOREIGN => self.perform_action(UiAction::ToggleForeignList),
+            scenes::ADVISOR_CULTURE => self.perform_action(UiAction::ToggleCultureList),
+            scenes::MAIN_MENU => self.perform_action(UiAction::ToggleMenu),
+            scenes::PREFERENCES => self.perform_action(UiAction::MenuPage(MenuPage::Preferences)),
+            scenes::FOREIGN_TRADES | scenes::FOREIGN_DETAILS => {
                 self.sim.review_fixture().trade(false);
                 self.perform_action(UiAction::ToggleForeignList);
-                self.perform_action(UiAction::ForeignTab(if scene == 68 {
+                self.perform_action(UiAction::ForeignTab(if scene == scenes::FOREIGN_TRADES {
                     ForeignTab::Trades
                 } else {
                     ForeignTab::Details
@@ -319,38 +457,43 @@ impl Game {
                 self.perform_action(UiAction::PickForeignLeader(1));
                 self.sim.review_fixture().embassy(1);
             }
-            73..=75 => {
+            scenes::HISTOGRAPH | scenes::HISTOGRAPH_POWER | scenes::VICTORY_STATUS => {
                 self.sim.review_fixture().history();
                 self.perform_action(UiAction::ToggleStandings);
                 self.perform_action(UiAction::ShowStandings(match scene {
-                    73 => StandingsPage::Score,
-                    74 => StandingsPage::Power,
+                    scenes::HISTOGRAPH => StandingsPage::Score,
+                    scenes::HISTOGRAPH_POWER => StandingsPage::Power,
                     _ => StandingsPage::Victory,
                 }));
             }
-            79 => {
+            scenes::DEMOGRAPHICS => {
                 self.sim.review_fixture().great_cities();
                 self.perform_action(UiAction::ToggleDemographics);
             }
-            86..=89 => {
+            scenes::DEFEAT
+            | scenes::VICTORY_DOMINATION
+            | scenes::VICTORY_CULTURE
+            | scenes::VICTORY_SPACE => {
                 use crate::sim::VictoryKind;
                 let kind = match scene {
-                    86 | 87 => VictoryKind::Domination,
-                    88 => VictoryKind::Culture,
+                    scenes::DEFEAT | scenes::VICTORY_DOMINATION => VictoryKind::Domination,
+                    scenes::VICTORY_CULTURE => VictoryKind::Culture,
                     _ => VictoryKind::Space,
                 };
-                self.sim.review_fixture().verdict(kind, scene != 86);
+                self.sim
+                    .review_fixture()
+                    .verdict(kind, scene != scenes::DEFEAT);
                 self.overlay = Overlay::Verdict;
             }
-            80 | 81 => {
-                self.sim.review_fixture().finished(scene == 80);
+            scenes::RANKING | scenes::RANKING_LOW => {
+                self.sim.review_fixture().finished(scene == scenes::RANKING);
                 self.overlay = Overlay::Ranking;
                 self.ceremonies.ranking_opened = get_time() - 100.0;
             }
-            82 => {
+            scenes::SAVE_GAME => {
                 self.open_save_dialog();
             }
-            83 | 84 => {
+            scenes::LOAD_GAME | scenes::SAVED_GAME => {
                 // A made-up folder, so the player's own saves stay out of it.
                 let dir = std::env::temp_dir().join("civcraft-ui-review-saves");
                 let _ = std::fs::remove_dir_all(&dir);
@@ -360,30 +503,35 @@ impl Game {
                     let _ = self.sim.save_campaign(&dir.join(name));
                 }
                 let mut dialog = super::saves::SaveDialog::loading(&dir);
-                if scene == 84 {
+                if scene == scenes::SAVED_GAME {
                     dialog.accept();
                 }
                 self.save_dialog = Some(dialog);
                 self.overlay = Overlay::Saves;
             }
-            76..=78 => {
-                self.sim.review_fixture().election(scene - 76);
+            scenes::UN_OFFER | scenes::UN_BALLOT | scenes::UN_RESULTS => {
+                let stage = match scene {
+                    scenes::UN_OFFER => 0,
+                    scenes::UN_BALLOT => 1,
+                    _ => 2,
+                };
+                self.sim.review_fixture().election(stage);
                 self.overlay = Overlay::Election;
             }
-            72 => {
+            scenes::ESPIONAGE => {
                 self.sim.review_fixture().trade(false);
                 self.sim.review_fixture().embassy(1);
                 self.perform_action(UiAction::ToggleEspionage);
             }
-            9 => {
+            scenes::RESEARCH => {
                 self.overlay = Overlay::Research;
                 self.center_research();
             }
-            10 => {
+            scenes::SPACESHIP => {
                 self.sim.review_fixture().spaceship();
                 self.overlay = Overlay::Spaceship;
             }
-            11 => {
+            scenes::WORKER_ACTIONS => {
                 self.selection.unit = self
                     .sim
                     .review_state()
@@ -392,57 +540,61 @@ impl Game {
                     .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
                     .map(|u| u.id);
             }
-            12 => {
+            scenes::TOUCHING_BORDERS => {
                 self.sim.review_fixture().touching_borders();
                 self.map_camera.zoom = 1.0;
             }
-            16 | 17 => {
-                self.sim.review_fixture().rivers(scene == 17);
+            scenes::RIVERS_SIX_DIRECTIONS | scenes::RIVERS_FOGGED => {
+                self.sim
+                    .review_fixture()
+                    .rivers(scene == scenes::RIVERS_FOGGED);
                 self.map_camera.zoom = Self::ui_review_map_zoom();
             }
-            27 | 28 => {
-                self.sim.review_fixture().terrain_layers(scene == 28);
-                if scene == 27 {
+            scenes::TERRAIN_BLENDING | scenes::MAP_LAYERS => {
+                self.sim
+                    .review_fixture()
+                    .terrain_layers(scene == scenes::MAP_LAYERS);
+                if scene == scenes::TERRAIN_BLENDING {
                     self.sim.review_fixture().terrain_biomes();
                 }
                 self.map_camera.zoom = Self::ui_review_map_zoom();
             }
-            37 => {
+            scenes::ICE_TRANSITIONS => {
                 self.sim.review_fixture().ice_transitions();
                 self.map_camera.zoom = 1.0;
                 self.focus_camera_on(20, 24);
                 return;
             }
-            98 => {
+            scenes::ERA_SPLASH => {
                 self.sim.review_fixture().modern_era();
                 self.ceremonies.seen_era = crate::rules::TechEra::Industrial;
                 return;
             }
-            97 => {
+            scenes::CELEBRATION => {
                 self.sim.review_fixture().celebrations();
                 self.map_camera.zoom = 1.35;
                 return;
             }
-            93 => {
+            scenes::SPECIAL_UNITS => {
                 self.sim.review_fixture().special_units();
                 self.map_camera.zoom = 2.0;
                 self.focus_camera_on(20, 24);
                 return;
             }
-            95 => {
+            scenes::CITY_GOVERNOR => {
                 self.selection.city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
                 self.perform_action(UiAction::GovernorList(Some((0, false))));
                 return;
             }
-            96 => {
+            scenes::CITY_GOVERNOR_PRODUCTION => {
                 self.selection.city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
                 self.perform_action(UiAction::GovernorTab(true));
                 self.perform_action(UiAction::GovernorList(Some((9, true))));
                 return;
             }
-            94 => {
+            scenes::OUTBREAK => {
                 self.sim.review_fixture().outbreak();
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
@@ -450,46 +602,52 @@ impl Game {
                 self.ceremonies.outbreak_choice = 1;
                 return;
             }
-            91 | 92 => {
+            scenes::CAPTURE_CITY | scenes::RUINS => {
                 self.sim.review_fixture().captured_city();
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
-                if scene == 91 {
+                if scene == scenes::CAPTURE_CITY {
                     self.overlay = Overlay::Capture;
                 }
                 return;
             }
-            90 => {
+            scenes::SPRITE_GAPS => {
                 self.sim.review_fixture().sprite_gaps();
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 return;
             }
-            85 => {
+            scenes::IMPROVEMENTS => {
                 self.sim.review_fixture().improvements();
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 return;
             }
-            44 => {
+            scenes::CIV3_WATER_DEPTHS => {
                 self.sim.review_fixture().water_depth_scene();
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 return;
             }
-            34..=36 => {
+            scenes::TERRAIN_SEAMS_SMALL
+            | scenes::TERRAIN_SEAMS_DEFAULT
+            | scenes::TERRAIN_SEAMS_LARGE => {
                 self.sim.review_fixture().terrain_seams();
-                self.map_camera.zoom = [0.625, 0.82, 1.35][scene - 34];
+                self.map_camera.zoom = match scene {
+                    scenes::TERRAIN_SEAMS_SMALL => 0.625,
+                    scenes::TERRAIN_SEAMS_DEFAULT => 0.82,
+                    _ => 1.35,
+                };
                 self.focus_camera_on(20, 24);
                 self.map_camera.position += vec2(0.137, 0.213);
                 return;
             }
-            31 | 32 => {
+            scenes::NORTH_POLE | scenes::SOUTH_POLE => {
                 self.sim.review_fixture().reveal_all_tiles();
                 self.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(
                     self.sim.map_wrap().width() / 2,
-                    if scene == 31 {
+                    if scene == scenes::NORTH_POLE {
                         0
                     } else {
                         self.sim.map_wrap().height() - 1
@@ -497,19 +655,19 @@ impl Game {
                 );
                 return;
             }
-            33 => {
+            scenes::WRAP_SEAM => {
                 self.selection.unit = Some(self.sim.review_fixture().wrap_seam());
                 self.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(12, 0);
                 return;
             }
-            29 => {
+            scenes::REMEMBERED_MAP => {
                 let (_, focus) = self.sim.review_fixture().observed_map();
                 self.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(focus.0, focus.1);
                 return;
             }
-            30 => {
+            scenes::GOTO_PREVIEW => {
                 let (id, target) = self.sim.review_fixture().route_setup();
                 self.selection.unit = Some(id);
                 self.targeting = TargetingMode::Goto;
@@ -519,7 +677,7 @@ impl Game {
                 set_review_pointer(Some(point));
                 return;
             }
-            26 => {
+            scenes::FOG_TRANSITIONS => {
                 let unit = self.sim.review_fixture().fog();
                 self.selection.unit = Some(unit);
                 self.map_camera.zoom = if Self::viewport_rect().w < 760.0 {
@@ -528,51 +686,74 @@ impl Game {
                     0.7
                 };
             }
-            51..=56 => {
-                let (unit, _, _) = self.sim.review_fixture().army_combat_setup(scene <= 53);
+            scenes::ARMY_ATTACK_SWORDSMAN
+            | scenes::ARMY_ATTACK_HORSEMAN
+            | scenes::ARMY_ATTACK_SPEARMAN
+            | scenes::ARMY_DEFEND_SWORDSMAN
+            | scenes::ARMY_DEFEND_SPEARMAN
+            | scenes::ARMY_DEFEND_HORSEMAN => {
+                let attacking = matches!(
+                    scene,
+                    scenes::ARMY_ATTACK_SWORDSMAN
+                        | scenes::ARMY_ATTACK_HORSEMAN
+                        | scenes::ARMY_ATTACK_SPEARMAN
+                );
+                let (unit, _, _) = self.sim.review_fixture().army_combat_setup(attacking);
                 self.select_unit_group(vec![unit], Some(unit));
                 self.playback.review_progress = Some(0.0);
                 self.map_camera.zoom = 1.35;
             }
-            57 | 58 => {
-                let (unit, target) = self.sim.review_fixture().air_combat_setup(scene == 58);
+            scenes::AIR_BOMBARD | scenes::AIR_SAM_INTERCEPT => {
+                let (unit, target) = self
+                    .sim
+                    .review_fixture()
+                    .air_combat_setup(scene == scenes::AIR_SAM_INTERCEPT);
                 self.select_unit_group(vec![unit], Some(unit));
                 self.playback.review_progress = Some(0.0);
                 self.map_camera.zoom = 1.25;
                 self.focus_camera_on((20 + target.0) / 2, target.1);
                 return;
             }
-            59..=61 => {
-                let (unit, target) = self.sim.review_fixture().nuclear_setup(scene == 60);
+            scenes::NUKE_DETONATION | scenes::NUKE_SDI_INTERCEPT | scenes::NUKE_FALLOUT => {
+                let (unit, target) = self
+                    .sim
+                    .review_fixture()
+                    .nuclear_setup(scene == scenes::NUKE_SDI_INTERCEPT);
                 self.select_unit_group(vec![unit], Some(unit));
                 self.playback.review_progress = Some(0.0);
                 self.map_camera.zoom = 1.15;
                 self.focus_camera_on(target.0, target.1);
                 return;
             }
-            23..=25 | 48 => {
-                let (unit, _) = self.sim.review_fixture().animation_setup(scene != 23);
+            scenes::UNIT_MOVEMENT
+            | scenes::CITY_COMBAT
+            | scenes::CITY_COMBAT_EXPLOSION
+            | scenes::COMBAT_ANIMATION_FRAMES => {
+                let (unit, _) = self
+                    .sim
+                    .review_fixture()
+                    .animation_setup(scene != scenes::UNIT_MOVEMENT);
                 self.selection.unit = Some(unit);
-                self.playback.review_progress = Some(if scene == 25 {
+                self.playback.review_progress = Some(if scene == scenes::CITY_COMBAT_EXPLOSION {
                     0.999
-                } else if scene == 48 {
+                } else if scene == scenes::COMBAT_ANIMATION_FRAMES {
                     0.0
                 } else {
                     0.5
                 });
                 self.map_camera.zoom = 1.35;
             }
-            22 => {
+            scenes::CITY_APPEARANCE => {
                 self.sim.review_fixture().city_appearance();
                 self.map_camera.zoom = Self::ui_review_map_zoom();
             }
-            21 => {
+            scenes::UNIT_STATUS => {
                 self.sim.review_fixture().unit_status();
                 self.map_camera.zoom = Self::ui_review_map_zoom();
             }
-            19 | 20 => {
+            scenes::CITY_GARRISON_IDLE | scenes::CITY_GARRISON_SELECTED => {
                 self.map_camera.zoom = 1.5;
-                if scene == 20 {
+                if scene == scenes::CITY_GARRISON_SELECTED {
                     self.selection.unit = self
                         .sim
                         .review_state()
@@ -582,7 +763,7 @@ impl Game {
                         .map(|u| u.id);
                 }
             }
-            18 => {
+            scenes::RIVERS_GENERATED => {
                 let (x, y) = self
                     .sim
                     .review_fixture()
@@ -680,12 +861,12 @@ mod tests {
     }
     #[test]
     fn one_scenario_cannot_mutate_its_baseline_or_another_scenario() {
-        let initial = Simulation::new(crate::mapgen::generate(42));
+        let initial = Simulation::new(crate::test_support::seeded_map());
         let sources = UiReviewSources::new(&ClientSimulation::new(initial.clone()));
         let mut a = Game::from_simulation(initial.clone());
         let mut b = Game::from_simulation(initial);
-        a.prepare_ui_review(15, &sources);
-        b.prepare_ui_review(15, &sources);
+        a.prepare_ui_review(scenes::CAMPAIGN_AFTER_TURN, &sources);
+        b.prepare_ui_review(scenes::CAMPAIGN_AFTER_TURN, &sources);
         a.perform_action(UiAction::FoundCity);
         assert!(
             a.sim
@@ -719,7 +900,7 @@ mod tests {
         ));
         let sources = UiReviewSources::new(&ClientSimulation::new(initial.clone()));
         let mut game = Game::from_simulation(initial);
-        game.prepare_ui_review(0, &sources);
+        game.prepare_ui_review(scenes::WORLD, &sources);
         assert!((0..game.sim.map_wrap().height()).all(|y| {
             (0..game.sim.map_wrap().width()).all(|x| {
                 game.sim.review_simulation().tile(x, y).seen

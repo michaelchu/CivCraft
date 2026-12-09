@@ -569,7 +569,7 @@ mod ruleset_government_tests {
 
     #[test]
     fn superseded_government_is_excluded_before_and_after_cache_refresh() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.create_city(1, 10, 20);
         game.players[1].known.clear();
@@ -604,7 +604,7 @@ mod ruleset_government_tests {
     }
 
     fn situational_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.create_city(1, 10, 20);
         game.players[1]
@@ -811,7 +811,7 @@ mod ruleset_government_tests {
 
     #[test]
     fn government_availability_uses_the_selected_ruleset_requirements() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.players[1].known.clear();
         assert!(!game.government_available(1, Government::MONARCHY));
 
@@ -821,7 +821,7 @@ mod ruleset_government_tests {
 
     #[test]
     fn government_advisor_reads_native_preferred_government() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
 
         // Native Despotism data prefers Monarchy once its requirement is
         // available.
@@ -842,7 +842,7 @@ mod ruleset_government_tests {
 
     #[test]
     fn government_revolution_unhappiness_uses_selected_ruleset_effects() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(
             game.government_revolution_unhappiness(1, Government::REPUBLIC),
             2

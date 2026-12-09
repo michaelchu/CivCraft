@@ -95,7 +95,7 @@ impl Simulation {
         self.rebuild_city_ownership();
         let culture_breaks_equidistant_ties = owner(self, 2) == Some(1);
 
-        let mut size_growth = Simulation::new(crate::mapgen::generate(42));
+        let mut size_growth = Simulation::new(crate::test_support::seeded_map());
         size_growth.units.clear();
         size_growth.cities.clear();
         for tile in &mut size_growth.tiles {
@@ -140,14 +140,14 @@ mod tests {
 
     #[test]
     fn fogged_border_test_separates_known_coast_lake_and_open_sea() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.fogged_border_test(), (true, true));
     }
 
     /// Mirrors Civ III behavior.
     #[test]
     fn city_border_test_uses_native_culture_contest_and_radius() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.city_borders_test(), (true, true, true));
     }
 }

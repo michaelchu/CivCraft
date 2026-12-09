@@ -357,7 +357,7 @@ mod tests {
         assert!(!UnitKind::Guerilla.ignores_zoc());
         assert!(!UnitKind::Leader.ignores_zoc());
         assert!(!UnitKind::Carrier.ignores_zoc());
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         for terrain in [Terrain::Jungle, Terrain::Mountains, Terrain::Marsh] {
             let tile = sim.tile_mut(10, 20);
             tile.terrain = terrain;
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn pf_flags_use_civilian_and_military_campaign_actions() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         sim.tile_mut(10, 20).terrain = Terrain::Grassland;
@@ -422,7 +422,7 @@ mod tests {
     fn pf_terrain_costs_use_campaign_terrain_records_and_move_fragments() {
         let rules = MovementRules::campaign();
         let fragments = rules.move_fragments();
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         let from = (10, 20);
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn river_road_mode_is_cardinal_while_regular_roads_are_fast_always() {
         let rules = MovementRules::campaign();
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         let from = (10, 20);

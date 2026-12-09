@@ -4,19 +4,19 @@ use super::{Simulation, Tech};
 
 #[test]
 fn unset_goal_roundtrips_without_becoming_an_invention_or_current_target() {
-    let game = Simulation::new(crate::mapgen::generate(42));
+    let game = Simulation::new(crate::test_support::seeded_map());
     assert!(game.native_unset_goal_save_test());
 }
 
 #[test]
 fn research_feedback_is_ordered_retained_copied_and_transient_on_load() {
-    let game = Simulation::new(crate::mapgen::generate(42));
+    let game = Simulation::new(crate::test_support::seeded_map());
     assert_eq!(game.native_research_phase_test(), (true, true, true, true));
 }
 
 #[test]
 fn live_last_activities_replace_previous_phase_wants() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     game.create_city(1, 10, 24);

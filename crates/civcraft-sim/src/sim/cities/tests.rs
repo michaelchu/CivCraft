@@ -8,7 +8,7 @@ use super::*;
 
 #[test]
 fn lost_worker_assignment_is_replaced_using_production_yields() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.create_city(HUMAN, 20, 24);
     let id = game.cities.last().unwrap().id;

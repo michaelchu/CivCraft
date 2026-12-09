@@ -253,7 +253,7 @@ mod tests {
 
     #[test]
     fn worker_disaster_priority_uses_last_update_counts_until_the_next_update() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.climate.current = [6, 2];
         game.climate.pressure = [
             ClimatePressure {
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn climate_obeys_moisture_and_checks_the_fallback_only_when_blocked() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
             let tile = game.tile_mut(nx, ny);
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn climate_uses_selected_terrain_results_for_civ_iii_sea_and_ocean() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
             let tile = game.tile_mut(nx, ny);
@@ -329,7 +329,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn climate_uses_ruleset_land_channel_requirement_instead_of_worker_thresholds() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
             let tile = game.tile_mut(nx, ny);
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn ocean_reclaim_counts_polar_slots_as_land_with_civ_iii_denominator() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (12, 0);
         let adjacent: Vec<_> = game.map_wrap.eight_way_neighbors(x, y).collect();
         assert_eq!(adjacent.len(), 5, "three bounded-Y directions are absent");

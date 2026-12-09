@@ -733,7 +733,7 @@ mod city_sale_tests {
     }
 
     fn test_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.create_city(1, 10, 24);

@@ -727,7 +727,7 @@ mod cache_tests {
 
     #[test]
     fn city_manager_cache_reuses_views_and_refreshes_treasury_and_removed_cities() {
-        let mut simulation = Simulation::new(crate::mapgen::generate(42));
+        let mut simulation = Simulation::new(crate::test_support::seeded_map());
         simulation.create_city(super::super::HUMAN, 20, 24);
         let id = simulation.cities.last().unwrap().id;
         let mut client = ClientSimulation::new(simulation);
@@ -751,7 +751,7 @@ mod cache_tests {
 
     #[test]
     fn goto_cache_tracks_actor_destination_and_movement_changes() {
-        let mut simulation = Simulation::new(crate::mapgen::generate(42));
+        let mut simulation = Simulation::new(crate::test_support::seeded_map());
         simulation.units.clear();
         for tile in &mut simulation.tiles {
             tile.terrain = super::super::Terrain::Grassland;
@@ -815,7 +815,7 @@ mod cache_tests {
 
     #[test]
     fn cached_actions_refresh_after_commands_and_fixture_mutations() {
-        let mut client = ClientSimulation::new(Simulation::new(crate::mapgen::generate(42)));
+        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
         let id = client
             .simulation
             .units

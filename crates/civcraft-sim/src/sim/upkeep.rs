@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn native_support_is_national_gold_and_independent_of_home_city() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.create_city(HUMAN, 10, 10);
@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn support_exemption_comes_from_native_require_support() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.players[HUMAN].government = Government::DEMOCRACY;

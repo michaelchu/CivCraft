@@ -598,13 +598,13 @@ mod tests {
 
     #[test]
     fn player_creation_tile_arrival_and_transfer_orders_are_independent() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.native_list_order_test(), (true, true, true));
     }
 
     #[test]
     fn cargo_appends_on_boarding_and_reboarding_independently_of_unit_creation() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.native_cargo_order_test());
     }
 
@@ -639,7 +639,7 @@ mod tests {
 
     #[test]
     fn stale_removed_entities_are_pruned_and_duplicate_order_stamps_are_invalid() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.sync_list_order();
         let first = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);

@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn pollution_placement_counts_only_real_tiles_within_100_attempts() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.tile_mut(12, 0).terrain = Terrain::Grassland;
         game.create_city(HUMAN, 12, 0);
         let city = game.cities[0].clone();
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn pollution_can_spawn_and_cleanup_restores_output_one_extra_at_a_time() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
             game.tile_mut(x, y).terrain = Terrain::Grassland;
         }
@@ -316,7 +316,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn craters_reduce_each_tile_yield_but_are_not_a_ruleset_clean_target() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let tile = game.tile_mut(x, y);
         tile.terrain = Terrain::Grassland;

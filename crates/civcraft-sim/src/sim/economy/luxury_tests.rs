@@ -3,7 +3,7 @@ use super::luxury_faces;
 
 /// A city of eight with `luxuries` on road tiles around it.
 fn city_with(luxuries: &[Resource], marketplace: bool) -> (i32, i32, i32) {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.cities.clear();
     game.create_city(HUMAN, 10, 20);
     for (dx, dy) in [

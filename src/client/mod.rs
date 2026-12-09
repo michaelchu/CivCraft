@@ -1182,8 +1182,9 @@ mod tests {
     #[test]
     fn the_turn_ends_itself_only_when_asked_once_the_last_unit_has_orders() {
         for wait in [true, false] {
-            let mut game =
-                Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+            let mut game = Game::from_simulation(crate::sim::Simulation::new(
+                crate::test_support::seeded_map(),
+            ));
             if !wait {
                 game.preferences
                     .apply(preferences_screen::Change::Toggle(Toggle::AlwaysWait));
@@ -1235,7 +1236,9 @@ mod tests {
 
     #[test]
     fn client_notices_are_campaign_notifications() {
-        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         let before = game.sim.campaign_notifications_view().len();
         for index in 0..11 {
             game.notify(format!("notice {index}"));
@@ -1250,7 +1253,9 @@ mod tests {
 
     #[test]
     fn clicking_a_garrisoned_city_selects_its_unit() {
-        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         let settler = game
             .sim
             .review_simulation()
@@ -1306,7 +1311,9 @@ mod tests {
 
     #[test]
     fn clicking_an_empty_map_tile_waits_and_deselects_the_active_unit() {
-        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         let unit_id = game
             .sim
             .review_simulation()
@@ -1343,7 +1350,9 @@ mod tests {
 
     #[test]
     fn waiting_defers_focus_until_other_active_units_are_handled() {
-        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
         units.sort_unstable();
         assert!(units.len() >= 2);
@@ -1365,7 +1374,9 @@ mod tests {
 
     #[test]
     fn skipping_dismisses_a_unit_until_the_next_turn() {
-        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
         units.sort_unstable();
         assert!(units.len() >= 2);

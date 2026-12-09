@@ -201,7 +201,7 @@ mod representative_tests {
     use super::*;
     #[test]
     fn reference_stack_order_prefers_focus_then_owned_transports_then_owned_units() {
-        let sim = Simulation::new(crate::mapgen::generate(42));
+        let sim = Simulation::new(crate::test_support::seeded_map());
         let mut own_unit = sim.rendered_unit_views().into_iter().next().unwrap();
         own_unit.owner = HUMAN;
         own_unit.kind = UnitKind::Warrior;

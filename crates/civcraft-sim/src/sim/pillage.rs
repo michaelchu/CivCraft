@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn pillaging_respects_dependencies_city_roads_and_unit_class() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         game.create_city(HUMAN, x, y);
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);

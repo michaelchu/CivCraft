@@ -34,14 +34,14 @@ mod tests {
 
     #[test]
     fn industry_and_power_apply_real_shield_bonuses_without_stacking_plants() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(Building::POWER_PLANT.data().name, "Power Plant");
         assert!(game.industrial_output_test());
     }
 
     #[test]
     fn hoover_shield_bonus_requires_the_wonders_own_city() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 24);
         let mut city = game.cities[0].clone();
         city.buildings = vec![Building::FACTORY];
@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn shield_waste_includes_factory_output_before_integer_rounding() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.industrial_output_test());
         let mut city = game.cities[0].clone();
         city.buildings = vec![Building::FACTORY];
@@ -87,7 +87,7 @@ mod city_output_tests {
     use super::*;
 
     fn fixture() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.city_records.clear_rapture();

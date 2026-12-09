@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn combat_presentation_faces_adjacent_units_toward_each_other_in_all_directions() {
-        let sim = Simulation::new(crate::mapgen::generate(42));
+        let sim = Simulation::new(crate::test_support::seeded_map());
         let attacker_at = (10, 24);
 
         for direction in 0..super::super::topology::EIGHT_WAY_DIRS.len() {
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn combat_presentation_preserves_facing_for_nonadjacent_units() {
-        let sim = Simulation::new(crate::mapgen::generate(42));
+        let sim = Simulation::new(crate::test_support::seeded_map());
         let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, 10, 24);
         let mut defender = Unit::new(2, 1, UnitKind::Warrior, 10, 30);
         attacker.facing = 7;
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn observer_records_real_results_without_changing_rng_or_saved_campaign() {
         for combat in [false, true] {
-            let mut observed = Simulation::new(crate::mapgen::generate(42));
+            let mut observed = Simulation::new(crate::test_support::seeded_map());
             let (id, _) =
                 crate::sim::ui_review::ReviewFixture::new(&mut observed).animation_setup(combat);
             let mut unobserved = observed.clone();
@@ -474,7 +474,7 @@ mod tests {
     fn army_member_playback_preserves_selected_troops_health_and_battle_outcome_without_changing_rules()
      {
         for attacking in [true, false] {
-            let mut observed = Simulation::new(crate::mapgen::generate(42));
+            let mut observed = Simulation::new(crate::test_support::seeded_map());
             let (actor, _, army) = crate::sim::ui_review::ReviewFixture::new(&mut observed)
                 .army_combat_setup(attacking);
             let mut unobserved = observed.clone();
@@ -529,7 +529,7 @@ mod tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn native_facing_between_matches_all_eight_neighbor_directions() {
-        let sim = Simulation::new(crate::mapgen::generate(42));
+        let sim = Simulation::new(crate::test_support::seeded_map());
         let origin = (10, 24);
         for direction in 0..super::topology::EIGHT_WAY_DIRS.len() {
             let target = sim
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn real_air_missions_emit_visual_events_for_bombard_recon_rebase_sam_aa_and_cap() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         let base = (10, 20);

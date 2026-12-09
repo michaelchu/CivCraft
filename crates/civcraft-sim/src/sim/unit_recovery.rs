@@ -95,7 +95,7 @@ mod tests {
     use super::*;
 
     fn site_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game

@@ -372,8 +372,9 @@ mod tests {
 
     #[test]
     fn leaving_the_game_asks_first() {
-        let mut game =
-            Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         game.perform_action(UiAction::DismissIntro);
         game.perform_action(UiAction::ToggleMenu);
         assert_eq!(game.menu_page, MenuPage::Main);
@@ -386,8 +387,9 @@ mod tests {
 
     #[test]
     fn retiring_asks_first_and_then_ends_the_game() {
-        let mut game =
-            Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         game.perform_action(UiAction::DismissIntro);
         game.perform_action(UiAction::ToggleMenu);
         game.perform_action(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Retire)));
@@ -401,8 +403,9 @@ mod tests {
     #[test]
     fn x_on_preferences_undoes_what_o_would_keep() {
         use super::super::preferences_screen::Change;
-        let mut game =
-            Game::from_simulation(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         game.perform_action(UiAction::DismissIntro);
         for (keep, expected) in [(false, false), (true, true)] {
             game.perform_action(UiAction::MenuPage(MenuPage::Preferences));

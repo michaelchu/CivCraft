@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn worklist_skips_unavailable_items_and_preserves_order_and_shields() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
             game.tile_mut(x, y).terrain = Terrain::Grassland;
         }

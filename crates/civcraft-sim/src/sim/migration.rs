@@ -611,7 +611,7 @@ mod tests {
     fn selected_ruleset_migration_parameter_and_nationality_are_present() {
         assert_eq!(selected_migration_pml(), 50);
         assert!(selected_citizen_nationality());
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let mut city = game.cities[0].clone();
         assert_eq!(game.city_work_radius_sq(&city), 5);
@@ -637,7 +637,7 @@ mod tests {
 
     #[test]
     fn selected_culture_cohort_wins_except_for_single_citizen_source() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(1, 10, 20);
         let mut source = game.cities[0].clone();
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn national_migration_moves_population_and_halves_source_food() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
         game.create_city(HUMAN, 12, 20);
@@ -693,7 +693,7 @@ mod tests {
 
     #[test]
     fn international_migration_prefers_the_destination_nationality() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
         game.create_city(1, 2, 2);
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn size_one_migration_preserves_sole_nationality_and_rehomes_supported_units() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
         game.create_city(1, 2, 2);
@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn equal_migration_scores_keep_first_destination_in_map_order() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(1, 2, 2);
         game.create_city(1, 10, 20);
@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn migration_candidate_scores_are_a_per_turn_snapshot() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(1, 2, 2);
         game.create_city(1, 10, 20);
@@ -827,7 +827,7 @@ mod tests {
 
     #[test]
     fn migration_obeys_the_selected_city_size_limit() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(1, 2, 2);
         game.create_city(1, 10, 20);

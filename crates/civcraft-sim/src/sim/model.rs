@@ -30,7 +30,7 @@ mod resource_terrain_tests {
 
     #[test]
     fn ivory_is_active_on_plains_but_not_unrelated_or_legacy_glacier_terrain() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let tile = sim.tile_mut(10, 10);
         tile.resource = Some(Resource::Ivory);
 
@@ -71,7 +71,7 @@ mod native_type_order_tests {
 
     #[test]
     fn tactical_defender_candidates_have_equal_source_stats_and_native_order() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.prune_unit_ai_state();
@@ -118,7 +118,7 @@ mod native_type_order_tests {
     #[test]
     fn ordinary_offense_forecasts_a_counter_defender_even_for_an_empty_city() {
         use crate::sim::{Government, offset_native_by_map};
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.prune_unit_ai_state();

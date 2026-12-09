@@ -299,7 +299,7 @@ fn shared_border_is_the_line_of_equal_distance_and_ignores_history() {
 
 #[test]
 fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
-    let mut sim = Simulation::new(crate::mapgen::generate(42));
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.cities.clear();
     sim.observed_map = Default::default();

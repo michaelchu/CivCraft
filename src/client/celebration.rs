@@ -128,7 +128,9 @@ mod tests {
         assert_eq!((panel.right(), panel.y), (988.0, 122.0));
     }
     fn game_with(reports: &[(&str, (i32, i32), bool)]) -> Game {
-        let mut game = Game::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         game.perform_action(UiAction::DismissIntro);
         let events: std::collections::VecDeque<_> = reports
             .iter()

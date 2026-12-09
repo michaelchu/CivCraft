@@ -740,7 +740,7 @@ mod tests {
     use crate::world::Terrain;
 
     fn route_test_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.flatten_terrain(Terrain::Grassland);
         game.units.clear();
         game.cities.clear();

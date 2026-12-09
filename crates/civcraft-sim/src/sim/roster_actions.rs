@@ -7,7 +7,7 @@ mod tests {
 
     #[test]
     fn malformed_home_ids_rehome_at_a_friendly_city_when_source_flags_allow_it() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         let mut leader = game.make_unit(0, HUMAN, UnitKind::Leader, 10, 20);
@@ -23,7 +23,7 @@ mod tests {
     fn campaign_marine_identity_allows_real_amphibious_attacks() {
         {
             let kind = UnitKind::Marine;
-            let mut game = Simulation::new(crate::mapgen::generate(42));
+            let mut game = Simulation::new(crate::test_support::seeded_map());
             game.sign_pact(HUMAN, 1, Pact::War);
             game.units.clear();
             game.cities.clear();
@@ -55,7 +55,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn caravel_upkeep_uses_the_selected_ruleset_record_and_government_effects() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);

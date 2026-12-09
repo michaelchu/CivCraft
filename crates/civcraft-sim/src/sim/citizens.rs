@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn capture_preserves_foreign_nationality_cohorts() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(1, 10, 20);
         let city = &mut game.cities[0];
         city.size = 4;
@@ -175,7 +175,7 @@ mod tests {
     fn conquest_conversion_uses_selected_ruleset_percent_and_is_zero_by_default() {
         assert_eq!(selected_conquest_convert_pct(), 0);
 
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(1, 10, 20);
         game.cities[0].size = 10;
         game.cities[0].foreign_citizens = vec![(2, 4), (3, 3)];
@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn city_turn_conversion_uses_ruleset_probability_and_foreign_nationality_order() {
         assert_eq!(selected_citizen_convert_speed(), 50);
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         game.cities[0].size = 7;
@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn city_turn_conversion_rolls_even_when_no_foreign_citizens_exist() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         game.set_random_seed(42);
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn population_loss_updates_foreign_cohort_counts() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0].size = 4;
         game.cities[0].foreign_citizens = vec![(1, 2), (2, 1)];

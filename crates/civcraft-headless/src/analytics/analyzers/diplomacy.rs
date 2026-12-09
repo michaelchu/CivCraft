@@ -259,7 +259,7 @@ mod tests {
         let mut analyzer = Diplomacy::default();
         let mut out = AnalysisOutput::default();
         out.context("diplomacy", 30, None, None);
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::mapgen::seeded_map());
         for (contact, alive, pact, countdowns, expected) in [
             (Some(1), [true, true], Some(Pact::Peace), [3, 0], 2),
             (Some(1), [true, true], Some(Pact::Ceasefire), [0, -20], 1),

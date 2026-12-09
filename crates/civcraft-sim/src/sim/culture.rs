@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn city_history_uses_selected_building_effects_and_city_culture_score() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(0, 10, 20);
         let index = 0;
         assert!(game.cities[index].has_building(Building::PALACE));
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn national_history_uses_selected_ruleset_and_is_saved_on_player() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.players[0].history, 0);
 
         game.record_player_history(0);
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn culture_victory_thresholds_are_core_campaign_rules() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.victory_enabled(crate::rules::engine_rules::VictoryCondition::Culture));
         assert_eq!(CULTURE_VICTORY_CITY_POINTS, 20_000);
         assert_eq!(CULTURE_VICTORY_STANDARD_EMPIRE_POINTS, 100_000);
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn ai_culture_leader_wins_at_the_normal_turn_boundary() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let city_name = game.create_city(1, 10, 20);
         let city = game
             .cities

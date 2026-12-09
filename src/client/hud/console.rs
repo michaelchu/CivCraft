@@ -353,8 +353,9 @@ mod tests {
 
     #[test]
     fn stack_buttons_gather_the_units_free_to_march() {
-        let mut sim =
-            ClientSimulation::new(crate::sim::Simulation::new(crate::mapgen::generate(42)));
+        let mut sim = ClientSimulation::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
         let first = sim.selectable_unit_ids_view().next().unwrap();
         let (x, y) = sim.unit_position_view(first).unwrap();
         let [warrior, other, fortified] = [(); 3].map(|()| sim.review_fixture().warrior(x, y));

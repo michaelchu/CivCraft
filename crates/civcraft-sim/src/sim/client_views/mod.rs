@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn unit_context_projection_includes_rule_and_map_values() {
-        let sim = Simulation::new(crate::mapgen::generate(42));
+        let sim = Simulation::new(crate::test_support::seeded_map());
         let unit = sim.units_owned_by(HUMAN).next().unwrap();
         let view = sim.unit_context_view(unit);
         assert_eq!(view.kind, unit.kind);
@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn selectable_units_skip_automated_sentry_and_fortifying_or_fortified_units() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         for unit in &mut sim.units {
             if unit.owner == HUMAN {
                 unit.moves_left = 0;
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn selectable_units_skip_units_with_active_goto_orders() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let unit_id = sim.units_owned_by(HUMAN).next().unwrap().id;
         let unit = sim
             .units
@@ -762,7 +762,7 @@ mod tests {
 
     #[test]
     fn settlers_found_and_explore_while_workers_keep_terrain_work() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         for tile in &mut sim.tiles {
@@ -802,7 +802,7 @@ mod tests {
 
     #[test]
     fn government_projection_carries_rates_cap_and_lock() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let player = &sim.players[HUMAN];
         let max = player.government.max_rate();
         let view = sim.government_view(HUMAN).unwrap();
@@ -818,7 +818,7 @@ mod tests {
 
     #[test]
     fn top_bar_projection_contains_display_values_and_control_state() {
-        let sim = Simulation::new(crate::mapgen::generate(42));
+        let sim = Simulation::new(crate::test_support::seeded_map());
         let player = &sim.players[HUMAN];
         let view = sim.top_bar_view(HUMAN).unwrap();
         assert_eq!(view.year, sim.year);
@@ -900,7 +900,7 @@ mod tests {
 
     #[test]
     fn minimap_city_projection_resolves_owner_civilization_identity() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         let city = sim.cities.last().unwrap();
         let view = sim
@@ -914,7 +914,7 @@ mod tests {
 
     #[test]
     fn city_manager_projection_resolves_forecast_and_production_controls() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         let city = sim.cities.last().unwrap();
         let city_id = city.id;
@@ -940,7 +940,7 @@ mod tests {
 
     #[test]
     fn city_map_labels_use_the_worked_tile_rules() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         sim.players[HUMAN].government = Government::DESPOTISM;
         let city_id = sim.cities.last().unwrap().id;
@@ -1022,7 +1022,7 @@ mod tests {
 
     #[test]
     fn found_city_button_and_command_share_movement_and_treaty_checks() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.tile_mut(20, 24).terrain = Terrain::Grassland;
         let id = sim.spawn_unit(HUMAN, UnitKind::Settler, 20, 24);
@@ -1044,7 +1044,7 @@ mod tests {
 
     #[test]
     fn city_map_updates_on_discovery_and_remembers_tiles_until_seen_again() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         let id = sim.cities.last().unwrap().id;
         let (_, _, x, y) = sim
@@ -1088,7 +1088,7 @@ mod tests {
 
     #[test]
     fn map_painter_projection_filters_undiscovered_strategic_resources() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         let tile = sim.tile_mut(20, 20);
         tile.terrain = Terrain::Plains;
@@ -1111,7 +1111,7 @@ mod tests {
     #[ignore]
     fn projection_timing_probe() {
         use std::time::Instant;
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let w = sim.map_wrap.width();
         let h = sim.map_wrap.height();
         let players = sim.players.len().max(1);

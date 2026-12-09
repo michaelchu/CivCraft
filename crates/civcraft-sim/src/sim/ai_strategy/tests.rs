@@ -21,7 +21,7 @@ fn industrial_contender_commits_to_space_research_before_launch_infrastructure()
 
 #[test]
 fn assessments_are_read_only_and_missing_identity_has_neutral_preferences() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].civilization_id = None;
     game.units.clear();
     game.cities.clear();
@@ -45,7 +45,7 @@ fn assessments_are_read_only_and_missing_identity_has_neutral_preferences() {
 
 #[test]
 fn active_space_program_prioritizes_science_without_blocking_defense() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     crate::sim::fixtures::strategy_pair_fixture(&mut game);
     let before = game.strategic_priorities(1);
     game.space_race.add_part(1, 0);
@@ -59,7 +59,7 @@ fn active_space_program_prioritizes_science_without_blocking_defense() {
 
 #[test]
 fn human_private_state_does_not_change_public_technology_estimates() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     crate::sim::fixtures::strategy_pair_fixture(&mut game);
     game.players[1].ai = false;
     let before = game.diplomatic_technology_value(1, 2, Tech::POTTERY, false);

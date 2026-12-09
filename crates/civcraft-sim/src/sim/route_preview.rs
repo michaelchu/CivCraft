@@ -80,7 +80,7 @@ mod tests {
     use super::*;
 
     fn fixture(kind: UnitKind) -> (Simulation, u32) {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         for tile in &mut sim.tiles {

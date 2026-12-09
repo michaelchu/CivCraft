@@ -136,7 +136,7 @@ mod tests {
     use crate::sim::Simulation;
 
     fn game() -> Game {
-        Game::new(Simulation::new(crate::mapgen::generate(42)))
+        Game::new(Simulation::new(crate::test_support::seeded_map()))
     }
 
     fn city(name: &str, disorder: bool, wonder: Option<&'static str>) -> CityState {

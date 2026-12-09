@@ -365,7 +365,7 @@ mod arithmetic_tests {
 
     #[test]
     fn cached_adv_want_is_divided_as_float_before_c_integer_conversion() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[1].known.clear();
         sim.turn = 3;
         let mut wants = vec![0.0; Tech::storage_len()];
@@ -392,7 +392,7 @@ mod arithmetic_tests {
 
     #[test]
     fn missing_and_human_snapshots_have_no_recomputed_technology_premium() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[1].known.clear();
         sim.players[HUMAN].known.clear();
         sim.ai.memory.tech_wants.clear();
@@ -419,7 +419,7 @@ mod arithmetic_tests {
 
     #[test]
     fn technology_transfer_consumes_receiver_roll_even_when_default_chance_is_zero() {
-        let mut actual = Simulation::new(crate::mapgen::generate(42));
+        let mut actual = Simulation::new(crate::test_support::seeded_map());
         let mut expected = actual.clone();
 
         assert!(actual.technology_transfer_succeeds(0));
@@ -430,7 +430,7 @@ mod arithmetic_tests {
 
     #[test]
     fn full_receiver_loss_chance_rejects_transfer_but_still_consumes_rng() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let mut expected = sim.clone();
         let roll = expected.rand_below(100);
 
@@ -440,7 +440,7 @@ mod arithmetic_tests {
 
     #[test]
     fn accepted_technology_transfer_discovers_the_technology_and_consumes_receiver_draw() {
-        let mut actual = Simulation::new(crate::mapgen::generate(42));
+        let mut actual = Simulation::new(crate::test_support::seeded_map());
         let mut expected = actual.clone();
         actual.players[HUMAN].known.clear();
         expected.players[HUMAN].known.clear();
@@ -455,7 +455,7 @@ mod arithmetic_tests {
 
     #[test]
     fn allow_holes_ruleset_setting_allows_receiving_an_advance_without_its_c3_prerequisites() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         sim.players[1].known = vec![Tech::INVENTION];
         let mut settings = *campaign_research_settings();
@@ -469,7 +469,7 @@ mod arithmetic_tests {
 
     #[test]
     fn receiver_transfer_loss_roll_prevents_discovery() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         sim.players[1].known = vec![Tech::ALPHABET];
         let mut settings = *campaign_research_settings();
@@ -481,7 +481,7 @@ mod arithmetic_tests {
 
     #[test]
     fn donor_transfer_loss_is_skipped_when_it_would_open_a_technology_hole() {
-        let mut actual = Simulation::new(crate::mapgen::generate(42));
+        let mut actual = Simulation::new(crate::test_support::seeded_map());
         let mut expected = actual.clone();
         actual.players[HUMAN].known.clear();
         let writing = Tech::all().find(|tech| tech.name() == "Writing").unwrap();
@@ -505,7 +505,7 @@ mod arithmetic_tests {
 
     #[test]
     fn donor_transfer_loss_precedes_receiver_roll_and_can_remove_unneeded_tech() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         sim.players[1].known = vec![Tech::ALPHABET];
         let mut settings = *campaign_research_settings();
@@ -519,7 +519,7 @@ mod arithmetic_tests {
     /// Mirrors Freeciv behavior.
     #[test]
     fn treaty_donor_loss_preserves_suspended_research_like_reference() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         sim.players[1].known = vec![Tech::ALPHABET];
         sim.players[1].researching = Tech::FEUDALISM;

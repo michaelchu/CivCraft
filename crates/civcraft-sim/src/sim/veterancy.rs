@@ -208,7 +208,7 @@ mod tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn native_rank_changes_hit_points_without_changing_combat_power() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0]
             .buildings
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn barracks_production_completes_as_veteran_after_a_turn() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
             game.tile_mut(x, y).terrain = Terrain::Grassland;
         }
@@ -278,7 +278,7 @@ mod tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn a_real_combat_can_promote_both_survivors_without_changing_native_hp_rank() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn real_combat_rolls_veterancy_before_the_occupation_chance() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let (x, y) = (10, 24);
@@ -392,7 +392,7 @@ mod tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn powerless_fights_cannot_promote_under_selected_ruleset_setting() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);

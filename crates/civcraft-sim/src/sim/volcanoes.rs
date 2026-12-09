@@ -119,7 +119,7 @@ mod tests {
     use crate::sim::UnitKind;
 
     fn volcano() -> (Simulation, (i32, i32), Vec<(i32, i32)>) {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         let at = (20, 24);

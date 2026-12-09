@@ -219,7 +219,7 @@ mod focused_p13_tests {
 
     #[test]
     fn reserved_defender_can_reinforce_a_more_urgent_city() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (dispatched, arrived, home_guarded) = sim.ai_reinforcements_test();
         assert!(
             dispatched,

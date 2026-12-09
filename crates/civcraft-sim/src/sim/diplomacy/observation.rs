@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn ai_pairs_capture_contact_treaty_and_expiry_without_player_messages() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
         game.initialize_diplomatic_contact(1, 2);
         game.sign_pact(1, 2, Pact::Peace);
@@ -190,7 +190,7 @@ mod tests {
     }
     #[test]
     fn uncontacted_storage_is_not_reported_as_war_and_order_is_stable() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.diplomacy.relations.clear();
         game.diplomacy.relations.insert((2, 3), Relation::default());
         game.diplomacy.relations.insert((1, 2), Relation::default());

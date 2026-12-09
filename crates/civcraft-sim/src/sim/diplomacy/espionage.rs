@@ -1122,7 +1122,7 @@ mod shield_tests {
 
     #[test]
     fn the_espionage_shield_marks_our_agency_and_capitals_we_can_reach() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.cities.clear();
         sim.create_city(HUMAN, 20, 24);
         sim.create_city(1, 40, 24);

@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn paid_upgrades_apply_selected_veteran_loss_and_require_own_city() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let id = game.upgrade_fixture();
         game.units.last_mut().unwrap().veteran_level = 3;
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn leonardo_does_not_upgrade_workers_without_a_conquests_successor() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.create_city(HUMAN, 10, 20);
         game.cities[0].buildings.push(Building::LEONARDOS_WORKSHOP);
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn workshop_upgrades_apply_selected_automatic_veteran_loss() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let id = game.upgrade_fixture();
         game.units.last_mut().unwrap().veteran_level = 3;

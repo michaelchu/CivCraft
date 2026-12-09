@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn map_known_threshold_uses_source_rounding_for_whole_tiles() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.tiles.truncate(7);
         for tile in &mut game.tiles {
             tile.known_by.set(HUMAN, false);
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn defeated_nonbarbarian_can_earn_an_unclaimed_culture_achievement() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.retain(|unit| unit.owner != HUMAN);
         game.cities.retain(|city| city.owner != HUMAN);
         game.players[HUMAN].history = 10_000;
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn simultaneous_nonunique_claimants_consume_one_first_awarder_draw() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
         for tile in &mut game.tiles {
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn culture_and_literacy_achievements_are_awarded_once() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let city = &mut game.cities[0];
         city.history = 10_000;
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn literate_achievement_uses_the_saved_begin_turn_score_snapshot() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0].size = 20;
         game.cities[0]
@@ -419,7 +419,7 @@ mod tests {
     /// Mirrors Freeciv behavior.
     #[test]
     fn reference_culture_history_unlocks_culture_achievements() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0].history = 10_000;
         game.check_achievements();
@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn multicultural_achievement_counts_nationalities_across_owned_cities() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
             game.tile_mut(x, y).terrain = Terrain::Grassland;
         }

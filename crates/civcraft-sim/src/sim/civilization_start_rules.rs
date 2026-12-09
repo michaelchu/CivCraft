@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn new_campaign_starting_units_use_the_source_profiles() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         for owner in 0..game.civilization_count {
             let profile = get(game.players[owner].civilization_id.as_deref().unwrap()).unwrap();
             let owner_units = game

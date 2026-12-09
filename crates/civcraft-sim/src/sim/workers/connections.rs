@@ -216,7 +216,7 @@ mod tests {
     /// Player 1 owns a flat, roadless strip with its capital at (8, 20) and
     /// another city at (13, 20).
     fn empire() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.diplomacy.relations.clear();

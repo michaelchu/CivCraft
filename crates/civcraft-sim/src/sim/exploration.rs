@@ -756,7 +756,7 @@ mod selected_unknown_cost_tests {
 
     #[test]
     fn human_exploration_uses_ruleset_unknown_cost_in_move_fragments() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
         for tile in &mut sim.tiles {

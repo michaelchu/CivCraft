@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn score_is_the_average_of_every_turns_points() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0].size = 3;
         let first: i64 = game.turn_score_parts(HUMAN).iter().sum();
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn domination_needs_both_the_land_and_the_people() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         game.create_city(1, 30, 20);
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn begin_turn_snapshot_holds_culture_and_literacy_until_next_refresh() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0].size = 20;
         game.cities[0].history = 2_000;
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn score_ending_follows_the_540th_completed_turn() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.turn = 539;
 
         game.simulate_turn();

@@ -1559,7 +1559,7 @@ mod tests {
 
     #[test]
     fn non_native_bombard_caps_both_firepowers_only_for_selected_target_class() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.tile_mut(10, 24).terrain = Terrain::Ocean;

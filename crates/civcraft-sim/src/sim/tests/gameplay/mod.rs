@@ -29,13 +29,13 @@ mod ai_integration_tests {
 
     #[test]
     fn nested_transport_rescue_matches_selected_helicopter_cargo_rules() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.nested_cargo_rescue_test(), (true, true, true));
     }
 
     #[test]
     fn despotism_upkeep_test_charges_gold_in_isolated_state() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let settler = game
             .units
             .iter()
@@ -54,7 +54,7 @@ mod ai_integration_tests {
 
     #[test]
     fn government_ui_fixture_supports_a_valid_unlocked_transition() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.government_ui_fixture();
 
         assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
@@ -69,7 +69,7 @@ mod ai_integration_tests {
 
     #[test]
     fn native_seeds_preserve_sam_and_disaster_scenario_preconditions() {
-        let fresh = || Simulation::new(crate::mapgen::generate(42));
+        let fresh = || Simulation::new(crate::test_support::seeded_map());
         let mut defense = Vec::new();
         for protected in [false, true] {
             let mut game = fresh();
@@ -101,30 +101,30 @@ mod ai_integration_tests {
     }
     #[test]
     fn combat_population_protection_and_native_worker_rearrangement() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.combat_population_test());
     }
     #[test]
     fn fortifications_follow_native_urgency_and_land_sea_effect_classes() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.ai_fortifications_test(), (true, true, true));
     }
     #[test]
     fn base_building_fixture_creates_its_own_city() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let worker = game.base_fixture();
         assert!(game.cities_owned_by(HUMAN).next().is_some());
         assert_eq!(game.unit_by_id(worker).unwrap().kind, UnitKind::Worker);
     }
     #[test]
     fn expansion_test_uses_valid_polar_rows_and_founds_the_fourth_city() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         assert_eq!(game.ai_expansion_test(), (true, true, true));
     }
     #[test]
     fn uprising_test_targets_the_active_map_topology() {
         for (sea, advanced) in [(false, false), (true, false), (true, true)] {
-            let mut game = Simulation::new(crate::mapgen::generate(42));
+            let mut game = Simulation::new(crate::test_support::seeded_map());
             let passed = game.uprising_test(sea, advanced);
             let roster = game
                 .units
@@ -138,7 +138,7 @@ mod ai_integration_tests {
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]
     fn selected_ruleset_obsolete_wonder_requirements_use_the_native_research_tree() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let settler = game
             .units
             .iter()
@@ -152,12 +152,12 @@ mod ai_integration_tests {
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn nuclear_ai_role_scenario_matches_the_selected_ruleset_record() {
-        let game = Simulation::new(crate::mapgen::generate(42));
+        let game = Simulation::new(crate::test_support::seeded_map());
         assert!(game.nuclear_ai_role_test());
     }
     #[test]
     fn shakespeares_theater_trade_effect_is_local_and_enduring() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         let id = game
             .units
             .iter()

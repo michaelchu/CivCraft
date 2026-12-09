@@ -446,7 +446,7 @@ mod tests {
     use crate::random::GameRng;
 
     fn nuclear_game() -> Simulation {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         for tile in &mut game.tiles {
@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn tactical_nuke_uses_source_technology_and_movement_rules() {
-        let mut game = Simulation::new(crate::mapgen::generate(42));
+        let mut game = Simulation::new(crate::test_support::seeded_map());
         game.players[HUMAN].known.push(Tech::SPACE_FLIGHT);
         assert!(!game.unit_available(HUMAN, UnitKind::TacticalNuke));
         game.completed_wonders.push(Building::MANHATTAN_PROJECT);

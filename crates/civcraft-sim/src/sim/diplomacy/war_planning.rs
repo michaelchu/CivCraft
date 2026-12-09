@@ -1021,7 +1021,7 @@ impl Simulation {
 
 #[cfg(test)]
 pub(in crate::sim) fn war_planning_game() -> Simulation {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;

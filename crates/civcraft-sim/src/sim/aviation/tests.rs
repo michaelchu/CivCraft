@@ -60,7 +60,7 @@ fn nuclear_submarines_use_the_selected_submarine_transport_role() {
 
 #[test]
 fn native_submarines_cannot_load_cruise_missiles_for_a_hunt() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     game.tile_mut(10, 20).terrain = Terrain::Sea;
@@ -73,7 +73,7 @@ fn native_submarines_cannot_load_cruise_missiles_for_a_hunt() {
 /// Mirrors Civ III behavior.
 #[test]
 fn ai_artillery_bombards_a_visible_enemy_stack_at_native_range() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let (sx, sy) = (10, 20);
@@ -118,7 +118,7 @@ fn ai_artillery_bombards_a_visible_enemy_stack_at_native_range() {
 
 #[test]
 fn ai_bombard_scoring_prefers_a_high_value_target_over_a_cheap_casualty() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let (sx, sy) = (10, 20);
@@ -194,7 +194,7 @@ fn naval_ai_skips_unproductive_shore_fire_and_supports_a_nearby_advance() {
 
 #[test]
 fn ai_artillery_moves_toward_a_firing_position_when_no_shot_is_in_range() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let source = (10, 20);
@@ -226,7 +226,7 @@ fn ai_artillery_moves_toward_a_firing_position_when_no_shot_is_in_range() {
 
 #[test]
 fn ai_artillery_moves_to_the_only_known_firing_position_one_step_away() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let start = (10, 20);
@@ -259,7 +259,7 @@ fn ai_artillery_moves_to_the_only_known_firing_position_one_step_away() {
 
 #[test]
 fn ai_bombard_does_not_use_remembered_visibility_to_find_hidden_units() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let (sx, sy) = (10, 20);
@@ -289,7 +289,7 @@ fn ai_bombard_does_not_use_remembered_visibility_to_find_hidden_units() {
 
 #[test]
 fn ai_aircraft_cannot_start_a_bombard_mission_away_from_a_refuel_site() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     let (fighter, target) = game.ai_aircraft_advisor_fixture();
     let away = offset_native_by_map(10, 24, 4, 0);
     {
@@ -915,7 +915,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
 
 #[test]
 fn ai_artillery_bombards_a_known_hostile_terrain_improvement() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let (sx, sy) = (10, 20);
@@ -940,7 +940,7 @@ fn ai_artillery_bombards_a_known_hostile_terrain_improvement() {
 }
 
 fn city_bombard_setup() -> (Simulation, u32, i32, i32) {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let (sx, sy) = (10, 20);
@@ -1086,7 +1086,7 @@ fn city_bombard_can_reduce_population_without_razing_a_city() {
 
 #[test]
 fn ai_bomber_bombards_a_known_hostile_terrain_tile_from_an_airbase() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let (sx, sy) = (10, 20);
@@ -1115,7 +1115,7 @@ fn ai_bomber_bombards_a_known_hostile_terrain_tile_from_an_airbase() {
 
 #[test]
 fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     game.players[1].ai = true;
@@ -1192,7 +1192,7 @@ fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
 
 #[test]
 fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let base = (10, 20);
@@ -2302,7 +2302,7 @@ mod stealth_tests {
 
 #[test]
 fn paradrop_conquer_enters_and_captures_an_undefended_city() {
-    let mut game = Simulation::new(crate::mapgen::generate(42));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
     let (troop, target, gates) = game.paradrop_fixture();
     assert!(gates, "Civ III tech gate or range check failed");
     assert!(game.apply(Command::Paradrop(troop, target.0, target.1)));

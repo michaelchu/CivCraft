@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn a_picked_save_is_described_before_it_loads() {
         let dir = folder("load");
-        let sim = crate::sim::Simulation::new(crate::mapgen::generate(42));
+        let sim = crate::sim::Simulation::new(crate::test_support::seeded_map());
         sim.save_campaign(&dir.join("Rome.save")).unwrap();
         write(&dir, "Broken.save", 500);
         let mut dialog = SaveDialog::loading(&dir);

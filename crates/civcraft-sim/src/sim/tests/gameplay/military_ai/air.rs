@@ -214,14 +214,14 @@ mod focused_p13_tests {
     /// Mirrors Civ III behavior.
     #[test]
     fn requirements_use_native_paratrooper_tech_and_range() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (_, _, passed) = sim.paradrop_fixture();
         assert!(passed);
     }
 
     #[test]
     fn ai_paradrop_follow_up_matches_move_limited_source_behavior() {
-        let mut sim = Simulation::new(crate::mapgen::generate(42));
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (_, struck) = sim.ai_paradrop_stack_test();
         assert!(
             struck,

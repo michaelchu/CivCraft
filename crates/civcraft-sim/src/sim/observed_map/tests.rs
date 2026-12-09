@@ -5,7 +5,7 @@ use super::*;
 
 #[test]
 fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
-    let mut sim = Simulation::new(crate::mapgen::generate(42));
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     let origin = (10, 24);
     let destination = offset_native_by_map(origin.0, origin.1, 8, 0);
@@ -36,7 +36,7 @@ fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
 }
 #[test]
 fn sea_map_uses_live_ocean_for_eligibility_and_the_sellers_last_snapshot_for_contents() {
-    let mut sim = Simulation::new(crate::mapgen::generate(42));
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.observed_map = Default::default();
     for tile in &mut sim.tiles {
@@ -697,7 +697,7 @@ fn exhausted_units_keep_their_surrounding_tiles_visible() {
 
 #[test]
 fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
-    let mut sim = Simulation::new(crate::mapgen::generate(42));
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.cities.clear();
     sim.tile_mut(20, 24).terrain = Terrain::Grassland;
