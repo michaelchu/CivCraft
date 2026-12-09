@@ -82,6 +82,56 @@ pub fn rank_distance(dx: i32, dy: i32) -> i32 {
     (dx + dy) / 2 + (dx - dy).abs() / 4
 }
 
+/// The 21 Civ III city-radius `(dx, dy)` offsets in row-major `(dy, dx)` order.
+const CITY_RADIUS_OFFSETS: [(i32, i32); 21] = [
+    (-1, -3),
+    (1, -3),
+    (-2, -2),
+    (0, -2),
+    (2, -2),
+    (-3, -1),
+    (-1, -1),
+    (1, -1),
+    (3, -1),
+    (-2, 0),
+    (0, 0),
+    (2, 0),
+    (-3, 1),
+    (-1, 1),
+    (1, 1),
+    (3, 1),
+    (-2, 2),
+    (0, 2),
+    (2, 2),
+    (-1, 3),
+    (1, 3),
+];
+
+/// The 21 Civ III city-radius `(dx, dy)` offsets pre-sorted by [`city_radius_order_key`].
+const CITY_RADIUS_ORDERED_OFFSETS: [(i32, i32); 21] = [
+    (0, 0),
+    (-2, 0),
+    (-1, -1),
+    (-1, 1),
+    (0, -2),
+    (0, 2),
+    (1, -1),
+    (1, 1),
+    (2, 0),
+    (-3, -1),
+    (-3, 1),
+    (-2, -2),
+    (-2, 2),
+    (-1, -3),
+    (-1, 3),
+    (1, -3),
+    (1, 3),
+    (2, -2),
+    (2, 2),
+    (3, -1),
+    (3, 1),
+];
+
 pub fn city_radius_order_key(dx: i32, dy: i32) -> (i32, i32, i32) {
     (rank_distance(dx, dy), dx, dy)
 }
@@ -198,16 +248,21 @@ impl MapWrap {
     }
     pub fn city_radius(self, x: i32, y: i32) -> impl Iterator<Item = (i32, i32, i32, i32)> {
         let grid_x = 2 * x + y.rem_euclid(2);
-        (-3_i32..=3).flat_map(move |dy| {
-            (-3_i32..=3).filter_map(move |dx| {
-                if (dx - dy).rem_euclid(2) != 0 || rank_distance(dx, dy) > 2 {
-                    return None;
-                }
+        CITY_RADIUS_OFFSETS.into_iter().filter_map(move |(dx, dy)| {
+            let ny = y + dy;
+            let nx = (grid_x + dx - ny.rem_euclid(2)) / 2;
+            self.normalize(nx, ny).map(|(nx, ny)| (dx, dy, nx, ny))
+        })
+    }
+    pub fn city_radius_ordered(self, x: i32, y: i32) -> impl Iterator<Item = (i32, i32, i32, i32)> {
+        let grid_x = 2 * x + y.rem_euclid(2);
+        CITY_RADIUS_ORDERED_OFFSETS
+            .into_iter()
+            .filter_map(move |(dx, dy)| {
                 let ny = y + dy;
                 let nx = (grid_x + dx - ny.rem_euclid(2)) / 2;
                 self.normalize(nx, ny).map(|(nx, ny)| (dx, dy, nx, ny))
             })
-        })
     }
     pub fn normalize(self, x: i32, y: i32) -> Option<(i32, i32)> {
         (0..self.height())

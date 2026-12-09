@@ -28,52 +28,21 @@ pub enum RequirementEvaluationError {
     },
 }
 
-pub fn requirements_met(
-    requirements: &[Requirement],
-    context: &impl RequirementContext,
-) -> Result<bool, RequirementEvaluationError> {
-    if requirements.is_empty() {
-        return Ok(true);
-    }
-    if requirements.len() == 1 {
-        let requirement = &requirements[0];
-        return Ok(context.is_present(requirement)? == requirement.present);
-    }
-    // Every requirement must hold, so the order cannot change a clean answer.
-    // Test the cheapest first: values the context already holds, then the
-    // rest, and last the building tests that scan every city. Most lists are
-    // rejected by a mismatched output type or unit class before any lookup.
-    let cost = |requirement: &Requirement| match (requirement.kind, requirement.range) {
+/// Evaluation cost tier used to pre-sort requirement conjunctions at load time:
+/// 0 = local/government checks (cheapest), 1 = standard checks, 2 = player/world
+/// building scans (most expensive).
+pub(super) fn requirement_cost_tier(requirement: &Requirement) -> u8 {
+    match (requirement.kind, requirement.range) {
         (RequirementKind::Gov | RequirementKind::GovFlag, _) | (_, RequirementRange::Local) => 0,
         (
             RequirementKind::Building | RequirementKind::BuildingFlag,
             RequirementRange::Player | RequirementRange::World,
         ) => 2,
         _ => 1,
-    };
-    let mut evaluated = 0;
-    for tier in 0..3 {
-        for requirement in requirements {
-            if cost(requirement) != tier {
-                continue;
-            }
-            evaluated += 1;
-            match context.is_present(requirement) {
-                Ok(present) if present != requirement.present => return Ok(false),
-                Ok(_) => {}
-                // An unsupported requirement answers in list order, where an
-                // earlier failed requirement hides it and a later one does not.
-                Err(_) => return requirements_met_in_order(requirements, context),
-            }
-        }
-        if evaluated == requirements.len() {
-            break;
-        }
     }
-    Ok(true)
 }
 
-fn requirements_met_in_order(
+pub fn requirements_met(
     requirements: &[Requirement],
     context: &impl RequirementContext,
 ) -> Result<bool, RequirementEvaluationError> {

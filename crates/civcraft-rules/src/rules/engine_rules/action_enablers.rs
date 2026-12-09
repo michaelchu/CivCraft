@@ -1065,7 +1065,8 @@ static ENABLERS: &[Enabler] = &[
 ];
 
 pub(super) fn requirements(label: &str, key: &str, reqs: &[Req]) -> Vec<Requirement> {
-    reqs.iter()
+    let mut built: Vec<Requirement> = reqs
+        .iter()
         .map(|req| Requirement {
             kind: req.kind,
             name: RequirementValue::String(req.name.to_owned()),
@@ -1081,7 +1082,11 @@ pub(super) fn requirements(label: &str, key: &str, reqs: &[Req]) -> Vec<Requirem
                 line: 0,
             },
         })
-        .collect()
+        .collect();
+    // Pre-sort conjunctions by evaluation cost tier so hot `requirements_met`
+    // calls evaluate cheapest checks first in a single straight pass.
+    built.sort_by_key(super::evaluator::requirement_cost_tier);
+    built
 }
 
 /// The campaign's action enablers, in evaluation order.

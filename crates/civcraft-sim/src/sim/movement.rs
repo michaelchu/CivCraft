@@ -70,7 +70,7 @@ impl StepMovementProfile {
 
 #[derive(Clone, Copy)]
 pub(super) struct WorkerRouteMovementProfile {
-    step: StepMovementProfile,
+    pub(super) step: StepMovementProfile,
     ignores_zoc: bool,
     pub(super) unknown_tile_cost: i32,
 }

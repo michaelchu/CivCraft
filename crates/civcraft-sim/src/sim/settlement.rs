@@ -4,9 +4,7 @@ use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
 use super::pathfinding::reconstruct_path_to_root;
 pub(super) mod observations;
 
-use super::{
-    City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, city_radius_order_key, trace,
-};
+use super::{City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, trace};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct SettlementReservation {
@@ -50,7 +48,7 @@ impl Simulation {
     ) -> Option<CitySite> {
         let cacheable = self.ai.advisor_cache.active()
             && matches!(founder.id, 0 | u32::MAX)
-            && !self.units.iter().any(|unit| unit.id == founder.id);
+            && self.unit_by_id(founder.id).is_none();
         if !cacheable {
             return self.city_site_result_impl(founder.owner, x, y, context);
         }
@@ -544,7 +542,7 @@ impl Simulation {
             {
                 return None;
             }
-            self.movement_cost_for(traveler, nx, ny)
+            self.movement_cost_with_profile(traveler, nx, ny, &movement_profile.step)
                 .map(|step| (nx, ny, step, direction))
         })
     }
@@ -722,25 +720,14 @@ impl Simulation {
         let mut best = None;
         let mut remaining = 0;
         let mut radius_tiles_scored = 0_u64;
-        // The Civ III city radius has 21 entries. Keep this short-lived list
-        // on the stack; site searches score hundreds of candidate cities and
-        // allocating a Vec for every candidate adds avoidable churn.
-        let mut city_tiles = [(0, 0, 0, 0); 21];
-        let mut city_tile_count = 0;
-        for tile in self.map_city_radius_at(x, y) {
-            city_tiles[city_tile_count] = tile;
-            city_tile_count += 1;
-        }
-        debug_assert!(city_tile_count <= city_tiles.len());
         // daisettler.c:cityresult_fill uses native city indices and only
         // replaces best_other on a strictly greater want. Equal output
         // workers therefore use city.c:compare_iter_index, not row order.
-        city_tiles[..city_tile_count].sort_by_key(|&(dx, dy, _, _)| city_radius_order_key(dx, dy));
         let _radius_profile = self
             .trace
             .profiler()
             .scope("settlement.site_scoring.radius");
-        for &(_, _, tx, ty) in &city_tiles[..city_tile_count] {
+        for (_, _, tx, ty) in self.map_wrap.city_radius_ordered(x, y) {
             if (tx, ty) == (x, y) || reserved(tx, ty) < 0 {
                 continue;
             }

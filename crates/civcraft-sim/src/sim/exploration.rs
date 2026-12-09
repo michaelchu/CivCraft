@@ -554,13 +554,9 @@ impl Simulation {
 
     pub(super) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if self
-            .cities
-            .iter()
-            .any(|city| (city.x, city.y) == (x, y) && self.allied(unit.owner, city.owner))
-            && !self
-                .units
-                .iter()
-                .any(|other| (other.x, other.y) == (x, y) && !self.allied(unit.owner, other.owner))
+            .city_at_cached(x, y)
+            .is_some_and(|city| self.allied(unit.owner, city.owner))
+            && !self.any_unit_at(x, y, |other| !self.allied(unit.owner, other.owner))
         {
             return false;
         }
@@ -571,6 +567,7 @@ impl Simulation {
             / (POWER_FACTOR * 3);
         let mut db = 10 + self.tile(x, y).terrain.defense_bonus() / 10;
         db += db * self.pf_extra_class_defense(unit.kind, x, y) / 100;
+        let has_untransported = self.any_unit_at(x, y, |target| target.transport.is_none());
         let mut attack = 0_i64;
         for enemy in self
             .map_wrap
@@ -582,13 +579,9 @@ impl Simulation {
                 || enemy.kind.stats().attack <= 0
                 || (!self.players[unit.owner].ai && !self.tile(enemy.x, enemy.y).visible)
                 || !self.pf_physical_attack(enemy, unit.kind, x, y)
-                || (self
-                    .units
-                    .iter()
-                    .any(|target| (target.x, target.y) == (x, y) && target.transport.is_none())
-                    && !self.units.iter().any(|target| {
-                        (target.x, target.y) == (x, y)
-                            && target.transport.is_none()
+                || (has_untransported
+                    && !self.any_unit_at(x, y, |target| {
+                        target.transport.is_none()
                             && self.pf_physical_attack(enemy, target.kind, x, y)
                     }))
             {

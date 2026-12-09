@@ -146,10 +146,16 @@ impl Simulation {
         let mut goal_tiles_settled = vec![false; self.tiles.len()];
         let mut terminal_only = vec![false; self.tiles.len()];
         let mut settled_goal_count = 0;
-        let mut queue = BinaryHeap::from([Reverse((0, 0, 0, start))]);
+        let single_goal = (goals.len() == 1).then(|| self.map_wrap.position(goals[0]));
+        let heuristic = |x: i32, y: i32| -> i32 {
+            // Every move spends at least 1 fragment (`cost.min(remaining) >= 1`),
+            // so Chebyshev map distance is always a strict lower bound on remaining cost.
+            single_goal.map_or(0, |(gx, gy)| self.map_distance(x, y, gx, gy))
+        };
+        let mut queue = BinaryHeap::from([Reverse((0_i32, 0_usize, 0_u64, start))]);
         let mut best = vec![(i32::MAX, usize::MAX); self.tiles.len()];
         let mut previous = capture_path.then(|| vec![None; self.tiles.len()]);
-        let mut sequence = 0;
+        let mut sequence = 0_u64;
         let mut step_unit = unit.clone();
         let allowance = self.unit_move_rate(unit).max(1);
         let profile = self.step_movement_profile(unit.kind);
@@ -210,31 +216,38 @@ impl Simulation {
                 if candidate.0 > limit || candidate >= best[ni] {
                     continue;
                 }
+                let h = heuristic(nx, ny);
+                if candidate.0.saturating_add(h) > limit {
+                    continue;
+                }
                 let enemy_block;
                 if observed {
-                    let rivals = self
-                        .units
-                        .iter()
-                        .filter(|other| {
-                            (other.x, other.y) == (nx, ny) && self.unit_visible_to_human(other)
-                        })
-                        .map(|other| other.owner)
-                        .chain(remembered.and_then(|tile| tile.city_owner));
-                    let blocked = rivals.clone().any(|owner| {
-                        !self.diplomacy.military_access(unit.owner, owner)
-                            && (!goal_tiles[ni]
-                                || !unit.kind.is_military()
-                                || !self.at_war(unit.owner, owner))
-                    }) || !unit.kind.is_civilian()
+                    let mut blocked = !unit.kind.is_civilian()
                         && self
                             .displayed_tile_owner(nx, ny)
                             .is_some_and(|owner| self.pact(unit.owner, owner) == Pact::Peace);
+                    let mut has_war_rival = false;
+                    if !blocked {
+                        for owner in self
+                            .tile_units_ordered(nx, ny)
+                            .filter(|other| self.unit_visible_to_human(other))
+                            .map(|other| other.owner)
+                            .chain(remembered.and_then(|tile| tile.city_owner))
+                        {
+                            let at_war = self.at_war(unit.owner, owner);
+                            if !self.diplomacy.military_access(unit.owner, owner)
+                                && (!goal_tiles[ni] || !unit.kind.is_military() || !at_war)
+                            {
+                                blocked = true;
+                                break;
+                            }
+                            has_war_rival |= at_war;
+                        }
+                    }
                     if blocked {
                         continue;
                     }
-                    enemy_block = rivals
-                        .into_iter()
-                        .any(|owner| self.at_war(unit.owner, owner));
+                    enemy_block = has_war_rival;
                 } else {
                     if self.treaty_blocks_move(unit, nx, ny) {
                         continue;

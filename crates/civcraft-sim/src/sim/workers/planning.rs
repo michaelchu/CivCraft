@@ -4,6 +4,7 @@ use super::super::{ACTIVITY_FACTOR, City, Contamination, Tile, map_to_native, na
 use super::{BTreeMap, Simulation, Terrain, Unit, WorkKind, WorkerRequest};
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
+const ROAD_ACTIVITY_INDEX: usize = 10;
 pub(super) const ACTIVITIES: &[WorkKind] = &[
     WorkKind::Cultivate,
     WorkKind::Plant,
@@ -40,7 +41,7 @@ const ROAD_BONUS_OFFSETS: [(i32, i32); 12] = [
 type WorkerActivityTiles = Vec<bool>;
 type CachedWorkerProjection = Option<Option<(Tile, i32)>>;
 type WorkerActivityProjections = [CachedWorkerProjection; ACTIVITIES.len()];
-type WorkerProjectionCache = BTreeMap<(usize, usize, usize), WorkerActivityProjections>;
+type WorkerProjectionCache = BTreeMap<(usize, usize), Vec<Option<WorkerActivityProjections>>>;
 type RoadRailProjectionCache = BTreeMap<(usize, usize, usize), Option<(Tile, i32)>>;
 
 pub(super) struct RoadBonusCache {
@@ -434,33 +435,23 @@ impl Simulation {
         (time > 0).then_some((tile, time))
     }
 
-    fn cached_worker_projection(
+    fn cached_worker_projection_slot<'a>(
         &self,
-        projections: &mut WorkerProjectionCache,
+        slots: &'a mut WorkerActivityProjections,
         actor: &Unit,
+        activity_index: usize,
         activity: WorkKind,
-    ) -> Option<(Tile, i32)> {
-        let Some(activity_index) = ACTIVITIES
-            .iter()
-            .position(|&candidate| candidate == activity)
-        else {
-            return self.worker_projection(actor, activity);
-        };
-        let tile = self.map_wrap.index(actor.x, actor.y);
-        let slots = projections
-            .entry((actor.owner, actor.kind.index(), tile))
-            .or_insert_with(|| std::array::from_fn(|_| None));
+    ) -> &'a Option<(Tile, i32)> {
         let slot = &mut slots[activity_index];
-        if let Some(result) = slot {
+        if slot.is_some() {
             self.trace
                 .count_operation("worker.projection_cache_hits", 1);
-            return result.clone();
+            return slot.as_ref().unwrap();
         }
         self.trace
             .count_operation("worker.projection_cache_misses", 1);
         let result = self.worker_projection(actor, activity);
-        *slot = Some(result.clone());
-        result
+        slot.insert(result)
     }
 
     pub(super) fn worker_tile_value(
@@ -722,8 +713,27 @@ impl Simulation {
             .collect();
         let mut worksite_candidates = Vec::new();
         let mut route_targets = std::collections::HashSet::new();
+        let land_continent_filter = if self.players[actor.owner].ai
+            && !actor.kind.is_aircraft()
+            && !actor.kind.is_naval()
+        {
+            let continents = self.advisor_continent_labels();
+            let start_continent = continents[self.map_wrap.index(actor.x, actor.y)];
+            (start_continent != 0).then_some((continents, start_continent))
+        } else {
+            None
+        };
+        let reachable_continent = |tile_idx: usize| {
+            land_continent_filter
+                .as_ref()
+                .is_none_or(|(continents, home)| continents[tile_idx] == *home)
+        };
         for (city_index, city) in cities.iter().enumerate() {
             for (radius_index, (_, _, x, y)) in self.map_city_radius(city).enumerate() {
+                let tile_idx = self.map_wrap.index(x, y);
+                if !reachable_continent(tile_idx) {
+                    continue;
+                }
                 let position = (x, y);
                 let worked = (city.x, city.y) == position || city.worked_tiles.contains(&position);
                 if (!worked && !self.can_assign_city_tile(city, x, y))
@@ -732,18 +742,19 @@ impl Simulation {
                 {
                     continue;
                 }
-                route_targets.insert(self.map_wrap.index(x, y));
+                route_targets.insert(tile_idx);
                 worksite_candidates.push((city_index, radius_index, position, worked));
             }
         }
         for request in requests {
-            if cities.iter().any(|city| city.id == request.city)
+            let tile_idx = self
+                .map_wrap
+                .index(request.destination.0, request.destination.1);
+            if reachable_continent(tile_idx)
+                && cities.iter().any(|city| city.id == request.city)
                 && !occupied(self, request.destination)
             {
-                route_targets.insert(
-                    self.map_wrap
-                        .index(request.destination.0, request.destination.1),
-                );
+                route_targets.insert(tile_idx);
             }
         }
         self.trace.count_operation(
@@ -778,10 +789,27 @@ impl Simulation {
             }
             let mut at = actor.clone();
             (at.x, at.y) = request.destination;
-            if self
-                .cached_worker_projection(&mut state.projections, &at, request.activity)
-                .is_none()
+            let request_available = if let Some(activity_index) = ACTIVITIES
+                .iter()
+                .position(|&candidate| candidate == request.activity)
             {
+                let tile_idx = self.map_wrap.index(at.x, at.y);
+                let tile_slots = state
+                    .projections
+                    .entry((at.owner, at.kind.index()))
+                    .or_insert_with(|| vec![None; self.tiles.len()])[tile_idx]
+                    .get_or_insert_with(|| std::array::from_fn(|_| None));
+                self.cached_worker_projection_slot(
+                    tile_slots,
+                    &at,
+                    activity_index,
+                    request.activity,
+                )
+                .is_some()
+            } else {
+                self.worker_projection(&at, request.activity).is_some()
+            };
+            if !request_available {
                 continue;
             }
             let value = (request.want + 1) * 10 / (arrival + 1);
@@ -851,21 +879,29 @@ impl Simulation {
                 let _profile = profiler.scope("worker.plan.old_value");
                 self.cached_worker_old_value(values, city, position)
             };
+            let tile_idx = self.map_wrap.index(at.x, at.y);
+            let tile_slots = state
+                .projections
+                .entry((at.owner, at.kind.index()))
+                .or_insert_with(|| vec![None; self.tiles.len()])[tile_idx]
+                .get_or_insert_with(|| std::array::from_fn(|_| None));
             for (activity_index, &activity) in ACTIVITIES.iter().enumerate() {
-                let projection = {
-                    let _profile = profiler.scope("worker.plan.projection");
-                    self.cached_worker_projection(&mut state.projections, &at, activity)
-                };
-                let Some((tile, time)) = projection else {
+                let Some((tile, time)) =
+                    self.cached_worker_projection_slot(tile_slots, &at, activity_index, activity)
+                else {
                     continue;
                 };
+                let time = *time;
                 self.trace
                     .count_operation("worker.candidates_considered", 1);
-                let new = {
-                    let _profile = profiler.scope("worker.plan.projected_value");
+                let new = if let Some(value) = values.projected[activity_index] {
+                    self.trace.count_operation("worker.value_cache_hits", 1);
+                    self.trace.count_operation("worker.projections_avoided", 1);
+                    value
+                } else {
+                    let tile = tile.clone();
                     self.cached_worker_projected_value(values, city, position, activity_index, tile)
                 };
-                let _extra_profile = profiler.scope("worker.plan.activity_extra");
                 let extra = match activity {
                     WorkKind::Road => self.cached_worker_road_extra(
                         &mut state.road_bonuses,
@@ -889,8 +925,6 @@ impl Simulation {
                 };
                 let work = (time * ACTIVITY_FACTOR + rate - 1) / rate;
                 let delay = arrival + work + i32::from(remaining == 0);
-                drop(_extra_profile);
-                let _compare_profile = profiler.scope("worker.plan.compare_action");
                 consider_action(
                     &mut best,
                     WorkerPlan {
@@ -906,13 +940,19 @@ impl Simulation {
                         request: None,
                     },
                 );
-                drop(_compare_profile);
             }
             // A missing road can be worth building for its ruleset-enabled
             // railroad successor; source adds both cached total values.
+            debug_assert_eq!(ACTIVITIES[ROAD_ACTIVITY_INDEX], WorkKind::Road);
             if !self.tile(x, y).road
-                && let Some((road, time)) =
-                    self.cached_worker_projection(&mut state.projections, &at, WorkKind::Road)
+                && let Some((road, time)) = self
+                    .cached_worker_projection_slot(
+                        tile_slots,
+                        &at,
+                        ROAD_ACTIVITY_INDEX,
+                        WorkKind::Road,
+                    )
+                    .clone()
                 && let Some((road, time)) = self.cached_worker_road_rail_projection(
                     &mut state.road_rail_projections,
                     &at,

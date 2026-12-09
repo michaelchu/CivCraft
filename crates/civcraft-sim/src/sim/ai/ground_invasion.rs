@@ -551,13 +551,10 @@ impl Simulation {
             let Some(target) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
                 break;
             };
-            let enemy =
-                self.units
-                    .iter()
-                    .any(|u| (u.x, u.y) == target && self.at_war(actor.owner, u.owner))
-                    || self.cities.iter().any(|city| {
-                        (city.x, city.y) == target && self.at_war(actor.owner, city.owner)
-                    });
+            let enemy = self.any_unit_at(target.0, target.1, |u| self.at_war(actor.owner, u.owner))
+                || self
+                    .city_at_cached(target.0, target.1)
+                    .is_some_and(|city| self.at_war(actor.owner, city.owner));
             if actor.moves_left <= 0 || enemy && position + 1 != length {
                 return;
             }
@@ -588,11 +585,7 @@ impl Simulation {
                 });
             if result == MoveResult::Blocked
                 || result == MoveResult::Fought
-                || self
-                    .units
-                    .iter()
-                    .find(|u| u.id == id)
-                    .is_none_or(|u| u.moves_left <= 0)
+                || self.unit_by_id(id).is_none_or(|u| u.moves_left <= 0)
             {
                 return;
             }
