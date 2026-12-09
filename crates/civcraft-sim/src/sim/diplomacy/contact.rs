@@ -76,6 +76,55 @@ impl Simulation {
         }
     }
 
+    /// Civ III-style first contact (owner decision, 2026-12-09): a nation meets
+    /// another as soon as it sees one of its units or cities, not only when
+    /// they stand next to each other. `seen[observer][tile]` is what each
+    /// player sees this refresh. Units aboard a transport are hidden, and a
+    /// unit that needs detection counts only when the observer detects it.
+    /// Pairs that have already met keep Freeciv's adjacency rule for
+    /// refreshing the contact timer.
+    pub(in crate::sim) fn make_contact_on_sight(&mut self, seen: &[Vec<bool>]) {
+        let met = |a: usize, b: usize| {
+            self.diplomacy
+                .relations
+                .get(&Self::relation_key(a, b))
+                .is_some_and(|relation| relation.first_contact.is_some())
+        };
+        let mut pairs = std::collections::BTreeSet::new();
+        let sighted = self
+            .units
+            .iter()
+            .filter(|unit| unit.transport.is_none())
+            .map(|unit| (unit.owner, unit.x, unit.y, Some(unit)))
+            .chain(
+                self.cities
+                    .iter()
+                    .map(|city| (city.owner, city.x, city.y, None)),
+            );
+        for (owner, x, y, unit) in sighted {
+            let index = self.map_wrap.index(x, y);
+            for (observer, sight) in seen.iter().enumerate() {
+                if observer == owner
+                    || !sight[index]
+                    || pairs.contains(&Self::relation_key(observer, owner))
+                    || met(observer, owner)
+                {
+                    continue;
+                }
+                let detected = unit.is_none_or(|unit| {
+                    !self.unit_vision_layer_for(unit.kind).requires_detection()
+                        || self.unit_visible_to(observer, unit)
+                });
+                if detected {
+                    pairs.insert(Self::relation_key(observer, owner));
+                }
+            }
+        }
+        for (a, b) in pairs {
+            self.make_diplomatic_contact(a, b);
+        }
+    }
+
     pub(in crate::sim) fn make_diplomatic_contact(&mut self, a: usize, b: usize) {
         if a == b
             || a >= self.players.len()

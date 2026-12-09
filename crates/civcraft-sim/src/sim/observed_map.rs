@@ -506,6 +506,9 @@ impl Simulation {
             }
         }
         drop(_profile);
+        let _profile = profiler.scope("visibility.refresh.contact_on_sight");
+        self.make_contact_on_sight(&render_seen);
+        drop(_profile);
         let city_reveal_owners: Vec<_> = (0..self.players.len())
             .filter(|&owner| self.reveals_cities(owner))
             .collect();

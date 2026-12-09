@@ -130,6 +130,18 @@ existing diplomacy system. Barbarians and other `No_Diplomacy` players remain
 hostile. Preserve established relationships when contact is refreshed or a
 campaign is loaded; do not reset an existing war to peace.
 
+The owner chose on 2026-12-09 that nations meet on sight, not only when units
+stand next to each other (Freeciv's `maybe_make_contact`). The source is the
+owner's decision, not a definite Civ III source. A nation makes first contact
+as soon as it sees another's unit or city (`make_contact_on_sight`, run by each
+visibility refresh); units aboard a transport stay hidden, and a unit needing
+detection counts only when detected. Without it, a nation with no recorded
+relation counts as at war, so Artillery, Bombers and the Bombard command could
+strike a nation they had not met without a declaration. Adjacency still alone
+refreshes the contact timer of nations that have met. Covered by
+`seeing_a_unit_two_tiles_away_makes_first_contact_at_peace` and
+`ranged_units_cannot_strike_a_nation_they_could_not_have_met`.
+
 ### Recorded exception: Civ III treaty ladder
 
 The owner decided on 2026-12-09 to remove Freeciv's Ceasefire and Armistice

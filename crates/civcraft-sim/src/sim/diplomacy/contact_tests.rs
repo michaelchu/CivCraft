@@ -308,3 +308,84 @@ fn a_capital_attack_does_not_guarantee_free_peace_after_twelve_turns() {
     assert!(game.diplomacy.relations[&key].trust[1] < 1250);
     assert!(game.ai_war_desire(1, HUMAN) > 0);
 }
+
+/// Player 1 and HUMAN have never met; player 1 has a city at `(10, 20)` and the
+/// HUMAN one far away. Returns the game and a grassland tile two steps east.
+fn unmet_neighbors() -> (Simulation, (i32, i32)) {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.diplomacy.relations.clear();
+    let home = (10, 20);
+    let near = game.map_wrap.offset(home.0, home.1, 2, 0).unwrap();
+    for (x, y) in [home, near, (40, 40)] {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).base = None;
+        game.tile_mut(x, y).hut = false;
+    }
+    game.create_city(1, home.0, home.1);
+    game.create_city(HUMAN, 40, 40);
+    game.diplomacy.relations.clear();
+    game.refresh_visibility();
+    assert!(!game.has_met(HUMAN, 1));
+    (game, near)
+}
+
+impl Simulation {
+    fn has_met(&self, a: usize, b: usize) -> bool {
+        self.diplomacy
+            .relations
+            .get(&Self::relation_key(a, b))
+            .is_some_and(|relation| relation.first_contact.is_some())
+    }
+}
+
+#[test]
+fn seeing_a_unit_two_tiles_away_makes_first_contact_at_peace() {
+    let (mut game, near) = unmet_neighbors();
+    game.spawn_unit(HUMAN, UnitKind::Warrior, near.0, near.1);
+    game.refresh_visibility();
+    assert!(game.has_met(HUMAN, 1));
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+}
+
+#[test]
+fn a_unit_out_of_sight_makes_no_contact() {
+    let (mut game, _) = unmet_neighbors();
+    let far = game.map_wrap.offset(10, 20, 8, 0).unwrap();
+    game.tile_mut(far.0, far.1).terrain = Terrain::Grassland;
+    game.spawn_unit(HUMAN, UnitKind::Warrior, far.0, far.1);
+    game.refresh_visibility();
+    assert!(!game.has_met(HUMAN, 1));
+}
+
+#[test]
+fn ranged_units_cannot_strike_a_nation_they_could_not_have_met() {
+    // Before contact on sight, a sighted but unmet nation counted as at war,
+    // so Artillery, Bombers and the Bombard command could hit it unmet.
+    let (mut game, near) = unmet_neighbors();
+    game.spawn_unit(1, UnitKind::Artillery, 10, 20);
+    let bomber = game.spawn_unit(1, UnitKind::Bomber, 10, 20);
+    let target = game.spawn_unit(HUMAN, UnitKind::Warrior, near.0, near.1);
+    game.refresh_visibility();
+    let hp = game.unit_by_id(target).unwrap().hp;
+    game.random.native = None;
+    game.random.legacy = 0;
+    game.run_ai_player(1);
+    let plane = game.unit_by_id(bomber).unwrap().clone();
+    game.run_ai_strike_aircraft(&plane);
+    assert_eq!(game.unit_by_id(target).map(|unit| unit.hp), Some(hp));
+    assert!(!game.at_war(1, HUMAN));
+
+    let (mut game, near) = unmet_neighbors();
+    let target = game.spawn_unit(1, UnitKind::Warrior, near.0, near.1);
+    let (gx, gy) = game.map_wrap.offset(near.0, near.1, 2, 0).unwrap();
+    game.tile_mut(gx, gy).terrain = Terrain::Grassland;
+    let gunner = game.spawn_unit(HUMAN, UnitKind::Artillery, gx, gy);
+    game.refresh_visibility();
+    assert!(!game.apply(Command::Bombard(gunner, near.0, near.1)));
+    assert_eq!(
+        game.unit_by_id(target).map(|unit| unit.hp),
+        Some(UnitKind::Warrior.stats().hp)
+    );
+}
