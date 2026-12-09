@@ -494,6 +494,27 @@ pub(super) struct Relation {
     pub(super) war_aggressor: Option<usize>,
 }
 
+impl crate::sim::diplomacy::DiplomacyState {
+    pub(in crate::sim) fn relation_key(a: usize, b: usize) -> (usize, usize) {
+        (a.min(b), a.max(b))
+    }
+    /// Returns a treaty only after first contact. Freeciv's no-contact
+    /// diplomatic state is distinct from an explicit war despite both using
+    /// `Pact::War` as this model's default storage value.
+    pub(crate) fn contacted_pact(&self, a: usize, b: usize) -> Option<Pact> {
+        self.relations
+            .get(&Self::relation_key(a, b))
+            .filter(|relation| relation.first_contact.is_some())
+            .map(|relation| relation.pact)
+    }
+}
+
+impl Simulation {
+    pub(crate) fn contacted_pact(&self, a: usize, b: usize) -> Option<Pact> {
+        self.diplomacy.contacted_pact(a, b)
+    }
+}
+
 #[cfg(any(test, feature = "scenarios"))]
 impl Simulation {
     pub(in crate::sim) fn set_scenario_diplomacy(
@@ -560,19 +581,8 @@ impl Simulation {
         self.scenario_contact_mut(holder, host).embassy[usize::from(holder > host)] = true;
     }
 
-    /// Returns a treaty only after first contact. Freeciv's no-contact
-    /// diplomatic state is distinct from an explicit war despite both using
-    /// `Pact::War` as this model's default storage value.
-    pub(crate) fn contacted_pact(&self, a: usize, b: usize) -> Option<Pact> {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(a, b))
-            .filter(|relation| relation.first_contact.is_some())
-            .map(|relation| relation.pact)
-    }
-
     pub(super) fn relation_key(a: usize, b: usize) -> (usize, usize) {
-        (a.min(b), a.max(b))
+        DiplomacyState::relation_key(a, b)
     }
 
     pub(super) fn record_diplomatic_incident(
@@ -849,8 +859,9 @@ impl Simulation {
     }
 
     pub(super) fn treaty_blocks_move(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        let blocked =
-            |owner| !self.military_access(unit.owner, owner) && !self.at_war(unit.owner, owner);
+        let blocked = |owner| {
+            !self.diplomacy.military_access(unit.owner, owner) && !self.at_war(unit.owner, owner)
+        };
         let occupied = self.any_unit_at(x, y, |other| blocked(other.owner))
             || self
                 .city_at_cached(x, y)
@@ -859,8 +870,8 @@ impl Simulation {
             || !unit.kind.is_civilian()
                 && self.tile(x, y).owner.is_some_and(|owner| {
                     self.pact(unit.owner, owner) == Pact::Peace
-                        && !self.military_access(unit.owner, owner)
-                        && !self.passage_granted(owner, unit.owner)
+                        && !self.diplomacy.military_access(unit.owner, owner)
+                        && !self.diplomacy.passage_granted(owner, unit.owner)
                 })
     }
 }

@@ -112,7 +112,7 @@ impl Simulation {
     fn vision_givers_mask(&self, observer: usize) -> u64 {
         let mut mask = 0_u64;
         for giver in 0..self.players.len().min(64) {
-            if self.vision_recipients(giver).contains(&observer) {
+            if self.diplomacy.vision_recipients(giver).contains(&observer) {
                 mask |= 1_u64 << giver;
             }
         }
@@ -351,7 +351,7 @@ impl Simulation {
             )
             .collect();
         let recipients: Vec<_> = (0..self.players.len())
-            .map(|owner| self.vision_recipients(owner))
+            .map(|owner| self.diplomacy.vision_recipients(owner))
             .collect();
         let mut render_seen = vec![vec![false; self.tiles.len()]; self.players.len()];
         let _profile = profiler.scope("visibility.refresh.revealers");
@@ -744,7 +744,7 @@ impl Simulation {
         // indices when storing and pruning city memories. tiles_within_steps returns
         // breadth-first order, not index order.
         indices.sort_unstable();
-        let recipients = self.vision_recipients(owner);
+        let recipients = self.diplomacy.vision_recipients(owner);
         let mut remembered = vec![vec![false; self.tiles.len()]; self.players.len()];
         for &index in &indices {
             let (tx, ty) = self.map_wrap.position(index);
@@ -798,7 +798,8 @@ impl Simulation {
         // Sharing transfers historical knowledge as well as current sight.
         let shares: Vec<_> = (0..self.players.len())
             .flat_map(|giver| {
-                self.vision_recipients(giver)
+                self.diplomacy
+                    .vision_recipients(giver)
                     .into_iter()
                     .filter(move |receiver| *receiver != giver)
                     .map(move |receiver| (giver, receiver))

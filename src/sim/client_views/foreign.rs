@@ -143,10 +143,12 @@ impl Simulation {
                     Some(_) => found.push(link(TreatyKind::Peace, None)),
                     None => {}
                 }
-                if self.protection_between(first, second) {
+                if self.diplomacy.protection_between(first, second) {
                     found.push(link(TreatyKind::Protection, None));
                 }
-                if self.passage_granted(first, second) || self.passage_granted(second, first) {
+                if self.diplomacy.passage_granted(first, second)
+                    || self.diplomacy.passage_granted(second, first)
+                {
                     found.push(link(TreatyKind::Passage, None));
                 }
                 let allied_against: Vec<usize> = self

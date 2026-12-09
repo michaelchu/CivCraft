@@ -176,7 +176,7 @@ impl Simulation {
                 .map(|(_, upkeep)| upkeep)
                 .sum::<i32>();
         }
-        income += self.net_deal_gold(owner);
+        income += self.diplomacy.net_deal_gold(owner);
         (income, science)
     }
 
@@ -438,6 +438,7 @@ impl Simulation {
     ) {
         // Gold promised each turn is not there to spend, or a deal breaks.
         let held = self
+            .diplomacy
             .gold_promised(owner)
             .min(self.players[owner].gold.max(0));
         self.players[owner].gold -= held;

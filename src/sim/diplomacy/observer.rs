@@ -28,7 +28,8 @@ impl Simulation {
             return false;
         }
         if self.cities.iter().any(|city| {
-            (city.x, city.y) == (unit.x, unit.y) && !self.military_access(observer, city.owner)
+            (city.x, city.y) == (unit.x, unit.y)
+                && !self.diplomacy.military_access(observer, city.owner)
         }) {
             return false;
         }

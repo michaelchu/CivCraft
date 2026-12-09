@@ -522,7 +522,7 @@ impl Simulation {
         }
         for a in 0..self.players.len() {
             for b in 0..self.players.len() {
-                (self.at_war(a, b), self.military_access(a, b)).hash(&mut hasher);
+                (self.at_war(a, b), self.diplomacy.military_access(a, b)).hash(&mut hasher);
             }
         }
         hasher.finish()

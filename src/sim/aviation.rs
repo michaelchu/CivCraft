@@ -349,7 +349,11 @@ impl Simulation {
                 }
             }
         }
-        if self.vision_recipients(unit.owner).contains(&HUMAN) {
+        if self
+            .diplomacy
+            .vision_recipients(unit.owner)
+            .contains(&HUMAN)
+        {
             for (tx, ty) in patch {
                 let tile = self.tile_mut(tx, ty);
                 tile.seen = true;

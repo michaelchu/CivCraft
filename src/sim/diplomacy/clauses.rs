@@ -111,7 +111,7 @@ impl Simulation {
             || !terms.resources().is_empty()
             || !terms.contacts().is_empty()
             || !terms.workers().is_empty();
-        if trades && self.embargoed(giver, receiver) {
+        if trades && self.diplomacy.embargoed(giver, receiver) {
             return false;
         }
         terms.lists_are_unique()
@@ -351,12 +351,12 @@ impl Simulation {
     /// A nation that is attacked calls on its protectors, who declare war on
     /// the aggressor unless they are bound to it too.
     pub(super) fn invoke_mutual_protection(&mut self, aggressor: usize, victim: usize) {
-        for protector in self.protectors_of(victim) {
+        for protector in self.diplomacy.protectors_of(victim) {
             if protector == aggressor
                 || !self.player_alive(protector)
                 || self.allied(protector, aggressor)
-                || self.protection_between(protector, aggressor)
-                || self.same_vassal_group(protector, aggressor)
+                || self.diplomacy.protection_between(protector, aggressor)
+                || self.diplomacy.same_vassal_group(protector, aggressor)
                 || self.contacted_pact(protector, aggressor).is_none()
                 || self.pact(protector, aggressor) == Pact::War
             {

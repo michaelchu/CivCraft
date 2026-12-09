@@ -255,7 +255,11 @@ impl Simulation {
             return true;
         }
         // The early-exit search below knows nothing of imports.
-        if self.ai.advisor_cache.active() || self.imported_resources(city.owner).contains(&resource)
+        if self.ai.advisor_cache.active()
+            || self
+                .diplomacy
+                .imported_resources(city.owner)
+                .contains(&resource)
         {
             return self.connected_resources(city).contains(&resource);
         }
@@ -292,7 +296,7 @@ impl Simulation {
     fn city_connected_resources(&self, city: &City) -> Vec<Resource> {
         let (found, reached) = self.city_resource_flood(city);
         let mut found: Vec<_> = found.into_iter().map(|(resource, _)| resource).collect();
-        let imports = self.imported_resources(city.owner);
+        let imports = self.diplomacy.imported_resources(city.owner);
         if !imports.is_empty()
             && self
                 .capital_of(city.owner)

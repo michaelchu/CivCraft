@@ -44,7 +44,7 @@ fn capitulation_uses_the_player_command_and_preserves_ownership() {
             .collect::<Vec<_>>()
     );
     assert!(game.valid_vassalage());
-    assert!(game.military_access(HUMAN, 1));
+    assert!(game.diplomacy.military_access(HUMAN, 1));
     assert!(!game.allied(HUMAN, 1));
     assert!(!game.apply(Command::CancelPact(1)));
     assert!(!game.cancel_pact(1, 2));
@@ -225,11 +225,11 @@ fn voluntary_eligibility_and_release_restore_permissions_without_erasing_knowled
         game.vassal_independence_reason(1),
         Some("voluntary_term_completed")
     );
-    assert!(game.vision_recipients(1).contains(&0));
+    assert!(game.diplomacy.vision_recipients(1).contains(&0));
     let known = game.tiles.iter().filter(|t| t.known_by[0]).count();
     assert!(game.apply(Command::ReleaseVassal(1)));
-    assert!(!game.military_access(0, 1));
-    assert!(!game.vision_recipients(1).contains(&0));
+    assert!(!game.diplomacy.military_access(0, 1));
+    assert!(!game.diplomacy.vision_recipients(1).contains(&0));
     assert!(game.tiles.iter().filter(|t| t.known_by[0]).count() >= known);
 }
 #[test]

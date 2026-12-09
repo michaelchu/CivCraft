@@ -102,29 +102,55 @@ impl Concessions {
     }
 }
 
-impl Simulation {
-    /// Records a deal under a fresh id.
-    pub(in crate::sim) fn add_deal(&mut self, mut deal: Deal) -> u32 {
-        self.diplomacy.deals.next_id += 1;
-        deal.id = self.diplomacy.deals.next_id;
-        self.diplomacy.deals.deals.push(deal);
-        self.ai.advisor_cache.memos().clear_connected_resources();
-        self.diplomacy.deals.next_id
+impl crate::sim::diplomacy::DiplomacyState {
+    /// Whether the two are bound to fight `target` together.
+    pub(crate) fn allied_against(&self, a: usize, b: usize, target: usize) -> bool {
+        self.deals_between(a, b)
+            .any(|deal| deal.alliance.contains(&target))
     }
 
     pub(crate) fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
         let key = Self::relation_key(a, b);
-        self.diplomacy
-            .deals
+        self.deals
             .deals
             .iter()
             .filter(move |deal| deal.parties == key)
     }
 
+    /// Whether either of the two is bound not to trade with the other.
+    pub(crate) fn embargoed(&self, a: usize, b: usize) -> bool {
+        a != b && (self.embargoes_target(a, b) || self.embargoes_target(b, a))
+    }
+
+    /// Whether `embargoer` has promised to stop trading with `target`.
+    fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
+        self.deals.deals.iter().any(|deal| {
+            (deal.parties.0 == embargoer && deal.embargo[0].contains(&target))
+                || (deal.parties.1 == embargoer && deal.embargo[1].contains(&target))
+        })
+    }
+
+    /// Gold `owner` has promised to pay each turn.
+    pub(in crate::sim) fn gold_promised(&self, owner: usize) -> i32 {
+        self.deals
+            .deals
+            .iter()
+            .map(|deal| {
+                if deal.parties.0 == owner {
+                    deal.gold_per_turn[0]
+                } else if deal.parties.1 == owner {
+                    deal.gold_per_turn[1]
+                } else {
+                    0
+                }
+            })
+            .sum()
+    }
+
     /// Resources `owner` is receiving from other civilizations.
     pub(in crate::sim) fn imported_resources(&self, owner: usize) -> Vec<Resource> {
         let mut found = Vec::new();
-        for deal in &self.diplomacy.deals.deals {
+        for deal in &self.deals.deals {
             let from = match deal.parties {
                 (a, _) if a == owner => 1,
                 (_, b) if b == owner => 0,
@@ -139,11 +165,71 @@ impl Simulation {
         found
     }
 
+    /// Gold per turn coming in from deals, less what goes out.
+    pub(in crate::sim) fn net_deal_gold(&self, owner: usize) -> i32 {
+        let others: i32 = self
+            .deals
+            .deals
+            .iter()
+            .map(|deal| {
+                if deal.parties.0 == owner {
+                    deal.gold_per_turn[1]
+                } else if deal.parties.1 == owner {
+                    deal.gold_per_turn[0]
+                } else {
+                    0
+                }
+            })
+            .sum();
+        others - self.gold_promised(owner)
+    }
+
+    /// Whether `giver` lets `mover`'s military enter its borders by treaty.
+    pub(crate) fn passage_granted(&self, giver: usize, mover: usize) -> bool {
+        let key = Self::relation_key(giver, mover);
+        let side = usize::from(giver == key.1);
+        self.deals
+            .deals
+            .iter()
+            .any(|deal| deal.parties == key && deal.passage[side])
+    }
+
+    /// Whether a Mutual Protection pact binds the two.
+    pub(crate) fn protection_between(&self, a: usize, b: usize) -> bool {
+        let key = Self::relation_key(a, b);
+        self.deals
+            .deals
+            .iter()
+            .any(|deal| deal.parties == key && deal.protection)
+    }
+
+    /// The protectors a victim's Mutual Protection pacts call on.
+    pub(super) fn protectors_of(&self, victim: usize) -> Vec<usize> {
+        let mut found: Vec<usize> = self
+            .deals
+            .deals
+            .iter()
+            .filter(|deal| deal.protection)
+            .filter_map(|deal| match deal.parties {
+                (a, b) if a == victim => Some(b),
+                (a, b) if b == victim => Some(a),
+                _ => None,
+            })
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// Notes what a turn of its own earned `owner`, before deal payments.
+    pub(in crate::sim) fn record_turn_income(&mut self, owner: usize, income: i32) {
+        self.deals.income.insert(owner, income);
+    }
+
     /// Gold per turn `owner` can still promise: last turn's earnings plus what
     /// deals bring in, less what they already pay out.
     pub(crate) fn spare_income(&self, owner: usize) -> i32 {
         let from_deals: i32 = self
-            .diplomacy
             .deals
             .deals
             .iter()
@@ -153,15 +239,21 @@ impl Simulation {
                 _ => 0,
             })
             .sum();
-        (self
-            .diplomacy
-            .deals
-            .income
-            .get(&owner)
-            .copied()
-            .unwrap_or(0)
-            + from_deals)
-            .max(0)
+        (self.deals.income.get(&owner).copied().unwrap_or(0) + from_deals).max(0)
+    }
+}
+
+impl Simulation {
+    pub(crate) fn deals_between(&self, a: usize, b: usize) -> impl Iterator<Item = &Deal> {
+        self.diplomacy.deals_between(a, b)
+    }
+    /// Records a deal under a fresh id.
+    pub(in crate::sim) fn add_deal(&mut self, mut deal: Deal) -> u32 {
+        self.diplomacy.deals.next_id += 1;
+        deal.id = self.diplomacy.deals.next_id;
+        self.diplomacy.deals.deals.push(deal);
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        self.diplomacy.deals.next_id
     }
 
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
@@ -338,7 +430,7 @@ impl Simulation {
         after != Pact::War
             && self.relational_terms_valid(giver, receiver, terms, after)
             && terms.gold_per_turn >= 0
-            && terms.gold_per_turn <= self.spare_income(giver)
+            && terms.gold_per_turn <= self.diplomacy.spare_income(giver)
             && resources.iter().enumerate().all(|(index, &resource)| {
                 (resource.is_luxury() || resource.is_strategic())
                     && !resources[..index].contains(&resource)
@@ -360,11 +452,12 @@ impl Simulation {
             && (!matches!(after, Pact::Armistice | Pact::Peace)
                 || self.vassal_master(giver).is_some()
                 || self.vassal_master(receiver).is_some()
-                || self.passage_granted(giver, receiver))
+                || self.diplomacy.passage_granted(giver, receiver))
         {
             return false;
         }
-        if terms.protection() && (after != Pact::Peace || self.protection_between(giver, receiver))
+        if terms.protection()
+            && (after != Pact::Peace || self.diplomacy.protection_between(giver, receiver))
         {
             return false;
         }
@@ -378,10 +471,10 @@ impl Simulation {
                 && self.player_alive(target)
                 && self.contacted_pact(giver, target).is_some()
                 && !self.player_has_no_diplomacy(target)
-                && !self.same_vassal_group(giver, target)
+                && !self.diplomacy.same_vassal_group(giver, target)
                 && (self.at_war(giver, target)
                     || !self.allied(giver, target) && self.pact_transition_allowed(giver, target))
-                && !self.allied_against(giver, receiver, target)
+                && !self.diplomacy.allied_against(giver, receiver, target)
         });
         may_ally
             && terms.embargoes().iter().all(|&target| {
@@ -393,36 +486,9 @@ impl Simulation {
                     && self.contacted_pact(giver, target).is_some()
                     && !self.player_has_no_diplomacy(target)
                     && !self.allied(giver, target)
-                    && !self.same_vassal_group(giver, target)
-                    && !self.embargoes_target(giver, target)
+                    && !self.diplomacy.same_vassal_group(giver, target)
+                    && !self.diplomacy.embargoes_target(giver, target)
             })
-    }
-
-    /// Whether `giver` lets `mover`'s military enter its borders by treaty.
-    pub(crate) fn passage_granted(&self, giver: usize, mover: usize) -> bool {
-        let key = Self::relation_key(giver, mover);
-        let side = usize::from(giver == key.1);
-        self.diplomacy
-            .deals
-            .deals
-            .iter()
-            .any(|deal| deal.parties == key && deal.passage[side])
-    }
-
-    /// Whether a Mutual Protection pact binds the two.
-    pub(crate) fn protection_between(&self, a: usize, b: usize) -> bool {
-        let key = Self::relation_key(a, b);
-        self.diplomacy
-            .deals
-            .deals
-            .iter()
-            .any(|deal| deal.parties == key && deal.protection)
-    }
-
-    /// Whether the two are bound to fight `target` together.
-    pub(crate) fn allied_against(&self, a: usize, b: usize, target: usize) -> bool {
-        self.deals_between(a, b)
-            .any(|deal| deal.alliance.contains(&target))
     }
 
     /// Peace between `a` and `b` ends the alliances either holds against the
@@ -453,38 +519,6 @@ impl Simulation {
                 ));
             }
         }
-    }
-
-    /// Whether `embargoer` has promised to stop trading with `target`.
-    fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
-        self.diplomacy.deals.deals.iter().any(|deal| {
-            (deal.parties.0 == embargoer && deal.embargo[0].contains(&target))
-                || (deal.parties.1 == embargoer && deal.embargo[1].contains(&target))
-        })
-    }
-
-    /// Whether either of the two is bound not to trade with the other.
-    pub(crate) fn embargoed(&self, a: usize, b: usize) -> bool {
-        a != b && (self.embargoes_target(a, b) || self.embargoes_target(b, a))
-    }
-
-    /// The protectors a victim's Mutual Protection pacts call on.
-    pub(super) fn protectors_of(&self, victim: usize) -> Vec<usize> {
-        let mut found: Vec<usize> = self
-            .diplomacy
-            .deals
-            .deals
-            .iter()
-            .filter(|deal| deal.protection)
-            .filter_map(|deal| match deal.parties {
-                (a, b) if a == victim => Some(b),
-                (a, b) if b == victim => Some(a),
-                _ => None,
-            })
-            .collect();
-        found.sort_unstable();
-        found.dedup();
-        found
     }
 
     /// What a resource is worth to `buyer` in gold over a deal's term.
@@ -559,11 +593,6 @@ impl Simulation {
         Some(values)
     }
 
-    /// Notes what a turn of its own earned `owner`, before deal payments.
-    pub(in crate::sim) fn record_turn_income(&mut self, owner: usize, income: i32) {
-        self.diplomacy.deals.income.insert(owner, income);
-    }
-
     /// Starts the deal for an accepted offer's per-turn items, if it has any.
     pub(super) fn start_deal(&mut self, a: usize, b: usize, offer: &TreatyOffer) {
         if offer.terms.iter().any(Concessions::has_per_turn) {
@@ -581,44 +610,6 @@ impl Simulation {
             let previous = self.contacted_pact(a, b);
             self.trace_diplomacy(a, b, "deal_started", "per_turn", previous, Some(offer));
         }
-    }
-
-    /// Gold `owner` has promised to pay each turn.
-    pub(in crate::sim) fn gold_promised(&self, owner: usize) -> i32 {
-        self.diplomacy
-            .deals
-            .deals
-            .iter()
-            .map(|deal| {
-                if deal.parties.0 == owner {
-                    deal.gold_per_turn[0]
-                } else if deal.parties.1 == owner {
-                    deal.gold_per_turn[1]
-                } else {
-                    0
-                }
-            })
-            .sum()
-    }
-
-    /// Gold per turn coming in from deals, less what goes out.
-    pub(in crate::sim) fn net_deal_gold(&self, owner: usize) -> i32 {
-        let others: i32 = self
-            .diplomacy
-            .deals
-            .deals
-            .iter()
-            .map(|deal| {
-                if deal.parties.0 == owner {
-                    deal.gold_per_turn[1]
-                } else if deal.parties.1 == owner {
-                    deal.gold_per_turn[0]
-                } else {
-                    0
-                }
-            })
-            .sum();
-        others - self.gold_promised(owner)
     }
 
     #[cfg(test)]
@@ -728,7 +719,7 @@ impl Simulation {
         let mut accepted = self.would_accept(other, &offer);
         // Someone who broke a deal can only pay once.
         if !accepted && !self.promise_distrusted(other, HUMAN) {
-            let income = self.spare_income(HUMAN);
+            let income = self.diplomacy.spare_income(HUMAN);
             if income > offer.terms[0].gold_per_turn && self.capital_of(other).is_some() {
                 offer.terms[0].gold_per_turn = income;
                 accepted = self.would_accept(other, &offer);

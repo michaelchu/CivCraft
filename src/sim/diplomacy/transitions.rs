@@ -31,7 +31,7 @@ impl Simulation {
             && actor < self.players.len()
             && other < self.players.len()
             && self.vassal_master(actor).is_none()
-            && !self.same_vassal_group(actor, other)
+            && !self.diplomacy.same_vassal_group(actor, other)
     }
 
     pub(super) fn plan_group_pact(
