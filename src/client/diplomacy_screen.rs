@@ -882,9 +882,6 @@ impl Game {
             if rival.has_embassy {
                 status.push_str(" · Embassy");
             }
-            if rival.senate_veto {
-                status.push_str(" · Our Senate forbids breaking it");
-            }
         }
         frame.lines(&status, 368.0, TEAL, 1);
         frame.lines(&self.sim.public_faith_summary(owner), 388.0, FADED, 2);

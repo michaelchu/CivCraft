@@ -22,9 +22,8 @@ requires explicit acceptance and is revalidated against current circumstances.
 The master controls the group's external war and peace. An attack on any
 member involves both groups. Voluntary submission inherits the subject's wars;
 capitulation ends its separate wars and adopts the master's relationships.
-Existing alliances that conflict with inherited wars prevent submission, as
-does a Senate veto on the master's newly inherited war. Mandatory participation
-does not separately consult each subject's Senate. Treaty durations use the two
+Existing alliances that conflict with inherited wars prevent submission.
+Treaty durations use the two
 masters' rules, and expiration propagates across the group.
 
 Protected nations receive mutual military access and can share city tiles.

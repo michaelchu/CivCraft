@@ -125,9 +125,7 @@ impl Simulation {
         };
         self.players[1].government = Government::DEMOCRACY;
         self.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
-        let declared = self.players[1].government == Government::ANARCHY
-            && self.at_war(1, HUMAN)
-            && !self.ai.memory.pending_war_targets.contains_key(&1);
+        let declared = self.players[1].government == Government::DEMOCRACY && self.at_war(1, HUMAN);
         assert!(received);
         assert!(compensated);
         assert!(declared);

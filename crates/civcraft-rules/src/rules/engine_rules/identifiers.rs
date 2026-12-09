@@ -335,7 +335,6 @@ identifier_enum! {
         MartialLawMax => "Martial_Law_Max",
         RaptureGrow => "Rapture_Grow",
         RevolutionUnhappiness => "Revolution_Unhappiness",
-        HasSenate => "Has_Senate",
         InspirePartisans => "Inspire_Partisans",
         HappinessToGold => "Happiness_To_Gold",
         Fanatics => "Fanatics",

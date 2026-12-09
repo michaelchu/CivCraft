@@ -57,7 +57,7 @@ impl Simulation {
             return;
         }
         // Every final pact is computed before mutation. A raw write
-        // cannot recursively propagate or consult an individual subject's Senate.
+        // cannot recursively propagate.
         let split: Vec<_> = changes
             .iter()
             .filter(|c| self.pact(c.first, c.second) == Pact::Alliance && c.pact != Pact::Alliance)

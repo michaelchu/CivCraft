@@ -658,6 +658,17 @@ impl Simulation {
         }
     }
 
+    /// Whether `victim` holds a current cause for war against `offender`.
+    #[cfg(test)]
+    pub(in crate::sim) fn has_provocation(&self, victim: usize, offender: usize) -> bool {
+        self.diplomacy
+            .relations
+            .get(&Self::relation_key(victim, offender))
+            .is_some_and(|relation| {
+                relation.cause_until[usize::from(victim > offender)] > self.turn
+            })
+    }
+
     #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn set_scenario_provocation(&mut self, victim: usize, offender: usize) {
         self.record_provocation(victim, offender);

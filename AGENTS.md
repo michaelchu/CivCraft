@@ -142,8 +142,12 @@ none of them runs out: there is no treaty timer.
   unless Right of Passage lets them stay; one with no city is disbanded.
   Civilians stay. The same happens when an alliance is cancelled, which falls
   back to Peace, and when a vassal becomes independent.
-- Restarting a war is always a declaration, with its incident, provocation,
-  aggressor and Senate check.
+- Restarting a war is always a declaration, with its incident, provocation
+  and aggressor record.
+- There is no Senate (owner-confirmed 2026-12-09; the Conquests Civilopedia
+  has none). Any government may declare war or cancel a treaty; Republic and
+  Democracy pay for it in war weariness and reputation instead. Freeciv's
+  `Has_Senate` effect and its AI revolution past the Senate are removed.
 - Peace that ends a war takes over the AI rules Freeciv gave the ceasefire:
   `pact_clause_value` prices it as a ceasefire (free in the first 15 turns
   after contact, otherwise breaking even at neutral love), and `pact_refusal`
@@ -197,8 +201,8 @@ of completed technology exchanges, unjustified pact breaches and actual ally
 war support. Pending offers, gifts and war plans do not earn cooperation.
 Memory decays and affects AI attitudes, trade margins, sensitive exports,
 alliance caution and optional wars. Supporting an existing ally's war is not an
-unjustified betrayal, even when it ends a peace. Treaty legality, Senate
-checks and mandatory military obligations retain their existing rules.
+unjustified betrayal, even when it ends a peace. Treaty legality and mandatory
+military obligations retain their existing rules.
 Validate with the `relationship-memory` release scenario. Inspect
 `diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
 each pair's directional `relationship_memory`; use event evidence to distinguish
@@ -238,7 +242,7 @@ are cancelled on the Active list.
   else: no stacking, ZOC or city access. Ending it sends units left inside home.
 - **Mutual Protection** needs Peace and binds both sides or neither. When a
   protected nation is attacked by a deliberate war declaration, each protector
-  declares war on the aggressor (forced, so the Senate cannot stop it), unless
+  declares war on the aggressor (a forced declaration), unless
   it is allied to, protected by, or in a vassal group with the aggressor.
   Forced declarations never set off further protection, so there are no chains.
 - **Military Alliance** is the existing `Pact::Alliance`; it implies access.

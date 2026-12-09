@@ -348,7 +348,7 @@ trade-driven trust, explicit war declarations and barbarian hostility.
 
 `diplomacy.transition` records contact, treaty changes and expiry, AI offer
 proposals, treaty execution acceptance/rejection, explicit offer declines, war
-plans, war decisions, Senate deferrals, and declarations. It includes actor,
+plans, war decisions, deferrals, and declarations. It includes actor,
 counterparty, reason, prior/current pact and applicable treaty terms, including
 AI-to-AI interactions. Rejected execution identifies validation/valuation
 failure; it does not provide a full breakdown of every rejected clause or every

@@ -124,7 +124,6 @@ pub struct GovernmentOptionView {
 pub struct DiplomacyRivalView {
     pub owner: usize,
     pub has_embassy: bool,
-    pub senate_veto: bool,
     pub vassal_status: Option<String>,
     pub treaty_offer: Option<TreatyOffer>,
 }

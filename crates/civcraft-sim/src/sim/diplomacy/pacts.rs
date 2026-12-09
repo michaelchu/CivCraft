@@ -1,9 +1,7 @@
 //! Treaty and pact state transitions.
 
 use super::super::{lifecycle, movement_rules};
-use super::{
-    BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Relation, Simulation, TreatyOffer,
-};
+use super::{BARBARIANS, DiplomaticMemory, HUMAN, Pact, Relation, Simulation, TreatyOffer};
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn allied(&self, a: usize, b: usize) -> bool {
@@ -60,22 +58,6 @@ impl Simulation {
             Pact::Peace => Some(Pact::Alliance),
             Pact::Alliance => None,
         }
-    }
-
-    pub fn has_senate(&self, owner: usize) -> bool {
-        owner < self.players.len() && self.player_effect(owner, EffectKind::HasSenate) > 0
-    }
-
-    pub fn senate_blocks_cancellation(&self, owner: usize, other: usize) -> bool {
-        self.has_senate(owner)
-            && self.player_effect(owner, EffectKind::NoAnarchy) <= 0
-            && self
-                .diplomacy
-                .relations
-                .get(&Self::relation_key(owner, other))
-                .is_none_or(|relation| {
-                    relation.cause_until[usize::from(owner > other)] <= self.turn
-                })
     }
 
     pub(super) fn pact_refusal(
@@ -339,16 +321,6 @@ impl Simulation {
         {
             return false;
         }
-        if !forced && self.senate_blocks_cancellation(owner, other) {
-            if owner == HUMAN {
-                self.add_event(format!(
-                    "The Senate refuses to break the {} with {}.",
-                    pact.name().to_lowercase(),
-                    self.players[other].name
-                ));
-            }
-            return false;
-        }
         // Leaving an alliance falls back to peace; leaving peace is war.
         let next = if pact == Pact::Alliance {
             Pact::Peace
@@ -447,8 +419,7 @@ impl Simulation {
             })
             .collect();
         for ally in mutual_allies {
-            // Freeciv marks the alliance breakup as justified by the new war,
-            // so the Senate cannot prevent this automatic treaty change.
+            // Freeciv marks the alliance breakup as justified by the new war.
             self.cancel_pact_inner(ally, a, true);
             self.cancel_pact_inner(ally, b, true);
         }

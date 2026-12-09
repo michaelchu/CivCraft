@@ -21,7 +21,6 @@ pub(super) struct AiMemory {
         std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticMemory>,
     pub(super) diplomatic_intel:
         std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticIntel>,
-    pub(super) pending_war_targets: std::collections::BTreeMap<usize, usize>,
     pub(super) guard_targets: std::collections::BTreeMap<u32, guards::GuardTarget>,
     pub(super) unit_guards: std::collections::BTreeMap<u32, guards::GuardState>,
     pub(super) worker_tasks: std::collections::BTreeSet<u32>,

@@ -94,8 +94,9 @@ grievance. Directional scores are bounded, credited with cooldowns and gradually
 decay. They influence attitude, canonical trade margins, military export/alliance
 caution and discretionary war targets. Supporting an ally's war is exempt from
 the custom breach penalty and that beneficiary's native third-party incident
-penalty. Other native incident consequences, treaty legality and Senate gates
-remain. Campaign format 0x2D appends this memory to 0x2C's governor schema;
+penalty. Other native incident consequences and treaty legality remain;
+the Senate gates were removed (Civ III has no Senate). Campaign format 0x2D
+appends this memory to 0x2C's governor schema;
 older supported campaigns load with neutral history. The `relationship-memory`
 scenario validates actual AI exchanges, ally support and betrayal handling.
 

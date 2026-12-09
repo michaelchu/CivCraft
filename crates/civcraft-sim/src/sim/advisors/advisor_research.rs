@@ -280,7 +280,7 @@ impl Simulation {
     /// Railroad/Trade remain explicit output-preview adapters because their
     /// requirements have no direct Civ III advance binding. Freeciv itself
     /// gives no value to the selected Trade_Revenue_Bonus, Inspire_Partisans,
-    /// Has_Senate, or timeline effects.
+    /// or timeline effects.
     ///
     /// Follows Freeciv's research effect valuation.
     fn city_tech_effect_value(&self, city: &City, tech: Tech) -> i32 {

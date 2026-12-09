@@ -282,20 +282,6 @@ impl Simulation {
             .is_none_or(|technology| self.has_tech(owner, technology))
     }
 
-    /// A computer player drops its government to get past a Senate.
-    pub(super) fn begin_ai_war_revolution(&mut self, owner: usize) -> bool {
-        let player = &self.players[owner];
-        if !player.ai
-            || player.government == Government::during_revolution()
-            || player.revolution_turn == Some(self.turn)
-                && self.player_effect(owner, EffectKind::NoAnarchy) <= 0
-        {
-            return false;
-        }
-        self.enter_anarchy(owner);
-        true
-    }
-
     pub(super) fn change_government(&mut self, owner: usize, target: Government) -> bool {
         if !self.can_change_government(owner, target) {
             return false;
@@ -390,7 +376,6 @@ impl Simulation {
             ));
         }
         self.trace_government_change(owner, previous, "revolution_started");
-        self.resume_ai_war_after_revolution(owner);
         true
     }
 

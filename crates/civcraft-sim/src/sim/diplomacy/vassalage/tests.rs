@@ -1,5 +1,5 @@
 //! Rule-level invariants; scenarios cover the actual command and turn paths.
-use super::super::super::{Government, Terrain, UnitKind, trace};
+use super::super::super::{Terrain, UnitKind, trace};
 use super::super::war_planning_game;
 use super::*;
 use crate::sim::commands::Command;
@@ -283,16 +283,6 @@ fn protected_city_garrisons_are_visible_and_accessible() {
         game.movement_cost_for(game.unit_by_id(own).unwrap(), 12, 24)
             .is_some()
     );
-}
-
-#[test]
-fn senate_veto_is_checked_for_the_initiator_and_not_each_subject() {
-    let mut game = fixture();
-    bind(&mut game, 0, 1, VassalKind::Voluntary);
-    game.players[1].government = Government::DEMOCRACY;
-    assert!(game.senate_blocks_cancellation(1, 2));
-    assert!(game.cancel_pact(0, 2));
-    assert!(game.at_war(0, 2) && game.at_war(1, 2));
 }
 
 #[test]

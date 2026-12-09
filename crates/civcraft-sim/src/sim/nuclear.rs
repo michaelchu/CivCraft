@@ -441,7 +441,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{City, Command, Government, HUMAN, MOVE_FRAGMENTS, Pact, Tech, Terrain};
+    use super::super::{City, Command, HUMAN, MOVE_FRAGMENTS, Pact, Tech, Terrain};
     use super::*;
     use crate::random::GameRng;
 
@@ -618,10 +618,9 @@ mod tests {
         let mut game = nuclear_game();
         let (x, y) = (10, 20);
         game.sign_pact(HUMAN, 1, Pact::Peace);
-        game.players[1].government = Government::DEMOCRACY;
         let nuke = make_nuke(&mut game, x, y);
         let unit = game.unit_by_id(nuke).unwrap().clone();
-        assert!(game.senate_blocks_cancellation(1, HUMAN));
+        assert!(!game.has_provocation(1, HUMAN));
 
         // C2C3 assigns a caught casus belli to Steal Tech while at peace.
         // This exercises the same selected ruleset consequence used by SDI
@@ -629,7 +628,7 @@ mod tests {
         game.action_caught_casus_belli(&unit, "Steal Tech", Some(1), (x, y));
 
         assert!(
-            !game.senate_blocks_cancellation(1, HUMAN),
+            game.has_provocation(1, HUMAN),
             "the selected caught effect records a current casus belli"
         );
     }

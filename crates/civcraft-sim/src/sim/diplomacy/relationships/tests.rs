@@ -1,16 +1,12 @@
-use super::super::super::Government;
 use super::super::{HUMAN, Tech, WarReason, war_planning_game};
 use super::*;
 
 #[test]
-fn plans_and_senate_refusals_do_not_earn_ally_support() {
+fn plans_do_not_earn_ally_support() {
     let mut game = war_planning_game();
     game.set_scenario_diplomacy(1, 2, Pact::Alliance, 1, [6000; 2]);
     game.set_scenario_diplomacy(HUMAN, 2, Pact::War, 1, [0; 2]);
     game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Alliance);
-    assert!(game.ai.memory.relationship_memory.is_empty());
-    game.players[1].government = Government::DEMOCRACY;
-    assert!(!game.cancel_pact(1, HUMAN));
     assert!(game.ai.memory.relationship_memory.is_empty());
 }
 

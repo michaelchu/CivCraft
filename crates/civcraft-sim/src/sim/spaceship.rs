@@ -84,10 +84,6 @@ impl SpaceRace {
     pub(super) fn complete_apollo(&mut self) {
         self.apollo_completed = true;
     }
-    #[cfg(test)]
-    pub(super) fn reset_apollo(&mut self) {
-        self.apollo_completed = false;
-    }
 }
 
 impl Simulation {

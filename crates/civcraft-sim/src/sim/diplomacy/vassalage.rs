@@ -235,8 +235,7 @@ impl Simulation {
             };
             if inherited_war
                 && self.contacted_pact(terms.master, third) != Some(Pact::War)
-                && (self.allied(terms.master, third)
-                    || self.senate_blocks_cancellation(terms.master, third))
+                && self.allied(terms.master, third)
             {
                 return Err("The master cannot accept the inherited war.");
             }
@@ -292,7 +291,6 @@ impl Simulation {
         self.ai.memory.war_plans.retain(|&(owner, other), _| {
             owner != vassal && !(group.contains(&owner) && group.contains(&other))
         });
-        self.ai.memory.pending_war_targets.remove(&vassal);
         self.trace_diplomacy(
             terms.master,
             vassal,

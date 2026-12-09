@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use super::super::Terrain;
-use super::super::{City, EIGHT_WAY_DIRS, Government, UnitKind, UnitState};
+use super::super::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use super::{
     BARBARIANS, HUMAN, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
     aggression_war_threshold,
@@ -919,8 +919,7 @@ impl Simulation {
             WarReason::Hatred | WarReason::Excuse | WarReason::Behavior => -20,
             WarReason::Alliance => -3,
         };
-        // dai_go_to_war commits the diplomatic cooldown before consulting
-        // the Senate.
+        // dai_go_to_war commits the diplomatic cooldown before declaring.
         self.ai.memory.war_plans.insert(
             (owner, target),
             WarPlan {
@@ -935,43 +934,7 @@ impl Simulation {
                 readiness_waited: 0,
             },
         );
-        if !self.at_war(owner, target) && self.senate_blocks_cancellation(owner, target) {
-            let government = self.players[owner].government;
-            self.players[owner].government = Government::during_revolution();
-            // dai_go_to_war revolts past the Senate. CivCraft also asks that
-            // the treasury carry the anarchy, which collects no taxes, rather
-            // than disband units for the sake of the war.
-            let revolution_helps = !self.senate_blocks_cancellation(owner, target);
-            self.players[owner].government = government;
-            let revolution_helps = revolution_helps && self.ai_can_afford_anarchy(owner);
-            self.trace_diplomacy(
-                owner,
-                target,
-                "war_deferred",
-                "senate_blocks_cancellation",
-                self.contacted_pact(owner, target),
-                None,
-            );
-            if revolution_helps && self.begin_ai_war_revolution(owner) {
-                // revolution_start runs inside the request above, before
-                // native dai_go_to_war assigns its transient war_target.
-                self.ai.memory.pending_war_targets.insert(owner, target);
-                // Anarchy has no Senate to object.
-                self.resume_ai_war_after_revolution(owner);
-            } else {
-                self.ai.memory.war_plans.remove(&(owner, target));
-            }
-            return;
-        }
         self.declare_ai_war_now(owner, target);
-    }
-
-    pub(in crate::sim) fn resume_ai_war_after_revolution(&mut self, owner: usize) {
-        if let Some(target) = self.ai.memory.pending_war_targets.remove(&owner)
-            && self.player_alive(target)
-        {
-            self.declare_ai_war_now(owner, target);
-        }
     }
 
     pub(in crate::sim) fn declare_ai_war_now(&mut self, owner: usize, target: usize) {

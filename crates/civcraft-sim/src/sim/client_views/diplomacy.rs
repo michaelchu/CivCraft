@@ -222,11 +222,9 @@ impl Simulation {
                 if !can_negotiate && treaty_offer.is_none() {
                     return None;
                 }
-                let pact = self.pact(HUMAN, owner);
                 Some(DiplomacyRivalView {
                     owner,
                     has_embassy: self.has_embassy(HUMAN, owner),
-                    senate_veto: pact != Pact::War && self.senate_blocks_cancellation(HUMAN, owner),
                     vassal_status: self.vassal_status(owner),
                     treaty_offer,
                 })

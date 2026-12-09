@@ -700,7 +700,7 @@ fn balanced_trades_do_not_count_as_all_beneficial_gifts() {
 }
 
 #[test]
-fn treaty_giver_policies_alliance_jump_and_senate_callback_match_source() {
+fn treaty_giver_policies_and_alliance_jump_match_source() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ai_treaty_policy_test();
 }
@@ -787,16 +787,14 @@ fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
 }
 
 #[test]
-fn a_shared_ally_drops_the_aggressor_despite_its_senate() {
+fn a_shared_ally_drops_the_aggressor() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.create_city(1, 20, 20);
     game.create_city(2, 30, 30);
-    game.players[2].government = Government::DEMOCRACY;
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.sign_pact(2, HUMAN, Pact::Alliance);
     game.sign_pact(2, 1, Pact::Alliance);
-    assert!(game.senate_blocks_cancellation(2, HUMAN));
 
     assert!(game.cancel_pact(HUMAN, 1));
 
@@ -833,29 +831,13 @@ fn cancelling_steps_down_one_rung() {
     }
 }
 
+/// Civ III has no Senate: a Democracy may break a treaty unprovoked.
 #[test]
-fn senate_enforces_treaties_unless_provoked_or_waived() {
+fn a_democracy_may_break_a_treaty_unprovoked() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.players[HUMAN].government = Government::DEMOCRACY;
-    assert!(!game.apply(Command::CancelPact(1)));
-    game.record_provocation(HUMAN, 1);
     assert!(game.apply(Command::CancelPact(1)));
     assert!(game.at_war(HUMAN, 1));
-
-    let find = |name| {
-        Building::all()
-            .find(|building| building.data().name == name)
-            .unwrap()
-    };
-    game.players[HUMAN].government = Government::DESPOTISM;
-    game.cities[0].buildings.push(find("United Nations"));
-    game.completed_wonders.push(find("United Nations"));
-    game.completed_wonders.push(find("Manhattan Project"));
-    let fission = Tech::all().find(|tech| *tech == Tech::FISSION).unwrap();
-    game.players[HUMAN].known.push(fission);
-    assert!(game.has_senate(HUMAN));
-    game.space_race.complete_apollo();
-    assert!(!game.has_senate(HUMAN));
 }

@@ -1,6 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::super::{Building, Production, Terrain, trace};
+use super::super::super::{Building, Government, Production, Terrain, trace};
 use super::super::{Pact, Tech};
 use super::*;
 
@@ -328,29 +328,17 @@ fn spaceship_warnings_repeat_only_after_the_reference_cooldown() {
 }
 
 #[test]
-fn senate_in_anarchy_aborts_revolution_and_war_tantrum_uses_native_love() {
+fn war_tantrum_uses_native_love() {
     let mut game = war_planning_game();
-    game.players[1].government = Government::DEMOCRACY;
-    game.players[1].known.push(Tech::FISSION);
-    game.cities[0].buildings.push(Building::UNITED_NATIONS);
-    game.completed_wonders.push(Building::UNITED_NATIONS);
-    game.completed_wonders.push(Building::MANHATTAN_PROJECT);
-    game.space_race.reset_apollo();
-    game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
-    assert_eq!(game.players[1].government, Government::DEMOCRACY);
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    assert!(!game.ai.memory.pending_war_targets.contains_key(&1));
-    assert_eq!(game.pact(1, HUMAN), Pact::Peace);
-    game.cities[0].buildings.clear();
-    game.players[1].government = Government::DESPOTISM;
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1234;
     game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
     assert!(game.at_war(1, HUMAN));
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], -1260);
 }
 
+/// Civ III has no Senate: a Democracy declares its planned war as it stands.
 #[test]
-fn senate_requires_a_revolution_before_the_planned_declaration() {
+fn a_democracy_declares_its_planned_war_without_a_revolution() {
     let mut game = war_planning_game();
     game.players[1].government = Government::DEMOCRACY;
     game.ai.memory.war_plans.insert(
@@ -363,12 +351,8 @@ fn senate_requires_a_revolution_before_the_planned_declaration() {
         },
     );
     game.advance_ai_war_plans();
-    // Anarchy has no Senate, so the war is declared at once.
-    assert_eq!(game.players[1].government, Government::ANARCHY);
-    assert_eq!(game.players[1].revolution_target, None);
-    assert!(game.players[1].revolution_turn.unwrap() > game.turn);
+    assert_eq!(game.players[1].government, Government::DEMOCRACY);
     assert!(game.at_war(HUMAN, 1));
-    assert!(!game.ai.memory.pending_war_targets.contains_key(&1));
 }
 
 #[test]
