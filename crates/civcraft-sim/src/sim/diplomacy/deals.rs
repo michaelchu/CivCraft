@@ -245,6 +245,47 @@ impl Simulation {
         self.diplomacy.deals.next_id
     }
 
+    /// A running Military Alliance between `a` and `b` against `target`,
+    /// without the treaty's checks, valuation or declarations of war.
+    #[cfg(any(test, feature = "scenarios"))]
+    pub(in crate::sim) fn set_scenario_military_alliance(
+        &mut self,
+        a: usize,
+        b: usize,
+        target: usize,
+    ) {
+        self.add_deal(Deal {
+            id: 0,
+            parties: Self::relation_key(a, b),
+            gold_per_turn: [0; 2],
+            resources: Default::default(),
+            started: self.turn,
+            passage: [false; 2],
+            protection: false,
+            embargo: Default::default(),
+            alliance: vec![target],
+        });
+    }
+
+    /// Test shorthand: `a` and `b` allied against the first other nation.
+    #[cfg(test)]
+    pub(in crate::sim) fn ally_for_test(&mut self, a: usize, b: usize) {
+        let target = (0..self.players.len())
+            .find(|&target| target != a && target != b && target != BARBARIANS)
+            .expect("a third nation to ally against");
+        self.set_scenario_military_alliance(a, b, target);
+    }
+
+    /// Test shorthand: ends every deal between `a` and `b` without blame.
+    #[cfg(test)]
+    pub(in crate::sim) fn end_deals_for_test(&mut self, a: usize, b: usize) {
+        let key = Self::relation_key(a, b);
+        self.diplomacy
+            .deals
+            .deals
+            .retain(|deal| deal.parties != key);
+    }
+
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
     /// party at fault, if either is.
     pub(in crate::sim) fn end_deal(&mut self, id: u32, end: DealEnd, breaker: Option<usize>) {

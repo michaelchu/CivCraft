@@ -38,13 +38,16 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     world.add_technology(RELIABLE, writing);
     world.research_goal(SELLER, writing);
     world.last_science(SELLER, 20);
-    world.diplomacy(SELLER, RELIABLE, Pact::Alliance, 0, TRUST);
+    world.diplomacy(SELLER, RELIABLE, Pact::Peace, 0, TRUST);
+    // Allied against the absent first civilization, with which all are at war.
+    world.military_alliance(SELLER, RELIABLE, 0);
     world.embassy(SELLER, RELIABLE);
     world.finish();
 
     game.advance_diplomatic_offers_for(SELLER);
     let mut world = WorldBuilder::new(game);
-    world.diplomacy(SELLER, BREACHER, Pact::Alliance, 0, TRUST);
+    world.diplomacy(SELLER, BREACHER, Pact::Peace, 0, TRUST);
+    world.military_alliance(SELLER, BREACHER, 0);
     world.embassy(SELLER, BREACHER);
     game.declare_ai_war_now(BREACHER, SELLER);
     let cooperation = game.observe_relationship(SELLER, RELIABLE).commerce;
@@ -52,6 +55,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let mut world = WorldBuilder::new(game);
     // Equalize current pact, trust, knowledge and funds while retaining history.
     for partner in [RELIABLE, BREACHER] {
+        world.end_deals(SELLER, partner);
         world.diplomatic_state(SELLER, partner, Pact::Peace, TRUST);
         world.known_technologies(partner, &[Tech::ALPHABET, Tech::BRONZE_WORKING, writing]);
         world.treasury(partner, 2000);

@@ -45,7 +45,7 @@ impl Simulation {
         passenger.transport != Some(ship.id)
             && passenger.id != ship.id
             && !self.transport_would_create_cycle(passenger.id, ship.id)
-            && self.allied(passenger.owner, ship.owner)
+            && passenger.owner == ship.owner
             && (ship.kind != UnitKind::Army
                 || (passenger.owner == ship.owner && ship.transport.is_none()))
             && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, passenger.kind)

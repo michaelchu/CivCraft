@@ -227,7 +227,7 @@ impl Simulation {
                 || self
                     .cities
                     .iter()
-                    .any(|city| (city.x, city.y) == (x, y) && !self.allied(owner, city.owner))
+                    .any(|city| (city.x, city.y) == (x, y) && owner != city.owner)
             {
                 continue;
             }
@@ -346,15 +346,15 @@ impl Simulation {
         let occupiers: Vec<_> = self
             .units
             .iter()
-            .filter(|enemy| (enemy.x, enemy.y) == (x, y) && !self.allied(unit.owner, enemy.owner))
+            .filter(|enemy| (enemy.x, enemy.y) == (x, y) && unit.owner != enemy.owner)
             .cloned()
             .collect();
-        let hostile_city = city_owner.is_some_and(|owner| !self.allied(unit.owner, owner));
+        let hostile_city = city_owner.is_some_and(|owner| unit.owner != owner);
         if (hostile_city && action != "Paradrop Unit Enter Conquer") || !occupiers.is_empty() {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
             let mut main_victim = None;
             let mut secondary_victim = None;
-            if let Some(owner) = city_owner.filter(|&owner| !self.allied(unit.owner, owner)) {
+            if let Some(owner) = city_owner.filter(|&owner| unit.owner != owner) {
                 if self.at_war(unit.owner, owner) {
                     secondary_victim = Some(owner);
                 } else {

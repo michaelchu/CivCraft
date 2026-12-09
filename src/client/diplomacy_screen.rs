@@ -419,9 +419,7 @@ impl Game {
                 ("AIPROPOSALRESPONSE", "What do you propose?")
             }
             None if war => ("AIWARGREETINGS", "Have you come to talk peace?"),
-            None if view.pact == Pact::Alliance => {
-                ("AIALLIANCEGREETINGS", "What shall we discuss, friend?")
-            }
+            None if view.allied => ("AIALLIANCEGREETINGS", "What shall we discuss, friend?"),
             None => ("AIPEACEGREETINGS", "What shall we discuss?"),
         };
         art.speeches
@@ -540,7 +538,6 @@ impl Game {
                 speaker.give = match offer.pact {
                     // Civ III's line reads "for a ...", so name the treaty.
                     Some(Pact::Peace) if wanted.len() == 1 => "Peace Treaty".to_owned(),
-                    Some(Pact::Alliance) if wanted.len() == 1 => "full Alliance".to_owned(),
                     _ => wanted.join(", "),
                 };
                 let ask = art.speeches.say(tag, &speaker);

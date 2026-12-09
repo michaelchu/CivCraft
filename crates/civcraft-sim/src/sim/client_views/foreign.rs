@@ -13,6 +13,8 @@ pub struct ForeignLeader {
     pub era: usize,
     /// Toward the human; the human's own entry reads as peace.
     pub pact: Pact,
+    /// A Military Alliance with the human is running.
+    pub allied: bool,
     pub can_negotiate: bool,
     /// Their strongest unit, known only through an embassy in peacetime.
     pub best_unit: Option<&'static str>,
@@ -102,6 +104,7 @@ impl Simulation {
                     } else {
                         self.pact(owner, other)
                     },
+                    allied: other != owner && self.allied(owner, other),
                     can_negotiate: other != owner && self.can_negotiate(other),
                     best_unit: self.reported_best_unit(owner, other),
                     informed: other != owner && self.informed_about(owner, other),
@@ -139,7 +142,6 @@ impl Simulation {
                 let mut found = Vec::new();
                 match self.contacted_pact(first, second) {
                     Some(Pact::War) => found.push(link(TreatyKind::War, None)),
-                    Some(Pact::Alliance) => found.push(link(TreatyKind::Alliance, None)),
                     Some(_) => found.push(link(TreatyKind::Peace, None)),
                     None => {}
                 }

@@ -214,6 +214,7 @@ mod tests {
             ai_offer: None,
             pact: Pact::War,
             next_pact: Some(Pact::Peace),
+            allied: false,
             offer: TreatyOffer::default(),
             sides: [side(40, 0), side(0, 5)],
             vassal_offer: Err(String::new()),

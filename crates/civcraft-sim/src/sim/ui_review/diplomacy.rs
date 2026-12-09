@@ -128,7 +128,7 @@ impl ReviewFixture<'_> {
             .set_city(Some(city));
         let offer = TreatyOffer {
             vassalage: None,
-            pact: Some(Pact::Alliance),
+            pact: Some(Pact::Peace),
             terms: [terms.clone(), terms],
         };
         sim.diplomacy

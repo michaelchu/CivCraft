@@ -81,7 +81,7 @@ impl super::Simulation {
                         checked[checked_len] = (sx, sy);
                         checked_len += 1;
                     }
-                    if self.any_unit_at(sx, sy, |unit| !self.allied(owner, unit.owner)) {
+                    if self.any_unit_at(sx, sy, |unit| owner != unit.owner) {
                         continue;
                     }
                     let cost = if best_cost < i32::MAX {

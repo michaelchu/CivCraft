@@ -133,6 +133,8 @@ pub struct DiplomacyMeetingView {
     pub ai_offer: Option<TreatyOffer>,
     pub pact: Pact,
     pub next_pact: Option<Pact>,
+    /// A Military Alliance with the human is running.
+    pub allied: bool,
     pub offer: TreatyOffer,
     pub sides: [TreatySideView; 2],
     pub vassal_offer: Result<TreatyOffer, String>,

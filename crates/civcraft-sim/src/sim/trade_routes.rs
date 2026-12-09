@@ -418,7 +418,7 @@ impl Simulation {
         }
         let pact = self.contacted_pact(first.owner, second.owner);
         let base_type = match pact {
-            Some(Pact::Alliance) => TradeRouteType::Ally,
+            Some(Pact::Peace) if self.allied(first.owner, second.owner) => TradeRouteType::Ally,
             Some(Pact::War) => TradeRouteType::Enemy,
             Some(Pact::Peace) | None => TradeRouteType::International,
         };

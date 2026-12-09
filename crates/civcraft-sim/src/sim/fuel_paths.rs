@@ -128,7 +128,7 @@ impl FuelPaths {
             bases.push((index, pos.0, pos.1));
         };
         for city in &sim.cities {
-            if sim.allied(owner, city.owner) {
+            if owner == city.owner {
                 let idx = sim.map_wrap.index(city.x, city.y);
                 mark_base(idx, (city.x, city.y));
             }
@@ -139,7 +139,7 @@ impl FuelPaths {
             }
         }
         for carrier in &sim.units {
-            if sim.allied(owner, carrier.owner)
+            if owner == carrier.owner
                 && carrier.kind != unit.kind
                 && carrier.kind.can_carry(unit.kind)
                 && !unit.kind.can_carry(carrier.kind)

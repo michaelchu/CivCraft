@@ -143,7 +143,7 @@ impl Simulation {
     fn rebase_carrier_at(&self, unit: &Unit, x: i32, y: i32) -> Option<u32> {
         self.tile_units_ordered(x, y)
             .find(|ship| {
-                self.allied(unit.owner, ship.owner)
+                unit.owner == ship.owner
                     && ship.kind.can_carry(unit.kind)
                     && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, unit.kind)
                     && (unit.transport == Some(ship.id)
@@ -156,12 +156,12 @@ impl Simulation {
         if !(0..self.map_wrap.width()).contains(&x) || !(0..self.map_wrap.height()).contains(&y) {
             return false;
         }
-        if self.any_unit_at(x, y, |other| !self.allied(unit.owner, other.owner)) {
+        if self.any_unit_at(x, y, |other| unit.owner != other.owner) {
             return false;
         }
         if self
             .city_at_cached(x, y)
-            .is_some_and(|city| self.allied(unit.owner, city.owner))
+            .is_some_and(|city| unit.owner == city.owner)
         {
             return true;
         }
@@ -202,15 +202,13 @@ impl Simulation {
         let mut bases: Vec<_> = self
             .cities
             .iter()
-            .filter(|city| self.allied(unit.owner, city.owner))
+            .filter(|city| unit.owner == city.owner)
             .map(|city| (city.x, city.y))
             .chain(static_sites.iter().copied())
             .chain(
                 self.units
                     .iter()
-                    .filter(|ship| {
-                        self.allied(unit.owner, ship.owner) && ship.kind.can_carry(unit.kind)
-                    })
+                    .filter(|ship| unit.owner == ship.owner && ship.kind.can_carry(unit.kind))
                     .map(|ship| (ship.x, ship.y)),
             )
             .filter(|&(x, y)| self.can_rebase_to(unit, x, y))
@@ -1404,7 +1402,7 @@ impl Simulation {
 
     pub(super) fn refuel_site(&self, owner: usize, x: i32, y: i32) -> bool {
         self.city_at_cached(x, y)
-            .is_some_and(|city| self.allied(owner, city.owner))
+            .is_some_and(|city| owner == city.owner)
             || (matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase))
                 && self.tile(x, y).known_by[owner])
     }
@@ -1413,7 +1411,7 @@ impl Simulation {
         unit.transport.is_some_and(|id| {
             self.unit_by_id(id).is_some_and(|ship| {
                 self.ruleset_transport_pair_allowed_fail_closed(ship.kind, unit.kind)
-                    && self.allied(unit.owner, ship.owner)
+                    && unit.owner == ship.owner
             })
         })
     }
@@ -1952,7 +1950,7 @@ impl Simulation {
                 .find(|&(x, y, _)| {
                     !self
                         .tile_units_ordered(x, y)
-                        .any(|other| !self.allied(unit.owner, other.owner))
+                        .any(|other| unit.owner != other.owner)
                         && (self.refuel_site(unit.owner, x, y)
                             || self.boarding_target(&unit, x, y).is_some())
                 });

@@ -271,7 +271,8 @@ mod tests {
                 "{kind:?}"
             );
         }
-        game.sign_pact(HUMAN, 1, Pact::Alliance);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.ally_for_test(HUMAN, 1);
         let allied = game.spawn_unit(1, UnitKind::Warrior, 10, 20);
         assert!(!game.can_board_ship(
             game.unit_by_id(allied).unwrap(),

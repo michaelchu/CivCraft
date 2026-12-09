@@ -4,7 +4,8 @@ use super::*;
 #[test]
 fn plans_do_not_earn_ally_support() {
     let mut game = war_planning_game();
-    game.set_scenario_diplomacy(1, 2, Pact::Alliance, 1, [6000; 2]);
+    game.set_scenario_diplomacy(1, 2, Pact::Peace, 1, [6000; 2]);
+    game.ally_for_test(1, 2);
     game.set_scenario_diplomacy(HUMAN, 2, Pact::War, 1, [0; 2]);
     game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Alliance);
     assert!(game.ai.memory.relationship_memory.is_empty());
@@ -54,16 +55,12 @@ fn remembered_betrayal_changes_policy_but_preserves_human_choice() {
     assert!(game.relationship_attitude_bonus(1, HUMAN) < 0);
     assert!(game.relationship_trade_adjustment(1, HUMAN) < 0);
     assert!(game.relationship_war_adjustment(1, HUMAN) > 0);
-    assert!(
-        game.pact_refusal(1, HUMAN, Pact::Alliance)
-            .unwrap()
-            .contains("rebuild trust")
-    );
     game.players[1]
         .known
         .extend([Tech::BRONZE_WORKING, Tech::IRON_WORKING]);
     game.players[HUMAN].known.push(Tech::BRONZE_WORKING);
-    game.set_scenario_diplomacy(1, HUMAN, Pact::Alliance, 1, [6000; 2]);
+    game.set_scenario_diplomacy(1, HUMAN, Pact::Peace, 1, [6000; 2]);
+    game.ally_for_test(1, HUMAN);
     assert_eq!(
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")
@@ -104,7 +101,8 @@ fn reliable_partner_receives_better_terms_and_optional_war_protection() {
     let writing = Tech::all().find(|tech| tech.name() == "Writing").unwrap();
     game.players[1].known.extend([Tech::ALPHABET, writing]);
     game.players[HUMAN].known = vec![Tech::ALPHABET];
-    game.set_scenario_diplomacy(1, HUMAN, Pact::Alliance, 1, [6000; 2]);
+    game.set_scenario_diplomacy(1, HUMAN, Pact::Peace, 1, [6000; 2]);
+    game.ally_for_test(1, HUMAN);
     let ordinary = game
         .diplomatic_technology_value(1, HUMAN, writing, true)
         .unwrap();

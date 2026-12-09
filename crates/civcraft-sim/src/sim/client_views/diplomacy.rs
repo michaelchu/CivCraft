@@ -81,6 +81,7 @@ impl Simulation {
             ai_offer,
             pact,
             next_pact,
+            allied: self.allied(HUMAN, owner),
             offer,
             sides,
             vassal_offer: self.vassal_offer_view(owner),

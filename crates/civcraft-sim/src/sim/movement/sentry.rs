@@ -50,7 +50,7 @@ impl Simulation {
                 unit.id != unit_id
                     && unit.state == UnitState::Sentry
                     && unit.transport.is_none()
-                    && !self.allied(moving.owner, unit.owner)
+                    && moving.owner != unit.owner
                     && self.map_distance(moving.x, moving.y, unit.x, unit.y) <= 3
             })
             .map(|unit| unit.id)
@@ -163,18 +163,19 @@ mod tests {
     }
 
     #[test]
-    fn allied_units_do_not_wake_sentries() {
+    fn an_allys_units_wake_sentries_like_any_foreign_unit() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry_at = (10, 20);
         let sentry = place_sentry(&mut game, sentry_at);
-        game.sign_pact(HUMAN, 1, Pact::Alliance);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.ally_for_test(HUMAN, 1);
         let adjacent = game
             .map_wrap
             .eight_way_neighbor(sentry_at.0, sentry_at.1, 0)
             .unwrap();
 
         game.spawn_unit(HUMAN, UnitKind::Warrior, adjacent.0, adjacent.1);
-        assert_eq!(game.unit_by_id(sentry).unwrap().state, UnitState::Sentry);
+        assert_ne!(game.unit_by_id(sentry).unwrap().state, UnitState::Sentry);
     }
 
     #[test]

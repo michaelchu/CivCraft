@@ -1,7 +1,7 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
 use super::super::super::{
-    Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
+    Building, Government, Production, Terrain, UnitKind, offset_native_by_map,
 };
 use super::*;
 
@@ -16,7 +16,6 @@ impl Simulation {
         self.ai.memory.war_plans.retain(|&(owner, _), _| owner != 1);
         if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(1, HUMAN)) {
             memory.asked_peace = 0;
-            memory.asked_alliance = 0;
         }
         self.units
             .retain(|unit| unit.owner != 1 || unit.kind.stats().attack == 0);
@@ -25,24 +24,6 @@ impl Simulation {
         }
         self.make_diplomatic_contact(HUMAN, 1);
         self.diplomacy_test_alternate_contact();
-    }
-
-    pub fn diplomacy_test_alliance_offer_setup(&mut self) {
-        let relation = self.diplomacy.relations.entry((HUMAN, 1)).or_default();
-        relation.trust[1] = 10000;
-        relation.cause_until[1] = 0;
-        relation.offer = None;
-        // Treat this as a fresh alliance contact so the AI's old war-target
-        // ranking does not suppress the offer being tested.
-        relation.first_contact = Some(self.turn);
-        self.ai.memory.war_plans.remove(&(1, HUMAN));
-        self.ai
-            .memory
-            .diplomatic_memory
-            .entry((1, HUMAN))
-            .or_default()
-            .asked_alliance = 0;
-        self.make_diplomatic_contact(1, HUMAN);
     }
 
     fn diplomacy_test_alternate_contact(&mut self) {
@@ -89,7 +70,8 @@ impl Simulation {
         self.make_diplomatic_contact(HUMAN, 1);
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
-        self.sign_pact(1, 2, Pact::Alliance);
+        self.sign_pact(1, 2, Pact::Peace);
+        self.ally_for_test(1, 2);
         self.diplomacy.relations.entry((HUMAN, 2)).or_default().pact = Pact::War;
         self.players[HUMAN].known = vec![Tech::POTTERY];
         self.players[1].known.clear();
@@ -102,32 +84,10 @@ impl Simulation {
             && self.has_tech(1, Tech::POTTERY);
 
         self.diplomacy.relations.get_mut(&(HUMAN, 2)).unwrap().pact = Pact::Peace;
-        self.sign_pact(HUMAN, 1, Pact::Alliance);
-        self.cancel_pact(HUMAN, 1);
-
-        // Test compensation independently of the preceding cancellation.
-        // Recent betrayal is covered by the relationship-memory scenario.
-        self.ai.memory.relationship_memory.remove(&(1, HUMAN));
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        // Still at war: the alliance has to cover the missing peace as well.
-        relation.pact = Pact::War;
-        relation.trust[1] = 1000;
-        self.ai.memory.diplomatic_intel.clear();
-        self.players[HUMAN].gold = 2312;
-        let mut alliance = TreatyOffer {
-            pact: Some(Pact::Alliance),
-            ..TreatyOffer::default()
-        };
-        alliance.terms[0].gold = 2311;
-        let compensated = !self.execute_offer(HUMAN, 1, &alliance) && {
-            alliance.terms[0].gold = 2312;
-            self.execute_offer(HUMAN, 1, &alliance)
-        };
         self.players[1].government = Government::DEMOCRACY;
         self.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
         let declared = self.players[1].government == Government::DEMOCRACY && self.at_war(1, HUMAN);
         assert!(received);
-        assert!(compensated);
         assert!(declared);
     }
 
@@ -139,12 +99,17 @@ impl Simulation {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
             self.create_city(owner, x, y);
         }
-        // Peace that ends a war ignores enemy ties, so test the alliance.
+        // An alliance asked of nation 1 meets its view of our other ties.
         self.sign_pact(HUMAN, 1, Pact::Peace);
+        for owner in [HUMAN, 1] {
+            self.players[owner].known.push(Tech::WRITING);
+        }
+        self.grant_scenario_embassy(HUMAN, 1);
         self.make_diplomatic_contact(HUMAN, 1);
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.trust[1] = 4000;
-        self.sign_pact(HUMAN, 2, Pact::Alliance);
+        self.sign_pact(HUMAN, 2, Pact::Peace);
+        self.ally_for_test(HUMAN, 2);
         self.diplomacy
             .relations
             .entry((1, 2))
@@ -152,12 +117,15 @@ impl Simulation {
             .first_contact = Some(1);
         self.refresh_diplomatic_intelligence();
         let remembered = self.diplomatic_intel(1, HUMAN).allied_with_enemy == Some(2);
-        let broken = self.apply(Command::CancelPact(2));
-        let held = !self.apply(Command::Negotiate(1, Pact::Alliance))
-            && self.pact(HUMAN, 1) == Pact::Peace;
+        // The alliance with nation 2 runs its course and is cancelled.
+        let id = self.deals_between(HUMAN, 2).next().unwrap().id;
+        self.turn += super::deals::DEAL_TURNS;
+        let broken = self.cancel_deal(HUMAN, id) && !self.allied(HUMAN, 2);
+        let mut alliance = TreatyOffer::default();
+        alliance.terms = alliance.terms.map(|terms| terms.add_alliance(2));
+        let held = !self.execute_offer(HUMAN, 1, &alliance) && !self.allied(HUMAN, 1);
         self.refresh_diplomatic_intelligence();
-        let agreed = self.apply(Command::Negotiate(1, Pact::Alliance))
-            && self.pact(HUMAN, 1) == Pact::Alliance;
+        let agreed = self.execute_offer(HUMAN, 1, &alliance) && self.allied(HUMAN, 1);
         assert!(remembered);
         assert!(broken);
         assert!(held);
@@ -241,7 +209,8 @@ impl Simulation {
             self.create_city(owner, x, y);
         }
         self.turn = 30;
-        self.sign_pact(HUMAN, 1, Pact::Alliance);
+        self.sign_pact(HUMAN, 1, Pact::Peace);
+        self.ally_for_test(HUMAN, 1);
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.first_contact = Some(self.turn);
         relation.trust[1] = 5000;
@@ -339,7 +308,8 @@ impl Simulation {
             && self.tile(sea.0, sea.1).seen
             && !self.tile(land.0, land.1).seen;
 
-        self.sign_pact(HUMAN, 1, Pact::Alliance);
+        self.sign_pact(HUMAN, 1, Pact::Peace);
+        self.ally_for_test(HUMAN, 1);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
         let world = self.execute_offer(HUMAN, 1, &world_offer)

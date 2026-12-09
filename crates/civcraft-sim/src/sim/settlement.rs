@@ -551,7 +551,7 @@ impl Simulation {
         let mut blocked_units = vec![false; self.tiles.len()];
         let mut hostile_military = vec![false; self.tiles.len()];
         for unit in &self.units {
-            if !self.allied(unit.owner, owner) {
+            if unit.owner != owner {
                 blocked_units[self.map_wrap.index(unit.x, unit.y)] = true;
             }
             if unit.kind.is_military() && self.at_war(unit.owner, owner) {
@@ -560,7 +560,7 @@ impl Simulation {
         }
         let mut blocked_cities = vec![false; self.tiles.len()];
         for city in &self.cities {
-            if !self.allied(city.owner, owner) {
+            if city.owner != owner {
                 blocked_cities[self.map_wrap.index(city.x, city.y)] = true;
             }
         }
@@ -664,9 +664,9 @@ impl Simulation {
             || self
                 .map_city_radius_at(x, y)
                 .any(|(_, _, tx, ty)| context.reservations[self.map_wrap.index(tx, ty)] < 0)
-            || tile.owner.is_some_and(|other| {
-                other != owner && matches!(self.pact(owner, other), Pact::Peace | Pact::Alliance)
-            })
+            || tile
+                .owner
+                .is_some_and(|other| other != owner && self.pact(owner, other) == Pact::Peace)
             || std::iter::once((x, y))
                 .chain(self.map_wrap.eight_way_neighbors(x, y))
                 .any(|(tx, ty)| {

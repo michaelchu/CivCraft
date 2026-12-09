@@ -118,7 +118,7 @@ impl Simulation {
     }
     fn religious_partner_weight(&self, owner: usize, other: usize) -> i32 {
         match self.contacted_pact(owner, other) {
-            Some(Pact::Alliance) => rules().ai.ally_weight,
+            Some(_) if owner != other && self.allied(owner, other) => rules().ai.ally_weight,
             Some(Pact::Peace)
                 if self.diplomatic_love(owner, other) - self.religion_attitude(owner, other)
                     >= 100 =>

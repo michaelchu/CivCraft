@@ -31,8 +31,11 @@ fn setup(game: &mut Simulation) -> Tech {
     world.add_technology(2, writing);
     world.treasury(2, 0);
     game.make_diplomatic_contact(1, 2);
-    game.sign_pact(1, 2, Pact::Alliance);
-    WorldBuilder::new(game).diplomatic_state(1, 2, Pact::Alliance, [6000; 2]);
+    game.sign_pact(1, 2, Pact::Peace);
+    let mut world = WorldBuilder::new(game);
+    world.diplomatic_state(1, 2, Pact::Peace, [6000; 2]);
+    // Allies against the first civilization, absent and at war with both.
+    world.military_alliance(1, 2, 0);
     writing
 }
 
@@ -65,6 +68,7 @@ pub(super) fn execute(game: &mut Simulation, checks: &mut Checks) {
             Tech::IRON_WORKING,
         ],
     );
+    WorldBuilder::new(&mut risk).end_deals(1, 2);
     WorldBuilder::new(&mut risk).diplomatic_state(1, 2, Pact::Peace, [6000, 0]);
     let security = risk.diplomatic_technology_value(2, 1, Tech::IRON_WORKING, true)
         == Err("military_security");

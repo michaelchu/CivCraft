@@ -124,16 +124,10 @@ fn mutual_protection_binds_both_sides_or_neither() {
 fn protected_game(allied_with_aggressor: bool) -> Simulation {
     let mut game = game();
     introduce(&mut game, HUMAN, 2, Pact::Peace);
-    introduce(
-        &mut game,
-        1,
-        2,
-        if allied_with_aggressor {
-            Pact::Alliance
-        } else {
-            Pact::Peace
-        },
-    );
+    introduce(&mut game, 1, 2, Pact::Peace);
+    if allied_with_aggressor {
+        game.ally_for_test(1, 2);
+    }
     // Player 1 and the human protect each other; 2 will be the aggressor.
     let turn = game.turn;
     game.add_deal(Deal {
@@ -208,7 +202,8 @@ fn an_embargo_needs_a_third_nation_the_embargoer_knows() {
         Concessions::default().add_embargo(2),
     );
     assert!(!run(&mut game, &table), "player 1 has never met player 2");
-    introduce(&mut game, 1, 2, Pact::Alliance);
+    introduce(&mut game, 1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     assert!(!run(&mut game, &table), "not against an ally");
     let against_self = offer(
         Concessions::default(),

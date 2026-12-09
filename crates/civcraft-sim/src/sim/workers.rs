@@ -257,14 +257,14 @@ impl Simulation {
         let targets = self
             .cities
             .iter()
-            .filter(|city| self.allied(actor.owner, city.owner))
+            .filter(|city| actor.owner == city.owner)
             .map(|city| self.map_wrap.index(city.x, city.y))
             .collect();
         let routes = self.worker_routes_to(actor, Some(targets));
         let target = self
             .cities
             .iter()
-            .filter(|c| self.allied(actor.owner, c.owner))
+            .filter(|c| actor.owner == c.owner)
             .filter_map(|c| {
                 routes
                     .path((c.x, c.y))

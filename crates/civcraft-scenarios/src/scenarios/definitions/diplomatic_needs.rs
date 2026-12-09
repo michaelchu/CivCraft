@@ -103,7 +103,7 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
         }
     }
     let pact = match reason {
-        "ally_funding" => Pact::Alliance,
+        "ally_funding" => Pact::Peace,
         "war_recovery" => Pact::War,
         _ => Pact::Peace,
     };
@@ -118,6 +118,10 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
             [6000; 2]
         },
     );
+    if reason == "ally_funding" {
+        // Allies against the third nation, with which both are at war.
+        world.military_alliance(0, 1, 2);
+    }
     world.embassy(0, 1);
     world.treasury(0, if reason == "war_recovery" { 20 } else { 2000 });
     world.treasury(1, if reason == "useful_map" { 2000 } else { 20 });

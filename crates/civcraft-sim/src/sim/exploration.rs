@@ -215,8 +215,8 @@ impl Simulation {
 
     fn explorer_may_visit(&self, unit: &Unit, x: i32, y: i32) -> bool {
         !self.treaty_blocks_move(unit, x, y)
-            && !self.any_unit_at(x, y, |other| !self.allied(unit.owner, other.owner))
-            && !self.any_city_at(x, y, |city| !self.allied(unit.owner, city.owner))
+            && !self.any_unit_at(x, y, |other| unit.owner != other.owner)
+            && !self.any_city_at(x, y, |city| unit.owner != city.owner)
     }
 
     // The search scores only tiles that passed its entry checks.
@@ -550,8 +550,8 @@ impl Simulation {
     pub(super) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if self
             .city_at_cached(x, y)
-            .is_some_and(|city| self.allied(unit.owner, city.owner))
-            && !self.any_unit_at(x, y, |other| !self.allied(unit.owner, other.owner))
+            .is_some_and(|city| unit.owner == city.owner)
+            && !self.any_unit_at(x, y, |other| unit.owner != other.owner)
         {
             return false;
         }
@@ -680,7 +680,7 @@ impl Simulation {
             let Some(city) = self
                 .cities
                 .iter()
-                .find(|city| (city.x, city.y) == (x, y) && self.allied(unit.owner, city.owner))
+                .find(|city| (city.x, city.y) == (x, y) && unit.owner == city.owner)
             else {
                 continue;
             };

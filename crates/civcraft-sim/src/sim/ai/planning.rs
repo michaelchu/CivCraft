@@ -302,7 +302,7 @@ impl Simulation {
             .filter(|unit| {
                 unit.transport.is_none()
                     && unit.kind.transport_capacity() > 0
-                    && self.allied(owner, unit.owner)
+                    && owner == unit.owner
                     && self.tile(unit.x, unit.y).terrain.is_water()
             })
             .map(|unit| self.map_wrap.index(unit.x, unit.y))

@@ -199,7 +199,7 @@ impl Simulation {
         for (x, y, _) in self.map_wrap.tiles_within_steps(city.x, city.y, 1) {
             for helper in self.tile_units_ordered(x, y) {
                 if helper.id == unit.id && unit.id != 0
-                    || !self.allied(unit.owner, helper.owner)
+                    || unit.owner != helper.owner
                     || !nearby_ids.insert(helper.id)
                 {
                     continue;

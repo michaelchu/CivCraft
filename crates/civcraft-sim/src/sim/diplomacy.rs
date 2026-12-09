@@ -52,7 +52,6 @@ pub enum Pact {
     #[default]
     War,
     Peace,
-    Alliance,
 }
 
 impl Pact {
@@ -60,7 +59,6 @@ impl Pact {
         match self {
             Self::War => "War",
             Self::Peace => "Peace",
-            Self::Alliance => "Alliance",
         }
     }
 }
@@ -401,7 +399,6 @@ pub(super) struct DiplomaticIntel {
 pub(super) struct DiplomaticMemory {
     pub(super) spam: i32,
     pub(super) asked_peace: i32,
-    pub(super) asked_alliance: i32,
     #[serde(default)]
     pub(super) asked_clause_after: i32,
     pub(super) strongest_pact: Pact,
@@ -595,7 +592,6 @@ impl Simulation {
         match pact {
             Pact::War => 0,
             Pact::Peace => 1,
-            Pact::Alliance => 2,
         }
     }
 
@@ -628,7 +624,6 @@ impl Simulation {
             let loss = 33
                 + match strongest {
                     Pact::Peace => 33,
-                    Pact::Alliance => 100,
                     Pact::War => 0,
                 };
             let relation = self

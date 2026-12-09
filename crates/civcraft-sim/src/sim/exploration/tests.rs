@@ -126,7 +126,7 @@ fn nonworker_autoexploration_does_not_start_unsolicited_cleanup() {
 }
 
 #[test]
-fn idle_ferry_recovery_uses_allied_harbors_and_native_regeneration_penalty() {
+fn idle_ferry_recovery_does_not_use_an_allys_harbor() {
     let mut game = world();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Sea;
@@ -135,7 +135,8 @@ fn idle_ferry_recovery_uses_allied_harbors_and_native_regeneration_penalty() {
     let ship = game.spawn_unit(1, UnitKind::Caravel, 10, 20);
     let near = offset_native_by_map(10, 20, 1, 0);
     let far = offset_native_by_map(10, 20, 0, 2);
-    game.sign_pact(1, 2, Pact::Alliance);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     for (owner, point) in [(1, near), (2, far)] {
         game.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
         game.create_city(owner, point.0, point.1);
@@ -147,8 +148,9 @@ fn idle_ferry_recovery_uses_allied_harbors_and_native_regeneration_penalty() {
         .buildings
         .push(Building::HARBOR);
     game.run_idle_ai_ferry(ship);
+    // Civ III alliances share no cities, harbors included.
     let unit = game.unit_by_id(ship).unwrap();
-    assert_eq!((unit.x, unit.y), far);
+    assert_ne!((unit.x, unit.y), far);
 }
 
 #[test]

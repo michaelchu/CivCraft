@@ -8,7 +8,8 @@ fn fixture() -> Simulation {
     game.players[1].ai = true;
     game.players[HUMAN].gold = 2000;
     game.players[1].gold = 0;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Alliance, 1, [6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.ally_for_test(HUMAN, 1);
     game.cities
         .iter_mut()
         .find(|city| city.owner == 1)

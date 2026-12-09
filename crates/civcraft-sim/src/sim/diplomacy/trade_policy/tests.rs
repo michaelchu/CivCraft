@@ -25,7 +25,8 @@ fn fixture() -> Simulation {
 #[test]
 fn an_ally_excluded_by_the_war_target_filter_can_sell_for_cash() {
     let mut game = fixture();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
     let before = [game.players[HUMAN].gold, game.players[1].gold];
     game.advance_diplomatic_offers_for(HUMAN);
     assert!(game.has_tech(HUMAN, writing()));
@@ -92,7 +93,7 @@ fn pending_human_offers_and_player_treasury_are_not_overwritten() {
     let mut game = fixture();
     game.players[HUMAN].ai = false;
     let offer = TreatyOffer {
-        pact: Some(Pact::Alliance),
+        pact: Some(Pact::Peace),
         ..Default::default()
     };
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().offer = Some(offer.clone());

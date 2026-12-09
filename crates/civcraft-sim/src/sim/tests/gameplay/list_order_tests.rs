@@ -36,7 +36,8 @@ impl Simulation {
         let old_city = self.cities[0].id;
         self.create_city(1, 22, 40);
         let new_city = self.cities[1].id;
-        self.sign_pact(HUMAN, 1, Pact::Alliance);
+        self.sign_pact(HUMAN, 1, Pact::Peace);
+        self.ally_for_test(HUMAN, 1);
         let old = self.spawn_unit(HUMAN, UnitKind::Warrior, p.0, p.1);
         self.units.last_mut().unwrap().home_city = Some(old_city);
         let recent = self.spawn_unit(1, UnitKind::Warrior, p.0, p.1);

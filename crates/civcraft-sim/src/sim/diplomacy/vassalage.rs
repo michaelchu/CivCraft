@@ -46,8 +46,10 @@ pub(in crate::sim) struct VassalState {
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Access deliberately does not confer alliance scoring or transport rights.
+    /// Units that share the map as one side: the owner's own and, as an
+    /// owner-approved exception, its vassal group. Civ III alliances do not.
     pub fn military_access(&self, a: usize, b: usize) -> bool {
-        self.allied(a, b) || self.same_vassal_group(a, b)
+        a == b || self.same_vassal_group(a, b)
     }
 
     pub fn same_vassal_group(&self, a: usize, b: usize) -> bool {

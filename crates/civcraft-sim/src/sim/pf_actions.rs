@@ -189,7 +189,7 @@ impl Simulation {
         }
         let city = self
             .city_at_cached(x, y)
-            .is_some_and(|city| !self.allied(owner, city.owner));
+            .is_some_and(|city| owner != city.owner);
         if self.any_unit_at(x, y, |unit| !self.at_war(owner, unit.owner)) {
             return false;
         }
@@ -233,11 +233,11 @@ impl Simulation {
         }
         let city = self
             .city_at_cached(x, y)
-            .is_some_and(|city| !self.allied(owner, city.owner));
+            .is_some_and(|city| owner != city.owner);
         let action = if city && kind == UnitKind::Explorer {
             PfAction::None
         } else {
-            let units = self.any_unit_at(x, y, |unit| !self.allied(owner, unit.owner));
+            let units = self.any_unit_at(x, y, |unit| owner != unit.owner);
             if units && !kind.is_civilian() {
                 if self.pf_attack_possible(kind, owner, x, y, seen) {
                     PfAction::Attack
@@ -274,8 +274,7 @@ impl Simulation {
             // Units can act from transport scope; native/city scope also permits actions.
             self.pf_native_tile(actor.kind, actor.x, actor.y)
                 || self.any_city_at(actor.x, actor.y, |city| {
-                    self.allied(actor.owner, city.owner)
-                        || Self::pf_class_can_occupy_city(actor.kind)
+                    actor.owner == city.owner || Self::pf_class_can_occupy_city(actor.kind)
                 })
                 || actor.transport.is_some()
                 || self.boarding_target(actor, actor.x, actor.y).is_some()

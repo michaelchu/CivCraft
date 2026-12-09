@@ -230,7 +230,8 @@ impl Simulation {
             return None;
         }
         let mut clauses = vec![-i64::from(give.gold), i64::from(receive.gold)];
-        if after == Pact::Alliance
+        if after == Pact::Peace
+            && self.allied(owner, other)
             && give == &diplomacy::Concessions::default().set_gold(give.gold)
             && receive == &diplomacy::Concessions::default()
             && give.gold <= self.diplomatic_aid_allowance(owner, other)
@@ -287,7 +288,7 @@ impl Simulation {
         map: TreatyMap,
         after: Pact,
     ) -> i64 {
-        if after == Pact::Alliance {
+        if after == Pact::Peace && self.allied(owner, other) {
             // The default AI treats both maps as useless to an ally.
             return 0;
         }
@@ -314,7 +315,7 @@ impl Simulation {
             }
             TreatyMap::World => {
                 40 * city_count.max(1)
-                    * if matches!(self.pact(owner, other), Pact::Peace | Pact::Alliance) {
+                    * if self.pact(owner, other) == Pact::Peace {
                         1
                     } else {
                         2

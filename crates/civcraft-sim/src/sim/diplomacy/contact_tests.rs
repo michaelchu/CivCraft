@@ -36,7 +36,7 @@ fn finite_contact_expires_and_only_physical_events_refresh_it() {
     assert!(game.can_negotiate(1));
     game.diplomacy_test_tick(20);
     assert!(!game.can_negotiate(1));
-    assert!(!game.negotiate(1, Pact::Alliance));
+    assert!(!game.negotiate(1, Pact::Peace));
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].first_contact, first);
     let city = game.cities.iter().find(|city| city.owner == 1).unwrap();
     let (x, y) = (city.x, city.y);
@@ -170,8 +170,10 @@ fn nuclear_actions_apply_selected_success_casus_belli_after_the_blast() {
 #[test]
 fn first_contact_skips_the_first_decrement_and_common_allies_start_at_peace() {
     let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
-    game.sign_pact(1, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.ally_for_test(HUMAN, 2);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     game.diplomacy.relations.remove(&(HUMAN, 1));
     game.diplomacy.contact_until.remove(&(HUMAN, 1));
     game.make_diplomatic_contact(HUMAN, 1);

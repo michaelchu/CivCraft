@@ -371,7 +371,7 @@ impl Simulation {
                 .iter()
                 .filter(|other| {
                     other.id != city.id
-                        && self.allied(city.owner, other.owner)
+                        && city.owner == other.owner
                         && self
                             .map_wrap
                             .step_distance(city.x, city.y, other.x, other.y)
@@ -748,7 +748,7 @@ impl Simulation {
             };
             let carrier = self.units.iter().find(|ship| {
                 (ship.x, ship.y) == (x, y)
-                    && self.allied(plane.owner, ship.owner)
+                    && plane.owner == ship.owner
                     && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, plane.kind)
             });
             let mut staged = plane.clone();
@@ -903,14 +903,14 @@ impl Simulation {
         let mut bases: Vec<_> = self
             .cities
             .iter()
-            .filter(|c| self.allied(aircraft.owner, c.owner))
+            .filter(|c| aircraft.owner == c.owner)
             .map(|c| (c.x, c.y))
             .chain(static_sites.iter().copied().filter(|&(x, y)| {
                 let tile = self.tile(x, y);
                 tile.known_by[aircraft.owner]
                     && matches!(tile.base, Some(Base::Airstrip | Base::Airbase))
             }))
-            .filter(|&(x, y)| !self.any_unit_at(x, y, |u| !self.allied(aircraft.owner, u.owner)))
+            .filter(|&(x, y)| !self.any_unit_at(x, y, |u| aircraft.owner != u.owner))
             .collect();
         drop(static_sites);
         bases.sort_unstable_by_key(|&(x, y)| self.map_wrap.index(x, y));
@@ -920,7 +920,7 @@ impl Simulation {
             .iter()
             .filter(|ship| {
                 ship.kind.can_carry(aircraft.kind)
-                    && self.allied(aircraft.owner, ship.owner)
+                    && aircraft.owner == ship.owner
                     && (aircraft.transport == Some(ship.id)
                         || self.cargo_count(ship.id) < ship.kind.transport_capacity())
             })

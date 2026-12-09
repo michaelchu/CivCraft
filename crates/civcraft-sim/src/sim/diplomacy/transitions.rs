@@ -58,21 +58,8 @@ impl Simulation {
         }
         // Every final pact is computed before mutation. A raw write
         // cannot recursively propagate.
-        let split: Vec<_> = changes
-            .iter()
-            .filter(|c| self.pact(c.first, c.second) == Pact::Alliance && c.pact != Pact::Alliance)
-            .map(|c| (c.first, c.second))
-            .collect();
         for change in &changes {
             self.set_pact_state(change.first, change.second, change.pact);
-        }
-        for (a, b) in split {
-            self.resolve_split_stacks(a, b);
-        }
-        for change in changes {
-            if change.pact == Pact::War {
-                self.break_mutual_alliances_after_war(change.first, change.second);
-            }
         }
         self.refresh_visibility();
     }

@@ -119,7 +119,7 @@ impl Simulation {
 
     #[cfg(test)]
     pub fn map_trade_price(&self, seller: usize, buyer: usize, map: TreatyMap, pact: Pact) -> i32 {
-        if pact == Pact::Alliance {
+        if pact == Pact::Peace && self.allied(seller, buyer) {
             return 0;
         }
         let cities = |owner| {
@@ -474,7 +474,7 @@ impl Simulation {
             ..TreatyOffer::default()
         };
         let after = pact.unwrap_or_else(|| self.pact(a, b));
-        if matches!(after, Pact::Peace | Pact::Alliance) {
+        if after == Pact::Peace {
             let proposer = if a == HUMAN { b } else { a };
             let recipient = if proposer == a { b } else { a };
             offer.terms = self.technology_exchange_terms(proposer, recipient, after);
@@ -572,7 +572,6 @@ impl Simulation {
                 .entry((owner, other))
                 .or_insert_with(|| DiplomaticMemory::for_pair(owner, other));
             memory.asked_peace = memory.asked_peace.saturating_sub(1).max(0);
-            memory.asked_alliance = memory.asked_alliance.saturating_sub(1).max(0);
             memory.spam = memory.spam.saturating_sub(1).max(0);
             if let Some(warning) = self.ai.memory.space_warnings.get_mut(&(owner, other)) {
                 *warning = warning.saturating_sub(1).max(0);
@@ -644,7 +643,6 @@ impl Simulation {
             let memory = &self.ai.memory.diplomatic_memory[&(owner, other)];
             let asked = match pact {
                 Pact::Peace => memory.asked_peace,
-                Pact::Alliance => memory.asked_alliance,
                 Pact::War => 0,
             };
             if !self.players[other].ai && asked > 0 {
@@ -663,7 +661,6 @@ impl Simulation {
                     .unwrap();
                 match pact {
                     Pact::Peace => memory.asked_peace = 12,
-                    Pact::Alliance => memory.asked_alliance = 13,
                     Pact::War => {}
                 }
             }

@@ -49,7 +49,7 @@ fn capitulation_uses_the_player_command_and_preserves_ownership() {
     assert!(!game.apply(Command::CancelPact(1)));
     assert!(!game.cancel_pact(1, 2));
     let peace = TreatyOffer {
-        pact: Some(Pact::Alliance),
+        pact: Some(Pact::Peace),
         ..Default::default()
     };
     assert!(!game.execute_offer(1, 2, &peace));
@@ -97,7 +97,8 @@ fn voluntary_submission_inherits_wars_and_conflicts_fail_without_mutation() {
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     assert!(game.at_war(0, 2));
     let mut game = fixture();
-    game.sign_pact(0, 2, Pact::Alliance);
+    game.sign_pact(0, 2, Pact::Peace);
+    game.ally_for_test(0, 2);
     game.sign_pact(1, 2, Pact::War);
     let before = game.encode_campaign().unwrap();
     assert!(

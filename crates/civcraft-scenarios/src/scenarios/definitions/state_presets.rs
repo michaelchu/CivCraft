@@ -39,7 +39,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
                 id: "germany",
                 technologies: Some(&[Tech::MONARCHY]),
             },
-            // Keep a third civilization alive so the alliance doesn't end the game.
+            // Keep a third civilization alive so peace doesn't end the game.
             CivPreset {
                 id: "rome",
                 technologies: Some(&[]),
@@ -59,7 +59,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let from = world.city(REPUBLIC, capital, 1);
     let to = world.city(MONARCHY, remote, 1);
     world.city(2, (31, 42), 1);
-    world.diplomacy(REPUBLIC, MONARCHY, Pact::Alliance, 1, [7500, 7500]);
+    world.diplomacy(REPUBLIC, MONARCHY, Pact::Peace, 1, [7500, 7500]);
     world.embassy(REPUBLIC, MONARCHY);
     world.trade_route(from, to, GOODS);
     world.finish();

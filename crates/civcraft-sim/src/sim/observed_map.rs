@@ -367,7 +367,7 @@ impl Simulation {
             let index = self.map_wrap.index(target.x, target.y);
             let (main, stealth) = self.observer_sight_layers(observer);
             return main[index]
-                && (self.allied(observer, target.owner) || !requires_detection || stealth[index]);
+                && (observer == target.owner || !requires_detection || stealth[index]);
         }
         let givers_mask = self.vision_givers_mask(observer);
         if givers_mask == 0 {
@@ -390,9 +390,7 @@ impl Simulation {
                 self.unit_vision_radius_sq_for(viewer.owner, viewer.kind, viewer.x, viewer.y);
             visible |= self.within_vision_distance_sq(distance, radius_sq);
             stealth_visible |= self.within_vision_distance_sq(distance, radius_sq.clamp(0, 2));
-            if visible
-                && (self.allied(observer, target.owner) || !requires_detection || stealth_visible)
-            {
+            if visible && (observer == target.owner || !requires_detection || stealth_visible) {
                 return true;
             }
         }
@@ -412,11 +410,7 @@ impl Simulation {
             );
             if distance_visible {
                 visible = true;
-                if visible
-                    && (self.allied(observer, target.owner)
-                        || !requires_detection
-                        || stealth_visible)
-                {
+                if visible && (observer == target.owner || !requires_detection || stealth_visible) {
                     return true;
                 }
             }

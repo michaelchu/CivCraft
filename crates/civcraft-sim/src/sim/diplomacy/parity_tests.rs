@@ -39,15 +39,14 @@ fn right_of_passage_lets_soldiers_stay_after_peace() {
     game.tile_mut(12, 23).terrain = Terrain::Grassland;
     let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
     game.tile_mut(12, 23).owner = Some(1);
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::War);
     game.add_deal(super::deals::Deal {
         parties: (HUMAN, 1),
         passage: [false, true],
         started: game.turn,
         ..Default::default()
     });
-    assert!(game.cancel_pact(HUMAN, 1));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     let unit = game.unit_by_id(warrior).unwrap();
     assert_eq!((unit.x, unit.y), (12, 23));
 }
@@ -125,18 +124,27 @@ fn audit_reference_city_offer_can_reveal_an_unknown_owned_city() {
 #[test]
 fn audit_matching_first_contact_without_visual_preemption() {
     let mut game = peaceful_fixture();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    game.sign_pact(1, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     game.diplomacy.relations.remove(&(HUMAN, 2));
     game.make_diplomatic_contact(HUMAN, 2);
     assert_eq!(game.pact(HUMAN, 2), Pact::Peace);
 }
 
+/// A Military Alliance is a deal: once its term is over it can be cancelled,
+/// and the two stay at peace.
 #[test]
-fn leaving_an_alliance_falls_back_to_peace() {
+fn ending_an_alliance_deal_keeps_the_peace() {
     let mut game = peaceful_fixture();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    assert!(game.cancel_pact(HUMAN, 1));
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
+    let id = game.deals_between(HUMAN, 1).next().unwrap().id;
+    assert!(!game.cancel_deal(HUMAN, id), "not before its term is over");
+    game.turn += super::deals::DEAL_TURNS;
+    assert!(game.cancel_deal(HUMAN, id));
+    assert!(!game.allied(HUMAN, 1));
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }
 
@@ -146,7 +154,11 @@ fn war_ends_with_a_peace_treaty_directly() {
     game.sign_pact(HUMAN, 1, Pact::War);
     assert_eq!(game.next_pact(HUMAN, 1), Some(Pact::Peace));
     game.sign_pact(HUMAN, 1, Pact::Peace);
-    assert_eq!(game.next_pact(HUMAN, 1), Some(Pact::Alliance));
+    assert_eq!(
+        game.next_pact(HUMAN, 1),
+        None,
+        "alliances are clauses, not a pact"
+    );
     game.turn += 100;
     game.advance_diplomacy();
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace, "peace never runs out");
@@ -157,7 +169,8 @@ fn technology_clauses_append_remove_and_execute_atomically() {
     let mut game = peaceful_fixture();
     game.players[HUMAN].known.clear();
     game.players[1].known = vec![Tech::ALPHABET, Tech::POTTERY];
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
     let terms = Concessions::default()
         .add_technology(Tech::ALPHABET)
         .add_technology(Tech::POTTERY)
@@ -226,17 +239,14 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
     game.players[2].ai = true;
     game.players[HUMAN].ai = true;
     game.players[1].ai = true;
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
     game.sign_pact(HUMAN, 2, Pact::Peace);
     game.sign_pact(1, 2, Pact::Peace);
     for pair in [(HUMAN, 1), (HUMAN, 2), (1, 2)] {
         let relation = game.diplomacy.relations.get_mut(&pair).unwrap();
         relation.first_contact = Some(game.turn);
-        relation.pact = if pair == (HUMAN, 1) {
-            Pact::Alliance
-        } else {
-            Pact::Peace
-        };
+        relation.pact = Pact::Peace;
         relation.trust = [3000; 2];
     }
     game.ai
@@ -277,6 +287,4 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
         })
         .unwrap();
     assert!(agreement.sequence < war.sequence);
-    assert_eq!(game.pact(HUMAN, 2), Pact::Alliance);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }

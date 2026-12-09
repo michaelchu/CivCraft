@@ -69,7 +69,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.treasury(PARTNER, 0);
     world.treasury(SUBJECT, 500);
     world.last_science(SUBJECT, 20);
-    world.diplomacy(SUBJECT, PARTNER, Pact::Alliance, 1, [6000; 2]);
+    world.diplomacy(SUBJECT, PARTNER, Pact::Peace, 1, [6000; 2]);
     world.embassy(SUBJECT, PARTNER);
     // After the first peaceful attitude update, trust falls between the two
     // optional-war thresholds.

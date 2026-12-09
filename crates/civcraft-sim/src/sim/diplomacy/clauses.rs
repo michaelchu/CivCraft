@@ -22,6 +22,10 @@ const PASSAGE_FRIEND_LOVE: i64 = 100;
 const ALLY_GAINED_VALUE: i64 = 120;
 const WILLING_WAR_COST: i64 = 60;
 const WAR_COST: i64 = 600;
+/// Love below which the AI will not go to war beside another nation: the
+/// threshold the former alliance pact asked for ("We simply do not trust you
+/// with an alliance yet").
+const ALLIANCE_TRUST_LOVE: i32 = 100;
 /// Turns before a computer player raises these pacts with someone again.
 const CLAUSE_ASK_TURNS: i32 = 30;
 /// What an introduction is worth to either side.
@@ -217,7 +221,16 @@ impl Simulation {
             values.push(PROTECTION_LOVE_WEIGHT * (love - PROTECTION_BREAK_EVEN_LOVE));
         }
         for &target in give.alliances() {
-            if hostile {
+            // The trust the AI used to ask of the former alliance pact: no
+            // recent breach, enough love, and no ally among its enemies.
+            if hostile
+                || self.relationship_caution(owner, other)
+                || self.diplomatic_love(owner, other) < ALLIANCE_TRUST_LOVE
+                || self
+                    .diplomatic_intel(owner, other)
+                    .allied_with_enemy
+                    .is_some()
+            {
                 return None;
             }
             values.push(if self.at_war(owner, target) {

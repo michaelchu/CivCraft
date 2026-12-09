@@ -770,13 +770,7 @@ impl<'a> SimulationRequirementContext<'a> {
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
         let same = owner == other;
-        let pact = || {
-            if same {
-                Pact::Alliance
-            } else {
-                self.simulation.pact(owner, other)
-            }
-        };
+        let pact = || (!same).then(|| self.simulation.pact(owner, other));
         if name.eq_ignore_ascii_case("foreign") {
             Ok(!same)
         } else if name.eq_ignore_ascii_case("domestic") {
@@ -797,11 +791,13 @@ impl<'a> SimulationRequirementContext<'a> {
             // Freeciv DiplRel=War asks for the diplomatic state itself; the
             // `Never Met` relation is a separate universal. Players may be at
             // war before the campaign has recorded a contact event.
-            Ok(pact() == Pact::War)
+            Ok(pact() == Some(Pact::War))
         } else if name.eq_ignore_ascii_case("peace") {
-            Ok(pact() == Pact::Peace)
+            Ok(pact() == Some(Pact::Peace))
         } else if name.eq_ignore_ascii_case("alliance") {
-            Ok(pact() == Pact::Alliance)
+            // Civ III alliances share nothing on the map; only a player
+            // stands in Freeciv's alliance relation with itself.
+            Ok(same)
         } else if name.eq_ignore_ascii_case("has real embassy") {
             Ok(self.simulation.has_real_embassy(owner, other))
         } else if name.eq_ignore_ascii_case("team") {

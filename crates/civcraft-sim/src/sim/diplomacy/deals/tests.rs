@@ -591,9 +591,9 @@ fn price_trims_what_it_does_not_need() {
 #[test]
 fn refused_pact_has_no_price() {
     let (game, _) = asking_for_gold();
-    assert!(game.pact_refusal(1, HUMAN, Pact::Alliance).is_some());
+    assert!(game.pact_refusal(1, HUMAN, Pact::Peace).is_some());
     let wanted = TreatyOffer {
-        pact: Some(Pact::Alliance),
+        pact: Some(Pact::Peace),
         ..TreatyOffer::default()
     };
     assert_eq!(game.asking_price(1, &wanted), None);

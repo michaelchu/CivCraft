@@ -24,7 +24,7 @@ impl Simulation {
         if observer >= self.players.len() {
             return false;
         }
-        if unit.transport.is_some() && !self.allied(observer, unit.owner) {
+        if unit.transport.is_some() && observer != unit.owner {
             return false;
         }
         if self.cities.iter().any(|city| {
@@ -68,7 +68,7 @@ mod tests {
     }
 
     #[test]
-    fn stealth_needs_detection_and_cargo_requires_an_alliance() {
+    fn stealth_needs_detection_and_cargo_stays_hidden_even_from_allies() {
         let mut game = observers();
         let id = game.spawn_unit(HUMAN, UnitKind::Submarine, 22, 24);
         assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
@@ -81,8 +81,10 @@ mod tests {
             .unwrap()
             .transport = Some(transport);
         assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
-        game.sign_pact(HUMAN, 1, Pact::Alliance);
-        assert!(game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
+        // Civ III alliances share no sight.
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.ally_for_test(HUMAN, 1);
+        assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
     }
 
     #[test]
@@ -91,7 +93,9 @@ mod tests {
         let id = game.spawn_unit(1, UnitKind::Warrior, 8, 24);
         // common/player.c checks city visibility before its allied-unit return.
         assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
-        game.sign_pact(HUMAN, 1, Pact::Alliance);
-        assert!(game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
+        // An alliance opens no foreign city to view.
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.ally_for_test(HUMAN, 1);
+        assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
     }
 }

@@ -1,6 +1,7 @@
 //! Faith-only counterfactuals exercise actual treaty acceptance and war planning.
 use super::{Check, Scenario, ScenarioRun};
 use crate::{
+    rules::Tech,
     scenarios::{Control, RuntimeWorld, ScenarioKind},
     sim::{
         FaithPolicy, HUMAN, Pact, Simulation, TreatyOffer, drive::Drive, fixtures::WorldBuilder,
@@ -8,6 +9,9 @@ use crate::{
     world::GeneratedMap,
 };
 use serde_json::{Value, json};
+
+/// The third nation the human proposes to fight beside nation 1.
+const ALLIANCE_TARGET: usize = 2;
 
 #[derive(Clone, Copy, Debug)]
 enum Case {
@@ -50,6 +54,11 @@ fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     w.diplomacy(HUMAN, 1, Pact::Peace, 1, [trust, trust]);
     w.embassy(HUMAN, 1);
     w.embassy(1, HUMAN);
+    // A Military Alliance against the third nation needs Writing and contact.
+    for owner in [HUMAN, 1] {
+        w.add_technology(owner, Tech::WRITING);
+        w.diplomacy(owner, ALLIANCE_TARGET, Pact::Peace, 1, [0, 0]);
+    }
     w.treasury(HUMAN, 10000);
     w.finish();
     assert!(g.found_religion(HUMAN, ids[0], 1));
@@ -106,10 +115,8 @@ impl ScenarioRun for Audit {
         if completed != 0 || matches!(self.case, Case::War) {
             return;
         }
-        let mut offer = TreatyOffer {
-            pact: Some(Pact::Alliance),
-            ..Default::default()
-        };
+        let mut offer = TreatyOffer::default();
+        offer.terms = offer.terms.map(|terms| terms.add_alliance(ALLIANCE_TARGET));
         offer.terms[0] = offer.terms[0].set_gold(5000);
         // Use the human treaty command and the AI's actual acceptance policy;
         // never force an alliance via execute_offer/sign_pact.
@@ -129,7 +136,7 @@ impl ScenarioRun for Audit {
                 && ((event.payload["actor"] == 1 && event.payload["other"] == HUMAN)
                     || (event.payload["actor"] == HUMAN && event.payload["other"] == 1))
                 && (event.payload["action"] == "war_plan_started"
-                    || event.payload["current"] == "Alliance")
+                    || event.payload["action"] == "deal_started")
             {
                 self.events += 1;
             }
@@ -148,15 +155,15 @@ impl ScenarioRun for Audit {
         self.result = match self.case {
             Case::Shared => {
                 self.accepted == [true, false]
-                    && main.pact == Some(Pact::Alliance)
-                    && control.pact == Some(Pact::Peace)
+                    && g.allied(HUMAN, 1)
+                    && !self.control.allied(HUMAN, 1)
                     && main.religion_attitude == [4, 4]
                     && control.religion_attitude == [0, 0]
             }
             Case::Different | Case::Tolerant => {
                 self.accepted == [false, true]
-                    && main.pact == Some(Pact::Peace)
-                    && control.pact == Some(Pact::Alliance)
+                    && !g.allied(HUMAN, 1)
+                    && self.control.allied(HUMAN, 1)
                     && main.religion_attitude == [-4, -4]
                     && control.religion_attitude
                         == if matches!(self.case, Case::Tolerant) {

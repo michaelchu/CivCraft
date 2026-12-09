@@ -189,7 +189,8 @@ fn hatred_prepares_war_and_stubbornness_expires_separately() {
 fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
     let mut game = war_planning_game();
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 3000;
-    game.sign_pact(1, 2, Pact::Alliance);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     assert!(!game.diplomacy.relations.contains_key(&(HUMAN, 2)));
     game.refresh_diplomatic_intelligence();
     game.advance_ai_war_plans();
@@ -222,7 +223,8 @@ fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
 fn war_against_an_allys_enemy_is_aborted_when_the_obligation_ends() {
     let mut game = war_planning_game();
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 3000;
-    game.sign_pact(1, 2, Pact::Alliance);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     game.diplomacy
         .relations
         .entry((HUMAN, 2))
@@ -256,7 +258,8 @@ fn war_preparation_and_hostile_alliances_block_peacetime_love() {
     game.advance_ai_love();
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 960);
     game.ai.memory.war_plans.clear();
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.ally_for_test(HUMAN, 2);
     game.diplomacy
         .relations
         .entry((1, 2))
@@ -376,7 +379,8 @@ fn economic_crisis_blocks_optional_wars_but_preserves_ally_obligations() {
     assert_eq!(crisis.ai_war_countdown(1, HUMAN), -1);
 
     crisis.make_diplomatic_contact(1, 2);
-    crisis.sign_pact(1, 2, Pact::Alliance);
+    crisis.sign_pact(1, 2, Pact::Peace);
+    crisis.ally_for_test(1, 2);
     crisis.make_diplomatic_contact(HUMAN, 2);
     crisis.sign_pact(HUMAN, 2, Pact::War);
     crisis.refresh_diplomatic_intelligence();
@@ -514,7 +518,8 @@ fn alliance_and_space_wars_stage_during_countdown_without_blocking_declaration()
         }
         game.spawn_unit(1, UnitKind::Spearman, 12, 24);
         if matches!(reason, WarReason::Alliance) {
-            game.sign_pact(1, 2, Pact::Alliance);
+            game.sign_pact(1, 2, Pact::Peace);
+            game.ally_for_test(1, 2);
             game.diplomacy
                 .relations
                 .entry((HUMAN, 2))

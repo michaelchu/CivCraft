@@ -258,9 +258,10 @@ impl Simulation {
                     && (other.owner == original || other.owner == rebel)
                     && (other.x, other.y) == (unit.x, unit.y)
             });
-            let foreign_city = self.cities.iter().any(|city| {
-                (city.x, city.y) == (unit.x, unit.y) && !self.allied(city.owner, unit.owner)
-            });
+            let foreign_city = self
+                .cities
+                .iter()
+                .any(|city| (city.x, city.y) == (unit.x, unit.y) && city.owner != unit.owner);
             if !wrong_transport && !mixed && !foreign_city {
                 continue;
             }

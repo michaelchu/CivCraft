@@ -305,7 +305,7 @@ impl Simulation {
             traveler.moves_left = step_remaining;
             let port = route_zone_cache
                 .city_at(self, x, y)
-                .is_some_and(|city| self.allied(city.owner, founder.owner) && self.is_port(city));
+                .is_some_and(|city| city.owner == founder.owner && self.is_port(city));
             for pickup in port.then_some((x, y)).into_iter().chain(
                 self.map_wrap.eight_way_neighbors(x, y).filter(|&(sx, sy)| {
                     self.tile(sx, sy).terrain.is_water()

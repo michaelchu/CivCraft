@@ -33,9 +33,11 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let mut world = WorldBuilder::new(game);
     world.founding_city(HUMAN, (8, 20));
     world.ai_control(HUMAN, true);
-    world.diplomacy(HUMAN, 1, Pact::Alliance, turn, [6000; 2]);
+    world.diplomacy(HUMAN, 1, Pact::Peace, turn, [6000; 2]);
     world.diplomacy(HUMAN, 2, Pact::War, turn, [0; 2]);
     world.diplomacy(1, 2, Pact::Peace, turn, [0; 2]);
+    world.end_deals(1, 2);
+    world.military_alliance(HUMAN, 1, 2);
     let trust = game
         .observe_diplomacy()
         .into_iter()
@@ -63,12 +65,15 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     ));
     // A separate branch removes the ally-war justification.
     let mut breach = game.clone();
-    WorldBuilder::new(&mut breach).diplomacy(HUMAN, 2, Pact::Peace, turn, [0; 2]);
-    WorldBuilder::new(&mut breach).diplomacy(1, 2, Pact::Alliance, turn, [6000; 2]);
+    let mut world = WorldBuilder::new(&mut breach);
+    world.end_deals(HUMAN, 1);
+    world.diplomacy(HUMAN, 2, Pact::Peace, turn, [0; 2]);
+    world.diplomacy(1, 2, Pact::Peace, turn, [6000; 2]);
+    world.military_alliance(1, 2, HUMAN);
     breach.declare_ai_war_now(1, 2);
     checks.push((
         "betrayal_counted_once",
         breach.observe_relationship(2, 1).grievance == breach_grievance,
-        "Alliance-to-peace-to-war is one unjustified betrayal".into(),
+        "Breaking an alliance by declaring war is one unjustified betrayal".into(),
     ));
 }

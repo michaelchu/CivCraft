@@ -134,14 +134,21 @@ campaign is loaded; do not reset an existing war to peace.
 
 The owner decided on 2026-12-09 to remove Freeciv's Ceasefire and Armistice
 states, which Civ III does not have (Conquests `diplomacy.txt` `#AGREEMENTS`
-lists a Peace Treaty and no ceasefire). Pacts are War, Peace and Alliance, and
-none of them runs out: there is no treaty timer.
+lists a Peace Treaty and no ceasefire). Pacts are War and Peace, and neither
+runs out: there is no treaty timer.
+
+The owner decided on 2026-12-09 to remove Freeciv's standing Alliance pact as
+well. Civ III's Military Alliance is an agreement to "declare war on a
+despised third party" (Conquests Civilopedia `GCON_Agreements`), not a state
+between two civilizations. `allied(a, b)` means a running alliance deal
+between them; it grants no shared vision, stacking, city entry, refuelling or
+transport. Only a civilization's own units share its tiles and cities (and a
+vassal group's, through `military_access`).
 
 - A Peace Treaty ends a war at once. Each side's military units inside the
   other's borders go home to their nearest city (`withdraw_units_after_peace`),
   unless Right of Passage lets them stay; one with no city is disbanded.
-  Civilians stay. The same happens when an alliance is cancelled, which falls
-  back to Peace, and when a vassal becomes independent.
+  Civilians stay. The same happens when a vassal becomes independent.
 - Restarting a war is always a declaration, with its incident, provocation
   and aggressor record.
 - There is no Senate (owner-confirmed 2026-12-09; the Conquests Civilopedia
@@ -245,7 +252,13 @@ are cancelled on the Active list.
   declares war on the aggressor (a forced declaration), unless
   it is allied to, protected by, or in a vassal group with the aggressor.
   Forced declarations never set off further protection, so there are no chains.
-- **Military Alliance** is the existing `Pact::Alliance`; it implies access.
+- **Military Alliance** is a clause naming a target (`Deal.alliance`). Signing
+  it declares war on the target for any side not already at war with it; it
+  needs Peace between the allies and lasts at least `DEAL_TURNS`. A separate
+  peace with the target, or cancelling early, breaks the deal and every
+  civilization in contact remembers it. The AI agrees only with love of at
+  least `ALLIANCE_TRUST_LOVE`, no relationship caution and no ally among its
+  enemies. Allies still need Right of Passage to enter each other's land.
 - **Trade Embargo**: the giver stops trading with a third civilization it knows
   and is not allied to. While it runs, no treaty clause that moves value (gold,
   technology, maps, cities, resources, contacts, workers, embassy) and no trade

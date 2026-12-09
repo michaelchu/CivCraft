@@ -284,7 +284,7 @@ impl Simulation {
         if relation.cause_until[usize::from(owner > other)] > self.turn {
             return false;
         }
-        pact == Pact::Alliance
+        self.allied(owner, other)
             || (pact == Pact::Peace && {
                 let history = self.relationship_memory(other, owner);
                 history.commerce > 0 || history.loyalty > 0

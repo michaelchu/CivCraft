@@ -635,9 +635,9 @@ fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, at: Rect) {
         .and_then(|id| art.heads.get(id));
     // Rows are happy, neutral and angry.
     let mood = match leader.pact {
-        Pact::Alliance => 0.0,
+        _ if leader.allied => 0.0,
         Pact::War => 2.0,
-        _ => 1.0,
+        Pact::Peace => 1.0,
     };
     match head {
         Some(head) => sprite(

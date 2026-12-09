@@ -236,7 +236,7 @@ impl Simulation {
         for (index, city) in targets.iter().enumerate() {
             city_at[self.map_wrap.index(city.x, city.y)] = Some(index);
             undefended.push(!self.any_unit_at(city.x, city.y, |u| {
-                u.kind.stats().defense > 0 && !self.allied(owner, u.owner)
+                u.kind.stats().defense > 0 && owner != u.owner
             }));
         }
         let any_undefended = undefended.iter().any(|&u| u);

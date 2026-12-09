@@ -274,11 +274,10 @@ impl Simulation {
             ))
             + self.building_happiness_want_with_luxury(city, building, forecast.luxury)
             + if building == Building::SAM_BATTERY
-                && !self.units.iter().any(|u| {
-                    u.owner != city.owner
-                        && u.kind.is_aircraft()
-                        && !self.allied(city.owner, u.owner)
-                })
+                && !self
+                    .units
+                    .iter()
+                    .any(|u| u.owner != city.owner && u.kind.is_aircraft() && city.owner != u.owner)
             {
                 0.0
             } else {

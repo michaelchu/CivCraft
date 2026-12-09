@@ -386,11 +386,11 @@ impl Simulation {
             .iter()
             .filter(|unit| {
                 affected.contains(&(unit.x, unit.y))
-                    && (!self.allied(buyer, unit.owner)
+                    && (buyer != unit.owner
                         || unit.transport.is_some_and(|id| {
-                            self.units.iter().any(|carrier| {
-                                carrier.id == id && !self.allied(unit.owner, carrier.owner)
-                            })
+                            self.units
+                                .iter()
+                                .any(|carrier| carrier.id == id && unit.owner != carrier.owner)
                         }))
             })
             .map(|unit| unit.id)
@@ -421,10 +421,11 @@ impl Simulation {
                 && self
                     .cities
                     .iter()
-                    .all(|city| (city.x, city.y) != (x, y) || self.allied(unit.owner, city.owner))
-                && self.units.iter().all(|other| {
-                    (other.x, other.y) != (x, y) || self.allied(unit.owner, other.owner)
-                })
+                    .all(|city| (city.x, city.y) != (x, y) || unit.owner == city.owner)
+                && self
+                    .units
+                    .iter()
+                    .all(|other| (other.x, other.y) != (x, y) || unit.owner == other.owner)
             {
                 destinations.push((x, y));
             }
@@ -706,7 +707,7 @@ impl Simulation {
             };
             if unit.kind.is_fixed_wing_aircraft()
                 && unit.owner != new_owner
-                && !self.allied(new_owner, unit.owner)
+                && new_owner != unit.owner
             {
                 self.remove_units_with_cargo_because(
                     vec![unit.id],
@@ -717,9 +718,9 @@ impl Simulation {
             if unit.owner == old_owner {
                 let rehome = rehome_center_ids.contains(id);
                 self.transfer_city_center_unit(&unit, new_owner, city_id, rehome);
-            } else if unit.owner != new_owner && !self.allied(new_owner, unit.owner) {
-                // transfer_city_units resolves third-party units that are not
-                // allied to the new city owner through Freeciv's bounce path.
+            } else if unit.owner != new_owner {
+                // Every third party's units leave a captured city; Civ III
+                // allies share no cities.
                 self.bounce_unit(unit.id);
             }
         }
@@ -819,7 +820,7 @@ impl Simulation {
                 self.cargo_count(carrier.id) > 0
                     && self
                         .city_at(carrier.x, carrier.y)
-                        .is_some_and(|city| !self.allied(owner, city.owner))
+                        .is_some_and(|city| owner != city.owner)
             })
             .map(|carrier| carrier.id)
             .collect::<Vec<_>>();
@@ -835,7 +836,7 @@ impl Simulation {
                 let Some(cargo) = self.unit_by_id(cargo_id).cloned() else {
                     continue;
                 };
-                if !self.allied(owner, cargo.owner)
+                if owner != cargo.owner
                     && self.unit_can_survive_at_tile(&cargo, carrier.x, carrier.y)
                     && let Some(index) = self.unit_index_by_id(cargo_id)
                 {
@@ -857,7 +858,7 @@ impl Simulation {
             let Some(city) = self.city_at(unit.x, unit.y) else {
                 continue;
             };
-            if self.allied(owner, city.owner) {
+            if owner == city.owner {
                 continue;
             }
             let carried_by_own_unit = unit.transport.is_some_and(|carrier_id| {

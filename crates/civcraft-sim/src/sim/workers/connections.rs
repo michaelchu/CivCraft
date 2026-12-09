@@ -62,7 +62,7 @@ impl Simulation {
                     if unit.owner == owner {
                         unit.kind.is_worker() && unit.work_left == 0 && !(ai || unit.automated)
                     } else {
-                        !self.allied(owner, unit.owner)
+                        owner != unit.owner
                     }
                 })
         };

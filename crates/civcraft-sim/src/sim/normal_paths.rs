@@ -341,7 +341,7 @@ impl NormalPaths {
             map.nodes[start].scope |= TRANSPORT;
             let at_port = sim
                 .city_at(unit.x, unit.y)
-                .is_some_and(|city| sim.allied(unit.owner, city.owner))
+                .is_some_and(|city| unit.owner == city.owner)
                 || Self::native_base(sim, ship.kind, unit.x, unit.y);
             let can_disembark =
                 at_port || sim.ruleset_unit_can_disembark_fail_closed(unit.kind, ship.kind);

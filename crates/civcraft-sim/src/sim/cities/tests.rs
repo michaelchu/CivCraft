@@ -366,25 +366,21 @@ fn native_leaders_do_not_inherit_foreign_unique_or_king_flags() {
 }
 
 #[test]
-fn conquest_bounces_hostile_third_party_units_but_keeps_allied_units_at_center() {
-    let (mut hostile_game, _, attacker, center) = conquest_fixture();
-    let hostile_id = hostile_game.spawn_unit(2, UnitKind::Warrior, center.0, center.1);
+fn conquest_bounces_every_third_party_unit_from_the_center_even_an_allys() {
+    for allied in [false, true] {
+        let (mut game, _, attacker, center) = conquest_fixture();
+        if allied {
+            game.sign_pact(HUMAN, 2, Pact::Peace);
+            game.ally_for_test(HUMAN, 2);
+        }
+        let id = game.spawn_unit(2, UnitKind::Warrior, center.0, center.1);
 
-    hostile_game.capture_city_if_needed(attacker, center.0, center.1);
+        game.capture_city_if_needed(attacker, center.0, center.1);
 
-    let hostile = hostile_game.unit_by_id(hostile_id).unwrap();
-    assert_eq!(hostile.owner, 2);
-    assert_ne!((hostile.x, hostile.y), center);
-
-    let (mut allied_game, _city_id, attacker, center) = conquest_fixture();
-    allied_game.sign_pact(HUMAN, 2, Pact::Alliance);
-    let allied_id = allied_game.spawn_unit(2, UnitKind::Warrior, center.0, center.1);
-
-    allied_game.capture_city_if_needed(attacker, center.0, center.1);
-
-    let allied = allied_game.unit_by_id(allied_id).unwrap();
-    assert_eq!(allied.owner, 2);
-    assert_eq!((allied.x, allied.y), center);
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!(unit.owner, 2);
+        assert_ne!((unit.x, unit.y), center, "allied={allied}");
+    }
 }
 
 #[test]

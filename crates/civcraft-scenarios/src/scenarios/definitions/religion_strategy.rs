@@ -111,7 +111,8 @@ fn setup_coalition(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     w.ai_control(2, false);
     w.ai_control(3, false);
     w.city_religion(ids[1], &[(1, 100), (3, 300)], Some(3));
-    w.diplomacy(HUMAN, 1, Pact::Alliance, 1, [2000; 2]);
+    w.diplomacy(HUMAN, 1, Pact::Peace, 1, [2000; 2]);
+    w.military_alliance(HUMAN, 1, 2);
     w.finish();
     (
         g,
@@ -131,7 +132,7 @@ impl ScenarioRun for Coalition {
     }
     fn observe_turn(&mut self, g: &Simulation, _completed: u32) -> Value {
         self.shared = g.national_faith(1).declared == Some(1);
-        self.alliance = g.contacted_pact(HUMAN, 1) == Some(Pact::Alliance);
+        self.alliance = g.allied(HUMAN, 1);
         json!({"shared":self.shared,"alliance":self.alliance,"religion":g.observe_religion()})
     }
     fn finish(self: Box<Self>, completed: u32) -> Vec<Check> {

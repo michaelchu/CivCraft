@@ -4,8 +4,14 @@ use super::super::{lifecycle, movement_rules};
 use super::{BARBARIANS, DiplomaticMemory, HUMAN, Pact, Relation, Simulation, TreatyOffer};
 
 impl crate::sim::diplomacy::DiplomacyState {
+    /// Civ III allies: partners in a running Military Alliance against a
+    /// third civilization. An alliance is a deal, not a state between them,
+    /// and grants no access, vision or shared stacks.
     pub fn allied(&self, a: usize, b: usize) -> bool {
-        a == b || self.pact(a, b) == Pact::Alliance
+        a == b
+            || self
+                .deals_between(a, b)
+                .any(|deal| !deal.alliance.is_empty())
     }
 
     pub fn at_war(&self, a: usize, b: usize) -> bool {
@@ -34,11 +40,12 @@ impl Simulation {
         let mut war = 0_u64;
         let mut peace = 0_u64;
         for other in 0..self.players.len().min(64) {
+            // No foreign civilization shares the map rules of an owner's
+            // own units: Civ III alliances grant no access.
             if other == owner {
                 allied |= 1_u64 << other;
             } else {
                 match self.pact(owner, other) {
-                    Pact::Alliance => allied |= 1_u64 << other,
                     Pact::War => war |= 1_u64 << other,
                     Pact::Peace => peace |= 1_u64 << other,
                 }
@@ -55,8 +62,8 @@ impl Simulation {
             // Civ III: a Peace Treaty ends a war outright, with no ceasefire
             // or armistice between them (Conquests diplomacy.txt #AGREEMENTS).
             Pact::War => Some(Pact::Peace),
-            Pact::Peace => Some(Pact::Alliance),
-            Pact::Alliance => None,
+            // Alliances are Military Alliance clauses against a third party.
+            Pact::Peace => None,
         }
     }
 
@@ -77,9 +84,6 @@ impl Simulation {
         {
             return Some("We cannot conduct diplomacy with you.");
         }
-        if proposed == Pact::Alliance && self.relationship_caution(receiver, proposer) {
-            return Some("We need to rebuild trust after the broken pact.");
-        }
         // Making peace is how a war ends: a nation committed to its war may
         // still be bought out of it, as Freeciv allows a ceasefire.
         let ending_war = proposed == Pact::Peace && self.pact(receiver, proposer) == Pact::War;
@@ -89,42 +93,8 @@ impl Simulation {
         {
             return Some("We are preparing for war or remain committed to the current war.");
         }
-        if self.next_pact(receiver, proposer) != Some(proposed)
-            && !(proposed == Pact::Alliance && self.pact(receiver, proposer) != Pact::Alliance)
-        {
+        if self.next_pact(receiver, proposer) != Some(proposed) {
             return Some("We must honor the current treaty before negotiating the next one.");
-        }
-        if !ending_war {
-            let live_enemy = (0..self.players.len()).any(|third| {
-                third != receiver
-                    && third != proposer
-                    && third != BARBARIANS
-                    && self.player_alive(third)
-                    && self.allied(proposer, third)
-                    && self.diplomatic_at_war(receiver, third)
-            });
-            if live_enemy {
-                return Some("Your ties to an enemy make this treaty impossible.");
-            }
-            if self
-                .diplomatic_intel(receiver, proposer)
-                .allied_with_enemy
-                .is_some()
-            {
-                return Some("Keep your distance from our enemy for a while first.");
-            }
-            if proposed == Pact::Alliance
-                && (0..self.players.len()).any(|third| {
-                    third != receiver
-                        && third != proposer
-                        && third != BARBARIANS
-                        && self.player_alive(third)
-                        && self.allied(receiver, third)
-                        && self.diplomatic_at_war(proposer, third)
-                })
-            {
-                return Some("You are at war with our ally.");
-            }
         }
         let empty = Relation::default();
         let relation = self
@@ -135,9 +105,6 @@ impl Simulation {
         if relation.first_contact.is_none() && !self.diplomatic_meeting_possible(receiver, proposer)
         {
             return Some("We have not made contact.");
-        }
-        if proposed == Pact::Alliance && self.diplomatic_love(receiver, proposer) < 100 {
-            return Some("We simply do not trust you with an alliance yet.");
         }
         None
     }
@@ -166,18 +133,11 @@ impl Simulation {
             }
             Pact::Peace if at_war => love,
             Pact::Peace => love - 125,
-            Pact::Alliance => love - 250,
             Pact::War => return 0,
         };
         // daidiplomacy.c:greed converts missing love into negative gold value.
         let deficit = i64::from(missing.min(0));
         let mut value = -(deficit * deficit / 10);
-        if proposed == Pact::Alliance
-            && !matches!(self.pact(owner, other), Pact::Peace | Pact::Alliance)
-        {
-            let peace_deficit = i64::from((love - 125).min(0));
-            value -= peace_deficit * peace_deficit / 10;
-        }
         let shared_ally = self
             .diplomatic_intel(owner, other)
             .allied_with_ally
@@ -321,27 +281,19 @@ impl Simulation {
         {
             return false;
         }
-        // Leaving an alliance falls back to peace; leaving peace is war.
-        let next = if pact == Pact::Alliance {
-            Pact::Peace
-        } else {
-            Pact::War
-        };
+        // Cancelling peace is a declaration of war.
+        let next = Pact::War;
         let changes = self
             .plan_group_pact(owner, other, next)
             .into_iter()
             .filter(|c| (c.first, c.second) != Self::relation_key(owner, other))
             .collect();
         let breach = self.relationship_breach(owner, other, pact, forced);
-        if next == Pact::War {
-            // The war reaches their masters and vassals too.
-            for member in self.diplomatic_group(other) {
-                self.end_deals_between(owner, member, (!forced).then_some(owner));
-            }
+        // The war reaches their masters and vassals too.
+        for member in self.diplomatic_group(other) {
+            self.end_deals_between(owner, member, (!forced).then_some(owner));
         }
-        if pact != Pact::Alliance {
-            self.record_war_incident(owner, other, pact);
-        }
+        self.record_war_incident(owner, other, pact);
         let relation = self
             .diplomacy
             .relations
@@ -349,13 +301,8 @@ impl Simulation {
             .unwrap();
         relation.pact = next;
         relation.offer = None;
-        if pact == Pact::Alliance {
-            relation.war_since = None;
-            relation.war_aggressor = None;
-        } else {
-            relation.war_since = Some(self.turn);
-            relation.war_aggressor = Some(owner);
-        }
+        relation.war_since = Some(self.turn);
+        relation.war_aggressor = Some(owner);
         relation.cause_until[usize::from(owner > other)] = 0;
         self.trace_diplomacy(
             owner,
@@ -372,26 +319,7 @@ impl Simulation {
         if breach {
             self.remember_pact_breach(owner, other);
         }
-        if pact == Pact::Alliance {
-            self.resolve_split_stacks(owner, other);
-            self.withdraw_units_after_peace(owner, other);
-            self.refresh_visibility();
-        } else {
-            self.record_provocation(other, owner);
-            let mutual_allies: Vec<_> = (0..self.players.len())
-                .filter(|&ally| {
-                    ally != owner
-                        && ally != other
-                        && self.player_alive(ally)
-                        && self.allied(ally, owner)
-                        && self.allied(ally, other)
-                })
-                .collect();
-            for ally in mutual_allies {
-                self.record_provocation(ally, owner);
-                self.cancel_pact_inner(ally, owner, true);
-            }
-        }
+        self.record_provocation(other, owner);
         self.commit_pact_changes(changes);
         if self.at_war(owner, other) {
             self.remember_ally_support(owner, other);
@@ -402,27 +330,10 @@ impl Simulation {
             pact.name().to_lowercase(),
             self.players[other].name
         ));
-        if !forced && pact != Pact::Alliance && self.at_war(owner, other) {
+        if !forced && self.at_war(owner, other) {
             self.invoke_mutual_protection(owner, other);
         }
         true
-    }
-
-    pub(super) fn break_mutual_alliances_after_war(&mut self, a: usize, b: usize) {
-        let mutual_allies: Vec<_> = (0..self.players.len())
-            .filter(|&ally| {
-                ally != a
-                    && ally != b
-                    && self.player_alive(ally)
-                    && self.allied(ally, a)
-                    && self.allied(ally, b)
-            })
-            .collect();
-        for ally in mutual_allies {
-            // Freeciv marks the alliance breakup as justified by the new war.
-            self.cancel_pact_inner(ally, a, true);
-            self.cancel_pact_inner(ally, b, true);
-        }
     }
 
     /// Peace takes effect at once, so each side's military units inside the

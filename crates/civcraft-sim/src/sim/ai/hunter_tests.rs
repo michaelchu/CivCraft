@@ -267,7 +267,8 @@ fn local_occupation_marks_only_undefended_cities_and_obeys_actual_movement_radiu
 fn indexed_invasion_markers_keep_allied_cargo_and_exclude_the_live_attacker() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (_, _, city) = game.ai_ground_invasion_fixture();
-    game.sign_pact(1, 2, Pact::Alliance);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(1, 2);
     let boat = game.spawn_unit(1, UnitKind::Transport, 10, 24);
     let cargo = game.spawn_unit(2, UnitKind::Marine, 10, 24);
     game.units

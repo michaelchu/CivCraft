@@ -111,7 +111,8 @@ Recovery value from own deficits or currently visible military disadvantage can
 offset native peace reluctance; a reluctant counterpart may require affordable
 compensation. This supersedes corresponding AI pact valuation policy, while
 progression, ally commitments, legal clauses and atomic execution remain.
-Shared vision remains alliance-based; no open-borders mechanic was added.
+Alliances share no vision (the standing Alliance pact was removed on
+2026-12-09); Right of Passage is the only access clause.
 All proposals reuse the persisted pair cadence, preserve pending human offers
 and require human approval. The three `diplomatic-*` scenarios cover normal
 campaign execution rather than directly invoking the advisors in their setup.

@@ -75,7 +75,8 @@ fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() 
     game.spawn_unit(2, UnitKind::Warrior, 24, 40);
     game.make_diplomatic_contact(1, 2);
     game.diplomacy.relations.get_mut(&(1, 2)).unwrap().pact = Pact::War;
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.ally_for_test(HUMAN, 2);
     game.units.retain(|unit| unit.owner != 2);
     game.cities.retain(|city| city.owner != 2);
     assert!(!game.player_alive(2));
@@ -187,18 +188,7 @@ fn an_existing_offer_can_be_accepted_after_physical_contact_expires() {
 }
 
 #[test]
-fn historical_alliance_increases_betrayal_loss_for_every_ai() {
-    let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    assert!(game.cancel_pact(HUMAN, 1));
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
-    assert!(game.cancel_pact(HUMAN, 1));
-    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], -4660);
-    assert_eq!(game.diplomacy.relations[&(HUMAN, 2)].trust[1], -1330);
-}
-
-#[test]
-fn friendly_ui_fixture_has_a_real_alternate_target_for_peace_then_alliance() {
+fn friendly_ui_fixture_offers_peace_and_clears_it_once_accepted() {
     let mut game = war_planning_game();
     // Isolate pact cadence from independent economic proposals.
     game.players[HUMAN].known = game.players[1].known.clone();
@@ -209,12 +199,6 @@ fn friendly_ui_fixture_has_a_real_alternate_target_for_peace_then_alliance() {
     assert!(game.negotiate(1, Pact::Peace));
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!(game.pact_offer(1), None, "the accepted offer is cleared");
-    // Peace starts at once, with no armistice to wait out, so a friend this
-    // close asks for an alliance on its next turn.
-    game.diplomacy_test_unit(1).unwrap();
-    game.diplomacy_test_alliance_offer_setup();
-    game.diplomacy_test_tick(1);
-    assert_eq!(game.pact_offer(1), Some(Pact::Alliance));
 }
 
 #[test]
@@ -304,7 +288,8 @@ fn cached_diplomatic_intelligence_changes_real_negotiation_commands() {
 fn new_phase_love_uses_previous_intelligence_before_refresh() {
     let mut game = war_planning_game();
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1000;
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.ally_for_test(HUMAN, 2);
     game.diplomacy
         .relations
         .entry((1, 2))
@@ -315,7 +300,7 @@ fn new_phase_love_uses_previous_intelligence_before_refresh() {
     game.refresh_diplomatic_intelligence();
     game.advance_ai_love();
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 1050);
-    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.end_deals_for_test(HUMAN, 2);
     game.advance_ai_love();
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 1000);
     game.refresh_diplomatic_intelligence();
@@ -324,13 +309,14 @@ fn new_phase_love_uses_previous_intelligence_before_refresh() {
 }
 
 #[test]
-fn cached_enemy_alliance_holds_a_refusal_until_refresh_and_reloads_live() {
+fn cached_enemy_alliance_holds_until_refresh_and_reloads_live() {
     let mut game = war_planning_game();
     game.tile_mut(24, 40).terrain = Terrain::Grassland;
     game.create_city(3, 24, 40);
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 4000;
     for third in [2, 3] {
-        game.sign_pact(HUMAN, third, Pact::Alliance);
+        game.sign_pact(HUMAN, third, Pact::Peace);
+        game.ally_for_test(HUMAN, third);
         game.diplomacy
             .relations
             .entry((1, third))
@@ -341,12 +327,10 @@ fn cached_enemy_alliance_holds_a_refusal_until_refresh_and_reloads_live() {
     // The source retains the last matching example, not the first.
     assert_eq!(game.diplomatic_intel(1, HUMAN).allied_with_enemy, Some(3));
     for third in [2, 3] {
-        game.sign_pact(HUMAN, third, Pact::Peace);
+        game.end_deals_for_test(HUMAN, third);
     }
-    assert_eq!(
-        game.pact_refusal(1, HUMAN, Pact::Alliance),
-        Some("Keep your distance from our enemy for a while first.")
-    );
+    // The ended alliances are still remembered until the next refresh.
+    assert_eq!(game.diplomatic_intel(1, HUMAN).allied_with_enemy, Some(3));
     let rng = game.random_snapshot();
     let trust = game.diplomacy.relations[&(HUMAN, 1)].trust;
     let path = std::env::temp_dir().join(format!("civcraft-intel-{}.save", std::process::id()));
@@ -356,7 +340,6 @@ fn cached_enemy_alliance_holds_a_refusal_until_refresh_and_reloads_live() {
     assert_eq!(resumed.random_snapshot(), rng);
     assert_eq!(resumed.diplomacy.relations[&(HUMAN, 1)].trust, trust);
     assert_eq!(resumed.diplomatic_intel(1, HUMAN).allied_with_enemy, None);
-    assert!(resumed.pact_refusal(1, HUMAN, Pact::Alliance).is_none());
     // Cached pointers are intentionally transient, as native save_relations
     // does not serialize them and phase_begin(FALSE) recomputes on load.
 }
@@ -365,16 +348,20 @@ fn cached_enemy_alliance_holds_a_refusal_until_refresh_and_reloads_live() {
 fn shared_ally_greed_discount_is_a_phase_snapshot() {
     let mut game = war_planning_game();
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1000;
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Alliance), -2250);
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
-    game.sign_pact(1, 2, Pact::Alliance);
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Alliance), -2250);
+    let value = |game: &Simulation| game.pact_clause_value(1, HUMAN, Pact::Peace);
+    let base = value(&game);
+    assert!(base < 0);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.ally_for_test(HUMAN, 2);
+    game.ally_for_test(1, 2);
+    assert_eq!(value(&game), base);
     game.refresh_diplomatic_intelligence();
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Alliance), -1125);
-    assert!(game.cancel_pact(1, 2));
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Alliance), -1125);
+    assert_eq!(value(&game), base / 2);
+    game.end_deals_for_test(1, 2);
+    assert_eq!(value(&game), base / 2);
     game.refresh_diplomatic_intelligence();
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Alliance), -2250);
+    assert_eq!(value(&game), base);
 }
 
 #[test]
@@ -388,7 +375,8 @@ fn treaty_map_and_city_clause_fixtures_use_negotiated_terms() {
 #[test]
 fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms() {
     let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
     game.players[1].gold = 300;
     game.diplomacy_test_technologies(true);
     game.diplomacy_test_allied_exchange();
@@ -432,7 +420,8 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
 #[test]
 fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
     let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.ally_for_test(HUMAN, 1);
     let currency = Tech::all().find(|tech| tech.name() == "Currency").unwrap();
     game.players[HUMAN].known = game.research_path(HUMAN, currency);
     game.players[1].known = game.research_path(1, currency);
@@ -446,28 +435,6 @@ fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
     let expected = (3 * game.target_cost(1, currency) / 2) / 2
         - (3 * game.target_cost(HUMAN, Tech::WARRIOR_CODE) / 2) / 2;
     assert_eq!(after, expected);
-}
-
-#[test]
-fn automatic_alliance_origination_is_a_bare_pact() {
-    let mut game = war_planning_game();
-    // Isolate the pact from technology and one-time map demand.
-    game.transfer_treaty_map(HUMAN, 1, TreatyMap::World);
-    game.transfer_treaty_map(1, HUMAN, TreatyMap::World);
-    game.players[HUMAN].known = game.players[1].known.clone();
-    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.first_contact = Some(game.turn);
-    relation.trust[1] = 3000;
-    game.advance_diplomatic_offers();
-    let offer = game.treaty_offer(1).unwrap();
-    assert_eq!(offer.pact, Some(Pact::Alliance));
-    assert_eq!(
-        offer.terms,
-        [Concessions::default(), Concessions::default()]
-    );
-    assert!(game.execute_offer(HUMAN, 1, &offer));
-    game.advance_diplomatic_offers();
-    assert!(game.treaty_offer(1).is_none());
 }
 
 #[test]
@@ -501,7 +468,7 @@ fn visible_trespass_penalty_is_capped_in_native_love_units() {
 }
 
 #[test]
-fn gold_can_compensate_for_missing_love_but_not_a_hard_alliance_refusal() {
+fn gold_can_compensate_for_missing_love() {
     let mut game = war_planning_game();
     // Peace that ends a war breaks even at neutral love.
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
@@ -516,11 +483,6 @@ fn gold_can_compensate_for_missing_love_but_not_a_hard_alliance_refusal() {
     assert!(!game.execute_offer(HUMAN, 1, &offer));
     offer.terms[0].gold = 62;
     assert!(game.execute_offer(HUMAN, 1, &offer));
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 990;
-    offer.pact = Some(Pact::Alliance);
-    offer.terms[0].gold = 900;
-    assert!(!game.execute_offer(HUMAN, 1, &offer));
 }
 
 #[test]
@@ -708,7 +670,8 @@ fn treaty_giver_policies_and_alliance_jump_match_source() {
 #[test]
 fn dangerous_technology_is_an_ai_giver_veto_not_a_receiving_veto() {
     let mut game = war_planning_game();
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.ally_for_test(HUMAN, 2);
     game.diplomacy.relations.entry((1, 2)).or_default().pact = Pact::War;
     game.players[1].known = vec![Tech::POTTERY];
     game.players[HUMAN].known.clear();
@@ -731,9 +694,11 @@ fn technology_price_discounts_allies_before_adding_leakage() {
     game.players[HUMAN].known.clear();
     game.players[2].known.clear();
     assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(45));
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.set_scenario_military_alliance(HUMAN, 1, 3);
     assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(22));
-    game.sign_pact(HUMAN, 2, Pact::Alliance);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
+    game.set_scenario_military_alliance(HUMAN, 2, 3);
     let other = game.diplomacy.relations.entry((1, 2)).or_default();
     other.pact = Pact::Peace;
     other.trust[0] = 1000;
@@ -774,7 +739,7 @@ fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
     let relation = game.diplomacy.relations.entry(key).or_default();
     relation.pact = Pact::Peace;
     relation.trust = [3000; 2];
-    let offer = game.build_offer(HUMAN, 1, Some(Pact::Alliance));
+    let offer = game.build_offer(HUMAN, 1, None);
     assert!(offer.terms[0].gold > 0 && offer.terms[1].technology.is_some());
     game.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer.clone());
     game.players[HUMAN].gold = offer.terms[0].gold - 1;
@@ -786,49 +751,28 @@ fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
     assert_eq!(game.diplomacy.vision_recipients(1), vec![1]);
 }
 
+/// Civ III alliances share nothing on the map: allies keep out of each
+/// other's cities and stacks as any nation at peace does.
 #[test]
-fn a_shared_ally_drops_the_aggressor() {
+fn a_military_alliance_grants_no_access() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.create_city(1, 20, 20);
-    game.create_city(2, 30, 30);
     game.sign_pact(HUMAN, 1, Pact::Peace);
-    game.sign_pact(2, HUMAN, Pact::Alliance);
-    game.sign_pact(2, 1, Pact::Alliance);
+    game.ally_for_test(HUMAN, 1);
+    assert!(game.allied(HUMAN, 1));
+    assert!(!game.diplomacy.military_access(HUMAN, 1));
+    assert!(game.diplomacy.vision_recipients(HUMAN) == vec![HUMAN]);
+}
 
+#[test]
+fn cancelling_peace_is_war() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 10);
+    game.create_city(1, 20, 20);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     assert!(game.cancel_pact(HUMAN, 1));
-
     assert_eq!(game.pact(HUMAN, 1), Pact::War);
-    assert_eq!(game.pact(2, HUMAN), Pact::Peace);
-    assert_eq!(game.pact(2, 1), Pact::Alliance, "the victim keeps its ally");
-}
-
-#[test]
-fn breaking_an_alliance_removes_visitors_from_former_allied_cities() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 10);
-    game.create_city(1, 20, 20);
-    let soldier = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 20);
-    game.sign_pact(HUMAN, 1, Pact::Alliance);
-    assert!(game.apply(Command::CancelPact(1)));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert!(
-        game.units
-            .iter()
-            .any(|unit| unit.id == soldier && (unit.x, unit.y) != (20, 20))
-    );
-}
-
-#[test]
-fn cancelling_steps_down_one_rung() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 10);
-    game.create_city(1, 20, 20);
-    for (initial, expected) in [(Pact::Peace, Pact::War), (Pact::Alliance, Pact::Peace)] {
-        game.sign_pact(HUMAN, 1, initial);
-        assert!(game.cancel_pact(HUMAN, 1));
-        assert_eq!(game.pact(HUMAN, 1), expected);
-    }
 }
 
 /// Civ III has no Senate: a Democracy may break a treaty unprovoked.

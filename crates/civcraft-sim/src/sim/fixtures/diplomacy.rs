@@ -33,6 +33,32 @@ impl WorldBuilder<'_> {
             .set_scenario_diplomacy(first, second, pact, first_contact, trust);
     }
 
+    /// A Military Alliance between `first` and `second` against `target`.
+    /// No pact changes: set each side's war with the target separately.
+    pub fn military_alliance(&mut self, first: usize, second: usize, target: usize) {
+        assert!(
+            [first, second, target]
+                .iter()
+                .all(|&owner| owner < self.game.civilization_count)
+                && first != second
+                && target != first
+                && target != second,
+            "an alliance needs three distinct scenario civilizations"
+        );
+        self.game
+            .set_scenario_military_alliance(first, second, target);
+    }
+
+    /// Ends every deal between the two, alliances included, without blame.
+    pub fn end_deals(&mut self, first: usize, second: usize) {
+        let key = crate::sim::Simulation::relation_key(first, second);
+        self.game
+            .diplomacy
+            .deals
+            .deals
+            .retain(|deal| deal.parties != key);
+    }
+
     /// The holder has an embassy with the host, independent of the reverse direction.
     pub fn embassy(&mut self, holder: usize, host: usize) {
         self.game.grant_scenario_embassy(holder, host);

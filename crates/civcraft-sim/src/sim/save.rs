@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x3B`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x3C`). Runtime caches are excluded and reconstructed on load.
 
 use super::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
@@ -18,7 +18,7 @@ use std::{
 mod schema;
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x3B";
+const HEADER: &[u8] = b"CIVCRAFT\0\x3C";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -233,7 +233,7 @@ impl Simulation {
             .memory
             .diplomatic_memory
             .values()
-            .any(|memory| memory.spam < 0 || memory.asked_peace < 0 || memory.asked_alliance < 0)
+            .any(|memory| memory.spam < 0 || memory.asked_peace < 0)
         {
             return Err(invalid("Invalid AI diplomatic timers"));
         }

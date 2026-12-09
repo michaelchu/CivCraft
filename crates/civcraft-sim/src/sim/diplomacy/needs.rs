@@ -109,7 +109,7 @@ impl Simulation {
             (other, owner)
         };
         let tiles = self.new_map_tiles(giver, receiver, map);
-        if tiles < policy().map_minimum_tiles || !matches!(after, Pact::Peace | Pact::Alliance) {
+        if tiles < policy().map_minimum_tiles || after != Pact::Peace {
             return if giving {
                 Some(self.ai_treaty_map_clause_value(owner, other, map, after))
             } else {
@@ -129,7 +129,7 @@ impl Simulation {
             {
                 return None;
             }
-            return Some(if after == Pact::Alliance {
+            return Some(if self.allied(owner, other) {
                 0
             } else {
                 -(base * policy().map_seller_percent / 100).max(1)
@@ -195,11 +195,11 @@ impl Simulation {
     }
 
     fn recovery_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
-        if !matches!(
-            self.contacted_pact(owner, other),
-            Some(Pact::War | Pact::Alliance)
-        ) {
-            return None;
+        // At war, peace is the need; between allies, funding the war.
+        match self.contacted_pact(owner, other) {
+            Some(Pact::War) => {}
+            Some(Pact::Peace) if owner != other && self.allied(owner, other) => {}
+            _ => return None,
         }
         let mut decision = self.need_decision(owner, other);
         decision.peace_value = [
@@ -404,7 +404,7 @@ impl Simulation {
                 if ask > bid || ask > i64::from(spendable) {
                     continue;
                 }
-                let gold = if after == Pact::Alliance {
+                let gold = if self.allied(giver, receiver) {
                     0
                 } else {
                     ((ask + bid) / 2).min(i64::from(spendable))
