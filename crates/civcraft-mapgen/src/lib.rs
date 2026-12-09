@@ -11,7 +11,7 @@ pub use mapgen::*;
 
 /// Immutable seeded geography shared by non-mapgen tests. Every caller owns an
 /// independent copy, including the post-generation gameplay RNG state.
-#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub fn seeded_map() -> world::GeneratedMap {
     use std::sync::OnceLock;
     static MAP: OnceLock<world::GeneratedMap> = OnceLock::new();

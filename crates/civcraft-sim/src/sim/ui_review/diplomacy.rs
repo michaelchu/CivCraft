@@ -8,7 +8,6 @@ use crate::sim::diplomacy::Concessions;
 
 impl ReviewFixture<'_> {
     /// A plain gold proposal from `other`, waiting on the table.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn proposal_from(&mut self, other: usize) {
         self.0.make_diplomatic_contact(HUMAN, other);
         let mut offer = TreatyOffer::default();

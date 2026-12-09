@@ -1,6 +1,6 @@
 //! Typed, read-only providers. Snapshot construction never advances gameplay.
 pub use super::diplomacy::observation::DiplomacySnapshot;
-#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub use super::diplomacy::observation::WarPlanSnapshot;
 pub use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
 use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};

@@ -1,6 +1,18 @@
 //! Desktop application and binary entrypoints over the CivCraft workspace.
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
 #![warn(clippy::wildcard_imports)]
+// `clippy.toml` disallows the simulation's UI review fixtures; only tests and
+// the review gallery may use them.
+#![cfg_attr(
+    any(test, feature = "ui-review"),
+    allow(clippy::disallowed_methods, clippy::disallowed_types)
+)]
+
+// Only the review gallery and tests compare images. Desktop builds still depend
+// on the crate so that `cargo build` and `cargo test` resolve the same features
+// and share compiled workspace crates (see `desktop` in `Cargo.toml`).
+#[cfg(all(feature = "desktop", not(any(test, feature = "ui-review"))))]
+use image_compare as _;
 
 #[cfg(feature = "desktop")]
 mod background;

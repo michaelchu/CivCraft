@@ -68,7 +68,7 @@ pub use client_views::{
 };
 #[cfg(feature = "desktop")]
 pub use diplomacy::{EspionageAssets, EspionageRivalView};
-#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub use notifications::NotificationCategory;
 #[cfg(feature = "desktop")]
 pub use notifications::{Notification, NotificationPriority};
@@ -86,7 +86,7 @@ mod harbor_network;
 mod sea_hazard;
 mod tech_trade;
 mod trade_routes;
-#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub use client_views::TreatySideView;
 #[cfg(any(test, feature = "desktop"))]
 pub use client_views::{UnitDress, UnitLook};
@@ -128,7 +128,7 @@ mod random_state;
 #[cfg(any(test, feature = "desktop"))]
 pub use presentation::Trajectory;
 pub use presentation::VisualEvent;
-#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub use presentation::{AirMissionVisual, AirMissionVisualKind, CombatVisual};
 mod normal_paths;
 mod observed_map;
@@ -173,7 +173,8 @@ mod research;
 #[cfg(test)]
 mod research_phase_tests;
 mod terrain_work;
-#[cfg(any(test, feature = "ui-review"))]
+#[cfg(any(test, feature = "desktop"))]
+#[doc(hidden)]
 pub mod ui_review;
 pub use commands::Command;
 mod military_research;

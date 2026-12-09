@@ -13,5 +13,3 @@ bincode.workspace = true
 
 [features]
 default = []
-# `seeded_map()`, the shared test geography, for other crates' tests.
-test-support = []

@@ -1,0 +1,2 @@
+# Defaults for this crate: it defines the UI review fixtures that the
+# workspace `clippy.toml` keeps out of the `civcraft` crate's normal builds.

@@ -6,7 +6,6 @@ use super::{
 };
 
 impl ReviewFixture<'_> {
-    #[cfg(any(test, feature = "test-support"))]
     pub fn warrior(&mut self, x: i32, y: i32) -> u32 {
         self.0
             .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)

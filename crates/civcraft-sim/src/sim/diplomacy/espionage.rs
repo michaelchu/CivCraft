@@ -1035,7 +1035,6 @@ fn espionage_test_game() -> Simulation {
     espionage_test_game_with_map(crate::test_support::seeded_map())
 }
 
-#[cfg(any(test, feature = "test-support"))]
 fn espionage_test_game_with_map(map: crate::world::GeneratedMap) -> Simulation {
     let mut game = Simulation::new(map);
     game.units.clear();
@@ -1061,9 +1060,9 @@ fn espionage_test_game_with_map(map: crate::world::GeneratedMap) -> Simulation {
     game
 }
 
-#[cfg(any(test, feature = "test-support"))]
 impl Simulation {
     /// A player able to run any mission against the first rival.
+    #[doc(hidden)]
     pub fn espionage_ready_game(map: crate::world::GeneratedMap, embassy: bool, spy: bool) -> Self {
         let mut game = espionage_test_game_with_map(map);
         game.players[HUMAN].gold = 1_000_000;

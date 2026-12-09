@@ -153,7 +153,6 @@ impl ReviewFixture<'_> {
         sim.remember_render_map(&visible);
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn remember_all_tiles(&mut self) {
         let sim = &mut *self.0;
         for tile in &mut sim.tiles {

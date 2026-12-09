@@ -22,7 +22,6 @@ impl ReviewFixture<'_> {
     }
 
     /// The player's anarchy has ended and no government has been chosen.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn anarchy_over(&mut self) {
         let turn = self.0.turn;
         let player = &mut self.0.players[HUMAN];

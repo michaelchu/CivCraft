@@ -15,7 +15,7 @@ impl Simulation {
             .collect()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn presentation_event_view_for_test(&self, event: VisualEvent) -> PresentationEventView {
         self.presentation_event_view(event)
     }

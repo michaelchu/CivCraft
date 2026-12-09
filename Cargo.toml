@@ -69,18 +69,26 @@ desktop = [
     "dep:image",
     "dep:macroquad",
     "dep:toml",
+    # Only the `ui-review` gallery and tests call it. It is a `desktop`
+    # dependency so that tests (which need it) resolve the same host features
+    # (`syn`, `proc-macro2` via `thiserror`) as `cargo build`; otherwise
+    # `serde_derive`, `serde` and every workspace crate compile twice.
+    "dep:image-compare",
 ]
 # The UI review gallery (--ui-review, --ui-watch, --ui-scene). It stages each
-# scene by editing the simulation directly, so it stays out of normal builds.
-ui-review = ["desktop", "civcraft-sim/ui-review", "dep:image-compare"]
+# scene by editing the simulation directly, so it stays out of normal builds:
+# without it the flags are refused and nothing calls `civcraft_sim`'s review
+# fixtures (they are compiled with `desktop`, and `clippy.toml` rejects any
+# call outside this feature and tests).
+ui-review = ["desktop"]
 desktop-audio = ["desktop", "macroquad/audio", "dep:symphonia", "dep:lewton"]
 
 [dev-dependencies]
 assert_cmd = "2.2"
 image-compare = "0.5"
-civcraft-mapgen = { path = "crates/civcraft-mapgen", features = ["test-support"] }
+civcraft-mapgen = { path = "crates/civcraft-mapgen" }
 serde_json.workspace = true
-civcraft-sim = { path = "crates/civcraft-sim", features = ["test-support", "ui-review"] }
+civcraft-sim = { path = "crates/civcraft-sim" }
 
 [patch.crates-io]
 miniquad = { path = "vendor/miniquad" }
@@ -111,6 +119,22 @@ codegen-units = 16
 
 # Simulation searches are CPU-bound; keep debug assertions and symbols while
 # reducing the cost of repeated ruleset lookups in unoptimized builds.
+# The library crates get the same setting in `dev` (and so in `test`, which
+# inherits these overrides): `cargo build` and `cargo test` then share one
+# compiled copy of each instead of building rules, mapgen and sim twice.
+[profile.dev.package.civcraft-rules]
+opt-level = 1
+[profile.dev.package.civcraft-mapgen]
+opt-level = 1
+[profile.dev.package.civcraft-sim]
+opt-level = 1
+[profile.dev.package.civcraft-scenarios]
+opt-level = 1
+[profile.dev.package.civcraft-headless]
+opt-level = 1
+
+# The `civcraft` and tools crates stay unoptimized in `dev` for quick client
+# rebuilds; their test targets get the same light optimization.
 [profile.test]
 opt-level = 1
 

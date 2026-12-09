@@ -10,14 +10,10 @@ serde_json.workspace = true
 bincode.workspace = true
 
 [dev-dependencies]
-civcraft-mapgen = { path = "../civcraft-mapgen", features = ["test-support"] }
-civcraft-rules = { path = "../civcraft-rules", features = ["test-support"] }
+civcraft-mapgen = { path = "../civcraft-mapgen" }
 
 [features]
 default = []
 scenarios = []
 minimap-png = []
 desktop = ["minimap-png"]
-# Review fixtures that stage UI scenes by editing the simulation directly.
-ui-review = ["desktop"]
-test-support = []
