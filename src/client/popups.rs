@@ -65,7 +65,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
-    use crate::client::{Game, UiAction, modes::Overlay};
+    use crate::client::{Game, UiAction, diplomacy_screen::DiplomacyPage, modes::Overlay};
     use crate::rules::TechEra;
     use crate::sim::{PresentationEventView, Simulation, VictoryKind};
 
@@ -169,6 +169,34 @@ mod tests {
         game.overlay = Overlay::None;
         game.ceremonies.ranking_seen = true;
         assert_eq!(opened(&mut game), Overlay::None);
+    }
+
+    #[test]
+    fn a_new_proposal_opens_the_table_once_the_turn_has_played_out() {
+        let mut game = game();
+        game.ceremonies.seen_era = TechEra::Modern;
+        game.sim.review_fixture().proposal_from(1);
+        game.ceremonies.proposal_from = Some(1);
+        game.selection.city = Some(1);
+        assert_eq!(
+            opened(&mut game),
+            Overlay::None,
+            "a city screen holds it back"
+        );
+        game.selection.city = None;
+        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(game.diplomacy.target, Some(1));
+        assert_eq!(game.diplomacy.page, DiplomacyPage::Table);
+        assert_eq!(game.ceremonies.proposal_from, None);
+    }
+
+    #[test]
+    fn a_proposal_that_is_no_longer_waiting_opens_nothing() {
+        let mut game = game();
+        game.ceremonies.seen_era = TechEra::Modern;
+        game.ceremonies.proposal_from = Some(1);
+        assert_eq!(opened(&mut game), Overlay::None);
+        assert_eq!(game.ceremonies.proposal_from, None);
     }
 
     #[test]
