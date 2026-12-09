@@ -1,9 +1,10 @@
 //! Client-facing projection of presentation events.
 
 use super::{AirMissionVisualKind, VisualEvent};
-use crate::sim::{
+use crate::sim::Simulation;
+use crate::sim::client_views::{
     AirMissionPresentationKind, AirMissionPresentationView, CombatPresentationView,
-    PresentationEventView, ShotPresentationView, Simulation,
+    PresentationEventView, ShotPresentationView,
 };
 use std::collections::VecDeque;
 

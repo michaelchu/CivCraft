@@ -4,7 +4,7 @@
 use civcraft_mapgen as mapgen;
 use civcraft_mapgen::world_setup;
 use civcraft_scenarios as scenarios;
-use civcraft_sim as sim;
+use civcraft_sim::scenario as sim;
 
 pub mod analytics;
 pub mod headless;

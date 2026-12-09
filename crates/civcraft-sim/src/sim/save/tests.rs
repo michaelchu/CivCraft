@@ -546,7 +546,7 @@ fn governor_settings_round_trip() {
 
 #[test]
 fn vassal_agreements_and_pending_submission_survive_save_and_resume() {
-    use crate::sim::VassalKind;
+    use crate::sim::diplomacy::VassalKind;
     for pending in [false, true] {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let mut world = fixtures::WorldBuilder::new(&mut game);
@@ -584,7 +584,7 @@ fn vassal_agreements_and_pending_submission_survive_save_and_resume() {
 fn corrupt_vassal_master_is_rejected_by_loader() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let mut world = fixtures::WorldBuilder::new(&mut game);
-    world.vassalage_campaign(crate::sim::VassalKind::Capitulation);
+    world.vassalage_campaign(crate::sim::diplomacy::VassalKind::Capitulation);
     world.finish();
     let offer = game.vassal_offer_view(1).unwrap();
     assert!(game.propose_treaty(1, offer));
@@ -605,7 +605,7 @@ fn corrupt_pending_vassal_participants_are_rejected() {
     for master in [1, usize::MAX] {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let mut world = fixtures::WorldBuilder::new(&mut game);
-        world.vassalage_campaign(crate::sim::VassalKind::Capitulation);
+        world.vassalage_campaign(crate::sim::diplomacy::VassalKind::Capitulation);
         world.finish();
         game.advance_diplomatic_offers_for(1);
         game.diplomacy

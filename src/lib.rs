@@ -31,7 +31,7 @@ use civcraft_rules::map_palette;
 #[cfg(feature = "desktop")]
 use civcraft_rules::world;
 #[cfg(feature = "desktop")]
-use civcraft_sim as sim;
+use civcraft_sim::client as sim;
 #[cfg(feature = "desktop")]
 mod paths;
 #[cfg(feature = "desktop")]

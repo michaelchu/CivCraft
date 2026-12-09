@@ -1275,7 +1275,7 @@ mod tests {
     fn playback_is_clock_driven_and_drops_all_overrides_at_completion() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (id, target) =
-            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
+            civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
         let before = sim.unit_by_id(id).unwrap().clone();
         assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
         let mut playback = Playback::default();
@@ -1303,8 +1303,7 @@ mod tests {
     #[test]
     fn playback_overrides_follow_queue_append_completion_and_finish() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, target) =
-            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
+        let (id, target) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(id).unwrap().clone();
         let defender = sim
             .units()
@@ -1353,7 +1352,7 @@ mod tests {
     #[test]
     fn playback_overrides_preserve_first_retained_snapshot_when_queue_is_capped() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
+        let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.rendered_unit_override_view(sim.unit_by_id(id).unwrap());
         let event = |x| {
             let mut unit = unit.clone();
@@ -1382,7 +1381,7 @@ mod tests {
     #[test]
     fn movement_sound_request_is_emitted_once_when_the_event_starts() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
+        let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
         assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
         let mut playback = Playback::default();
         playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
@@ -1397,7 +1396,7 @@ mod tests {
     #[test]
     fn combat_rounds_complete_before_damage_and_result_clips_start() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
+        let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(id).unwrap().clone();
         let defender = sim
             .units()
@@ -1443,7 +1442,7 @@ mod tests {
     fn combat_sounds_follow_each_attack_and_terminal_result() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (attacker_id, _) =
-            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
+            civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(attacker_id).unwrap().clone();
         let defender = sim
             .units()
@@ -1474,7 +1473,7 @@ mod tests {
     #[test]
     fn worker_order_uses_its_ini_action_name() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
+        let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.unit_by_id(id).unwrap().clone();
         let requests = sound_requests_for(
             &sim,
@@ -1491,7 +1490,7 @@ mod tests {
     #[test]
     fn unit_events_use_the_matching_ini_sound_action() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
+        let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.unit_by_id(id).unwrap().clone();
 
         for (event, expected_action) in [
@@ -1523,7 +1522,7 @@ mod tests {
     #[test]
     fn worker_orders_map_to_their_ini_sound_actions() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
+        let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.unit_by_id(id).unwrap().clone();
         let cases = [
             (WorkKind::Road, Some("ROAD")),
@@ -1569,7 +1568,7 @@ mod tests {
     fn combat_sound_uses_death_and_victory_for_either_loser() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (attacker_id, _) =
-            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
+            civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(attacker_id).unwrap().clone();
         let defender = sim
             .units()
@@ -1611,7 +1610,7 @@ mod tests {
         for attacking in [true, false] {
             let mut sim = Simulation::new(crate::test_support::seeded_map());
             let (actor, _, army) =
-                crate::sim::ui_review::ReviewFixture::new(&mut sim).army_combat_setup(attacking);
+                civcraft_sim::review::ReviewFixture::new(&mut sim).army_combat_setup(attacking);
             assert!(sim.apply(Command::move_by_offset(&sim, actor, 1, 0)));
             let mut playback = Playback {
                 review_progress: Some(0.0),
@@ -1671,7 +1670,7 @@ mod tests {
     fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (bomber, (tx, ty)) =
-            crate::sim::ui_review::ReviewFixture::new(&mut sim).air_combat_setup(false);
+            civcraft_sim::review::ReviewFixture::new(&mut sim).air_combat_setup(false);
         let bomber_unit = sim.unit_by_id(bomber).unwrap().clone();
         let (sx, sy) = (bomber_unit.x, bomber_unit.y);
         let defender_unit = sim
@@ -1691,11 +1690,11 @@ mod tests {
         artillery_unit.kind = UnitKind::Artillery;
 
         // 1. Bombing run killing a defender schedules RUN -> VICTORY (*Bomb.wav) -> defender DEATH.
-        let bombard = VisualEvent::AirMission(Box::new(crate::sim::AirMissionVisual {
+        let bombard = VisualEvent::AirMission(Box::new(civcraft_sim::review::AirMissionVisual {
             aircraft: bomber_unit.clone(),
             from: (sx, sy),
             to: (tx, ty),
-            kind: crate::sim::AirMissionVisualKind::Bombard {
+            kind: civcraft_sim::review::AirMissionVisualKind::Bombard {
                 defender: Some((defender_unit.clone(), 3, 0)),
                 city: None,
             },
@@ -1733,11 +1732,11 @@ mod tests {
         assert!(sounds[2].delay_seconds > sounds[1].delay_seconds);
 
         // 2. City SAM Battery interception schedules RUN -> SAM_EFFECT -> aircraft DEATH when shot down.
-        let sam = VisualEvent::AirMission(Box::new(crate::sim::AirMissionVisual {
+        let sam = VisualEvent::AirMission(Box::new(civcraft_sim::review::AirMissionVisual {
             aircraft: bomber_unit.clone(),
             from: (sx, sy),
             to: (tx, ty),
-            kind: crate::sim::AirMissionVisualKind::SamIntercept { shot_down: true },
+            kind: civcraft_sim::review::AirMissionVisualKind::SamIntercept { shot_down: true },
         }));
         let sam_view = sim.presentation_event_view_for_test(sam);
         let PresentationEventView::AirMission(sam_mission) = &sam_view else {
@@ -1760,11 +1759,11 @@ mod tests {
         );
 
         // 3. Tile AA unit (Mobile SAM / Flak) shoots down bomber: RUN -> AA ATTACK1 -> bomber DEATH.
-        let aa = VisualEvent::AirMission(Box::new(crate::sim::AirMissionVisual {
+        let aa = VisualEvent::AirMission(Box::new(civcraft_sim::review::AirMissionVisual {
             aircraft: bomber_unit.clone(),
             from: (sx, sy),
             to: (tx, ty),
-            kind: crate::sim::AirMissionVisualKind::AaUnitIntercept {
+            kind: civcraft_sim::review::AirMissionVisualKind::AaUnitIntercept {
                 aa_unit: flak_unit,
                 shot_down: true,
             },
@@ -1784,11 +1783,11 @@ mod tests {
 
         // 4. Recon & Rebase schedule RUN with smooth flight duration.
         let recon_view = sim.presentation_event_view_for_test(VisualEvent::AirMission(Box::new(
-            crate::sim::AirMissionVisual {
+            civcraft_sim::review::AirMissionVisual {
                 aircraft: bomber_unit.clone(),
                 from: (sx, sy),
                 to: (tx, ty),
-                kind: crate::sim::AirMissionVisualKind::Recon,
+                kind: civcraft_sim::review::AirMissionVisualKind::Recon,
             },
         )));
         assert!(recon_view.duration() >= 0.5);
@@ -1846,11 +1845,11 @@ mod tests {
         icbm_unit.id = 105;
         icbm_unit.kind = UnitKind::ICBM;
         let nuke_det = sim.presentation_event_view_for_test(VisualEvent::AirMission(Box::new(
-            crate::sim::AirMissionVisual {
+            civcraft_sim::review::AirMissionVisual {
                 aircraft: icbm_unit.clone(),
                 from: (sx, sy),
                 to: (tx, ty),
-                kind: crate::sim::AirMissionVisualKind::NuclearStrike {
+                kind: civcraft_sim::review::AirMissionVisualKind::NuclearStrike {
                     intercepted_by_sdi: false,
                 },
             },
@@ -1882,11 +1881,11 @@ mod tests {
         );
 
         let nuke_sdi = sim.presentation_event_view_for_test(VisualEvent::AirMission(Box::new(
-            crate::sim::AirMissionVisual {
+            civcraft_sim::review::AirMissionVisual {
                 aircraft: icbm_unit,
                 from: (sx, sy),
                 to: (tx, ty),
-                kind: crate::sim::AirMissionVisualKind::NuclearStrike {
+                kind: civcraft_sim::review::AirMissionVisualKind::NuclearStrike {
                     intercepted_by_sdi: true,
                 },
             },
@@ -1905,11 +1904,11 @@ mod tests {
         cruise_unit.kind = UnitKind::CruiseMissile;
         let cruise_sounds = sound_requests_for(
             &sim,
-            VisualEvent::AirMission(Box::new(crate::sim::AirMissionVisual {
+            VisualEvent::AirMission(Box::new(civcraft_sim::review::AirMissionVisual {
                 aircraft: cruise_unit,
                 from: (sx, sy),
                 to: (tx, ty),
-                kind: crate::sim::AirMissionVisualKind::CruiseMissileStrike {
+                kind: civcraft_sim::review::AirMissionVisualKind::CruiseMissileStrike {
                     defender: Some((defender_unit, 3, 0)),
                     city: None,
                 },

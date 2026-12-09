@@ -122,19 +122,21 @@ use ui::*;
 pub(crate) use ui_review::{UI_REVIEW_SCENES, UiReviewSequence, UiReviewSources};
 
 use crate::rules::{Building, Requirement, Tech};
+#[cfg(test)]
+use crate::sim::VisualEvent;
 use crate::sim::{
     Base, CityManagerView, ClientSimulation, Command, EspionageMission, EspionageRisk, GotoPoint,
     GotoPreview, Government, HUMAN, Pact, PresentationEventView, Production, RenderedCityView,
     RenderedUnitView, Resource, Terrain, TreatyOffer, UnitKind, UnitState, WorkKind, WorklistEdit,
     year_label,
 };
-#[cfg(test)]
-use crate::sim::{CombatVisual, VisualEvent};
 #[allow(
     clippy::wildcard_imports,
     reason = "screen modules share these UI and topology names"
 )]
 use crate::world::topology::*;
+#[cfg(test)]
+use civcraft_sim::review::CombatVisual;
 use font::draw_text;
 use macroquad::prelude::*;
 use research_tree::{RESEARCH_AGES, ResearchTree};
@@ -1278,7 +1280,8 @@ mod tests {
 
     #[test]
     fn client_notices_sort_after_the_campaign_news_they_followed() {
-        use crate::sim::{Notification, NotificationCategory, NotificationPriority};
+        use crate::sim::{Notification, NotificationPriority};
+        use civcraft_sim::review::NotificationCategory;
         let routine = |id: u64, text: &str| Notification {
             id,
             turn: 1,

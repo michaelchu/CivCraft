@@ -5,12 +5,12 @@
 # allows these lints in exactly those builds. `crates/civcraft-sim` has its
 # own `clippy.toml`, since it defines and uses them.
 disallowed-types = [
-    { path = "civcraft_sim::ui_review::ReviewFixture", reason = "UI review fixture: tests and the `ui-review` feature only" },
-    { path = "civcraft_sim::ui_review::ReviewState", reason = "UI review fixture: tests and the `ui-review` feature only" },
+    { path = "civcraft_sim::review::ReviewFixture", reason = "UI review fixture: tests and the `ui-review` feature only" },
+    { path = "civcraft_sim::review::ReviewState", reason = "UI review fixture: tests and the `ui-review` feature only" },
 ]
 disallowed-methods = [
-    { path = "civcraft_sim::ClientSimulation::review_fixture", reason = "UI review fixture: tests and the `ui-review` feature only" },
-    { path = "civcraft_sim::ClientSimulation::review_state", reason = "UI review fixture: tests and the `ui-review` feature only" },
-    { path = "civcraft_sim::ClientSimulation::fork_for_review", reason = "UI review fixture: tests and the `ui-review` feature only" },
-    { path = "civcraft_sim::ClientSimulation::review_simulation", reason = "test helper: tests only" },
+    { path = "civcraft_sim::client::ClientSimulation::review_fixture", reason = "UI review fixture: tests and the `ui-review` feature only" },
+    { path = "civcraft_sim::client::ClientSimulation::review_state", reason = "UI review fixture: tests and the `ui-review` feature only" },
+    { path = "civcraft_sim::client::ClientSimulation::fork_for_review", reason = "UI review fixture: tests and the `ui-review` feature only" },
+    { path = "civcraft_sim::client::ClientSimulation::review_simulation", reason = "test helper: tests only" },
 ]

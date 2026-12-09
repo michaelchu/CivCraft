@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn faith_and_policy_drafts_require_confirmation() {
         let mut sim = crate::sim::Simulation::new(crate::test_support::seeded_map());
-        let mut world = crate::sim::fixtures::WorldBuilder::new(&mut sim);
+        let mut world = civcraft_sim::scenario::fixtures::WorldBuilder::new(&mut sim);
         world.clear_units_and_cities();
         let city = world.founding_city(HUMAN, (10, 24));
         world.known_technologies(HUMAN, &[crate::rules::Tech::MYSTICISM]);

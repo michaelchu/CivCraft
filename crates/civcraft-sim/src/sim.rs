@@ -21,9 +21,6 @@ mod action_rules;
 pub mod religion;
 pub use religion::FaithPolicy;
 mod advisors;
-mod caches;
-#[cfg(any(test, feature = "scenarios"))]
-pub use advisors::AiBuildChoice;
 mod ai;
 mod ai_economy;
 mod ai_memory;
@@ -34,6 +31,7 @@ mod aviation;
 mod bases;
 mod borders;
 mod buildings;
+mod caches;
 mod civilization_start_rules;
 mod native_unit_rules;
 mod nuclear;
@@ -41,61 +39,29 @@ mod unit_rules;
 pub use bases::Base;
 mod cities;
 mod civil_war;
+// Consumer façades: each client crate imports from one of these, and the
+// feature gates for what it may see live in that façade, not at this root.
+#[cfg(feature = "desktop")]
+pub mod client;
+#[cfg(any(test, feature = "desktop"))]
+#[doc(hidden)]
+pub mod review;
+pub mod scenario;
+
 #[cfg(feature = "desktop")]
 mod client_api;
 #[cfg(any(test, feature = "desktop"))]
 mod client_views;
-#[cfg(feature = "desktop")]
-pub use client_api::{ClientSimulation, CompletedTurn};
-#[cfg(any(test, feature = "desktop"))]
-pub use client_views::{
-    AirMissionPresentationKind, AirMissionPresentationView, CombatPresentationView,
-    PresentationEventView, ShotPresentationView,
-};
-#[cfg(feature = "desktop")]
-pub use client_views::{AirStatus, MovePoints, UnitActivity};
-#[cfg(feature = "desktop")]
-pub use client_views::{
-    ArmyView, CultureCity, CultureView, DemographicsView, ForeignLeader, ForeignView, ListedUnit,
-    MilitaryView, NationStanding, Race, StandingsView, Statistic, TradeAdvice, TradePartner,
-    TradeView, TreatyKind, TreatyLink, UnitGroup,
-};
-#[cfg(feature = "desktop")]
-pub use client_views::{
-    Citizen, CityListRow, CityManagerView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView,
-    GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Nation, RenderTileView,
-    RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
-    SpaceshipAssemblyView, SpaceshipPartView, TechnologyResearchView, TileInfoView, TopBarView,
-    UnitActionView, UnitContextView, UnitFidgetView,
-};
-#[cfg(feature = "desktop")]
-pub use diplomacy::{EspionageAssets, EspionageRivalView};
-#[cfg(feature = "desktop")]
-pub use movement::TransportAction;
-#[doc(hidden)]
-pub use notifications::NotificationCategory;
-#[cfg(feature = "desktop")]
-pub use notifications::{Notification, NotificationPriority};
 mod combat_rules;
 mod commands;
 mod diplomacy;
 mod disease;
-#[cfg(feature = "desktop")]
-pub use diplomacy::VassalTerms;
-#[cfg(any(test, feature = "scenarios"))]
-pub use diplomacy::{VassalKind, WarObjectiveKind};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod harbor_network;
 mod sea_hazard;
 mod tech_trade;
 mod trade_routes;
-#[doc(hidden)]
-pub use client_views::TreatySideView;
-#[cfg(any(test, feature = "desktop"))]
-pub use client_views::{UnitDress, UnitLook};
-#[cfg(any(test, feature = "desktop"))]
-pub use diplomacy::{Concessions, DealVerdict};
 pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod economy;
 mod exploration;
@@ -129,30 +95,18 @@ mod movement_rules;
 mod notifications;
 mod presentation;
 mod random_state;
-#[cfg(any(test, feature = "desktop"))]
-pub use presentation::Trajectory;
 pub use presentation::VisualEvent;
-#[doc(hidden)]
-pub use presentation::{AirMissionVisual, AirMissionVisualKind, CombatVisual};
 mod normal_paths;
 mod observed_map;
-mod pathfinding;
-#[cfg(any(test, feature = "desktop"))]
-pub use observed_map::ObservedCity;
 mod output_effects;
 mod partisans;
+mod pathfinding;
 mod pf_actions;
 mod pillage;
 mod pollution;
 mod route_preview;
 pub use crate::random::GameRng;
-#[cfg(feature = "desktop")]
-pub use route_preview::GotoPoint;
-#[cfg(any(test, feature = "desktop"))]
-pub use route_preview::GotoPreview;
 mod save;
-#[cfg(any(test, feature = "desktop"))]
-pub use save::SaveSummary;
 mod score;
 mod settlement;
 mod settlement_ferries;
@@ -160,26 +114,23 @@ mod spaceship;
 use crate::rules::game_rules::{GameRules, Handicaps};
 use score::NationScore;
 mod turn;
-mod united_nations;
-#[cfg(feature = "desktop")]
-pub use united_nations::{Election, ElectionQuestion};
 mod unit_lifecycle;
 mod unit_recovery;
+mod united_nations;
 use climate::{ClimatePressure, ClimateState};
 pub use pillage::PillageTarget;
 pub use pollution::Contamination;
 use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
-pub mod drive;
+mod drive;
 #[cfg(any(test, feature = "scenarios"))]
-pub mod fixtures;
+mod fixtures;
 mod research;
 #[cfg(test)]
 mod research_phase_tests;
 mod terrain_work;
 #[cfg(any(test, feature = "desktop"))]
-#[doc(hidden)]
-pub mod ui_review;
+mod ui_review;
 pub use commands::Command;
 mod military_research;
 mod model;
@@ -194,11 +145,7 @@ mod unit_catalog_data;
 mod upgrades;
 mod upkeep;
 mod uprisings;
-#[cfg(any(test, feature = "desktop"))]
-pub use raze::CaptureDecision;
 mod verdict;
-#[cfg(any(test, feature = "desktop"))]
-pub use verdict::VerdictView;
 pub use verdict::{GameResult, VictoryKind};
 mod veterancy;
 mod villages;
@@ -207,8 +154,6 @@ use volcanoes::VolcanoState;
 mod war_weariness;
 mod workers;
 mod worklist;
-#[cfg(any(test, feature = "desktop"))]
-pub use worklist::WORKLIST_LIMIT;
 pub use worklist::WorklistEdit;
 
 use crate::rules::engine_rules::EffectKind;

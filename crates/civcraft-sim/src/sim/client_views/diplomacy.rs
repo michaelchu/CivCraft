@@ -1,6 +1,7 @@
 //! Diplomacy, treaty, and city deal projections.
 
-use super::super::{Concessions, HUMAN, Simulation};
+use super::super::diplomacy::Concessions;
+use super::super::{HUMAN, Simulation};
 use super::{
     DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact, TreatyOffer, TreatySideView,
 };

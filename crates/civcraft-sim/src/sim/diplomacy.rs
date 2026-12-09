@@ -16,8 +16,6 @@ pub(in crate::sim) struct DiplomacyState {
     /// The turn until which each pair stays in diplomatic contact.
     pub(in crate::sim) contact_until: std::collections::BTreeMap<(usize, usize), i32>,
 }
-#[cfg(any(test, feature = "desktop"))]
-pub use deals::DealVerdict;
 mod attitude;
 mod clauses;
 mod contact;

@@ -32,10 +32,10 @@ mod infrastructure_tests {
             let map = crate::mapgen::generate_with_wrap(42, MapWrap::X);
             let mut sim = Simulation::new(map);
             if knowledge == fog::Knowledge::Remembered {
-                crate::sim::ui_review::ReviewFixture::new(&mut sim).remember_all_tiles();
+                civcraft_sim::review::ReviewFixture::new(&mut sim).remember_all_tiles();
             }
             if knowledge == fog::Knowledge::Visible {
-                crate::sim::ui_review::ReviewFixture::new(&mut sim).reveal_all_tiles();
+                civcraft_sim::review::ReviewFixture::new(&mut sim).reveal_all_tiles();
             }
             let game = Game::from_simulation(sim);
             assert_eq!(game.edge_water_rows().collect::<Vec<_>>(), [-2, -1, 48, 49]);

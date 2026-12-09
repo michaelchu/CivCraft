@@ -106,10 +106,10 @@ impl WorldBuilder<'_> {
 impl WorldBuilder<'_> {
     /// A threatened AI neighbor, a protector and a third independent nation.
     /// Modern Armor makes the force ratio explicit without simulating a long war.
-    pub fn vassalage_campaign(&mut self, kind: crate::sim::VassalKind) {
+    pub fn vassalage_campaign(&mut self, kind: crate::sim::diplomacy::VassalKind) {
         use crate::{
             rules::Tech,
-            sim::{HUMAN, UnitKind, VassalKind},
+            sim::{HUMAN, UnitKind, diplomacy::VassalKind},
         };
         self.clear_campaign_entities();
         for (owner, position) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {

@@ -1,0 +1,42 @@
+//! What the desktop client imports from the simulation (`desktop` feature).
+//!
+//! The desktop crate reaches the simulation only through this module: the
+//! [`ClientSimulation`] boundary, the read-only views it returns, and the
+//! shared gameplay vocabulary those views and [`Command`]s are written in.
+//! Desktop-only exports live here rather than at the crate root, so the root
+//! carries no `desktop` gates.
+
+pub use super::client_api::{ClientSimulation, CompletedTurn};
+pub use super::client_views::{
+    AirMissionPresentationKind, AirMissionPresentationView, AirStatus, ArmyView, Citizen,
+    CityListRow, CityManagerView, CombatPresentationView, CultureCity, CultureView,
+    DemographicsView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView, ForeignLeader,
+    ForeignView, GovernmentView, ListedUnit, MilitaryView, MinimapCityView, MinimapTileView,
+    MovePoints, MusicCueView, Nation, NationStanding, PresentationEventView, Race, RenderTileView,
+    RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
+    ShotPresentationView, SpaceshipAssemblyView, SpaceshipPartView, StandingsView, Statistic,
+    TechnologyResearchView, TileInfoView, TopBarView, TradeAdvice, TradePartner, TradeView,
+    TreatyKind, TreatyLink, UnitActionView, UnitActivity, UnitContextView, UnitDress,
+    UnitFidgetView, UnitGroup, UnitLook,
+};
+pub use super::diplomacy::deals::DealVerdict;
+pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};
+pub use super::movement::TransportAction;
+pub use super::notifications::{Notification, NotificationPriority};
+pub use super::observed_map::ObservedCity;
+pub use super::presentation::Trajectory;
+pub use super::raze::CaptureDecision;
+pub use super::route_preview::{GotoPoint, GotoPreview};
+pub use super::save::SaveSummary;
+pub use super::united_nations::{Election, ElectionQuestion};
+pub use super::verdict::VerdictView;
+pub use super::worklist::WORKLIST_LIMIT;
+
+// Shared gameplay vocabulary the views and commands are written in.
+pub use super::{
+    Base, Command, Contamination, EspionageMission, EspionageRisk, FaithPolicy, Frequency,
+    GeneralOrder, Government, GovernorScopes, GovernorSetting, GovernorSheet, HUMAN,
+    HumanBuildPreferences, Pact, PillageTarget, Production, ProductionKind, Resource, Scope,
+    Simulation, Terrain, TreatyMap, TreatyOffer, UnitKind, UnitState, VictoryKind, VisualEvent,
+    WorkKind, WorklistEdit, year_label,
+};

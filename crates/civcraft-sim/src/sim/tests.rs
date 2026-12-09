@@ -702,7 +702,7 @@ fn the_city_list_shows_every_citizen_and_the_treasury() {
     assert!(
         view.cities[0]
             .citizens
-            .contains(&crate::sim::Citizen::Scientist)
+            .contains(&crate::sim::client::Citizen::Scientist)
     );
     assert_eq!(view.treasury, game.players[HUMAN].gold);
 }
@@ -726,7 +726,10 @@ fn the_city_list_keeps_specialists_and_counts_coinage() {
     let view = game.domestic_view(HUMAN);
     let row = &view.cities[0];
     assert_eq!(row.citizens.len(), 4);
-    assert!(row.citizens.contains(&crate::sim::Citizen::Scientist));
+    assert!(
+        row.citizens
+            .contains(&crate::sim::client::Citizen::Scientist)
+    );
     let forecast = game.city_forecast(&game.cities[0]);
     assert_eq!(
         view.city_income,

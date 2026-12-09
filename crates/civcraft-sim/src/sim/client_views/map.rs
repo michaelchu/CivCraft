@@ -1,6 +1,7 @@
 //! Map, minimap, and world rendering projections.
 
-use super::super::{City, HUMAN, ObservedCity, Simulation, Unit};
+use super::super::observed_map::ObservedCity;
+use super::super::{City, HUMAN, Simulation, Unit};
 use super::{
     Building, MinimapCityView, MinimapTileView, Production, RenderTileView, RenderedCityView,
     RenderedUnitView, TileInfoView,

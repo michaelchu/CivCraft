@@ -1,6 +1,7 @@
 //! City management and city context projections.
 
-use super::super::{Simulation, WORKLIST_LIMIT};
+use super::super::Simulation;
+use super::super::worklist::WORKLIST_LIMIT;
 use super::{
     Building, BuildingProductionView, CityManagerView, CityMapTileView, CityWorklistItemView,
     Production, Resource, UnitKind, UnitProductionView,

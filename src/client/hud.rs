@@ -169,7 +169,8 @@ pub(super) fn draw_hud_card(card: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Notification, NotificationCategory, NotificationPriority};
+    use crate::sim::{Notification, NotificationPriority};
+    use civcraft_sim::review::NotificationCategory;
 
     #[test]
     fn only_new_important_notifications_create_toasts() {

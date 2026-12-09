@@ -348,9 +348,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        CombatPresentationView, Command, Pact, PresentationEventView, Terrain, UnitKind,
-    };
+    use super::super::client_views::{CombatPresentationView, PresentationEventView};
+    use super::super::{Command, Pact, Terrain, UnitKind};
     use super::*;
 
     fn combat_view_for(sim: &Simulation, attacker: Unit, defender: Unit) -> CombatPresentationView {

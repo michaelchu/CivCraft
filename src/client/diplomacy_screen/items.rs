@@ -191,7 +191,8 @@ pub(super) fn groups(
 mod tests {
     use super::*;
     use crate::rules::Tech;
-    use crate::sim::{Pact, TreatySideView};
+    use crate::sim::Pact;
+    use civcraft_sim::review::TreatySideView;
 
     fn side(gold: i32, spare_income: i32) -> TreatySideView {
         TreatySideView {

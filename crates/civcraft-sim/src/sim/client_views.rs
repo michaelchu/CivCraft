@@ -498,7 +498,7 @@ pub struct CombatPresentationView {
     pub hp: Vec<(i32, i32)>,
     pub battle_ended: bool,
     pub city: Option<RenderedCityView>,
-    pub trajectory: Option<crate::sim::Trajectory>,
+    pub trajectory: Option<crate::sim::presentation::Trajectory>,
     /// Client may replace these defaults with the resolved source clip timings.
     pub round_durations: Vec<f64>,
     pub result_duration: f64,
@@ -511,7 +511,7 @@ pub struct ShotPresentationView {
     pub attacker: RenderedUnitView,
     pub target: (i32, i32),
     pub city: Option<RenderedCityView>,
-    pub trajectory: Option<crate::sim::Trajectory>,
+    pub trajectory: Option<crate::sim::presentation::Trajectory>,
     /// Client may replace these defaults with the resolved source clip timings.
     pub attack_duration: f64,
     pub impact_duration: f64,

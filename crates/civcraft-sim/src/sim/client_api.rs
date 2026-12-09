@@ -3,17 +3,20 @@
 //! Screen code receives read-only projections and submits gameplay commands
 //! through this type. The underlying campaign model stays private to `sim`.
 
+use super::client::{
+    CaptureDecision, CityManagerView, CultureView, DealVerdict, DemographicsView,
+    DiplomacyMeetingView, DiplomacyRivalView, DomesticView, Election, ElectionQuestion,
+    EspionageAssets, EspionageRivalView, ForeignView, GotoPreview, GovernmentView, MilitaryView,
+    MinimapCityView, MinimapTileView, MusicCueView, Notification, PresentationEventView,
+    RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView, SaveSummary,
+    SelectableUnitView, SpaceshipAssemblyView, StandingsView, TechnologyResearchView, TileInfoView,
+    TopBarView, TradeView, UnitActionView, UnitContextView, UnitFidgetView, VassalTerms,
+    VerdictView,
+};
 #[cfg(any(test, feature = "desktop"))]
 use super::ui_review::{ReviewFixture, ReviewState};
-use super::{
-    CityManagerView, Command, DiplomacyMeetingView, DiplomacyRivalView, EspionageRivalView,
-    GotoPreview, GovernmentView, MinimapCityView, MinimapTileView, MusicCueView, Pact,
-    PresentationEventView, RenderTileView, RenderedCityView, RenderedUnitView,
-    ResearchProgressView, SelectableUnitView, Simulation, SpaceshipAssemblyView, Tech,
-    TechnologyResearchView, TileInfoView, TopBarView, TreatyOffer, UnitActionView, UnitContextView,
-    UnitFidgetView,
-};
-use crate::sim::{EspionageAssets, EspionageMission, EspionageRisk};
+use super::{Command, Pact, Simulation, Tech, TreatyOffer};
+use crate::sim::{EspionageMission, EspionageRisk};
 use crate::world::topology::MapWrap;
 use std::collections::VecDeque;
 use std::io;
@@ -96,13 +99,13 @@ struct ViewCaches {
     city_manager: ProjectionCache<u32, CityManagerView>,
     goto_preview: ProjectionCache<(u32, i32, i32), GotoPreview>,
     top_bar: ProjectionCache<usize, TopBarView>,
-    domestic: ProjectionCache<usize, super::DomesticView>,
-    military: ProjectionCache<usize, super::MilitaryView>,
-    culture: ProjectionCache<usize, super::CultureView>,
-    trade: ProjectionCache<usize, super::TradeView>,
-    foreign: ProjectionCache<usize, super::ForeignView>,
-    standings: ProjectionCache<usize, super::StandingsView>,
-    demographics: ProjectionCache<usize, super::DemographicsView>,
+    domestic: ProjectionCache<usize, DomesticView>,
+    military: ProjectionCache<usize, MilitaryView>,
+    culture: ProjectionCache<usize, CultureView>,
+    trade: ProjectionCache<usize, TradeView>,
+    foreign: ProjectionCache<usize, ForeignView>,
+    standings: ProjectionCache<usize, StandingsView>,
+    demographics: ProjectionCache<usize, DemographicsView>,
     spaceship_assembly: ProjectionCache<usize, SpaceshipAssemblyView>,
     diplomacy_overview: ProjectionCache<(), Vec<DiplomacyRivalView>>,
     espionage_rivals: ProjectionCache<(), Vec<EspionageRivalView>>,
@@ -250,7 +253,7 @@ impl ClientSimulation {
         self.simulation.initial_client_focus_view()
     }
 
-    pub fn campaign_notifications_view(&self) -> &[super::Notification] {
+    pub fn campaign_notifications_view(&self) -> &[Notification] {
         self.simulation.campaign_notifications_view()
     }
 
@@ -365,11 +368,11 @@ impl ClientSimulation {
         self.simulation.diplomacy_meeting_view(owner, draft)
     }
 
-    pub fn vassal_offer_label(&self, terms: super::VassalTerms) -> String {
+    pub fn vassal_offer_label(&self, terms: VassalTerms) -> String {
         self.simulation.vassal_offer_label(terms)
     }
 
-    pub fn vassal_war_preview(&self, a: usize, b: usize, terms: super::VassalTerms) -> String {
+    pub fn vassal_war_preview(&self, a: usize, b: usize, terms: VassalTerms) -> String {
         self.simulation.vassal_war_preview(a, b, terms)
     }
 
@@ -377,7 +380,7 @@ impl ClientSimulation {
         self.simulation.asking_price(other, wanted)
     }
 
-    pub fn deal_verdict_view(&self, other: usize, offer: &TreatyOffer) -> super::DealVerdict {
+    pub fn deal_verdict_view(&self, other: usize, offer: &TreatyOffer) -> DealVerdict {
         self.simulation.deal_verdict(other, offer)
     }
 
@@ -460,7 +463,7 @@ impl ClientSimulation {
         self.simulation.outbreak()
     }
 
-    pub fn capture_decision(&self) -> Option<super::CaptureDecision> {
+    pub fn capture_decision(&self) -> Option<CaptureDecision> {
         self.simulation.capture_decision()
     }
 
@@ -469,7 +472,7 @@ impl ClientSimulation {
         self.simulation.captured_city_view(city_id)
     }
 
-    pub fn verdict_view(&self) -> Option<super::VerdictView> {
+    pub fn verdict_view(&self) -> Option<VerdictView> {
         self.simulation.verdict_view()
     }
 
@@ -487,19 +490,19 @@ impl ClientSimulation {
         })
     }
 
-    pub fn foreign_view(&self, owner: usize) -> Rc<super::ForeignView> {
+    pub fn foreign_view(&self, owner: usize) -> Rc<ForeignView> {
         cached_projection_value(&self.views.foreign, owner, || {
             self.simulation.foreign_view(owner)
         })
     }
 
-    pub fn demographics_view(&self, owner: usize) -> Rc<super::DemographicsView> {
+    pub fn demographics_view(&self, owner: usize) -> Rc<DemographicsView> {
         cached_projection_value(&self.views.demographics, owner, || {
             self.simulation.demographics_view(owner)
         })
     }
 
-    pub fn save_summary(&self) -> super::SaveSummary {
+    pub fn save_summary(&self) -> SaveSummary {
         self.simulation.save_summary()
     }
 
@@ -507,17 +510,17 @@ impl ClientSimulation {
         self.simulation.historical_title(owner)
     }
 
-    pub fn standings_view(&self, owner: usize) -> Rc<super::StandingsView> {
+    pub fn standings_view(&self, owner: usize) -> Rc<StandingsView> {
         cached_projection_value(&self.views.standings, owner, || {
             self.simulation.standings_view(owner)
         })
     }
 
-    pub fn election_question(&self) -> Option<&super::ElectionQuestion> {
+    pub fn election_question(&self) -> Option<&ElectionQuestion> {
         self.simulation.election_question()
     }
 
-    pub fn last_election(&self) -> Option<&super::Election> {
+    pub fn last_election(&self) -> Option<&Election> {
         self.simulation.last_election()
     }
 
@@ -529,25 +532,25 @@ impl ClientSimulation {
         self.simulation.ruler_name(owner)
     }
 
-    pub fn trade_view(&self, owner: usize) -> Rc<super::TradeView> {
+    pub fn trade_view(&self, owner: usize) -> Rc<TradeView> {
         cached_projection_value(&self.views.trade, owner, || {
             self.simulation.trade_view(owner)
         })
     }
 
-    pub fn culture_view(&self, owner: usize) -> Rc<super::CultureView> {
+    pub fn culture_view(&self, owner: usize) -> Rc<CultureView> {
         cached_projection_value(&self.views.culture, owner, || {
             self.simulation.culture_view(owner)
         })
     }
 
-    pub fn military_view(&self, owner: usize) -> Rc<super::MilitaryView> {
+    pub fn military_view(&self, owner: usize) -> Rc<MilitaryView> {
         cached_projection_value(&self.views.military, owner, || {
             self.simulation.military_view(owner)
         })
     }
 
-    pub fn domestic_view(&self, owner: usize) -> Rc<super::DomesticView> {
+    pub fn domestic_view(&self, owner: usize) -> Rc<DomesticView> {
         cached_projection_value(&self.views.domestic, owner, || {
             self.simulation.domestic_view(owner)
         })
