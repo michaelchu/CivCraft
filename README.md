@@ -1,8 +1,8 @@
 # CivCraft
 
-CivCraft is a turn-based 4X strategy game (explore, expand, exploit, exterminate) in the style of *Civilization III: Conquests*. It uses that game's artwork and sounds. Its rules are based on Freeciv, with many mechanics taken from *Civilization III: Conquests*. The rules are built into the game, and there is no mod support yet.
+CivCraft is a modernized reimagining of *Civilization III: Conquests*, written in Rust. It combines rules based on Freeciv with many *Conquests* mechanics and that game's art and sound, which it reads from your own copy. The vision is Civ III as it could have been, rebuilt for today's players.
 
-> **Status:** version 0.6.0, a pre-release. It is playable, but some screens are unfinished (see [Known limitations](#known-limitations)).
+CivCraft is under active development and in a pre-release state (version 0.6.0). It is playable, but some screens are unfinished (see [Known limitations](#known-limitations)) and you may hit errors.
 
 ![The world map at the start of a game, with a Settlers unit ready to found a city](docs/screenshots/world.jpg)
 
