@@ -1,7 +1,7 @@
 //! Card placement on the Civ III science screens, one screen per era.
 
 use crate::rules::{Tech, TechEra};
-use crate::sim::Simulation;
+use crate::sim::ClientSimulation;
 use macroquad::prelude::*;
 
 pub(crate) const RESEARCH_AGES: [(&str, TechEra); 4] = [
@@ -84,7 +84,7 @@ impl ResearchTree {
 
     /// The goal and everything that must be known before it.
     pub(crate) fn ancestors(&self, goal: Tech) -> Vec<Tech> {
-        Simulation::research_goal_branch(goal)
+        ClientSimulation::research_goal_branch(goal)
     }
 }
 

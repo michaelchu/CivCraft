@@ -152,6 +152,11 @@ impl ClientSimulation {
         Simulation::research_unit_unlocks(tech)
     }
 
+    /// The goal and every advance that must be known before it.
+    pub fn research_goal_branch(goal: Tech) -> Vec<Tech> {
+        Simulation::research_goal_branch(goal)
+    }
+
     pub fn map_wrap(&self) -> MapWrap {
         self.simulation.map_wrap
     }

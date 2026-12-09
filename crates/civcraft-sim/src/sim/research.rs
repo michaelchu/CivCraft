@@ -26,13 +26,14 @@ impl Simulation {
     /// The goal and every advance that must be known before it, whatever any
     /// nation already knows: its direct prerequisites, and every required
     /// advance of an earlier era (the era gate), followed transitively.
-    /// `Tech::FUTURE` needs the whole catalog and `Tech::UNSET` nothing.
-    pub fn research_goal_branch(goal: Tech) -> Vec<Tech> {
-        if goal == Tech::UNSET {
-            return Vec::new();
-        }
+    /// `Tech::FUTURE` needs the whole catalog; `Tech::UNSET`, retired indices
+    /// and out-of-range indices name no advance and have an empty branch.
+    pub(crate) fn research_goal_branch(goal: Tech) -> Vec<Tech> {
         if goal == Tech::FUTURE {
             return Tech::all().chain([Tech::FUTURE]).collect();
+        }
+        if !goal.is_researchable_advance() {
+            return Vec::new();
         }
         let mut found = vec![goal];
         let mut cursor = 0;

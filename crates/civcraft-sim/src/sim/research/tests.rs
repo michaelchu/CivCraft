@@ -515,3 +515,22 @@ fn goal_branch_follows_prerequisites_and_the_era_gate() {
     assert!(future.contains(&Tech::FUTURE));
     assert!(Tech::all().all(|tech| future.contains(&tech)));
 }
+
+#[test]
+fn goal_branch_of_a_non_advance_is_empty() {
+    let retired: Vec<_> = (0..Tech::storage_len())
+        .map(Tech)
+        .filter(|tech| !tech.is_researchable_advance() && *tech != Tech::FUTURE)
+        .collect();
+    assert!(!retired.is_empty(), "fixture needs a retired index");
+    for tech in retired.into_iter().chain([
+        Tech::UNSET,
+        Tech(Tech::storage_len() + 1000),
+        Tech(usize::MAX),
+    ]) {
+        assert!(
+            Simulation::research_goal_branch(tech).is_empty(),
+            "{tech:?} names no advance"
+        );
+    }
+}
