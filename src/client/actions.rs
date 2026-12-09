@@ -440,10 +440,10 @@ impl Game {
     fn perform_selection_action(&mut self, action: UiAction) {
         match action {
             UiAction::ToggleSpaceship => {
-                self.space_race_shown = false;
+                self.spaceship.race_shown = false;
                 self.overlay.toggle(Overlay::Spaceship);
             }
-            UiAction::ToggleSpaceRace => self.space_race_shown = !self.space_race_shown,
+            UiAction::ToggleSpaceRace => self.spaceship.race_shown = !self.spaceship.race_shown,
             UiAction::LaunchSpaceship => {
                 if self.sim.apply(Command::LaunchSpaceship(HUMAN)) {
                     self.overlay = Overlay::None;
@@ -558,11 +558,11 @@ impl Game {
             }
             UiAction::ToggleEspionage => {
                 self.overlay.toggle(Overlay::Espionage);
-                self.espionage = Default::default();
+                self.espionage.reset();
             }
             UiAction::OpenEspionageFor(owner) => {
                 self.overlay = Overlay::Espionage;
-                self.espionage = Default::default();
+                self.espionage.reset();
                 if owner != HUMAN {
                     self.espionage.pick(owner);
                 }
@@ -581,7 +581,9 @@ impl Game {
             UiAction::EspionageRivalsFrom(row) => self.espionage.rivals_from = row,
             UiAction::EspionageCitiesFrom(row) => self.espionage.cities_from = row,
             UiAction::ExecuteEspionage => {
-                if let Some((owner, mission, city, risk)) = self.espionage_order() {
+                if let Some((owner, mission, city, risk)) =
+                    self.espionage.order(self.sim.espionage_rivals_view())
+                {
                     let before = self.sim.campaign_notifications_view().len();
                     self.sim
                         .apply(Command::Espionage(owner, mission, city, risk));

@@ -17,6 +17,48 @@ pub(super) struct PointerState {
     pub(super) goto_drag_unit: Option<u32>,
 }
 
+impl PointerState {
+    /// Dragging with the middle button pans `camera`; true when it moved and
+    /// needs keeping inside the map.
+    fn pan(&mut self, mouse: Vec2, camera: &mut super::game_state::MapCamera) -> bool {
+        let mut moved = false;
+        if is_mouse_button_pressed(MouseButton::Middle) {
+            self.dragging = true;
+            self.drag_last = mouse;
+        }
+        if self.dragging && is_mouse_button_down(MouseButton::Middle) {
+            let delta = mouse - self.drag_last;
+            let a = delta.x / (TILE_W * 0.5 * camera.zoom);
+            let b = delta.y / (TILE_H * 0.5 * camera.zoom);
+            camera.position.x -= (a + b) * 0.5;
+            camera.position.y -= (b - a) * 0.5;
+            moved = true;
+            self.drag_last = mouse;
+        }
+        if is_mouse_button_released(MouseButton::Middle) {
+            self.dragging = false;
+        }
+        moved
+    }
+
+    /// Follows a left press: arms a goto drag once the pointer has moved off
+    /// the pressed unit, and on release hands back the press and the dragged unit.
+    fn release_left_press(&mut self, mouse: Vec2) -> Option<(LeftMapPress, Option<u32>)> {
+        let press = self.left_press.as_ref()?;
+        if is_mouse_button_down(MouseButton::Left)
+            && press.unit_id.is_some()
+            && (mouse - press.screen).length() > 8.0
+        {
+            self.goto_drag_unit = press.unit_id;
+        }
+        if !is_mouse_button_released(MouseButton::Left) {
+            return None;
+        }
+        let press = self.left_press.take()?;
+        Some((press, self.goto_drag_unit.take()))
+    }
+}
+
 impl Game {
     pub(crate) fn handle_keyboard(&mut self) {
         if self.turn_busy() {
@@ -475,7 +517,9 @@ impl Game {
             return;
         }
 
-        self.drag_camera_with_middle_button(mouse);
+        if self.pointer.pan(mouse, &mut self.map_camera) {
+            self.normalize_camera();
+        }
 
         if self.finish_left_press(mouse, buttons) {
             return;
@@ -593,44 +637,14 @@ impl Game {
         true
     }
 
-    /// Dragging with the middle button scrolls the map.
-    fn drag_camera_with_middle_button(&mut self, mouse: Vec2) {
-        if is_mouse_button_pressed(MouseButton::Middle) {
-            self.pointer.dragging = true;
-            self.pointer.drag_last = mouse;
-        }
-        if self.pointer.dragging && is_mouse_button_down(MouseButton::Middle) {
-            let delta = mouse - self.pointer.drag_last;
-            let a = delta.x / (TILE_W * 0.5 * self.map_camera.zoom);
-            let b = delta.y / (TILE_H * 0.5 * self.map_camera.zoom);
-            self.map_camera.position.x -= (a + b) * 0.5;
-            self.map_camera.position.y -= (b - a) * 0.5;
-            self.normalize_camera();
-            self.pointer.drag_last = mouse;
-        }
-        if is_mouse_button_released(MouseButton::Middle) {
-            self.pointer.dragging = false;
-        }
-    }
-
     /// Track a left press on the map: start a goto drag, and on release either
     /// order the dragged unit or select the pressed tile. Returns true when the
     /// button was released.
     fn finish_left_press(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
-        let Some(press) = self.pointer.left_press.as_ref() else {
+        let Some((press, dragged)) = self.pointer.release_left_press(mouse) else {
             return false;
         };
-        if is_mouse_button_down(MouseButton::Left)
-            && press.unit_id.is_some()
-            && (mouse - press.screen).length() > 8.0
-        {
-            self.pointer.goto_drag_unit = press.unit_id;
-        }
-        if !is_mouse_button_released(MouseButton::Left) {
-            return false;
-        }
-        let press = self.pointer.left_press.take().unwrap();
-        let Some(unit_id) = self.pointer.goto_drag_unit.take() else {
+        let Some(unit_id) = dragged else {
             self.select_at(press.tile.0, press.tile.1);
             return true;
         };
@@ -673,17 +687,12 @@ impl Game {
         let Some((x, y)) = self.screen_to_world(mouse) else {
             return;
         };
-        if self.targeting == TargetingMode::None && !self.context_rect().contains(mouse) {
-            let shield = self
-                .espionage_badges
-                .borrow()
-                .iter()
-                .find(|(rect, _)| rect.contains(mouse))
-                .map(|(_, owner)| *owner);
-            if let Some(owner) = shield {
-                self.perform_action(UiAction::OpenEspionageFor(owner));
-                return;
-            }
+        if self.targeting == TargetingMode::None
+            && !self.context_rect().contains(mouse)
+            && let Some(owner) = self.espionage.badge_owner_at(mouse)
+        {
+            self.perform_action(UiAction::OpenEspionageFor(owner));
+            return;
         }
         self.click_map_tile(mouse, x, y);
     }

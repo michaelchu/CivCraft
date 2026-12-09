@@ -10,7 +10,7 @@ mod icons;
 mod minimap;
 pub(super) use minimap::MinimapCache;
 
-fn new_important_toast(
+pub(super) fn new_important_toast(
     notifications: &[crate::sim::Notification],
     last_seen_id: u64,
 ) -> (u64, Option<String>) {
@@ -98,18 +98,8 @@ impl Game {
 
     fn draw_messages(&mut self, actions: &mut Vec<(Rect, UiAction)>, available: f32) {
         let notifications = self.sim.campaign_notifications_view();
-        let (newest_seen, toast) = new_important_toast(notifications, self.last_notification_id);
-        if let Some(message) = toast {
-            self.active_toast = Some((message, macroquad::time::get_time() + 6.0));
-        }
-        self.last_notification_id = newest_seen;
-        if self
-            .active_toast
-            .as_ref()
-            .is_some_and(|(_, until)| macroquad::time::get_time() > *until)
-        {
-            self.active_toast = None;
-        }
+        self.toast
+            .refresh(notifications, macroquad::time::get_time());
         let width = (screen_width() * 0.65).min(620.0).min(available);
         let mut routine = notifications
             .iter()
@@ -118,8 +108,8 @@ impl Game {
             .take(2)
             .collect::<Vec<_>>();
         routine.reverse();
-        let toast_visible = self.active_toast.is_some();
-        if let Some((message, _)) = &self.active_toast {
+        let toast_visible = self.toast.message().is_some();
+        if let Some(message) = self.toast.message() {
             let clipped = fit_text(message, 15.0, width - 16.0);
             let rect = Rect::new(
                 HUD_MARGIN,
