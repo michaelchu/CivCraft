@@ -182,7 +182,7 @@ pub(crate) struct UnitSnapshot {
 }
 
 impl Simulation {
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "minimap-png")]
     pub(crate) fn observe_minimap(&self) -> MinimapSnapshot {
         let width = self.map_wrap.width();
         let height = self.map_wrap.height();

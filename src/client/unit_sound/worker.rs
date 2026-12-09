@@ -2,7 +2,7 @@
 use super::super::amb::read_amb_cues;
 use super::super::audio_assets::AudioLibrary;
 use super::super::media::MediaResolver;
-use super::resolve_amb_component;
+use super::backend::resolve_amb_component;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},

@@ -43,7 +43,9 @@ default = ["scenarios", "desktop"]
 # Registered gameplay scenarios, run by `headless_sim --scenario`.
 # Unit-test builds include the catalog independently of this feature.
 scenarios = []
-desktop = ["dep:macroquad", "dep:image", "dep:image-compare"]
+# PNG minimap snapshots for headless reports without pulling in Macroquad.
+minimap-png = ["dep:image"]
+desktop = ["minimap-png", "dep:macroquad", "dep:image-compare"]
 desktop-audio = ["desktop", "macroquad/audio", "dep:symphonia", "dep:lewton"]
 
 [dev-dependencies]

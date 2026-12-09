@@ -70,9 +70,9 @@ impl SnapshotProvider for Religion {
     }
 }
 struct Territory;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "minimap-png")]
 struct Minimap;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "minimap-png")]
 impl SnapshotProvider for Minimap {
     fn id(&self) -> &'static str {
         "minimap"
@@ -108,7 +108,7 @@ pub(crate) const IDS: &[&str] = &[
     "governments",
     "diplomacy",
     "religion",
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "minimap-png")]
     "minimap",
 ];
 pub(crate) fn build(ids: &BTreeSet<String>) -> Result<Vec<Box<dyn SnapshotProvider>>, String> {
@@ -124,7 +124,7 @@ pub(crate) fn build(ids: &BTreeSet<String>) -> Result<Vec<Box<dyn SnapshotProvid
                 "governments" => Box::new(Governments),
                 "religion" => Box::new(Religion),
                 "diplomacy" => Box::new(Diplomacy),
-                #[cfg(feature = "desktop")]
+                #[cfg(feature = "minimap-png")]
                 "minimap" => Box::new(Minimap),
                 _ => return Err(format!("unknown snapshot provider {id}")),
             })

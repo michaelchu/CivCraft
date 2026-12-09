@@ -149,7 +149,7 @@ impl Report {
         }
         Ok(())
     }
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "minimap-png")]
     pub fn final_minimap(
         &mut self,
         turn: i32,

@@ -1,7 +1,7 @@
 pub(crate) mod config;
 mod event_compaction;
 mod freeciv;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "minimap-png")]
 mod minimap;
 mod observation_changes;
 mod profile_summary;
@@ -31,7 +31,7 @@ pub(crate) fn run(config: Config) -> Result<(), String> {
         .collect::<std::collections::BTreeSet<_>>();
     provider_ids.extend(config.providers.iter().cloned());
     // Minimap is a final-only export; never capture its map arrays in turn history.
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "minimap-png")]
     let final_minimap = provider_ids.remove("minimap");
     let providers = analytics::providers::build(&provider_ids)?;
     let mut kinds = registry.event_kinds();
@@ -180,7 +180,7 @@ pub(crate) fn run(config: Config) -> Result<(), String> {
         .map(|check| check.name)
         .collect::<Vec<_>>();
     registry.finish();
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "minimap-png")]
     if final_minimap {
         report.final_minimap(
             snapshot.turn,

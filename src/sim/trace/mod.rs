@@ -580,7 +580,7 @@ mod integration_tests {
             let _ = traced.observe_cities();
             let _ = traced.observe_units();
             let _ = traced.observe_civilizations();
-            #[cfg(feature = "desktop")]
+            #[cfg(feature = "minimap-png")]
             let _ = traced.observe_minimap();
             assert!(traced.observe_lifecycle().complete_since_start);
             assert!(traced.observe_research().complete_since_start);

@@ -20,10 +20,6 @@ pub(crate) use autosave::AutosaveWriter;
 mod amb;
 mod asset_error;
 mod assets;
-#[cfg(feature = "desktop-audio")]
-mod audio;
-#[cfg(not(feature = "desktop-audio"))]
-#[path = "audio_stub.rs"]
 mod audio;
 #[cfg(feature = "desktop-audio")]
 mod audio_assets;
@@ -99,10 +95,6 @@ mod ui_review;
 mod unit_actions;
 mod unit_animation_pacing;
 mod unit_list;
-#[cfg(feature = "desktop-audio")]
-mod unit_sound;
-#[cfg(not(feature = "desktop-audio"))]
-#[path = "unit_sound_stub.rs"]
 mod unit_sound;
 mod world;
 use modes::{Overlay, TargetingMode};

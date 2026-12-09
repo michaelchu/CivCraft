@@ -97,8 +97,8 @@ impl Config {
                 .ok_or_else(|| format!("{key} must be a positive integer"))
         };
         let mut providers = BTreeSet::new();
-        // Minimap images need the desktop graphics dependencies.
-        let default_providers = if cfg!(feature = "desktop") {
+        // Minimap PNG export requires the `minimap-png` (`image`) feature.
+        let default_providers = if cfg!(feature = "minimap-png") {
             "cities,civilizations,units,lifecycle,research,governments,diplomacy,religion,minimap"
         } else {
             "cities,civilizations,units,lifecycle,research,governments,diplomacy,religion"
