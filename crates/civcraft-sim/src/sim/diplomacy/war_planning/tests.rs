@@ -1,20 +1,18 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::super::super::{Building, Production, Terrain, trace};
-use super::super::Tech;
+use super::super::{Pact, Tech};
 use super::*;
 
 /// Mirrors Freeciv behavior.
 #[test]
-fn expired_ceasefire_retains_zero_countdown_and_suppresses_offers_as_in_reference() {
+fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
     let mut game = war_planning_game();
     game.players[HUMAN].ai = true;
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.pact = Pact::Ceasefire;
-    relation.until = game.turn;
+    relation.pact = Pact::War;
     relation.trust = [10_000; 2];
     game.begin_ai_war_plan(1, HUMAN, 1, WarReason::Hatred);
-    game.advance_diplomacy();
     assert!(game.at_war(1, HUMAN));
     game.advance_ai_war_plans_for(1);
     assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
@@ -34,7 +32,7 @@ fn expired_ceasefire_retains_zero_countdown_and_suppresses_offers_as_in_referenc
         .unwrap()
         .spam = 0;
     game.advance_diplomatic_offers_for(1);
-    assert_eq!(game.pact(1, HUMAN), Pact::Ceasefire);
+    assert_eq!(game.pact(1, HUMAN), Pact::Peace);
 }
 
 /// Mirrors Freeciv behavior.
@@ -52,8 +50,8 @@ fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
     assert!(game.at_war(1, HUMAN));
     assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
     // daidiplomacy.c's TURNS_BEFORE_TARGET grace values ceasefire at zero;
-    // negative stubbornness excludes Peace/Alliance, not Ceasefire.
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Ceasefire), 0);
+    // peace that ends a war now takes the ceasefire's price.
+    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Peace), 0);
     game.ai
         .memory
         .diplomatic_memory
@@ -67,7 +65,7 @@ fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
         .unwrap()
         .spam = 0;
     game.advance_diplomatic_offers();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
     let events = game.trace.drain();
     let war = events
@@ -178,13 +176,13 @@ fn hatred_prepares_war_and_stubbornness_expires_separately() {
     assert!(game.at_war(1, HUMAN));
     assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
     assert!(!game.ai_on_war_footing(1));
-    assert!(game.pact_clause_value(1, HUMAN, Pact::Ceasefire) < 0);
+    assert!(game.pact_clause_value(1, HUMAN, Pact::Peace) < 0);
     for _ in 0..19 {
         game.advance_ai_war_plans();
     }
     assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 5000;
-    assert!(game.pact_refusal(1, HUMAN, Pact::Ceasefire).is_none());
+    assert!(game.pact_refusal(1, HUMAN, Pact::Peace).is_none());
 }
 
 #[test]

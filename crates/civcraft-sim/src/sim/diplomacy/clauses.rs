@@ -6,7 +6,7 @@
 
 use super::super::lifecycle;
 use super::{
-    BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, TreatyOffer, Unit,
+    BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer, Unit,
 };
 
 /// What the AI will not do for an embargo it has no quarrel with.
@@ -61,6 +61,20 @@ impl Simulation {
                 .any(|other| other.transport == Some(unit.id))
     }
 
+    /// Civ III Conquests Civilopedia, `GCON_Agreements`: diplomatic agreements
+    /// and communications are negotiated once either civilization has an
+    /// embassy in the other's capital.
+    pub(in crate::sim) fn agreements_possible(&self, a: usize, b: usize) -> bool {
+        self.has_embassy(a, b) || self.has_embassy(b, a)
+    }
+
+    /// Civ III Conquests Civilopedia, `GCON_Embassies`: Writing allows Right
+    /// of Passage and Military Alliances; Nationalism allows Mutual Protection
+    /// Pacts and Trade Embargoes. The civilization making the promise needs it.
+    pub(in crate::sim) fn can_promise(&self, giver: usize, receiver: usize, tech: Tech) -> bool {
+        self.agreements_possible(giver, receiver) && self.has_tech(giver, tech)
+    }
+
     /// Civilizations `giver` knows and `receiver` has not met.
     pub fn treaty_trade_contacts(&self, giver: usize, receiver: usize) -> Vec<usize> {
         (0..self.players.len())
@@ -78,6 +92,7 @@ impl Simulation {
             && !self.player_has_no_diplomacy(receiver)
             && self.contacted_pact(giver, target).is_some()
             && self.contacted_pact(receiver, target).is_none()
+            && self.agreements_possible(giver, receiver)
     }
 
     /// Civilizations `giver` could promise to stop trading with.

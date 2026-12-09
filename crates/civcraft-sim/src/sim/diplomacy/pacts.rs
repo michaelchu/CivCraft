@@ -5,9 +5,6 @@ use super::{
     BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Relation, Simulation, TreatyOffer,
 };
 
-const DEFAULT_CEASEFIRE_LENGTH: i32 = 16;
-const DEFAULT_ARMISTICE_LENGTH: i32 = 16;
-
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn allied(&self, a: usize, b: usize) -> bool {
         a == b || self.pact(a, b) == Pact::Alliance
@@ -22,12 +19,6 @@ impl crate::sim::diplomacy::DiplomacyState {
             .get(&Self::relation_key(a, b))
             .map_or(Pact::War, |relation| relation.pact)
     }
-
-    pub fn pact_turns(&self, a: usize, b: usize, turn: i32) -> i32 {
-        self.relations
-            .get(&Self::relation_key(a, b))
-            .map_or(0, |relation| (relation.until - turn).max(0))
-    }
 }
 
 impl Simulation {
@@ -39,9 +30,6 @@ impl Simulation {
     }
     pub fn pact(&self, a: usize, b: usize) -> Pact {
         self.diplomacy.pact(a, b)
-    }
-    pub fn pact_turns(&self, a: usize, b: usize) -> i32 {
-        self.diplomacy.pact_turns(a, b, self.turn)
     }
     pub(in crate::sim) fn pact_masks(&self, owner: usize) -> (u64, u64, u64) {
         let mut allied = 0_u64;
@@ -55,7 +43,6 @@ impl Simulation {
                     Pact::Alliance => allied |= 1_u64 << other,
                     Pact::War => war |= 1_u64 << other,
                     Pact::Peace => peace |= 1_u64 << other,
-                    Pact::Ceasefire | Pact::Armistice => {}
                 }
             }
         }
@@ -67,10 +54,11 @@ impl Simulation {
             return None;
         }
         match self.pact(a, b) {
-            Pact::War => Some(Pact::Ceasefire),
-            Pact::Ceasefire if self.pact_turns(a, b) <= 4 => Some(Pact::Peace),
+            // Civ III: a Peace Treaty ends a war outright, with no ceasefire
+            // or armistice between them (Conquests diplomacy.txt #AGREEMENTS).
+            Pact::War => Some(Pact::Peace),
             Pact::Peace => Some(Pact::Alliance),
-            _ => None,
+            Pact::Alliance => None,
         }
     }
 
@@ -110,8 +98,11 @@ impl Simulation {
         if proposed == Pact::Alliance && self.relationship_caution(receiver, proposer) {
             return Some("We need to rebuild trust after the broken pact.");
         }
+        // Making peace is how a war ends: a nation committed to its war may
+        // still be bought out of it, as Freeciv allows a ceasefire.
+        let ending_war = proposed == Pact::Peace && self.pact(receiver, proposer) == Pact::War;
         if self.players[receiver].ai
-            && proposed != Pact::Ceasefire
+            && !ending_war
             && self.ai_war_countdown(receiver, proposer) != -1
         {
             return Some("We are preparing for war or remain committed to the current war.");
@@ -121,7 +112,7 @@ impl Simulation {
         {
             return Some("We must honor the current treaty before negotiating the next one.");
         }
-        if proposed != Pact::Ceasefire {
+        if !ending_war {
             let live_enemy = (0..self.players.len()).any(|third| {
                 third != receiver
                     && third != proposer
@@ -170,7 +161,7 @@ impl Simulation {
     }
 
     pub(super) fn pact_clause_value(&self, owner: usize, other: usize, proposed: Pact) -> i64 {
-        if matches!(proposed, Pact::Ceasefire | Pact::Peace) {
+        if proposed == Pact::Peace {
             let recovery = self.diplomatic_peace_value(owner, other);
             if recovery > 0 {
                 return recovery;
@@ -183,23 +174,24 @@ impl Simulation {
             .get(&Self::relation_key(owner, other))
             .unwrap_or(&empty);
         let love = self.diplomatic_love(owner, other);
+        let at_war = self.pact(owner, other) == Pact::War;
+        // Peace now ends a war directly, so it is priced as Freeciv prices the
+        // ceasefire that used to end one: free soon after contact, otherwise
+        // breaking even at neutral love.
         let missing = match proposed {
-            Pact::Peace => love - 125,
-            Pact::Alliance => love - 250,
-            Pact::Ceasefire if self.turn - relation.first_contact.unwrap_or(0) < 15 => {
+            Pact::Peace if at_war && self.turn - relation.first_contact.unwrap_or(0) < 15 => {
                 return 0;
             }
-            Pact::Ceasefire => love,
-            _ => return 0,
+            Pact::Peace if at_war => love,
+            Pact::Peace => love - 125,
+            Pact::Alliance => love - 250,
+            Pact::War => return 0,
         };
         // daidiplomacy.c:greed converts missing love into negative gold value.
         let deficit = i64::from(missing.min(0));
         let mut value = -(deficit * deficit / 10);
         if proposed == Pact::Alliance
-            && !matches!(
-                self.pact(owner, other),
-                Pact::Peace | Pact::Armistice | Pact::Alliance
-            )
+            && !matches!(self.pact(owner, other), Pact::Peace | Pact::Alliance)
         {
             let peace_deficit = i64::from((love - 125).min(0));
             value -= peace_deficit * peace_deficit / 10;
@@ -245,31 +237,16 @@ impl Simulation {
         if !self.pact_transition_allowed(a, b) {
             return;
         }
-        let pact = if proposed == Pact::Peace {
-            Pact::Armistice
-        } else {
-            proposed
-        };
-        let length = self.treaty_length(
-            self.vassal_master(a).unwrap_or(a),
-            self.vassal_master(b).unwrap_or(b),
-            proposed,
-        );
-        let until = if matches!(proposed, Pact::Peace | Pact::Ceasefire) {
-            self.turn.saturating_add(length)
-        } else {
-            0
-        };
         if self.diplomatic_group(a).len() == 1 && self.diplomatic_group(b).len() == 1 {
-            self.set_pact_state(a, b, pact, until);
+            self.set_pact_state(a, b, proposed);
         } else {
-            let changes = self.plan_group_pact(a, b, pact, until);
+            let changes = self.plan_group_pact(a, b, proposed);
             self.commit_pact_changes(changes);
         }
     }
 
     /// Applies an already validated final state; callers own group expansion.
-    pub(super) fn set_pact_state(&mut self, a: usize, b: usize, proposed: Pact, until: i32) {
+    pub(super) fn set_pact_state(&mut self, a: usize, b: usize, proposed: Pact) {
         let previous = self.contacted_pact(a, b);
         if proposed == Pact::War {
             self.end_deals_between(a, b, None);
@@ -282,15 +259,13 @@ impl Simulation {
         if proposed == Pact::War && relation.pact != Pact::War {
             relation.war_since = Some(self.turn);
             relation.war_aggressor = None;
-        } else if !matches!(proposed, Pact::War | Pact::Ceasefire) {
-            // A ceasefire only pauses the war: it keeps its start turn and
-            // declarer for war weariness. Armistice, peace or alliance end it.
+        } else if proposed != Pact::War {
             relation.war_since = None;
             relation.war_aggressor = None;
         }
         let made_peace = relation.pact == Pact::War && proposed != Pact::War;
+        let withdraw = proposed == Pact::Peace && relation.pact != Pact::Peace;
         relation.pact = proposed;
-        relation.until = until;
         relation.offer = None;
         // Native diplomacy has a permanent state independently of physical
         // contact; a treaty through an embassy can change NO_CONTACT without
@@ -317,7 +292,7 @@ impl Simulation {
         }
         self.ai.memory.war_plans.remove(&(a, b));
         self.ai.memory.war_plans.remove(&(b, a));
-        if matches!(proposed, Pact::Peace | Pact::Armistice) {
+        if proposed == Pact::Peace {
             let mut returned_to_normalcy = Vec::new();
             for owner in [a, b] {
                 if let Some(player) = self.players.get_mut(owner)
@@ -333,23 +308,14 @@ impl Simulation {
         }
         if a == HUMAN || b == HUMAN {
             let other = if a == HUMAN { b } else { a };
-            let detail = if proposed == Pact::Armistice {
-                format!(
-                    " Withdraw from their territory during the {}-turn armistice.",
-                    (until - self.turn).max(0)
-                )
-            } else {
-                String::new()
-            };
             self.add_event(format!(
-                "{} agreed to {}.{detail}",
+                "{} agreed to {}.",
                 self.players[other].name,
-                if proposed == Pact::Armistice {
-                    "peace".to_owned()
-                } else {
-                    proposed.name().to_lowercase()
-                }
+                proposed.name().to_lowercase()
             ));
+        }
+        if withdraw {
+            self.withdraw_units_after_peace(a, b);
         }
     }
 
@@ -383,22 +349,14 @@ impl Simulation {
             }
             return false;
         }
+        // Leaving an alliance falls back to peace; leaving peace is war.
         let next = if pact == Pact::Alliance {
-            Pact::Armistice
+            Pact::Peace
         } else {
             Pact::War
         };
         let changes = self
-            .plan_group_pact(
-                owner,
-                other,
-                next,
-                if next == Pact::Armistice {
-                    self.turn + 16
-                } else {
-                    0
-                },
-            )
+            .plan_group_pact(owner, other, next)
             .into_iter()
             .filter(|c| (c.first, c.second) != Self::relation_key(owner, other))
             .collect();
@@ -417,16 +375,7 @@ impl Simulation {
             .relations
             .get_mut(&Self::relation_key(owner, other))
             .unwrap();
-        relation.pact = if pact == Pact::Alliance {
-            Pact::Armistice
-        } else {
-            Pact::War
-        };
-        relation.until = if pact == Pact::Alliance {
-            self.turn + 16
-        } else {
-            0
-        };
+        relation.pact = next;
         relation.offer = None;
         if pact == Pact::Alliance {
             relation.war_since = None;
@@ -453,6 +402,7 @@ impl Simulation {
         }
         if pact == Pact::Alliance {
             self.resolve_split_stacks(owner, other);
+            self.withdraw_units_after_peace(owner, other);
             self.refresh_visibility();
         } else {
             self.record_provocation(other, owner);
@@ -504,63 +454,74 @@ impl Simulation {
         }
     }
 
-    /// The normal armistice expiry cleanup, also used for propagated deadlines.
-    pub(super) fn expel_armistice_units(&mut self, a: usize, b: usize) {
-        let expelled: Vec<_> = self
+    /// Peace takes effect at once, so each side's military units inside the
+    /// other's borders go home to their nearest city. Right of Passage lets
+    /// an army stay; a unit with no city to go to is disbanded.
+    pub(super) fn withdraw_units_after_peace(&mut self, a: usize, b: usize) {
+        let trespassing = |unit: &super::super::Unit| {
+            let host = if unit.owner == a { b } else { a };
+            (unit.owner == a || unit.owner == b)
+                && self.tile(unit.x, unit.y).owner == Some(host)
+                && !self.diplomacy.military_access(unit.owner, host)
+                && !self.diplomacy.passage_granted(host, unit.owner)
+                && !unit.kind.is_civilian()
+                && !movement_rules::MovementRules::campaign()
+                    .terrain_has_named_flag(self.tile(unit.x, unit.y).terrain, "EnterBorders")
+                    .expect("campaign terrain has valid flags")
+        };
+        let trespassers: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| {
-                // Right of Passage lets one side's army stay on the other's land.
-                (!self.diplomacy.military_access(a, b)
-                    && unit.owner == a
-                    && self.tile(unit.x, unit.y).owner == Some(b)
-                    && !self.diplomacy.passage_granted(b, a)
-                    || !self.diplomacy.military_access(a, b)
-                        && unit.owner == b
-                        && self.tile(unit.x, unit.y).owner == Some(a)
-                        && !self.diplomacy.passage_granted(a, b))
-                    && !unit.kind.is_civilian()
-                    && !movement_rules::MovementRules::campaign()
-                        .terrain_has_named_flag(self.tile(unit.x, unit.y).terrain, "EnterBorders")
-                        .expect("campaign terrain has valid flags")
-            })
+            .filter(|unit| trespassing(unit))
             .map(|unit| unit.id)
             .collect();
-        for unit in self.units.iter().filter(|unit| {
-            expelled.contains(&unit.id) || unit.transport.is_some_and(|id| expelled.contains(&id))
-        }) {
-            self.trace
-                .unit_removed(self.turn, unit, lifecycle::UnitRemoval::Expelled);
+        let mut withdrawn = [0_usize; 2];
+        let mut disbanded = Vec::new();
+        for &id in &trespassers {
+            let Some(unit) = self.unit_by_id(id).cloned() else {
+                continue;
+            };
+            // Cargo goes home with the ship carrying it.
+            if unit
+                .transport
+                .is_some_and(|ship| trespassers.contains(&ship))
+            {
+                continue;
+            }
+            let home = self
+                .cities
+                .iter()
+                .filter(|city| city.owner == unit.owner)
+                .filter(|city| !unit.kind.is_naval() || self.naval_city_access(city, unit.kind))
+                .min_by_key(|city| self.map_distance(unit.x, unit.y, city.x, city.y))
+                .map(|city| (city.x, city.y));
+            let Some((x, y)) = home else {
+                disbanded.push(id);
+                continue;
+            };
+            if let Some(index) = self.unit_index_by_id(id) {
+                if self.units[index].transport.is_some() {
+                    self.set_transport(index, None);
+                }
+                let unit = &mut self.units[index];
+                (unit.x, unit.y) = (x, y);
+                unit.moves_left = 0;
+            }
+            self.move_cargo(id, x, y);
+            withdrawn[usize::from(unit.owner == b)] += 1;
         }
-        self.units.retain(|unit| {
-            !expelled.contains(&unit.id) && unit.transport.is_none_or(|id| !expelled.contains(&id))
-        });
+        if !disbanded.is_empty() {
+            self.remove_units_with_cargo_because(disbanded, lifecycle::UnitRemoval::Expelled);
+        }
+        for (side, owner, host) in [(0, a, b), (1, b, a)] {
+            if owner == HUMAN && withdrawn[side] > 0 {
+                self.add_event(format!(
+                    "Our troops in {} territory have returned home.",
+                    self.players[host].name
+                ));
+            }
+        }
         self.prune_unit_ai_state();
-    }
-
-    fn treaty_length(&self, a: usize, b: usize, proposed: Pact) -> i32 {
-        let (effect, default_length, take_minimum) = match proposed {
-            Pact::Ceasefire => (
-                EffectKind::CeasefireLengthPct,
-                DEFAULT_CEASEFIRE_LENGTH,
-                true,
-            ),
-            Pact::Peace => (
-                EffectKind::ArmisticeLengthPct,
-                DEFAULT_ARMISTICE_LENGTH,
-                false,
-            ),
-            _ => return 0,
-        };
-        let percent_a = self.player_effect(a, effect);
-        let percent_b = self.player_effect(b, effect);
-        let percent = if take_minimum {
-            percent_a.min(percent_b)
-        } else {
-            percent_a.max(percent_b)
-        };
-        let length = (i64::from(default_length).saturating_mul(percent) / 100).max(1);
-        i32::try_from(length).unwrap_or(i32::MAX)
     }
 }
 

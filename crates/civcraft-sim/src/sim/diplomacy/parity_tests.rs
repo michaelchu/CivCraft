@@ -9,24 +9,59 @@ fn peaceful_fixture() -> Simulation {
     game
 }
 
-/// Mirrors Freeciv behavior.
+/// Peace sends military units home at once and leaves civilians, which
+/// Freeciv srv_main.c also exempts.
 #[test]
-fn audit_reference_armistice_preserves_civilian_units() {
+fn peace_sends_soldiers_home_and_leaves_civilians() {
     let mut game = peaceful_fixture();
     game.tile_mut(12, 23).terrain = Terrain::Grassland;
     let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 12, 23);
     let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
     assert!(game.unit_by_id(worker).unwrap().kind.is_civilian());
-    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.sign_pact(HUMAN, 1, Pact::War);
     game.tile_mut(12, 23).owner = Some(1);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().until = game.turn;
-    game.advance_diplomacy();
+    game.events.clear();
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert!(game.unit_by_id(warrior).is_none());
+    let at = |id| game.unit_by_id(id).map(|unit| (unit.x, unit.y));
+    assert_eq!(at(warrior), Some((8, 20)), "home to the nearest city");
+    assert_eq!(at(worker), Some((12, 23)));
     assert!(
-        game.unit_by_id(worker).is_some(),
-        "Freeciv srv_main.c exempts NonMil/Civilian units"
+        game.events
+            .iter()
+            .any(|event| event.contains("returned home"))
     );
+}
+
+#[test]
+fn right_of_passage_lets_soldiers_stay_after_peace() {
+    let mut game = peaceful_fixture();
+    game.tile_mut(12, 23).terrain = Terrain::Grassland;
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
+    game.tile_mut(12, 23).owner = Some(1);
+    game.sign_pact(HUMAN, 1, Pact::Alliance);
+    game.add_deal(super::deals::Deal {
+        parties: (HUMAN, 1),
+        passage: [false, true],
+        started: game.turn,
+        ..Default::default()
+    });
+    assert!(game.cancel_pact(HUMAN, 1));
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+    let unit = game.unit_by_id(warrior).unwrap();
+    assert_eq!((unit.x, unit.y), (12, 23));
+}
+
+#[test]
+fn a_soldier_with_no_city_to_go_home_to_is_disbanded() {
+    let mut game = peaceful_fixture();
+    game.tile_mut(12, 23).terrain = Terrain::Grassland;
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
+    game.cities.retain(|city| city.owner != HUMAN);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.tile_mut(12, 23).owner = Some(1);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    assert!(game.unit_by_id(warrior).is_none());
 }
 
 /// Mirrors Freeciv behavior.
@@ -51,20 +86,20 @@ fn audit_reference_seamap_uses_recipients_city_count() {
 
 /// Mirrors Freeciv behavior.
 #[test]
-fn audit_reference_worldmap_cost_doubles_during_ceasefire() {
+fn audit_reference_worldmap_cost_doubles_at_war() {
     let mut game = peaceful_fixture();
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::War);
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
     let give = Concessions::default().set_map(Some(TreatyMap::World));
     let actual = game
-        .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::Ceasefire)
+        .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::War)
         .unwrap()
         .0;
     let giver_cities = game.cities.iter().filter(|c| c.owner == 1).count().max(1) as i64;
     assert_eq!(
         actual,
         -80 * giver_cities,
-        "Freeciv pplayers_in_peace excludes ceasefire"
+        "Freeciv pplayers_in_peace excludes war"
     );
 }
 
@@ -98,22 +133,23 @@ fn audit_matching_first_contact_without_visual_preemption() {
 }
 
 #[test]
-fn audit_matching_ceasefire_expires_to_war() {
-    let mut game = peaceful_fixture();
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
-    assert_eq!(game.pact_turns(HUMAN, 1), 16);
-    game.turn += 16;
-    game.advance_diplomacy();
-    assert_eq!(game.pact(HUMAN, 1), Pact::War);
-}
-
-#[test]
-fn audit_matching_alliance_cancels_to_armistice() {
+fn leaving_an_alliance_falls_back_to_peace() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::Alliance);
     assert!(game.cancel_pact(HUMAN, 1));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
-    assert_eq!(game.pact_turns(HUMAN, 1), 16);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+}
+
+#[test]
+fn war_ends_with_a_peace_treaty_directly() {
+    let mut game = peaceful_fixture();
+    game.sign_pact(HUMAN, 1, Pact::War);
+    assert_eq!(game.next_pact(HUMAN, 1), Some(Pact::Peace));
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    assert_eq!(game.next_pact(HUMAN, 1), Some(Pact::Alliance));
+    game.turn += 100;
+    game.advance_diplomacy();
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace, "peace never runs out");
 }
 
 #[test]
@@ -201,7 +237,6 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
         } else {
             Pact::Peace
         };
-        relation.until = 0;
         relation.trust = [3000; 2];
     }
     game.ai
@@ -243,5 +278,5 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
         .unwrap();
     assert!(agreement.sequence < war.sequence);
     assert_eq!(game.pact(HUMAN, 2), Pact::Alliance);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }

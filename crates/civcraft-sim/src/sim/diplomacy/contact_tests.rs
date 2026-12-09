@@ -26,10 +26,7 @@ fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {
     );
     assert!(!game.diplomatic_meeting_possible(HUMAN, BARBARIANS));
     assert!(game.at_war(HUMAN, BARBARIANS));
-    assert!(
-        game.pact_refusal(HUMAN, BARBARIANS, Pact::Ceasefire)
-            .is_some()
-    );
+    assert!(game.pact_refusal(HUMAN, BARBARIANS, Pact::Peace).is_some());
 }
 
 #[test]
@@ -251,7 +248,6 @@ fn first_contact_starts_at_peace_without_granting_trust_or_access() {
     assert_eq!(game.pact(HUMAN, 2), Pact::Peace);
     assert!(!game.at_war(HUMAN, 2));
     let relation = &game.diplomacy.relations[&(HUMAN, 2)];
-    assert_eq!(relation.until, 0);
     assert_eq!(relation.trust[0], 0);
     assert!((-20..=20).contains(&relation.trust[1]));
     assert_eq!(relation.embassy, [false; 2]);
@@ -279,12 +275,12 @@ fn a_capital_attack_does_not_guarantee_free_peace_after_twelve_turns() {
     game.tile_mut(8, 24).terrain = Terrain::Grassland;
     game.create_city(HUMAN, 8, 24);
     let (id, direction) = game.civil_war_test().unwrap();
-    assert!(game.negotiate(1, Pact::Ceasefire));
+    assert!(game.negotiate(1, Pact::Peace));
     game.players[HUMAN].government = Government::DESPOTISM;
     assert!(game.cancel_pact(HUMAN, 1));
     assert!(game.apply(Command::MoveByDirection(id, direction)));
     game.end_turn();
-    assert!(game.negotiate(1, Pact::Ceasefire));
+    assert!(game.negotiate(1, Pact::Peace));
     game.diplomacy_test_technologies(false);
     // Exercise an established rival ready for another war. Native
     // dai_war_desire deliberately removes its expansion-era appetite
@@ -305,7 +301,7 @@ fn a_capital_attack_does_not_guarantee_free_peace_after_twelve_turns() {
     assert!(game.ai_war_desire(1, HUMAN) > 0);
     game.diplomacy_test_tick(12);
     let key = (HUMAN, 1);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!(game.pact_offer(1), None);
     assert!(game.diplomacy.relations[&key].trust[1] < 1250);
     assert!(game.ai_war_desire(1, HUMAN) > 0);

@@ -121,8 +121,8 @@ adopted. Use seeds 42, 7 and 99. A source-adjacent test runs all five under
 wars, no available alternative, all-zero scores, nations without cities and
 the cached instability block expiring.
 
-`diplomacy-parity` is a runtime with focused actions for treaty expiry and atomic
-technology transfer. It requests a preparatory turn from the runner to check a
+`diplomacy-parity` is a runtime with focused actions for troops sent home by
+peace and atomic technology transfer. It requests a preparatory turn from the runner to check a
 real begin-phase war declaration. It does not sequence internal AI activities.
 The changing-condition runtimes below use narrow `Drive` steps to inject city
 loss or move fixture defenders before a normal turn. Every remaining `Drive`

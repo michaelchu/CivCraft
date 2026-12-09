@@ -208,7 +208,7 @@ mod tests {
             can_negotiate: true,
             ai_offer: None,
             pact: Pact::War,
-            next_pact: Some(Pact::Ceasefire),
+            next_pact: Some(Pact::Peace),
             offer: TreatyOffer::default(),
             sides: [side(40, 0), side(0, 5)],
             vassal_offer: Err(String::new()),
@@ -216,7 +216,6 @@ mod tests {
             leader_name: "Leader".to_owned(),
             civ_name: "Them".to_owned(),
             attitude: "Cautious",
-            pact_turns: 0,
             can_cancel_pact: false,
             can_release: false,
             alliance_targets: Vec::new(),
@@ -261,7 +260,7 @@ mod tests {
         let view = view();
         let mut offer = TreatyOffer::default();
         offer.terms[0] = offer.terms[0].add_resource(Resource::Wine);
-        offer.pact = Some(Pact::Ceasefire);
+        offer.pact = Some(Pact::Peace);
         let ours = groups(&view, 0, &offer, |_| String::new());
         assert!(named(&ours, "Luxuries").is_empty());
         assert!(named(&ours, "Agreements").is_empty());

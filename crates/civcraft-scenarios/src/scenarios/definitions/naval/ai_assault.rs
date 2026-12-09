@@ -64,7 +64,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, Assault) {
     world.city(ATTACKER, home, 1);
     let target = world.city(HUMAN, island[1], 2);
     // An established hostile relationship avoids the grace period when
-    // newly contacted civilizations accept ceasefires regardless of trust.
+    // newly contacted civilizations make peace regardless of trust.
     world.diplomacy(ATTACKER, HUMAN, Pact::War, 1, [-10_000, -10_000]);
     let mut troops = Vec::new();
     for kind in [UnitKind::Marine, UnitKind::Warrior, UnitKind::Warrior] {

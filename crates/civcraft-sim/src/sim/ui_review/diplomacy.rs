@@ -113,8 +113,7 @@ impl ReviewFixture<'_> {
             .relations
             .get_mut(&Simulation::relation_key(HUMAN, other))
             .expect("the diplomacy fixture establishes contact");
-        relation.pact = Pact::Ceasefire;
-        relation.until = sim.turn + 4;
+        relation.pact = Pact::War;
         relation.trust[usize::from(other > HUMAN)] = 1000;
     }
 
@@ -151,7 +150,6 @@ impl ReviewFixture<'_> {
                 .get_mut(&Simulation::relation_key(HUMAN, other))
                 .unwrap();
             relation.pact = Pact::Peace;
-            relation.until = 0;
         }
     }
 }

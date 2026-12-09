@@ -244,28 +244,13 @@ impl Simulation {
             if desired == Pact::War && self.allied(vassal, third) {
                 return Err("Submission conflicts with an existing alliance.");
             }
-            let until = if matches!(desired, Pact::Ceasefire | Pact::Armistice) {
-                self.diplomacy
-                    .relations
-                    .get(&Self::relation_key(terms.master, third))
-                    .map_or(0, |r| r.until)
-            } else {
-                0
-            };
             for &member in &group {
-                if self.contacted_pact(member, third) != Some(desired)
-                    || self
-                        .diplomacy
-                        .relations
-                        .get(&Self::relation_key(member, third))
-                        .is_some_and(|r| r.until != until)
-                {
+                if self.contacted_pact(member, third) != Some(desired) {
                     let (first, second) = Self::relation_key(member, third);
                     changes.push(PactChange {
                         first,
                         second,
                         pact: desired,
-                        until,
                     });
                 }
             }
@@ -277,7 +262,6 @@ impl Simulation {
                     first,
                     second,
                     pact: Pact::Peace,
-                    until: 0,
                 });
             }
         }
@@ -351,9 +335,10 @@ impl Simulation {
         // Existing wars and remembered knowledge survive independence.
         for other in old_group {
             if other != vassal && self.player_alive(vassal) && self.player_alive(other) {
-                // Use the existing withdrawal period before ordinary border rules resume.
-                self.set_pact_state(vassal, other, Pact::Armistice, self.turn + 16);
+                // Ordinary peace resumes at once, and garrisons go home.
+                self.set_pact_state(vassal, other, Pact::Peace);
                 self.resolve_split_stacks(vassal, other);
+                self.withdraw_units_after_peace(vassal, other);
             }
         }
         self.refresh_visibility();
@@ -432,27 +417,14 @@ impl Simulation {
                 && (1..=self.turn).contains(&a.started)
                 && a.starting_land <= self.tiles.len()
                 && self.contacted_pact(v, a.master) == Some(Pact::Peace)
-                && self.diplomacy.relations[&Self::relation_key(v, a.master)].until == 0
                 && (0..self.civilization_count).all(|third| {
                     third == v
                         || third == a.master
                         || !self.player_alive(third)
                         || if self.diplomacy.same_vassal_group(v, third) {
                             self.contacted_pact(v, third) == Some(Pact::Peace)
-                                && self.diplomacy.relations[&Self::relation_key(v, third)].until
-                                    == 0
                         } else {
                             self.contacted_pact(v, third) == self.contacted_pact(a.master, third)
-                                && self
-                                    .diplomacy
-                                    .relations
-                                    .get(&Self::relation_key(v, third))
-                                    .map(|r| r.until)
-                                    == self
-                                        .diplomacy
-                                        .relations
-                                        .get(&Self::relation_key(a.master, third))
-                                        .map(|r| r.until)
                         }
                 })
         }) && self

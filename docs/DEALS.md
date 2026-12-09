@@ -9,6 +9,19 @@ Gold per turn, luxury and strategic resources, Right of Passage, Mutual
 Protection, trade embargoes and military alliances. They can be mixed with
 one-off items such as a technology. Each accepted offer is its own deal.
 
+## Who can agree to what
+
+Civ III Conquests Civilopedia (`GCON_Agreements`, `GCON_Embassies`):
+
+- Right of Passage, Mutual Protection, trade embargoes, military alliances and
+  introductions to other civilizations need an embassy, held by either side in
+  the other's capital.
+- Writing allows Right of Passage and military alliances; Nationalism allows
+  Mutual Protection and trade embargoes. The civilization making the promise
+  needs the advance, so Mutual Protection needs it on both sides.
+- These are checked only when a deal is made. Losing an embassy later does not
+  end a running deal.
+
 ## Term and endings
 
 - A deal cannot be cancelled in its first 20 turns. After that either side may

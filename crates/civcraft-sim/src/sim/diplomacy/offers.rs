@@ -394,12 +394,11 @@ impl Simulation {
         other: usize,
     ) -> bool {
         let stance = self.pact(owner, other);
-        if stance == Pact::Ceasefire
-            || (stance == Pact::War
-                && self
-                    .diplomacy
-                    .relations
-                    .contains_key(&Self::relation_key(owner, other)))
+        if stance == Pact::War
+            && self
+                .diplomacy
+                .relations
+                .contains_key(&Self::relation_key(owner, other))
         {
             return true;
         }
@@ -574,7 +573,6 @@ impl Simulation {
                 .or_insert_with(|| DiplomaticMemory::for_pair(owner, other));
             memory.asked_peace = memory.asked_peace.saturating_sub(1).max(0);
             memory.asked_alliance = memory.asked_alliance.saturating_sub(1).max(0);
-            memory.asked_ceasefire = memory.asked_ceasefire.saturating_sub(1).max(0);
             memory.spam = memory.spam.saturating_sub(1).max(0);
             if let Some(warning) = self.ai.memory.space_warnings.get_mut(&(owner, other)) {
                 *warning = warning.saturating_sub(1).max(0);
@@ -647,7 +645,7 @@ impl Simulation {
             let asked = match pact {
                 Pact::Peace => memory.asked_peace,
                 Pact::Alliance => memory.asked_alliance,
-                _ => memory.asked_ceasefire,
+                Pact::War => 0,
             };
             if !self.players[other].ai && asked > 0 {
                 continue;
@@ -666,7 +664,7 @@ impl Simulation {
                 match pact {
                     Pact::Peace => memory.asked_peace = 12,
                     Pact::Alliance => memory.asked_alliance = 13,
-                    _ => memory.asked_ceasefire = 9,
+                    Pact::War => {}
                 }
             }
             let reason = if self.trace_recovery_offer(owner, other, &offer) {

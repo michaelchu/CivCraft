@@ -36,10 +36,12 @@ impl Simulation {
             strategics.sort_by_key(|resource| format!("{resource:?}"));
             TreatySideView {
                 spare_income: self.diplomacy.spare_income(side),
-                can_grant_passage: matches!(pact, Pact::Armistice | Pact::Peace)
-                    && self.vassal_master(side).is_none()
-                    && self.vassal_master(other).is_none()
-                    && !self.diplomacy.passage_granted(side, other),
+                can_grant_passage: self.relational_terms_valid(
+                    side,
+                    other,
+                    &Concessions::default().set_passage(true),
+                    pact,
+                ),
                 workers: self
                     .treaty_trade_workers(side, other)
                     .into_iter()
@@ -86,10 +88,14 @@ impl Simulation {
             leader_name: leader.leader_name(),
             civ_name: leader.name.clone(),
             attitude: self.attitude_word(owner),
-            pact_turns: self.pact_turns(HUMAN, owner),
             can_cancel_pact: pact != Pact::War && !self.diplomacy.same_vassal_group(HUMAN, owner),
             can_release: self.vassal_master(owner) == Some(HUMAN),
-            can_protect: pact == Pact::Peace && !self.diplomacy.protection_between(HUMAN, owner),
+            can_protect: {
+                let terms = Concessions::default().set_protection(true);
+                [(HUMAN, owner), (owner, HUMAN)]
+                    .iter()
+                    .all(|&(a, b)| self.relational_terms_valid(a, b, &terms, pact))
+            },
             alliance_targets: (0..self.players.len())
                 .filter(|&target| {
                     let terms = Concessions::default().add_alliance(target);

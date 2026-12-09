@@ -250,7 +250,7 @@ mod tests {
         event.kind = "diplomacy.trade_decision".into();
         assert!(!compaction.redundant(&event));
         event.kind = "diplomacy.negotiation_decision".into();
-        event.payload["selected"] = json!({"pact":"Ceasefire"});
+        event.payload["selected"] = json!({"pact":"Peace"});
         compaction.retained(&event);
         assert!(!compaction.redundant(&event));
     }

@@ -116,7 +116,7 @@ Propaganda (city incitement) pricing also counts the target city's buildings
 cheap; this was added after a balance review and is covered by
 `propaganda_costs_more_for_a_city_with_buildings_and_wonders`.
 Other diplomatic treaties, map/city clauses and war mechanics still follow
-Freeciv, except for first contact and AI policy below. Do not replace custom espionage with
+Freeciv, except for first contact, the treaty ladder and AI policy below. Do not replace custom espionage with
 Freeciv Diplomat/Spy units as part of diplomacy parity work.
 
 ### Recorded exception: peaceful first contact (Civ III-style)
@@ -129,6 +129,29 @@ attitude variation. Trade and friendly relations build trust through the
 existing diplomacy system. Barbarians and other `No_Diplomacy` players remain
 hostile. Preserve established relationships when contact is refreshed or a
 campaign is loaded; do not reset an existing war to peace.
+
+### Recorded exception: Civ III treaty ladder
+
+The owner decided on 2026-12-09 to remove Freeciv's Ceasefire and Armistice
+states, which Civ III does not have (Conquests `diplomacy.txt` `#AGREEMENTS`
+lists a Peace Treaty and no ceasefire). Pacts are War, Peace and Alliance, and
+none of them runs out: there is no treaty timer.
+
+- A Peace Treaty ends a war at once. Each side's military units inside the
+  other's borders go home to their nearest city (`withdraw_units_after_peace`),
+  unless Right of Passage lets them stay; one with no city is disbanded.
+  Civilians stay. The same happens when an alliance is cancelled, which falls
+  back to Peace, and when a vassal becomes independent.
+- Restarting a war is always a declaration, with its incident, provocation,
+  aggressor and Senate check.
+- Peace that ends a war takes over the AI rules Freeciv gave the ceasefire:
+  `pact_clause_value` prices it as a ceasefire (free in the first 15 turns
+  after contact, otherwise breaking even at neutral love), and `pact_refusal`
+  lets an AI committed to its war, or tied to the proposer's enemies, still
+  accept it.
+- Ruleset requirements on the `Ceasefire` and `Armistice` diplomatic relations
+  are never met. Their treaty-length effects remain in the copied effect table
+  but nothing reads them.
 
 ### Recorded exception: proactive diplomacy policy
 
@@ -175,7 +198,7 @@ of completed technology exchanges, unjustified pact breaches and actual ally
 war support. Pending offers, gifts and war plans do not earn cooperation.
 Memory decays and affects AI attitudes, trade margins, sensitive exports,
 alliance caution and optional wars. Supporting an existing ally's war is not an
-unjustified betrayal, even when it ends a ceasefire. Treaty legality, Senate
+unjustified betrayal, even when it ends a peace. Treaty legality, Senate
 checks and mandatory military obligations retain their existing rules.
 Validate with the `relationship-memory` release scenario. Inspect
 `diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
@@ -204,10 +227,16 @@ Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
 
+- **Who may agree** (owner-confirmed 2026-12-09, Conquests Civilopedia
+  `GCON_Agreements` and `GCON_Embassies`): passage, protection, embargo,
+  alliance and contact clauses need an embassy held by either side. Writing
+  allows passage and alliances, Nationalism protection and embargoes; the
+  civilization making the promise needs the advance. These are checked only
+  when a deal is made.
 - **Right of Passage** is directional (the giver admits the receiver's military)
-  and needs Peace or Armistice. It exempts the receiver from the Peace border
-  restriction in `treaty_blocks_move` and from armistice expulsion, nothing
-  else: no stacking, ZOC or city access. Ending it expels units left inside.
+  and needs Peace. It exempts the receiver from the Peace border restriction in
+  `treaty_blocks_move` and from being sent home when peace is made, nothing
+  else: no stacking, ZOC or city access. Ending it sends units left inside home.
 - **Mutual Protection** needs Peace and binds both sides or neither. When a
   protected nation is attacked by a deliberate war declaration, each protector
   declares war on the aggressor (forced, so the Senate cannot stop it), unless
@@ -245,7 +274,7 @@ For autonomous AI-to-AI behavior, run `ai-vassal-capitulation` and
 `ai-vassal-voluntary` for two turns, `ai-vassal-war-peace` for five, and
 `ai-vassal-independence` for three. These use normal turns with AI nations in
 slots 1 and 2; preserve shared acceptance policy for submission and conqueror
-requests, and consider capitulation before routine ceasefires.
+requests, and consider capitulation before routine peace.
 Colonies and resource tribute are deferred.
 
 ### Recorded exception: religion (Civ IV-inspired)
@@ -432,9 +461,8 @@ unhappy citizens after the final mood stage, so luxury and Make_Content effects
 cannot offset it (No_Unhappy can). Police Stations and Universal Suffrage each
 remove half. The Pedia gives no numbers, so the grace periods, per-turn rates
 and the 40-point full-unrest threshold there are provisional.
-A ceasefire pauses weariness but keeps the war's start turn and declarer, so an
-expired ceasefire resumes the same war (peace or armistice ends it); this is
-covered by `ceasefire_pauses_weariness_without_resetting_the_war`.
+Peace ends the war and its weariness; a later war starts the clock again
+(`peace_ends_the_war_for_weariness`).
 Derive new unit properties the same way, once on `UnitRule`, rather than
 re-deriving them per consumer. This narrows the aircraft exception's statement
 that helicopters retain their existing rules; their capture rule follows Civ III.

@@ -281,7 +281,7 @@ impl Simulation {
         let (a, b) = deal.parties;
         if deal.passage.iter().any(|&granted| granted) && !self.at_war(a, b) {
             // Units that were only there by right of passage are escorted out.
-            self.expel_armistice_units(a, b);
+            self.withdraw_units_after_peace(a, b);
         }
         let previous = self.contacted_pact(a, b);
         self.trace_diplomacy(a, b, "deal_ended", end.reason(), previous, None);
@@ -449,7 +449,8 @@ impl Simulation {
         after: Pact,
     ) -> bool {
         if terms.passage()
-            && (!matches!(after, Pact::Armistice | Pact::Peace)
+            && (after != Pact::Peace
+                || !self.can_promise(giver, receiver, Tech::WRITING)
                 || self.vassal_master(giver).is_some()
                 || self.vassal_master(receiver).is_some()
                 || self.diplomacy.passage_granted(giver, receiver))
@@ -457,13 +458,15 @@ impl Simulation {
             return false;
         }
         if terms.protection()
-            && (after != Pact::Peace || self.diplomacy.protection_between(giver, receiver))
+            && (after != Pact::Peace
+                || !self.can_promise(giver, receiver, Tech::NATIONALISM)
+                || self.diplomacy.protection_between(giver, receiver))
         {
             return false;
         }
         let may_ally = terms.alliances().iter().all(|&target| {
             after != Pact::War
-                && self.has_tech(giver, Tech::WRITING)
+                && self.can_promise(giver, receiver, Tech::WRITING)
                 && target != giver
                 && target != receiver
                 && target < self.players.len()
@@ -478,7 +481,8 @@ impl Simulation {
         });
         may_ally
             && terms.embargoes().iter().all(|&target| {
-                target != giver
+                self.can_promise(giver, receiver, Tech::NATIONALISM)
+                    && target != giver
                     && target != receiver
                     && target < self.players.len()
                     && target != BARBARIANS

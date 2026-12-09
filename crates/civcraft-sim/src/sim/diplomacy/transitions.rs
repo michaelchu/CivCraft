@@ -6,7 +6,6 @@ pub(super) struct PactChange {
     pub(super) first: usize,
     pub(super) second: usize,
     pub(super) pact: Pact,
-    pub(super) until: i32,
 }
 pub(super) type PactChanges = Vec<PactChange>;
 
@@ -34,30 +33,16 @@ impl Simulation {
             && !self.diplomacy.same_vassal_group(actor, other)
     }
 
-    pub(super) fn plan_group_pact(
-        &self,
-        a: usize,
-        b: usize,
-        pact: Pact,
-        until: i32,
-    ) -> PactChanges {
+    pub(super) fn plan_group_pact(&self, a: usize, b: usize, pact: Pact) -> PactChanges {
         let mut changes = Vec::new();
         for first in self.diplomatic_group(a) {
             for second in self.diplomatic_group(b) {
-                if first != second
-                    && (self.contacted_pact(first, second) != Some(pact)
-                        || self
-                            .diplomacy
-                            .relations
-                            .get(&Self::relation_key(first, second))
-                            .is_some_and(|r| r.until != until))
-                {
+                if first != second && self.contacted_pact(first, second) != Some(pact) {
                     let (first, second) = Self::relation_key(first, second);
                     changes.push(PactChange {
                         first,
                         second,
                         pact,
-                        until,
                     });
                 }
             }
@@ -71,7 +56,7 @@ impl Simulation {
         if changes.is_empty() {
             return;
         }
-        // Every final pact and expiry is computed before mutation. A raw write
+        // Every final pact is computed before mutation. A raw write
         // cannot recursively propagate or consult an individual subject's Senate.
         let split: Vec<_> = changes
             .iter()
@@ -79,7 +64,7 @@ impl Simulation {
             .map(|c| (c.first, c.second))
             .collect();
         for change in &changes {
-            self.set_pact_state(change.first, change.second, change.pact, change.until);
+            self.set_pact_state(change.first, change.second, change.pact);
         }
         for (a, b) in split {
             self.resolve_split_stacks(a, b);

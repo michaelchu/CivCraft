@@ -407,9 +407,7 @@ impl Simulation {
         let base_type = match pact {
             Some(Pact::Alliance) => TradeRouteType::Ally,
             Some(Pact::War) => TradeRouteType::Enemy,
-            Some(Pact::Ceasefire | Pact::Armistice | Pact::Peace) | None => {
-                TradeRouteType::International
-            }
+            Some(Pact::Peace) | None => TradeRouteType::International,
         };
         if !different_continents {
             return base_type;

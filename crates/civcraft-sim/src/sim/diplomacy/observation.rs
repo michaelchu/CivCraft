@@ -14,7 +14,6 @@ pub struct DiplomacySnapshot {
     pub pact: Option<Pact>,
     pub vassalage: Option<(usize, super::vassalage::VassalAgreement)>,
     pub independence_reason: Option<String>,
-    pub until: i32,
     pub trust: [i32; 2],
     pub religion_attitude: [i32; 2],
     pub relationship_memory: [super::relationships::RelationshipSnapshot; 2],
@@ -88,7 +87,6 @@ impl Simulation {
                             .is_some_and(|master| [a, b].contains(&master))
                     })
                     .find_map(|v| self.vassal_independence_reason(v).map(str::to_owned)),
-                until: r.until,
                 trust: r.trust,
                 relationship_memory: [
                     self.observe_relationship(a, b),
@@ -163,29 +161,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ai_pairs_capture_contact_treaty_and_expiry_without_player_messages() {
+    fn ai_pairs_capture_contact_and_treaty_without_player_messages() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
         game.initialize_diplomatic_contact(1, 2);
+        game.sign_pact(1, 2, Pact::War);
         game.sign_pact(1, 2, Pact::Peace);
         let snapshots = game.observe_diplomacy();
         let pair = snapshots.iter().find(|p| p.players == [1, 2]).unwrap();
-        assert_eq!(pair.pact, Some(Pact::Armistice));
-        game.turn = pair.until;
-        game.advance_diplomacy();
+        assert_eq!(pair.pact, Some(Pact::Peace));
         let events = game.trace.drain();
         assert!(events.iter().any(|e| e.payload["action"] == "contact"));
         assert!(
             events
                 .iter()
-                .any(|e| e.payload["reason"] == "treaty_signed"
-                    && e.payload["current"] == "Armistice")
-        );
-        assert!(
-            events
-                .iter()
-                .any(|e| e.payload["reason"] == "treaty_timer_expired"
-                    && e.payload["current"] == "Peace")
+                .any(|e| e.payload["reason"] == "treaty_signed" && e.payload["current"] == "Peace")
         );
     }
     #[test]

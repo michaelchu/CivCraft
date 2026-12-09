@@ -101,7 +101,7 @@ fn defense_baseline_counts_untrusted_armistice_and_trusted_ceasefire_cities() {
     let other = offset_native_by_map(10, 24, 4, 0);
     game.create_city(HUMAN, other.0, other.1);
     game.sign_pact(1, HUMAN, Pact::Peace);
-    assert_eq!(game.pact(1, HUMAN), Pact::Armistice);
+    assert_eq!(game.pact(1, HUMAN), Pact::Peace);
     assert!(game.advisor_player_dangerous(1, HUMAN));
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
@@ -116,12 +116,6 @@ fn defense_baseline_counts_untrusted_armistice_and_trusted_ceasefire_cities() {
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
         3.0
-    );
-    game.sign_pact(1, HUMAN, Pact::Ceasefire);
-    assert!(game.advisor_player_dangerous(1, HUMAN));
-    assert_eq!(
-        game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        83.0
     );
 }
 

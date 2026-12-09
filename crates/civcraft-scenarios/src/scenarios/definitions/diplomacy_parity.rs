@@ -1,4 +1,4 @@
-//! Treaty expiry, atomic technology exchange and an actual begin-phase war.
+//! Peace withdrawing troops, atomic technology exchange and an actual begin-phase war.
 use super::{Check, Checks, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::sim::drive::Drive;
@@ -46,14 +46,14 @@ impl ScenarioRun for Parity {
         world.grassland((12, 23));
         let worker = world.unit(HUMAN, UnitKind::Worker, (12, 23));
         let warrior = world.unit(HUMAN, UnitKind::Warrior, (12, 23));
-        game.sign_pact(HUMAN, 1, Pact::Peace);
         let turn = game.turn();
         let mut world = WorldBuilder::new(game);
         world.tile_owner((12, 23), Some(1));
-        world.treaty_expiry(HUMAN, 1, turn);
-        game.advance_diplomacy();
-        let civilian = game.unit_by_id(worker).is_some();
-        let military = game.unit_by_id(warrior).is_none();
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        let position = |id| game.unit_by_id(id).map(|unit| (unit.x, unit.y));
+        let civilian = position(worker) == Some((12, 23));
+        let military = position(warrior) == Some((8, 20));
         let mut world = WorldBuilder::new(game);
         world.known_technologies(HUMAN, &[]);
         world.known_technologies(1, &[Tech::ALPHABET, Tech::POTTERY]);
@@ -74,12 +74,12 @@ impl ScenarioRun for Parity {
             (
                 "civilian_preserved",
                 civilian,
-                "Armistice expiry preserves a Worker on foreign territory".into(),
+                "Peace leaves a Worker on foreign territory".into(),
             ),
             (
-                "military_removed",
+                "military_withdrawn",
                 military,
-                "Armistice expiry removes the Warrior on that tile".into(),
+                "Peace sends the Warrior on that tile home to its city".into(),
             ),
             (
                 "multiple_technologies",

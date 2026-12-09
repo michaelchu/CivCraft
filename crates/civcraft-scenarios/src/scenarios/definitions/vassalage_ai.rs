@@ -272,10 +272,7 @@ impl ScenarioRun for Audit {
                         if p["current"] == "War" {
                             self.war.insert(member);
                         }
-                        if p["current"] == "Ceasefire"
-                            || p["current"] == "Peace"
-                            || p["current"] == "Armistice"
-                        {
+                        if p["current"] == "Peace" {
                             self.peace.insert(member);
                         }
                     }

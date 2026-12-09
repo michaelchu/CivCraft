@@ -30,7 +30,7 @@ fn project(provider: &str, mut row: Value) -> Value {
             "next_evaluation",
             "revolution_turn",
         ],
-        "diplomacy" => &["trust", "war_plans", "until"],
+        "diplomacy" => &["trust", "war_plans"],
         _ => &[],
     };
     if provider == "civilizations"

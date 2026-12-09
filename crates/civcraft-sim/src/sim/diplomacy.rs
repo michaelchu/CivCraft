@@ -51,8 +51,6 @@ mod contact_tests;
 pub enum Pact {
     #[default]
     War,
-    Ceasefire,
-    Armistice,
     Peace,
     Alliance,
 }
@@ -61,8 +59,6 @@ impl Pact {
     pub fn name(self) -> &'static str {
         match self {
             Self::War => "War",
-            Self::Ceasefire => "Ceasefire",
-            Self::Armistice => "Armistice",
             Self::Peace => "Peace",
             Self::Alliance => "Alliance",
         }
@@ -439,7 +435,6 @@ pub(super) struct DiplomaticMemory {
     pub(super) asked_alliance: i32,
     #[serde(default)]
     pub(super) asked_clause_after: i32,
-    pub(super) asked_ceasefire: i32,
     pub(super) strongest_pact: Pact,
 }
 
@@ -474,7 +469,6 @@ pub(super) enum DiplomaticIncident {
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Relation {
     pub(super) pact: Pact,
-    pub(super) until: i32,
     first_contact: Option<i32>,
     cause_until: [i32; 2],
     pub(super) trust: [i32; 2],
@@ -527,26 +521,12 @@ impl Simulation {
         first_contact: i32,
         mut trust: [i32; 2],
     ) {
-        // Signing peace during play starts an armistice. A fixture can
-        // start after that armistice has already expired.
-        self.sign_pact(
-            first,
-            second,
-            if pact == Pact::Armistice {
-                Pact::Peace
-            } else {
-                pact
-            },
-        );
+        self.sign_pact(first, second, pact);
         let relation = self
             .diplomacy
             .relations
             .entry(Self::relation_key(first, second))
             .or_default();
-        if pact == Pact::Peace {
-            relation.pact = Pact::Peace;
-            relation.until = 0;
-        }
         relation.first_contact = Some(first_contact);
         if first > second {
             trust.swap(0, 1);
@@ -645,9 +625,8 @@ impl Simulation {
     fn pact_rank(pact: Pact) -> i32 {
         match pact {
             Pact::War => 0,
-            Pact::Ceasefire => 1,
-            Pact::Armistice | Pact::Peace => 2,
-            Pact::Alliance => 3,
+            Pact::Peace => 1,
+            Pact::Alliance => 2,
         }
     }
 
@@ -679,9 +658,9 @@ impl Simulation {
             }
             let loss = 33
                 + match strongest {
-                    Pact::Peace | Pact::Armistice => 33,
+                    Pact::Peace => 33,
                     Pact::Alliance => 100,
-                    _ => 0,
+                    Pact::War => 0,
                 };
             let relation = self
                 .diplomacy
@@ -780,67 +759,6 @@ impl Simulation {
                 && let Some(relation) = self.diplomacy.relations.get_mut(&key)
             {
                 relation.failed_spy_plant_turn[side] = None;
-            }
-        }
-        let mut transitions = Vec::new();
-        for (&(a, b), relation) in &mut self.diplomacy.relations {
-            if relation.until > 0 && relation.until <= self.turn {
-                let previous = relation.pact;
-                relation.pact = if relation.pact == Pact::Armistice {
-                    Pact::Peace
-                } else {
-                    Pact::War
-                };
-                relation.until = 0;
-                relation.offer = None;
-                if relation.pact == Pact::War {
-                    // An expired ceasefire resumes the same war with its
-                    // original start turn and declarer; only a war that
-                    // somehow lost its record starts counting now.
-                    relation.war_since.get_or_insert(self.turn);
-                }
-                transitions.push((a, b, previous, relation.pact));
-            }
-        }
-        for (a, b, previous, pact) in transitions {
-            let changes = self.plan_group_pact(a, b, pact, 0);
-            let newly_expired: Vec<_> = changes
-                .iter()
-                .filter(|c| {
-                    c.pact == Pact::Peace && self.pact(c.first, c.second) == Pact::Armistice
-                })
-                .map(|c| (c.first, c.second))
-                .collect();
-            self.commit_pact_changes(changes);
-            for (first, second) in newly_expired {
-                self.expel_armistice_units(first, second);
-            }
-            self.trace_diplomacy(
-                a,
-                b,
-                "pact_changed",
-                "treaty_timer_expired",
-                Some(previous),
-                None,
-            );
-            if pact == Pact::War {
-                self.break_mutual_alliances_after_war(a, b);
-                self.refresh_visibility();
-            }
-            if pact == Pact::Peace {
-                self.expel_armistice_units(a, b);
-            }
-            if a == HUMAN || b == HUMAN {
-                let other = if a == HUMAN { b } else { a };
-                self.add_event(format!(
-                    "{} with {}.",
-                    if pact == Pact::Peace {
-                        "Peace entered into force"
-                    } else {
-                        "Ceasefire expired"
-                    },
-                    self.players[other].name
-                ));
             }
         }
     }

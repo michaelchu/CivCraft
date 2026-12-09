@@ -35,8 +35,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     world.ai_control(HUMAN, true);
     world.diplomacy(HUMAN, 1, Pact::Alliance, turn, [6000; 2]);
     world.diplomacy(HUMAN, 2, Pact::War, turn, [0; 2]);
-    world.diplomacy(1, 2, Pact::Ceasefire, turn, [0; 2]);
-    world.treaty_expiry(1, 2, turn + 16);
+    world.diplomacy(1, 2, Pact::Peace, turn, [0; 2]);
     let trust = game
         .observe_diplomacy()
         .into_iter()
@@ -70,6 +69,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     checks.push((
         "betrayal_counted_once",
         breach.observe_relationship(2, 1).grievance == breach_grievance,
-        "Alliance-to-armistice-to-war is one unjustified betrayal".into(),
+        "Alliance-to-peace-to-war is one unjustified betrayal".into(),
     ));
 }

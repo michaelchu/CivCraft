@@ -14,7 +14,7 @@ subjects, barbarians and No_Diplomacy players are rejected.
 
 Submission is an exclusive treaty term, with no bundled purchases or gifts.
 Both proposal and acceptance use the same AI evaluation. AI conquerors consider
-enemy capitulation before routine ceasefires; threatened AI nations can also
+enemy capitulation before routine peace; threatened AI nations can also
 initiate submission to another AI. These paths share validation, acceptance,
 execution and negotiation cooldowns. A pending human offer
 requires explicit acceptance and is revalidated against current circumstances.
@@ -43,8 +43,8 @@ failure, trust, visible military strength and threats to its survival.
 As a CivCraft convenience, masters can explicitly grant independence. Elimination
 of either participant cleans up the agreement. Independence preserves existing
 wars and remembered map knowledge, removes mandatory access and sight, and
-retains separately negotiated grants. Former partners receive the existing
-16-turn armistice to withdraw their garrisons. Negotiation cooldowns prevent immediate
+retains separately negotiated grants. Former partners are at ordinary peace at
+once, and garrisons inside the other's borders go home to their nearest city. Negotiation cooldowns prevent immediate
 repeat submission offers.
 
 Conquest can end when all surviving regular nations belong to one master's
@@ -88,7 +88,7 @@ turn pipeline, with no scripted submission or acceptance:
 | --- | --- | --- |
 | `ai-vassal-capitulation` | 2 | AI surrender is proposed, accepted and maintained. |
 | `ai-vassal-voluntary` | 2 | An AI obtains protection from another AI, which inherits its war. |
-| `ai-vassal-war-peace` | 5 | After formation, a prepared AI war plan produces declarations for both members; normal negotiation subsequently produces a shared ceasefire. |
+| `ai-vassal-war-peace` | 5 | After formation, a prepared AI war plan produces declarations for both members; normal negotiation subsequently produces a shared peace. |
 | `ai-vassal-independence` | 3 | Loss of two remote cities causes protection failure and automatic independence during ordinary turn processing. |
 
 The armies occupy visible islands separated by water so formation checks do not
@@ -97,7 +97,7 @@ independence scenario injects city loss through the existing lifecycle step.
 Neither directly signs a treaty or changes a vassal agreement. Runtime checks
 require the expected number of turns and complete trace coverage. The regression
 suite additionally reverses the two AI slots and checks that a conqueror ready
-to negotiate requests capitulation before offering a ceasefire.
+to negotiate requests capitulation before offering peace.
 
 UI review requires the complete Civ III installation and an explicit baseline
 as described in `UI_REVIEW.md`.

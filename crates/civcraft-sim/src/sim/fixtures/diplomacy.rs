@@ -60,15 +60,6 @@ impl WorldBuilder<'_> {
         relation.trust = trust;
     }
 
-    pub fn treaty_expiry(&mut self, first: usize, second: usize, until: i32) {
-        self.game
-            .diplomacy
-            .relations
-            .get_mut(&(first.min(second), first.max(second)))
-            .expect("fixture relationship exists")
-            .until = until;
-    }
-
     pub fn provocation(&mut self, victim: usize, offender: usize) {
         self.game.set_scenario_provocation(victim, offender);
     }

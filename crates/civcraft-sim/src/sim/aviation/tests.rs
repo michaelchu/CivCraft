@@ -2264,7 +2264,8 @@ mod stealth_tests {
         game.create_city(HUMAN, origin.0, origin.1);
         game.tile_mut(landing.0, landing.1).owner = Some(1);
         remember_all_tiles_for_human(&mut game);
-        game.sign_pact(HUMAN, 1, Pact::Peace);
+        // Peace forbids dropping into their land; war lets the drop be tried.
+        game.sign_pact(HUMAN, 1, Pact::War);
 
         let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, origin.0, origin.1);
         game.units

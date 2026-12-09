@@ -152,11 +152,9 @@ impl Simulation {
                 });
             if !excuse && (third == target || self.allied(target, third)) {
                 let divisor = match self.pact(owner, third) {
-                    Pact::Armistice => 10,
-                    Pact::Ceasefire => 7,
                     Pact::Peace => 5,
                     Pact::Alliance => 3,
-                    _ => 0,
+                    Pact::War => 0,
                 };
                 if divisor != 0 {
                     want -= want.abs() / divisor;
@@ -235,10 +233,8 @@ impl Simulation {
                 let intel = self.diplomatic_intel(owner, other);
                 let allied_with_enemy = intel.allied_with_enemy.is_some();
                 let at_war_with_ally = intel.at_war_with_ally.is_some();
-                if matches!(
-                    relation.pact,
-                    Pact::Ceasefire | Pact::Armistice | Pact::Peace | Pact::Alliance
-                ) && !provoked
+                if matches!(relation.pact, Pact::Peace | Pact::Alliance)
+                    && !provoked
                     && self.ai_war_countdown(owner, other) == -1
                     && !allied_with_enemy
                     && !at_war_with_ally

@@ -132,7 +132,6 @@ impl Simulation {
         relation.first_contact = Some(self.turn);
         if peaceful_contact && relation.pact == Pact::War {
             relation.pact = Pact::Peace;
-            relation.until = 0;
             for pair in [(a, b), (b, a)] {
                 let memory = self
                     .ai

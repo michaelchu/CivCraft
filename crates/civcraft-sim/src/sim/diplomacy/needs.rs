@@ -109,9 +109,7 @@ impl Simulation {
             (other, owner)
         };
         let tiles = self.new_map_tiles(giver, receiver, map);
-        if tiles < policy().map_minimum_tiles
-            || !matches!(after, Pact::Peace | Pact::Armistice | Pact::Alliance)
-        {
+        if tiles < policy().map_minimum_tiles || !matches!(after, Pact::Peace | Pact::Alliance) {
             return if giving {
                 Some(self.ai_treaty_map_clause_value(owner, other, map, after))
             } else {
@@ -156,10 +154,7 @@ impl Simulation {
     /// disadvantage. Hidden enemy armies and research do not enter this value.
     pub(super) fn diplomatic_peace_value(&self, owner: usize, other: usize) -> i64 {
         if !self.players[owner].ai
-            || !matches!(
-                self.contacted_pact(owner, other),
-                Some(Pact::War | Pact::Ceasefire)
-            )
+            || self.contacted_pact(owner, other) != Some(Pact::War)
             || (0..self.civilization_count)
                 .any(|ally| self.benefits_from_ally_support(ally, owner, other))
         {
@@ -202,7 +197,7 @@ impl Simulation {
     fn recovery_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
         if !matches!(
             self.contacted_pact(owner, other),
-            Some(Pact::War | Pact::Ceasefire | Pact::Alliance)
+            Some(Pact::War | Pact::Alliance)
         ) {
             return None;
         }
@@ -213,7 +208,7 @@ impl Simulation {
         ];
         if decision.peace_value[0] > 0 {
             let pact = self.next_pact(owner, other)?;
-            if !matches!(pact, Pact::Ceasefire | Pact::Peace)
+            if pact != Pact::Peace
                 || self.pact_refusal(owner, other, pact).is_some()
                 || self.pact_refusal(other, owner, pact).is_some()
             {
@@ -434,9 +429,7 @@ impl Simulation {
         other: usize,
         offer: &TreatyOffer,
     ) -> bool {
-        if !offer
-            .pact
-            .is_some_and(|pact| matches!(pact, Pact::Ceasefire | Pact::Peace))
+        if !offer.pact.is_some_and(|pact| pact == Pact::Peace)
             || self.diplomatic_peace_value(owner, other) == 0
         {
             return false;

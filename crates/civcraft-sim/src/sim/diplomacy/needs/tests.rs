@@ -91,7 +91,7 @@ fn economic_recovery_uses_the_same_peace_value_in_proposals_and_acceptance() {
     let decision = game.recovery_negotiation(1, HUMAN).unwrap();
     assert_eq!(decision.reason, "war_recovery");
     assert!(game.execute_offer(HUMAN, 1, &decision.selected.unwrap()));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }
 
 #[test]

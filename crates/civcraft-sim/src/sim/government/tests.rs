@@ -388,9 +388,6 @@ fn mobilization_requires_nationalism_and_peace_treaty_returns_to_normalcy() {
     assert!(game.players[HUMAN].mobilized);
     assert!(!game.apply(crate::sim::Command::Mobilize));
 
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
-    assert!(game.players[HUMAN].mobilized);
-
     game.sign_pact(HUMAN, 1, Pact::Peace);
     assert!(!game.players[HUMAN].mobilized);
 }

@@ -144,7 +144,6 @@ pub struct DiplomacyMeetingView {
     pub attitude: &'static str,
     /// Their age, which dresses the leader: 0 ancient to 3 modern.
     pub era_index: usize,
-    pub pact_turns: i32,
     pub can_cancel_pact: bool,
     pub can_release: bool,
     /// Whether a Mutual Protection pact could be signed now.

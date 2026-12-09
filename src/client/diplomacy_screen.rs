@@ -875,9 +875,6 @@ impl Game {
         let rivals = self.sim.diplomacy_overview_view();
         let rival = rivals.iter().find(|rival| rival.owner == owner);
         let mut status = view.pact.name().to_owned();
-        if view.pact_turns > 0 {
-            status.push_str(&format!(" ({} turns)", view.pact_turns));
-        }
         if let Some(rival) = &rival {
             if let Some(vassal) = &rival.vassal_status {
                 status = vassal.clone();

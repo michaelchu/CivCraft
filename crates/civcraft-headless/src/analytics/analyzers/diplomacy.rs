@@ -108,7 +108,7 @@ impl Analyzer for Diplomacy {
                         .filter(|p| p.first_contact.is_some())
                         .map(
                             |p| json!({"players":p.players,"names":p.names,"alive":p.alive,
-                    "pact":p.pact,"vassalage":p.vassalage,"independence_reason":p.independence_reason,"until":p.until,"trust":p.trust,"relationship_memory":p.relationship_memory,"war_plans":p.war_plans,
+                    "pact":p.pact,"vassalage":p.vassalage,"independence_reason":p.independence_reason,"trust":p.trust,"relationship_memory":p.relationship_memory,"war_plans":p.war_plans,
                     "pending_offer":p.offer,"evidence":{"snapshot_turn":snapshot.turn}})
                         )
                         .collect::<Vec<_>>()
@@ -262,7 +262,7 @@ mod tests {
         let game = Simulation::new(crate::mapgen::seeded_map());
         for (contact, alive, pact, countdowns, expected) in [
             (Some(1), [true, true], Some(Pact::Peace), [3, 0], 2),
-            (Some(1), [true, true], Some(Pact::Ceasefire), [0, -20], 1),
+            (Some(1), [true, true], Some(Pact::Peace), [0, -20], 1),
             (Some(1), [true, true], Some(Pact::Peace), [-20, -1], 0),
             // Both stale zero and still-positive timers can outlive a treaty.
             (Some(1), [true, true], Some(Pact::War), [0, 3], 0),
@@ -279,7 +279,6 @@ mod tests {
                 pact,
                 vassalage: None,
                 independence_reason: None,
-                until: 0,
                 trust: [0, 0],
                 embassy: [false, false],
                 offer: None,

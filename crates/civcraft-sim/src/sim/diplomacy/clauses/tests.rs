@@ -14,6 +14,13 @@ fn game() -> Simulation {
     game.players[HUMAN].gold = 1_000;
     game.players[1].gold = 1_000;
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [5_000; 2];
+    // Civ III negotiates agreements through an embassy, and Writing and
+    // Nationalism unlock them; the tests below that are about something else
+    // start with both.
+    game.grant_scenario_embassy(HUMAN, 1);
+    for player in &mut game.players {
+        player.known.extend([Tech::WRITING, Tech::NATIONALISM]);
+    }
     game
 }
 
@@ -68,7 +75,8 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
     game.turn += super::super::deals::DEAL_TURNS;
     assert!(game.cancel_deal(HUMAN, deal));
     assert!(!game.diplomacy.passage_granted(1, HUMAN));
-    assert!(game.unit_by_id(id).is_none(), "the army is expelled");
+    let unit = game.unit_by_id(id).unwrap();
+    assert_eq!((unit.x, unit.y), (8, 20), "the army is sent home");
 }
 
 #[test]
@@ -409,6 +417,10 @@ fn a_friendly_computer_player_proposes_pacts_and_does_not_nag() {
 #[test]
 fn a_computer_player_at_war_asks_for_an_embargo_on_its_enemy() {
     let mut game = game();
+    // Without Writing there is no alliance to ask for first.
+    for player in &mut game.players {
+        player.known.retain(|&tech| tech != Tech::WRITING);
+    }
     introduce(&mut game, 1, 2, Pact::War);
     introduce(&mut game, HUMAN, 2, Pact::Peace);
     let offer = proposed(&mut game).expect("an embargo is asked for");
@@ -476,7 +488,7 @@ fn a_separate_peace_breaks_the_alliance_and_is_remembered() {
     assert!(run(&mut game, &against(2)));
     let grievance = game.observe_relationship(1, HUMAN).grievance;
 
-    game.sign_pact(HUMAN, 2, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 2, Pact::Peace);
 
     assert!(!game.diplomacy.allied_against(HUMAN, 1, 2));
     assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
@@ -494,4 +506,124 @@ fn a_computer_player_at_war_recruits_an_ally() {
         .clone()
         .expect("asked");
     assert!(offer.terms.iter().all(|terms| terms.alliances() == [2]));
+}
+
+/// `game()` without the embassy between the human and player 1.
+fn game_without_embassy() -> Simulation {
+    let mut game = game();
+    game.diplomacy
+        .relations
+        .get_mut(&(HUMAN, 1))
+        .unwrap()
+        .embassy = [false; 2];
+    game
+}
+
+fn passage_for_gold() -> TreatyOffer {
+    offer(
+        Concessions::default().set_gold(100),
+        Concessions::default().set_passage(true),
+    )
+}
+
+// Civ III Conquests Civilopedia, GCON_Agreements: agreements are negotiated
+// once either civilization has an embassy in the other's capital.
+#[test]
+fn agreements_need_an_embassy_in_either_capital() {
+    let mut game = game_without_embassy();
+    assert!(!run(&mut game, &passage_for_gold()));
+    let both = Concessions::default().set_protection(true);
+    assert!(!run(&mut game, &offer(both.clone(), both.clone())));
+    introduce(&mut game, 1, 2, Pact::Peace);
+    let embargo = offer(
+        Concessions::default().set_gold(300),
+        Concessions::default().add_embargo(2),
+    );
+    assert!(!run(&mut game, &embargo));
+
+    // Their embassy in our capital is enough.
+    game.grant_scenario_embassy(1, HUMAN);
+    assert!(run(&mut game, &passage_for_gold()));
+    assert!(run(&mut game, &offer(both.clone(), both)));
+    assert!(run(&mut game, &embargo));
+}
+
+#[test]
+fn a_military_alliance_needs_an_embassy() {
+    let mut game = alliance_game();
+    game.diplomacy
+        .relations
+        .get_mut(&(HUMAN, 1))
+        .unwrap()
+        .embassy = [false; 2];
+    game.sign_pact(HUMAN, 2, Pact::War);
+    game.sign_pact(1, 2, Pact::War);
+    assert!(!run(&mut game, &against(2)));
+    game.grant_scenario_embassy(HUMAN, 1);
+    assert!(run(&mut game, &against(2)));
+}
+
+// GCON_Agreements: Communications are traded through embassies too.
+#[test]
+fn an_introduction_needs_an_embassy() {
+    let mut game = game_without_embassy();
+    introduce(&mut game, 1, 2, Pact::Peace);
+    assert!(game.treaty_trade_contacts(1, HUMAN).is_empty());
+    let table = offer(
+        Concessions::default().set_gold(100),
+        Concessions::default().add_contact(2),
+    );
+    assert!(!run(&mut game, &table));
+    game.grant_scenario_embassy(HUMAN, 1);
+    assert_eq!(game.treaty_trade_contacts(1, HUMAN), vec![2]);
+}
+
+// GCON_Embassies: Writing allows Right of Passage.
+#[test]
+fn right_of_passage_needs_writing_from_the_civ_that_grants_it() {
+    let mut game = game();
+    game.players[1].known.retain(|&tech| tech != Tech::WRITING);
+    assert!(!run(&mut game, &passage_for_gold()));
+    game.players[1].known.push(Tech::WRITING);
+    assert!(run(&mut game, &passage_for_gold()));
+}
+
+// GCON_Embassies: Nationalism allows Mutual Protection Pacts and Trade
+// Embargoes.
+#[test]
+fn protection_and_embargoes_need_nationalism() {
+    let mut game = game();
+    introduce(&mut game, 1, 2, Pact::Peace);
+    for player in &mut game.players {
+        player.known.retain(|&tech| tech != Tech::NATIONALISM);
+    }
+    let both = Concessions::default().set_protection(true);
+    let protection = offer(both.clone(), both);
+    let embargo = offer(
+        Concessions::default().set_gold(300),
+        Concessions::default().add_embargo(2),
+    );
+    assert!(!run(&mut game, &protection));
+    assert!(!run(&mut game, &embargo));
+
+    game.players[1].known.push(Tech::NATIONALISM);
+    assert!(
+        !run(&mut game, &protection),
+        "both sides promise protection, so both need Nationalism"
+    );
+    assert!(run(&mut game, &embargo));
+    game.players[HUMAN].known.push(Tech::NATIONALISM);
+    assert!(run(&mut game, &protection));
+}
+
+#[test]
+fn the_table_offers_only_the_agreements_the_civs_can_make() {
+    let mut game = game_without_embassy();
+    let view = game.diplomacy_meeting_view(1, None).unwrap();
+    assert!(!view.can_protect);
+    assert!(view.sides.iter().all(|side| !side.can_grant_passage));
+    game.grant_scenario_embassy(HUMAN, 1);
+    let view = game.diplomacy_meeting_view(1, None).unwrap();
+    assert!(view.can_protect);
+    assert!(view.sides.iter().all(|side| side.can_grant_passage));
 }

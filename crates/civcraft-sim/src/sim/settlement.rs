@@ -665,11 +665,7 @@ impl Simulation {
                 .map_city_radius_at(x, y)
                 .any(|(_, _, tx, ty)| context.reservations[self.map_wrap.index(tx, ty)] < 0)
             || tile.owner.is_some_and(|other| {
-                other != owner
-                    && matches!(
-                        self.pact(owner, other),
-                        Pact::Armistice | Pact::Peace | Pact::Alliance
-                    )
+                other != owner && matches!(self.pact(owner, other), Pact::Peace | Pact::Alliance)
             })
             || std::iter::once((x, y))
                 .chain(self.map_wrap.eight_way_neighbors(x, y))

@@ -407,7 +407,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PLAYER_SLOTS, Pact, Terrain, UnitKind, year_label};
+    use super::super::{PLAYER_SLOTS, Terrain, UnitKind, year_label};
     use super::*;
 
     #[test]
@@ -495,23 +495,6 @@ mod tests {
         assert!(game.victory_enabled(VictoryCondition::SpaceRace));
         assert!(game.victory_enabled(VictoryCondition::Domination));
         assert!(game.victory_enabled(VictoryCondition::Culture));
-    }
-
-    #[test]
-    fn diplomacy_phase_checks_expiry_before_the_turn_clock_advances() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let starting_turn = game.turn;
-        let starting_year = game.year;
-        let mut relation = crate::sim::diplomacy::Relation::default();
-        relation.pact = Pact::Ceasefire;
-        relation.until = starting_turn + 1;
-        game.diplomacy.relations.insert((HUMAN, 1), relation);
-
-        game.advance_turn_clock();
-
-        assert_eq!(game.turn, starting_turn + 1);
-        assert_eq!(game.year, starting_year + 50);
-        assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].pact, Pact::Ceasefire);
     }
 
     #[test]

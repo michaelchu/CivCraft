@@ -314,10 +314,7 @@ impl Simulation {
             }
             TreatyMap::World => {
                 40 * city_count.max(1)
-                    * if matches!(
-                        self.pact(owner, other),
-                        Pact::Peace | Pact::Armistice | Pact::Alliance
-                    ) {
+                    * if matches!(self.pact(owner, other), Pact::Peace | Pact::Alliance) {
                         1
                     } else {
                         2

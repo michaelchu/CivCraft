@@ -70,27 +70,13 @@ fn attacks_and_peace_expand_to_both_groups() {
             assert!(game.at_war(a, b));
         }
     }
-    game.sign_pact(0, 2, Pact::Ceasefire);
+    game.sign_pact(0, 2, Pact::Peace);
     for a in [0, 1] {
         for b in [2, 3] {
-            assert_eq!(game.pact(a, b), Pact::Ceasefire);
+            assert_eq!(game.pact(a, b), Pact::Peace);
         }
     }
     assert!(game.valid_vassalage());
-}
-#[test]
-fn ceasefire_expiry_propagates_and_internal_peace_never_expires() {
-    let mut game = fixture();
-    bind(&mut game, 0, 1, VassalKind::Voluntary);
-    game.sign_pact(0, 2, Pact::Ceasefire);
-    let until = game.diplomacy.relations[&(0, 2)].until;
-    // Exercise an asymmetric timer; the shared planner must bring the subject along.
-    game.diplomacy.relations.get_mut(&(1, 2)).unwrap().until = until + 10;
-    game.turn = until;
-    game.advance_diplomacy();
-    assert!(game.at_war(0, 2) && game.at_war(1, 2));
-    assert_eq!(game.pact(0, 1), Pact::Peace);
-    assert_eq!(game.diplomacy.relations[&(0, 1)].until, 0);
 }
 #[test]
 fn capitulation_ends_private_wars_but_retains_the_masters_enemies() {
@@ -310,21 +296,6 @@ fn senate_veto_is_checked_for_the_initiator_and_not_each_subject() {
 }
 
 #[test]
-fn armistice_expiry_uses_the_final_peace_state_without_renewing_the_timer() {
-    let mut game = fixture();
-    bind(&mut game, 0, 1, VassalKind::Voluntary);
-    game.sign_pact(0, 2, Pact::Peace);
-    let until = game.diplomacy.relations[&(0, 2)].until;
-    game.diplomacy.relations.get_mut(&(1, 2)).unwrap().until = until + 5;
-    game.turn = until;
-    game.advance_diplomacy();
-    for pair in [(0, 2), (1, 2)] {
-        assert_eq!(game.diplomacy.relations[&pair].pact, Pact::Peace);
-        assert_eq!(game.diplomacy.relations[&pair].until, 0);
-    }
-}
-
-#[test]
 fn independent_ai_master_can_accept_the_same_capitulation_terms() {
     let mut game = fixture();
     game.players[0].ai = true;
@@ -346,8 +317,7 @@ fn independence_gives_every_former_group_member_the_same_withdrawal_period() {
     bind(&mut game, 0, 3, VassalKind::Voluntary);
     assert!(game.release_vassal(0, 1));
     for pair in [(0, 1), (1, 3)] {
-        assert_eq!(game.diplomacy.relations[&pair].pact, Pact::Armistice);
-        assert_eq!(game.diplomacy.relations[&pair].until, game.turn + 16);
+        assert_eq!(game.diplomacy.relations[&pair].pact, Pact::Peace);
     }
     assert!(game.valid_vassalage());
 }
@@ -381,17 +351,17 @@ fn subjects_remain_available_for_diplomacy_after_physical_contact_lapses() {
 }
 
 #[test]
-fn propagated_armistice_expiry_also_expels_subject_garrisons() {
+fn peace_with_a_master_also_sends_subject_garrisons_home() {
     let mut game = fixture();
     bind(&mut game, 0, 1, VassalKind::Voluntary);
-    game.sign_pact(0, 2, Pact::Peace);
+    game.sign_pact(0, 2, Pact::War);
     let unit = game.spawn_unit(1, UnitKind::Warrior, 18, 30);
     game.tile_mut(18, 30).owner = Some(2);
-    let until = game.diplomacy.relations[&(0, 2)].until;
-    game.diplomacy.relations.get_mut(&(1, 2)).unwrap().until = until + 5;
-    game.turn = until;
-    game.advance_diplomacy();
-    assert!(game.unit_by_id(unit).is_none());
+    game.sign_pact(0, 2, Pact::Peace);
+    assert_eq!(game.pact(1, 2), Pact::Peace);
+    let unit = game.unit_by_id(unit).unwrap();
+    assert_ne!((unit.x, unit.y), (18, 30));
+    assert_eq!(game.city_at(unit.x, unit.y).map(|city| city.owner), Some(1));
 }
 
 #[test]

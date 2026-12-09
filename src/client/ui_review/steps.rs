@@ -481,7 +481,7 @@ impl Game {
         } else if phase == 2 {
             sequence.check(
                 "ai_requires_compensation",
-                self.sim.pact(HUMAN, 1) == Pact::Ceasefire
+                self.sim.pact(HUMAN, 1) == Pact::War
                     && self.sim.treasury_view(HUMAN).unwrap() == 250
                     && self
                         .diplomacy
@@ -519,7 +519,7 @@ impl Game {
             })?;
             sequence.check(
                 "ai_accepts_compensated_peace",
-                self.sim.pact(HUMAN, 1) == Pact::Armistice,
+                self.sim.pact(HUMAN, 1) == Pact::Peace,
             )?;
             sequence.check(
                 "compensation_paid_once",

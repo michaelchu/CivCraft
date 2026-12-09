@@ -4,7 +4,7 @@
 use super::super::Terrain;
 use super::super::{City, EIGHT_WAY_DIRS, Government, UnitKind, UnitState};
 use super::{
-    BARBARIANS, HUMAN, Pact, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
+    BARBARIANS, HUMAN, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
     aggression_war_threshold,
 };
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
@@ -561,7 +561,7 @@ impl Simulation {
         if owner == other {
             return false;
         }
-        if self.diplomatic_at_war(owner, other) || self.pact(owner, other) == Pact::Ceasefire {
+        if self.diplomatic_at_war(owner, other) {
             return true;
         }
         let allied_with_enemy = (0..self.players.len())
@@ -782,10 +782,7 @@ impl Simulation {
             let intel = self.diplomatic_intel(owner, target);
             let defended_ally = intel.at_war_with_ally;
             let shared_ally = intel.allied_with_ally.is_some();
-            if defended_ally.is_some()
-                && !shared_ally
-                && (self.pact(owner, target) != Pact::Ceasefire || self.rand_below(5) == 0)
-            {
+            if defended_ally.is_some() && !shared_ally {
                 self.begin_ai_war_plan(owner, target, 2 + map_size, WarReason::Alliance);
             }
         }
@@ -1028,10 +1025,8 @@ pub(in crate::sim) fn war_planning_game() -> Simulation {
         game.create_city(owner, x, y);
     }
     game.turn = 30;
-    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.sign_pact(HUMAN, 1, super::Pact::Peace);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.pact = Pact::Peace;
-    relation.until = 0;
     relation.first_contact = Some(1);
     relation.trust[1] = -5000;
     game.make_diplomatic_contact(HUMAN, 1);

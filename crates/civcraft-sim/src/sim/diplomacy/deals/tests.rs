@@ -354,7 +354,7 @@ fn war_after_the_term_is_not_a_breach() {
 #[test]
 fn war_nobody_chose_is_not_blamed() {
     let mut game = witnessed_deal();
-    game.set_pact_state(HUMAN, 1, Pact::War, 0);
+    game.set_pact_state(HUMAN, 1, Pact::War);
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
     assert!(!game.promise_distrusted(1, HUMAN));
 }

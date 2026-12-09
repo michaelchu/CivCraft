@@ -20,7 +20,7 @@ fn peace_does_not_rewrite_citizen_nationalities() {
     game.create_city(3, 30, 24);
     game.cities[2].foreign_citizens = vec![(1, 1)];
 
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::War);
     assert_eq!(game.cities[0].foreign_citizens, [(1, 2), (2, 1)]);
     game.sign_pact(HUMAN, 1, Pact::Peace);
 
@@ -47,7 +47,7 @@ fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() 
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1000;
     assert!(!game.advisor_player_dangerous(1, HUMAN));
     assert!(!assessed(&game));
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Ceasefire;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::War;
     assert!(game.advisor_player_dangerous(1, HUMAN));
     assert!(assessed(&game));
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
@@ -84,7 +84,7 @@ fn advisor_danger_distinguishes_love_pacts_excuses_and_allocated_enemy_allies() 
 }
 
 #[test]
-fn defense_building_baseline_respects_native_peace_love_and_ceasefire_danger() {
+fn defense_building_baseline_respects_native_peace_love_and_war_danger() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
@@ -102,7 +102,7 @@ fn defense_building_baseline_respects_native_peace_love_and_ceasefire_danger() {
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
         3.0
     );
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Ceasefire;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::War;
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
         83.0
@@ -202,14 +202,15 @@ fn friendly_ui_fixture_has_a_real_alternate_target_for_peace_then_alliance() {
     let mut game = war_planning_game();
     // Isolate pact cadence from independent economic proposals.
     game.players[HUMAN].known = game.players[1].known.clone();
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::War);
     game.diplomacy_test_friendship();
     game.diplomacy_test_tick(12);
     assert_eq!(game.pact_offer(1), Some(Pact::Peace));
     assert!(game.negotiate(1, Pact::Peace));
-    game.diplomacy_test_tick(16);
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert_eq!(game.pact_offer(1), None);
+    assert_eq!(game.pact_offer(1), None, "the accepted offer is cleared");
+    // Peace starts at once, with no armistice to wait out, so a friend this
+    // close asks for an alliance on its next turn.
     game.diplomacy_test_unit(1).unwrap();
     game.diplomacy_test_alliance_offer_setup();
     game.diplomacy_test_tick(1);
@@ -220,10 +221,9 @@ fn friendly_ui_fixture_has_a_real_alternate_target_for_peace_then_alliance() {
 fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
     let mut game = war_planning_game();
     game.players[HUMAN].ai = true;
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
-    relation.until = game.turn + 4;
     relation.trust = [2000; 2];
     // Let player 1 originate the offer, not slot 0. Old human prompt memory
     // must not suppress negotiation after switching the human seat to AI.
@@ -243,7 +243,7 @@ fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
     memory.asked_peace = 12;
     game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
     game.advance_diplomatic_offers();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert!(game.treaty_offer(1).is_none());
     let events = game.trace.drain();
     assert!(
@@ -264,13 +264,12 @@ fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
 fn human_controlled_slot_zero_still_receives_pending_offers() {
     let mut game = war_planning_game();
     assert!(!game.players[HUMAN].ai);
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
-    relation.until = game.turn + 4;
     relation.trust = [2000; 2];
     game.advance_diplomatic_offers();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
+    assert_eq!(game.pact(HUMAN, 1), Pact::War);
     assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
     assert_eq!(
         game.ai.memory.diplomatic_memory[&(1, HUMAN)].asked_peace,
@@ -281,19 +280,18 @@ fn human_controlled_slot_zero_still_receives_pending_offers() {
 #[test]
 fn native_pair_spam_delays_first_ai_offer_without_delaying_human_offers() {
     let mut game = war_planning_game();
-    game.sign_pact(1, 2, Pact::Ceasefire);
+    game.sign_pact(1, 2, Pact::War);
     game.make_diplomatic_contact(1, 2);
     let relation = game.diplomacy.relations.get_mut(&(1, 2)).unwrap();
-    relation.until = game.turn + 4;
     relation.trust = [2000; 2];
     assert_eq!(game.ai.memory.diplomatic_memory[&(1, 2)].spam, 3);
     for left in [2, 1] {
         game.advance_diplomatic_offers();
         assert_eq!(game.ai.memory.diplomatic_memory[&(1, 2)].spam, left);
-        assert_eq!(game.pact(1, 2), Pact::Ceasefire);
+        assert_eq!(game.pact(1, 2), Pact::War);
     }
     game.advance_diplomatic_offers();
-    assert_eq!(game.pact(1, 2), Pact::Armistice);
+    assert_eq!(game.pact(1, 2), Pact::Peace);
 }
 
 #[test]
@@ -505,10 +503,10 @@ fn visible_trespass_penalty_is_capped_in_native_love_units() {
 #[test]
 fn gold_can_compensate_for_missing_love_but_not_a_hard_alliance_refusal() {
     let mut game = war_planning_game();
+    // Peace that ends a war breaks even at neutral love.
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.pact = Pact::Ceasefire;
-    relation.until = game.turn + 4;
-    relation.trust[1] = 1000;
+    relation.pact = Pact::War;
+    relation.trust[1] = -250;
     game.players[HUMAN].gold = 1000;
     let mut offer = TreatyOffer {
         pact: Some(Pact::Peace),
@@ -529,9 +527,8 @@ fn gold_can_compensate_for_missing_love_but_not_a_hard_alliance_refusal() {
 fn human_counteroffer_pays_gold_to_sign_peace_through_command() {
     let mut game = war_planning_game();
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.pact = Pact::Ceasefire;
-    relation.until = game.turn + 4;
-    relation.trust[1] = 1000;
+    relation.pact = Pact::War;
+    relation.trust[1] = -250;
     game.players[HUMAN].gold = 250;
     let mut offer = TreatyOffer {
         pact: Some(Pact::Peace),
@@ -546,13 +543,13 @@ fn human_counteroffer_pays_gold_to_sign_peace_through_command() {
         "event: {:?}",
         game.events().last()
     );
-    assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
+    assert_eq!(game.pact(HUMAN, 1), Pact::War);
     assert_eq!(game.players[HUMAN].gold, 250);
 
     offer.terms[HUMAN].gold = 75;
 
     assert!(game.apply(Command::ProposeTreaty(1, offer)));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!(game.players[HUMAN].gold, 175);
 }
 
@@ -741,7 +738,7 @@ fn technology_price_discounts_allies_before_adding_leakage() {
     other.pact = Pact::Peace;
     other.trust[0] = 1000;
     assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(33));
-    game.sign_pact(1, 2, Pact::Ceasefire);
+    game.sign_pact(1, 2, Pact::War);
     assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), None);
 }
 
@@ -790,52 +787,22 @@ fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
 }
 
 #[test]
-fn an_armistice_disbands_units_that_fail_to_withdraw() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 10);
-    game.create_city(1, 20, 20);
-    let soldier = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 20);
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    game.diplomacy_test_tick(15);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
-    assert!(game.units.iter().any(|unit| unit.id == soldier));
-    game.diplomacy_test_tick(1);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert!(!game.units.iter().any(|unit| unit.id == soldier));
-}
-
-#[test]
-fn a_ceasefire_expires_back_to_war() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 10);
-    game.create_city(1, 20, 20);
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
-
-    game.diplomacy_test_tick(15);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Ceasefire);
-    game.diplomacy_test_tick(1);
-    assert_eq!(game.pact(HUMAN, 1), Pact::War);
-    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].until, 0);
-}
-
-#[test]
-fn ceasefire_expiry_breaks_mutual_alliances_despite_the_senate() {
+fn a_shared_ally_drops_the_aggressor_despite_its_senate() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.create_city(1, 20, 20);
     game.create_city(2, 30, 30);
     game.players[2].government = Government::DEMOCRACY;
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     game.sign_pact(2, HUMAN, Pact::Alliance);
     game.sign_pact(2, 1, Pact::Alliance);
     assert!(game.senate_blocks_cancellation(2, HUMAN));
 
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().until = game.turn;
-    game.advance_diplomacy();
+    assert!(game.cancel_pact(HUMAN, 1));
 
     assert_eq!(game.pact(HUMAN, 1), Pact::War);
-    assert_eq!(game.pact(2, HUMAN), Pact::Armistice);
-    assert_eq!(game.pact(2, 1), Pact::Armistice);
+    assert_eq!(game.pact(2, HUMAN), Pact::Peace);
+    assert_eq!(game.pact(2, 1), Pact::Alliance, "the victim keeps its ally");
 }
 
 #[test]
@@ -846,7 +813,7 @@ fn breaking_an_alliance_removes_visitors_from_former_allied_cities() {
     let soldier = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 20);
     game.sign_pact(HUMAN, 1, Pact::Alliance);
     assert!(game.apply(Command::CancelPact(1)));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Armistice);
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert!(
         game.units
             .iter()
@@ -855,40 +822,14 @@ fn breaking_an_alliance_removes_visitors_from_former_allied_cities() {
 }
 
 #[test]
-fn treaty_lengths_and_cancellation_follow_selected_ruleset_effects() {
+fn cancelling_steps_down_one_rung() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.create_city(1, 20, 20);
-
-    assert_eq!(
-        game.player_effect(HUMAN, EffectKind::CeasefireLengthPct),
-        100
-    );
-    assert_eq!(game.player_effect(1, EffectKind::ArmisticeLengthPct), 100);
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
-    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].until, game.turn + 16);
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].pact, Pact::Armistice);
-    assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].until, game.turn + 16);
-
-    for (initial, expected) in [
-        (Pact::Armistice, Pact::War),
-        (Pact::Ceasefire, Pact::War),
-        (Pact::Peace, Pact::War),
-        (Pact::Alliance, Pact::Armistice),
-    ] {
-        game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = initial;
-        game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().until = game.turn + 5;
+    for (initial, expected) in [(Pact::Peace, Pact::War), (Pact::Alliance, Pact::Peace)] {
+        game.sign_pact(HUMAN, 1, initial);
         assert!(game.cancel_pact(HUMAN, 1));
         assert_eq!(game.pact(HUMAN, 1), expected);
-        assert_eq!(
-            game.diplomacy.relations[&(HUMAN, 1)].until,
-            if expected == Pact::Armistice {
-                game.turn + 16
-            } else {
-                0
-            }
-        );
     }
 }
 
@@ -896,7 +837,7 @@ fn treaty_lengths_and_cancellation_follow_selected_ruleset_effects() {
 fn senate_enforces_treaties_unless_provoked_or_waived() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
-    game.sign_pact(HUMAN, 1, Pact::Ceasefire);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     game.players[HUMAN].government = Government::DEMOCRACY;
     assert!(!game.apply(Command::CancelPact(1)));
     game.record_provocation(HUMAN, 1);

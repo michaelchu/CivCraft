@@ -194,7 +194,7 @@ impl Simulation {
                 memory.last_support = Some(self.turn);
             }
             "pact_breached" | "deal_broken" => {
-                // Alliance -> armistice -> war is one cancellation incident.
+                // Alliance -> peace -> war is one cancellation incident.
                 if memory.last_breach == Some(self.turn) {
                     return;
                 }
@@ -285,7 +285,6 @@ impl Simulation {
             return false;
         }
         pact == Pact::Alliance
-            || (matches!(pact, Pact::Ceasefire | Pact::Armistice) && relation.until > self.turn)
             || (pact == Pact::Peace && {
                 let history = self.relationship_memory(other, owner);
                 history.commerce > 0 || history.loyalty > 0

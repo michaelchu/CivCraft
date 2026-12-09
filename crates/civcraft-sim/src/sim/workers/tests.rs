@@ -331,7 +331,7 @@ fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
         let from = game.map_wrap.index(worker.x, worker.y);
         game.tiles[from].owner = Some(HUMAN);
         let profile = game.worker_route_movement_profile(worker.kind);
-        for pact in [Pact::Armistice, Pact::War] {
+        for pact in [Pact::Peace, Pact::War] {
             game.sign_pact(HUMAN, worker.owner, pact);
             assert_eq!(game.at_war(HUMAN, worker.owner), pact == Pact::War);
             let (_, war_mask, _) = game.pact_masks(worker.owner);

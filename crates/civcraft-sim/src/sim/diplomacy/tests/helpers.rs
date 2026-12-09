@@ -17,7 +17,6 @@ impl Simulation {
         if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(1, HUMAN)) {
             memory.asked_peace = 0;
             memory.asked_alliance = 0;
-            memory.asked_ceasefire = 0;
         }
         self.units
             .retain(|unit| unit.owner != 1 || unit.kind.stats().attack == 0);
@@ -64,7 +63,6 @@ impl Simulation {
         self.sign_pact(1, 2, Pact::Peace);
         let relation = self.diplomacy.relations.get_mut(&(1, 2)).unwrap();
         relation.pact = Pact::Peace;
-        relation.until = 0;
         relation.first_contact = Some(self.turn - 20);
         relation.trust = [-2000, 6500];
         relation.cause_until = [0; 2];
@@ -111,8 +109,8 @@ impl Simulation {
         // Recent betrayal is covered by the relationship-memory scenario.
         self.ai.memory.relationship_memory.remove(&(1, HUMAN));
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.pact = Pact::Ceasefire;
-        relation.until = self.turn + 16;
+        // Still at war: the alliance has to cover the missing peace as well.
+        relation.pact = Pact::War;
         relation.trust[1] = 1000;
         self.ai.memory.diplomatic_intel.clear();
         self.players[HUMAN].gold = 2312;
@@ -141,10 +139,10 @@ impl Simulation {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
             self.create_city(owner, x, y);
         }
-        self.sign_pact(HUMAN, 1, Pact::Ceasefire);
+        // Peace that ends a war ignores enemy ties, so test the alliance.
+        self.sign_pact(HUMAN, 1, Pact::Peace);
         self.make_diplomatic_contact(HUMAN, 1);
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.until = self.turn + 4;
         relation.trust[1] = 4000;
         self.sign_pact(HUMAN, 2, Pact::Alliance);
         self.diplomacy
@@ -155,11 +153,11 @@ impl Simulation {
         self.refresh_diplomatic_intelligence();
         let remembered = self.diplomatic_intel(1, HUMAN).allied_with_enemy == Some(2);
         let broken = self.apply(Command::CancelPact(2));
-        let held = !self.apply(Command::Negotiate(1, Pact::Peace))
-            && self.pact(HUMAN, 1) == Pact::Ceasefire;
+        let held = !self.apply(Command::Negotiate(1, Pact::Alliance))
+            && self.pact(HUMAN, 1) == Pact::Peace;
         self.refresh_diplomatic_intelligence();
-        let agreed = self.apply(Command::Negotiate(1, Pact::Peace))
-            && self.pact(HUMAN, 1) == Pact::Armistice;
+        let agreed = self.apply(Command::Negotiate(1, Pact::Alliance))
+            && self.pact(HUMAN, 1) == Pact::Alliance;
         remembered && broken && held && agreed
     }
 
@@ -183,9 +181,8 @@ impl Simulation {
         self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
         self.record_diplomatic_incident(HUMAN, Some(1), DiplomaticIncident::Theft, false);
         let offended = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1420;
-        self.sign_pact(HUMAN, 1, Pact::Ceasefire);
+        self.sign_pact(HUMAN, 1, Pact::War);
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.until = self.turn + 4;
         relation.trust[1] = 3000;
         self.advance_diplomatic_offers();
         let offered = self.pact_offer(1) == Some(Pact::Peace);
@@ -207,7 +204,6 @@ impl Simulation {
         self.sign_pact(HUMAN, 1, Pact::Peace);
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.pact = Pact::Peace;
-        relation.until = 0;
         relation.first_contact = Some(1);
         relation.trust[1] = 1000;
         self.advance_ai_love();
@@ -289,7 +285,8 @@ impl Simulation {
 
     pub fn treaty_map_test(&mut self) -> bool {
         self.units.clear();
-        self.sign_pact(HUMAN, 1, Pact::Ceasefire);
+        // Freeciv prices maps outside peace (pplayers_in_peace).
+        self.sign_pact(HUMAN, 1, Pact::War);
         let land = (18, 35);
         let sea = self.map_wrap.eight_way_neighbor(land.0, land.1, 2).unwrap();
         let unexplored = self.map_wrap.eight_way_neighbor(land.0, land.1, 3).unwrap();
@@ -318,7 +315,7 @@ impl Simulation {
         self.tile_mut(envoy.0, envoy.1).terrain = Terrain::Grassland;
         self.make_diplomatic_contact(HUMAN, 1);
 
-        let price = self.map_trade_price(1, HUMAN, TreatyMap::Sea, Pact::Ceasefire);
+        let price = self.map_trade_price(1, HUMAN, TreatyMap::Sea, Pact::War);
         let mut sea_offer = TreatyOffer::default();
         sea_offer.terms[HUMAN].gold = price;
         sea_offer.terms[1] = sea_offer.terms[1].set_map(Some(TreatyMap::Sea));

@@ -357,8 +357,7 @@ contacted pairs and active war plans; these describe activity, not diplomatic
 optimality. `diplomacy.active_war_plans` counts nonnegative preparation
 countdowns between living, contacted players who are not already at war.
 Relationship rows retain all stored war-plan state, including negative cooldowns,
-the inactive `-1` sentinel, and zero countdowns left after a ceasefire expires
-into war. Those entries are not upcoming wars and do not count as active plans.
+the inactive `-1` sentinel, and zero countdowns kept during a war. Those entries are not upcoming wars and do not count as active plans.
 Pact proposals still exclude the selected nonallied potential enemy, but an
 ally is never excluded by that ranking. Economic trade scans peaceful partners
 independently, with a persisted per-pair cooldown and a bounded candidate search.

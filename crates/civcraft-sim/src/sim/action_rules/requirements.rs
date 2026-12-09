@@ -798,11 +798,13 @@ impl<'a> SimulationRequirementContext<'a> {
             // `Never Met` relation is a separate universal. Players may be at
             // war before the campaign has recorded a contact event.
             Ok(pact() == Pact::War)
-        } else if name.eq_ignore_ascii_case("cease-fire") || name.eq_ignore_ascii_case("ceasefire")
+        } else if name.eq_ignore_ascii_case("cease-fire")
+            || name.eq_ignore_ascii_case("ceasefire")
+            || name.eq_ignore_ascii_case("armistice")
         {
-            Ok(pact() == Pact::Ceasefire)
-        } else if name.eq_ignore_ascii_case("armistice") {
-            Ok(pact() == Pact::Armistice)
+            // CivCraft follows Civ III: peace takes effect at once, so these
+            // Freeciv states never hold.
+            Ok(false)
         } else if name.eq_ignore_ascii_case("peace") {
             Ok(pact() == Pact::Peace)
         } else if name.eq_ignore_ascii_case("alliance") {

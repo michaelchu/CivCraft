@@ -170,7 +170,7 @@ impl ScenarioRun for Audit {
         // state; the observer never drives advisors or advances a turn itself.
         self.safe_donor &= self.reason != "ally_funding"
             || game.players()[0].gold >= game.diplomatic_trade_reserve(0);
-        self.accepted_pact |= game.pact(0, 1) == Pact::Ceasefire;
+        self.accepted_pact |= game.pact(0, 1) == Pact::Peace;
         json!({"reason":self.reason,"selected":selected,"executions":self.executed,
             "cities":self.cities,"gold":[game.players()[0].gold,game.players()[1].gold],"pact":game.pact(0,1)})
     }
