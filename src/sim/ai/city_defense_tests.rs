@@ -146,7 +146,7 @@ fn assigned_city_defender_rampages_before_returning_to_home() {
 
     assert!(game.unit_by_id(cannon).is_none());
     assert!(game.unit_by_id(defender).is_some());
-    assert_eq!(game.unit_goto_tiles.get(&defender), Some(&(x, y)));
+    assert_eq!(game.goto_orders.get(defender), Some((x, y)));
     game.update_activities_and_restore();
     game.run_ai_player(1);
     assert!(

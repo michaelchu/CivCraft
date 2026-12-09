@@ -108,6 +108,7 @@ mod disasters;
 mod draft;
 mod ferries;
 mod fuel_paths;
+mod goto_orders;
 mod great_leader;
 mod ids;
 mod leaders;
@@ -341,7 +342,7 @@ pub(crate) struct Simulation {
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
     governors: governor::Governors,
     volcanoes: VolcanoState,
-    unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
+    goto_orders: goto_orders::GotoOrders,
     list_order: list_order::ListOrder,
     founder_phase: bool,
     /// What the AI remembers, plans and has cached.
@@ -644,7 +645,7 @@ impl Simulation {
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),
             volcanoes: Default::default(),
-            unit_goto_tiles: Default::default(),
+            goto_orders: Default::default(),
             list_order: Default::default(),
             founder_phase: false,
             ai: Default::default(),

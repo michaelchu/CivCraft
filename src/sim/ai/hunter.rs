@@ -259,14 +259,14 @@ impl Simulation {
     ) -> i32 {
         let Some((target, x, y)) = self.hunter_target(hunter, claimed) else {
             if self.ai.hunter_targets.remove(&hunter.id).is_some() {
-                self.unit_goto_tiles.remove(&hunter.id);
+                self.goto_orders.cancel(hunter.id);
             }
             return 0;
         };
         self.ai.hunter_targets.insert(hunter.id, target);
         claimed.insert(target);
         self.clear_ai_charge(hunter.id);
-        self.unit_goto_tiles.insert(hunter.id, (x, y));
+        self.goto_orders.set(hunter.id, (x, y));
         // dai_unit_new_task(AIUNIT_HUNTER) grabs eligible missiles in native
         // tile-list order wherever the hunt begins, not only in a home port.
         let missiles: Vec<_> = self
@@ -297,7 +297,7 @@ impl Simulation {
         }
         if !self.units.iter().any(|unit| unit.id == target) {
             self.ai.hunter_targets.remove(&hunter.id);
-            self.unit_goto_tiles.remove(&hunter.id);
+            self.goto_orders.cancel(hunter.id);
             claimed.remove(&target);
             return -1;
         }

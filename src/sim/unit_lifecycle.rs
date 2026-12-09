@@ -14,7 +14,7 @@ impl Simulation {
             .chain(self.ai.memory.ferries.passengers.keys())
             .chain(self.ai.memory.guard_targets.keys())
             .chain(self.ai.memory.unit_guards.keys())
-            .chain(self.unit_goto_tiles.keys())
+            .chain(self.goto_orders.as_map().keys())
             .chain(self.ai.memory.worker_tasks.iter())
             .copied()
             .filter(|id| self.unit_by_id(*id).is_none())
@@ -29,7 +29,7 @@ impl Simulation {
 
     pub(in crate::sim) fn discard_unit_ai(&mut self, id: u32) {
         self.list_order.forget_unit(id);
-        self.unit_goto_tiles.remove(&id);
+        self.goto_orders.cancel(id);
         self.ai.memory.worker_tasks.remove(&id);
         self.forget_ai_guard_unit(id);
         self.ai.memory.ferries.forget(id);

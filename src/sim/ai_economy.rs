@@ -220,7 +220,7 @@ impl Simulation {
         self.ai.memory.purchase_reserve.clear();
         self.ai.memory.guard_targets.clear();
         self.ai.memory.unit_guards.clear();
-        self.unit_goto_tiles.clear();
+        self.goto_orders.cancel_all();
         self.city_records.clear_rapture();
         self.players[1].government = Government::DESPOTISM;
         self.players[1].known = vec![Tech::BRONZE_WORKING];

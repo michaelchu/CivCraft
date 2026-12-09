@@ -172,7 +172,7 @@ impl<'a> SavedCampaign<'a> {
                 governor_default: game.governors.default,
                 city_rapture: Cow::Borrowed(game.city_records.rapture()),
                 smoking_volcanoes: Cow::Borrowed(game.volcanoes.warnings()),
-                unit_goto_tiles: Cow::Borrowed(&game.unit_goto_tiles),
+                unit_goto_tiles: Cow::Borrowed(game.goto_orders.as_map()),
                 list_order,
                 native_random: game.random.native.clone(),
                 cargo_order,
@@ -250,7 +250,9 @@ impl<'a> SavedCampaign<'a> {
             volcanoes: super::super::volcanoes::VolcanoState::restore(
                 world.smoking_volcanoes.into_owned(),
             ),
-            unit_goto_tiles: world.unit_goto_tiles.into_owned(),
+            goto_orders: super::super::goto_orders::GotoOrders::restore(
+                world.unit_goto_tiles.into_owned(),
+            ),
             list_order: {
                 let mut list_order = world.list_order;
                 list_order.restore_cargo(world.cargo_order);

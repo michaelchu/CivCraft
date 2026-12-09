@@ -186,12 +186,12 @@ mod tests {
         assert!(!sim.apply(Command::GoTo(id, x, y)));
         assert_eq!(sim.units[0].work_kind, Some(WorkKind::Road));
         assert_eq!(sim.units[0].work_left, progress);
-        assert!(!sim.unit_goto_tiles.contains_key(&id));
+        assert!(!sim.goto_orders.has(id));
 
         sim.tile_mut(x, y).terrain = Terrain::Grassland;
         sim.units[0].moves_left = 0;
         assert!(sim.apply(Command::GoTo(id, x, y)));
-        assert_eq!(sim.unit_goto_tiles.get(&id), Some(&(x, y)));
+        assert_eq!(sim.goto_orders.get(id), Some((x, y)));
         assert_eq!(sim.units[0].work_kind, None);
     }
 

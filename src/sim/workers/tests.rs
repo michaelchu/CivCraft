@@ -417,7 +417,7 @@ fn same_worker_task_preserves_goal_and_displaced_null_goal_is_not_recreated() {
     }];
     game.run_worker_phase_with_requests(1, &mut requests);
     assert!(game.ai.memory.worker_tasks.contains(&id));
-    assert_eq!(game.unit_goto_tiles.get(&id), Some(&(10, 20)));
+    assert_eq!(game.goto_orders.get(id), Some((10, 20)));
     game.units
         .iter_mut()
         .find(|u| u.id == id)
@@ -433,11 +433,11 @@ fn same_worker_task_preserves_goal_and_displaced_null_goal_is_not_recreated() {
     });
     game.run_worker_phase_with_requests(1, &mut requests);
     assert_eq!(
-        game.unit_goto_tiles.get(&id),
-        Some(&(10, 20)),
+        game.goto_orders.get(id),
+        Some((10, 20)),
         "same AUT_AUTO_WORKER role does not rewrite its goto"
     );
-    game.unit_goto_tiles.remove(&id); // native displacement clears goto, not role
+    game.goto_orders.cancel(id); // native displacement clears goto, not role
     game.units
         .iter_mut()
         .find(|u| u.id == id)
@@ -457,7 +457,7 @@ fn same_worker_task_preserves_goal_and_displaced_null_goal_is_not_recreated() {
         want: 1,
     });
     game.run_worker_phase_with_requests(1, &mut requests);
-    assert!(!game.unit_goto_tiles.contains_key(&id));
+    assert!(!game.goto_orders.has(id));
 }
 
 #[test]

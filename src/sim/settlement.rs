@@ -182,7 +182,7 @@ impl Simulation {
             .collect();
         for id in invalid {
             self.ai.memory.settlement_targets.remove(&id);
-            self.unit_goto_tiles.remove(&id);
+            self.goto_orders.cancel(id);
             self.ai.memory.worker_tasks.remove(&id);
         }
         // citymap_turn_init rebuilds future centers and crowding, but the
@@ -255,7 +255,7 @@ impl Simulation {
                 },
             );
             self.ai.memory.worker_tasks.remove(&founder.id);
-            self.unit_goto_tiles.insert(founder.id, destination);
+            self.goto_orders.set(founder.id, destination);
             self.ai.memory.settlement_targets.insert(
                 founder.id,
                 SettlementReservation {
@@ -289,7 +289,7 @@ impl Simulation {
                 || !self.can_found_at(reservation.destination.0, reservation.destination.1)
             {
                 self.ai.memory.settlement_targets.remove(&founder.id);
-                self.unit_goto_tiles.remove(&founder.id);
+                self.goto_orders.cancel(founder.id);
                 self.ai.memory.worker_tasks.remove(&founder.id);
                 self.release_ai_ferry(founder.id);
                 return true; // daisettler.c BUILD_CITY cancels without same-turn recursion.

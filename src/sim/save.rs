@@ -279,7 +279,7 @@ impl Simulation {
         }
         // Older village losses left destinations for dead units. These routes
         // are cleared on load, so accept them for previously issued unit IDs.
-        if let Some((&id, &(x, y))) = game.unit_goto_tiles.iter().find(|&(&id, &(x, y))| {
+        if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
             id == 0
                 || id >= game.ids.unit
                 || !(0..game.map_wrap.width()).contains(&x)
@@ -289,7 +289,7 @@ impl Simulation {
                 "Invalid unit movement destination for {id}: ({x}, {y})"
             )));
         }
-        game.unit_goto_tiles.clear();
+        game.goto_orders.cancel_all();
         game.rebuild_armies();
         game.rebuild_city_ownership();
         game.rebuild_observed_city_index();

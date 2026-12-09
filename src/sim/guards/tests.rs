@@ -51,7 +51,7 @@ fn sane_rendezvous_retains_escort_when_omniscient_policy_cannot_pass_enemy() {
         game.ai.memory.guard_targets.get(&guard),
         Some(&GuardTarget::Unit(charge))
     );
-    assert_eq!(game.unit_goto_tiles.get(&guard), Some(&finish));
+    assert_eq!(game.goto_orders.get(guard), Some(finish));
     assert!(
         game.units
             .iter()
@@ -140,7 +140,7 @@ fn stored_generic_goal_wins_and_guard_intercepts_ahead_of_naval_charge() {
         .memory
         .ground_targets
         .insert(charge, game.cities.last().unwrap().id);
-    game.unit_goto_tiles.insert(charge, goal);
+    game.goto_orders.set(charge, goal);
     let actor = game.unit_by_id(guard).unwrap().clone();
     assert_eq!(
         game.ai_guard_rendezvous(&actor, GuardTarget::Unit(charge)),
@@ -152,7 +152,7 @@ fn stored_generic_goal_wins_and_guard_intercepts_ahead_of_naval_charge() {
             .iter()
             .any(|u| u.id == guard && (u.x, u.y) == goal)
     );
-    assert_eq!(game.unit_goto_tiles.get(&guard), Some(&goal));
+    assert_eq!(game.goto_orders.get(guard), Some(goal));
 }
 
 #[test]

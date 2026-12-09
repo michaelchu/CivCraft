@@ -390,18 +390,18 @@ fn older_checkpoints_discard_destinations_for_dead_units() {
     let lost = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
     game.remove_units_with_cargo(vec![lost]);
 
-    game.unit_goto_tiles.insert(lost, (10, 20));
+    game.goto_orders.set(lost, (10, 20));
     game.save_campaign(&path).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();
     assert!(loaded.unit_by_id(lost).is_none());
-    assert!(loaded.unit_goto_tiles.is_empty());
+    assert!(loaded.goto_orders.is_empty());
 
-    game.unit_goto_tiles.insert(lost, (-1, 20));
+    game.goto_orders.set(lost, (-1, 20));
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
 
-    game.unit_goto_tiles.clear();
-    game.unit_goto_tiles.insert(game.ids.unit, (10, 20));
+    game.goto_orders.cancel_all();
+    game.goto_orders.set(game.ids.unit, (10, 20));
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     fs::remove_file(path).unwrap();

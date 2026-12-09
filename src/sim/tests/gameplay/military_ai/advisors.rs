@@ -11,7 +11,7 @@ impl Simulation {
         game.ai.memory.ground_targets.clear();
         game.ai.memory.guard_targets.clear();
         game.ai.memory.unit_guards.clear();
-        game.unit_goto_tiles.clear();
+        game.goto_orders.cancel_all();
         game.ai.memory.ferries = Default::default();
         game.players[1].known = vec![Tech::BRONZE_WORKING, Tech::THE_WHEEL];
         game.players[1].government = Government::DESPOTISM;

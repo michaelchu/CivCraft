@@ -702,7 +702,7 @@ impl Simulation {
         };
         if founder.transport.is_none() {
             self.follow_grid_path(founder.id, plan.pickup_walk.iter().copied());
-            self.unit_goto_tiles.insert(ship, plan.pickup);
+            self.goto_orders.set(ship, plan.pickup);
             self.ai_goto_unit(ship, plan.pickup, GotoTask::None);
             if !self.board_specific_ship(founder.id, ship)
                 && !self.embark_adjacent_ship(founder.id, ship)

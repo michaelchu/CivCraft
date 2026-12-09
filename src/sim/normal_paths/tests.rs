@@ -291,17 +291,17 @@ fn ai_goto_executes_final_combat_and_restores_nonferry_goal_but_sets_ferry_goal(
     let actor = unit(&mut sim, 1, UnitKind::Swordsman);
     let target = offset_native_by_map(10, 20, 1, 0);
     let defender = sim.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
-    sim.unit_goto_tiles.insert(actor.id, (20, 40));
+    sim.goto_orders.set(actor.id, (20, 40));
     let result = sim.ai_goto_unit(actor.id, target, GotoTask::Attack);
     assert!(result.alive && result.moved);
     assert!(sim.units.iter().all(|unit| unit.id != defender));
-    assert_eq!(sim.unit_goto_tiles.get(&actor.id), Some(&(20, 40)));
+    assert_eq!(sim.goto_orders.get(actor.id), Some((20, 40)));
     sim.units.clear();
     sim.prune_unit_ai_state();
     sim.flatten_terrain(Terrain::Sea);
     let boat = unit(&mut sim, 1, UnitKind::Caravel);
-    sim.unit_goto_tiles.insert(boat.id, (20, 40));
+    sim.goto_orders.set(boat.id, (20, 40));
     let result = sim.ai_goto_unit(boat.id, target, GotoTask::None);
     assert!(result.alive && result.moved && result.at_goal);
-    assert_eq!(sim.unit_goto_tiles.get(&boat.id), Some(&target));
+    assert_eq!(sim.goto_orders.get(boat.id), Some(target));
 }

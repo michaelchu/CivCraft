@@ -534,10 +534,10 @@ fn amphibious_waypoint_keeps_the_passengers_final_land_goal() {
     let live = game.unit_by_id(boat).unwrap();
     assert_ne!((live.x, live.y), start);
     assert_ne!((live.x, live.y), waypoint);
-    assert_eq!(game.unit_goto_tiles.get(&boat), Some(&land));
+    assert_eq!(game.goto_orders.get(boat), Some(land));
     // Ordinary ferry pickup fills its parameter with the pickup itself.
     game.ai_goto_unit(boat, start, GotoTask::None);
-    assert_eq!(game.unit_goto_tiles.get(&boat), Some(&start));
+    assert_eq!(game.goto_orders.get(boat), Some(start));
 }
 
 #[test]
