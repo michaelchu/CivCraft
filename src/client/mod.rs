@@ -522,6 +522,7 @@ impl Game {
                 ranking_opened: 0.0,
                 ranking_seen: false,
                 verdict_seen: false,
+                proposal_from: None,
                 election_choice: 0,
                 capture_choice: 0,
                 outbreak_choice: 1,

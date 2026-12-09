@@ -48,6 +48,17 @@ impl Game {
                 .is_some_and(|view| view.choice_due)
         {
             self.overlay = Overlay::Government;
+        } else if !city_open
+            && !animating
+            && let Some(owner) = self.ceremonies.proposal_from.take()
+        {
+            // The AI's proposal waits at the start of the player's turn.
+            if (self.sim.diplomacy_meeting_view(owner, None))
+                .is_some_and(|view| view.ai_offer.is_some())
+            {
+                self.overlay = Overlay::Diplomacy;
+                self.diplomacy = self.meeting_with(Some(owner));
+            }
         }
     }
 }

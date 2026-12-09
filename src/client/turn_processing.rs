@@ -103,14 +103,14 @@ impl Game {
         let offering_before = self.offering_leaders();
         let autosave = prepared.outcome.commit(&mut self.sim);
         // A proposal that arrived this turn opens the diplomacy screen at the
-        // table; one already waiting (and left pending) does not reopen it.
+        // table once the turn has played out (see `open_due_popup`); one
+        // already waiting (and left pending) does not reopen it.
         if let Some(owner) = self
             .offering_leaders()
             .into_iter()
             .find(|owner| !offering_before.contains(owner))
         {
-            self.overlay = super::Overlay::Diplomacy;
-            self.diplomacy = self.meeting_with(Some(owner));
+            self.ceremonies.proposal_from = Some(owner);
         }
         let after = self.city_states_now();
         self.queue_city_notices(&before, &after);
