@@ -799,3 +799,49 @@ fn mutual_pacts_are_written_on_both_sides_of_the_table() {
     // Adding the same alliance again changes nothing.
     assert_eq!(alliance.with_mutual_alliance(2), alliance);
 }
+
+#[test]
+fn removing_mutual_pacts_clears_both_sides_and_round_trips() {
+    let mut base = TreatyOffer::default();
+    base.terms[0] = base.terms[0].set_gold(7);
+    base.terms[1] = base.terms[1].add_alliance(5);
+
+    let protection = base.with_mutual_protection();
+    assert_eq!(protection.without_mutual_protection(), base);
+    assert!(
+        !protection
+            .without_mutual_protection()
+            .terms
+            .iter()
+            .any(Concessions::protection)
+    );
+
+    let alliance = base.with_mutual_alliance(2);
+    assert_eq!(alliance.without_mutual_alliance(2), base);
+}
+
+#[test]
+fn removing_a_mutual_alliance_only_touches_that_target_and_other_terms() {
+    let both = TreatyOffer::default()
+        .with_mutual_protection()
+        .with_mutual_alliance(2)
+        .with_mutual_alliance(3);
+    let without_two = both.without_mutual_alliance(2);
+    assert!(without_two.terms.iter().all(|side| side.alliances() == [3]));
+    assert!(without_two.terms.iter().all(Concessions::protection));
+
+    let without_pact = both.without_mutual_protection();
+    assert!(
+        without_pact
+            .terms
+            .iter()
+            .all(|side| side.alliances() == [2, 3])
+    );
+    assert!(!without_pact.terms.iter().any(Concessions::protection));
+    // Removing what is not there changes nothing.
+    assert_eq!(both.without_mutual_alliance(9), both);
+    assert_eq!(
+        TreatyOffer::default().without_mutual_protection(),
+        TreatyOffer::default()
+    );
+}
