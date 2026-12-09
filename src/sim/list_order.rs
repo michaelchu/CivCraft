@@ -466,18 +466,40 @@ impl Simulation {
     }
 
     pub(super) fn tile_units_ordered(&self, x: i32, y: i32) -> impl Iterator<Item = &Unit> {
+        enum TileUnitsIter<'a> {
+            Membership {
+                sim: &'a Simulation,
+                ids: std::slice::Iter<'a, u32>,
+            },
+            Owned(std::vec::IntoIter<&'a Unit>),
+        }
+        impl<'a> Iterator for TileUnitsIter<'a> {
+            type Item = &'a Unit;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                match self {
+                    Self::Membership { sim, ids } => {
+                        for &id in ids.by_ref() {
+                            if let Some(unit) = sim.unit_by_id(id) {
+                                return Some(unit);
+                            }
+                        }
+                        None
+                    }
+                    Self::Owned(iter) => iter.next(),
+                }
+            }
+        }
         self.trace.count_operation("tile_units_ordered.calls", 1);
         if let Some(membership) = &self.list_order.membership {
             self.trace
                 .count_operation("tile_units_ordered.index_hits", 1);
-            return membership
+            let ids = membership
                 .tile_index(x, y)
                 .map(|index| membership.tiles[index].as_slice())
                 .unwrap_or(&[])
-                .iter()
-                .filter_map(|id| self.unit_by_id(*id))
-                .collect::<Vec<_>>()
-                .into_iter();
+                .iter();
+            return TileUnitsIter::Membership { sim: self, ids };
         }
         let indexed_units = if self.ai.advisor_cache.active() {
             let tile_index = self.map_wrap.index(x, y);
@@ -496,7 +518,7 @@ impl Simulation {
                 "tile_units_ordered.entries_returned",
                 units.len().try_into().unwrap_or(u64::MAX),
             );
-            return units.into_iter();
+            return TileUnitsIter::Owned(units.into_iter());
         }
         self.trace.count_operation(
             "tile_units_ordered.units_scanned",
@@ -514,7 +536,7 @@ impl Simulation {
             "tile_units_ordered.entries_returned",
             units.len().try_into().unwrap_or(u64::MAX),
         );
-        units.into_iter()
+        TileUnitsIter::Owned(units.into_iter())
     }
 
     pub(super) fn player_cities_ordered(&self, owner: usize) -> impl Iterator<Item = &City> {

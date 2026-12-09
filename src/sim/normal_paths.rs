@@ -89,6 +89,33 @@ impl Default for Node {
     }
 }
 
+struct NormalPathsScratch {
+    nodes: Vec<Node>,
+    queue: IndexedExplorerQueue,
+    touched: Vec<usize>,
+}
+
+thread_local! {
+    static NORMAL_PATHS_POOL: std::cell::RefCell<Vec<NormalPathsScratch>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn acquire_normal_paths_scratch(tile_count: usize) -> NormalPathsScratch {
+    NORMAL_PATHS_POOL.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        if let Some(position) = pool.iter().position(|scratch| {
+            scratch.nodes.len() == tile_count && scratch.queue.len_capacity() == tile_count
+        }) {
+            return pool.swap_remove(position);
+        }
+        NormalPathsScratch {
+            nodes: vec![Node::default(); tile_count],
+            queue: IndexedExplorerQueue::new(tile_count),
+            touched: Vec::with_capacity(64),
+        }
+    })
+}
+
 #[derive(Clone)]
 pub(in crate::sim) struct NormalPaths {
     map_wrap: MapWrap,
@@ -104,6 +131,8 @@ pub(in crate::sim) struct NormalPaths {
     coast_strict: bool,
     class_build_anywhere: bool,
     class_can_occupy_city: bool,
+    unknown_move_cost: i32,
+    attack_action_cost: i32,
     omniscient: bool,
     main_sight: Option<std::sync::Arc<[bool]>>,
     allied_mask: u64,
@@ -112,12 +141,36 @@ pub(in crate::sim) struct NormalPaths {
     risk: bool,
     nodes: Vec<Node>,
     queue: IndexedExplorerQueue,
+    touched: Vec<usize>,
     yielded_start: bool,
     heuristic_goal: Option<usize>,
     /// Order the frontier by distance to `heuristic_goal` alone. Only valid
     /// when the caller needs reachability, not a cost or a path.
     reachability_only: bool,
     expanded: u64,
+}
+
+impl Drop for NormalPaths {
+    fn drop(&mut self) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        for idx in self.touched.drain(..) {
+            self.nodes[idx] = Node::default();
+        }
+        self.queue.clear();
+        let scratch = NormalPathsScratch {
+            nodes: std::mem::take(&mut self.nodes),
+            queue: std::mem::take(&mut self.queue),
+            touched: std::mem::take(&mut self.touched),
+        };
+        NORMAL_PATHS_POOL.with(|pool| {
+            let mut pool = pool.borrow_mut();
+            if pool.len() < 6 {
+                pool.push(scratch);
+            }
+        });
+    }
 }
 
 impl NormalPaths {
@@ -225,10 +278,16 @@ impl NormalPaths {
         let coast_strict = super::action_rules::unit_type_flag(unit.kind, "CoastStrict")
             .expect("campaign C2C3 CoastStrict unit flag");
         let (allied_mask, war_mask, peace_mask) = sim.pact_masks(unit.owner);
+        let rate = sim.unit_move_rate(unit);
+        let unknown_move_cost = MovementRules::campaign()
+            .unknown_tile_move_cost(unit.kind)
+            .expect("selected C2C3 unknown-tile movement cost");
+        let attack_action_cost = Simulation::pf_action_move_cost(unit.kind, PfAction::Attack, rate);
+        let scratch = acquire_normal_paths_scratch(sim.tiles.len());
         let mut map = Self {
             map_wrap: sim.map_wrap,
             actor: unit.clone(),
-            rate: sim.unit_move_rate(unit),
+            rate,
             start,
             current: start,
             style,
@@ -239,14 +298,17 @@ impl NormalPaths {
             coast_strict,
             class_build_anywhere: class_rules.build_anywhere,
             class_can_occupy_city: class_rules.can_occupy_city,
+            unknown_move_cost,
+            attack_action_cost,
             omniscient,
             main_sight: (!omniscient).then(|| sim.observer_sight_layers(unit.owner).0),
             allied_mask,
             war_mask,
             peace_mask,
             risk,
-            nodes: vec![Node::default(); sim.tiles.len()],
-            queue: IndexedExplorerQueue::new(sim.tiles.len()),
+            nodes: scratch.nodes,
+            queue: scratch.queue,
+            touched: scratch.touched,
             yielded_start: false,
             heuristic_goal: None,
             reachability_only: false,
@@ -401,6 +463,7 @@ impl NormalPaths {
             1,
         );
         let (x, y) = self.map_wrap.position(index);
+        self.touched.push(index);
         self.nodes[index].status = Status::Init;
         let foreign = self.foreign_at(sim, x, y);
         self.nodes[index].behavior = match self.policy {
@@ -605,11 +668,13 @@ impl NormalPaths {
                     } else if node.scope & (NATIVE | CITY | TRANSPORT) == 0 {
                         continue;
                     }
-                    Simulation::pf_action_move_cost(self.actor.kind, dest.action, self.rate)
+                    if dest.action == PfAction::Attack {
+                        self.attack_action_cost
+                    } else {
+                        super::movement_rules::campaign_move_fragments()
+                    }
                 } else if !dest.known {
-                    MovementRules::campaign()
-                        .unknown_tile_move_cost(self.actor.kind)
-                        .expect("selected C2C3 unknown-tile movement cost")
+                    self.unknown_move_cost
                 } else if dest.scope != 0 {
                     sim.trace
                         .count_operation("normal_paths.raw_move_cost_calls", 1);

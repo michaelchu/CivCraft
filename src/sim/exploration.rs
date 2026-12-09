@@ -110,6 +110,17 @@ impl IndexedExplorerQueue {
         }
     }
 
+    pub(super) fn clear(&mut self) {
+        for &(_, tile) in self.heap.iter().skip(1) {
+            self.positions[tile] = 0;
+        }
+        self.heap.truncate(1);
+    }
+
+    pub(super) fn len_capacity(&self) -> usize {
+        self.positions.len()
+    }
+
     pub(super) fn insert(&mut self, cost: i64, tile: usize) {
         debug_assert_eq!(self.positions[tile], 0);
         self.put(cost, tile);
