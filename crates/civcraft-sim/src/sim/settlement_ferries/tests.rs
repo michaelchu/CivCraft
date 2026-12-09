@@ -48,8 +48,10 @@ fn founder_can_plan_with_a_partly_loaded_available_ferry_but_not_a_full_one() {
     assert!(game.best_settlement_ferry(&founder, |_| false).is_none());
 }
 
+/// A world of Coast, so the Galleys these tests use may sail it before
+/// Astronomy (see sea_hazard).
 fn ocean_game() -> Simulation {
-    Simulation::flat_world(Terrain::Sea)
+    Simulation::flat_world(Terrain::Coast)
 }
 
 /// Mirrors Civ III behavior.

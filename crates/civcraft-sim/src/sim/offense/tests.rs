@@ -9,8 +9,9 @@ fn island_fixture() -> (Simulation, City, Unit, (i32, i32)) {
     game.prune_unit_ai_state();
     game.players[1].known = vec![Tech::WARRIOR_CODE];
     game.players[1].government = Government::DESPOTISM;
+    // Coast, so a Galley may cross it before Astronomy (see sea_hazard).
     for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
+        tile.terrain = Terrain::Coast;
         tile.known_by.fill(true);
         tile.owner = None;
         tile.hut = false;

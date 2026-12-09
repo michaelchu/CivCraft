@@ -389,6 +389,12 @@ impl NormalPaths {
         if self.coast_strict && !sim.safe_ocean_at(x, y, observer) {
             return false;
         }
+        // Paths keep early ships out of water where they could be lost at
+        // sea; Civ III's AI never ends a turn there, and a manual move still
+        // may.
+        if kind.is_naval() && !sim.ship_safe_at(self.actor.owner, kind, x, y) {
+            return false;
+        }
         debug_assert_eq!(kind, self.actor.kind);
         sim.pf_movement_native_to_class(self.movement_class, x, y)
     }

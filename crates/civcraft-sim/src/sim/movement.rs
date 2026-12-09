@@ -477,6 +477,15 @@ impl Simulation {
             |profile| profile.coast_strict,
         );
         let dest = self.tile(nx, ny);
+        // AI and automated ships keep out of water where they could be lost
+        // at sea (see sea_hazard); a player's own orders may still take the
+        // risk, as in Civ III.
+        if unit.kind.is_naval()
+            && (self.players[unit.owner].ai || unit.automated)
+            && self.water_unsafe_for(unit.owner, unit.kind, dest.terrain)
+        {
+            return false;
+        }
         let destination_native =
             self.cached_movement_native_to_class(MovementTile::from(dest), class);
         if destination_native && !coast_strict {

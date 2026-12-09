@@ -183,15 +183,17 @@ struct ExplorerRoutes {
 }
 
 impl Simulation {
-    /// Whether `kind` may move onto this tile, from its class's nativity in
-    /// the movement rules (autoexplorer.c uses is_native_tile).
-    fn explorer_native(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+    /// Whether `owner`'s `kind` may move onto this tile, from its class's
+    /// nativity in the movement rules (autoexplorer.c uses is_native_tile),
+    /// leaving out water where an early ship could be lost at sea.
+    fn explorer_native(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> bool {
         self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
+            && (!kind.is_naval() || self.ship_safe_at(owner, kind, x, y))
     }
 
     fn explorer_likely_native(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> i32 {
         if self.tile(x, y).known_by[owner] {
-            return if self.explorer_native(kind, x, y) {
+            return if self.explorer_native(owner, kind, x, y) {
                 100
             } else {
                 0
@@ -206,7 +208,7 @@ impl Simulation {
             .count() as i32;
         50 + (50 / EIGHT_WAY_DIRS.len() as i32)
             * known
-            * if self.explorer_native(kind, x, y) {
+            * if self.explorer_native(owner, kind, x, y) {
                 1
             } else {
                 -1

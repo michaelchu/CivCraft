@@ -124,6 +124,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn restore_player_units(&mut self, owner: usize) {
+        self.sink_ships_lost_at_sea(owner);
         self.apply_workshop_upgrades_for(owner);
         let ids: Vec<_> = self
             .player_units_ordered(owner)

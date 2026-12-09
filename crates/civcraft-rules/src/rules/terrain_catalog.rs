@@ -202,7 +202,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         warmer_drier_result: None,
         cooler_wetter_result: None,
         cooler_drier_result: None,
-        native_to: &["Sea", "Air", "Missile", "Helicopter"],
+        native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
         flags: &[
             "NoCities",
             "NoPollution",

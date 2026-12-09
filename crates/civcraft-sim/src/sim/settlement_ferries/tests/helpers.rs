@@ -12,7 +12,8 @@ impl super::Simulation {
         self.ai.memory.unit_guards.clear();
         self.ai.memory.ferries = Default::default();
         self.diplomacy.relations.clear();
-        self.flatten_terrain(Terrain::Sea);
+        // Coast, so the Galleys may sail it before Astronomy (see sea_hazard).
+        self.flatten_terrain(Terrain::Coast);
         let home = (10, 24);
         let island = offset_native_by_map(home.0, home.1, 8, 0);
         for (x, y) in [home, island] {

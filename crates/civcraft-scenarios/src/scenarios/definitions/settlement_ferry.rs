@@ -82,22 +82,33 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.reconcile_workers();
     world.finish();
     let worked = game.city_by_id(city).unwrap().worked_tiles.clone();
+    // The channel to the island is Coast as well: open Sea or Ocean would
+    // sink the Galley before Astronomy, so the AI would not sail it.
+    let channel: Vec<_> = (-1..=7)
+        .flat_map(|dx| (-4..=4).map(move |dy| (dx, dy)))
+        .map(|(dx, dy)| offset_native_by_map(home.0, home.1, dx, dy))
+        .filter(|&(x, y)| matches!(game.tile(x, y).terrain, Terrain::Sea | Terrain::Ocean))
+        .collect();
     let mut world = WorldBuilder::new(&mut game);
+    for at in channel {
+        world.tile(at, TilePreset::new(Terrain::Coast, TerrainBase::Sea));
+    }
     for (_, _, x, y) in map.city_radius(home.0, home.1) {
         if (x, y) == home || worked.contains(&(x, y)) {
             continue;
         }
+        // Coast, so the Galley may sail it before Astronomy.
         world.tile_surface(
             (x, y),
             TileSurface {
-                terrain: Some(Terrain::Sea),
+                terrain: Some(Terrain::Coast),
                 resource: Some(None),
                 irrigation: Some(false),
                 river: Some(false),
                 ..Default::default()
             },
         );
-        world.tile((x, y), TilePreset::new(Terrain::Sea, TerrainBase::Sea));
+        world.tile((x, y), TilePreset::new(Terrain::Coast, TerrainBase::Sea));
     }
     world.reconcile_workers();
     world.unit(1, UnitKind::Warrior, home);
