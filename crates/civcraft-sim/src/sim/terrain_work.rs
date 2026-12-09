@@ -188,6 +188,24 @@ mod tests {
         assert_eq!(game.city_yields(&game.cities[0]).1, before + 1);
     }
 
+    /// Flood Plains borrow the Desert record for yields but take no mine, so
+    /// workers cannot spend turns on a mine that would add nothing.
+    #[test]
+    fn flood_plains_cannot_be_mined_though_desert_can() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        let (x, y) = (10, 20);
+        game.tile_mut(x, y).terrain = Terrain::FloodPlains;
+        game.tile_mut(x, y).resource = None;
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+        assert!(!game.apply(Command::Work(worker, WorkKind::Mine)));
+        assert!(!game.tile(x, y).mine);
+
+        game.tile_mut(x, y).terrain = Terrain::Desert;
+        assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
+    }
+
     #[test]
     fn oil_well_requires_refining_and_mined_oil_terrain_then_adds_a_shield() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
