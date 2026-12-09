@@ -56,6 +56,7 @@ impl Game {
     }
 
     pub(crate) fn perform_action(&mut self, action: UiAction) {
+        self.sync_build_preferences();
         // The menu and sound stay usable while a turn runs or the game is over.
         let always = matches!(
             action,
@@ -813,6 +814,10 @@ impl Game {
             UiAction::CloseCelebration => {
                 self.ceremonies.celebrations.pop_front();
                 self.overlay.close(Overlay::Celebration);
+            }
+            UiAction::CloseCityNotice => {
+                self.ceremonies.city_notices.pop_front();
+                self.overlay.close(Overlay::CityNotice);
             }
             UiAction::AnswerOutbreak(zoom) => {
                 let outbreak = self.sim.outbreak();

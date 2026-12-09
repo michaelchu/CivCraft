@@ -280,11 +280,21 @@ impl Simulation {
 
     /// A newly founded city's orders: the default, or moods managed.
     pub(super) fn found_governor(&mut self, id: u32) {
-        let sheet = self.governors.default.unwrap_or_else(|| {
-            let mut sheet = self.governor_sheet(id);
-            sheet[0] = 1;
-            sheet
-        });
+        let owner = self.city_by_id(id).map(|city| city.owner);
+        // With the preference on, the capital's orders are the default for a new city.
+        let capital = owner
+            .filter(|_| self.human_build_preferences.capital_governor_default)
+            .and_then(|owner| self.capital_of(owner))
+            .map(|capital| capital.id)
+            .filter(|&capital| capital != id);
+        let sheet = match capital {
+            Some(capital) => self.governor_sheet(capital),
+            None => self.governors.default.unwrap_or_else(|| {
+                let mut sheet = self.governor_sheet(id);
+                sheet[0] = 1;
+                sheet
+            }),
+        };
         self.governors.cities.insert(id, CityGovernor::default());
         self.set_governor_sheet(id, sheet);
     }
@@ -431,6 +441,41 @@ mod tests {
         assert!(game.apply(Command::FoundCity(settler)));
         let new = game.cities[1].id;
         assert_eq!(game.governor_sheet(new), game.governor_sheet(id));
+    }
+
+    #[test]
+    fn the_capital_default_gives_new_cities_the_capitals_orders() {
+        let (mut game, id) = world();
+        game.cities[0].buildings.push(Building::PALACE);
+        let mut changes = only(&[(SCIENCE, 2)]);
+        changes.push((3, 1));
+        order(&mut game, id, &changes, Scope::City, false);
+        game.human_build_preferences.capital_governor_default = true;
+        let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
+        assert!(game.apply(Command::FoundCity(settler)));
+        let new = game.cities[1].id;
+        assert_eq!(game.governor_sheet(new), game.governor_sheet(id));
+    }
+
+    /// A managed city finishing a unit: with the repeat preference it keeps the
+    /// unit, and without it the governor picks the next build.
+    #[test]
+    fn the_repeat_preference_keeps_a_finished_unit_over_the_governor() {
+        let mut outcomes = Vec::new();
+        for repeat in [false, true] {
+            let (mut game, id) = world();
+            order(&mut game, id, &only(&[(SETTLERS, 2)]), Scope::City, false);
+            let city = game.cities.iter_mut().find(|c| c.id == id).unwrap();
+            city.production = Production::Unit(UnitKind::Warrior);
+            city.shields = 1000;
+            game.human_build_preferences.repeat_units = repeat;
+            assert!(game.apply(Command::EndTurn));
+            let production = game.cities.iter().find(|c| c.id == id).unwrap().production;
+            assert_eq!(game.built_units_for_human, vec![id]);
+            outcomes.push(production);
+        }
+        assert_ne!(outcomes[0], Production::Unit(UnitKind::Warrior));
+        assert_eq!(outcomes[1], Production::Unit(UnitKind::Warrior));
     }
 
     #[test]

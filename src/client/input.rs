@@ -153,6 +153,13 @@ impl Game {
             );
             return true;
         }
+        if self.overlay == Overlay::CityNotice {
+            self.city_notice_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+            );
+            return true;
+        }
         if self.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
                 if self.diplomacy.amount.take().is_some() {
@@ -300,7 +307,8 @@ impl Game {
         let Some(&(_, dx, dy)) = PANS.iter().find(|(key, ..)| is_key_pressed(*key)) else {
             return false;
         };
-        self.map_camera.position += vec2(dx + dy, dy - dx) * 0.5;
+        let step = self.preferences.pan_step();
+        self.map_camera.position += vec2(dx + dy, dy - dx) * step;
         self.normalize_camera();
         true
     }

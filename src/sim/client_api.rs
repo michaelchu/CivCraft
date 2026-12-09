@@ -163,6 +163,18 @@ impl ClientSimulation {
         })
     }
 
+    pub(crate) fn set_human_build_preferences(
+        &mut self,
+        preferences: super::HumanBuildPreferences,
+    ) {
+        self.simulation.human_build_preferences = preferences;
+    }
+
+    /// The cities of ours that finished a unit since the last call, in the order they finished.
+    pub(crate) fn take_built_units(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.simulation.built_units_for_human)
+    }
+
     pub(crate) fn apply(&mut self, command: Command) -> bool {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();

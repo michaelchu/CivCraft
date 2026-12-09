@@ -258,6 +258,19 @@ impl Game {
         }
     }
 
+    /// Civ III's team-colour ring under a unit stack.
+    pub(in crate::client) fn draw_team_disc(
+        &self,
+        assets: &Assets,
+        owner: usize,
+        center: Vec2,
+        zoom: f32,
+    ) {
+        let palette_index = self.sim.player_team_palette_view(owner);
+        let color = player_color(palette_index, owner);
+        assets.art_tileset.draw_team_disc(center, zoom, color);
+    }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "A viewport supplies its own zoom for shared entity rendering."

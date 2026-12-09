@@ -59,6 +59,12 @@ pub(super) struct Ceremonies {
     pub(super) election_choice: usize,
     pub(super) capture_choice: usize,
     pub(super) outbreak_choice: usize,
+    /// Disorder and Great Wonder notices from the Domestic Advisor, oldest first.
+    pub(super) city_notices: std::collections::VecDeque<String>,
+    /// Cities that finished a unit and are waiting for their build orders to be set.
+    pub(super) build_order_cities: std::collections::VecDeque<u32>,
+    /// Each city's state when the last turn ended, to tell what has changed since.
+    pub(super) city_states: Option<std::collections::BTreeMap<u32, super::city_notices::CityState>>,
 }
 
 /// Unit sound cues and the fortify animation clocks.

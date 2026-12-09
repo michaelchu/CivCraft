@@ -27,6 +27,8 @@ pub(crate) struct CityListRow {
     pub(crate) citizens: Vec<Citizen>,
     pub(crate) disorder: bool,
     pub(crate) producing: &'static str,
+    /// Whether the city is building a Great Wonder, as opposed to a unit or other building.
+    pub(crate) producing_great_wonder: bool,
     /// `None` when the city is not accumulating toward it.
     pub(crate) turns: Option<i32>,
 }
@@ -122,6 +124,11 @@ impl Simulation {
                     citizens,
                     disorder: forecast.disorder,
                     producing: city.production.name(),
+                    producing_great_wonder: matches!(
+                        city.production,
+                        Production::Building(building)
+                            if building.data().genus == crate::rules::Genus::GreatWonder
+                    ),
                     turns,
                 }
             })
