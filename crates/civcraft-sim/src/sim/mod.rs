@@ -179,7 +179,8 @@ mod model;
 mod offense;
 mod raze;
 mod resistance;
-mod roster_actions;
+#[cfg(test)]
+mod roster_actions_tests;
 pub mod topology;
 mod unit_catalog;
 mod unit_catalog_data;
