@@ -104,6 +104,47 @@ has not yet read, oldest first. Both are saved.
 and whether the Apollo Program has been completed. Both are saved. A civilization
 created during play gets an empty ship through the same owner.
 
+## List order and cargo order
+
+`sim/list_order::ListOrder` owns the native player-list and tile-list ordering and
+the order of units carried by each transport. Cargo order is derived: it is
+rebuilt from the units' `transport` links and pruned of anything stale, and its
+logic takes the unit slice rather than the whole `Simulation`. It is saved, but
+the campaign schema keeps it as its own field beside `ListOrder`, so the encoded
+bytes did not change when it moved inside the owner. Loading restores it through
+`ListOrder::restore_cargo` and the load validation checks it.
+
+## City records and movement orders
+
+`sim/city_records::CityRecords` owns two maps keyed by persistent city ID: which
+civilization founded each city, and how many turns each city has celebrated. Both
+are saved in their existing fields. A removed city is dropped from both through
+one `forget` call, and the border pass prunes celebration history for cities that
+no longer exist.
+
+`sim/goto_orders::GotoOrders` owns the destination tile of each unit that has a
+movement order. Callers set, cancel and query orders by unit ID; the map itself is
+private. Orders are written to a save and validated on load (the unit must have
+been issued, the tile must be on the map), and then cleared, because routes are
+recomputed rather than resumed.
+
+## Narrow queries on owner types
+
+When a `Simulation` method reads only one owner's state, it lives on that owner
+and takes anything else (the turn, a city) as an argument. `ReligionState` holds
+the faith, catalog and per-city dominance queries. `DiplomacyState` holds pact,
+war and alliance lookups, deal and income queries, embassy checks, vassal-group
+queries and vision recipients. Methods that need the whole simulation stay put:
+anything that evaluates effects or requirements through `player_effect`, reads
+`trace`, `turn` or the map topology, or builds a context from `self`.
+
+`Simulation` keeps one-line delegators for the hot predicates (`pact`, `at_war`,
+`allied`, `contacted_pact`, `deals_between`, `vassal_master`) and for queries the
+client or analytics call from outside `sim`. New callers inside `sim` may use
+either form. Take care that an owner's `impl` block does not sit under a
+`#[cfg]` that belongs to a neighbouring `impl Simulation` block, or builds without
+that feature will not see its methods.
+
 ## Durable knowledge and scheduled decisions
 
 `observed_map` contains remembered player knowledge and remains in campaign
@@ -118,9 +159,9 @@ existing persistence contracts.
 The trace collector already owns transient instrumentation and lifecycle/research
 ledgers. It remains separate from both query memoization and saved knowledge.
 
-Campaign entities and durable AI memory still live directly on `Simulation`.
-Their ownership can be separated in later slices without treating remembered
-knowledge or scheduled decisions as disposable caches.
+Campaign entities (tiles, units, cities and players) still live directly on
+`Simulation`; durable AI memory lives in `ai::AiState`. Further separation must
+not treat remembered knowledge or scheduled decisions as disposable caches.
 
 ## Vassal agreements
 
@@ -158,3 +199,22 @@ snapshots deliberately expose full simulation state for diagnostics.
 Save format 0x32 appends religion state to the published 0x31 culture-age,
 notification and vassalage payload. Previous supported versions initialize empty religion state;
 loading does not replay founding or presence events. Legacy readers are retained.
+
+## Module layering
+
+Dependencies between the top-level modules point one way and contain no cycles.
+`world` (map types, constants) and `random` are the lowest layer. `rules` and
+`mapgen` build on `world`. `map_palette` uses `world` and `rules`. `sim` builds on
+`rules`, `world`, `random` and `map_palette`. `client`, `scenarios`, `headless`
+and `analytics` depend on `sim` and nothing depends back on them. Keep it that
+way: a `world` or `rules` type that needs a `sim` value belongs one layer up, and
+the engine must not spawn threads or name desktop-only modules. `sim` returns
+the background turn as a job (`ClientSimulation::begin_background_turn`) and the
+client decides where to run it.
+
+Inside `sim` the layering is much weaker. Modules rarely `use` one another;
+they call each other's methods on the shared `Simulation`, so a `use` graph shows
+almost no cycles while the call graph is one large cycle. Treat the owner types
+above as the only enforced boundaries. `client_views`, `client_api`,
+`presentation` and `ui_review` sit inside `sim` for historical reasons and are
+presentation code, not engine rules.
