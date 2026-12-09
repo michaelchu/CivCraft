@@ -1,6 +1,6 @@
 //! Loading and preparing textures, sprites, and other renderer assets.
 
-use super::{Conf, FilterMode, Texture2D, Tileset};
+use super::{Conf, FilterMode, Mesh, Texture2D, Tileset};
 use super::{
     asset_error::AssetResult,
     media::{AssetRoots, MediaResolver},
@@ -55,6 +55,17 @@ impl AssetContext {
 /// 16:9 size that shows Civ III's 1024x768 screens unscaled.
 const WINDOW_MIN_SIZE: (i32, i32) = (1376, 774);
 const WINDOW_ASPECT_RATIO: (i32, i32) = (16, 9);
+
+/// Quads one batched `draw_mesh` call may hold. Macroquad clamps a draw call
+/// at its default capacity of 10,000 vertices and 5,000 indices, warning
+/// "geometry() exceeded max drawcall size", and the rest is never drawn.
+const MAX_MESH_QUADS: usize = 5000 / 6 - 1;
+
+/// Whether a quad batch must be drawn and cleared before another quad (four
+/// vertices, six indices) is added.
+pub(crate) fn mesh_is_full(mesh: &Mesh) -> bool {
+    mesh.indices.len() >= 6 * MAX_MESH_QUADS
+}
 
 pub(crate) fn window_conf() -> Conf {
     let args: Vec<_> = std::env::args().collect();
@@ -311,6 +322,26 @@ impl Assets {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_full_quad_batch_still_fits_one_macroquad_draw_call() {
+        // The desktop window uses this configuration, so its draw calls have
+        // macroquad's default capacity.
+        let conf = macroquad::conf::Conf::from(super::window_conf());
+        let quads = super::MAX_MESH_QUADS;
+        assert!(6 * quads < conf.draw_call_index_capacity);
+        assert!(4 * quads < conf.draw_call_vertex_capacity);
+        let mut mesh = super::Mesh {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+            texture: None,
+        };
+        for _ in 0..quads {
+            assert!(!super::mesh_is_full(&mesh));
+            mesh.indices.extend_from_slice(&[0; 6]);
+        }
+        assert!(super::mesh_is_full(&mesh));
+    }
+
     use super::*;
     use std::fs;
     #[test]

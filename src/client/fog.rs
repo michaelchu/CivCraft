@@ -1,5 +1,5 @@
 //! Civ III map visibility shading, shared by world and city tile views.
-use super::{Assets, Game, Mesh, Vec2, Vertex, WHITE, draw_mesh};
+use super::{Assets, Game, Mesh, Vec2, Vertex, WHITE, draw_mesh, mesh_is_full};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Knowledge {
@@ -55,7 +55,7 @@ impl FogBatch {
         if (row, col) == (8, 8) {
             return;
         }
-        if self.mesh.vertices.len() + 4 > usize::from(u16::MAX) {
+        if mesh_is_full(&self.mesh) {
             self.flush_in_place();
         }
         let x0 = center.x - w * 0.5;

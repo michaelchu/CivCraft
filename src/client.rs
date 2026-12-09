@@ -28,7 +28,7 @@ mod audio_codecs;
 mod media;
 mod sprite_metadata;
 mod unit_media;
-pub(crate) use assets::{AssetContext, Assets, window_conf};
+pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::MusicPlayer;
 use sprite_metadata::{minimap_color, player_color};
 pub(crate) use unit_sound::UnitSoundPlayer;

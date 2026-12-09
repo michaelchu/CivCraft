@@ -4,6 +4,7 @@ use super::{ArtTileset, HEIGHT, WIDTH};
 use crate::client::asset_error::AssetResult;
 use crate::client::{
     BLANK, FilterMode, Game, Image, Mesh, Terrain, Texture2D, Vec2, Vertex, WHITE, draw_mesh,
+    mesh_is_full,
 };
 use crate::{sim::RenderTileView, world::TerrainBase};
 use std::{cell::RefCell, collections::HashMap};
@@ -405,7 +406,7 @@ impl BaseTerrain {
                 CELL_H as i32,
             );
         }
-        if mesh.vertices.len() + 4 > usize::from(u16::MAX) {
+        if mesh_is_full(mesh) {
             draw_mesh(mesh);
             mesh.vertices.clear();
             mesh.indices.clear();
