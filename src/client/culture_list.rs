@@ -2,7 +2,7 @@
 //! chosen city's share.
 
 use super::asset_error::AssetResult;
-use super::list_state::step_scroll;
+use super::list_state::{highlight_hovered_row, last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::{
@@ -64,15 +64,15 @@ impl Game {
                 .map_or(0, |city| city.sources.len());
             (
                 &mut self.lists.culture_scroll[1],
-                sources.saturating_sub(SOURCES),
+                last_first_row(sources, SOURCES),
             )
         } else {
             (
                 &mut self.lists.culture_scroll[0],
-                view.cities.len().saturating_sub(ROWS),
+                last_first_row(view.cities.len(), ROWS),
             )
         };
-        step_scroll(offset, wheel, last);
+        step_scroll(offset, wheel > 0.0, last);
     }
 
     /// The chosen city, or the first if none is chosen or it has been lost.
@@ -128,8 +128,8 @@ impl Game {
         }
 
         let shown = self.shown_culture_city(&view);
-        let first = self.lists.culture_scroll[0].min(view.cities.len().saturating_sub(ROWS));
-        for (row, city) in view.cities.iter().skip(first).take(ROWS).enumerate() {
+        let (first, page) = visible_page(&view.cities, self.lists.culture_scroll[0], ROWS);
+        for (row, city) in page {
             let y = FIRST_ROW + row as f32 * ROW_HEIGHT;
             let chosen = shown.is_some_and(|shown| shown.id == city.id);
             let hit = Rect::new(
@@ -138,9 +138,7 @@ impl Game {
                 557.0,
                 ROW_HEIGHT - 1.0,
             );
-            if hit.contains(mouse) {
-                draw_rectangle(hit.x, hit.y, hit.w, hit.h, Color::new(1.0, 0.9, 0.6, 0.35));
-            }
+            highlight_hovered_row(hit, mouse);
             let name = if chosen { CHOSEN } else { INK };
             text_in(
                 &city.name,
@@ -194,8 +192,8 @@ impl Game {
         if city.sources.is_empty() {
             centred("No cultural buildings.", at(852.0, 320.0), 14, INK);
         }
-        let first = self.lists.culture_scroll[1].min(city.sources.len().saturating_sub(SOURCES));
-        for (row, source) in city.sources.iter().skip(first).take(SOURCES).enumerate() {
+        let (_, page) = visible_page(&city.sources, self.lists.culture_scroll[1], SOURCES);
+        for (row, source) in page {
             let top = 310.0 + row as f32 * 55.0;
             if let Some(icon) = assets.research.unlocks.get(&icon_key(source.name)) {
                 draw_texture_ex(

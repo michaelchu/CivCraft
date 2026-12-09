@@ -4,7 +4,7 @@
 use super::asset_error::AssetResult;
 use super::government_view::rates::rebalanced_rates;
 use super::hud::button_state;
-use super::list_state::step_scroll;
+use super::list_state::{highlight_hovered_row, last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::script_text;
@@ -100,8 +100,8 @@ impl Game {
         let cities = self.sim.domestic_view(HUMAN).cities.len();
         step_scroll(
             &mut self.lists.city_scroll,
-            wheel,
-            cities.saturating_sub(ROWS),
+            wheel > 0.0,
+            last_first_row(cities, ROWS),
         );
     }
 
@@ -146,16 +146,11 @@ impl Game {
             );
         }
 
-        let first = self
-            .lists
-            .city_scroll
-            .min(view.cities.len().saturating_sub(ROWS));
-        for (row, city) in view.cities.iter().skip(first).take(ROWS).enumerate() {
+        let (first, page) = visible_page(&view.cities, self.lists.city_scroll, ROWS);
+        for (row, city) in page {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let hit = Rect::new(origin.x + 70.0, y - 22.0, 900.0, ROW_HEIGHT - 1.0);
-            if hit.contains(mouse) {
-                draw_rectangle(hit.x, hit.y, hit.w, hit.h, Color::new(1.0, 0.9, 0.6, 0.35));
-            }
+            highlight_hovered_row(hit, mouse);
             self.draw_city_row(assets, &view, city, origin.x, y);
             actions.push((hit, UiAction::OpenListedCity(city.id)));
         }

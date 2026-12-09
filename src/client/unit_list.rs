@@ -3,7 +3,7 @@
 
 use super::asset_error::AssetResult;
 use super::hud::button_state;
-use super::list_state::step_scroll;
+use super::list_state::{last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::{
@@ -74,8 +74,8 @@ impl Game {
         } else {
             self.shown_rival(&view)
         };
-        let last = army.map_or(0, |army| army_rows(army).len().saturating_sub(ROWS));
-        step_scroll(&mut self.lists.unit_scroll[side], wheel, last);
+        let last = army.map_or(0, |army| last_first_row(army_rows(army).len(), ROWS));
+        step_scroll(&mut self.lists.unit_scroll[side], wheel > 0.0, last);
     }
 
     /// The chosen rival, or the last one if the list has since shortened.
@@ -231,9 +231,9 @@ impl Game {
             draw_text("No units.", left, origin.y + FIRST_ROW + 5.0, 15.0, INK);
         }
         let rows = army_rows(army);
-        let first = self.lists.unit_scroll[side].min(rows.len().saturating_sub(ROWS));
         let palette = self.sim.player_team_palette_view(army.owner);
-        for (row, &(group, units)) in rows.iter().skip(first).take(ROWS).enumerate() {
+        let (first, page) = visible_page(&rows, self.lists.unit_scroll[side], ROWS);
+        for (row, &(group, units)) in page {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let label = format!("({}) {}", group.units.len(), group.name);
             text_in(&label, left, y + 5.0, 15.0, 105.0, INK);

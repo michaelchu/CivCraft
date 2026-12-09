@@ -4,6 +4,7 @@
 use super::asset_error::AssetResult;
 use super::city_map::CityMapLayout;
 use super::hud::button_state;
+use super::list_state::visible_page;
 use super::map_overlays::draw_health_segments;
 use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
@@ -978,11 +979,9 @@ impl Game {
         );
 
         let choices = build_choices(city);
-        let first = first.min(choices.len().saturating_sub(QUEUE_ROWS));
+        let (first, page) = visible_page(&choices, first, QUEUE_ROWS);
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        for (index, &(production, name, cost, can_change, can_queue)) in
-            choices.iter().skip(first).take(QUEUE_ROWS).enumerate()
-        {
+        for (index, &(production, name, cost, can_change, can_queue)) in page {
             let gutter = if choices.len() > QUEUE_ROWS {
                 14.0
             } else {
