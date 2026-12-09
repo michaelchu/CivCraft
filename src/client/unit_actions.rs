@@ -115,7 +115,7 @@ impl Game {
                         view.nuclear_strike,
                     ));
                 }
-                if let Some(label) = view.transport_action {
+                if let Some(label) = &view.transport_action {
                     entries.push((format!("{label} [L]"), UiAction::BoardOrDeboard, true));
                 }
                 if view.unload_all {
@@ -130,16 +130,16 @@ impl Game {
                 if let Some(enabled) = view.found_city {
                     entries.push(("Found city [B]".to_owned(), UiAction::FoundCity, enabled));
                 }
-                if let Some((label, enabled)) = view.road_action {
-                    entries.push((label, UiAction::Road, enabled));
+                if let Some((label, enabled)) = &view.road_action {
+                    entries.push((label.clone(), UiAction::Road, *enabled));
                 }
-                if let Some((label, enabled)) = view.irrigation_action {
-                    entries.push((label, UiAction::Irrigate, enabled));
+                if let Some((label, enabled)) = &view.irrigation_action {
+                    entries.push((label.clone(), UiAction::Irrigate, *enabled));
                 }
-                if let Some((label, enabled)) = view.mine_action {
-                    entries.push((label, UiAction::Mine, enabled));
+                if let Some((label, enabled)) = &view.mine_action {
+                    entries.push((label.clone(), UiAction::Mine, *enabled));
                 }
-                for kind in view.terrain_work {
+                for &kind in &view.terrain_work {
                     let label = match kind {
                         WorkKind::Cultivate => "Cultivate [V]",
                         WorkKind::Plant => "Plant [P]",
@@ -151,27 +151,27 @@ impl Game {
                         view.work_left == 0,
                     ));
                 }
-                for (target, label) in view.clean_targets {
+                for (target, label) in &view.clean_targets {
                     entries.insert(
                         0,
                         (
                             format!("Clean {label}"),
-                            UiAction::TerrainWork(WorkKind::Clean(target)),
+                            UiAction::TerrainWork(WorkKind::Clean(*target)),
                             view.work_left == 0,
                         ),
                     );
                 }
-                for (base, name) in view.base_work {
+                for (base, name) in &view.base_work {
                     entries.push((
                         format!("Build {name}"),
-                        UiAction::TerrainWork(WorkKind::BuildBase(base)),
+                        UiAction::TerrainWork(WorkKind::BuildBase(*base)),
                         view.work_left == 0,
                     ));
                 }
-                for (target, name) in view.pillage_targets {
+                for (target, name) in &view.pillage_targets {
                     entries.push((
                         format!("Pillage {name}"),
-                        UiAction::TerrainWork(WorkKind::Pillage(target)),
+                        UiAction::TerrainWork(WorkKind::Pillage(*target)),
                         view.work_left == 0,
                     ));
                 }
@@ -190,10 +190,10 @@ impl Game {
                 }
                 entries.push(("Skip turn [Space]".to_owned(), UiAction::Skip, true));
                 entries.push(("Wait [W]".to_owned(), UiAction::Wait, true));
-                for (city_id, name) in view.disband_cities {
+                for (city_id, name) in &view.disband_cities {
                     entries.push((
                         format!("Recycle: {name}"),
-                        UiAction::Disband(Some(city_id)),
+                        UiAction::Disband(Some(*city_id)),
                         true,
                     ));
                 }

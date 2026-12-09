@@ -960,6 +960,9 @@ impl Game {
             Overlay::Espionage => {
                 return espionage_view::draw_espionage(&self.sim, &self.espionage, assets);
             }
+            Overlay::Menu if self.menu_page == MenuPage::Preferences => {
+                return self.draw_main_menu(&assets.menu);
+            }
             _ => {}
         }
         if self.overlay == Overlay::None && self.selected_city_index().is_some() {
@@ -1151,7 +1154,7 @@ fn draw_ui_button(rect: Rect, label: &str, enabled: bool, accent: bool) {
         font_size,
         rect.w - if rect.w < 40.0 { 6.0 } else { 16.0 },
     );
-    let label = fitted.as_str();
+    let label: &str = &fitted;
     let size = measure_cached(label, font_size as u16);
     draw_text(
         label,

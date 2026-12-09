@@ -51,7 +51,16 @@ pub(super) fn list(dir: &Path) -> Vec<Entry> {
 }
 
 pub(crate) fn has_saves() -> bool {
-    !list(Path::new(SAVE_DIR)).is_empty()
+    let Ok(files) = std::fs::read_dir(Path::new(SAVE_DIR)) else {
+        return false;
+    };
+    files.flatten().any(|file| {
+        let path = file.path();
+        matches!(
+            path.extension().and_then(|ext| ext.to_str()),
+            Some(NAMED | AUTOMATIC)
+        ) && path.file_stem().and_then(|stem| stem.to_str()).is_some()
+    })
 }
 
 /// Where the autosave of the turn in `year` goes.

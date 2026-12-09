@@ -86,16 +86,16 @@ impl Choices {
     }
 
     /// The civilizations met, and the one picked or else the first.
-    fn met(
+    fn met<'a>(
         &self,
-        mut met: Vec<EspionageRivalView>,
-    ) -> (Vec<EspionageRivalView>, Option<EspionageRivalView>) {
-        met.retain(|rival| rival.contacted);
+        rivals: &'a [EspionageRivalView],
+    ) -> (Vec<&'a EspionageRivalView>, Option<&'a EspionageRivalView>) {
+        let met: Vec<&EspionageRivalView> = rivals.iter().filter(|rival| rival.contacted).collect();
         let target = met
             .iter()
+            .copied()
             .find(|rival| Some(rival.owner) == self.target)
-            .or_else(|| met.first())
-            .cloned();
+            .or_else(|| met.first().copied());
         (met, target)
     }
 
@@ -108,12 +108,12 @@ impl Choices {
     /// The mission ready to run, once one and its care have been picked.
     pub(super) fn order(
         &self,
-        rivals: Vec<EspionageRivalView>,
+        rivals: &[EspionageRivalView],
     ) -> Option<(usize, EspionageMission, Option<u32>, EspionageRisk)> {
         let rival = self.met(rivals).1?;
         let mission = self.mission?;
         let risk = self.risk?;
-        let city = mission.needs_city().then(|| self.city_of(&rival)).flatten();
+        let city = mission.needs_city().then(|| self.city_of(rival)).flatten();
         rival
             .mission_open(self.spy, mission)
             .then_some((rival.owner, mission, city, risk))
@@ -216,7 +216,8 @@ pub(super) fn draw_espionage(
         origin,
     );
     centred(art.word(0, "ESPIONAGE"), at(512.0, 38.0), 26, DARK_INK);
-    let (met, target) = picked.met(sim.espionage_rivals_view());
+    let rivals = sim.espionage_rivals_view();
+    let (met, target) = picked.met(&rivals);
 
     let from = picked.rivals_from.min(met.len().saturating_sub(RIVAL_ROWS));
     for (row, rival) in met.iter().skip(from).take(RIVAL_ROWS).enumerate() {
@@ -393,7 +394,7 @@ pub(super) fn draw_espionage(
         };
         write(&label, 757.0, y + 17.0, 15.0, color);
     }
-    let ready = picked.order(sim.espionage_rivals_view()).is_some();
+    let ready = picked.order(&rivals).is_some();
     for (x, label, enabled, action) in [
         (
             728.0,
@@ -514,14 +515,14 @@ mod tests {
             game.perform_action(UiAction::EspionageMission(mission));
             assert!(
                 game.espionage
-                    .order(game.sim.espionage_rivals_view())
+                    .order(&game.sim.espionage_rivals_view())
                     .is_none(),
                 "no care picked yet"
             );
             game.perform_action(UiAction::EspionageRisk(EspionageRisk::Safely));
             let (owner, _, city, risk) = game
                 .espionage
-                .order(game.sim.espionage_rivals_view())
+                .order(&game.sim.espionage_rivals_view())
                 .unwrap_or_else(|| panic!("{}", mission.name()));
             let price = game.sim.espionage_quote(owner, mission, city, risk);
             let gold = game.sim.espionage_assets_view().treasury;

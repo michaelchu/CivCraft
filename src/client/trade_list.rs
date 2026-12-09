@@ -11,7 +11,7 @@ use super::{
 use crate::client::ui::{
     INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, vertical_scrollbar, wrap,
 };
-use crate::sim::{TradeAdvice, TradePartner, TradeView};
+use crate::sim::{TradeAdvice, TradePartner};
 use crate::world::Resource;
 use std::collections::HashMap;
 
@@ -169,7 +169,7 @@ impl Game {
 
     pub(super) fn draw_trade_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.trade;
-        let view: TradeView = self.sim.trade_view(HUMAN);
+        let view = self.sim.trade_view(HUMAN);
         let origin = screen_origin();
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();

@@ -10,6 +10,7 @@ use super::{
     UiAction, Vec2, WHITE, draw_rectangle, draw_rectangle_lines, draw_text, draw_texture_ex, font,
     is_mouse_button_down, mouse_position, screen_dpi_scale, screen_height, screen_width, vec2,
 };
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -62,25 +63,50 @@ pub(super) fn measure_cached(text: &str, size: u16) -> TextDimensions {
     })
 }
 
-pub(super) fn fit_text(text: &str, size: f32, width: f32) -> String {
-    if measure_cached(text, size as u16).width <= width {
-        return text.to_owned();
+/// Reads cached metrics if present, or measures directly without inserting into
+/// `TEXT_METRICS`. Used for transient binary-search / word-wrap probes so
+/// temporary strings never evict hot UI labels.
+fn measure_probe(text: &str, size: u16) -> TextDimensions {
+    let surface = (screen_width(), screen_height(), screen_dpi_scale());
+    let cached = TEXT_METRICS.with(|cell| {
+        let cache = cell.borrow();
+        if cache.surface == surface {
+            cache.by_size.get(&size).and_then(|m| m.get(text)).copied()
+        } else {
+            None
+        }
+    });
+    cached.unwrap_or_else(|| font::measure_text_ui(text, size))
+}
+
+pub(super) fn fit_text<'a>(text: &'a str, size: f32, width: f32) -> Cow<'a, str> {
+    let font_size = size as u16;
+    if measure_cached(text, font_size).width <= width {
+        return Cow::Borrowed(text);
     }
-    let chars: Vec<_> = text.chars().collect();
-    let (mut lo, mut hi) = (0, chars.len());
+    if width < measure_cached("...", font_size).width {
+        return Cow::Borrowed("");
+    }
+    let boundaries: Vec<usize> = text.char_indices().map(|(idx, _)| idx).collect();
+    let mut probe = String::with_capacity(text.len() + 3);
+    let (mut lo, mut hi) = (0, boundaries.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        let candidate = format!("{}...", chars[..mid].iter().collect::<String>());
-        if measure_cached(&candidate, size as u16).width <= width {
+        let end = boundaries.get(mid).copied().unwrap_or(text.len());
+        probe.clear();
+        probe.push_str(&text[..end]);
+        probe.push_str("...");
+        if measure_probe(&probe, font_size).width <= width {
             lo = mid;
         } else {
             hi = mid - 1;
         }
     }
-    if width < measure_cached("...", size as u16).width {
-        return String::new();
-    }
-    format!("{}...", chars[..lo].iter().collect::<String>())
+    let end = boundaries.get(lo).copied().unwrap_or(text.len());
+    probe.clear();
+    probe.push_str(&text[..end]);
+    probe.push_str("...");
+    Cow::Owned(probe)
 }
 pub(super) fn text_in(text: &str, x: f32, y: f32, size: f32, width: f32, color: Color) {
     draw_text(fit_text(text, size, width), x, y, size, color);
@@ -379,14 +405,20 @@ pub(super) fn centred(text: &str, at: Vec2, size: u16, color: Color) {
 
 pub(super) fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
+    let mut probe = String::new();
     for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if measure_cached(&format!("{line} {word}"), size).width <= width => {
+        if let Some(line) = lines.last_mut() {
+            probe.clear();
+            probe.push_str(line);
+            probe.push(' ');
+            probe.push_str(word);
+            if measure_probe(&probe, size).width <= width {
                 line.push(' ');
                 line.push_str(word);
+                continue;
             }
-            _ => lines.push(word.to_owned()),
         }
+        lines.push(word.to_owned());
     }
     lines
 }

@@ -235,12 +235,13 @@ impl Frame {
 
     fn lines(&self, text: &str, y: f32, color: Color, rows: usize) {
         // Long speeches are set smaller so that they are not cut off.
-        let (size, step) = if wrap(text, TEXT, 410.0).len() > rows {
-            (14, 15.0)
+        let wrapped = wrap(text, TEXT, 410.0);
+        let (size, step, lines) = if wrapped.len() > rows {
+            (14, 15.0, wrap(text, 14, 420.0))
         } else {
-            (TEXT, 19.0)
+            (TEXT, 19.0, wrapped)
         };
-        for (row, line) in wrap(text, size, 420.0).iter().take(rows + 1).enumerate() {
+        for (row, line) in lines.iter().take(rows + 1).enumerate() {
             let at = self.at(516.0, y + row as f32 * step);
             centred(line, at, size, color);
         }
@@ -871,11 +872,8 @@ impl Game {
 
     /// The standing treaty and deals, and what can be ended.
     fn draw_agreements(&self, frame: &mut Frame, owner: usize, view: &DiplomacyMeetingView) {
-        let rival = self
-            .sim
-            .diplomacy_overview_view()
-            .into_iter()
-            .find(|rival| rival.owner == owner);
+        let rivals = self.sim.diplomacy_overview_view();
+        let rival = rivals.iter().find(|rival| rival.owner == owner);
         let mut status = view.pact.name().to_owned();
         if view.pact_turns > 0 {
             status.push_str(&format!(" ({} turns)", view.pact_turns));

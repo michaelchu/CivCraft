@@ -203,6 +203,11 @@ impl Simulation {
             .collect()
     }
 
+    pub fn has_diplomacy_rivals(&self) -> bool {
+        (1..self.players.len())
+            .any(|owner| self.can_negotiate(owner) || self.treaty_offer(owner).is_some())
+    }
+
     pub fn diplomacy_overview_view(&self) -> Vec<DiplomacyRivalView> {
         (1..self.players.len())
             .filter_map(|owner| {

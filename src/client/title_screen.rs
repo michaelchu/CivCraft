@@ -160,6 +160,7 @@ pub(crate) async fn title_screen(
     // The list of saved games, while it is up.
     let mut loading: Option<SaveDialog> = None;
     let last_world = NewGame::load(std::path::Path::new(crate::paths::LAST_WORLD_PATH));
+    let mut saves_present = has_saves();
     // What X goes back to, while the Preferences screen is up.
     let mut before = None;
     let mut trouble = String::new();
@@ -167,7 +168,7 @@ pub(crate) async fn title_screen(
         clear_background(BLACK);
         let origin = screen_origin();
         let mouse = ui_pointer();
-        let controls = draw(&art, origin, mouse, has_saves(), last_world.is_some());
+        let controls = draw(&art, origin, mouse, saves_present, last_world.is_some());
         if !trouble.is_empty() {
             draw_text(&trouble, origin.x + 20.0, origin.y + 758.0, 18.0, WHITE);
         }
@@ -186,7 +187,10 @@ pub(crate) async fn title_screen(
             next_frame().await;
             match outcome {
                 Outcome::Load(simulation) => return Ok(TitleChoice::Load(simulation)),
-                Outcome::Close => loading = None,
+                Outcome::Close => {
+                    loading = None;
+                    saves_present = has_saves();
+                }
                 Outcome::Stay | Outcome::Save(_) => {}
             }
             continue;

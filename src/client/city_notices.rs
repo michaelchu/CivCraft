@@ -23,10 +23,10 @@ impl Game {
         self.sim
             .domestic_view(HUMAN)
             .cities
-            .into_iter()
+            .iter()
             .map(|row| {
                 let state = CityState {
-                    name: row.name,
+                    name: row.name.clone(),
                     disorder: row.disorder,
                     wonder: row.producing_great_wonder.then_some(row.producing),
                 };

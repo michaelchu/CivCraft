@@ -159,6 +159,12 @@ impl Simulation {
     }
 
     #[cfg(any(test, feature = "desktop"))]
+    pub fn has_espionage_rivals(&self) -> bool {
+        self.espionage_available()
+            && (1..self.players.len()).any(|owner| owner != BARBARIANS && self.player_alive(owner))
+    }
+
+    #[cfg(any(test, feature = "desktop"))]
     pub fn espionage_rivals_view(&self) -> Vec<EspionageRivalView> {
         if !self.espionage_available() {
             return Vec::new();

@@ -46,6 +46,14 @@ fn cached_projection<K: Eq, V>(
     view
 }
 
+fn cached_projection_value<K: Eq, V>(
+    cache: &ProjectionCache<K, V>,
+    key: K,
+    build: impl FnOnce() -> V,
+) -> Rc<V> {
+    cached_projection(cache, key, || Some(build())).expect("infallible projection")
+}
+
 /// Completed worker-owned campaign. Presentation may be prepared before commit.
 pub struct CompletedTurn {
     simulation: Simulation,
@@ -68,9 +76,20 @@ impl CompletedTurn {
 pub struct ClientSimulation {
     simulation: Simulation,
     view_revision: u64,
-    unit_actions: std::cell::RefCell<Option<(u32, UnitActionView)>>,
+    unit_actions: ProjectionCache<u32, UnitActionView>,
     city_manager: ProjectionCache<u32, CityManagerView>,
     goto_preview: ProjectionCache<(u32, i32, i32), GotoPreview>,
+    top_bar: ProjectionCache<usize, TopBarView>,
+    domestic: ProjectionCache<usize, super::DomesticView>,
+    military: ProjectionCache<usize, super::MilitaryView>,
+    culture: ProjectionCache<usize, super::CultureView>,
+    trade: ProjectionCache<usize, super::TradeView>,
+    foreign: ProjectionCache<usize, super::ForeignView>,
+    standings: ProjectionCache<usize, super::StandingsView>,
+    demographics: ProjectionCache<usize, super::DemographicsView>,
+    spaceship_assembly: ProjectionCache<usize, SpaceshipAssemblyView>,
+    diplomacy_overview: ProjectionCache<(), Vec<DiplomacyRivalView>>,
+    espionage_rivals: ProjectionCache<(), Vec<EspionageRivalView>>,
 }
 
 impl ClientSimulation {
@@ -98,6 +117,17 @@ impl ClientSimulation {
             unit_actions: Default::default(),
             city_manager: Default::default(),
             goto_preview: Default::default(),
+            top_bar: Default::default(),
+            domestic: Default::default(),
+            military: Default::default(),
+            culture: Default::default(),
+            trade: Default::default(),
+            foreign: Default::default(),
+            standings: Default::default(),
+            demographics: Default::default(),
+            spaceship_assembly: Default::default(),
+            diplomacy_overview: Default::default(),
+            espionage_rivals: Default::default(),
         }
     }
 
@@ -130,6 +160,17 @@ impl ClientSimulation {
         *self.unit_actions.get_mut() = None;
         *self.city_manager.get_mut() = None;
         *self.goto_preview.get_mut() = None;
+        *self.top_bar.get_mut() = None;
+        *self.domestic.get_mut() = None;
+        *self.military.get_mut() = None;
+        *self.culture.get_mut() = None;
+        *self.trade.get_mut() = None;
+        *self.foreign.get_mut() = None;
+        *self.standings.get_mut() = None;
+        *self.demographics.get_mut() = None;
+        *self.spaceship_assembly.get_mut() = None;
+        *self.diplomacy_overview.get_mut() = None;
+        *self.espionage_rivals.get_mut() = None;
     }
 
     pub fn view_revision(&self) -> u64 {
@@ -223,16 +264,10 @@ impl ClientSimulation {
         self.simulation.add_important_event(text);
     }
 
-    pub fn unit_action_view(&self, id: u32) -> Option<UnitActionView> {
-        let mut cached = self.unit_actions.borrow_mut();
-        if let Some((cached_id, view)) = cached.as_ref()
-            && *cached_id == id
-        {
-            return Some(view.clone());
-        }
-        let view = self.simulation.unit_action_view(id)?;
-        *cached = Some((id, view.clone()));
-        Some(view)
+    pub fn unit_action_view(&self, id: u32) -> Option<Rc<UnitActionView>> {
+        cached_projection(&self.unit_actions, id, || {
+            self.simulation.unit_action_view(id)
+        })
     }
 
     pub fn bombardable_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
@@ -276,12 +311,36 @@ impl ClientSimulation {
         })
     }
 
-    pub fn diplomacy_overview_view(&self) -> Vec<DiplomacyRivalView> {
-        self.simulation.diplomacy_overview_view()
+    pub fn has_diplomacy_rivals(&self) -> bool {
+        if let Some(cached) = self.diplomacy_overview.borrow().as_ref() {
+            return cached
+                .view
+                .as_ref()
+                .is_some_and(|rivals| !rivals.is_empty());
+        }
+        self.simulation.has_diplomacy_rivals()
     }
 
-    pub fn espionage_rivals_view(&self) -> Vec<EspionageRivalView> {
-        self.simulation.espionage_rivals_view()
+    pub fn diplomacy_overview_view(&self) -> Rc<Vec<DiplomacyRivalView>> {
+        cached_projection_value(&self.diplomacy_overview, (), || {
+            self.simulation.diplomacy_overview_view()
+        })
+    }
+
+    pub fn has_espionage_rivals(&self) -> bool {
+        if let Some(cached) = self.espionage_rivals.borrow().as_ref() {
+            return cached
+                .view
+                .as_ref()
+                .is_some_and(|rivals| !rivals.is_empty());
+        }
+        self.simulation.has_espionage_rivals()
+    }
+
+    pub fn espionage_rivals_view(&self) -> Rc<Vec<EspionageRivalView>> {
+        cached_projection_value(&self.espionage_rivals, (), || {
+            self.simulation.espionage_rivals_view()
+        })
     }
 
     pub fn espionage_assets_view(&self) -> EspionageAssets {
@@ -418,16 +477,20 @@ impl ClientSimulation {
         self.simulation.player_team_palette_view(owner)
     }
 
-    pub fn spaceship_assembly_view(&self, owner: usize) -> SpaceshipAssemblyView {
-        self.simulation.spaceship_assembly_view(owner)
+    pub fn spaceship_assembly_view(&self, owner: usize) -> Rc<SpaceshipAssemblyView> {
+        cached_projection_value(&self.spaceship_assembly, owner, || {
+            self.simulation.spaceship_assembly_view(owner)
+        })
     }
 
-    pub fn foreign_view(&self, owner: usize) -> super::ForeignView {
-        self.simulation.foreign_view(owner)
+    pub fn foreign_view(&self, owner: usize) -> Rc<super::ForeignView> {
+        cached_projection_value(&self.foreign, owner, || self.simulation.foreign_view(owner))
     }
 
-    pub fn demographics_view(&self, owner: usize) -> super::DemographicsView {
-        self.simulation.demographics_view(owner)
+    pub fn demographics_view(&self, owner: usize) -> Rc<super::DemographicsView> {
+        cached_projection_value(&self.demographics, owner, || {
+            self.simulation.demographics_view(owner)
+        })
     }
 
     pub fn save_summary(&self) -> super::SaveSummary {
@@ -438,8 +501,10 @@ impl ClientSimulation {
         self.simulation.historical_title(owner)
     }
 
-    pub fn standings_view(&self, owner: usize) -> super::StandingsView {
-        self.simulation.standings_view(owner)
+    pub fn standings_view(&self, owner: usize) -> Rc<super::StandingsView> {
+        cached_projection_value(&self.standings, owner, || {
+            self.simulation.standings_view(owner)
+        })
     }
 
     pub fn election_question(&self) -> Option<&super::ElectionQuestion> {
@@ -458,28 +523,32 @@ impl ClientSimulation {
         self.simulation.ruler_name(owner)
     }
 
-    pub fn trade_view(&self, owner: usize) -> super::TradeView {
-        self.simulation.trade_view(owner)
+    pub fn trade_view(&self, owner: usize) -> Rc<super::TradeView> {
+        cached_projection_value(&self.trade, owner, || self.simulation.trade_view(owner))
     }
 
-    pub fn culture_view(&self, owner: usize) -> super::CultureView {
-        self.simulation.culture_view(owner)
+    pub fn culture_view(&self, owner: usize) -> Rc<super::CultureView> {
+        cached_projection_value(&self.culture, owner, || self.simulation.culture_view(owner))
     }
 
-    pub fn military_view(&self, owner: usize) -> super::MilitaryView {
-        self.simulation.military_view(owner)
+    pub fn military_view(&self, owner: usize) -> Rc<super::MilitaryView> {
+        cached_projection_value(&self.military, owner, || {
+            self.simulation.military_view(owner)
+        })
     }
 
-    pub fn domestic_view(&self, owner: usize) -> super::DomesticView {
-        self.simulation.domestic_view(owner)
+    pub fn domestic_view(&self, owner: usize) -> Rc<super::DomesticView> {
+        cached_projection_value(&self.domestic, owner, || {
+            self.simulation.domestic_view(owner)
+        })
     }
 
     pub fn government_view(&self, owner: usize) -> Option<GovernmentView> {
         self.simulation.government_view(owner)
     }
 
-    pub fn top_bar_view(&self, owner: usize) -> Option<TopBarView> {
-        self.simulation.top_bar_view(owner)
+    pub fn top_bar_view(&self, owner: usize) -> Option<Rc<TopBarView>> {
+        cached_projection(&self.top_bar, owner, || self.simulation.top_bar_view(owner))
     }
 
     pub fn minimap_city_views(&self) -> Vec<MinimapCityView> {
@@ -754,5 +823,27 @@ mod cache_tests {
         assert_ne!(client.view_revision(), revision);
         assert!(client.unit_action_view(id).is_none());
         assert!(!client.is_human_unit(id));
+    }
+
+    #[test]
+    fn cached_screen_views_reuse_rc_and_match_fast_rival_checks() {
+        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let top1 = client.top_bar_view(super::super::HUMAN).unwrap();
+        let top2 = client.top_bar_view(super::super::HUMAN).unwrap();
+        assert!(Rc::ptr_eq(&top1, &top2));
+        let dom1 = client.domestic_view(super::super::HUMAN);
+        let dom2 = client.domestic_view(super::super::HUMAN);
+        assert!(Rc::ptr_eq(&dom1, &dom2));
+        assert_eq!(
+            client.has_diplomacy_rivals(),
+            !client.diplomacy_overview_view().is_empty()
+        );
+        assert_eq!(
+            client.has_espionage_rivals(),
+            !client.espionage_rivals_view().is_empty()
+        );
+        assert!(client.apply(Command::EndTurn));
+        let top3 = client.top_bar_view(super::super::HUMAN).unwrap();
+        assert!(!Rc::ptr_eq(&top1, &top3));
     }
 }

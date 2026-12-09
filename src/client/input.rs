@@ -175,7 +175,7 @@ impl Game {
             return true;
         }
         if shift && is_key_pressed(KeyCode::E) {
-            if !self.sim.espionage_rivals_view().is_empty() {
+            if self.sim.has_espionage_rivals() {
                 self.perform_action(UiAction::ToggleEspionage);
             }
             return true;

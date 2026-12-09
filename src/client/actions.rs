@@ -582,7 +582,7 @@ impl Game {
             UiAction::EspionageCitiesFrom(row) => self.espionage.cities_from = row,
             UiAction::ExecuteEspionage => {
                 if let Some((owner, mission, city, risk)) =
-                    self.espionage.order(self.sim.espionage_rivals_view())
+                    self.espionage.order(&self.sim.espionage_rivals_view())
                 {
                     let before = self.sim.campaign_notifications_view().len();
                     self.sim

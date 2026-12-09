@@ -174,7 +174,8 @@ impl Game {
         );
         self.draw_selected_unit(assets, info);
 
-        if let Some(view) = self.sim.top_bar_view(HUMAN) {
+        let top_bar = self.sim.top_bar_view(HUMAN);
+        if let Some(view) = top_bar.as_deref() {
             let [science, tax, luxury] = view.rates.map(|rate| rate / 10);
             let research = match view.research_turns {
                 Some(turns) => format!("{} ({turns} turns)", view.research_name),
@@ -224,14 +225,17 @@ impl Game {
 
         self.draw_cycle_buttons(art, info, &mut hits);
 
-        let diplomacy =
-            (!self.sim.diplomacy_overview_view().is_empty()).then_some(UiAction::ToggleDiplomacy);
-        let espionage =
-            (!self.sim.espionage_rivals_view().is_empty()).then_some(UiAction::ToggleEspionage);
-        let spaceship = self
+        let diplomacy = self
             .sim
-            .top_bar_view(HUMAN)
-            .and_then(|view| view.spaceship_status)
+            .has_diplomacy_rivals()
+            .then_some(UiAction::ToggleDiplomacy);
+        let espionage = self
+            .sim
+            .has_espionage_rivals()
+            .then_some(UiAction::ToggleEspionage);
+        let spaceship = top_bar
+            .as_deref()
+            .and_then(|view| view.spaceship_status.as_deref())
             .map(|_| UiAction::ToggleSpaceship);
         // D, E and S appear once usable. There is no palace view for P.
         for (y, letter, action, shown) in [
