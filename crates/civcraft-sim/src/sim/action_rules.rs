@@ -10,6 +10,7 @@ use crate::rules::engine_rules::{
     ActionEvaluationError, RequirementEvaluationError, RequirementValue, RulesetData,
     extra_by_any_name,
 };
+use crate::rules::unit_capabilities::Capability;
 use crate::world::Terrain;
 
 mod requirements;
@@ -561,8 +562,12 @@ impl Simulation {
         field: &str,
     ) -> Result<bool, ActionEvaluationError> {
         let allowed = match field {
-            "embarks" => passenger.conquests_rule().has_capability("Embark"),
-            "disembarks" => carrier.conquests_rule().has_capability("Disembark"),
+            "embarks" => passenger
+                .conquests_rule()
+                .has_capability(Capability::Embark),
+            "disembarks" => carrier
+                .conquests_rule()
+                .has_capability(Capability::Disembark),
             _ => return Err(Self::unsupported_transport_field(passenger, field)),
         };
         Ok(allowed && self.ruleset_transport_accepts(carrier, passenger)?)

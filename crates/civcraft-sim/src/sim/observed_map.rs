@@ -12,6 +12,7 @@ use crate::rules::engine_rules::{
     EffectContext, Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
     RequirementValue, ResolvedRequirementValue,
 };
+use crate::rules::unit_capabilities::Capability;
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod refresh;
@@ -1203,7 +1204,7 @@ fn max_unit_vision_bonus_sq() -> i32 {
 
 fn native_unit_vision_radius_sq(kind: UnitKind) -> i32 {
     // Radar sees two tiles in all directions; ordinary native sight sees one.
-    if kind.conquests_rule().has_capability("Radar") {
+    if kind.conquests_rule().has_capability(Capability::Radar) {
         8
     } else {
         2
@@ -1211,7 +1212,7 @@ fn native_unit_vision_radius_sq(kind: UnitKind) -> i32 {
 }
 
 fn native_unit_vision_layer(kind: UnitKind) -> UnitVisionLayer {
-    if kind.conquests_rule().has_capability("Submarine") {
+    if kind.conquests_rule().has_capability(Capability::Submarine) {
         UnitVisionLayer::Subsurface
     } else {
         // Stealth affects air interception, not surface invisibility.

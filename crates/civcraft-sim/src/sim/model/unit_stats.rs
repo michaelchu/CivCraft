@@ -1,6 +1,7 @@
 //! Combat, movement, and capability statistics associated with unit kinds.
 
 use super::units::UnitKind;
+use crate::rules::unit_capabilities::Capability;
 
 #[derive(Clone, Copy)]
 pub struct UnitStats {
@@ -35,10 +36,10 @@ impl UnitKind {
             // round; bombardment uses the separately imported rate-of-fire.
             firepower: 1,
             moves: rule.moves,
-            ignores_terrain: rule.has_capability("IgnoreTerrain"),
+            ignores_terrain: rule.has_capability(Capability::IgnoreTerrain),
             can_work: metadata.flags & (1u64 << crate::sim::unit_catalog::UnitFlag::Workers as u32)
                 != 0,
-            can_found: rule.has_capability("FoundCity"),
+            can_found: rule.has_capability(Capability::FoundCity),
         }
     }
 }

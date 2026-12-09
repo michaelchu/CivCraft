@@ -175,7 +175,7 @@ pub fn parse_units(
             return Err(format!("negative unit stats for {}", unit.id));
         }
         for capability in &unit.capabilities {
-            if !crate::rules::unit_capabilities::CAPABILITIES.contains(&capability.as_str()) {
+            if crate::rules::unit_capabilities::Capability::from_name(capability).is_none() {
                 return Err(format!("unknown unit capability {capability}"));
             }
         }

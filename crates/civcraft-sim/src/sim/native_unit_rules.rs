@@ -3,6 +3,7 @@
 //! the vocabulary of the retained generic requirement evaluator.
 use super::UnitKind;
 use super::unit_catalog::{UnitAiStrategy, UnitClass, UnitFlag};
+use crate::rules::unit_capabilities::Capability;
 use std::sync::OnceLock;
 
 pub(super) struct UnitCapabilities {
@@ -68,12 +69,16 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     }
     // Unique-unit civilization availability does not mean “one instance only”.
     for (name, enabled) in [
-        ("Flagless", rule.has_capability("HiddenNationality")),
+        (
+            "Flagless",
+            rule.has_capability(Capability::HiddenNationality),
+        ),
         (
             "Coast",
-            rule.has_capability("SinksInSea") || rule.has_capability("SinksInOcean"),
+            rule.has_capability(Capability::SinksInSea)
+                || rule.has_capability(Capability::SinksInOcean),
         ),
-        ("Paratroopers", rule.has_capability("Paradrop")),
+        ("Paratroopers", rule.has_capability(Capability::Paradrop)),
         ("Cant_Fortify", kind.has_flag(UnitFlag::CantFortify)),
     ] {
         if enabled {
@@ -93,7 +98,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         ("CanOccupyCity", rule.can_occupy_city()),
         ("BuildAnywhere", ground),
         ("Barracks", class.has_barracks()),
-        ("Airliftable", rule.has_capability("Airlift")),
+        ("Airliftable", rule.has_capability(Capability::Airlift)),
         ("Aerial", aerial),
         ("Missile", class == UnitClass::Missile),
         ("Unreachable", class.is_unreachable()),
@@ -164,10 +169,12 @@ pub(super) fn has_role(kind: UnitKind, role: &str) -> bool {
     match role.to_ascii_lowercase().as_str() {
         "defendgood" | "defendgoodstartunit" => {
             kind.has_ai_strategy(UnitAiStrategy::Defense)
-                || (rule.unit_type == 0 && rule.defense > 1 && !rule.has_capability("Army"))
+                || (rule.unit_type == 0
+                    && rule.defense > 1
+                    && !rule.has_capability(Capability::Army))
         }
         "defendok" | "defendokstartunit" => {
-            rule.unit_type == 0 && rule.defense > 0 && !rule.has_capability("Army")
+            rule.unit_type == 0 && rule.defense > 0 && !rule.has_capability(Capability::Army)
         }
         "hunter" => {
             (kind.has_ai_strategy(UnitAiStrategy::Offense) && rule.moves > 1)
@@ -224,13 +231,13 @@ pub(super) fn can_carry(carrier: UnitKind, passenger: UnitKind) -> bool {
             && cargo.capacity == 0
             && !passenger.is_nuclear_weapon();
     }
-    if source.has_capability("CarryIcbm") {
-        return cargo.has_capability("Icbm");
+    if source.has_capability(Capability::CarryIcbm) {
+        return cargo.has_capability(Capability::Icbm);
     }
-    if source.has_capability("CarryAir") {
+    if source.has_capability(Capability::CarryAir) {
         return cargo.unit_type == 2;
     }
-    if source.has_capability("CarryFootOnly") && !cargo.has_capability("Foot") {
+    if source.has_capability(Capability::CarryFootOnly) && !cargo.has_capability(Capability::Foot) {
         return false;
     }
     cargo.unit_type == 0

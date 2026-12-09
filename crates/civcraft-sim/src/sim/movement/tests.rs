@@ -5,6 +5,7 @@ use super::super::{
     Production, Resource, Tech, offset_native_by_map,
 };
 use super::*;
+use crate::rules::unit_capabilities::Capability;
 
 fn prepare_zoc_test_map(game: &mut Simulation) {
     game.units.clear();
@@ -63,7 +64,7 @@ fn stealth_bombing_does_not_grant_native_air_interception() {
     assert!(
         !UnitKind::StealthFighter
             .conquests_rule()
-            .has_capability("AttackAir")
+            .has_capability(Capability::AttackAir)
     );
     assert_eq!(
         crate::sim::action_rules::unit_can_target_class(

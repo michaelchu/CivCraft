@@ -1,5 +1,6 @@
 //! Facts about unit types, read from the native unit rules.
 
+use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitKind;
 
 /// Derived view of native PRTO capabilities for the requirement evaluator.
@@ -53,7 +54,7 @@ pub fn unit_transport_defense(
 /// Reads the Freeciv paratroopers range.
 pub fn unit_paratroopers_range(unit: UnitKind) -> Option<i32> {
     let rule = unit.conquests_rule();
-    rule.has_capability("Paradrop")
+    rule.has_capability(Capability::Paradrop)
         .then_some(rule.operational_range)
 }
 
@@ -83,7 +84,12 @@ pub fn unit_type_flag(unit: UnitKind, flag: &str) -> Option<bool> {
 /// explicit `targets` entry for classes marked `Unreachable`.
 pub fn unit_can_target_class(attacker: UnitKind, defender: UnitKind) -> Option<bool> {
     let target_is_air = defender.conquests_rule().unit_type == 2 || defender.is_missile();
-    Some(!target_is_air || attacker.conquests_rule().has_capability("AttackAir"))
+    Some(
+        !target_is_air
+            || attacker
+                .conquests_rule()
+                .has_capability(Capability::AttackAir),
+    )
 }
 
 /// Resolve one selected C2C3 class flag through the Civ III unit-class

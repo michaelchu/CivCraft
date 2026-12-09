@@ -4,6 +4,7 @@
 //! Keep simulation code independent of individual unit values so rebalance
 //! edits to the table do not require changes to rule logic.
 
+use crate::rules::unit_capabilities::{Capability, CapabilitySet};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug)]
@@ -26,7 +27,7 @@ pub(super) struct UnitRule {
     pub(super) bombard_range: i32,
     pub(super) rate_of_fire: i32,
     pub(super) hit_point_bonus: i32,
-    capabilities: &'static [String],
+    capabilities: CapabilitySet,
     ai_strategies: u32,
     #[allow(dead_code)]
     pub(super) zone_of_control: i32,
@@ -104,37 +105,37 @@ pub(super) fn experience_rank(rank: usize) -> &'static ExperienceRule {
 }
 
 impl UnitRule {
-    pub(super) fn has_capability(&self, name: &str) -> bool {
-        self.capabilities
-            .iter()
-            .any(|capability| capability == name)
+    pub(super) fn has_capability(&self, capability: Capability) -> bool {
+        self.capabilities.contains(capability)
     }
 
     pub(super) fn has_lethal_land_bombard(&self) -> bool {
-        self.has_capability("LethalLandBombard")
+        self.has_capability(Capability::LethalLandBombard)
     }
 
     pub(super) fn has_lethal_sea_bombard(&self) -> bool {
-        self.has_capability("LethalSeaBombard")
+        self.has_capability(Capability::LethalSeaBombard)
     }
 
     pub(super) fn unit_class(&self) -> crate::sim::unit_catalog::UnitClass {
         use crate::sim::unit_catalog::UnitClass as C;
-        if self.has_capability("CruiseMissile")
-            || self.has_capability("TacticalNuclear")
-            || self.has_capability("Icbm")
+        if self.has_capability(Capability::CruiseMissile)
+            || self.has_capability(Capability::TacticalNuclear)
+            || self.has_capability(Capability::Icbm)
         {
             return C::Missile;
         }
         match self.unit_type {
-            1 if self.has_capability("SinksInSea") || self.has_capability("SinksInOcean") => {
+            1 if self.has_capability(Capability::SinksInSea)
+                || self.has_capability(Capability::SinksInOcean) =>
+            {
                 C::Trireme
             }
             1 => C::Sea,
             2 if self.id == "helicopter" => C::Helicopter,
             2 => C::Air,
-            _ if self.has_capability("Wheeled") => C::BigLand,
-            _ if self.has_capability("Foot") => C::SmallLand,
+            _ if self.has_capability(Capability::Wheeled) => C::BigLand,
+            _ if self.has_capability(Capability::Foot) => C::SmallLand,
             _ => C::Land,
         }
     }
@@ -151,7 +152,7 @@ impl UnitRule {
     /// The `CanFortify` class flag, `UnitKind::can_fortify` and `CantFortify`
     /// all read this one result.
     pub(super) fn can_fortify(&self) -> bool {
-        self.unit_class().is_ground() && self.has_capability("Fortify")
+        self.unit_class().is_ground() && self.has_capability(Capability::Fortify)
     }
 
     pub(super) fn metadata(&self) -> crate::sim::unit_catalog_data::UnitMetadata {
@@ -164,10 +165,7 @@ impl UnitRule {
                 flags |= 1u64 << flag as u32;
             }
         };
-        let worker = self
-            .capabilities
-            .iter()
-            .any(|capability| capability == "Worker");
+        let worker = self.has_capability(Capability::Worker);
         let nonmilitary = self.attack == 0
             && self.defense == 0
             && self.bombard_strength == 0
@@ -180,31 +178,31 @@ impl UnitRule {
         set_flag(F::NoVeteran, !can_gain_ranks);
         set_flag(F::CantFortify, !self.can_fortify());
         set_flag(F::HasNoZOC, self.zone_of_control == 0);
-        set_flag(F::IgTer, self.has_capability("IgnoreTerrain"));
-        set_flag(F::AddToCity, self.has_capability("JoinCity"));
+        set_flag(F::IgTer, self.has_capability(Capability::IgnoreTerrain));
+        set_flag(F::AddToCity, self.has_capability(Capability::JoinCity));
         set_flag(
             F::NoBuild,
             // Leaders come from combat; Armies can only be formed by consuming one.
             self.category == "wonder_created" || matches!(self.id, "leader" | "army"),
         );
         set_flag(F::Unique, self.category == "unique");
-        set_flag(F::Cities, self.has_capability("FoundCity"));
-        set_flag(F::Marines, self.has_capability("Amphibious"));
-        set_flag(F::Submarine, self.has_capability("Submarine"));
+        set_flag(F::Cities, self.has_capability(Capability::FoundCity));
+        set_flag(F::Marines, self.has_capability(Capability::Amphibious));
+        set_flag(F::Submarine, self.has_capability(Capability::Submarine));
         set_flag(
             F::Nuclear,
-            self.has_capability("Nuclear")
-                || self.has_capability("TacticalNuclear")
-                || self.has_capability("Icbm"),
+            self.has_capability(Capability::Nuclear)
+                || self.has_capability(Capability::TacticalNuclear)
+                || self.has_capability(Capability::Icbm),
         );
         set_flag(
             F::OneAttack,
-            self.has_capability("CruiseMissile")
-                || self.has_capability("TacticalNuclear")
-                || self.has_capability("Icbm"),
+            self.has_capability(Capability::CruiseMissile)
+                || self.has_capability(Capability::TacticalNuclear)
+                || self.has_capability(Capability::Icbm),
         );
         set_flag(F::Bombarder, self.bombard_strength > 0);
-        set_flag(F::Fortress, self.has_capability("BuildFortress"));
+        set_flag(F::Fortress, self.has_capability(Capability::BuildFortress));
         // Ordinary unit capture is based on combat capability, not the PRTO
         // StealthAttack flag at Flags3[6].0 (which is a different mechanic).
         set_flag(F::Capturer, self.attack > 0 || self.id == "army");
@@ -215,8 +213,8 @@ impl UnitRule {
                 && class != C::Missile
                 && !matches!(self.id, "leader" | "army"),
         );
-        set_flag(F::GameLoss, self.has_capability("GameLoss"));
-        set_flag(F::AirAttacker, self.has_capability("AttackAir"));
+        set_flag(F::GameLoss, self.has_capability(Capability::GameLoss));
+        set_flag(F::AirAttacker, self.has_capability(Capability::AttackAir));
         crate::sim::unit_catalog_data::UnitMetadata {
             class,
             flags,
@@ -225,8 +223,8 @@ impl UnitRule {
             government: None,
             capacity: self.capacity,
             veteran_levels: if can_gain_ranks { 4 } else { 1 },
-            attacks_air: self.has_capability("AttackAir"),
-            stealth: self.has_capability("Stealth"),
+            attacks_air: self.has_capability(Capability::AttackAir),
+            stealth: self.has_capability(Capability::Stealth),
         }
     }
 
@@ -337,7 +335,11 @@ fn rules() -> &'static [UnitRule] {
                 bombard_range: native.bombard_range,
                 rate_of_fire: native.rate_of_fire,
                 hit_point_bonus: native.hit_point_bonus,
-                capabilities: &native.capabilities,
+                capabilities: native
+                    .capabilities
+                    .iter()
+                    .map(|name| Capability::from_name(name).expect("validated unit capability"))
+                    .collect(),
                 ai_strategies: native.ai_roles.iter().fold(0, |mask, role| {
                     let bit = crate::rules::unit_capabilities::AI_ROLES
                         .iter()
@@ -387,9 +389,14 @@ mod tests {
         assert_eq!(expected.len(), rules().len());
         for baseline in expected {
             let rule = get(baseline["id"].as_str().unwrap()).unwrap();
-            let expected: Vec<String> =
+            let expected: std::collections::BTreeSet<String> =
                 serde_json::from_value(baseline["capabilities"].clone()).unwrap();
-            assert_eq!(rule.capabilities, expected);
+            let actual = rule
+                .capabilities
+                .iter()
+                .map(|capability| capability.name().to_owned())
+                .collect();
+            assert_eq!(expected, actual);
             assert_eq!(
                 rule.ai_strategies as u64,
                 baseline["ai_strategy_mask"].as_u64().unwrap()
