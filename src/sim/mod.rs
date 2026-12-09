@@ -43,10 +43,11 @@ mod cities;
 mod civil_war;
 #[cfg(feature = "desktop")]
 mod client_api;
+#[cfg(any(test, feature = "desktop"))]
 mod client_views;
-#[allow(dead_code)]
 #[cfg(feature = "desktop")]
 pub(crate) use client_api::{ClientSimulation, CompletedTurn};
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use client_views::{
     AirMissionPresentationKind, AirMissionPresentationView, CombatPresentationView,
     PresentationEventView, ShotPresentationView,
@@ -85,7 +86,9 @@ mod tech_trade;
 mod trade_routes;
 #[cfg(test)]
 pub(crate) use client_views::TreatySideView;
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use client_views::{UnitDress, UnitLook};
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use diplomacy::{Concessions, DealVerdict};
 pub(crate) use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod economy;
@@ -120,12 +123,15 @@ mod movement_rules;
 mod notifications;
 mod presentation;
 mod random_state;
+#[cfg(any(test, feature = "desktop"))]
+pub(crate) use presentation::Trajectory;
+pub(crate) use presentation::VisualEvent;
 #[cfg(test)]
 pub(crate) use presentation::{AirMissionVisual, AirMissionVisualKind, CombatVisual};
-pub(crate) use presentation::{Trajectory, VisualEvent};
 mod normal_paths;
 mod observed_map;
 mod pathfinding;
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use observed_map::ObservedCity;
 mod output_effects;
 mod partisans;
@@ -136,8 +142,10 @@ mod route_preview;
 pub(crate) use crate::random::GameRng;
 #[cfg(feature = "desktop")]
 pub(crate) use route_preview::GotoPoint;
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use route_preview::GotoPreview;
 mod save;
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use save::SaveSummary;
 mod score;
 mod settlement;
@@ -163,6 +171,7 @@ mod research;
 #[cfg(test)]
 mod research_phase;
 mod terrain_work;
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) mod ui_review;
 pub(crate) use commands::Command;
 mod military_research;
@@ -177,9 +186,12 @@ mod unit_catalog_data;
 mod upgrades;
 mod upkeep;
 mod uprisings;
+#[cfg(any(test, feature = "desktop"))]
 pub(crate) use raze::CaptureDecision;
 mod verdict;
-pub(crate) use verdict::{GameResult, VerdictView, VictoryKind};
+#[cfg(any(test, feature = "desktop"))]
+pub(crate) use verdict::VerdictView;
+pub(crate) use verdict::{GameResult, VictoryKind};
 mod veterancy;
 mod villages;
 mod volcanoes;
@@ -187,7 +199,9 @@ use volcanoes::VolcanoState;
 mod war_weariness;
 mod workers;
 mod worklist;
-pub(crate) use worklist::{WORKLIST_LIMIT, WorklistEdit};
+#[cfg(any(test, feature = "desktop"))]
+pub(crate) use worklist::WORKLIST_LIMIT;
+pub(crate) use worklist::WorklistEdit;
 
 use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Tech};
@@ -195,9 +209,9 @@ pub(crate) use model::*;
 mod governor;
 mod governor_production;
 pub(crate) use governor::{CityGovernor, GovernorOrders, GovernorSettings};
-pub(crate) use governor_production::{
-    CATEGORIES, FIRST_CATEGORY, GovernorSheet, ProductionOrders, ROWS, Scope,
-};
+#[cfg(any(test, feature = "desktop"))]
+pub(crate) use governor_production::{CATEGORIES, FIRST_CATEGORY};
+pub(crate) use governor_production::{GovernorSheet, ProductionOrders, ROWS, Scope};
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"

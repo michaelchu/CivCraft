@@ -15,6 +15,7 @@ mod observation;
 
 mod city_manager;
 mod city_mood;
+#[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use city_mood::luxury_faces;
 pub(in crate::sim) mod ruleset;
 #[cfg(test)]
