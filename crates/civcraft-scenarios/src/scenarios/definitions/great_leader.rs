@@ -166,7 +166,7 @@ fn army_combat(game: &mut Simulation, checks: &mut Checks) {
     use crate::sim::{Command, HUMAN, Pact};
     let origin = (10, 24);
     let target = game
-        .map_wrap
+        .map_wrap()
         .eight_way_neighbor(origin.0, origin.1, 2)
         .unwrap();
     let mut world = WorldBuilder::new(game);

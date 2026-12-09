@@ -16,8 +16,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 );
 
 fn execute(game: &mut Simulation, checks: &mut Checks) {
-    let width = game.map_wrap.width();
-    let height = game.map_wrap.height();
+    let width = game.map_wrap().width();
+    let height = game.map_wrap().height();
     let mut world = WorldBuilder::new(game);
     world.clear_units_and_cities();
     world.fertile_tiles(None, None);

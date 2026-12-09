@@ -130,7 +130,10 @@ fn build(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     world.finish();
     let mut control = game.clone();
     WorldBuilder::new(&mut control).civilization_identity(SUBJECT, "india");
-    control.trace = Collector::enabled(EVENTS.iter().map(|kind| (*kind).into()).collect(), 1024);
+    control.set_trace(Collector::enabled(
+        EVENTS.iter().map(|kind| (*kind).into()).collect(),
+        1024,
+    ));
     (
         game,
         Box::new(Pair {
@@ -154,7 +157,7 @@ impl Track {
         let government = game.players()[SUBJECT].government.name();
         self.start.get_or_insert(government);
         self.governments.push(government);
-        for event in game.trace.pending_events() {
+        for event in game.trace().pending_events() {
             let payload = &event.payload;
             if event.kind == "government.changed"
                 && payload["owner"] == SUBJECT
@@ -230,7 +233,7 @@ impl ScenarioRun for Pair {
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
         let militaristic = self.militaristic.observe(game, turn);
         let peaceful = self.peaceful.observe(&self.control, turn);
-        self.control.trace.drain();
+        self.control.trace_mut().drain();
         json!({"rome": militaristic, "india": peaceful})
     }
 

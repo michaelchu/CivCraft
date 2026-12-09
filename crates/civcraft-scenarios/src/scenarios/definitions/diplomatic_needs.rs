@@ -152,9 +152,9 @@ impl ScenarioRun for Audit {
         &["diplomacy.negotiation_decision", "diplomacy.transition"]
     }
     fn observe_turn(&mut self, game: &Simulation, _completed_turns: u32) -> Value {
-        self.dropped |= game.trace.dropped() > 0;
+        self.dropped |= game.trace().dropped() > 0;
         let mut selected = Vec::new();
-        for event in game.trace.pending_events() {
+        for event in game.trace().pending_events() {
             if event.kind == "diplomacy.negotiation_decision"
                 && (event.payload["reason"] == self.reason
                     || (self.reason == "useful_map" && event.payload["reason"] == "map_exchange"))
@@ -209,7 +209,7 @@ mod tests {
         for reason in ["ally_funding", "useful_map", "war_recovery"] {
             let (mut game, mut audit) = setup(crate::test_support::seeded_map(), reason);
             game.enable_all_civilizations_as_ai();
-            game.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
+            game.set_trace(trace::Collector::enabled(["*".to_owned()].into(), 10000));
             game.simulate_turn();
             let state = audit.observe_turn(&game, 1);
             for check in audit.finish(1) {

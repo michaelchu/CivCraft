@@ -53,7 +53,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
 
         let x = 5 + case_index as i32 * 4;
         let y = 20;
-        let (tx, ty) = game.map_wrap.eight_way_neighbors(x, y).next().unwrap();
+        let (tx, ty) = game.map_wrap().eight_way_neighbors(x, y).next().unwrap();
         WorldBuilder::new(game).terrain((tx, ty), terrain);
         game.sign_pact(HUMAN, 1, Pact::War);
         if city {
@@ -76,7 +76,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         world.refresh_visibility();
 
         let direction = game
-            .map_wrap
+            .map_wrap()
             .eight_way_neighbors(x, y)
             .position(|position| position == (tx, ty))
             .unwrap();

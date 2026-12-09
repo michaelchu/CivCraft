@@ -138,7 +138,7 @@ impl ScenarioRun for Run {
 
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
         let losses = |owner: usize| {
-            game.trace
+            game.trace()
                 .pending_events()
                 .iter()
                 .filter(|event| {
@@ -148,7 +148,7 @@ impl ScenarioRun for Run {
         };
         self.wide_upkeep_losses += losses(WIDE);
         self.tall_upkeep_losses += losses(TALL);
-        self.trace_dropped |= game.trace.dropped() > 0;
+        self.trace_dropped |= game.trace().dropped() > 0;
         let now = [sample(game, WIDE), sample(game, TALL)];
         if turn == 1 {
             self.first = Some(now);

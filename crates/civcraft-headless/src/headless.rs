@@ -50,7 +50,9 @@ pub fn run(config: Config) -> Result<(), String> {
         scenario::generated(config.seed, config.world)
     };
     kinds.extend(scenario.trace_kinds().iter().map(|kind| (*kind).to_owned()));
-    scenario.game.trace = Collector::enabled(kinds, config.buffer_events);
+    scenario
+        .game
+        .set_trace(Collector::enabled(kinds, config.buffer_events));
     if provider_ids.contains("lifecycle") {
         scenario.game.start_lifecycle_observation();
     }
@@ -60,7 +62,7 @@ pub fn run(config: Config) -> Result<(), String> {
     if config.profile_turns {
         scenario
             .game
-            .trace
+            .trace_mut()
             .configure_profiling(crate::sim::trace::ProfileSelection {
                 timing_only: config.profile_selection.timing_only,
                 start_turn: config.profile_selection.start_turn,
@@ -71,20 +73,20 @@ pub fn run(config: Config) -> Result<(), String> {
     let mut report = report::Report::new(&config.report, scenario.provenance.clone())?;
     let mut snapshot = analytics::providers::capture(&scenario.game, &providers, Phase::Initial);
     report.snapshot(&snapshot, &config, true)?;
-    scenario.game.trace.clear_lifecycle_changes();
-    scenario.game.trace.clear_research_changes();
+    scenario.game.trace_mut().clear_lifecycle_changes();
+    scenario.game.trace_mut().clear_research_changes();
     registry.start(&snapshot);
     let mut previous_dropped = 0;
     if scenario.has_actions() {
-        scenario.game.trace.phase(Phase::ScenarioActions);
+        scenario.game.trace_mut().phase(Phase::ScenarioActions);
         scenario.execute_actions();
         scenario.game.reconcile_lifecycle_observation();
         scenario.game.reconcile_research_observation();
         report.scenario(scenario.provenance.clone());
-        let dropped = scenario.game.trace.dropped();
+        let dropped = scenario.game.trace().dropped();
         registry.gap(dropped - previous_dropped);
         previous_dropped = dropped;
-        for event in scenario.game.trace.drain() {
+        for event in scenario.game.trace_mut().drain() {
             let retained = report.event(&event, &config)?;
             registry.event(&event, retained);
         }
@@ -92,8 +94,8 @@ pub fn run(config: Config) -> Result<(), String> {
             analytics::providers::capture(&scenario.game, &providers, Phase::ScenarioActions);
         registry.boundary(&snapshot);
         report.snapshot(&snapshot, &config, true)?;
-        scenario.game.trace.clear_lifecycle_changes();
-        scenario.game.trace.clear_research_changes();
+        scenario.game.trace_mut().clear_lifecycle_changes();
+        scenario.game.trace_mut().clear_research_changes();
     }
     report.checkpoint(
         &config,
@@ -102,7 +104,7 @@ pub fn run(config: Config) -> Result<(), String> {
         0,
         None,
         scenario.game.game_over(),
-        scenario.game.trace.dropped(),
+        scenario.game.trace().dropped(),
     )?;
     let mut turns = 0;
     let mut reason = "turn_limit";
@@ -114,13 +116,13 @@ pub fn run(config: Config) -> Result<(), String> {
         scenario.simulate_turn(turns as u32);
         scenario.game.reconcile_lifecycle_observation();
         scenario.game.reconcile_research_observation();
-        report.turn_profiles(scenario.game.trace.drain_profiles());
+        report.turn_profiles(scenario.game.trace_mut().drain_profiles());
         turns += 1;
         scenario.observe_turn(turns as u32);
-        let dropped = scenario.game.trace.dropped();
+        let dropped = scenario.game.trace().dropped();
         registry.gap(dropped - previous_dropped);
         previous_dropped = dropped;
-        for event in scenario.game.trace.drain() {
+        for event in scenario.game.trace_mut().drain() {
             let retained = report.event(&event, &config)?;
             registry.event(&event, retained);
         }
@@ -133,8 +135,8 @@ pub fn run(config: Config) -> Result<(), String> {
                 .any(|evidence| evidence.snapshot_turn == Some(snapshot.turn))
         });
         report.snapshot(&snapshot, &config, required)?;
-        scenario.game.trace.clear_lifecycle_changes();
-        scenario.game.trace.clear_research_changes();
+        scenario.game.trace_mut().clear_lifecycle_changes();
+        scenario.game.trace_mut().clear_research_changes();
         if config.stop_on_finding != "none"
             && registry.output.findings.iter().any(|f| {
                 f.status == "open"
@@ -154,7 +156,7 @@ pub fn run(config: Config) -> Result<(), String> {
                 turns,
                 None,
                 scenario.game.game_over(),
-                scenario.game.trace.dropped(),
+                scenario.game.trace().dropped(),
             )?;
             println!(
                 "Simulated {}/{} turns (game turn {}, {} cities, {} findings)",
@@ -195,7 +197,7 @@ pub fn run(config: Config) -> Result<(), String> {
         turns,
         Some(reason),
         scenario.game.game_over(),
-        scenario.game.trace.dropped(),
+        scenario.game.trace().dropped(),
     )?;
     if let Some(table) = report.profile_table() {
         eprintln!("{table}");

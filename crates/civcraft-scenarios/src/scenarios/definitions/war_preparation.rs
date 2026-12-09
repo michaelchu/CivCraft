@@ -521,7 +521,7 @@ impl ScenarioRun for ProvokedRevenge {
     }
 
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
-        for event in game.trace.pending_events() {
+        for event in game.trace().pending_events() {
             if event.kind != "diplomacy.transition"
                 || event.payload["actor"] != ATTACKER
                 || event.payload["other"] != HUMAN

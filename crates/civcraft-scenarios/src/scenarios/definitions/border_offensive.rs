@@ -256,7 +256,7 @@ impl ScenarioRun for ReinforcementAudit {
                     };
                     let distance = game.map_distance(unit.x, unit.y, target.0, target.1);
                     if let Some(direction) = EIGHT_WAY_DIRS.iter().position(|&(dx, dy)| {
-                        game.map_wrap
+                        game.map_wrap()
                             .eight_way_offset(unit.x, unit.y, dx, dy)
                             .is_some_and(|(x, y)| {
                                 game.map_distance(x, y, target.0, target.1) < distance
@@ -288,7 +288,7 @@ impl ScenarioRun for ReinforcementAudit {
         }
         let city = game.city_by_id(self.audit.target).unwrap();
         let position = game
-            .map_wrap
+            .map_wrap()
             .tiles_within_steps(city.x, city.y, 3)
             .into_iter()
             .filter_map(|(x, y, distance)| (distance > 0).then_some((x, y)))
@@ -320,7 +320,7 @@ impl ScenarioRun for ReinforcementAudit {
 
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
         if self.reinforcement_turn.is_some()
-            && game.trace.pending_events().iter().any(|event| {
+            && game.trace().pending_events().iter().any(|event| {
                 event.kind == "diplomacy.transition"
                     && event.payload["action"] == "war_deferred"
                     && event.payload["reason"] == "assembling_force"

@@ -247,7 +247,7 @@ impl ScenarioRun for IndustrialLoss {
                 })
         });
         if let Some((_, _, part)) = self.loss {
-            for event in game.trace.pending_events().iter().filter(|event| {
+            for event in game.trace().pending_events().iter().filter(|event| {
                 event.kind == "production.completed"
                     && event.entities.contains(&Entity::Civilization(CONTENDER))
                     && event.payload["item"] == part.data().name

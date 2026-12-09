@@ -129,7 +129,7 @@ impl ScenarioRun for Audit {
 
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
         let shortfalls: Vec<_> = game
-            .trace
+            .trace()
             .pending_events()
             .iter()
             .filter(|event| {
@@ -137,7 +137,7 @@ impl ScenarioRun for Audit {
             })
             .map(|event| &event.payload)
             .collect();
-        self.trace_dropped |= game.trace.dropped() > 0;
+        self.trace_dropped |= game.trace().dropped() > 0;
         let guarded = game.city_by_id(self.frontier).is_some_and(|city| {
             city.owner == OWNER
                 && game.units().iter().any(|unit| {

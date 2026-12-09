@@ -82,7 +82,10 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.finish();
     let mut scientific = game.clone();
     WorldBuilder::new(&mut scientific).civilization_identity(SUBJECT, "korea");
-    scientific.trace = Collector::enabled(EVENTS.iter().map(|kind| (*kind).into()).collect(), 1024);
+    scientific.set_trace(Collector::enabled(
+        EVENTS.iter().map(|kind| (*kind).into()).collect(),
+        1024,
+    ));
     (
         game,
         Box::new(Comparison {
@@ -107,7 +110,7 @@ struct Outcomes {
 
 impl Outcomes {
     fn observe(&mut self, game: &Simulation, turn: u32) -> Value {
-        self.dropped_events |= game.trace.dropped() > 0;
+        self.dropped_events |= game.trace().dropped() > 0;
         let player = &game.players()[SUBJECT];
         let border = game
             .observe_diplomacy()
@@ -126,7 +129,7 @@ impl Outcomes {
         let mut rushed = Vec::new();
         let mut trades = Vec::new();
         for event in game
-            .trace
+            .trace()
             .pending_events()
             .iter()
             .filter(|event| event.entities.contains(&Entity::Civilization(SUBJECT)))
@@ -208,7 +211,7 @@ impl ScenarioRun for Comparison {
         self.reached_game_over = game.game_over().is_some();
         let rome = self.rome.observe(game, turn);
         let korea = self.korea.observe(&self.scientific, turn);
-        self.scientific.trace.drain();
+        self.scientific.trace_mut().drain();
         json!({"rome": rome, "korea": korea})
     }
 

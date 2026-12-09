@@ -126,8 +126,8 @@ impl ScenarioRun for Audit {
         ];
     }
     fn observe_turn(&mut self, g: &Simulation, completed: u32) -> Value {
-        self.dropped |= g.trace.dropped() > 0;
-        for event in g.trace.pending_events() {
+        self.dropped |= g.trace().dropped() > 0;
+        for event in g.trace().pending_events() {
             if self.last_sequence.is_some_and(|s| event.sequence <= s) {
                 continue;
             }
@@ -214,7 +214,10 @@ mod tests {
                 unreachable!()
             };
             let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
-            g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
+            g.set_trace(crate::sim::trace::Collector::enabled(
+                ["*".into()].into(),
+                10000,
+            ));
             audit.before_turn(&mut g, 0);
             g.simulate_turn();
             audit.comparison_game().unwrap().simulate_turn();

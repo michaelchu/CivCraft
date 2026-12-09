@@ -257,15 +257,15 @@ pub struct HumanBuildPreferences {
 /// The save module defines the disk representation and initializes derived state on load.
 #[derive(Clone, Default)]
 pub struct Simulation {
-    pub trace: trace::Collector,
+    trace: trace::Collector,
     /// Full caller-provided campaign/game seed used as the reproducible world ID.
-    pub world_seed: u64,
+    world_seed: u64,
     /// 32-bit map seed drawn from the initialized Freeciv gameplay stream.
-    pub map_seed: u32,
-    pub civilization_count: usize,
+    map_seed: u32,
+    civilization_count: usize,
     /// Settings chosen at the start of the campaign.
-    pub game_rules: GameRules,
-    pub map_wrap: MapWrap,
+    game_rules: GameRules,
+    map_wrap: MapWrap,
     tiles: Vec<Tile>,
     units: Vec<Unit>,
     cities: Vec<City>,
@@ -363,6 +363,42 @@ fn combat_win_chance(
         accumulated += binomial_term;
     }
     (accumulated * defender_round_loss).clamp(0.0, 1.0)
+}
+
+/// Campaign setup and the trace stream, read through narrow accessors so the
+/// fields stay private to the simulation.
+impl Simulation {
+    /// Full caller-provided campaign seed, the reproducible world ID.
+    pub fn world_seed(&self) -> u64 {
+        self.world_seed
+    }
+    /// 32-bit map seed drawn from the initialized Freeciv gameplay stream.
+    pub fn map_seed(&self) -> u32 {
+        self.map_seed
+    }
+    /// Regular civilizations in this campaign (barbarians excluded).
+    pub fn civilization_count(&self) -> usize {
+        self.civilization_count
+    }
+    /// Settings chosen at the start of the campaign.
+    pub fn game_rules(&self) -> &GameRules {
+        &self.game_rules
+    }
+    pub fn map_wrap(&self) -> MapWrap {
+        self.map_wrap
+    }
+    /// The trace and profiling stream, for reading recorded events.
+    pub fn trace(&self) -> &trace::Collector {
+        &self.trace
+    }
+    /// The trace stream, for draining events and configuring profiling.
+    pub fn trace_mut(&mut self) -> &mut trace::Collector {
+        &mut self.trace
+    }
+    /// Replaces the trace stream, e.g. to enable tracing for a run.
+    pub fn set_trace(&mut self, trace: trace::Collector) {
+        self.trace = trace;
+    }
 }
 
 impl Simulation {

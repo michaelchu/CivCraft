@@ -100,7 +100,7 @@ fn axis(wrap: MapWrap, from: (i32, i32), direction: usize, steps: usize) -> Vec<
 /// reaches it, then to the one with more culture, then to the older city. A
 /// city's own tile is always its own, and no other city may take it.
 fn rule_holds(game: &Simulation) -> bool {
-    let wrap = game.map_wrap;
+    let wrap = game.map_wrap();
     let cities = game.cities();
     let radii: Vec<_> = cities
         .iter()
@@ -175,7 +175,7 @@ fn pair(
 
 fn setup_contests(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = prepared(map, true);
-    let wrap = game.map_wrap;
+    let wrap = game.map_wrap();
     let mut world = WorldBuilder::new(&mut game);
     capitals(&mut world);
 
@@ -423,7 +423,7 @@ fn set_ocean(
 fn setup_land_claims(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // Nothing is known at the start, so claims can be seen to reveal terrain.
     let mut game = prepared(map, false);
-    let wrap = game.map_wrap;
+    let wrap = game.map_wrap();
     let coast = (6, 14);
     let island = (20, 14);
     let unseen = (14, 28);
@@ -469,7 +469,7 @@ struct LandAudit {
 /// Map tiles inside a city's border shape, with wrapping applied and tiles
 /// beyond the poles dropped.
 fn shape_tiles(game: &Simulation, center: (i32, i32), radius: i32) -> Vec<(i32, i32)> {
-    let wrap = game.map_wrap;
+    let wrap = game.map_wrap();
     let mut tiles = Vec::new();
     for y in 0..wrap.height() {
         for x in 0..wrap.width() {
@@ -529,7 +529,7 @@ impl ScenarioRun for LandAudit {
 
         let seam = claimed(3, 3).is_some_and(|(tiles, all)| {
             all && tiles.len() == 45
-                && tiles.iter().any(|&(x, _)| x >= game.map_wrap.width() - 3)
+                && tiles.iter().any(|&(x, _)| x >= game.map_wrap().width() - 3)
                 && tiles.iter().any(|&(x, _)| x <= 2)
         });
         self.seam.push(seam);
@@ -587,7 +587,7 @@ impl ScenarioRun for LandAudit {
 
 fn setup_city_loss(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = prepared(map, true);
-    let wrap = game.map_wrap;
+    let wrap = game.map_wrap();
     let mut world = WorldBuilder::new(&mut game);
     capitals(&mut world);
     // Both pairs: the human city has more culture and owns the middle tile.

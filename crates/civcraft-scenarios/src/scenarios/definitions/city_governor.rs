@@ -161,8 +161,8 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
     {
         // Prefer a legal nearby site to exercise overlapping work radii.
         let mut sites = Vec::new();
-        for sy in 0..game.map_wrap.height() {
-            for sx in 0..game.map_wrap.width() {
+        for sy in 0..game.map_wrap().height() {
+            for sx in 0..game.map_wrap().width() {
                 let distance = game.map_distance(x, y, sx, sy);
                 if (3..=7).contains(&distance)
                     && game.can_found_at(sx, sy)
@@ -276,7 +276,7 @@ impl ScenarioRun for CampaignAudit {
 
     fn observe_turn(&mut self, game: &Simulation, completed_turns: u32) -> Value {
         self.human_seat &= !game.players()[HUMAN].ai;
-        self.complete_trace &= game.trace.dropped() == 0;
+        self.complete_trace &= game.trace().dropped() == 0;
         let cities: Vec<_> = game
             .cities_owned_by(HUMAN)
             .map(|city| CitySample::capture(game, city))
@@ -285,7 +285,7 @@ impl ScenarioRun for CampaignAudit {
         let mut releases = Vec::new();
         let mut growth = Vec::new();
         for event in game
-            .trace
+            .trace()
             .pending_events()
             .iter()
             .filter(|event| event.entities.contains(&trace::Entity::Civilization(HUMAN)))

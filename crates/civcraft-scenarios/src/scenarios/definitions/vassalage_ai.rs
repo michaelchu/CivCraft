@@ -230,8 +230,8 @@ impl ScenarioRun for Audit {
         }
     }
     fn observe_turn(&mut self, game: &Simulation, completed: u32) -> Value {
-        self.dropped |= game.trace.dropped() > 0;
-        for event in game.trace.pending_events() {
+        self.dropped |= game.trace().dropped() > 0;
+        for event in game.trace().pending_events() {
             if self
                 .last_sequence
                 .is_some_and(|last| event.sequence <= last)
@@ -361,13 +361,13 @@ mod tests {
         ] {
             let (mut game, mut audit) =
                 setup(crate::test_support::seeded_map(), case, master, subject);
-            game.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
+            game.set_trace(trace::Collector::enabled(["*".to_owned()].into(), 10000));
             let mut observations = Vec::new();
             for completed in 0..case.turns() {
                 audit.before_turn(&mut game, completed);
                 game.simulate_turn();
                 observations.push(audit.observe_turn(&game, completed + 1));
-                game.trace.drain();
+                game.trace_mut().drain();
             }
             for check in audit.finish(case.turns()) {
                 if !check.passed {

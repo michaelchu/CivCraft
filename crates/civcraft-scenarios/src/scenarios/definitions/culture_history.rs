@@ -22,7 +22,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let ruleset_history = game.city_history(city) == Some(1)
         && game.city_culture_score(game.city_by_id(city).unwrap()) == 1
         && game.civilization_culture(HUMAN) == 1;
-    let mut conquest = Simulation::new(crate::mapgen::generate(game.world_seed));
+    let mut conquest = Simulation::new(crate::mapgen::generate(game.world_seed()));
     let mut world = WorldBuilder::new(&mut conquest);
     world.clear_units_and_cities();
     world.founding_city(HUMAN, (10, 24));

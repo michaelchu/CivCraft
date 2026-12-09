@@ -271,7 +271,7 @@ mod tests {
             game.can_launch_nuclear_strike_at(rome_tact, 20, 22),
             "rome tactical cannot launch at (20,22): moves={} dist={}",
             rome_tact.moves_left,
-            game.map_wrap
+            game.map_wrap()
                 .step_distance(rome_tact.x, rome_tact.y, 20, 22),
         );
         assert!(

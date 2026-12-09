@@ -40,7 +40,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             technologies: None,
         }),
     );
-    let wrap = game.map_wrap;
+    let wrap = game.map_wrap();
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(80, -1000);
     world.map_surface(TileSurface {
@@ -117,7 +117,7 @@ impl ScenarioRun for Audit {
         self.midpoint_follows_culture
             .push(strong_city == Some(self.strong));
         let ring: Vec<_> = game
-            .map_wrap
+            .map_wrap()
             .eight_way_neighbors(self.weak_position.0, self.weak_position.1)
             .collect();
         // Tiles nearer the small city stay with it, whatever the other city's

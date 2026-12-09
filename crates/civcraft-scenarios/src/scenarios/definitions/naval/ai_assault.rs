@@ -286,9 +286,9 @@ impl ScenarioRun for SecondWave {
             .iter()
             .filter_map(|&id| game.unit_by_id(id))
             .collect();
-        self.trace_dropped |= game.trace.dropped() > 0;
+        self.trace_dropped |= game.trace().dropped() > 0;
         self.counterattack_losses += game
-            .trace
+            .trace()
             .pending_events()
             .iter()
             .filter(|event| {

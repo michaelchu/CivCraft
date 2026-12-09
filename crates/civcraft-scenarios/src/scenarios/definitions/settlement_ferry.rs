@@ -39,7 +39,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             },
         ],
     );
-    let map = game.map_wrap;
+    let map = game.map_wrap();
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(16, -3000);
     // Keep the expedition's production choices focused on ordinary units and improvements.
@@ -155,7 +155,7 @@ impl ScenarioRun for Voyage {
                 self.ferry_queued.get_or_insert(turn);
             }
             for event in game
-                .trace
+                .trace()
                 .pending_events()
                 .iter()
                 .filter(|event| event.kind == "lifecycle.changed")
@@ -199,7 +199,7 @@ impl ScenarioRun for Voyage {
                         let y = p["city"]["y"].as_i64().unwrap() as i32;
                         if self.founder_consumed == Some((x, y))
                             && game
-                                .map_wrap
+                                .map_wrap()
                                 .step_distance(x, y, self.island.0, self.island.1)
                                 <= 2
                         {
@@ -235,7 +235,7 @@ impl ScenarioRun for Voyage {
             "island_founded_turn": self.colony.map(|(_, turn)| turn),
             "units": game.units().iter().filter(|unit| unit.owner == OWNER).map(|unit|
                 json!({"id":unit.id,"kind":unit.kind.name(),"position":[unit.x,unit.y],"transport":unit.transport})).collect::<Vec<_>>(),
-            "dropped_events": game.trace.dropped(),
+            "dropped_events": game.trace().dropped(),
         })
     }
 
@@ -273,14 +273,14 @@ mod tests {
         for seed in [1, 18, 42, 42] {
             let (mut game, mut runtime) = SCENARIO.start(crate::mapgen::generate(seed));
             assert!(!runtime.has_actions());
-            game.trace = Collector::enabled(
+            game.set_trace(Collector::enabled(
                 runtime
                     .trace_kinds()
                     .iter()
                     .map(|kind| (*kind).to_owned())
                     .collect(),
                 10000,
-            );
+            ));
             let mut observations = Vec::new();
             for turn in 1..=DEADLINE {
                 assert!(
@@ -289,7 +289,7 @@ mod tests {
                 );
                 game.simulate_turn();
                 observations.push(runtime.observe_turn(&game, turn));
-                game.trace.drain();
+                game.trace_mut().drain();
             }
             let checks = runtime.finish(DEADLINE);
             assert_eq!(checks.len(), 3);

@@ -53,9 +53,10 @@ impl WorldProvenance {
         settings: Option<serde_json::Value>,
     ) -> Self {
         Self {
-            seed: game.world_seed,
-            size: size
-                .unwrap_or_else(|| MapSize::Custom(game.map_wrap.width(), game.map_wrap.height())),
+            seed: game.world_seed(),
+            size: size.unwrap_or_else(|| {
+                MapSize::Custom(game.map_wrap().width(), game.map_wrap().height())
+            }),
             generator,
             settings,
         }
@@ -112,7 +113,7 @@ impl Run {
     pub fn simulate_turn(&mut self, completed_turns: u32) {
         if let Some(campaign) = &mut self.runtime {
             self.game
-                .trace
+                .trace_mut()
                 .phase(crate::sim::trace::Phase::ScenarioActions);
             campaign.before_turn(&mut self.game, completed_turns);
         }

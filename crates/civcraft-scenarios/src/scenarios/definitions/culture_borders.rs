@@ -25,7 +25,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     for _ in 0..3 {
         let previous = *path.last().unwrap();
         path.push(
-            game.map_wrap
+            game.map_wrap()
                 .eight_way_neighbor(previous.0, previous.1, 3)
                 .unwrap(),
         );

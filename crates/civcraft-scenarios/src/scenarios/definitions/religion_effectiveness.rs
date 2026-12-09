@@ -63,7 +63,7 @@ fn setup(map: GeneratedMap, saturated: bool) -> (Simulation, Box<dyn ScenarioRun
         for source in sources {
             let source = g.city_by_id(source).unwrap();
             assert!(
-                g.map_wrap
+                g.map_wrap()
                     .step_distance(source.x, source.y, target.x, target.y)
                     <= 4,
                 "every saturated target must receive all three sources"
@@ -153,8 +153,8 @@ impl ScenarioRun for Audit {
             .targets
             .iter()
             .all(|id| g.city_dominant_faith(*id) == Some(2));
-        self.dropped |= g.trace.dropped() > 0;
-        for e in g.trace.pending_events() {
+        self.dropped |= g.trace().dropped() > 0;
+        for e in g.trace().pending_events() {
             if self.last_sequence.is_some_and(|s| e.sequence <= s) {
                 continue;
             }
@@ -212,12 +212,15 @@ mod tests {
                 unreachable!()
             };
             let (mut g, mut audit) = setup(crate::mapgen::generate(seed));
-            g.trace = crate::sim::trace::Collector::enabled(["*".into()].into(), 10000);
+            g.set_trace(crate::sim::trace::Collector::enabled(
+                ["*".into()].into(),
+                10000,
+            ));
             for n in 0..turns {
                 g.simulate_turn();
                 audit.comparison_game().unwrap().simulate_turn();
                 audit.observe_turn(&g, n + 1);
-                g.trace.drain();
+                g.trace_mut().drain();
             }
             for c in audit.finish(turns) {
                 if !c.passed {
