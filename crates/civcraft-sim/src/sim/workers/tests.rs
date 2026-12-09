@@ -616,3 +616,58 @@ fn automated_human_worker_ends_automation_when_no_terrain_work_remains() {
         "automation ends once no terrain work is found"
     );
 }
+
+/// Values a Grassland tile beside player 1's capital as mined and as
+/// irrigated, under the worker valuation government.
+fn grassland_mine_and_irrigation_values(game: &mut Simulation) -> (f32, f32) {
+    let city = game.cities[0].clone();
+    let position = offset_native_by_map(city.x, city.y, 1, 0);
+    let mut mined = game.tile(position.0, position.1).clone();
+    mined.mine = true;
+    let mut irrigated = game.tile(position.0, position.1).clone();
+    irrigated.irrigation = true;
+    (
+        game.worker_tile_value(&city, position, mined),
+        game.worker_tile_value(&city, position, irrigated),
+    )
+}
+
+#[test]
+fn despots_mine_grassland_until_a_better_government_is_in_sight() {
+    let mut game = game();
+    game.create_city(1, 10, 20);
+    let monarchy = super::super::Government::MONARCHY.requirement().unwrap();
+    assert_eq!(
+        game.players[1].government,
+        super::super::Government::DESPOTISM
+    );
+    assert!(!game.has_tech(1, monarchy));
+    game.players[1].researching = Tech::BRONZE_WORKING;
+    game.players[1].research_goal = Tech::BRONZE_WORKING;
+
+    // Despotism caps irrigated Grassland at two food, so the mine's shield
+    // wins: Civ III's "mine green, irrigate brown".
+    assert_eq!(
+        game.worker_valuation_government(1),
+        super::super::Government::DESPOTISM
+    );
+    let (mined, irrigated) = grassland_mine_and_irrigation_values(&mut game);
+    assert!(mined > irrigated, "{mined} > {irrigated}");
+
+    // Once Monarchy is the research goal the mine would soon want replacing,
+    // so the workers value Grassland as a Monarchy would and irrigate it.
+    game.players[1].research_goal = monarchy;
+    assert_eq!(
+        game.worker_valuation_government(1),
+        super::super::Government::MONARCHY
+    );
+    let (mined, irrigated) = grassland_mine_and_irrigation_values(&mut game);
+    assert!(irrigated > mined, "{irrigated} > {mined}");
+
+    // Other governments value improvements under themselves.
+    game.players[1].government = super::super::Government::REPUBLIC;
+    assert_eq!(
+        game.worker_valuation_government(1),
+        super::super::Government::REPUBLIC
+    );
+}

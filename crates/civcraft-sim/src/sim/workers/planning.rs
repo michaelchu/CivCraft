@@ -1,6 +1,8 @@
 //! Candidate scoring and plan construction for the parent automation system.
 
-use super::super::{ACTIVITY_FACTOR, City, Contamination, Tile, map_to_native, native_to_map};
+use super::super::{
+    ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
+};
 use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
@@ -439,12 +441,13 @@ impl Simulation {
         // Infrastructure caches evaluate a virtual tile. Swapping without
         // callbacks likewise leaves ownership, units, activity and RNG intact.
         let original = std::mem::replace(self.tile_mut(position.0, position.1), tile);
-        let (food, shield, trade) = self.city_tile_yields(
+        let (food, shield, trade) = self.city_tile_yields_under_government(
             city,
             position.0,
             position.1,
             (city.x, city.y) == position,
             None,
+            self.worker_valuation_government(city.owner),
         );
         *self.tile_mut(position.0, position.1) = original;
         let mut value = (food * 30) as f32;
@@ -460,6 +463,33 @@ impl Simulation {
             value += 9.0;
         }
         value
+    }
+
+    /// The government whose tile yields value terrain improvements, which
+    /// outlast it. Despotism takes one from any tile output above two, so
+    /// irrigating plain Grassland gains nothing and mining it looks better:
+    /// Civ III players do "mine green, irrigate brown" there, then irrigate
+    /// once they can leave. A despot that knows, researches or targets a
+    /// government without that penalty values improvements under it, so its
+    /// workers stop laying mines it will want irrigated.
+    pub(super) fn worker_valuation_government(&self, owner: usize) -> Government {
+        let player = &self.players[owner];
+        let current = player.government;
+        if !matches!(current, Government::ANARCHY | Government::DESPOTISM) {
+            return current;
+        }
+        Government::all()
+            .filter(|&government| {
+                !matches!(government, Government::ANARCHY | Government::DESPOTISM)
+            })
+            .find(|&government| {
+                government.requirement().is_some_and(|tech| {
+                    self.has_tech(owner, tech)
+                        || player.researching == tech
+                        || player.research_goal == tech
+                })
+            })
+            .unwrap_or(current)
     }
 
     fn cached_worker_road_rail_projection(
