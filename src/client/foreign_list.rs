@@ -75,7 +75,10 @@ pub(super) struct ForeignArt {
 }
 
 impl ForeignArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let texture =
             |path: &std::path::Path| crate::client::ui::pcx_texture(path, &crate::client::ui::KEYS);
         let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?);
@@ -96,8 +99,8 @@ impl ForeignArt {
             tabs: art("Advisors/foreignTAB")?,
             highlight: art("Advisors/leader_highlight")?,
             advisor: art("SmallHeads/popupFOREIGN")?,
-            speech: crate::client::ui::speech_art(media)?,
-            exit: crate::client::ui::exit_art(media)?,
+            speech: chrome.speech.clone(),
+            exit: chrome.exit.clone(),
             orbs: art("buttonsFINAL")?,
             labels: script_text::labels(
                 &script_text::read(media, "labels.txt")?,

@@ -43,7 +43,10 @@ pub(super) struct MenuArt {
 }
 
 impl MenuArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let image = |name: &str| {
             crate::client::ui::pcx_image(
                 &media.resolve(&format!("Art/{name}.pcx"))?,
@@ -69,7 +72,7 @@ impl MenuArt {
             parchment: texture(&image("PopUpandMenuBackground")?),
             orbs: texture(&image("buttonsFINAL")?),
             ok_cancel: texture(&image("X-o_ALLstates-sprite")?),
-            preferences: PreferencesArt::load(media)?,
+            preferences: PreferencesArt::load(media, chrome)?,
         })
     }
 }

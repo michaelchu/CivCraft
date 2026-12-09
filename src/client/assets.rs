@@ -113,8 +113,28 @@ pub(crate) fn window_conf() -> Conf {
 /// The action name of the cue for a new era.
 pub(super) const ERA_CHANGE: &str = "ERA_CHANGE";
 
+/// The advisor-screen furniture every screen shares, loaded once: the exit
+/// button, the advisor's speech bubble and the scroll arrows. Textures are
+/// handles, so a screen's art clones them instead of loading its own copy.
+pub(super) struct UiChrome {
+    pub(super) exit: Texture2D,
+    pub(super) speech: Texture2D,
+    pub(super) scroll: Texture2D,
+}
+
+impl UiChrome {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        Ok(Self {
+            exit: super::ui::exit_art(media)?,
+            speech: super::ui::speech_art(media)?,
+            scroll: super::ui::scroll_art(media)?,
+        })
+    }
+}
+
 pub(crate) struct Assets {
     media: Arc<MediaResolver>,
+    chrome: UiChrome,
     era: OnceCell<super::era_splash::EraArt>,
     era_sound: Option<std::path::PathBuf>,
     pub(super) art_tileset: super::tileset::ArtTileset,
@@ -153,42 +173,42 @@ impl Assets {
 
     pub(super) fn standings(&self) -> &super::standings::StandingsArt {
         self.standings.get_or_init(|| {
-            super::standings::StandingsArt::load(&self.media)
+            super::standings::StandingsArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load standings art: {error}"))
         })
     }
 
     pub(super) fn demographics(&self) -> &super::demographics::DemographicsArt {
         self.demographics.get_or_init(|| {
-            super::demographics::DemographicsArt::load(&self.media)
+            super::demographics::DemographicsArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load demographics art: {error}"))
         })
     }
 
     pub(super) fn ranking(&self) -> &super::ranking::RankingArt {
         self.ranking.get_or_init(|| {
-            super::ranking::RankingArt::load(&self.media)
+            super::ranking::RankingArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load ranking art: {error}"))
         })
     }
 
     pub(super) fn verdict(&self) -> &super::verdict::VerdictArt {
         self.verdict.get_or_init(|| {
-            super::verdict::VerdictArt::load(&self.media)
+            super::verdict::VerdictArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load verdict art: {error}"))
         })
     }
 
     pub(super) fn espionage(&self) -> &super::espionage_view::EspionageArt {
         self.espionage.get_or_init(|| {
-            super::espionage_view::EspionageArt::load(&self.media)
+            super::espionage_view::EspionageArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load espionage art: {error}"))
         })
     }
 
     pub(super) fn spaceship(&self) -> &super::spaceship_view::SpaceshipArt {
         self.spaceship.get_or_init(|| {
-            super::spaceship_view::SpaceshipArt::load(&self.media)
+            super::spaceship_view::SpaceshipArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load spaceship art: {error}"))
         })
     }
@@ -279,18 +299,20 @@ impl Assets {
                 .lookup(&format!("Art/Animations/Trajectory/{name}.wav"))?
                 .map(|found| found.path);
         }
+        let chrome = UiChrome::load(&context.media)?;
         let research = super::research_art::ResearchArt::load(&context.media)?;
-        let domestic = super::city_list::DomesticArt::load(&context.media)?;
-        let military = super::unit_list::MilitaryArt::load(&context.media)?;
-        let culture = super::culture_list::CultureArt::load(&context.media)?;
+        let domestic = super::city_list::DomesticArt::load(&context.media, &chrome)?;
+        let military = super::unit_list::MilitaryArt::load(&context.media, &chrome)?;
+        let culture = super::culture_list::CultureArt::load(&context.media, &chrome)?;
         let advisor_tabs = super::advisor_tabs::AdvisorTabs::load(&context.media)?;
-        let trade = super::trade_list::TradeArt::load(&context.media)?;
-        let foreign = super::foreign_list::ForeignArt::load(&context.media)?;
-        let menu = super::main_menu::MenuArt::load(&context.media)?;
+        let trade = super::trade_list::TradeArt::load(&context.media, &chrome)?;
+        let foreign = super::foreign_list::ForeignArt::load(&context.media, &chrome)?;
+        let menu = super::main_menu::MenuArt::load(&context.media, &chrome)?;
         let console = super::hud::ConsoleArt::load(&context.media)?;
-        let city_screen = super::city_screen::CityScreenArt::load(&context.media)?;
+        let city_screen = super::city_screen::CityScreenArt::load(&context.media, &chrome)?;
         Ok(Self {
             media: context.media.clone(),
+            chrome,
             art_tileset,
             domestic,
             military,

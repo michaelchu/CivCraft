@@ -257,14 +257,17 @@ pub(super) struct PreferencesArt {
 }
 
 impl PreferencesArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let texture = |name: &str| {
             crate::client::ui::pcx_texture(&media.resolve(name)?, &crate::client::ui::KEYS)
         };
         Ok(Self {
             background: texture("civ3PTW/Art/interface/x_pref background.pcx")?,
             checks: texture("Conquests/Art/3checkboxes-USE.pcx")?,
-            scroll: crate::client::ui::scroll_art(media)?,
+            scroll: chrome.scroll.clone(),
             words: Words::read(&super::script_text::read(media, "labels.txt")?),
         })
     }

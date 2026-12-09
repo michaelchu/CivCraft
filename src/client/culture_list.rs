@@ -24,15 +24,18 @@ pub(super) struct CultureArt {
 }
 
 impl CultureArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         let keyed = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             screen: art("Advisors/culture", &[])?,
             meter: keyed("Advisors/cultureometer")?,
             advisor: keyed("SmallHeads/popupCULTURE")?,
-            speech: crate::client::ui::speech_art(media)?,
-            exit: crate::client::ui::exit_art(media)?,
+            speech: chrome.speech.clone(),
+            exit: chrome.exit.clone(),
         })
     }
 }

@@ -131,7 +131,10 @@ impl CityScreenArt {
         }
     }
 
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str| crate::client::ui::art(media, name);
         let buildings = match super::script_text::read_optional(media, "PediaIcons.txt")? {
             Some(text) => building_rows(&text),
@@ -145,7 +148,7 @@ impl CityScreenArt {
             icons: art("city screen/CityIcons")?,
             arrows: art("city screen/cityMgmtButtons")?,
             close: art("city screen/XandView")?,
-            scroll: crate::client::ui::scroll_art(media)?,
+            scroll: chrome.scroll.clone(),
             luxuries: art("city screen/luxuryicons_small")?,
             tile_info: crate::client::ui::art(&media.base_policy(), "TileInfo")?,
             build: art("city screen/ProdButton")?,
