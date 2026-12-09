@@ -127,6 +127,8 @@ version = "0.6.0"
 dependencies = [
  "assert_cmd",
  "bincode",
+ "civcraft-mapgen",
+ "civcraft-rules",
  "image 0.25.10",
  "image-compare",
  "lewton",
@@ -135,6 +137,33 @@ dependencies = [
  "serde_json",
  "symphonia",
  "toml",
+]
+
+[[package]]
+name = "civcraft-mapgen"
+version = "0.6.0"
+dependencies = [
+ "bincode",
+ "civcraft-rules",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "civcraft-rules"
+version = "0.6.0"
+dependencies = [
+ "bincode",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "civcraft-tools"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

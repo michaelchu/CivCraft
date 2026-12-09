@@ -1,44 +1,7 @@
 //! Campaign tile state and its simulation-specific helpers.
 
-use crate::rules::Tech;
 use crate::sim::PLAYER_SLOTS;
 use crate::world::{Resource, Terrain, TerrainBase};
-
-impl Resource {
-    /// Strategic resources are present from map generation, but their map icon
-    /// stays hidden until the civilization discovers the revealing technology.
-    /// Bonus and luxury resources are visible from the start.
-    pub(crate) fn visibility_tech(self) -> Option<Tech> {
-        match self {
-            Self::Aluminum => Some(Tech::ROCKETRY),
-            Self::Coal => Some(Tech::STEAM_POWER),
-            Self::Horses => Some(Tech::THE_WHEEL),
-            Self::Iron => Some(Tech::IRON_WORKING),
-            Self::Oil => Some(Tech::REFINING),
-            Self::Rubber => Some(Tech::REPLACEABLE_PARTS),
-            Self::Saltpeter => Some(Tech::GUNPOWDER),
-            Self::Uranium => Some(Tech::FISSION),
-            Self::Dyes
-            | Self::Furs
-            | Self::Gems
-            | Self::Incense
-            | Self::Ivory
-            | Self::Silk
-            | Self::Spice
-            | Self::Wine
-            | Self::Cattle
-            | Self::Fish
-            | Self::Gold
-            | Self::Game
-            | Self::Oasis
-            | Self::Sugar
-            | Self::Tobacco
-            | Self::TropicalFruit
-            | Self::Whales
-            | Self::Wheat => None,
-        }
-    }
-}
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Tile {

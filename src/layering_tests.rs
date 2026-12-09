@@ -63,8 +63,19 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("world_setup", &["mapgen", "world"]),
 ];
 
-fn source_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+fn workspace_roots() -> Vec<PathBuf> {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut roots = vec![manifest.join("src")];
+    if let Ok(entries) = fs::read_dir(manifest.join("crates")) {
+        for entry in entries.flatten() {
+            let src = entry.path().join("src");
+            if src.is_dir() {
+                roots.push(src);
+            }
+        }
+    }
+    roots.sort();
+    roots
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -327,37 +338,38 @@ fn crate_modules_named(text: &str, known: &BTreeSet<&str>) -> BTreeSet<String> {
 }
 
 fn collect_edges(include_tests: bool) -> BTreeMap<String, BTreeMap<String, String>> {
-    let root = source_root();
     let known: BTreeSet<&str> = ALLOWED.iter().map(|(name, _)| *name).collect();
-    let mut files = Vec::new();
-    rust_files(&root, &mut files);
     let mut edges: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for path in files {
-        let relative = path.strip_prefix(&root).unwrap();
-        let top = relative
-            .components()
-            .next()
-            .unwrap()
-            .as_os_str()
-            .to_string_lossy()
-            .trim_end_matches(".rs")
-            .to_string();
-        if !known.contains(top.as_str()) || (!include_tests && is_test_file(relative)) {
-            continue;
-        }
-        let raw = fs::read_to_string(&path).unwrap();
-        let text = if include_tests {
-            blank_literals(&raw)
-        } else {
-            production_text(&raw)
-        };
-        for target in crate_modules_named(&text, &known) {
-            if target != top {
-                edges
-                    .entry(top.clone())
-                    .or_default()
-                    .entry(target)
-                    .or_insert_with(|| relative.display().to_string());
+    for root in workspace_roots() {
+        let mut files = Vec::new();
+        rust_files(&root, &mut files);
+        for path in files {
+            let relative = path.strip_prefix(&root).unwrap();
+            let top = relative
+                .components()
+                .next()
+                .unwrap()
+                .as_os_str()
+                .to_string_lossy()
+                .trim_end_matches(".rs")
+                .to_string();
+            if !known.contains(top.as_str()) || (!include_tests && is_test_file(relative)) {
+                continue;
+            }
+            let raw = fs::read_to_string(&path).unwrap();
+            let text = if include_tests {
+                blank_literals(&raw)
+            } else {
+                production_text(&raw)
+            };
+            for target in crate_modules_named(&text, &known) {
+                if target != top {
+                    edges
+                        .entry(top.clone())
+                        .or_default()
+                        .entry(target)
+                        .or_insert_with(|| relative.display().to_string());
+                }
             }
         }
     }
@@ -482,13 +494,18 @@ fn declared_module(line: &str) -> Option<String> {
 
 #[test]
 fn every_top_level_module_is_listed() {
-    let lib = fs::read_to_string(source_root().join("lib.rs")).unwrap();
     let known: BTreeSet<&str> = ALLOWED.iter().map(|(name, _)| *name).collect();
-    let declared: Vec<String> = lib
-        .lines()
-        .filter_map(declared_module)
-        .filter(|name| name != "test_support" && !name.starts_with("layering"))
-        .collect();
+    let mut declared = Vec::new();
+    for root in workspace_roots() {
+        let lib_path = root.join("lib.rs");
+        if let Ok(lib) = fs::read_to_string(&lib_path) {
+            declared.extend(
+                lib.lines()
+                    .filter_map(declared_module)
+                    .filter(|name| name != "test_support" && !name.starts_with("layering")),
+            );
+        }
+    }
     let missing: Vec<_> = declared
         .iter()
         .filter(|name| !known.contains(name.as_str()))

@@ -1,0 +1,15 @@
+[package]
+name = "civcraft-tools"
+version = "0.6.0"
+edition = "2024"
+
+[[bin]]
+name = "ramp_report"
+path = "src/ramp_report.rs"
+
+[[bin]]
+name = "profile_diff"
+path = "src/profile_diff.rs"
+
+[dependencies]
+serde_json.workspace = true

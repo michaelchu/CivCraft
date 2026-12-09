@@ -17,17 +17,17 @@ mod client;
 #[cfg(feature = "desktop")]
 mod desktop;
 mod headless;
-mod map_palette;
-mod mapgen;
+use civcraft_mapgen as mapgen;
+use civcraft_mapgen::world_setup;
+use civcraft_rules as rules;
+use civcraft_rules::map_palette;
+use civcraft_rules::random;
+use civcraft_rules::world;
 mod paths;
-mod random;
-mod rules;
 mod scenarios;
 mod sim;
 #[cfg(feature = "desktop")]
 mod visual_test;
-mod world;
-mod world_setup;
 
 #[cfg(feature = "desktop")]
 pub use desktop::run_desktop;
