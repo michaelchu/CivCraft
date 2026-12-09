@@ -1030,9 +1030,14 @@ impl Simulation {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 fn espionage_test_game() -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
+    espionage_test_game_with_map(crate::test_support::seeded_map())
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn espionage_test_game_with_map(map: crate::world::GeneratedMap) -> Simulation {
+    let mut game = Simulation::new(map);
     game.units.clear();
     game.cities.clear();
     game.create_city(HUMAN, 5, 5);
@@ -1059,8 +1064,8 @@ fn espionage_test_game() -> Simulation {
 #[cfg(any(test, feature = "test-support"))]
 impl Simulation {
     /// A player able to run any mission against the first rival.
-    pub fn espionage_ready_game(embassy: bool, spy: bool) -> Self {
-        let mut game = espionage_test_game();
+    pub fn espionage_ready_game(map: crate::world::GeneratedMap, embassy: bool, spy: bool) -> Self {
+        let mut game = espionage_test_game_with_map(map);
         game.players[HUMAN].gold = 1_000_000;
         let relation = game
             .diplomacy

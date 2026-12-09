@@ -1,6 +1,5 @@
 //! Unit action and upkeep integration checks.
 #[cfg(test)]
-#[cfg(test)]
 mod tests {
     use super::super::{
         Government, HUMAN, MoveResult, Pact, Simulation, Terrain, UnitKind, offset_native_by_map,

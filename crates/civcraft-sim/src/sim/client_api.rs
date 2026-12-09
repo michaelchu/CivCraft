@@ -54,6 +54,14 @@ fn cached_projection_value<K: Eq, V>(
     cached_projection(cache, key, || Some(build())).expect("infallible projection")
 }
 
+/// Structured result of applying a client command, carrying any newly emitted
+/// notification texts tracked by monotonic notification ID rather than slice length.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandOutcome {
+    pub accepted: bool,
+    pub notifications: Vec<String>,
+}
+
 /// Completed worker-owned campaign. Presentation may be prepared before commit.
 pub struct CompletedTurn {
     simulation: Simulation,
@@ -220,6 +228,15 @@ impl ClientSimulation {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();
         self.simulation.apply(command)
+    }
+
+    pub fn apply_with_outcome(&mut self, command: Command) -> CommandOutcome {
+        let last_id = self.simulation.last_notification_id();
+        let accepted = self.apply(command);
+        CommandOutcome {
+            accepted,
+            notifications: self.simulation.notification_texts_since(last_id),
+        }
     }
 
     pub fn is_human_unit(&self, id: u32) -> bool {
@@ -845,5 +862,29 @@ mod cache_tests {
         assert!(client.apply(Command::EndTurn));
         let top3 = client.top_bar_view(super::super::HUMAN).unwrap();
         assert!(!Rc::ptr_eq(&top1, &top3));
+    }
+
+    #[test]
+    fn command_outcome_reports_notifications_after_five_hundred_cap() {
+        let mut client = ClientSimulation::new(Simulation::espionage_ready_game(
+            crate::test_support::seeded_map(),
+            true,
+            true,
+        ));
+        for i in 0..520 {
+            client.notify(format!("history {i}"));
+        }
+        assert_eq!(client.campaign_notifications_view().len(), 500);
+        let outcome = client.apply_with_outcome(Command::Espionage(
+            1,
+            EspionageMission::StealWorldMap,
+            None,
+            EspionageRisk::Safely,
+        ));
+        assert!(outcome.accepted);
+        assert!(
+            !outcome.notifications.is_empty(),
+            "notifications emitted after the 500-entry ring cap must not be truncated"
+        );
     }
 }

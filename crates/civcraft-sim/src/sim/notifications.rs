@@ -36,7 +36,19 @@ pub struct Notification {
 }
 
 impl Simulation {
-    pub fn add_event(&mut self, text: impl Into<String>) {
+    pub(in crate::sim) fn last_notification_id(&self) -> u64 {
+        self.notifications.last().map_or(0, |notice| notice.id)
+    }
+
+    pub(in crate::sim) fn notification_texts_since(&self, last_id: u64) -> Vec<String> {
+        self.notifications
+            .iter()
+            .filter(|notice| notice.id > last_id)
+            .map(|notice| notice.text.clone())
+            .collect()
+    }
+
+    pub(in crate::sim) fn add_event(&mut self, text: impl Into<String>) {
         self.add_notification(
             text,
             NotificationCategory::General,
@@ -44,7 +56,7 @@ impl Simulation {
         );
     }
 
-    pub fn add_important_event(&mut self, text: impl Into<String>) {
+    pub(in crate::sim) fn add_important_event(&mut self, text: impl Into<String>) {
         self.add_notification(
             text,
             NotificationCategory::General,
@@ -52,7 +64,7 @@ impl Simulation {
         );
     }
 
-    pub fn add_notification(
+    pub(in crate::sim) fn add_notification(
         &mut self,
         text: impl Into<String>,
         category: NotificationCategory,
@@ -61,7 +73,7 @@ impl Simulation {
         self.add_contextual_notification(text, category, priority, None, None);
     }
 
-    pub fn add_contextual_notification(
+    pub(in crate::sim) fn add_contextual_notification(
         &mut self,
         text: impl Into<String>,
         category: NotificationCategory,
@@ -104,7 +116,7 @@ impl Simulation {
         &self.events
     }
 
-    pub fn clear_notifications(&mut self) {
+    pub(in crate::sim) fn clear_notifications(&mut self) {
         self.notifications.clear();
         #[cfg(test)]
         self.events.clear();

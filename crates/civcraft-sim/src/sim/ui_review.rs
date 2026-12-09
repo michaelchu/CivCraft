@@ -14,7 +14,6 @@ mod terrain;
 mod units;
 
 #[cfg(test)]
-#[path = "ui_review/tests.rs"]
 mod tests;
 
 /// The mutations available to the visual review harness. Screens have no

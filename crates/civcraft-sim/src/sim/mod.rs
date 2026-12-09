@@ -169,7 +169,7 @@ pub mod drive;
 pub mod fixtures;
 mod research;
 #[cfg(test)]
-mod research_phase;
+mod research_phase_tests;
 mod terrain_work;
 #[cfg(any(test, feature = "desktop"))]
 pub mod ui_review;

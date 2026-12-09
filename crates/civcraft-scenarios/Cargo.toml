@@ -5,14 +5,15 @@ edition = "2024"
 
 [dependencies]
 civcraft-rules = { path = "../civcraft-rules" }
-civcraft-mapgen = { path = "../civcraft-mapgen" }
+civcraft-mapgen = { path = "../civcraft-mapgen", optional = true }
 civcraft-sim = { path = "../civcraft-sim" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+civcraft-mapgen = { path = "../civcraft-mapgen" }
 civcraft-sim = { path = "../civcraft-sim", features = ["scenarios", "test-support"] }
 
 [features]
 default = []
-scenarios = ["civcraft-sim/scenarios"]
+scenarios = ["dep:civcraft-mapgen", "civcraft-sim/scenarios"]

@@ -4,7 +4,6 @@ version = "0.6.0"
 edition = "2024"
 
 [dependencies]
-civcraft-rules = { path = "../civcraft-rules" }
 civcraft-mapgen = { path = "../civcraft-mapgen" }
 civcraft-sim = { path = "../civcraft-sim" }
 civcraft-scenarios = { path = "../civcraft-scenarios" }

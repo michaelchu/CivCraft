@@ -54,10 +54,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("random", &[]),
     ("rules", &["world"]),
     ("scenarios", &["mapgen", "rules", "sim", "world"]),
-    (
-        "sim",
-        &["map_palette", "mapgen", "random", "rules", "world"],
-    ),
+    ("sim", &["map_palette", "random", "rules", "world"]),
     ("visual_test", &[]),
     ("world", &["random"]),
     ("world_setup", &["mapgen", "world"]),
@@ -295,8 +292,18 @@ fn leading_identifier(text: &str) -> String {
         .collect()
 }
 
-/// The top-level modules named by `crate::name` and by grouped imports such
-/// as `use crate::{sim::Simulation, rules::Tech};`.
+/// Direct workspace crate prefixes mapped to their logical layer names.
+const WORKSPACE_CRATE_PREFIXES: &[(&str, &str)] = &[
+    ("civcraft_rules::", "rules"),
+    ("civcraft_mapgen::", "mapgen"),
+    ("civcraft_sim::", "sim"),
+    ("civcraft_scenarios::", "scenarios"),
+    ("civcraft_headless::", "headless"),
+];
+
+/// The top-level modules named by `crate::name`, grouped imports such as
+/// `use crate::{sim::Simulation, rules::Tech};`, and direct workspace crate
+/// imports (`civcraft_*::`).
 fn crate_modules_named(text: &str, known: &BTreeSet<&str>) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (at, _) in text.match_indices("crate::") {
@@ -331,6 +338,21 @@ fn crate_modules_named(text: &str, known: &BTreeSet<&str>) -> BTreeSet<String> {
         for name in names {
             if known.contains(name.as_str()) {
                 found.insert(name);
+            }
+        }
+    }
+    for &(prefix, layer) in WORKSPACE_CRATE_PREFIXES {
+        for (at, _) in text.match_indices(prefix) {
+            let before = text[..at].chars().next_back();
+            if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':') {
+                continue;
+            }
+            let rest = &text[at + prefix.len()..];
+            let sub = leading_identifier(rest);
+            if known.contains(sub.as_str()) {
+                found.insert(sub);
+            } else if known.contains(layer) {
+                found.insert(layer.to_owned());
             }
         }
     }

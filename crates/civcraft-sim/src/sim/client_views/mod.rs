@@ -23,7 +23,9 @@ pub use domestic::{Citizen, CityListRow, DomesticView};
 pub use foreign::{ForeignLeader, ForeignView, TreatyKind, TreatyLink};
 #[cfg(feature = "desktop")]
 pub use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
+#[cfg(feature = "desktop")]
 pub use standings::{NationStanding, Race, StandingsView};
+#[cfg(feature = "desktop")]
 pub use trade::{TradeAdvice, TradePartner, TradeView};
 
 /// A unit whose art differs from the usual one for its kind.

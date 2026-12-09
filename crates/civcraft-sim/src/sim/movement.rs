@@ -1060,7 +1060,12 @@ impl Simulation {
 
     /// Moves along Civ III's eight-direction grid.
     #[cfg(test)]
-    pub fn try_move_unit_by_offset(&mut self, unit_id: u32, dx: i32, dy: i32) -> MoveResult {
+    pub(in crate::sim) fn try_move_unit_by_offset(
+        &mut self,
+        unit_id: u32,
+        dx: i32,
+        dy: i32,
+    ) -> MoveResult {
         let Some(direction) = self.direction_for_unit_offset(unit_id, dx, dy) else {
             return MoveResult::Blocked;
         };

@@ -584,13 +584,10 @@ impl Game {
                 if let Some((owner, mission, city, risk)) =
                     self.espionage.order(&self.sim.espionage_rivals_view())
                 {
-                    let before = self.sim.campaign_notifications_view().len();
-                    self.sim
-                        .apply(Command::Espionage(owner, mission, city, risk));
-                    self.espionage.report = self.sim.campaign_notifications_view()[before..]
-                        .iter()
-                        .map(|notice| notice.text.clone())
-                        .collect();
+                    let outcome = self
+                        .sim
+                        .apply_with_outcome(Command::Espionage(owner, mission, city, risk));
+                    self.espionage.report = outcome.notifications;
                     self.espionage.drop_mission();
                 }
             }
@@ -660,26 +657,28 @@ impl Game {
                 let verdict = self.sim.deal_verdict_view(owner, &offer);
                 let vassalage = offer.vassalage.is_some();
                 let gift = offer.pact.is_none() && offer.terms[1] == Default::default();
-                let accepted = self.sim.apply(Command::ProposeTreaty(owner, offer));
-                let said = if vassalage {
-                    Said::Words(
-                        self.sim
-                            .campaign_messages_view()
-                            .last()
-                            .cloned()
-                            .unwrap_or_else(|| "The proposal could not be delivered.".to_owned()),
-                    )
-                } else if accepted && gift {
-                    Said::Gift
-                } else if accepted {
-                    Said::Accepted { war }
-                } else if distrusted {
-                    Said::BrokenWord
-                } else if verdict == DealVerdict::Never {
-                    Said::Never
-                } else {
-                    Said::Short
-                };
+                let outcome = self
+                    .sim
+                    .apply_with_outcome(Command::ProposeTreaty(owner, offer));
+                let accepted = outcome.accepted;
+                let said =
+                    if vassalage {
+                        Said::Words(
+                            outcome.notifications.into_iter().last().unwrap_or_else(|| {
+                                "The proposal could not be delivered.".to_owned()
+                            }),
+                        )
+                    } else if accepted && gift {
+                        Said::Gift
+                    } else if accepted {
+                        Said::Accepted { war }
+                    } else if distrusted {
+                        Said::BrokenWord
+                    } else if verdict == DealVerdict::Never {
+                        Said::Never
+                    } else {
+                        Said::Short
+                    };
                 if accepted {
                     self.set_table(owner, TreatyOffer::default());
                 }

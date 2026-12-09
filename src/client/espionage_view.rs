@@ -506,7 +506,11 @@ mod tests {
             );
             let embassy = mission != EstablishEmbassy;
             let spy = matches!(mission, InitiatePropaganda | ExposeEnemySpy);
-            let sim = crate::sim::Simulation::espionage_ready_game(embassy, spy);
+            let sim = crate::sim::Simulation::espionage_ready_game(
+                crate::test_support::seeded_map(),
+                embassy,
+                spy,
+            );
             let mut game = Game::from_simulation(sim);
             game.perform_action(UiAction::DismissIntro);
             game.perform_action(UiAction::ToggleEspionage);

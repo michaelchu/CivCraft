@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 civcraft-rules = { path = "../civcraft-rules" }
-civcraft-mapgen = { path = "../civcraft-mapgen", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 bincode.workspace = true
@@ -18,4 +17,4 @@ default = []
 scenarios = []
 minimap-png = []
 desktop = ["minimap-png"]
-test-support = ["dep:civcraft-mapgen"]
+test-support = []

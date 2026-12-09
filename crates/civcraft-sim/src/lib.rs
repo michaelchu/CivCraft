@@ -9,10 +9,9 @@ use civcraft_rules as rules;
 use civcraft_rules::map_palette;
 use civcraft_rules::random;
 use civcraft_rules::world;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 mod test_support {
     pub(crate) use civcraft_mapgen::seeded_map;
-    #[cfg(test)]
     pub(crate) use civcraft_rules::test_support::assert_index_constants_match_catalog;
 }
 

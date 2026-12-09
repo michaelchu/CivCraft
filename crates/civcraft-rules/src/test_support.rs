@@ -20,7 +20,8 @@ pub fn assert_index_constants_match_catalog(
         let trimmed = line.trim();
         let Some(rest) = trimmed
             .strip_prefix("pub const ")
-            .or_else(|| trimmed.strip_prefix("pub const "))
+            .or_else(|| trimmed.strip_prefix("pub(crate) const "))
+            .or_else(|| trimmed.strip_prefix("pub(super) const "))
         else {
             continue;
         };

@@ -4,7 +4,7 @@
 //! effects and requirements. Researchable Civ III advances and all research
 //! metadata come from the modular Rust technology catalog.
 //! Research eligibility and progress are resolved in `sim::research` and
-//! `sim::research_phase`.
+//! `sim::research_phase_tests`.
 //!
 //! Catalog identity and order are used by saved player knowledge and UI/AI
 //! iteration. Preserve them when editing the ruleset data.
