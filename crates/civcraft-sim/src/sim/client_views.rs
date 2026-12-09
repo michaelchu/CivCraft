@@ -289,7 +289,7 @@ pub struct MinimapTileView {
 
 /// Display-ready tile state for the map painter. Strategic resources are
 /// filtered here so the renderer does not need to query campaign rules.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RenderTileView {
     pub terrain: Terrain,
     pub base_terrain: TerrainBase,

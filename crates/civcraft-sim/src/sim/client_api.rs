@@ -106,6 +106,9 @@ struct ViewCaches {
     spaceship_assembly: ProjectionCache<usize, SpaceshipAssemblyView>,
     diplomacy_overview: ProjectionCache<(), Vec<DiplomacyRivalView>>,
     espionage_rivals: ProjectionCache<(), Vec<EspionageRivalView>>,
+    /// Every tile's render view; the painter reads each tile and its
+    /// neighbors several times a frame.
+    render_tiles: ProjectionCache<(), Vec<RenderTileView>>,
 }
 
 impl ClientSimulation {
@@ -408,8 +411,13 @@ impl ClientSimulation {
         self.simulation.territory_geometry_owner_view(x, y)
     }
 
+    /// What the painter shows at `(x, y)`. The whole map is built once per
+    /// view revision and read from there.
     pub fn render_tile_view(&self, x: i32, y: i32) -> RenderTileView {
-        self.simulation.render_tile_view(x, y)
+        let tiles = cached_projection_value(&self.views.render_tiles, (), || {
+            self.simulation.render_tile_grid()
+        });
+        tiles[self.simulation.map_wrap.index(x, y)]
     }
 
     pub fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
@@ -636,6 +644,85 @@ impl ClientSimulation {
 #[cfg(test)]
 mod cache_tests {
     use super::*;
+
+    /// The cached grid must show exactly what the simulation would.
+    fn assert_render_tiles_match(client: &ClientSimulation) {
+        let wrap = client.simulation.map_wrap;
+        for y in 0..wrap.height() {
+            for x in 0..wrap.width() {
+                assert_eq!(
+                    client.render_tile_view(x, y),
+                    client.simulation.render_tile_view(x, y),
+                    "tile ({x},{y})"
+                );
+            }
+        }
+        // Columns wrap horizontally, as the painter's neighbor lookups expect.
+        assert_eq!(
+            client.render_tile_view(-1, 3),
+            client.simulation.render_tile_view(wrap.width() - 1, 3)
+        );
+    }
+
+    /// Run with `--ignored --nocapture` to compare a cached tile read with
+    /// building the tile from the simulation, over a painter-sized view.
+    #[test]
+    #[ignore]
+    fn render_tile_timing_probe() {
+        use std::time::Instant;
+        let client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        // Mostly unexplored: unseen tiles go through the observed map.
+        let wrap = client.simulation.map_wrap;
+        let tiles: Vec<(i32, i32)> = (0..40)
+            .flat_map(|y| (0..60).map(move |x| (x, y % wrap.height())))
+            .collect();
+        let reps = 200u32;
+        let time = |name: &str, f: &dyn Fn()| {
+            let started = Instant::now();
+            for _ in 0..reps {
+                f();
+            }
+            println!(
+                "{name:24} {:>9.1} us per 60x40 view",
+                started.elapsed().as_secs_f64() * 1e6 / f64::from(reps)
+            );
+        };
+        time("simulation", &|| {
+            for &(x, y) in &tiles {
+                std::hint::black_box(client.simulation.render_tile_view(x, y));
+            }
+        });
+        time("cached", &|| {
+            for &(x, y) in &tiles {
+                std::hint::black_box(client.render_tile_view(x, y));
+            }
+        });
+        let rebuild = Instant::now();
+        std::hint::black_box(client.simulation.render_tile_grid());
+        println!(
+            "{:24} {:>9.1} us",
+            "grid rebuild",
+            rebuild.elapsed().as_secs_f64() * 1e6
+        );
+    }
+
+    #[test]
+    fn cached_render_tiles_follow_every_change_to_the_campaign() {
+        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        assert_render_tiles_match(&client);
+        let hidden = client
+            .simulation
+            .tiles
+            .iter()
+            .filter(|tile| !tile.seen)
+            .count();
+        assert!(hidden > 0);
+        client.review_fixture().reveal_all_tiles();
+        assert_render_tiles_match(&client);
+        assert!(client.render_tile_view(0, 0).seen);
+        assert!(client.apply(Command::EndTurn));
+        assert_render_tiles_match(&client);
+    }
 
     #[test]
     fn background_turn_preserves_frozen_state_events_rng_and_autosave() {

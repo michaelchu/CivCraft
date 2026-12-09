@@ -17,6 +17,17 @@ impl Simulation {
         self.tile(x, y).owner
     }
 
+    /// Every tile's `render_tile_view`, in map index order, for a client
+    /// that caches the whole map instead of rebuilding tiles every frame.
+    pub(in crate::sim) fn render_tile_grid(&self) -> Vec<RenderTileView> {
+        (0..self.tiles.len())
+            .map(|index| {
+                let (x, y) = self.map_wrap.position(index);
+                self.render_tile_view(x, y)
+            })
+            .collect()
+    }
+
     pub fn minimap_tile_view(&self, x: i32, y: i32) -> MinimapTileView {
         let known = self.human_known_tile(x, y);
         let tile = known.unwrap_or_else(|| self.tile(x, y));
