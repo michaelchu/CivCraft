@@ -178,6 +178,7 @@ impl Simulation {
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn choose_ai_production(&self, owner: usize, city_id: u32) -> Production {
         let Some(city) = self.city_by_id(city_id) else {
             return Production::Unit(UnitKind::Warrior);
@@ -200,6 +201,34 @@ impl Simulation {
             }
         }
         self.ai_fallback_production(city)
+    }
+
+    pub(in crate::sim) fn choose_ai_production_mut(
+        &mut self,
+        owner: usize,
+        city_id: u32,
+    ) -> Production {
+        let Some(city) = self.city_by_id(city_id).cloned() else {
+            return Production::Unit(UnitKind::Warrior);
+        };
+        if self.players[owner].ai {
+            if let Some(choice) = self.ai_build_choice_mut(&city) {
+                return choice.production;
+            }
+        } else {
+            for (wanted, building) in [
+                (city.size >= 4, Building::TEMPLE),
+                (city.size >= 4, Building::GRANARY),
+                (city.size >= 2, Building::LIBRARY),
+                (city.size >= 3, Building::MARKETPLACE),
+                (city.size >= 7, Building::AQUEDUCT),
+            ] {
+                if wanted && self.building_blocker(&city, building).is_none() {
+                    return Production::Building(building);
+                }
+            }
+        }
+        self.ai_fallback_production(&city)
     }
 
     /// Default AI target when the advisors want nothing: the (possibly
@@ -265,7 +294,7 @@ impl Simulation {
             if self.players[owner].ai
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
-                let replacement = self.choose_ai_production(owner, city_id);
+                let replacement = self.choose_ai_production_mut(owner, city_id);
                 self.cities[index].production = replacement;
             }
             self.quell_resistance(index);
@@ -380,7 +409,7 @@ impl Simulation {
                         || !self.can_produce(&self.cities[index], target)
                     {
                         self.cities[index].production =
-                            self.choose_ai_production(snapshot.owner, city_id);
+                            self.choose_ai_production_mut(snapshot.owner, city_id);
                     }
                 }
             }

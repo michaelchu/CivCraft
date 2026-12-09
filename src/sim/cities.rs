@@ -400,7 +400,7 @@ impl Simulation {
         }
 
         if !self.can_produce(&self.cities[index], self.cities[index].production) {
-            self.cities[index].production = self.choose_ai_production(buyer, id);
+            self.cities[index].production = self.choose_ai_production_mut(buyer, id);
         }
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_diplomatic_contact_at(buyer, center.0, center.1);
@@ -628,7 +628,7 @@ impl Simulation {
         };
         self.start_resistance(city_index);
         if !self.can_produce(&self.cities[city_index], self.cities[city_index].production) {
-            self.cities[city_index].production = self.choose_ai_production(unit.owner, city_id);
+            self.cities[city_index].production = self.choose_ai_production_mut(unit.owner, city_id);
         }
         self.rebuild_city_ownership_for_city_event(city_id);
         if civil_war {

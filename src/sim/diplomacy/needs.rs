@@ -87,8 +87,8 @@ impl Simulation {
     fn new_map_tiles(&self, giver: usize, receiver: usize, map: TreatyMap) -> usize {
         self.observed_map
             .tiles
-            .range((giver, 0)..=(giver, usize::MAX))
-            .filter(|((_, index), _)| {
+            .iter_player(giver)
+            .filter(|(index, _)| {
                 let tile = &self.tiles[*index];
                 tile.known_by[giver] && !tile.known_by[receiver] && map.includes(tile, giver)
             })

@@ -1224,6 +1224,7 @@ impl Simulation {
         selected
     }
 
+    #[cfg(test)]
     pub(in crate::sim) fn ai_build_choice(&self, city: &City) -> Option<AiBuildChoice> {
         let mut preview = self.clone();
         // City-turn production completion can request advice outside the
@@ -1238,6 +1239,48 @@ impl Simulation {
         let wonder_city = preview.ai_wonder_city(city.owner);
         let choice = preview.ai_build_choice_in_place(city, wonder_city);
         preview.end_ai_advisor_cache();
+        choice
+    }
+
+    /// Mutable fast path for callers that already own `&mut Simulation`: runs
+    /// the isolated advisor preview in place with a temporary silent trace
+    /// collector and restores the city's cached stable-advice slots instead of
+    /// cloning the full `Simulation`.
+    pub(in crate::sim) fn ai_build_choice_mut(&mut self, city: &City) -> Option<AiBuildChoice> {
+        let already_active = self.ai.advisor_cache.active();
+        let saved_trace = std::mem::take(&mut self.trace);
+        let saved_city_advice = self.city_index_by_id(city.id).map(|index| {
+            let slot = &self.cities[index];
+            (
+                index,
+                slot.ai_settlement_choice,
+                slot.ai_settlement_next,
+                slot.ai_building_choice,
+                slot.ai_building_next,
+            )
+        });
+        if !already_active {
+            self.begin_ai_advisor_cache();
+            self.ai
+                .advisor_cache
+                .memos()
+                .remember_strategic_priorities_for_preview();
+        }
+        let wonder_city = self.ai_wonder_city(city.owner);
+        let choice = self.ai_build_choice_in_place(city, wonder_city);
+        if !already_active {
+            self.end_ai_advisor_cache();
+        }
+        if let Some((index, settle_choice, settle_next, build_choice, build_next)) =
+            saved_city_advice
+        {
+            let slot = &mut self.cities[index];
+            slot.ai_settlement_choice = settle_choice;
+            slot.ai_settlement_next = settle_next;
+            slot.ai_building_choice = build_choice;
+            slot.ai_building_next = build_next;
+        }
+        self.trace = saved_trace;
         choice
     }
 

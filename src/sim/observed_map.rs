@@ -12,7 +12,8 @@ use crate::rules::engine_rules::{
     EffectContext, Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
     RequirementValue, ResolvedRequirementValue,
 };
-use std::collections::BTreeMap;
+use serde::ser::SerializeMap;
+use std::{collections::BTreeMap, sync::Arc};
 mod refresh;
 pub(super) use refresh::VisibilityRefresh;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,11 +43,148 @@ pub(crate) struct ObservedCity {
 }
 
 pub(super) type PartialCitySites = BTreeMap<(usize, usize), usize>;
+type PlayerTileSlots = Vec<Option<(u64, Tile)>>;
+
+const MAX_DENSE_OBSERVED_OWNERS: usize = 64;
+const MAX_DENSE_OBSERVED_TILES: usize = 512 * 512;
+
+/// Per-player dense tile observation storage backed by copy-on-write `Arc`
+/// slices. Lookups and writes are O(1), and cloning `Simulation` only bumps
+/// one refcount per player while `serde` preserves the exact `BTreeMap` wire
+/// encoding for campaign saves. Out-of-range keys (e.g. corrupt saves or
+/// validation tests) fall back to `overflow` so they never panic or OOM.
+#[derive(Clone, Default)]
+pub(super) struct ObservedTileStore {
+    players: Vec<Arc<PlayerTileSlots>>,
+    overflow: BTreeMap<(usize, usize), (u64, Tile)>,
+}
+
+impl ObservedTileStore {
+    #[cfg(test)]
+    pub(super) fn is_empty(&self) -> bool {
+        self.overflow.is_empty()
+            && self
+                .players
+                .iter()
+                .all(|slots| slots.iter().all(Option::is_none))
+    }
+
+    pub(super) fn get(&self, &(owner, index): &(usize, usize)) -> Option<&(u64, Tile)> {
+        if owner < MAX_DENSE_OBSERVED_OWNERS && index < MAX_DENSE_OBSERVED_TILES {
+            self.players.get(owner)?.get(index)?.as_ref()
+        } else {
+            self.overflow.get(&(owner, index))
+        }
+    }
+
+    pub(super) fn contains_key(&self, key: &(usize, usize)) -> bool {
+        self.get(key).is_some()
+    }
+
+    pub(super) fn insert(&mut self, (owner, index): (usize, usize), value: (u64, Tile)) {
+        if owner < MAX_DENSE_OBSERVED_OWNERS && index < MAX_DENSE_OBSERVED_TILES {
+            let slots = self.player_slots_mut(owner, index + 1);
+            slots[index] = Some(value);
+        } else {
+            self.overflow.insert((owner, index), value);
+        }
+    }
+
+    pub(super) fn player_slots_mut(
+        &mut self,
+        owner: usize,
+        min_len: usize,
+    ) -> &mut PlayerTileSlots {
+        if owner >= self.players.len() {
+            self.players.resize_with(owner + 1, || Arc::new(Vec::new()));
+        }
+        let slots = Arc::make_mut(&mut self.players[owner]);
+        if slots.len() < min_len {
+            slots.resize(min_len, None);
+        }
+        slots
+    }
+
+    pub(super) fn iter_player(&self, owner: usize) -> impl Iterator<Item = (usize, &(u64, Tile))> {
+        let dense = self.players.get(owner).into_iter().flat_map(|slots| {
+            slots
+                .iter()
+                .enumerate()
+                .filter_map(|(index, entry)| entry.as_ref().map(|entry| (index, entry)))
+        });
+        let overflow = self
+            .overflow
+            .range((owner, 0)..=(owner, usize::MAX))
+            .map(|(&(_, index), entry)| (index, entry));
+        dense.chain(overflow)
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = ((usize, usize), &(u64, Tile))> {
+        let dense = self.players.iter().enumerate().flat_map(|(owner, slots)| {
+            slots.iter().enumerate().filter_map(move |(index, entry)| {
+                entry.as_ref().map(|entry| ((owner, index), entry))
+            })
+        });
+        let overflow = self.overflow.iter().map(|(&key, entry)| (key, entry));
+        dense.chain(overflow)
+    }
+}
+
+impl serde::Serialize for ObservedTileStore {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let count: usize = self
+            .players
+            .iter()
+            .map(|slots| slots.iter().filter(|entry| entry.is_some()).count())
+            .sum::<usize>()
+            + self.overflow.len();
+        let mut map = serializer.serialize_map(Some(count))?;
+        if self.overflow.is_empty() {
+            for (key, value) in self.iter() {
+                map.serialize_entry(&key, value)?;
+            }
+        } else {
+            let ordered: BTreeMap<_, _> = self.iter().collect();
+            for (key, value) in ordered {
+                map.serialize_entry(&key, value)?;
+            }
+        }
+        map.end()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ObservedTileStore {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let entries = BTreeMap::<(usize, usize), (u64, Tile)>::deserialize(deserializer)?;
+        let mut store = Self::default();
+        let mut max_index_by_owner = Vec::new();
+        for &(owner, index) in entries.keys() {
+            if owner < MAX_DENSE_OBSERVED_OWNERS && index < MAX_DENSE_OBSERVED_TILES {
+                if owner >= max_index_by_owner.len() {
+                    max_index_by_owner.resize(owner + 1, 0);
+                }
+                max_index_by_owner[owner] = max_index_by_owner[owner].max(index + 1);
+            }
+        }
+        store.players = max_index_by_owner
+            .into_iter()
+            .map(|len| Arc::new(vec![None; len]))
+            .collect();
+        for ((owner, index), value) in entries {
+            if owner < MAX_DENSE_OBSERVED_OWNERS && index < MAX_DENSE_OBSERVED_TILES {
+                Arc::make_mut(&mut store.players[owner])[index] = Some(value);
+            } else {
+                store.overflow.insert((owner, index), value);
+            }
+        }
+        Ok(store)
+    }
+}
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct ObservedMap {
     pub(super) revision: u64,
-    pub(super) tiles: BTreeMap<(usize, usize), (u64, Tile)>,
+    pub(super) tiles: ObservedTileStore,
     pub(super) cities: BTreeMap<(usize, u32), (u64, ObservedCity)>,
     #[serde(skip)]
     pub(super) city_owners: BTreeMap<(usize, usize), usize>,
@@ -644,27 +782,33 @@ impl Simulation {
                 .profiler()
                 .scope("visibility.render_memory.tile_snapshots");
             if let Some(indices) = scope {
-                for &index in indices {
-                    if visible[index] {
-                        let mut tile = self.tiles[index].clone();
-                        tile.seen = true;
-                        tile.visible = false;
-                        tile.stealth_visible = false;
-                        self.observed_map
-                            .tiles
-                            .insert((owner, index), (revision, tile));
+                if indices.iter().any(|&index| visible[index]) {
+                    let slots = self
+                        .observed_map
+                        .tiles
+                        .player_slots_mut(owner, self.tiles.len());
+                    for &index in indices {
+                        if visible[index] {
+                            let mut tile = self.tiles[index].clone();
+                            tile.seen = true;
+                            tile.visible = false;
+                            tile.stealth_visible = false;
+                            slots[index] = Some((revision, tile));
+                        }
                     }
                 }
-            } else {
+            } else if visible.iter().any(|&is_visible| is_visible) {
+                let slots = self
+                    .observed_map
+                    .tiles
+                    .player_slots_mut(owner, self.tiles.len());
                 for (index, &is_visible) in visible.iter().enumerate() {
                     if is_visible {
                         let mut tile = self.tiles[index].clone();
                         tile.seen = true;
                         tile.visible = false;
                         tile.stealth_visible = false;
-                        self.observed_map
-                            .tiles
-                            .insert((owner, index), (revision, tile));
+                        slots[index] = Some((revision, tile));
                     }
                 }
             }
@@ -856,9 +1000,9 @@ impl Simulation {
             None => self
                 .observed_map
                 .tiles
-                .range((giver, 0)..=(giver, usize::MAX))
-                .filter(|((_, index), (revision, _))| wanted(*index, *revision))
-                .map(|((_, index), entry)| (*index, entry.clone()))
+                .iter_player(giver)
+                .filter(|(index, (revision, _))| wanted(*index, *revision))
+                .map(|(index, entry)| (index, entry.clone()))
                 .collect(),
         };
 
@@ -909,7 +1053,7 @@ impl Simulation {
         self.observed_map
             .tiles
             .iter()
-            .all(|(&(owner, index), (revision, tile))| {
+            .all(|((owner, index), (revision, tile))| {
                 owner < self.players.len()
                     && index < self.tiles.len()
                     && *revision <= self.observed_map.revision
