@@ -144,11 +144,7 @@ impl Game {
 
     fn flush_pending_notices(&mut self) {
         for (message, important) in std::mem::take(&mut self.turn_flow.pending_notices) {
-            if important {
-                self.sim.notify_important(message);
-            } else {
-                self.sim.notify(message);
-            }
+            self.post_notice(message, important);
         }
     }
 
@@ -185,13 +181,8 @@ mod tests {
             ),
         ));
         game.notify_important("Asynchronous save failure");
-        assert!(
-            !game
-                .sim
-                .campaign_notifications_view()
-                .iter()
-                .any(|notice| notice.text == "Asynchronous save failure")
-        );
+        // It waits for the turn rather than showing over the frozen map.
+        assert!(game.notices.pending_toasts().is_empty());
         assert!(game.preferences.music().0);
         assert_eq!(game.sim.turn_view(), turn);
         assert_eq!(game.sim.unit_position_view(actor.id), position);
@@ -219,8 +210,10 @@ mod tests {
         assert_eq!(game.sim.turn_view(), turn + 1);
         assert_eq!(game.turn_flow.prepared_events.len(), 129);
         assert!(game.take_autosave_payload().is_some());
+        assert_eq!(game.notices.pending_toasts(), ["Asynchronous save failure"]);
         assert!(
-            game.sim
+            !game
+                .sim
                 .campaign_notifications_view()
                 .iter()
                 .any(|notice| notice.text == "Asynchronous save failure")

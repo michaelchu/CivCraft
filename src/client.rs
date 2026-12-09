@@ -410,6 +410,8 @@ pub(crate) struct Game {
     minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     religion: government_view::ReligionScreen,
     toast: game_state::Toast,
+    /// The client's own messages, kept out of the campaign's notifications.
+    notices: game_state::ClientNotices,
     menu_page: MenuPage,
     pub(crate) preferences: Preferences,
     /// What X on the Preferences screen goes back to.
@@ -520,6 +522,7 @@ impl Game {
             minimap_cache: Default::default(),
             religion: Default::default(),
             toast: game_state::Toast::starting_after(last_notification_id),
+            notices: Default::default(),
             menu_page: MenuPage::Main,
             preferences: Preferences::default(),
             preferences_before: Preferences::default(),
@@ -566,18 +569,22 @@ impl Game {
     }
 
     pub(super) fn notify(&mut self, message: impl Into<String>) {
-        if self.turn_busy() {
-            self.turn_flow.pending_notices.push((message.into(), false));
-        } else {
-            self.sim.notify(message);
-        }
+        self.post_notice(message.into(), false);
     }
 
     pub(super) fn notify_important(&mut self, message: impl Into<String>) {
+        self.post_notice(message.into(), true);
+    }
+
+    /// Shows a client message with the campaign's notifications without
+    /// adding it to them. While a turn runs it waits, so it lands after the
+    /// turn's own news.
+    pub(super) fn post_notice(&mut self, message: String, important: bool) {
         if self.turn_busy() {
-            self.turn_flow.pending_notices.push((message.into(), true));
+            self.turn_flow.pending_notices.push((message, important));
         } else {
-            self.sim.notify_important(message);
+            let after = self.sim.last_notification_id();
+            self.notices.post(after, message, important);
         }
     }
 
@@ -1235,19 +1242,50 @@ mod tests {
     }
 
     #[test]
-    fn client_notices_are_campaign_notifications() {
+    fn client_notices_stay_out_of_the_campaign() {
         let mut game = Game::new(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
-        let before = game.sim.campaign_notifications_view().len();
+        let before = game.sim.campaign_notifications_view().to_vec();
+        let saved = game.sim.review_simulation().encode_campaign().unwrap();
         for index in 0..11 {
             game.notify(format!("notice {index}"));
         }
-        let notifications = game.sim.campaign_notifications_view();
-        assert_eq!(notifications.len(), before + 11);
+        game.notify_important("Save failed.");
+        // Nothing reached the campaign or its saved form.
+        assert_eq!(game.sim.campaign_notifications_view(), before.as_slice());
         assert_eq!(
-            notifications.last().map(|item| item.text.as_str()),
-            Some("notice 10")
+            game.sim.review_simulation().encode_campaign().unwrap(),
+            saved
+        );
+        // The HUD still shows the newest lines and the toast.
+        let notifications = game.sim.campaign_notifications_view();
+        assert_eq!(
+            game.notices.newest_routine(notifications, 2),
+            ["notice 9", "notice 10"]
+        );
+        assert_eq!(game.notices.pending_toasts(), ["Save failed."]);
+    }
+
+    #[test]
+    fn client_notices_sort_after_the_campaign_news_they_followed() {
+        use crate::sim::{Notification, NotificationCategory, NotificationPriority};
+        let routine = |id: u64, text: &str| Notification {
+            id,
+            turn: 1,
+            category: NotificationCategory::General,
+            priority: NotificationPriority::Routine,
+            text: text.to_owned(),
+            related_city: None,
+            related_civilization: None,
+            read: false,
+        };
+        let mut notices = game_state::ClientNotices::default();
+        notices.post(1, "saved".to_owned(), false);
+        let campaign = [routine(1, "first"), routine(2, "second")];
+        assert_eq!(
+            notices.newest_routine(&campaign, 3),
+            ["first", "saved", "second"]
         );
     }
 

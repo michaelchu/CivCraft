@@ -98,16 +98,13 @@ impl Game {
 
     fn draw_messages(&mut self, actions: &mut Vec<(Rect, UiAction)>, available: f32) {
         let notifications = self.sim.campaign_notifications_view();
-        self.toast
-            .refresh(notifications, macroquad::time::get_time());
+        self.toast.refresh(
+            notifications,
+            &mut self.notices,
+            macroquad::time::get_time(),
+        );
         let width = (screen_width() * 0.65).min(620.0).min(available);
-        let mut routine = notifications
-            .iter()
-            .filter(|item| item.priority == crate::sim::NotificationPriority::Routine)
-            .rev()
-            .take(2)
-            .collect::<Vec<_>>();
-        routine.reverse();
+        let routine = self.notices.newest_routine(notifications, 2);
         let toast_visible = self.toast.message().is_some();
         if let Some(message) = self.toast.message() {
             let clipped = fit_text(message, 15.0, width - 16.0);
@@ -129,7 +126,7 @@ impl Game {
             actions.push((rect, UiAction::BlockMapClick));
         }
         for (index, notification) in routine.iter().enumerate() {
-            let clipped = fit_text(&notification.text, 15.0, width - 16.0);
+            let clipped = fit_text(notification, 15.0, width - 16.0);
             let y =
                 MESSAGE_TOP + if toast_visible { 25.0 } else { 0.0 } + (1 - index) as f32 * 21.0;
             let rect = Rect::new(

@@ -56,14 +56,6 @@ impl Simulation {
         );
     }
 
-    pub(in crate::sim) fn add_important_event(&mut self, text: impl Into<String>) {
-        self.add_notification(
-            text,
-            NotificationCategory::General,
-            NotificationPriority::Important,
-        );
-    }
-
     pub(in crate::sim) fn add_notification(
         &mut self,
         text: impl Into<String>,

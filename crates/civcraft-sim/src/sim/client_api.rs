@@ -254,12 +254,9 @@ impl ClientSimulation {
         self.simulation.campaign_messages_view()
     }
 
-    pub fn notify(&mut self, text: impl Into<String>) {
-        self.simulation.add_event(text);
-    }
-
-    pub fn notify_important(&mut self, text: impl Into<String>) {
-        self.simulation.add_important_event(text);
+    /// The newest campaign notification's ID, or 0 before the first.
+    pub fn last_notification_id(&self) -> u64 {
+        self.simulation.last_notification_id()
     }
 
     pub fn unit_action_view(&self, id: u32) -> Option<Rc<UnitActionView>> {
@@ -861,7 +858,7 @@ mod cache_tests {
             true,
         ));
         for i in 0..520 {
-            client.notify(format!("history {i}"));
+            client.simulation.add_event(format!("history {i}"));
         }
         assert_eq!(client.campaign_notifications_view().len(), 500);
         let outcome = client.apply_with_outcome(Command::Espionage(
