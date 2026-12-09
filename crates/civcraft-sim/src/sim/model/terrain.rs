@@ -148,7 +148,7 @@ impl From<crate::world::GeneratedTile> for Tile {
 
 impl Tile {
     /// Removes one pillageable improvement or base.
-    pub fn remove_improvement(&mut self, target: crate::sim::PillageTarget) {
+    pub(in crate::sim) fn remove_improvement(&mut self, target: crate::sim::PillageTarget) {
         use crate::sim::PillageTarget as Target;
         match target {
             Target::Road => self.road = false,

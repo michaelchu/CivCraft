@@ -33,6 +33,8 @@ pub trait Drive {
     fn execute_offer(&mut self, a: usize, b: usize, offer: &TreatyOffer) -> bool;
     fn found_city(&mut self, unit_id: u32) -> bool;
     fn make_diplomatic_contact(&mut self, a: usize, b: usize);
+    /// Checks for first contact around `(x, y)` as a unit of `owner` arriving there would.
+    fn refresh_diplomatic_contact_at(&mut self, owner: usize, x: i32, y: i32);
     fn manage_ai_taxes(&mut self, owner: usize);
     fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(u32, i32)>);
     fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool;
@@ -108,6 +110,9 @@ impl Drive for Simulation {
     }
     fn make_diplomatic_contact(&mut self, a: usize, b: usize) {
         Simulation::make_diplomatic_contact(self, a, b)
+    }
+    fn refresh_diplomatic_contact_at(&mut self, owner: usize, x: i32, y: i32) {
+        Simulation::refresh_diplomatic_contact_at(self, owner, x, y)
     }
     fn manage_ai_taxes(&mut self, owner: usize) {
         Simulation::manage_ai_taxes(self, owner)

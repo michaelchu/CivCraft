@@ -56,7 +56,7 @@ impl Simulation {
                     .is_some_and(|until| self.turn < until))
     }
 
-    pub fn refresh_diplomatic_contact_at(&mut self, owner: usize, x: i32, y: i32) {
+    pub(in crate::sim) fn refresh_diplomatic_contact_at(&mut self, owner: usize, x: i32, y: i32) {
         if owner >= self.players.len() || !self.player_alive(owner) {
             return;
         }

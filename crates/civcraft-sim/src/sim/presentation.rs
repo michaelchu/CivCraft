@@ -225,11 +225,11 @@ impl VisualEvents {
     }
 }
 impl Simulation {
-    pub fn enable_visual_events(&mut self) {
+    pub(in crate::sim) fn enable_visual_events(&mut self) {
         self.visual_events.enabled = true;
         self.visual_events.queue.clear();
     }
-    pub fn take_visual_events(&mut self) -> VecDeque<VisualEvent> {
+    pub(in crate::sim) fn take_visual_events(&mut self) -> VecDeque<VisualEvent> {
         std::mem::take(&mut self.visual_events.queue)
     }
 

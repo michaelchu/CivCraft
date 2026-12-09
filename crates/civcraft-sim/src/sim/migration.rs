@@ -89,7 +89,7 @@ struct MigrationScoreInputs {
 /// summoning and before disasters). `true` reports a successful international
 /// migration, matching `check_city_migrations()`'s return contract.
 impl Simulation {
-    pub fn check_city_migrations(&mut self, settings: MigrationSettings) -> bool {
+    pub(in crate::sim) fn check_city_migrations(&mut self, settings: MigrationSettings) -> bool {
         if !settings.enabled
             || settings.turn_interval <= 0
             || (settings.nation_chance <= 0 && settings.world_chance <= 0)
