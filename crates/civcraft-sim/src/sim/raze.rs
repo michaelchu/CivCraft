@@ -36,7 +36,7 @@ fn rival_razes(size: i32, wonder: bool, foreigners: i32, distance: Option<i32>) 
 }
 
 impl Simulation {
-    pub fn ruins_at(&self, x: i32, y: i32) -> Option<u8> {
+    pub(crate) fn ruins_at(&self, x: i32, y: i32) -> Option<u8> {
         self.conquests.ruins.get(&(x, y)).copied()
     }
 

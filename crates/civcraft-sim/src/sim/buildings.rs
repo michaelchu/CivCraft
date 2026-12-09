@@ -25,11 +25,11 @@ pub(super) fn requirement_resource(id: usize) -> Option<Resource> {
 }
 
 impl Simulation {
-    pub fn great_wonder_available(&self, building: Building) -> bool {
+    pub(crate) fn great_wonder_available(&self, building: Building) -> bool {
         building.data().genus == Genus::GreatWonder && !self.completed_wonders.contains(&building)
     }
 
-    pub fn can_change_production(&self, city: &City, target: Production) -> bool {
+    pub(crate) fn can_change_production(&self, city: &City, target: Production) -> bool {
         (!city.bought_production || city.shields <= 0) && self.can_produce(city, target)
     }
 
@@ -99,7 +99,7 @@ impl Simulation {
         true
     }
 
-    pub fn building_sale_price(city: &City, building: Building) -> Option<i32> {
+    pub(crate) fn building_sale_price(city: &City, building: Building) -> Option<i32> {
         (!city.sold_building
             && building.data().genus == Genus::Improvement
             && city.buildings.contains(&building))
@@ -142,7 +142,7 @@ impl Simulation {
         }
     }
 
-    pub fn production_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
+    pub(crate) fn production_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
         self.buildable_unit_successor(city, kind)
     }
 
@@ -508,7 +508,7 @@ impl Simulation {
             && !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
     }
 
-    pub fn building_blocker(&self, city: &City, building: Building) -> Option<String> {
+    pub(crate) fn building_blocker(&self, city: &City, building: Building) -> Option<String> {
         self.building_blocker_with_tech(city, building, None)
     }
 

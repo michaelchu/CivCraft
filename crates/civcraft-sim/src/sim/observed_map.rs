@@ -196,15 +196,21 @@ pub(super) struct ObservedMap {
 }
 
 impl Simulation {
-    pub fn reveals_cities(&self, owner: usize) -> bool {
+    pub(crate) fn reveals_cities(&self, owner: usize) -> bool {
         self.effect_value_for_player(owner, EffectKind::RevealCities) > 0
     }
 
-    pub fn reveals_map(&self, owner: usize) -> bool {
+    pub(crate) fn reveals_map(&self, owner: usize) -> bool {
         self.effect_value_for_player(owner, EffectKind::RevealMap) > 0
     }
 
-    pub fn unit_vision_radius_sq_for(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> i32 {
+    pub(crate) fn unit_vision_radius_sq_for(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        x: i32,
+        y: i32,
+    ) -> i32 {
         let base = native_unit_vision_radius_sq(kind);
         let context = VisionRequirementContext {
             simulation: self,
@@ -221,7 +227,7 @@ impl Simulation {
         native_unit_vision_layer(kind)
     }
 
-    pub fn city_vision_radius_sq(&self, owner: usize) -> i32 {
+    pub(crate) fn city_vision_radius_sq(&self, owner: usize) -> i32 {
         let context = VisionRequirementContext {
             simulation: self,
             owner,
@@ -329,7 +335,7 @@ impl Simulation {
         self.build_observer_sight_layers(observer)
     }
 
-    pub fn has_main_sight_at(&self, observer: usize, x: i32, y: i32) -> bool {
+    pub(crate) fn has_main_sight_at(&self, observer: usize, x: i32, y: i32) -> bool {
         if self.ai.advisor_cache.active() {
             let index = self.map_wrap.index(x, y);
             return self.observer_sight_layers(observer).0[index];
@@ -361,7 +367,7 @@ impl Simulation {
         })
     }
 
-    pub fn unit_is_visible_from_sources(&self, observer: usize, target: &Unit) -> bool {
+    pub(crate) fn unit_is_visible_from_sources(&self, observer: usize, target: &Unit) -> bool {
         let requires_detection = self.unit_vision_layer_for(target.kind).requires_detection();
         if self.ai.advisor_cache.active() {
             let index = self.map_wrap.index(target.x, target.y);
@@ -425,7 +431,7 @@ impl Simulation {
 
     /// Use the Civ III grid's shortest step count as Freeciv's hex real
     /// distance, then square it for the ruleset's `radius_sq` values.
-    pub fn within_vision_radius_sq(
+    pub(crate) fn within_vision_radius_sq(
         &self,
         from: (i32, i32),
         to: (i32, i32),
@@ -435,7 +441,7 @@ impl Simulation {
         self.within_vision_distance_sq(distance, radius_sq)
     }
 
-    pub fn within_vision_distance_sq(&self, distance: i32, radius_sq: i32) -> bool {
+    pub(crate) fn within_vision_distance_sq(&self, distance: i32, radius_sq: i32) -> bool {
         distance * distance <= radius_sq
     }
 
@@ -592,7 +598,7 @@ impl Simulation {
     }
 
     /// Render projections keep the knowledge flag separate from their tile data.
-    pub fn render_tile(&self, x: i32, y: i32) -> &Tile {
+    pub(crate) fn render_tile(&self, x: i32, y: i32) -> &Tile {
         self.human_known_tile(x, y)
             .unwrap_or_else(|| self.tile(x, y))
     }
@@ -632,14 +638,14 @@ impl Simulation {
         self.remember_render_map(&[visible]);
     }
 
-    pub fn remembered_tile(&self, owner: usize, x: i32, y: i32) -> Option<&Tile> {
+    pub(crate) fn remembered_tile(&self, owner: usize, x: i32, y: i32) -> Option<&Tile> {
         self.observed_map
             .tiles
             .get(&(owner, self.map_wrap.index(x, y)))
             .map(|(_, tile)| tile)
     }
 
-    pub fn observed_city(&self, city: &City) -> ObservedCity {
+    pub(crate) fn observed_city(&self, city: &City) -> ObservedCity {
         // Appearance needs luxury and mood, but not the forecast's upkeep scans/sorts.
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("observed_city.yields");
@@ -710,18 +716,18 @@ impl Simulation {
         cities
     }
 
-    pub fn render_city_markers(&self) -> Vec<&City> {
+    pub(crate) fn render_city_markers(&self) -> Vec<&City> {
         self.render_city_sources()
             .into_values()
             .map(|(city, _)| city)
             .collect()
     }
 
-    pub fn render_cities(&self) -> Vec<ObservedCity> {
+    pub(crate) fn render_cities(&self) -> Vec<ObservedCity> {
         self.render_cities_where(|_| true)
     }
 
-    pub fn render_cities_where(&self, include: impl Fn(&City) -> bool) -> Vec<ObservedCity> {
+    pub(crate) fn render_cities_where(&self, include: impl Fn(&City) -> bool) -> Vec<ObservedCity> {
         self.render_city_sources()
             .into_values()
             .filter(|(city, _)| include(city))

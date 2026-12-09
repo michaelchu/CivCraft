@@ -201,7 +201,7 @@ impl Simulation {
     pub fn national_faith(&self, owner: usize) -> NationalFaith {
         self.religion.national_faith(owner)
     }
-    pub fn religion_cooldown(&self, owner: usize) -> i32 {
+    pub(crate) fn religion_cooldown(&self, owner: usize) -> i32 {
         self.religion.religion_cooldown(owner, self.turn)
     }
     pub fn religion_attitude(&self, owner: usize, other: usize) -> i32 {
@@ -213,7 +213,7 @@ impl Simulation {
     pub fn religion_catalog(&self) -> &[Religion] {
         self.religion.religion_catalog()
     }
-    pub fn can_found_religion(&self, owner: usize, city: u32, id: u32) -> bool {
+    pub(crate) fn can_found_religion(&self, owner: usize, city: u32, id: u32) -> bool {
         owner < self.civilization_count
             && owner != BARBARIANS
             && self.game_over.is_none()

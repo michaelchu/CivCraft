@@ -133,7 +133,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_ground_invasion_fixture(&mut self) -> (u32, u32, u32) {
+    pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (u32, u32, u32) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.ground_targets.clear();

@@ -19,7 +19,7 @@ fn push_other_civilization(entities: &mut Vec<trace::Entity>, owner: usize, othe
 
 /// Classify a unit kind into a coarse military role for force-composition,
 /// production, and combat reporting.
-pub fn military_unit_role(kind: UnitKind) -> &'static str {
+pub(crate) fn military_unit_role(kind: UnitKind) -> &'static str {
     if kind.is_nuclear_weapon() {
         "nuclear"
     } else if kind.is_missile() {
@@ -63,7 +63,7 @@ pub fn military_role_for_unit_name(name: &str) -> &'static str {
         .map_or("other", military_unit_role)
 }
 
-pub fn production_role(production: Production) -> &'static str {
+pub(crate) fn production_role(production: Production) -> &'static str {
     match production {
         Production::Unit(kind) => military_unit_role(kind),
         Production::Building(building) => match building.data().genus {

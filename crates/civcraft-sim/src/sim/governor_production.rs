@@ -349,7 +349,7 @@ fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
 }
 
 impl Simulation {
-    pub fn governor_sheet(&self, id: u32) -> GovernorSheet {
+    pub(crate) fn governor_sheet(&self, id: u32) -> GovernorSheet {
         let citizens = self
             .governors
             .cities

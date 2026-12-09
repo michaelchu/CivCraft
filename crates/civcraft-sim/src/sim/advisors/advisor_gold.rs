@@ -438,7 +438,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn spend_ai_defense_gold(&mut self, owner: usize) {
+    pub(crate) fn spend_ai_defense_gold(&mut self, owner: usize) {
         let choices = self
             .player_cities_ordered(owner)
             .filter_map(|city| self.ai_build_choice(city).map(|choice| (city.id, choice)))

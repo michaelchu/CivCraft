@@ -40,7 +40,7 @@ impl PillageTarget {
 }
 
 impl Simulation {
-    pub fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
+    pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
         if unit.transport.is_some()
             || !self.action_available_for_unit_fail_closed(unit, "Pillage", (unit.x, unit.y))
         {

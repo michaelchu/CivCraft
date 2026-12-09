@@ -18,7 +18,7 @@ pub struct UnitStats {
 }
 
 impl UnitKind {
-    pub fn hit_points_at_rank(self, rank: usize) -> i32 {
+    pub(crate) fn hit_points_at_rank(self, rank: usize) -> i32 {
         let rule = self.conquests_rule();
         crate::sim::unit_rules::experience_rank(rank).base_hit_points + rule.hit_point_bonus
     }

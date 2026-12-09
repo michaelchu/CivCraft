@@ -257,10 +257,6 @@ impl ClientSimulation {
         self.simulation.campaign_notifications_view()
     }
 
-    pub fn campaign_messages_view(&self) -> Vec<String> {
-        self.simulation.campaign_messages_view()
-    }
-
     /// The newest campaign notification's ID, or 0 before the first.
     pub fn last_notification_id(&self) -> u64 {
         self.simulation.last_notification_id()

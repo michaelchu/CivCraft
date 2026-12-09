@@ -17,11 +17,12 @@ mod requirements;
 mod tile_work;
 mod unit_lookups;
 
-pub use requirements::{SimulationRequirementContext, selected_building_is_obsolete};
-pub use tile_work::apply_work_extra;
+pub use requirements::SimulationRequirementContext;
+pub(crate) use requirements::selected_building_is_obsolete;
+pub(crate) use tile_work::apply_work_extra;
 use tile_work::{build_extra_for_work, pillage_extra};
 pub(in crate::sim) use unit_lookups::native_unit_capabilities;
-pub use unit_lookups::{
+pub(crate) use unit_lookups::{
     missile_attack_strength, unit_build_cost, unit_can_target_class, unit_class_flag,
     unit_class_rule_name, unit_combat_bonuses, unit_has_class_flag, unit_has_role,
     unit_paratroopers_range, unit_transport_defense, unit_type_flag, unit_type_fuel_capacity,
@@ -35,7 +36,7 @@ impl Simulation {
         debug_assert!(false, "could not evaluate C2C3 action {action}: {error:?}");
     }
 
-    pub fn action_available_fail_closed(
+    pub(crate) fn action_available_fail_closed(
         &self,
         actor_id: u32,
         action: &str,
@@ -50,7 +51,7 @@ impl Simulation {
         }
     }
 
-    pub fn action_available_for_unit_fail_closed(
+    pub(crate) fn action_available_for_unit_fail_closed(
         &self,
         actor: &Unit,
         action: &str,
@@ -68,7 +69,7 @@ impl Simulation {
     /// Evaluate an action from the player's remembered target tile. When a
     /// tile snapshot is supplied, its owner is authoritative even when it is
     /// `None`; consulting the live tile in that case would leak unseen state.
-    pub fn action_available_for_unit_with_target_state_fail_closed(
+    pub(crate) fn action_available_for_unit_with_target_state_fail_closed(
         &self,
         actor: &Unit,
         action: &str,
@@ -88,7 +89,7 @@ impl Simulation {
     /// Evaluate an action using the player's remembered tile and city-site
     /// state. Both snapshots are authoritative for target requirements, so
     /// hidden live ownership or city presence cannot affect action selection.
-    pub fn action_available_for_unit_with_known_target_state_fail_closed(
+    pub(crate) fn action_available_for_unit_with_known_target_state_fail_closed(
         &self,
         actor: &Unit,
         action: &str,
@@ -117,7 +118,7 @@ impl Simulation {
     /// Evaluate a Freeciv action's ruleset enablers at a target tile. This is
     /// the enabler layer only; movement geometry, target-extra presence,
     /// project conflicts and action-result handlers remain separate checks.
-    pub fn action_available(
+    pub(crate) fn action_available(
         &self,
         actor_id: u32,
         action: &str,
@@ -143,7 +144,7 @@ impl Simulation {
     /// Evaluate an action against a specific unit in the target stack. This
     /// keeps the actor and target requirement contexts shared while allowing
     /// callers such as bombardment to check each actual defender.
-    pub fn action_available_for_unit_against_unit(
+    pub(crate) fn action_available_for_unit_against_unit(
         &self,
         actor: &Unit,
         action: &str,
@@ -161,7 +162,7 @@ impl Simulation {
         )
     }
 
-    pub fn action_available_for_unit_against_unit_fail_closed(
+    pub(crate) fn action_available_for_unit_against_unit_fail_closed(
         &self,
         actor: &Unit,
         action: &str,
@@ -179,7 +180,7 @@ impl Simulation {
     /// Evaluate an action against one specific city target. The target city
     /// supplies the diplomatic owner and city-range requirements even when
     /// the tile ownership cache has not yet been refreshed.
-    pub fn action_available_for_unit_against_city(
+    pub(crate) fn action_available_for_unit_against_city(
         &self,
         actor: &Unit,
         action: &str,
@@ -313,7 +314,7 @@ impl Simulation {
     /// have already moved together to the destination by the time Freeciv
     /// evaluates the disembark action, so actor-local requirements use that
     /// destination tile rather than the cargo's pre-move source tile.
-    pub fn transport_disembark_action_for_unit(
+    pub(crate) fn transport_disembark_action_for_unit(
         &self,
         actor: &Unit,
         destination_xy: (i32, i32),
@@ -332,7 +333,7 @@ impl Simulation {
         Ok(None)
     }
 
-    pub fn transport_disembark_action_for_unit_fail_closed(
+    pub(crate) fn transport_disembark_action_for_unit_fail_closed(
         &self,
         actor: &Unit,
         destination_xy: (i32, i32),
@@ -350,7 +351,7 @@ impl Simulation {
     /// C2C3 uses `Build Road` for both road classes, `Build Irrigation` for the
     /// irrigation/farmland activity family, and `Build Mine` for mine/oil
     /// activity variants.
-    pub fn action_for_work(kind: WorkKind) -> &'static str {
+    pub(crate) fn action_for_work(kind: WorkKind) -> &'static str {
         match kind {
             WorkKind::Road | WorkKind::Railroad => "Build Road",
             WorkKind::Irrigation | WorkKind::Farmland => "Build Irrigation",
@@ -366,7 +367,7 @@ impl Simulation {
     /// Evaluate action enablers and the selected build extra's own ruleset
     /// requirements for worker orders that create an extra. Existing terrain,
     /// project and target-conflict checks are still the caller's responsibility.
-    pub fn work_action_available(
+    pub(crate) fn work_action_available(
         &self,
         actor_id: u32,
         kind: WorkKind,
@@ -378,7 +379,7 @@ impl Simulation {
         self.work_action_available_for_unit(actor, kind, target_xy)
     }
 
-    pub fn work_action_available_for_unit(
+    pub(crate) fn work_action_available_for_unit(
         &self,
         actor: &Unit,
         kind: WorkKind,
@@ -387,7 +388,7 @@ impl Simulation {
         self.work_action_available_for_unit_with_tile(actor, kind, target_xy, None)
     }
 
-    pub fn work_action_available_for_unit_with_tile(
+    pub(crate) fn work_action_available_for_unit_with_tile(
         &self,
         actor: &Unit,
         kind: WorkKind,
@@ -419,7 +420,7 @@ impl Simulation {
     /// Check the selected ruleset extra's placement requirements at a tile.
     /// This is used by non-worker outcomes, such as Freeciv city pollution,
     /// that create an extra without an actor or worker action.
-    pub fn extra_requirements_met_at(
+    pub(crate) fn extra_requirements_met_at(
         &self,
         owner: usize,
         extra_name: &str,
@@ -436,7 +437,7 @@ impl Simulation {
         Ok(context.build_extra_requirements_met(extra_name, tile, &requirement)?)
     }
 
-    pub fn work_action_available_for_unit_with_tile_fail_closed(
+    pub(crate) fn work_action_available_for_unit_with_tile_fail_closed(
         &self,
         actor: &Unit,
         kind: WorkKind,
@@ -454,7 +455,7 @@ impl Simulation {
 
     /// Native carrier compatibility. Unbound passenger identities use the
     /// explicit native ledger default (false), never Civ III cargo metadata.
-    pub fn ruleset_transport_accepts(
+    pub(crate) fn ruleset_transport_accepts(
         &self,
         carrier: UnitKind,
         passenger: UnitKind,
@@ -464,7 +465,7 @@ impl Simulation {
 
     /// Freeciv's transport type-pair check rejects reciprocal cargo links:
     /// the cargo type must not itself transport the carrier's class.
-    pub fn ruleset_transport_pair_allowed(
+    pub(crate) fn ruleset_transport_pair_allowed(
         &self,
         carrier: UnitKind,
         passenger: UnitKind,
@@ -478,7 +479,7 @@ impl Simulation {
     /// Reject a load that would make a carrier chain contain the cargo unit.
     /// CivCraft stores one parent id per unit and can check this cycle shape;
     /// Freeciv's broader type-level recursion is handled separately above.
-    pub fn transport_would_create_cycle(&self, passenger_id: u32, carrier_id: u32) -> bool {
+    pub(crate) fn transport_would_create_cycle(&self, passenger_id: u32, carrier_id: u32) -> bool {
         let mut current = Some(carrier_id);
         let mut remaining = self.units.len().saturating_add(1);
         while let Some(id) = current {
@@ -493,7 +494,7 @@ impl Simulation {
 
     /// Whether the native selected carrier profile has a free slot. This is kept
     /// separate from cargo-class compatibility to support path planning.
-    pub fn ruleset_transport_has_space(
+    pub(crate) fn ruleset_transport_has_space(
         &self,
         carrier: UnitKind,
         cargo_count: usize,
@@ -501,7 +502,7 @@ impl Simulation {
         Ok(self.ruleset_transport_capacity(carrier)? > cargo_count)
     }
 
-    pub fn ruleset_transport_capacity(
+    pub(crate) fn ruleset_transport_capacity(
         &self,
         carrier: UnitKind,
     ) -> Result<usize, ActionEvaluationError> {
@@ -511,7 +512,7 @@ impl Simulation {
     /// Ruleset field-load exception for a passenger type. The named class is
     /// the carrier's C2C3 class; an unbound passenger uses an explicit empty
     /// `embarks`/`disembarks` default recorded by the no-type-record ledger.
-    pub fn ruleset_unit_can_embark(
+    pub(crate) fn ruleset_unit_can_embark(
         &self,
         passenger: UnitKind,
         carrier: UnitKind,
@@ -519,7 +520,7 @@ impl Simulation {
         self.ruleset_unit_allows_transport_class(passenger, carrier, "embarks")
     }
 
-    pub fn ruleset_unit_can_disembark(
+    pub(crate) fn ruleset_unit_can_disembark(
         &self,
         passenger: UnitKind,
         carrier: UnitKind,
@@ -527,7 +528,7 @@ impl Simulation {
         self.ruleset_unit_allows_transport_class(passenger, carrier, "disembarks")
     }
 
-    pub fn ruleset_unit_can_embark_fail_closed(
+    pub(crate) fn ruleset_unit_can_embark_fail_closed(
         &self,
         passenger: UnitKind,
         carrier: UnitKind,
@@ -541,7 +542,7 @@ impl Simulation {
         }
     }
 
-    pub fn ruleset_unit_can_disembark_fail_closed(
+    pub(crate) fn ruleset_unit_can_disembark_fail_closed(
         &self,
         passenger: UnitKind,
         carrier: UnitKind,
@@ -584,7 +585,7 @@ impl Simulation {
         Self::report_action_evaluation_error(action, error);
     }
 
-    pub fn ruleset_transport_pair_allowed_fail_closed(
+    pub(crate) fn ruleset_transport_pair_allowed_fail_closed(
         &self,
         carrier: UnitKind,
         passenger: UnitKind,
@@ -598,7 +599,7 @@ impl Simulation {
         }
     }
 
-    pub fn ruleset_transport_has_space_fail_closed(
+    pub(crate) fn ruleset_transport_has_space_fail_closed(
         &self,
         carrier: UnitKind,
         cargo_count: usize,
@@ -612,7 +613,7 @@ impl Simulation {
         }
     }
 
-    pub fn work_action_available_fail_closed(
+    pub(crate) fn work_action_available_fail_closed(
         &self,
         actor_id: u32,
         kind: WorkKind,
@@ -627,7 +628,7 @@ impl Simulation {
         }
     }
 
-    pub fn work_action_available_for_unit_fail_closed(
+    pub(crate) fn work_action_available_for_unit_fail_closed(
         &self,
         actor: &Unit,
         kind: WorkKind,
@@ -645,7 +646,7 @@ impl Simulation {
     /// Freeciv's `terrain_extra_build_time()` uses an extra's positive
     /// `build_time` when present; otherwise it multiplies the terrain's
     /// activity time by the extra's `build_time_factor`.
-    pub fn work_activity_time(
+    pub(crate) fn work_activity_time(
         &self,
         kind: WorkKind,
         terrain: Terrain,
@@ -726,7 +727,7 @@ impl Simulation {
             .map_err(|_| SimulationRequirementContext::unsupported(&requirement).into())
     }
 
-    pub fn work_activity_time_fail_closed(&self, kind: WorkKind, terrain: Terrain) -> i32 {
+    pub(crate) fn work_activity_time_fail_closed(&self, kind: WorkKind, terrain: Terrain) -> i32 {
         match self.work_activity_time(kind, terrain) {
             Ok(time) => time,
             Err(error) => {

@@ -65,7 +65,7 @@ impl Government {
         (0..Self::count()).map(Self)
     }
 
-    pub fn during_revolution() -> Self {
+    pub(crate) fn during_revolution() -> Self {
         Self::from_rule_name("anarchy").unwrap_or(Self::ANARCHY)
     }
 
@@ -79,7 +79,7 @@ impl Government {
         })
     }
 
-    pub fn from_rule_name(name: &str) -> Option<Self> {
+    pub(crate) fn from_rule_name(name: &str) -> Option<Self> {
         crate::rules::native::governments()
             .governments
             .iter()
@@ -90,7 +90,7 @@ impl Government {
             .map(Self)
     }
 
-    pub fn rule_name(self) -> Option<&'static str> {
+    pub(crate) fn rule_name(self) -> Option<&'static str> {
         self.native_record()
             .map(|government| government.government.as_str())
     }
@@ -106,7 +106,7 @@ impl Government {
     }
 
     /// Conquests war-weariness rating: 0 none, 1 low, 2 high.
-    pub fn war_weariness(self) -> i32 {
+    pub(crate) fn war_weariness(self) -> i32 {
         self.native_record()
             .map_or(0, |record| record.war_weariness)
     }
@@ -135,7 +135,7 @@ impl Government {
             .expect("government base effect fits i32")
     }
 
-    pub fn has_flag(self, flag: &str) -> bool {
+    pub(crate) fn has_flag(self, flag: &str) -> bool {
         self.native_record().is_some_and(|record| {
             record
                 .flags
@@ -266,7 +266,7 @@ impl Simulation {
         self.ai.memory.government_cache.remove(&owner);
     }
 
-    pub fn can_change_government(&self, owner: usize, target: Government) -> bool {
+    pub(crate) fn can_change_government(&self, owner: usize, target: Government) -> bool {
         target != self.players[owner].government && self.government_requirements_met(owner, target)
     }
 
@@ -296,7 +296,7 @@ impl Simulation {
     }
 
     /// Whether the anarchy is over and a government has yet to be chosen.
-    pub fn government_choice_due(&self, owner: usize) -> bool {
+    pub(crate) fn government_choice_due(&self, owner: usize) -> bool {
         let player = &self.players[owner];
         player.government == Government::during_revolution()
             && player.revolution_target.is_none()

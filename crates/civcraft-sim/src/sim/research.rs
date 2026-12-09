@@ -27,7 +27,7 @@ impl Simulation {
         self.players[owner].known.contains(&tech)
     }
 
-    pub fn resource_visible_to(&self, owner: usize, resource: Resource) -> bool {
+    pub(crate) fn resource_visible_to(&self, owner: usize, resource: Resource) -> bool {
         resource
             .visibility_tech()
             .is_none_or(|tech| self.has_tech(owner, tech))
@@ -56,7 +56,7 @@ impl Simulation {
 
     /// Highest era reached after acquiring every critical advance in each
     /// preceding era. The result also gates access to later-era technologies.
-    pub fn research_era(&self, owner: usize) -> TechEra {
+    pub(crate) fn research_era(&self, owner: usize) -> TechEra {
         self.trace.count_operation("research_era.calls", 1);
         if let Some(era) = self
             .caches

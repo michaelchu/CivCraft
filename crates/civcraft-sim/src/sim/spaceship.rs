@@ -98,7 +98,7 @@ impl Simulation {
         })
     }
 
-    pub fn spaceship_parts(&self, owner: usize) -> Vec<(&'static str, bool)> {
+    pub(crate) fn spaceship_parts(&self, owner: usize) -> Vec<(&'static str, bool)> {
         SPACE_PART_PROJECTS
             .iter()
             .enumerate()

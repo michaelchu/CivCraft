@@ -590,7 +590,7 @@ impl Simulation {
     /// route-type, and replacement rules; no Caravan or Freight identity is
     /// introduced.
     #[cfg(test)]
-    pub fn can_establish_trade_route(
+    pub(crate) fn can_establish_trade_route(
         &self,
         from_city_id: u32,
         to_city_id: u32,

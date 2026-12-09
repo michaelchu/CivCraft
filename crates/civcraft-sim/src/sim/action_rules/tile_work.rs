@@ -23,7 +23,7 @@ pub(super) fn build_extra_for_work(kind: WorkKind) -> Option<&'static str> {
 /// Apply a selected C2C3 extra as `tile_extra_apply()` does: remove the
 /// extras listed as conflicts, then add the requested extra. The campaign
 /// tile model treats the unrepresented Buoy extra as absent.
-pub fn apply_work_extra(tile: &mut Tile, kind: WorkKind) -> bool {
+pub(crate) fn apply_work_extra(tile: &mut Tile, kind: WorkKind) -> bool {
     let Some(extra_name) = build_extra_for_work(kind) else {
         return false;
     };

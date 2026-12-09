@@ -97,7 +97,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn mark_notifications_read(&mut self) {
+    pub(in crate::sim) fn mark_notifications_read(&mut self) {
         for notification in &mut self.notifications {
             notification.read = true;
         }

@@ -20,7 +20,7 @@ impl Simulation {
         self.diplomacy.treaty_offer(other)
     }
     #[cfg(test)]
-    pub fn pact_offer(&self, other: usize) -> Option<Pact> {
+    pub(crate) fn pact_offer(&self, other: usize) -> Option<Pact> {
         self.treaty_offer(other).and_then(|offer| offer.pact)
     }
 
@@ -28,13 +28,13 @@ impl Simulation {
         self.diplomatic_meeting_possible(HUMAN, other)
     }
 
-    pub fn treaty_trade_technologies(&self, seller: usize, buyer: usize) -> Vec<Tech> {
+    pub(crate) fn treaty_trade_technologies(&self, seller: usize, buyer: usize) -> Vec<Tech> {
         Tech::all()
             .filter(|&tech| self.tech_sell_price(seller, buyer, tech).is_some())
             .collect()
     }
 
-    pub fn treaty_trade_cities(&self, seller: usize, receiver: usize) -> Vec<u32> {
+    pub(crate) fn treaty_trade_cities(&self, seller: usize, receiver: usize) -> Vec<u32> {
         if seller == receiver || seller >= self.players.len() || receiver >= self.players.len() {
             return Vec::new();
         }
@@ -118,7 +118,13 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn map_trade_price(&self, seller: usize, buyer: usize, map: TreatyMap, pact: Pact) -> i32 {
+    pub(crate) fn map_trade_price(
+        &self,
+        seller: usize,
+        buyer: usize,
+        map: TreatyMap,
+        pact: Pact,
+    ) -> i32 {
         if pact == Pact::Peace && self.allied(seller, buyer) {
             return 0;
         }

@@ -214,7 +214,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn selectable_units_view(&self) -> Vec<SelectableUnitView> {
+    pub(crate) fn selectable_units_view(&self) -> Vec<SelectableUnitView> {
         self.selectable_units()
             .map(|unit| SelectableUnitView {
                 id: unit.id,
@@ -256,7 +256,7 @@ impl Simulation {
 
     /// Projects a unit and adjacent campaign state for the context card.
     /// `unit` may be the presentation playback snapshot for an active animation.
-    pub fn unit_context_view(&self, unit: &Unit) -> UnitContextView {
+    pub(crate) fn unit_context_view(&self, unit: &Unit) -> UnitContextView {
         let activity = if unit.work_left > 0 {
             UnitActivity::Working {
                 work: unit.work_kind,

@@ -36,7 +36,7 @@ impl Simulation {
         true
     }
 
-    pub fn worklist_replacement(&self, city: &City, target: Production) -> Production {
+    pub(crate) fn worklist_replacement(&self, city: &City, target: Production) -> Production {
         if let Production::Unit(kind) = target
             && let Some(successor) = self.production_successor(city, kind)
         {

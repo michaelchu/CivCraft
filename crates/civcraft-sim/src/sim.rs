@@ -286,10 +286,6 @@ impl Simulation {
     pub fn world_seed(&self) -> u64 {
         self.world_seed
     }
-    /// 32-bit map seed drawn from the initialized Freeciv gameplay stream.
-    pub fn map_seed(&self) -> u32 {
-        self.map_seed
-    }
     /// Regular civilizations in this campaign (barbarians excluded).
     pub fn civilization_count(&self) -> usize {
         self.civilization_count
@@ -329,7 +325,7 @@ impl Simulation {
         self.unit_index_by_id(id).map(|index| &self.units[index])
     }
     /// Finds a live unit's position in the stable unit collection.
-    pub fn unit_index_by_id(&self, id: u32) -> Option<usize> {
+    pub(crate) fn unit_index_by_id(&self, id: u32) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
     }
     /// Returns all cities in their stable simulation order.
@@ -355,7 +351,7 @@ impl Simulation {
         self.cities.iter().find(|city| (city.x, city.y) == (x, y))
     }
     /// Finds the index of the city occupying the given map coordinate.
-    pub fn city_index_at(&self, x: i32, y: i32) -> Option<usize> {
+    pub(crate) fn city_index_at(&self, x: i32, y: i32) -> Option<usize> {
         self.cities
             .iter()
             .position(|city| (city.x, city.y) == (x, y))
@@ -687,7 +683,7 @@ impl Simulation {
     /// Checks the native random stream is seeded per world and matches the
     /// fc_srand/fc_rand oracle.
     #[cfg(test)]
-    pub fn native_random_stream_test(&mut self) {
+    pub(crate) fn native_random_stream_test(&mut self) {
         let same = Self::new(crate::mapgen::generate_with_wrap(
             self.world_seed,
             self.map_wrap,
@@ -724,7 +720,7 @@ impl Simulation {
     }
 
     /// Checks whether a player has unlocked a unit kind.
-    pub fn unit_available(&self, owner: usize, kind: UnitKind) -> bool {
+    pub(crate) fn unit_available(&self, owner: usize, kind: UnitKind) -> bool {
         // Cheap flag and technology tests run before the civilization lookup,
         // which compares rule names.
         !kind.has_no_build()

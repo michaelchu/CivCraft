@@ -132,7 +132,7 @@ impl Simulation {
     }
 
     /// The average of each part over the turns scored so far.
-    pub fn score_parts(&self, owner: usize) -> [f64; 4] {
+    pub(crate) fn score_parts(&self, owner: usize) -> [f64; 4] {
         let nation = &self.nation_scores[owner];
         match nation.history.len() {
             0 => self.turn_score_parts(owner).map(|part| part as f64),
@@ -140,7 +140,7 @@ impl Simulation {
         }
     }
 
-    pub fn civilization_score(&self, owner: usize) -> i32 {
+    pub(crate) fn civilization_score(&self, owner: usize) -> i32 {
         self.score_parts(owner).iter().sum::<f64>() as i32
     }
 
@@ -149,7 +149,7 @@ impl Simulation {
         title_for(self.civilization_score(owner))
     }
 
-    pub fn score_standings(&self) -> Vec<(usize, i32)> {
+    pub(crate) fn score_standings(&self) -> Vec<(usize, i32)> {
         let mut scores: Vec<_> = (0..self.players.len())
             .filter(|&owner| {
                 owner != BARBARIANS && (owner < self.civilization_count || owner > BARBARIANS)
@@ -161,7 +161,7 @@ impl Simulation {
     }
 
     /// Each nation's percent of the world's land and of its people.
-    pub fn world_shares(&self, owner: usize) -> (i64, i64) {
+    pub(crate) fn world_shares(&self, owner: usize) -> (i64, i64) {
         let land = self.tiles.iter().filter(|tile| !tile.terrain.is_water());
         let (held, total) = land.fold((0, 0), |(held, total), tile| {
             (held + i64::from(tile.owner == Some(owner)), total + 1)

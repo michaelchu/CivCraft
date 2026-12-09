@@ -28,7 +28,7 @@ const UNIVERSAL_SUFFRAGE_REDUCTION_PCT: i32 = 50;
 impl Simulation {
     /// Weariness points of a nation: its worst current war, before any
     /// building reduction. Zero in peace and under ratings of zero.
-    pub fn war_weariness_points(&self, owner: usize) -> i32 {
+    pub(crate) fn war_weariness_points(&self, owner: usize) -> i32 {
         let rating = self.players[owner].government.war_weariness();
         if rating <= 0 {
             return 0;
@@ -52,7 +52,7 @@ impl Simulation {
     }
 
     /// Citizens of `city` made unhappier by war weariness.
-    pub fn city_war_weariness(&self, city: &City) -> i32 {
+    pub(crate) fn city_war_weariness(&self, city: &City) -> i32 {
         let points = self.war_weariness_points(city.owner);
         if points <= 0 {
             return 0;

@@ -486,7 +486,7 @@ impl super::Simulation {
     /// Test fixture: a live rival and a contacted war put the owner in the
     /// wartime government family (Monarchy/Communism/Fascism).
     #[cfg(test)]
-    pub fn put_owner_at_war_for_government_test(&mut self, owner: usize, rival: usize) {
+    pub(crate) fn put_owner_at_war_for_government_test(&mut self, owner: usize, rival: usize) {
         self.create_city(rival, 20, 8);
         self.sign_pact(owner, rival, Pact::War);
         // Rome carries the verified militaristic trait, so war selects the war family.
@@ -494,7 +494,7 @@ impl super::Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_government_cache_test(&mut self) {
+    pub(crate) fn ai_government_cache_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.government_cache.clear();

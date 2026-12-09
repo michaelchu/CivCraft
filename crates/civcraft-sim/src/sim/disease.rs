@@ -57,7 +57,7 @@ impl Simulation {
     }
 
     /// This turn's chance of disease in a city, per thousand.
-    pub fn city_disease_risk(&self, city: &City) -> i32 {
+    pub(crate) fn city_disease_risk(&self, city: &City) -> i32 {
         if city.size <= 1 {
             return 0;
         }

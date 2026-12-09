@@ -177,11 +177,11 @@ impl Simulation {
         self.rebase_carrier_at(unit, x, y).is_some()
     }
 
-    pub fn can_begin_rebase(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_begin_rebase(&self, unit: &Unit) -> bool {
         unit.kind.is_fixed_wing_aircraft() && unit.moves_left > 0 && self.aircraft_on_base(unit)
     }
 
-    pub fn can_rebase_to(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(crate) fn can_rebase_to(&self, unit: &Unit, x: i32, y: i32) -> bool {
         self.can_begin_rebase(unit)
             && (x, y) != (unit.x, unit.y)
             && (0..self.map_wrap.width()).contains(&x)
@@ -279,14 +279,14 @@ impl Simulation {
         true
     }
 
-    pub fn can_begin_recon(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_begin_recon(&self, unit: &Unit) -> bool {
         unit.kind.is_fixed_wing_aircraft()
             && unit.kind.operational_range() > 0
             && unit.moves_left > 0
             && self.aircraft_on_base(unit)
     }
 
-    pub fn can_recon_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(crate) fn can_recon_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
         self.can_begin_recon(unit)
             && (x, y) != (unit.x, unit.y)
             && (0..self.map_wrap.width()).contains(&x)
@@ -388,13 +388,13 @@ impl Simulation {
         true
     }
 
-    pub fn can_set_air_superiority(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_set_air_superiority(&self, unit: &Unit) -> bool {
         is_air_superiority_unit(unit.kind)
             && unit.kind.operational_range() >= 2
             && self.aircraft_on_base(unit)
     }
 
-    pub fn can_precision_bomb(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_precision_bomb(&self, unit: &Unit) -> bool {
         matches!(
             unit.kind,
             UnitKind::StealthBomber | UnitKind::StealthFighter
@@ -720,7 +720,7 @@ impl Simulation {
         })
     }
 
-    pub fn can_begin_bombard(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_begin_bombard(&self, unit: &Unit) -> bool {
         (unit.owner == HUMAN || self.players.get(unit.owner).is_some_and(|player| player.ai))
             && self.has_bombard_capability(unit.kind)
             && unit.moves_left > 0
@@ -790,7 +790,7 @@ impl Simulation {
         }) && self.can_precision_bomb_tile(unit, x, y)
     }
 
-    pub fn can_bombard_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(crate) fn can_bombard_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if !self.can_begin_bombard(unit)
             || !(0..self.map_wrap.width()).contains(&x)
             || !(0..self.map_wrap.height()).contains(&y)

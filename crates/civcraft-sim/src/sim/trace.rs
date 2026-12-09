@@ -232,7 +232,7 @@ impl Collector {
         }
     }
     #[cfg(test)]
-    pub fn enable_profiling(&mut self) {
+    pub(crate) fn enable_profiling(&mut self) {
         self.configure_profiling(ProfileSelection::default());
     }
     pub fn configure_profiling(&mut self, selection: ProfileSelection) {
@@ -241,7 +241,7 @@ impl Collector {
     }
     /// A cheap cloned handle lets profiling scopes coexist with mutable access
     /// to the simulation while a module performs its work.
-    pub fn profiler(&self) -> ProfileHandle {
+    pub(crate) fn profiler(&self) -> ProfileHandle {
         ProfileHandle {
             recorder: self
                 .profile_details_active
@@ -251,7 +251,7 @@ impl Collector {
                 .then(|| self.profile_selection.clone()),
         }
     }
-    pub fn begin_turn_profile(&mut self, turn: i32, city_count: usize, unit_count: usize) {
+    pub(crate) fn begin_turn_profile(&mut self, turn: i32, city_count: usize, unit_count: usize) {
         if !self.profile_enabled {
             return;
         }
@@ -275,7 +275,7 @@ impl Collector {
         });
     }
     #[inline]
-    pub fn count_operation(&self, operation: &'static str, count: u64) {
+    pub(crate) fn count_operation(&self, operation: &'static str, count: u64) {
         if self.profile_details_active {
             self.count_selected_operation(operation, count);
         }
@@ -287,7 +287,7 @@ impl Collector {
         }
         *self.operations.borrow_mut().entry(operation).or_default() += count;
     }
-    pub fn finish_turn_profile(&mut self) {
+    pub(crate) fn finish_turn_profile(&mut self) {
         let Some(mut current) = self.profile_turn.take() else {
             return;
         };
@@ -356,7 +356,7 @@ impl Collector {
     ) -> Option<u64> {
         self.emit_caused(turn, None, entities, payload)
     }
-    pub fn emit_caused<P: Payload>(
+    pub(crate) fn emit_caused<P: Payload>(
         &mut self,
         turn: i32,
         cause: Option<u64>,

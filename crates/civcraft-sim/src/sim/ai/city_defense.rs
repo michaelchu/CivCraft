@@ -550,7 +550,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_defender_forecast_test(&mut self) {
+    pub(crate) fn ai_defender_forecast_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.ground_targets.clear();

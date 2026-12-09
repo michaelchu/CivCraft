@@ -48,11 +48,11 @@ impl crate::sim::diplomacy::DiplomacyState {
     /// Access deliberately does not confer alliance scoring or transport rights.
     /// Units that share the map as one side: the owner's own and, as an
     /// owner-approved exception, its vassal group. Civ III alliances do not.
-    pub fn military_access(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn military_access(&self, a: usize, b: usize) -> bool {
         a == b || self.same_vassal_group(a, b)
     }
 
-    pub fn same_vassal_group(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn same_vassal_group(&self, a: usize, b: usize) -> bool {
         a != b && self.vassal_master(a).unwrap_or(a) == self.vassal_master(b).unwrap_or(b)
     }
 
@@ -80,7 +80,7 @@ impl Simulation {
             .sum()
     }
 
-    pub fn vassal_independence_reason(&self, vassal: usize) -> Option<&'static str> {
+    pub(crate) fn vassal_independence_reason(&self, vassal: usize) -> Option<&'static str> {
         let a = self.diplomacy.vassalage.agreements.get(&vassal)?;
         if !self.player_alive(a.master) {
             return Some("master_eliminated");
@@ -100,7 +100,7 @@ impl Simulation {
             .then_some("relative_size")
     }
 
-    pub fn vassal_offer_view(&self, other: usize) -> Result<TreatyOffer, String> {
+    pub(crate) fn vassal_offer_view(&self, other: usize) -> Result<TreatyOffer, String> {
         let terms = VassalTerms {
             master: HUMAN,
             kind: if self.at_war(HUMAN, other) {

@@ -35,7 +35,7 @@ impl Simulation {
         }
     }
 
-    pub fn can_begin_nuclear_strike(&self, unit: &Unit) -> bool {
+    pub(crate) fn can_begin_nuclear_strike(&self, unit: &Unit) -> bool {
         unit.owner < self.players.len() && unit.kind.is_nuclear_weapon()
     }
 

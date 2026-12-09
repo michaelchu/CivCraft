@@ -10,25 +10,25 @@ pub(in crate::sim) fn native_unit_capabilities(
     Some(crate::sim::native_unit_rules::get(unit))
 }
 
-pub fn unit_has_role(unit: UnitKind, role: &str) -> bool {
+pub(crate) fn unit_has_role(unit: UnitKind, role: &str) -> bool {
     crate::sim::native_unit_rules::has_role(unit, role)
 }
 
 /// Use the same Conquests shield cost for AI valuation and unit production.
-pub fn unit_build_cost(unit: UnitKind) -> i32 {
+pub(crate) fn unit_build_cost(unit: UnitKind) -> i32 {
     unit.stats().cost
 }
 
 /// Resolve the native unit rule's class while retaining the legacy helper name
 /// used by callers during the migration.
-pub fn unit_class_rule_name(unit: UnitKind) -> Option<&'static str> {
+pub(crate) fn unit_class_rule_name(unit: UnitKind) -> Option<&'static str> {
     native_unit_capabilities(unit).map(|native| native.unit_class.as_str())
 }
 
 /// Civ III PRTO supplies no per-target Freeciv combat-bonus table.
 ///
 /// Reads Freeciv-style unit combat bonuses.
-pub fn unit_combat_bonuses(
+pub(crate) fn unit_combat_bonuses(
     _unit: UnitKind,
 ) -> Option<Vec<crate::rules::engine_rules::UnitCombatBonus>> {
     Some(Vec::new())
@@ -38,21 +38,21 @@ pub fn unit_combat_bonuses(
 /// This is engine state, not a second unit statistic or operational range.
 ///
 /// Reads the Freeciv unit fuel value.
-pub fn unit_type_fuel_capacity(unit: UnitKind) -> Option<u8> {
+pub(crate) fn unit_type_fuel_capacity(unit: UnitKind) -> Option<u8> {
     Some(u8::from(
         unit.conquests_rule().unit_type == 2 || unit.is_missile(),
     ))
 }
 
 /// Reads Freeciv-style transport defense rules.
-pub fn unit_transport_defense(
+pub(crate) fn unit_transport_defense(
     _unit: UnitKind,
 ) -> Option<crate::rules::engine_rules::TransportDefense> {
     Some(crate::rules::engine_rules::TransportDefense::Alight)
 }
 
 /// Reads the Freeciv paratroopers range.
-pub fn unit_paratroopers_range(unit: UnitKind) -> Option<i32> {
+pub(crate) fn unit_paratroopers_range(unit: UnitKind) -> Option<i32> {
     let rule = unit.conquests_rule();
     rule.has_capability(Capability::Paradrop)
         .then_some(rule.operational_range)
@@ -62,14 +62,14 @@ pub fn unit_paratroopers_range(unit: UnitKind) -> Option<i32> {
 /// strength. This does not claim that its combat algorithm matches Civ III bombardment.
 ///
 /// Follows Freeciv's missile attack strength.
-pub fn missile_attack_strength(unit: UnitKind) -> Option<i32> {
+pub(crate) fn missile_attack_strength(unit: UnitKind) -> Option<i32> {
     (unit == UnitKind::CruiseMissile).then_some(unit.conquests_rule().bombard_strength)
 }
 
 /// Resolve a C2C3 per-unit flag through explicit identity bindings. Returns
 /// `Some(false)` for a roster ID in the audited no-type-flag ledger and
 /// `None` when the ID or selected unit record has no declared binding.
-pub fn unit_type_flag(unit: UnitKind, flag: &str) -> Option<bool> {
+pub(crate) fn unit_type_flag(unit: UnitKind, flag: &str) -> Option<bool> {
     unit.conquests_id()?;
     Some(native_unit_capabilities(unit).is_some_and(|native| {
         native
@@ -82,7 +82,7 @@ pub fn unit_type_flag(unit: UnitKind, flag: &str) -> Option<bool> {
 /// Resolve whether a selected C2C3 unit record can attack a defender's class.
 /// Freeciv targets every reachable unit class by default and only requires an
 /// explicit `targets` entry for classes marked `Unreachable`.
-pub fn unit_can_target_class(attacker: UnitKind, defender: UnitKind) -> Option<bool> {
+pub(crate) fn unit_can_target_class(attacker: UnitKind, defender: UnitKind) -> Option<bool> {
     let target_is_air = defender.conquests_rule().unit_type == 2 || defender.is_missile();
     Some(
         !target_is_air
@@ -95,13 +95,13 @@ pub fn unit_can_target_class(attacker: UnitKind, defender: UnitKind) -> Option<b
 /// Resolve one selected C2C3 class flag through the Civ III unit-class
 /// crosswalk. Callers receive `None` when the runtime identity has no explicit
 /// class mapping or the selected ruleset omits the mapped record.
-pub fn unit_has_class_flag(unit: UnitKind, flag: UnitClassFlag) -> Option<bool> {
+pub(crate) fn unit_has_class_flag(unit: UnitKind, flag: UnitClassFlag) -> Option<bool> {
     Some(native_unit_capabilities(unit)?.has_class_flag(flag))
 }
 
 /// [`unit_has_class_flag`] by ruleset spelling, matched case-insensitively. A
 /// name outside the class flag vocabulary is a flag no unit carries.
-pub fn unit_class_flag(unit: UnitKind, flag: &str) -> Option<bool> {
+pub(crate) fn unit_class_flag(unit: UnitKind, flag: &str) -> Option<bool> {
     let native = native_unit_capabilities(unit)?;
     Some(UnitClassFlag::from_name(flag).is_some_and(|flag| native.has_class_flag(flag)))
 }

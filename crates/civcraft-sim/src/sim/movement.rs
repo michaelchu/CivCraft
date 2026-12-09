@@ -231,7 +231,7 @@ impl Simulation {
         gained.id
     }
 
-    pub fn unit_move_rate(&self, unit: &Unit) -> i32 {
+    pub(crate) fn unit_move_rate(&self, unit: &Unit) -> i32 {
         let fragments = campaign_move_fragments();
         if unit.kind == UnitKind::Army {
             return self.army_move_rate(unit);
@@ -1047,7 +1047,7 @@ impl Simulation {
             })
     }
 
-    pub fn can_begin_capture_units(&self, actor: &Unit) -> bool {
+    pub(crate) fn can_begin_capture_units(&self, actor: &Unit) -> bool {
         actor.moves_left > 0
             && self.units.iter().any(|target| {
                 target.owner != actor.owner
