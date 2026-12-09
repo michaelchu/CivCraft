@@ -44,7 +44,8 @@ impl Game {
             return;
         }
         self.sync_build_preferences();
-        match self.sim.start_background_turn(self.preferences.autosave) {
+        let job = self.sim.begin_background_turn(self.preferences.autosave);
+        match crate::background::Task::spawn("civcraft-turn", job) {
             Ok(task) => self.turn_flow.background = Some(task),
             Err(error) => self.notify_important(format!("Could not start turn. {error}")),
         }

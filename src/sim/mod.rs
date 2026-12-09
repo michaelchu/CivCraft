@@ -205,7 +205,7 @@ pub(crate) use governor_production::{
 use topology::*;
 
 pub(crate) const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
-pub(crate) const MAX_CIVILIZATIONS: usize = 16;
+pub(crate) use crate::world::MAX_CIVILIZATIONS;
 pub(crate) const HUMAN: usize = 0;
 pub(crate) const PLAYER_SLOTS: usize = 512;
 pub(crate) const BARBARIANS: usize = MAX_CIVILIZATIONS;

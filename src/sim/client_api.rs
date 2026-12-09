@@ -136,16 +136,19 @@ impl ClientSimulation {
         self.view_revision
     }
 
-    pub(crate) fn start_background_turn(
+    /// Freezes the UI copy and hands the authoritative simulation to the returned
+    /// job, which advances the turn. The caller chooses where to run it, so the
+    /// engine stays free of threading policy.
+    pub(crate) fn begin_background_turn(
         &mut self,
         autosave: bool,
-    ) -> Result<crate::background::Task<CompletedTurn>, String> {
-        // The UI copy is frozen for the job's lifetime. Only the worker owns and
+    ) -> impl FnOnce() -> Result<CompletedTurn, String> + Send + 'static {
+        // The UI copy is frozen for the job's lifetime. Only the job owns and
         // mutates the authoritative simulation; no graphics objects cross threads.
         let mut frozen = self.simulation.clone();
         frozen.take_visual_events();
         let mut simulation = std::mem::replace(&mut self.simulation, frozen);
-        crate::background::Task::spawn("civcraft-turn", move || {
+        move || {
             if !simulation.apply(Command::EndTurn) {
                 return Err("The turn could not be advanced.".to_owned());
             }
@@ -160,7 +163,7 @@ impl ClientSimulation {
                 events,
                 autosave,
             })
-        })
+        }
     }
 
     pub(crate) fn set_human_build_preferences(
@@ -605,9 +608,9 @@ mod cache_tests {
         let expected_bytes = expected.encode_campaign().unwrap();
         let foreground_ms = foreground_started.elapsed().as_secs_f64() * 1000.0;
         let started = std::time::Instant::now();
-        let job = client.start_background_turn(true).unwrap();
+        let job = client.begin_background_turn(true);
         let handoff_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let mut outcome = job.wait().unwrap();
+        let mut outcome = job().unwrap();
         println!(
             "Turn pipeline {}x{}: foreground={foreground_ms:.3} ms, UI handoff={handoff_ms:.3} ms, background total={:.3} ms",
             client.map_wrap().width(),
@@ -661,7 +664,7 @@ mod cache_tests {
     #[test]
     fn background_turn_without_autosave_returns_no_save_payload() {
         let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
-        let outcome = client.start_background_turn(false).unwrap().wait().unwrap();
+        let outcome = client.begin_background_turn(false)().unwrap();
         assert!(outcome.commit(&mut client).is_none());
     }
 

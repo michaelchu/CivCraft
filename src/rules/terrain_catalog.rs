@@ -1,5 +1,7 @@
 //! Static terrain, road, and climate rules catalog.
 
+use crate::world::{Resource, Terrain};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TerrainYields {
     pub(crate) base: [i32; 3],
@@ -593,5 +595,72 @@ pub(crate) fn road_yields(name: &str) -> Option<RoadYields> {
             bonus: [0, 0, 0],
         }),
         _ => None,
+    }
+}
+
+/// Civ III's Sea and Ocean correspond to Freeciv's Ocean and Deep Ocean. Its
+/// coast and inland-lake IDs both use C2C3's Lake movement record. Flood Plains
+/// and Grassland Shield retain their Civ III terrain identity while using the
+/// Desert and Grassland C2C3 base records, respectively. Volcano has no C2C3
+/// terrain equivalent and remains explicitly unsupported except for the
+/// movement-only rugged-terrain adaptations in cost and native-tile lookups.
+impl Terrain {
+    /// See the crosswalk notes on this impl; `None` only for Volcano.
+    pub(crate) fn engine_rule_name(self) -> Option<&'static str> {
+        Some(match self {
+            Terrain::Sea => "Ocean",
+            Terrain::Ocean => "Deep Ocean",
+            Terrain::Lake | Terrain::Coast => "Lake",
+            Terrain::Glacier => "Glacier",
+            Terrain::Jungle => "Jungle",
+            Terrain::Desert | Terrain::FloodPlains => "Desert",
+            Terrain::Forest => "Forest",
+            Terrain::Grassland | Terrain::GrasslandShield => "Grassland",
+            Terrain::Hills => "Hills",
+            Terrain::Mountains => "Mountains",
+            Terrain::Plains => "Plains",
+            Terrain::Marsh => "Swamp",
+            Terrain::Tundra => "Tundra",
+            Terrain::Volcano => return None,
+        })
+    }
+
+    /// Fresh-tile yield before worker improvements, shared by generation's
+    /// start-site scoring and campaign tile calculations.
+    pub(crate) fn yields_with_resource(
+        self,
+        resource: Option<Resource>,
+        river: bool,
+    ) -> (i32, i32, i32) {
+        let (mut food, mut shields, mut trade) = self.base_yields();
+        if let Some(resource) = resource.filter(|r| self.resource_options().contains(r)) {
+            let (extra_food, extra_shields, extra_trade) = resource.bonus();
+            food += extra_food;
+            shields += extra_shields;
+            trade += extra_trade;
+        }
+        trade += i32::from(river);
+        (food, shields, trade)
+    }
+
+    pub(crate) fn base_yields(self) -> (i32, i32, i32) {
+        match self {
+            Self::Coast => (1, 0, 2),
+            Self::Sea => (1, 0, 1),
+            Self::Ocean => (1, 0, 0),
+            Self::FloodPlains => (3, 0, 0),
+            Self::Volcano => (0, 3, 0),
+            Self::GrasslandShield => (2, 1, 0),
+            _ => {
+                let rule_name = self
+                    .engine_rule_name()
+                    .expect("all non-override terrains map to terrain_catalog");
+                let [food, shield, trade] = terrain_spec(rule_name)
+                    .expect("terrain_catalog contains mapped terrain")
+                    .yields
+                    .base;
+                (food, shield, trade)
+            }
+        }
     }
 }
