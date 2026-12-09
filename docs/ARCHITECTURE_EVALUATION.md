@@ -1,13 +1,13 @@
 # CivCraft Architecture Evaluation
 
-**Date:** 2026-12-09  
-**Scope:** Read-only architectural evaluation of the `civcraft` Rust crate (`Cargo.toml`, `src/`, `tests/`), covering ~186k LOC across 514 source files.
+**Date:** 2026-12-09 (updated against `main` at `b9b1d8bf`, incorporating refactors `#59`–`#63`)  
+**Scope:** Read-only architectural evaluation of the `civcraft` Rust crate (`Cargo.toml`, `src/`, `tests/`), covering ~187.2k LOC across 534 source files.
 
 ---
 
 ## 1. Architecture Overview
 
-`civcraft` is organized as a single-crate Rust (`edition = "2024"`) application with a clear conceptual dependency flow:
+`civcraft` is organized as a single-crate Rust (`edition = "2024"`) application with an enforced one-way production dependency graph ([`src/layering_tests.rs`](../src/layering_tests.rs#L19-L64)):
 
 ```text
 random / paths / background / visual_test (leaf utilities)
@@ -19,34 +19,36 @@ world (~1.1k LOC)
                 │
                 ▼
          sim (~113.4k LOC)
-         ├──► analytics (~2.7k LOC)
+         ├──► analytics (~2.9k LOC)
          ├──► scenarios (~11.1k LOC)
          ├──► headless (~3.0k LOC)
-         └──► client (~34.4k LOC) ──► desktop (~0.8k LOC)
+         └──► client (~35.1k LOC) ──► desktop (~0.8k LOC)
 ```
 
 ### Module Footprint
 
 | Module / File | Files | Lines | Primary Responsibility |
 | :--- | ---: | ---: | :--- |
-| `src/sim/` | 290 | 113,369 | Turn resolution, gameplay rules, AI, economy, diplomacy, pathfinding, views, fixtures |
-| `src/client/` | 89 | 34,448 | Macroquad desktop UI, screens, map renderer, tileset/FLC/PCX loading, audio |
+| `src/sim/` | 291 | 113,404 | Turn resolution, gameplay rules, AI, economy, diplomacy, pathfinding, views, fixtures |
+| `src/client/` | 102 | 35,075 | Macroquad desktop UI, screens, map renderer, themed `tileset/` modules, audio |
 | `src/scenarios/` | 49 | 11,108 | Registered deterministic runtime and scripted gameplay scenarios |
 | `src/rules/` | 36 | 9,248 | Freeciv `engine_rules`, native Civ III catalogs, policies, terrain/building/tech definitions |
 | `src/mapgen.rs` + `src/mapgen/` | 11 | 7,607 | Fractal terrain, climate, rivers, resources, and start-position generation |
 | `src/headless/` | 11 | 2,959 | Headless CLI runner, lean/verbose report generation, codecs, report reader |
-| `src/analytics/` | 11 | 2,712 | Read-only snapshot providers and post-run analyzers (diplomacy, military, government, etc.) |
+| `src/analytics/` | 16 | 2,864 | Read-only snapshot providers and post-run analyzers (diplomacy, military, government, etc.) |
 | `src/world.rs` + `src/world/` | 3 | 1,164 | Core map topology, horizontal wrapping, and base terrain enum |
-| Root files (`desktop.rs`, `visual_test.rs`, `map_palette.rs`, CLI shims, utilities) | 14 | 2,265 | Binary entrypoints, desktop coordinator, palettes, RNG, visual QA harness |
+| Root files (`desktop.rs`, `layering_tests.rs`, `visual_test.rs`, `map_palette.rs`, CLI shims, utilities) | 15 | 2,746 | Binary entrypoints, desktop coordinator, layering guard, palettes, RNG, visual QA harness |
 | `tests/headless_cli.rs` | 1 | 932 | `assert_cmd` CLI contract tests (plus 14 fixtures in `tests/fixtures/`) |
 
 ### What Is Working Well
-- **Clean client-to-sim mutation boundary in production:** `client::Game` wraps `sim::ClientSimulation` ([`src/sim/client_api.rs`](../src/sim/client_api.rs)) rather than holding `Simulation` directly; gameplay mutations flow through `Command`, and `analytics/` is strictly read-only.
+- **Enforced top-level production layering (`#59`):** [`src/layering_tests.rs`](../src/layering_tests.rs) automatically checks production `crate::<module>` edges against an allowlist and fails on new or stale edges.
+- **Clean client-to-sim mutation boundary & owner-type decomposition (`#51`–`#58`, `#61`–`#63`):** `client::Game` wraps `sim::ClientSimulation` ([`src/sim/client_api.rs`](../src/sim/client_api.rs)) rather than holding `Simulation` directly; gameplay mutations flow through `Command`, `analytics/` is strictly read-only, and recent refactors decomposed `tileset.rs` (4,520 lines → 14 themed modules), `analyzers/military.rs` (1,310 lines → 6 modules + 9 `NationMilitary` groups), and `client::Game` state (`Toast`, `SpaceshipScreen`, espionage `Choices`, `PointerState`).
+- **Desktop view gating out of headless binaries (`#60`):** `client_views`, `ui_review`, `presentation/views.rs`, and espionage views are now gated behind `#[cfg(any(test, feature = "desktop"))]`, excluding them from non-desktop `headless_sim` builds.
 - **Strong observability, determinism, and testing infrastructure:** Typed scenario fixtures (`sim::fixtures::WorldBuilder`), `sim::drive::Drive` narrowing for scenario mutations, lean/verbose trace streams, built-in turn profiler (`--profile-turns`), and deterministic `GameRng` streams.
 - **Targeted hot-path caching where already engineered:** `AdvisorCache`, `SpatialSnapshot`, `MovementCache`, `TEXT_METRICS`, and `minimap` `view_revision` caching establish clear patterns to extend.
 
 ### Primary Architectural Tensions
-1. **Single-crate monolith and feature coupling:** All ~185k library lines sit in one crate with `default = ["scenarios", "desktop"]`, conflating GUI windowing (`macroquad`), headless PNG export (`image`), and standalone JSON tools (`ramp_report`, `profile_diff`), while leaving `desktop-audio` off in default builds/tests.
+1. **Single-crate monolith and feature coupling:** All ~186k library lines sit in one crate with `default = ["scenarios", "desktop"]`, conflating GUI windowing (`macroquad`), headless PNG export (`image`), and standalone JSON tools (`ramp_report`, `profile_diff`), while leaving `desktop-audio` off in default builds/tests.
 2. **Split rule authority and multi-wrapped catalogs:** `world/terrain.rs`, `rules/native/`, `rules/`, `rules/engine_rules/`, and `sim/` maintain overlapping tables that have begun to diverge on active gameplay numbers (notably `Marsh`/`Volcano` defense bonuses and `HasNoZOC`).
 3. **Unbatched rendering and per-frame / per-search allocations:** Map rendering performs 14+ passes without `view_revision` tile caching and 4 unbatched `draw_mesh` calls per tile; pathfinding, border rebuilds, requirement evaluation, and `Simulation::clone()` in AI advisors carry avoidable `O(C × T)` work and heap churn.
 
@@ -57,26 +59,27 @@ world (~1.1k LOC)
 ### A. Code Organization & Module Structure
 
 #### A1. Monolithic single crate with mismatched default features and standalone binaries
-- **Locations:** [`Cargo.toml`](../Cargo.toml#L6-L48), [`src/lib.rs`](../src/lib.rs#L1-L40), [`src/ramp_report.rs`](../src/ramp_report.rs#L1-L239), [`src/profile_diff.rs`](../src/profile_diff.rs#L1-L201)
-- **Issue:** All ~185k LOC live in a single library crate. `default = ["scenarios", "desktop"]` omits `desktop-audio`, so plain `cargo build` cannot build `civcraft` (`required-features = ["desktop-audio"]`), and plain `cargo test` compiles and tests the audio stubs (`audio_stub.rs`, `unit_sound_stub.rs`), leaving real audio code (`audio.rs`, `audio_assets.rs`, `audio_codecs.rs`, `amb.rs`, `unit_sound.rs`, and audio tests in `tileset.rs`) uncompiled by default. Meanwhile, `headless_sim` inherits `desktop` (`macroquad` + 34.4k LOC of `client/`) unless `--no-default-features` is passed, and standalone JSON utilities `ramp_report` and `profile_diff` (which never import `civcraft`) live directly in `src/` without `test = false`.
+- **Locations:** [`Cargo.toml`](../Cargo.toml#L6-L48), [`src/lib.rs`](../src/lib.rs#L1-L47), [`src/ramp_report.rs`](../src/ramp_report.rs#L1-L239), [`src/profile_diff.rs`](../src/profile_diff.rs#L1-L201)
+- **Issue:** All ~186k LOC live in a single library crate. `default = ["scenarios", "desktop"]` omits `desktop-audio`, so plain `cargo build` cannot build `civcraft` (`required-features = ["desktop-audio"]`), and plain `cargo test` compiles and tests the audio stubs (`audio_stub.rs`, `unit_sound_stub.rs`), leaving real audio code (`audio.rs`, `audio_assets.rs`, `audio_codecs.rs`, `amb.rs`, `unit_sound.rs`, and audio tests under `tileset/`) uncompiled by default. Meanwhile, `headless_sim` inherits `desktop` (`macroquad` + 35.1k LOC of `client/`) unless `--no-default-features` is passed, and standalone JSON utilities `ramp_report` and `profile_diff` (which never import `civcraft`) live directly in `src/` without `test = false`.
 - **Impact:** High | **Effort:** Medium–Large
 
-#### A2. Oversized multi-responsibility "god files"
-- **Locations:**
-  - [`src/client/tileset.rs`](../src/client/tileset.rs) (4,520 lines)
+#### A2. Remaining oversized multi-responsibility files
+- **Resolved recently:** `src/client/tileset.rs` (4,520 lines → 14 themed modules in `#61`) and `src/analytics/analyzers/military.rs` (1,310 lines → 6 modules in `#62`) have been split cleanly.
+- **Remaining hotspots:**
   - [`src/sim/aviation.rs`](../src/sim/aviation.rs) (1,994 lines)
   - [`src/sim/action_rules/requirements.rs`](../src/sim/action_rules/requirements.rs) (1,929 lines)
   - [`src/client/presentation.rs`](../src/client/presentation.rs) (1,923 lines)
   - [`src/sim/movement.rs`](../src/sim/movement.rs) (1,810 lines)
   - [`src/sim/movement_rules.rs`](../src/sim/movement_rules.rs) (1,741 lines)
+  - [`src/client/mod.rs`](../src/client/mod.rs) (1,392 lines)
   - [`src/desktop.rs`](../src/desktop.rs) (840 lines)
-- **Issue:** `tileset.rs` merges PCX decoding, INI parsing, FLC unit animation caching, terrain junction rasterization, dynamic atlas management, territory border recoloring, overlays, cities, and tests. `desktop.rs` mixes CLI parsing, interactive event loop, smoke-test runner, UI-review scheduler (with hardcoded numeric scene indices like `13..=15` at [L319](../src/desktop.rs#L319), [L505](../src/desktop.rs#L505), [L585](../src/desktop.rs#L585), [L649](../src/desktop.rs#L649) and an unreachable `if !automated` branch inside `if ui_review.is_some() && was_processing_turn` at [L388-L400](../src/desktop.rs#L388-L400)), and screenshot capture.
+- **Issue:** `desktop.rs` mixes CLI parsing, interactive event loop, smoke-test runner, UI-review scheduler (with hardcoded numeric scene indices like `13..=15` at [L319](../src/desktop.rs#L319), [L505](../src/desktop.rs#L505), [L585](../src/desktop.rs#L585), [L649](../src/desktop.rs#L649) and an unreachable `if !automated` branch inside `if ui_review.is_some() && was_processing_turn` at [L388-L400](../src/desktop.rs#L388-L400)), and screenshot capture. The remaining ~1.7k–2.0k-line `sim/` and `client/presentation.rs` modules would benefit from the same themed split applied to `tileset/` and `military/`.
 - **Impact:** Medium | **Effort:** Medium
 
 #### A3. Inconsistent module layout and five competing test conventions
 - **Locations:**
-  - `foo.rs` + `foo/` (62 pairs, e.g. [`src/world.rs`](../src/world.rs), [`src/mapgen.rs`](../src/mapgen.rs)) vs. `foo/mod.rs` (12 files, e.g. [`src/sim/mod.rs`](../src/sim/mod.rs), [`src/client/mod.rs`](../src/client/mod.rs), [`src/rules/mod.rs`](../src/rules/mod.rs), [`src/analytics/mod.rs`](../src/analytics/mod.rs), [`src/headless/mod.rs`](../src/headless/mod.rs), [`src/scenarios/mod.rs`](../src/scenarios/mod.rs)).
-  - Test organization: 257 inline `#[cfg(test)]` blocks (67 with ad-hoc names), 43 external `tests.rs` files, 24 `*_tests.rs` files (6 scattered beside production files in `sim/ai/`, `sim/diplomacy/`, `sim/economy/`), an unmarked test-only file [`src/sim/research_phase.rs`](../src/sim/research_phase.rs) gated at [`src/sim/mod.rs`](../src/sim/mod.rs#L163-L164), 18 redundant `#[path = "..."]` test attributes, and 3 files mixing both inline and external test modules ([`src/mapgen.rs`](../src/mapgen.rs#L1274), [`src/client/world.rs`](../src/client/world.rs), [`src/sim/tests/gameplay/mod.rs`](../src/sim/tests/gameplay/mod.rs#L9-L26)).
+  - `foo.rs` + `foo/` (63 pairs, e.g. [`src/world.rs`](../src/world.rs), [`src/mapgen.rs`](../src/mapgen.rs), [`src/sim/presentation.rs`](../src/sim/presentation.rs)) vs. `foo/mod.rs` (14 files, e.g. [`src/sim/mod.rs`](../src/sim/mod.rs), [`src/client/mod.rs`](../src/client/mod.rs), [`src/client/tileset/mod.rs`](../src/client/tileset/mod.rs), [`src/analytics/analyzers/military/mod.rs`](../src/analytics/analyzers/military/mod.rs)).
+  - Test organization: inline `#[cfg(test)]` blocks (many with ad-hoc names), external `tests.rs` files, external `*_tests.rs` files (6 scattered beside production files in `sim/ai/`, `sim/diplomacy/`, `sim/economy/`, plus [`src/layering_tests.rs`](../src/layering_tests.rs) at root), an unmarked test-only file [`src/sim/research_phase.rs`](../src/sim/research_phase.rs) gated at [`src/sim/mod.rs`](../src/sim/mod.rs#L171-L172), redundant `#[path = "..."]` test attributes, and 3 files mixing both inline and external test modules ([`src/mapgen.rs`](../src/mapgen.rs#L1274), [`src/client/world.rs`](../src/client/world.rs), [`src/sim/tests/gameplay/mod.rs`](../src/sim/tests/gameplay/mod.rs#L9-L26)).
 - **Issue:** Adds navigation friction and obscures which files are production vs. test-only.
 - **Impact:** Low | **Effort:** Small–Medium
 
@@ -126,10 +129,11 @@ world (~1.1k LOC)
 - **Impact:** Medium | **Effort:** Small–Medium
 
 #### B5. Duplicated report parsing, analyzer boilerplate, and minimap projection across `headless/`, `analytics/`, `client/`, and CLI tools
-- **Locations:**
+- **Resolved recently:** The verbatim attacker/defender elite-kill block in the military analyzer was deduplicated into `record_elite_kill` in `#62` ([`src/analytics/analyzers/military/collect.rs`](../src/analytics/analyzers/military/collect.rs#L75-L102)).
+- **Remaining locations:**
   - `turn_profiles` aggregation implemented 3 times: typed in [`src/headless/profile_summary.rs`](../src/headless/profile_summary.rs#L8-L50), untyped `serde_json::Value` in [`src/ramp_report.rs`](../src/ramp_report.rs#L46-L167) and [`src/profile_diff.rs`](../src/profile_diff.rs#L11-L54).
   - Minimap 3:5 owner-tint blend and 2× staggered-row horizontal-wrap projection duplicated between [`src/headless/minimap.rs`](../src/headless/minimap.rs#L51-L93) and [`src/client/hud/minimap.rs`](../src/client/hud/minimap.rs#L10-L51).
-  - Bounded `VecDeque` recent-event queues, `on_gap` completeness tracking, and ad-hoc `event.payload["..."]` JSON indexing repeated across `src/analytics/analyzers/{diplomacy,government,military,settlement}.rs`, plus a verbatim 13-line attacker/defender elite-kill block in [`src/analytics/analyzers/military.rs`](../src/analytics/analyzers/military.rs#L389-L401) & [L423-L435](../src/analytics/analyzers/military.rs#L423-L435).
+  - Bounded `VecDeque` recent-event queues, `on_gap` completeness tracking, and ad-hoc `event.payload["..."]` JSON indexing repeated across `src/analytics/analyzers/{diplomacy.rs,government.rs,settlement.rs,military/collect.rs}`.
   - 10 snapshot provider ID strings repeated 3× in [`src/analytics/providers.rs`](../src/analytics/providers.rs#L9-L133); snapshot field schemas re-encoded as raw string arrays in [`src/headless/observation_changes.rs`](../src/headless/observation_changes.rs#L12-L73).
 - **Impact:** Medium | **Effort:** Small–Medium
 
@@ -137,37 +141,39 @@ world (~1.1k LOC)
 
 ### C. Clean Boundaries & Coupling
 
-#### C1. `desktop` feature conflates GUI windowing with headless PNG export; `#![allow(dead_code)]` masks ungated UI code in `sim/`
-- **Locations:** [`Cargo.toml`](../Cargo.toml#L46), [`src/lib.rs`](../src/lib.rs#L5), [`src/headless/config.rs`](../src/headless/config.rs#L101-L105), [`src/analytics/providers.rs`](../src/analytics/providers.rs#L73-L127), [`src/sim/mod.rs`](../src/sim/mod.rs#L44-L67), [`src/sim/mod.rs`](../src/sim/mod.rs#L166)
-- **Issue:** Building `headless_sim` without `desktop` silently removes `"minimap"` from default `--snapshot-providers` because `dep:image` is bundled into `desktop`. Meanwhile `#![cfg_attr(not(feature = "desktop"), allow(dead_code))]` in `src/lib.rs:5` masks that `sim/ui_review/` (~1,852 lines), half of `sim/client_views/`, and `sim/presentation.rs` (987 lines) compile unreferenced into non-desktop builds.
+#### C1. `desktop` feature still conflates GUI windowing with headless PNG export; tests still pull desktop views in headless builds
+- **Resolved partially (`#60`):** `client_views`, `ui_review`, `presentation/views.rs`, and espionage views are now gated behind `#[cfg(any(test, feature = "desktop"))]` ([`src/sim/mod.rs`](../src/sim/mod.rs#L44-L190)), so the non-desktop `headless_sim` binary no longer compiles them. [`src/lib.rs`](../src/lib.rs#L3-L9) now documents why `#![cfg_attr(not(feature = "desktop"), allow(dead_code))]` remains for small presentation-event fields and shared accessors.
+- **Remaining locations:** [`Cargo.toml`](../Cargo.toml#L46), [`src/headless/config.rs`](../src/headless/config.rs#L101-L105), [`src/analytics/providers.rs`](../src/analytics/providers.rs#L73-L127)
+- **Issue:** Building `headless_sim` without `desktop` still silently drops `"minimap"` from default `--snapshot-providers` because `dep:image` is bundled into `desktop` alongside `macroquad`. In addition, because core `sim` unit tests rely on `ui_review` fixtures and `client_views` types, `#[cfg(any(test, feature = "desktop"))]` still compiles desktop view code during headless `--no-default-features` test runs.
 - **Impact:** High | **Effort:** Small–Medium
 
 #### C2. Presentation and Civ III asset concepts leaking into `sim/` (and `sim -> map_palette`)
 - **Locations:**
   - `sim -> map_palette`: [`src/sim/observation.rs`](../src/sim/observation.rs#L194-L221) (`observe_minimap`) and [`src/sim/client_views/panels.rs`](../src/sim/client_views/panels.rs#L44-L53) (`player_team_palette_view`) call into [`src/map_palette.rs`](../src/map_palette.rs#L198-L220), which also adds an inherent `impl Terrain` block from a presentation module.
-  - Asset timings & clip counts in `sim`: [`src/sim/presentation.rs`](../src/sim/presentation.rs#L35-L46) (`Trajectory::HIT_CLIPS = 4`), [L128-L210](../src/sim/presentation.rs#L128-L210) (hardcoded FLC clip durations immediately overwritten by [`src/client/presentation.rs`](../src/client/presentation.rs#L118-L234)), and FLC 8-direction sprite-row indices ([L299-L311](../src/sim/presentation.rs#L299-L311)).
-  - Hardcoded desktop hotkey in sim: [`src/sim/mod.rs`](../src/sim/mod.rs#L621) (`"Choose the Settlers and press B to found a city."`).
+  - Asset timings & clip counts in `sim`: [`src/sim/presentation.rs`](../src/sim/presentation.rs#L35-L46) (`Trajectory::HIT_CLIPS = 4`), [L128-L210](../src/sim/presentation.rs#L128-L210) (hardcoded FLC clip durations immediately overwritten by [`src/client/presentation.rs`](../src/client/presentation.rs#L118-L234)), and FLC 8-direction sprite-row indices in [`src/sim/presentation/views.rs`](../src/sim/presentation/views.rs#L67-L95).
+  - Hardcoded desktop hotkey in sim: [`src/sim/mod.rs`](../src/sim/mod.rs#L635) (`"Choose the Settlers and press B to found a city."`).
   - Unconditional review escape hatches in production desktop builds: `ClientSimulation::{review_fixture, review_state, fork_for_review}` ([`src/sim/client_api.rs`](../src/sim/client_api.rs#L568-L585)).
+  - *(Note: [`docs/SIMULATION_STATE.md`](SIMULATION_STATE.md#L228-L232) intentionally keeps `client_views` inside `sim` as the engine's projection layer to avoid widening 15 core fields and ~45 rule queries crate-wide; asset-specific constants and `map_palette` team-slot resolution are the parts worth decoupling.)*
 - **Impact:** Medium | **Effort:** Medium
 
 #### C3. Gameplay rules and command-result inference leaking into `client/`
 - **Locations:**
-  - Espionage mission legality matrix encoded in UI: [`src/client/espionage_view.rs`](../src/client/espionage_view.rs#L64-L82) (`fn open`).
-  - Diplomacy acceptance/rejection inference and notification-log scraping because `Command::ProposeTreaty` returns only `bool`: [`src/client/actions.rs`](../src/client/actions.rs#L585-L591), [L653-L685](../src/client/actions.rs#L653-L685).
+  - Espionage mission legality matrix encoded in UI: [`src/client/espionage_view.rs`](../src/client/espionage_view.rs#L123-L141) (`fn open`). *(Note: `#63` cleanly extracted espionage `Choices` onto its own owner type, while keeping the legality predicate in the view.)*
+  - Diplomacy acceptance/rejection inference and notification-log scraping because `Command::ProposeTreaty` returns only `bool`: [`src/client/actions.rs`](../src/client/actions.rs#L587-L590), [L655-L685](../src/client/actions.rs#L655-L685).
   - Client-side before/after city & leader diffing to detect domain transitions: [`src/client/turn_processing.rs`](../src/client/turn_processing.rs#L100-L118), [`src/client/city_notices.rs`](../src/client/city_notices.rs#L22-L64).
   - Non-atomic specialist cycling hardcoding `% 3`: [`src/client/actions.rs`](../src/client/actions.rs#L531-L535); direct `set_human_build_preferences` bypass on every UI action ([`src/client/actions.rs`](../src/client/actions.rs#L59)).
   - `client -> visual_test` lateral dependency: [`src/client/title_screen.rs`](../src/client/title_screen.rs#L145) calls `crate::visual_test::capture_screen()`.
 - **Impact:** Medium | **Effort:** Small–Medium
 
 #### C4. Over-broad `Simulation` visibility, `pub(crate)` surface, and direct `trace` mutation
-- **Locations:** [`src/sim/mod.rs`](../src/sim/mod.rs#L291-L351) (`Simulation`: 44 fields accessible to 200+ child modules; 882 `pub(crate) fn` items in `sim/`, of which **330** are never called outside `sim/`), [`src/headless/mod.rs`](../src/headless/mod.rs#L53-L137), [`src/scenarios/definitions/peaceful_first_contact.rs`](../src/scenarios/definitions/peaceful_first_contact.rs#L31) (bypasses `Drive` to call `refresh_diplomatic_contact_at`).
+- **Locations:** [`src/sim/mod.rs`](../src/sim/mod.rs#L305-L365) (`Simulation`: 44 fields accessible to 200+ child modules; ~330 `pub(crate) fn` items in `sim/` never called outside `sim/`), [`src/headless/mod.rs`](../src/headless/mod.rs#L53-L137), [`src/scenarios/definitions/peaceful_first_contact.rs`](../src/scenarios/definitions/peaceful_first_contact.rs#L31) (bypasses `Drive` to call `refresh_diplomatic_contact_at`).
 - **Issue:** Tight coupling to the 44-field `Simulation` mega-struct impedes disjoint borrows across `tiles`/`units`/`cities`/`caches` (driving whole-`Simulation` clones in advisors), while direct `game.trace` replacement leaks tracing lifecycle across `headless/` and 15+ scenario files.
 - **Impact:** Medium | **Effort:** Medium
 
 #### C5. Fragile dual-file audio stubs and test-only upward/cyclic layer dependencies
 - **Locations:**
   - Audio stubs: [`src/client/mod.rs`](../src/client/mod.rs#L23-L27), [L102-L106](../src/client/mod.rs#L102-L106); `UnitSoundRequest` duplicated verbatim in [`src/client/unit_sound.rs`](../src/client/unit_sound.rs#L15-L23) and [`src/client/unit_sound_stub.rs`](../src/client/unit_sound_stub.rs#L7-L15).
-  - Test-only cycles/upward imports (blockers to workspace splitting): `world -> mapgen` ([`src/world/topology.rs`](../src/world/topology.rs#L789-L802)), `sim -> analytics` ([`src/sim/diplomacy/observation.rs`](../src/sim/diplomacy/observation.rs#L167)), `sim -> scenarios` (10 call sites forcing re-exports in [`src/scenarios/mod.rs`](../src/scenarios/mod.rs#L15-L18)), `sim -> world_setup` ([`src/sim/tests.rs`](../src/sim/tests.rs#L599-L788)), and `scenarios -> headless` ([`src/scenarios/definitions/government_situation.rs`](../src/scenarios/definitions/government_situation.rs#L342)).
+  - Test-only cycles/upward imports (not checked by [`src/layering_tests.rs`](../src/layering_tests.rs#L9-L11), and blockers to workspace splitting): `world -> mapgen` ([`src/world/topology.rs`](../src/world/topology.rs#L789-L802)), `sim -> analytics` ([`src/sim/diplomacy/observation.rs`](../src/sim/diplomacy/observation.rs#L167)), `sim -> scenarios` (10 call sites forcing re-exports in [`src/scenarios/mod.rs`](../src/scenarios/mod.rs#L15-L18)), `sim -> world_setup` ([`src/sim/tests.rs`](../src/sim/tests.rs#L599-L788)), and `scenarios -> headless` ([`src/scenarios/definitions/government_situation.rs`](../src/scenarios/definitions/government_situation.rs#L342)).
 - **Impact:** Medium | **Effort:** Small–Medium
 
 ---
@@ -216,24 +222,24 @@ world (~1.1k LOC)
 #### Client & Rendering Hot Paths
 
 ##### D8. Unbatched terrain rendering, 16× tile lookups, dead `Blend` pass, and zero `view_revision` layer caching
-- **Locations:** [`src/client/tileset.rs`](../src/client/tileset.rs#L3474-L3562) (`draw_base`/`draw_corner`/`junctions`), [`src/client/world/painter.rs`](../src/client/world/painter.rs#L223) & [L517-L790](../src/client/world/painter.rs#L517-L790), [`src/client/mod.rs`](../src/client/mod.rs#L959-L1018), [`src/client/world/entities.rs`](../src/client/world/entities.rs#L139-L160)
+- **Locations:** [`src/client/tileset/ground.rs`](../src/client/tileset/ground.rs#L379-L471) (`draw_base`/`draw_corner`/`junctions`), [`src/client/world/painter.rs`](../src/client/world/painter.rs#L223) & [L496-L681](../src/client/world/painter.rs#L496-L681), [`src/client/mod.rs`](../src/client/mod.rs#L950-L1012), [`src/client/world/entities.rs`](../src/client/world/entities.rs#L139-L162)
 - **Issue:**
   - `draw_base` calls `render_tile_view` 16× per tile and issues 4 individual 2-triangle `draw_mesh` calls per tile (~1,200–2,400 draw calls/frame) instead of batching quads per atlas page.
   - `WorldPainter::draw_view` runs 14+ passes recomputing neighbor masks every frame (including a dead `MapLayer::Blend` pass at `painter.rs:223, 648-680` that fetches every visible tile to do nothing), allocates fresh `HashMap`/`HashSet`/`Vec`s per frame, and iterates `&order` for city labels and the single selected unit.
   - Full world map + HUD render and are discarded behind opaque screens (`Overlay::Espionage`, `Overlay::Diplomacy`, open city screen).
-  - **Alpha bug:** [`src/client/world/entities.rs`](../src/client/world/entities.rs#L139-L142) & [L157-L160](../src/client/world/entities.rs#L157-L160) set `Color { a: 205.0, ..owner_color }` on Macroquad's `0.0..=1.0` `Color` struct (clamping to opaque instead of `205.0 / 255.0`).
+  - **Alpha bug:** [`src/client/world/entities.rs`](../src/client/world/entities.rs#L139-L143) & [L157-L161](../src/client/world/entities.rs#L157-L161) set `Color { a: 205.0, ..owner_color }` on Macroquad's `0.0..=1.0` `Color` struct (clamping to opaque instead of `205.0 / 255.0`).
 - **Impact:** High | **Effort:** Medium
 
 ##### D9. Per-frame `String`/`Vec` churn in unit drawing, histograph, minimap, and text wrapping
 - **Locations:**
-  - [`src/client/tileset.rs`](../src/client/tileset.rs#L2951-L2977) & [L3202-L3242](../src/client/tileset.rs#L3202-L3242): 4 `String` allocations + up to 3 `HashMap<String, _>` lookups per visible unit per frame.
+  - [`src/client/tileset/units.rs`](../src/client/tileset/units.rs#L395-L421) & [L642-L690](../src/client/tileset/units.rs#L642-L690): 4 `String` allocations + up to 3 `HashMap<String, _>` lookups per visible unit per frame.
   - [`src/client/standings.rs`](../src/client/standings.rs#L159-L172): 571 scanlines/frame allocating 1,142 `Vec`s/frame and emitting `571 × N` 1px `draw_rectangle` calls.
   - [`src/client/hud/minimap.rs`](../src/client/hud/minimap.rs#L15) & [L114](../src/client/hud/minimap.rs#L114): calls `player_team_palette_view` (re-resolving the entire roster) on every owned tile and city.
   - [`src/client/ui.rs`](../src/client/ui.rs#L35-L80) & [L359-L371](../src/client/ui.rs#L359-L371): `wrap()` and `fit_text()` allocate intermediate strings and pollute/flush the 4,096-entry `TEXT_METRICS` cache.
 - **Impact:** Medium–High | **Effort:** Small
 
 ##### D10. Startup I/O storm, eager loading of all 18 screens, and render-thread FLC hitches
-- **Locations:** [`src/client/media.rs`](../src/client/media.rs#L188-L272), [`src/client/script_text.rs`](../src/client/script_text.rs#L20-L27), [`src/client/assets.rs`](../src/client/assets.rs#L169-L259), [`src/client/leader_clips.rs`](../src/client/leader_clips.rs#L113-L168), [`src/client/tileset.rs`](../src/client/tileset.rs#L3036-L3100)
+- **Locations:** [`src/client/media.rs`](../src/client/media.rs#L188-L272), [`src/client/script_text.rs`](../src/client/script_text.rs#L20-L27), [`src/client/assets.rs`](../src/client/assets.rs#L169-L259), [`src/client/leader_clips.rs`](../src/client/leader_clips.rs#L113-L168), [`src/client/tileset/units.rs`](../src/client/tileset/units.rs#L476-L540)
 - **Issue:** `MediaResolver::lookup_io` calls `fs::canonicalize` on every boundary and origin on every single lookup; `script_text::read` is uncached (reading/decoding `labels.txt` 12×, `script.txt` 5×, `PediaIcons.txt` 4× at startup); `Assets::new` synchronously loads all 18 screen bundles before showing the title screen (including 26 spaceship textures, 14 full-screen ranking bulbs, and 124 leader FLC lookups); `LeaderClips::draw` and `ArtTileset::load_unit_animation` decode FLCs synchronously on the render thread and retain decoded animations in RAM indefinitely.
 - **Impact:** Medium–High | **Effort:** Small–Medium
 
@@ -241,7 +247,7 @@ world (~1.1k LOC)
 
 ##### D11. Compile-time and test-cycle friction from single-crate `opt-level = 1` and unshared mapgen fixtures
 - **Locations:** [`Cargo.toml`](../Cargo.toml#L41-L82), [`src/scenarios/mod.rs`](../src/scenarios/mod.rs#L12), [`src/sim/route_preview.rs`](../src/sim/route_preview.rs#L83), [`src/sim/output_effects.rs`](../src/sim/output_effects.rs#L37-L90), [`src/sim/pf_actions.rs`](../src/sim/pf_actions.rs#L359-L379)
-- **Issue:** Any `sim/` edit triggers LLVM `opt-level = 1` test recompilation (or single-CGU release LTO) across ~185k LOC including 11.1k LOC of scenario definitions and 34.4k LOC of `client/`. Multiple unit tests also run `mapgen::generate(42)` per test instead of sharing a `OnceLock` fixture.
+- **Issue:** Any `sim/` edit triggers LLVM `opt-level = 1` test recompilation (or single-CGU release LTO) across ~186k LOC including 11.1k LOC of scenario definitions and 35.1k LOC of `client/`. Multiple unit tests also run `mapgen::generate(42)` per test instead of sharing a `OnceLock` fixture.
 - **Impact:** High (developer velocity) | **Effort:** Medium–Large
 
 ---
@@ -253,12 +259,12 @@ Ordered by payoff-to-effort ratio:
 | Priority | Action | Primary Targets | Impact | Effort | Concrete Next Steps |
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | **1** | **Fix low-effort simulation hot-path bugs & `O(C × T)` scans** | [`src/sim/borders.rs`](../src/sim/borders.rs#L158-L187), [`src/sim/trade_routes.rs`](../src/sim/trade_routes.rs#L315-L334), [`src/sim/action_rules/requirements.rs`](../src/sim/action_rules/requirements.rs#L661-L693), [`src/sim/pf_actions.rs`](../src/sim/pf_actions.rs#L119-L136), [`src/mapgen.rs`](../src/mapgen.rs#L459-L482) | High | Small | Iterate only `source.radius` tiles in `rebuild_city_ownership_inner`; filter `trade_route_income` by `city.id` before scanning `cities` and reuse cached continent labels; move `tile_native_to_class` inside the `"onnativetile"\|"onlivabletile"` arms of `unit_state`; precompute static `[bool; TERRAIN_COUNT × CLASS_COUNT]` nativity tables; return lazy iterators in `Generator::neighbors`. Verify with `headless_sim --profile-turns true` + `profile_diff`. |
-| **2** | **Unify diverging rule authority (Terrain & Unit flags) + fix spotted bugs** | [`src/world/terrain.rs`](../src/world/terrain.rs#L126-L197), [`src/rules/terrain_catalog.rs`](../src/rules/terrain_catalog.rs), [`src/sim/unit_rules.rs`](../src/sim/unit_rules.rs#L157-L232), [`src/sim/native_unit_rules.rs`](../src/sim/native_unit_rules.rs#L25-L110), [`src/sim/government.rs`](../src/sim/government.rs#L165-L177), [`src/client/world/entities.rs`](../src/client/world/entities.rs#L139-L160) | High | Small–Medium | Make `TERRAIN_SPECS` the single authority for `defense_bonus`/`irrigation_time`/`mine_time` (resolving Marsh 20% vs 25% and Volcano 80% vs 100%); derive `UnitFlag` once without contradicting `HasNoZOC`; remove duplicate `FORBIDDEN_PALACE` check in `government_center_distance`; fix `a: 205.0 / 255.0` in `world/entities.rs`. |
-| **3** | **Decouple `image` from `desktop` & clean up dead-code/audio-stub gating** | [`Cargo.toml`](../Cargo.toml#L41-L48), [`src/lib.rs`](../src/lib.rs#L5), [`src/sim/mod.rs`](../src/sim/mod.rs#L44-L166), [`src/client/mod.rs`](../src/client/mod.rs#L23-L106) | High | Small–Medium | Split out an `image-export` (or `minimap-png`) feature so headless minimap snapshots don't require `macroquad`; gate `sim/ui_review/` and `sim/client_views/` consistently behind `desktop` and remove crate-wide `#![cfg_attr(not(feature = "desktop"), allow(dead_code))]`; share `UnitSoundRequest` in one module with an inner `#[cfg]` backend and ensure CI tests `--features desktop-audio`. |
-| **4** | **Eliminate startup I/O storm & cheap per-frame client wins** | [`src/client/media.rs`](../src/client/media.rs#L188-L272), [`src/client/script_text.rs`](../src/client/script_text.rs#L20-L27), [`src/client/mod.rs`](../src/client/mod.rs#L959-L1018), [`src/client/world/painter.rs`](../src/client/world/painter.rs#L223), [`src/client/tileset.rs`](../src/client/tileset.rs#L2951-L3242), [`src/client/standings.rs`](../src/client/standings.rs#L159-L172) | High | Small | Pre-canonicalize `boundaries`/`origins` once in `MediaResolver::new`; cache `script_text::read` by path; skip `draw_world_map`/`draw_hud` behind opaque screens (`Espionage`, `Diplomacy`, city screen); remove dead `MapLayer::Blend` pass; key `unit_art` by `(UnitKind, UnitDress, UnitArtAction)`; coalesce contiguous histograph scanlines. |
+| **2** | **Unify diverging rule authority (Terrain & Unit flags) + fix spotted bugs** | [`src/world/terrain.rs`](../src/world/terrain.rs#L126-L197), [`src/rules/terrain_catalog.rs`](../src/rules/terrain_catalog.rs), [`src/sim/unit_rules.rs`](../src/sim/unit_rules.rs#L157-L232), [`src/sim/native_unit_rules.rs`](../src/sim/native_unit_rules.rs#L25-L110), [`src/sim/government.rs`](../src/sim/government.rs#L165-L177), [`src/client/world/entities.rs`](../src/client/world/entities.rs#L139-L161) | High | Small–Medium | Make `TERRAIN_SPECS` the single authority for `defense_bonus`/`irrigation_time`/`mine_time` (resolving Marsh 20% vs 25% and Volcano 80% vs 100%); derive `UnitFlag` once without contradicting `HasNoZOC`; remove duplicate `FORBIDDEN_PALACE` check in `government_center_distance`; fix `a: 205.0 / 255.0` in `world/entities.rs`. |
+| **3** | **Decouple `image` from `desktop` & consolidate audio stubs** | [`Cargo.toml`](../Cargo.toml#L41-L48), [`src/headless/config.rs`](../src/headless/config.rs#L101-L105), [`src/analytics/providers.rs`](../src/analytics/providers.rs#L73-L127), [`src/client/mod.rs`](../src/client/mod.rs#L23-L106) | High | Small–Medium | Split out an `image-export` (or `minimap-png`) feature so headless minimap snapshots don't require `macroquad`; decouple core `sim` unit tests from `ui_review` fixtures so headless test builds don't need desktop views; share `UnitSoundRequest` in one module with an inner `#[cfg]` backend and ensure CI tests `--features desktop-audio`. |
+| **4** | **Eliminate startup I/O storm & cheap per-frame client wins** | [`src/client/media.rs`](../src/client/media.rs#L188-L272), [`src/client/script_text.rs`](../src/client/script_text.rs#L20-L27), [`src/client/mod.rs`](../src/client/mod.rs#L950-L1012), [`src/client/world/painter.rs`](../src/client/world/painter.rs#L223), [`src/client/tileset/units.rs`](../src/client/tileset/units.rs#L395-L690), [`src/client/standings.rs`](../src/client/standings.rs#L159-L172) | High | Small | Pre-canonicalize `boundaries`/`origins` once in `MediaResolver::new`; cache `script_text::read` by path; skip `draw_world_map`/`draw_hud` behind opaque screens (`Espionage`, `Diplomacy`, city screen); remove dead `MapLayer::Blend` pass; key `unit_art` by `(UnitKind, UnitDress, UnitArtAction)`; coalesce contiguous histograph scanlines. |
 | **5** | **Pre-index ruleset lookups & zero-alloc `SimulationRequirementContext`** | [`src/rules/engine_rules/evaluator.rs`](../src/rules/engine_rules/evaluator.rs#L31-L113), [`src/sim/action_rules/requirements.rs`](../src/sim/action_rules/requirements.rs#L32-L34), [`src/sim/advisors/advisor_gold.rs`](../src/sim/advisors/advisor_gold.rs#L267-L404) | Medium–High | Small–Medium | Change `SimulationRequirementContext`'s 3 `Option<String>` fields to `Option<&'a str>` (or typed enums); pre-sort requirements by cost tier and drop the redundant `ACTION_NAMES` scan in `evaluate_action_enablers`; pre-index `Building -> &[EffectRecord]` and `has_enabler_side_effect` at ruleset load time for `advisor_gold`. |
 | **6** | **Remove `Simulation::clone()` from AI advisors & flatten `ObservedMap`** | [`src/sim/advisors/advisor_production.rs`](../src/sim/advisors/advisor_production.rs#L1228), [`src/sim/advisors.rs`](../src/sim/advisors.rs#L73), [`src/sim/observed_map.rs`](../src/sim/observed_map.rs#L47-L57) | High | Medium | Replace `ObservedMap.tiles: BTreeMap<(usize, usize), _>` with dense per-player `Vec<Option<(u64, Tile)>>` (optionally `Arc`-wrapped for cheap `Simulation::clone` during background turn handoff); replace `self.clone()` in `wonder_build_choice_with_wonder_city` and `ai_build_choice` with lightweight building overrides or mutate+restore. |
-| **7** | **Batch terrain mesh rendering & cache static map-layer masks by `view_revision`** | [`src/client/tileset.rs`](../src/client/tileset.rs#L3474-L3562), [`src/client/world/painter.rs`](../src/client/world/painter.rs#L517-L790), [`src/client/assets.rs`](../src/client/assets.rs#L169-L259) | High | Medium | Accumulate terrain corner quads into one vertex/index buffer per atlas page (1–4 draw calls instead of ~2,000); cache per-tile neighbor bitmasks keyed by `view_revision`; lazily load heavy secondary screen bundles (`SpaceshipArt`, `RankingArt`, `LeaderClips`) on first open. |
+| **7** | **Batch terrain mesh rendering & cache static map-layer masks by `view_revision`** | [`src/client/tileset/ground.rs`](../src/client/tileset/ground.rs#L379-L471), [`src/client/world/painter.rs`](../src/client/world/painter.rs#L496-L681), [`src/client/assets.rs`](../src/client/assets.rs#L169-L259) | High | Medium | Accumulate terrain corner quads into one vertex/index buffer per atlas page (1–4 draw calls instead of ~2,000); cache per-tile neighbor bitmasks keyed by `view_revision`; lazily load heavy secondary screen bundles (`SpaceshipArt`, `RankingArt`, `LeaderClips`) on first open. |
 | **8** | **Pool pathfinding scratch buffers & flatten `MovementCache`** | [`src/sim/normal_paths.rs`](../src/sim/normal_paths.rs#L248-L249), [`src/sim/fuel_paths.rs`](../src/sim/fuel_paths.rs#L120-L168), [`src/sim/workers.rs`](../src/sim/workers.rs#L114-L141), [`src/sim/pf_actions/cache.rs`](../src/sim/pf_actions/cache.rs#L13-L77) | High | Medium | Introduce generation-stamped reusable buffers for `NormalPaths`, `FuelPaths` (switching to `IndexedExplorerQueue`), `search_route_graph_map`, and `worker_routes_to`; replace per-`Simulation` `RefCell<FastHashMap>` in `MovementCache` with a `OnceLock` flat table indexed by compact keys. |
-| **9** | **Consolidate `client/` UI chrome & return structured `Command` outcomes from `sim/`** | [`src/client/ui.rs`](../src/client/ui.rs), [`src/client/research_view.rs`](../src/client/research_view.rs), `src/client/*_list.rs`, [`src/client/espionage_view.rs`](../src/client/espionage_view.rs#L64-L82), [`src/client/actions.rs`](../src/client/actions.rs#L585-L685) | Medium | Medium | Extract `ui::screen_origin()`, `CommonUiArt`, `AdvisorShell`, and a shared scrollable list helper (removing duplicates in `research_view.rs` and 6 advisor views); replace numeric UI-review scene indices with an enum; return structured `CommandOutcome` and espionage eligibility from `sim/` instead of scraping notifications and re-encoding legality in `client/`. |
+| **9** | **Consolidate `client/` UI chrome & return structured `Command` outcomes from `sim/`** | [`src/client/ui.rs`](../src/client/ui.rs), [`src/client/research_view.rs`](../src/client/research_view.rs), `src/client/*_list.rs`, [`src/client/espionage_view.rs`](../src/client/espionage_view.rs#L123-L141), [`src/client/actions.rs`](../src/client/actions.rs#L587-L685) | Medium | Medium | Extract `ui::screen_origin()`, `CommonUiArt`, `AdvisorShell`, and a shared scrollable list helper (removing duplicates in `research_view.rs` and 6 advisor views); replace numeric UI-review scene indices with an enum; return structured `CommandOutcome` and espionage eligibility from `sim/` instead of scraping notifications and re-encoding legality in `client/`. |
 | **10** | **Break test-only layer cycles & split into a Cargo workspace** | [`Cargo.toml`](../Cargo.toml), [`src/world/topology.rs`](../src/world/topology.rs#L789), [`src/sim/diplomacy/observation.rs`](../src/sim/diplomacy/observation.rs#L167), [`src/scenarios/mod.rs`](../src/scenarios/mod.rs#L15-L18), [`src/ramp_report.rs`](../src/ramp_report.rs), [`src/profile_diff.rs`](../src/profile_diff.rs) | High (build speed & strict layering) | Large | Relocate the 5 test-only upward/cyclic tests and move `sim -> map_palette` team-slot resolution into `rules/`. Then split into workspace crates (`civcraft-world`, `civcraft-rules`, `civcraft-mapgen`, `civcraft-sim`, `civcraft-headless`, `civcraft-scenarios`, `civcraft-client`, `civcraft-tools`) so `sim/` edits never recompile `client/` or `scenarios/`, and `ramp_report`/`profile_diff` share typed `TurnProfile` models without pulling Macroquad. |
