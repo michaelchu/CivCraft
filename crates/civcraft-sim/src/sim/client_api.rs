@@ -84,6 +84,13 @@ impl CompletedTurn {
 pub struct ClientSimulation {
     simulation: Simulation,
     view_revision: u64,
+    views: ViewCaches,
+}
+
+/// Every memoized projection. Each one reads the campaign, so any state change
+/// discards them all at once: add new caches here, never beside `views`.
+#[derive(Default)]
+struct ViewCaches {
     unit_actions: ProjectionCache<u32, UnitActionView>,
     city_manager: ProjectionCache<u32, CityManagerView>,
     goto_preview: ProjectionCache<(u32, i32, i32), GotoPreview>,
@@ -122,20 +129,7 @@ impl ClientSimulation {
         Self {
             simulation,
             view_revision: 0,
-            unit_actions: Default::default(),
-            city_manager: Default::default(),
-            goto_preview: Default::default(),
-            top_bar: Default::default(),
-            domestic: Default::default(),
-            military: Default::default(),
-            culture: Default::default(),
-            trade: Default::default(),
-            foreign: Default::default(),
-            standings: Default::default(),
-            demographics: Default::default(),
-            spaceship_assembly: Default::default(),
-            diplomacy_overview: Default::default(),
-            espionage_rivals: Default::default(),
+            views: ViewCaches::default(),
         }
     }
 
@@ -165,20 +159,7 @@ impl ClientSimulation {
 
     fn invalidate_views(&mut self) {
         self.view_revision = self.view_revision.wrapping_add(1);
-        *self.unit_actions.get_mut() = None;
-        *self.city_manager.get_mut() = None;
-        *self.goto_preview.get_mut() = None;
-        *self.top_bar.get_mut() = None;
-        *self.domestic.get_mut() = None;
-        *self.military.get_mut() = None;
-        *self.culture.get_mut() = None;
-        *self.trade.get_mut() = None;
-        *self.foreign.get_mut() = None;
-        *self.standings.get_mut() = None;
-        *self.demographics.get_mut() = None;
-        *self.spaceship_assembly.get_mut() = None;
-        *self.diplomacy_overview.get_mut() = None;
-        *self.espionage_rivals.get_mut() = None;
+        self.views = ViewCaches::default();
     }
 
     pub fn view_revision(&self) -> u64 {
@@ -282,7 +263,7 @@ impl ClientSimulation {
     }
 
     pub fn unit_action_view(&self, id: u32) -> Option<Rc<UnitActionView>> {
-        cached_projection(&self.unit_actions, id, || {
+        cached_projection(&self.views.unit_actions, id, || {
             self.simulation.unit_action_view(id)
         })
     }
@@ -323,13 +304,13 @@ impl ClientSimulation {
     }
 
     pub fn city_manager_view(&self, city_id: u32) -> Option<Rc<CityManagerView>> {
-        cached_projection(&self.city_manager, city_id, || {
+        cached_projection(&self.views.city_manager, city_id, || {
             self.simulation.city_manager_view(city_id)
         })
     }
 
     pub fn has_diplomacy_rivals(&self) -> bool {
-        if let Some(cached) = self.diplomacy_overview.borrow().as_ref() {
+        if let Some(cached) = self.views.diplomacy_overview.borrow().as_ref() {
             return cached
                 .view
                 .as_ref()
@@ -339,13 +320,13 @@ impl ClientSimulation {
     }
 
     pub fn diplomacy_overview_view(&self) -> Rc<Vec<DiplomacyRivalView>> {
-        cached_projection_value(&self.diplomacy_overview, (), || {
+        cached_projection_value(&self.views.diplomacy_overview, (), || {
             self.simulation.diplomacy_overview_view()
         })
     }
 
     pub fn has_espionage_rivals(&self) -> bool {
-        if let Some(cached) = self.espionage_rivals.borrow().as_ref() {
+        if let Some(cached) = self.views.espionage_rivals.borrow().as_ref() {
             return cached
                 .view
                 .as_ref()
@@ -355,7 +336,7 @@ impl ClientSimulation {
     }
 
     pub fn espionage_rivals_view(&self) -> Rc<Vec<EspionageRivalView>> {
-        cached_projection_value(&self.espionage_rivals, (), || {
+        cached_projection_value(&self.views.espionage_rivals, (), || {
             self.simulation.espionage_rivals_view()
         })
     }
@@ -416,7 +397,7 @@ impl ClientSimulation {
     }
 
     pub fn goto_preview_view(&self, unit_id: u32, x: i32, y: i32) -> Option<Rc<GotoPreview>> {
-        cached_projection(&self.goto_preview, (unit_id, x, y), || {
+        cached_projection(&self.views.goto_preview, (unit_id, x, y), || {
             self.simulation.goto_preview_view(unit_id, x, y)
         })
     }
@@ -495,17 +476,19 @@ impl ClientSimulation {
     }
 
     pub fn spaceship_assembly_view(&self, owner: usize) -> Rc<SpaceshipAssemblyView> {
-        cached_projection_value(&self.spaceship_assembly, owner, || {
+        cached_projection_value(&self.views.spaceship_assembly, owner, || {
             self.simulation.spaceship_assembly_view(owner)
         })
     }
 
     pub fn foreign_view(&self, owner: usize) -> Rc<super::ForeignView> {
-        cached_projection_value(&self.foreign, owner, || self.simulation.foreign_view(owner))
+        cached_projection_value(&self.views.foreign, owner, || {
+            self.simulation.foreign_view(owner)
+        })
     }
 
     pub fn demographics_view(&self, owner: usize) -> Rc<super::DemographicsView> {
-        cached_projection_value(&self.demographics, owner, || {
+        cached_projection_value(&self.views.demographics, owner, || {
             self.simulation.demographics_view(owner)
         })
     }
@@ -519,7 +502,7 @@ impl ClientSimulation {
     }
 
     pub fn standings_view(&self, owner: usize) -> Rc<super::StandingsView> {
-        cached_projection_value(&self.standings, owner, || {
+        cached_projection_value(&self.views.standings, owner, || {
             self.simulation.standings_view(owner)
         })
     }
@@ -541,21 +524,25 @@ impl ClientSimulation {
     }
 
     pub fn trade_view(&self, owner: usize) -> Rc<super::TradeView> {
-        cached_projection_value(&self.trade, owner, || self.simulation.trade_view(owner))
+        cached_projection_value(&self.views.trade, owner, || {
+            self.simulation.trade_view(owner)
+        })
     }
 
     pub fn culture_view(&self, owner: usize) -> Rc<super::CultureView> {
-        cached_projection_value(&self.culture, owner, || self.simulation.culture_view(owner))
+        cached_projection_value(&self.views.culture, owner, || {
+            self.simulation.culture_view(owner)
+        })
     }
 
     pub fn military_view(&self, owner: usize) -> Rc<super::MilitaryView> {
-        cached_projection_value(&self.military, owner, || {
+        cached_projection_value(&self.views.military, owner, || {
             self.simulation.military_view(owner)
         })
     }
 
     pub fn domestic_view(&self, owner: usize) -> Rc<super::DomesticView> {
-        cached_projection_value(&self.domestic, owner, || {
+        cached_projection_value(&self.views.domestic, owner, || {
             self.simulation.domestic_view(owner)
         })
     }
@@ -565,7 +552,9 @@ impl ClientSimulation {
     }
 
     pub fn top_bar_view(&self, owner: usize) -> Option<Rc<TopBarView>> {
-        cached_projection(&self.top_bar, owner, || self.simulation.top_bar_view(owner))
+        cached_projection(&self.views.top_bar, owner, || {
+            self.simulation.top_bar_view(owner)
+        })
     }
 
     pub fn minimap_city_views(&self) -> Vec<MinimapCityView> {
@@ -828,13 +817,13 @@ mod cache_tests {
         let revision = client.view_revision();
         assert!(client.apply(Command::EndTurn));
         assert_ne!(client.view_revision(), revision);
-        assert!(client.unit_actions.borrow().is_none());
+        assert!(client.views.unit_actions.borrow().is_none());
         let current = client.unit_action_view(id).unwrap();
         assert_eq!(
             current.work_left,
             client.simulation.unit_by_id(id).unwrap().work_left
         );
-        assert!(client.unit_actions.borrow().is_some());
+        assert!(client.views.unit_actions.borrow().is_some());
         let revision = client.view_revision();
         client.review_fixture().0.units.retain(|unit| unit.id != id);
         assert_ne!(client.view_revision(), revision);
