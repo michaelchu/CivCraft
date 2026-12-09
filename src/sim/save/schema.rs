@@ -69,6 +69,8 @@ struct SavedAi<'a> {
     ai_ferries: Cow<'a, ferries::FerryRegistry>,
     ai_government_cache: Cow<'a, BTreeMap<usize, government::GovernmentAdvisorCache>>,
     diplomatic_contact_until: Cow<'a, PairMemory<i32>>,
+    ai_air_raid_turn: Cow<'a, PairMemory<i32>>,
+    ai_city_bombed_turn: Cow<'a, BTreeMap<u32, i32>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -163,6 +165,8 @@ impl<'a> SavedCampaign<'a> {
                 ai_ferries: Cow::Borrowed(&game.ai.memory.ferries),
                 ai_government_cache: Cow::Borrowed(&game.ai.memory.government_cache),
                 diplomatic_contact_until: Cow::Borrowed(&game.diplomacy.contact_until),
+                ai_air_raid_turn: Cow::Borrowed(&game.ai.memory.air_raid_turn),
+                ai_city_bombed_turn: Cow::Borrowed(&game.ai.memory.city_bombed_turn),
             },
             world: SavedWorld {
                 climate_current: game.climate.current(),
@@ -272,6 +276,8 @@ impl<'a> SavedCampaign<'a> {
                     relationship_memory: ai.ai_relationship_memory.into_owned(),
                     ferries: ai.ai_ferries.into_owned(),
                     government_cache: ai.ai_government_cache.into_owned(),
+                    air_raid_turn: ai.ai_air_raid_turn.into_owned(),
+                    city_bombed_turn: ai.ai_city_bombed_turn.into_owned(),
                     guard_targets: world.ai_guard_targets.into_owned(),
                     unit_guards: world.ai_unit_guards.into_owned(),
                     ..Default::default()

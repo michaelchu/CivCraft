@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x39`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x3A`). Runtime caches are excluded and reconstructed on load.
 
 use super::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
@@ -18,7 +18,7 @@ use std::{
 mod schema;
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x39";
+const HEADER: &[u8] = b"CIVCRAFT\0\x3A";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -235,6 +235,30 @@ impl Simulation {
                 || memory.asked_ceasefire < 0
         }) {
             return Err(invalid("Invalid AI diplomatic timers"));
+        }
+        // Raids and bombings are remembered by the turn they happened, so a
+        // future turn or an unissued city ID cannot be genuine.
+        if game
+            .ai
+            .memory
+            .air_raid_turn
+            .iter()
+            .any(|(&(victim, attacker), &turn)| {
+                victim >= game.players.len()
+                    || attacker >= game.players.len()
+                    || victim == attacker
+                    || !(0..=game.turn).contains(&turn)
+            })
+            || game
+                .ai
+                .memory
+                .city_bombed_turn
+                .iter()
+                .any(|(&city, &turn)| {
+                    city == 0 || city >= game.ids.city || !(0..=game.turn).contains(&turn)
+                })
+        {
+            return Err(invalid("Invalid AI air threat memory"));
         }
         if !game.ai.memory.ferries.valid(&game.units) {
             return Err(invalid("Invalid AI ferry registry"));
