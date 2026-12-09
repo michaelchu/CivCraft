@@ -11,7 +11,7 @@ impl super::Simulation {
         self.ai.memory.war_plans.clear();
         self.ai.memory.purchase_reserve.clear();
         self.ai.memory.government_cache.clear();
-        self.city_rapture.clear();
+        self.city_records.clear_rapture();
         self.players[1].known.clear();
         self.players[1].government = Government::DESPOTISM;
         self.players[1].researching = Tech::BRONZE_WORKING;

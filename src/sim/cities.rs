@@ -154,7 +154,7 @@ impl Simulation {
         let name = self.city_name(owner);
         let id = self.ids.city;
         self.ids.city += 1;
-        self.city_founders.insert(id, owner);
+        self.city_records.record_founder(id, owner);
         let first_city = !self.cities.iter().any(|city| city.owner == owner);
         let mut city = City::new(id, owner, x, y, name.clone(), self.turn);
         city.specialists = [0, 0, 1];
@@ -305,8 +305,7 @@ impl Simulation {
         {
             unit.home_city = None;
         }
-        self.city_founders.remove(&removed.id);
-        self.city_rapture.remove(&removed.id);
+        self.city_records.forget(removed.id);
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 

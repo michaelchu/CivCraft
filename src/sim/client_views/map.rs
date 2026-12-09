@@ -285,7 +285,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
-            celebrating: city.owner == HUMAN && self.city_rapture.contains_key(&city.id),
+            celebrating: city.owner == HUMAN && self.city_records.is_celebrating(city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
             harbor: city.buildings.contains(&Building::HARBOR),
             barracks: city.buildings.contains(&Building::BARRACKS),

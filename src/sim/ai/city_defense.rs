@@ -130,9 +130,9 @@ impl Simulation {
                         || self.ai.memory.ferries.passengers.contains_key(&id)
                         || self.ai.memory.ferries.boats.contains_key(&id)
                         || self
-                            .unit_goto_tiles
-                            .get(&id)
-                            .is_some_and(|target| *target != (city.x, city.y));
+                            .goto_orders
+                            .get(id)
+                            .is_some_and(|target| target != (city.x, city.y));
                     if !emergency && has_other_job {
                         continue;
                     }
@@ -176,7 +176,7 @@ impl Simulation {
                     self.ai.memory.settlement_targets.remove(&id);
                     self.ai.hunter_targets.remove(&id);
                     self.ai.memory.worker_tasks.remove(&id);
-                    self.unit_goto_tiles.remove(&id);
+                    self.goto_orders.cancel(id);
                     self.release_ai_ferry(id);
                     let passenger =
                         self.ai
@@ -223,7 +223,7 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
-        self.unit_goto_tiles.insert(id, home);
+        self.goto_orders.set(id, home);
         if (unit.x, unit.y) != home && unit.moves_left > 0 {
             self.ai_goto_unit(id, home, GotoTask::Defend);
         }
@@ -537,7 +537,7 @@ impl Simulation {
                     .unit_by_id(id)
                     .and_then(|u| self.city_at(u.x, u.y))
                     .map(|c| c.id);
-                self.unit_goto_tiles.insert(id, target);
+                self.goto_orders.set(id, target);
                 self.ai_guard_for_destination(id, target.0, target.1);
                 if self.ai_goto_unit(id, target, GotoTask::Defend).moved {
                     dispatched.insert(id);

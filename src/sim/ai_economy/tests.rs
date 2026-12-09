@@ -122,12 +122,12 @@ fn ruleset_celebrating_history_does_not_enable_absent_rapture_growth_tax_policy(
     game.players[1].researching = Tech::BRONZE_WORKING;
     game.players[1].rates = [60, 40, 0];
     game.cities[0].was_happy = true;
-    game.city_rapture.insert(game.cities[0].id, 5);
+    game.city_records.set_rapture(game.cities[0].id, 5);
     let workers = game.cities[0].worked_tiles.clone();
     let specialists = game.cities[0].specialists;
     game.choose_ai_rates(1);
     assert_eq!(game.players[1].rates[2], 0);
     assert_eq!(game.cities[0].worked_tiles, workers);
     assert_eq!(game.cities[0].specialists, specialists);
-    assert_eq!(game.city_rapture.get(&game.cities[0].id), Some(&5));
+    assert_eq!(game.city_records.rapture_turns(game.cities[0].id), 5);
 }

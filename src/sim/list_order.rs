@@ -8,6 +8,10 @@ pub(super) struct ListOrder {
     pub(super) next: u64,
     units: BTreeMap<u32, UnitOrder>,
     cities: BTreeMap<u32, CityOrder>,
+    /// Cargo order per transport. Saved by the campaign schema beside this value,
+    /// not inside it, so the encoded bytes stay as they were.
+    #[serde(skip)]
+    cargo: BTreeMap<u32, Vec<u32>>,
     #[serde(skip)]
     tile_revision: u64,
     #[serde(skip)]
@@ -296,6 +300,74 @@ impl ListOrder {
     }
 }
 
+impl ListOrder {
+    /// The recorded order of the units carried by `boat`.
+    pub(super) fn cargo(&self, boat: u32) -> Option<&Vec<u32>> {
+        self.cargo.get(&boat)
+    }
+
+    pub(super) fn restore_cargo(&mut self, cargo: BTreeMap<u32, Vec<u32>>) {
+        self.cargo = cargo;
+    }
+
+    pub(super) fn record_transport_change(&mut self, id: u32, boat: Option<u32>) {
+        if boat.is_some_and(|boat| self.cargo.get(&boat).is_some_and(|ids| ids.contains(&id))) {
+            return;
+        }
+        for cargo in self.cargo.values_mut() {
+            cargo.retain(|unit| *unit != id);
+        }
+        self.cargo.retain(|_, ids| !ids.is_empty());
+        if let Some(boat) = boat {
+            self.cargo.entry(boat).or_default().push(id);
+        }
+    }
+
+    pub(super) fn sync_cargo(&mut self, units: &[Unit]) {
+        self.cargo = self.cargo_snapshot(units);
+    }
+
+    pub(super) fn cargo_snapshot(&self, units: &[Unit]) -> BTreeMap<u32, Vec<u32>> {
+        let mut cargo_order = self.cargo.clone();
+        cargo_order.retain(|boat, ids| {
+            ids.retain(|id| {
+                units
+                    .iter()
+                    .any(|unit| unit.id == *id && unit.transport == Some(*boat))
+            });
+            !ids.is_empty() && units.iter().any(|unit| unit.id == *boat)
+        });
+        for unit in units {
+            if let Some(boat) = unit.transport {
+                let ids = cargo_order.entry(boat).or_default();
+                if !ids.contains(&unit.id) {
+                    ids.push(unit.id);
+                }
+            }
+        }
+        cargo_order
+    }
+
+    pub(super) fn valid_cargo(&self, units: &[Unit]) -> bool {
+        let mut recorded = BTreeSet::new();
+        self.cargo.iter().all(|(boat, ids)| {
+            !ids.is_empty()
+                && units
+                    .iter()
+                    .any(|unit| unit.id == *boat && unit.kind.transport_capacity() > 0)
+                && ids.iter().all(|id| {
+                    recorded.insert(*id)
+                        && units
+                            .iter()
+                            .any(|unit| unit.id == *id && unit.transport == Some(*boat))
+                })
+        }) && units
+            .iter()
+            .filter(|unit| unit.transport.is_some())
+            .all(|unit| recorded.contains(&unit.id))
+    }
+}
+
 impl Simulation {
     pub(super) fn sync_list_order(&mut self) {
         self.list_order.synchronize(&self.units, &self.cities);
@@ -303,7 +375,7 @@ impl Simulation {
     }
 
     pub(super) fn cargo_units_ordered(&self, boat: u32) -> impl Iterator<Item = &Unit> {
-        let order = self.cargo_order.get(&boat);
+        let order = self.list_order.cargo(boat);
         if self.list_order.planning_active() {
             return order
                 .into_iter()
@@ -326,67 +398,19 @@ impl Simulation {
     }
 
     pub(super) fn record_transport_change(&mut self, id: u32, boat: Option<u32>) {
-        if boat.is_some_and(|boat| {
-            self.cargo_order
-                .get(&boat)
-                .is_some_and(|ids| ids.contains(&id))
-        }) {
-            return;
-        }
-        for cargo in self.cargo_order.values_mut() {
-            cargo.retain(|unit| *unit != id);
-        }
-        self.cargo_order.retain(|_, ids| !ids.is_empty());
-        if let Some(boat) = boat {
-            self.cargo_order.entry(boat).or_default().push(id);
-        }
+        self.list_order.record_transport_change(id, boat);
     }
 
     pub(super) fn sync_cargo_order(&mut self) {
-        self.cargo_order = self.cargo_order_snapshot();
+        self.list_order.sync_cargo(&self.units);
     }
 
     pub(super) fn cargo_order_snapshot(&self) -> BTreeMap<u32, Vec<u32>> {
-        let mut cargo_order = self.cargo_order.clone();
-        cargo_order.retain(|boat, ids| {
-            ids.retain(|id| {
-                self.units
-                    .iter()
-                    .any(|unit| unit.id == *id && unit.transport == Some(*boat))
-            });
-            !ids.is_empty() && self.units.iter().any(|unit| unit.id == *boat)
-        });
-        for unit in &self.units {
-            if let Some(boat) = unit.transport {
-                let ids = cargo_order.entry(boat).or_default();
-                if !ids.contains(&unit.id) {
-                    ids.push(unit.id);
-                }
-            }
-        }
-        cargo_order
+        self.list_order.cargo_snapshot(&self.units)
     }
 
     pub(super) fn valid_cargo_order(&self) -> bool {
-        let mut recorded = BTreeSet::new();
-        self.cargo_order.iter().all(|(boat, ids)| {
-            !ids.is_empty()
-                && self
-                    .units
-                    .iter()
-                    .any(|unit| unit.id == *boat && unit.kind.transport_capacity() > 0)
-                && ids.iter().all(|id| {
-                    recorded.insert(*id)
-                        && self
-                            .units
-                            .iter()
-                            .any(|unit| unit.id == *id && unit.transport == Some(*boat))
-                })
-        }) && self
-            .units
-            .iter()
-            .filter(|unit| unit.transport.is_some())
-            .all(|unit| recorded.contains(&unit.id))
+        self.list_order.valid_cargo(&self.units)
     }
 
     pub(super) fn city_transfer_unit_ids(&self, city_id: u32, previous_owner: usize) -> Vec<u32> {

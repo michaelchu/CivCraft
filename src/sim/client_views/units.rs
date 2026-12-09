@@ -226,7 +226,7 @@ impl Simulation {
                 && unit.moves_left > 0
                 && unit.work_left == 0
                 && !unit.automated
-                && !self.unit_goto_tiles.contains_key(&unit.id)
+                && !self.goto_orders.has(unit.id)
                 && unit.order.is_none()
                 && unit.state != UnitState::Sentry
                 && !matches!(unit.state, UnitState::Fortifying | UnitState::Fortified)

@@ -338,7 +338,7 @@ impl Simulation {
                 can_found: unit.kind.stats().can_found,
                 work_kind: unit.work_kind.map(|work| work.name().into()),
                 work_left: unit.work_left,
-                goto: self.unit_goto_tiles.get(&unit.id).copied(),
+                goto: self.goto_orders.get(unit.id),
                 settlement_target: self
                     .ai
                     .memory

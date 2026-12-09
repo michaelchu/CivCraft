@@ -10,7 +10,7 @@ impl Simulation {
         waypoint: (i32, i32),
         destination: (i32, i32),
     ) {
-        self.unit_goto_tiles.insert(id, destination);
+        self.goto_orders.set(id, destination);
         let Some(actor) = self.unit_by_id(id).cloned() else {
             return;
         };

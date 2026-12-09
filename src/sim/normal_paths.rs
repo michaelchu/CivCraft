@@ -261,7 +261,7 @@ impl NormalPaths {
                 || Self::native_base(sim, ship.kind, unit.x, unit.y);
             let can_disembark =
                 at_port || sim.ruleset_unit_can_disembark_fail_closed(unit.kind, ship.kind);
-            let ship_has_orders = sim.unit_goto_tiles.contains_key(&ship.id);
+            let ship_has_orders = sim.goto_orders.has(ship.id);
             if !can_disembark || ship_has_orders {
                 map.nodes[start].behavior = Behavior::DontLeave;
             }
@@ -354,7 +354,7 @@ impl NormalPaths {
                 }) || Self::native_base(sim, carrier.kind, x, y);
                 if at_base {
                     scope |= TRANSPORT;
-                    can_disembark = !sim.unit_goto_tiles.contains_key(&carrier.id);
+                    can_disembark = !sim.goto_orders.has(carrier.id);
                     break;
                 }
                 if !sim.ruleset_unit_can_embark_fail_closed(kind, carrier.kind) {
@@ -362,7 +362,7 @@ impl NormalPaths {
                 }
                 scope |= TRANSPORT;
                 if sim.ruleset_unit_can_disembark_fail_closed(kind, carrier.kind) {
-                    can_disembark = !sim.unit_goto_tiles.contains_key(&carrier.id);
+                    can_disembark = !sim.goto_orders.has(carrier.id);
                     break;
                 }
             }
@@ -883,7 +883,7 @@ impl Simulation {
         };
         let ferry = self.source_goto_profile(&unit, task).3;
         if ferry {
-            self.unit_goto_tiles.insert(id, goal);
+            self.goto_orders.set(id, goal);
         }
         if (unit.x, unit.y) != goal && !sanity_checked && !self.ai_goto_is_sane(&unit, goal) {
             if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
@@ -930,7 +930,7 @@ impl Simulation {
                     .expect("planned step is real");
             }
         }
-        let old_goal = self.unit_goto_tiles.insert(id, destination);
+        let old_goal = self.goto_orders.set(id, destination);
         let mut progressed = false;
         let length = path.len();
         for (position, (dx, dy)) in path.into_iter().enumerate() {
@@ -983,9 +983,9 @@ impl Simulation {
         if let Some(actor) = self.units.iter_mut().find(|unit| unit.id == id) {
             actor.state = initial.state;
             if let Some(goal) = old_goal {
-                self.unit_goto_tiles.insert(id, goal);
+                self.goto_orders.set(id, goal);
             } else {
-                self.unit_goto_tiles.remove(&id);
+                self.goto_orders.cancel(id);
             }
         }
         let actor = self.unit_by_id(id);

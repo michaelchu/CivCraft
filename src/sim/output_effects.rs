@@ -90,7 +90,7 @@ mod city_output_tests {
         let mut game = Simulation::new(crate::mapgen::generate(42));
         game.units.clear();
         game.cities.clear();
-        game.city_rapture.clear();
+        game.city_records.clear_rapture();
         game.players[1].government = Government::COMMUNISM;
         game.players[1].known.clear();
         game.players[1].gold = 100_000;
@@ -258,7 +258,7 @@ mod city_output_tests {
                 .0,
             2
         );
-        game.city_rapture.insert(city.id, 1);
+        game.city_records.set_rapture(city.id, 1);
         game.tile_mut(point.0, point.1).pollution = false;
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)

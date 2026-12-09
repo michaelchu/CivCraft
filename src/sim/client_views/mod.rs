@@ -733,7 +733,7 @@ mod tests {
         unit.work_left = 0;
         unit.automated = false;
         unit.state = UnitState::Idle;
-        sim.unit_goto_tiles.insert(unit_id, (0, 0));
+        sim.goto_orders.set(unit_id, (0, 0));
 
         assert!(
             !sim.selectable_units_view()
@@ -741,7 +741,7 @@ mod tests {
                 .any(|unit| unit.id == unit_id)
         );
 
-        sim.unit_goto_tiles.remove(&unit_id);
+        sim.goto_orders.cancel(unit_id);
         sim.units
             .iter_mut()
             .find(|unit| unit.id == unit_id)

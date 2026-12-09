@@ -151,7 +151,7 @@ impl<'a> SavedCampaign<'a> {
             },
             ai: SavedAi {
                 ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
-                city_founders: Cow::Borrowed(&game.city_founders),
+                city_founders: Cow::Borrowed(game.city_records.founders()),
                 ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
                 ai_space_warnings: Cow::Borrowed(&game.ai.memory.space_warnings),
                 ai_free_bulbs: Cow::Borrowed(&game.ai.memory.free_bulbs),
@@ -170,9 +170,9 @@ impl<'a> SavedCampaign<'a> {
                 city_governors: Cow::Borrowed(&game.governors.cities),
                 production_governors: Cow::Borrowed(&game.governors.production),
                 governor_default: game.governors.default,
-                city_rapture: Cow::Borrowed(&game.city_rapture),
+                city_rapture: Cow::Borrowed(game.city_records.rapture()),
                 smoking_volcanoes: Cow::Borrowed(game.volcanoes.warnings()),
-                unit_goto_tiles: Cow::Borrowed(&game.unit_goto_tiles),
+                unit_goto_tiles: Cow::Borrowed(game.goto_orders.as_map()),
                 list_order,
                 native_random: game.random.native.clone(),
                 cargo_order,
@@ -238,19 +238,26 @@ impl<'a> SavedCampaign<'a> {
                 core.climate_pressure.into_owned(),
                 world.climate_current,
             ),
-            city_founders: ai.city_founders.into_owned(),
+            city_records: super::super::city_records::CityRecords::restore(
+                ai.city_founders.into_owned(),
+                world.city_rapture.into_owned(),
+            ),
             governors: Governors {
                 cities: world.city_governors.into_owned(),
                 production: world.production_governors.into_owned(),
                 default: world.governor_default,
             },
-            city_rapture: world.city_rapture.into_owned(),
             volcanoes: super::super::volcanoes::VolcanoState::restore(
                 world.smoking_volcanoes.into_owned(),
             ),
-            unit_goto_tiles: world.unit_goto_tiles.into_owned(),
-            list_order: world.list_order,
-            cargo_order: world.cargo_order,
+            goto_orders: super::super::goto_orders::GotoOrders::restore(
+                world.unit_goto_tiles.into_owned(),
+            ),
+            list_order: {
+                let mut list_order = world.list_order;
+                list_order.restore_cargo(world.cargo_order);
+                list_order
+            },
             observed_map: world.observed_map.into_owned(),
             ai: AiState {
                 memory: super::super::ai_memory::AiMemory {

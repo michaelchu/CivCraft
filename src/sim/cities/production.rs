@@ -108,7 +108,7 @@ impl Simulation {
         // default. The selected C2C3 ruleset has no Rapture_Grow effect, but
         // resolving the effect here keeps the population/upkeep ordering
         // correct if that ruleset is intentionally adjusted later.
-        let rapture = self.city_rapture.get(&city.id).copied().unwrap_or(0);
+        let rapture = self.city_records.rapture_turns(city.id);
         if rapture <= 0 || food_surplus <= 0 {
             return false;
         }
@@ -134,8 +134,7 @@ impl Simulation {
         let removed = self.cities.remove(index);
         self.trace
             .city_destroyed(self.turn, &removed, lifecycle::CityRemoval::Upkeep, None);
-        self.city_founders.remove(&removed.id);
-        self.city_rapture.remove(&removed.id);
+        self.city_records.forget(removed.id);
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 
@@ -469,8 +468,7 @@ impl Simulation {
                     lifecycle::CityRemoval::Famine,
                     None,
                 );
-                self.city_founders.remove(&removed.id);
-                self.city_rapture.remove(&removed.id);
+                self.city_records.forget(removed.id);
                 self.rebuild_city_ownership_for_city_event(removed.id);
                 if snapshot.owner == HUMAN {
                     self.add_event(format!("Famine destroyed {} entirely.", snapshot.name));

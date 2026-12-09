@@ -627,7 +627,7 @@ impl Simulation {
                 // Native deboard passes the hunter's id as actor, targeting
                 // itself. It is illegal for the supported naval hunters and
                 // does not unload the missile; normal GOTO performs departure.
-                self.unit_goto_tiles.insert(id, target);
+                self.goto_orders.set(id, target);
                 let result = self.ai_goto_unit(id, target, super::normal_paths::GotoTask::None);
                 if result.alive {
                     let live = self
@@ -944,9 +944,8 @@ impl Simulation {
             }
         } else {
             let old_goal = self
-                .unit_goto_tiles
-                .get(&aircraft.id)
-                .copied()
+                .goto_orders
+                .get(aircraft.id)
                 .filter(|goal| *goal != position && bases.contains(goal));
             let route = old_goal
                 .and_then(|goal| {
@@ -965,11 +964,11 @@ impl Simulation {
                 })
                 .flatten();
             if bases.contains(&destination) {
-                self.unit_goto_tiles.insert(aircraft.id, destination);
+                self.goto_orders.set(aircraft.id, destination);
             }
             let movement = self.follow_source_ai_path(aircraft.id, path);
             if movement.at_goal {
-                self.unit_goto_tiles.remove(&aircraft.id);
+                self.goto_orders.cancel(aircraft.id);
             }
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {

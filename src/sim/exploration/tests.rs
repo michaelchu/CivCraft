@@ -43,7 +43,7 @@ fn manual_goto_replaces_exploration_even_when_movement_is_spent() {
     assert!(game.unit_by_id(id).unwrap().automated);
     assert!(game.apply(Command::GoTo(id, home.0, home.1)));
     assert!(!game.unit_by_id(id).unwrap().automated);
-    assert_eq!(game.unit_goto_tiles.get(&id), Some(&home));
+    assert_eq!(game.goto_orders.get(id), Some(home));
 
     let start_turn = game.turn();
     for turn in 1..=2 {
@@ -52,7 +52,7 @@ fn manual_goto_replaces_exploration_even_when_movement_is_spent() {
         let scout = game.unit_by_id(id).unwrap();
         assert_eq!((scout.x, scout.y), home);
         assert!(!scout.automated);
-        assert!(!game.unit_goto_tiles.contains_key(&id));
+        assert!(!game.goto_orders.has(id));
     }
 }
 

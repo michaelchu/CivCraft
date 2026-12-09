@@ -149,7 +149,7 @@ impl Simulation {
 
     /// Military units whose persisted goto order leads back to an owned city:
     /// they keep DEFEND_HOME after rampage spent the prior turn's movement.
-    // `unit_goto_tiles` is CivCraft's persisted movement order. Reuse an
+    // `goto_orders` is CivCraft's persisted movement order. Reuse an
     // owned-city destination to retain DEFEND_HOME when rampage spent the
     // defender's remaining movement on the prior turn.
     fn returning_ai_defenders(&self, owner: usize) -> Vec<(u32, (i32, i32))> {
@@ -170,7 +170,7 @@ impl Simulation {
                 {
                     return None;
                 }
-                let home = *self.unit_goto_tiles.get(&unit.id)?;
+                let home = self.goto_orders.get(unit.id)?;
                 if (unit.x, unit.y) == home
                     || !self
                         .cities

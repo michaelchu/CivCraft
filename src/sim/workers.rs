@@ -281,7 +281,7 @@ impl Simulation {
                         .eight_way_offset(x, y, dx, dy)
                         .expect("planned step is real")
                 });
-                self.unit_goto_tiles.insert(actor.id, destination);
+                self.goto_orders.set(actor.id, destination);
             }
             self.follow_grid_path(actor.id, path);
         }
@@ -301,7 +301,7 @@ impl Simulation {
             state.orders.remove(&id);
             state.reservations.retain(|_, (worker, _)| *worker != id);
             self.ai.memory.worker_tasks.remove(&id);
-            self.unit_goto_tiles.remove(&id);
+            self.goto_orders.cancel(id);
             return;
         }
         if actor.transport.is_some() {
@@ -333,12 +333,12 @@ impl Simulation {
                 // displaced FindWork callback: no seek-shelter here.
                 if actor.kind.stats().can_found {
                     self.ai.memory.worker_tasks.remove(&id);
-                    self.unit_goto_tiles.remove(&id);
+                    self.goto_orders.cancel(id);
                     if matches!(self.ai_guard_state(id), guards::GuardState::Assigned(_)) {
                         self.clear_ai_guard(id);
                     }
                 } else if self.ai.memory.worker_tasks.insert(id) {
-                    self.unit_goto_tiles.remove(&id); // first AUTO task, NULL target
+                    self.goto_orders.cancel(id); // first AUTO task, NULL target
                 }
             } else {
                 if actor.automated && actor.owner == HUMAN {
@@ -347,7 +347,7 @@ impl Simulation {
                     if let Some(live) = self.units.iter_mut().find(|u| u.id == id) {
                         live.automated = false;
                     }
-                    self.unit_goto_tiles.remove(&id);
+                    self.goto_orders.cancel(id);
                 }
                 self.worker_shelter(&actor);
             }
@@ -355,9 +355,9 @@ impl Simulation {
         };
         if self.ai.memory.worker_tasks.insert(id) {
             if actor.owner == HUMAN && plan.request.is_some() {
-                self.unit_goto_tiles.remove(&id); // native generic request's best_tile is NULL
+                self.goto_orders.cancel(id); // native generic request's best_tile is NULL
             } else {
-                self.unit_goto_tiles.insert(id, plan.destination);
+                self.goto_orders.set(id, plan.destination);
             }
         }
         state.reservations.retain(|_, (worker, _)| *worker != id);
@@ -369,7 +369,7 @@ impl Simulation {
         state.orders.insert(id, (plan.destination, plan.activity));
         if let Some(displaced) = displaced {
             state.orders.remove(&displaced);
-            self.unit_goto_tiles.remove(&displaced); // native clears goto before FindWork recursion
+            self.goto_orders.cancel(displaced); // native clears goto before FindWork recursion
             self.run_worker(displaced, state, requests, depth + 1);
             if state.orders.get(&id) != Some(&(plan.destination, plan.activity))
                 || self

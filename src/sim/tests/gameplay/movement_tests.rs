@@ -541,20 +541,20 @@ impl Simulation {
         let sailed = result.alive
             && result.moved
             && result.at_goal
-            && self.unit_goto_tiles.get(&id) == Some(&goal);
+            && self.goto_orders.get(id) == Some(goal);
         self.units.clear();
         self.prune_unit_ai_state();
         self.flatten_terrain(Terrain::Grassland);
         let id = self.spawn_unit(1, UnitKind::Swordsman, 10, 20);
         let target = east((10, 20), 1);
         let defender = self.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
-        self.unit_goto_tiles.insert(id, (20, 40));
+        self.goto_orders.set(id, (20, 40));
         let result = self.ai_goto_unit(id, target, GotoTask::Attack);
         risky_detour
             && sailed
             && result.alive
             && result.moved
             && self.units.iter().all(|unit| unit.id != defender)
-            && self.unit_goto_tiles.get(&id) == Some(&(20, 40))
+            && self.goto_orders.get(id) == Some((20, 40))
     }
 }

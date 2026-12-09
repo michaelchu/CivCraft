@@ -954,7 +954,7 @@ fn player_goto_continues_across_turns_until_destination() {
     };
     assert_ne!(first_turn_position, start);
     assert_ne!(first_turn_position, destination);
-    assert_eq!(game.unit_goto_tiles.get(&id), Some(&destination));
+    assert_eq!(game.goto_orders.get(id), Some(destination));
 
     game.units
         .iter_mut()
@@ -970,7 +970,7 @@ fn player_goto_continues_across_turns_until_destination() {
     };
     assert_ne!(second_turn_position, first_turn_position);
     assert_ne!(second_turn_position, destination);
-    assert_eq!(game.unit_goto_tiles.get(&id), Some(&destination));
+    assert_eq!(game.goto_orders.get(id), Some(destination));
 
     for _ in 0..4 {
         game.units
@@ -990,7 +990,7 @@ fn player_goto_continues_across_turns_until_destination() {
     }
     let unit = game.unit_by_id(id).unwrap();
     assert_eq!((unit.x, unit.y), destination);
-    assert!(!game.unit_goto_tiles.contains_key(&id));
+    assert!(!game.goto_orders.has(id));
 }
 
 #[test]

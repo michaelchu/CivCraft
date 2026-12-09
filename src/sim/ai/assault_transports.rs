@@ -231,7 +231,7 @@ impl Simulation {
             };
             assigned.insert(boat.id);
             assigned.extend(plan.troops.iter().copied());
-            self.unit_goto_tiles.insert(boat.id, plan.position);
+            self.goto_orders.set(boat.id, plan.position);
             self.ai_goto_unit(boat.id, plan.position, GotoTask::None);
             if let Some(staged) = self
                 .units
@@ -246,8 +246,8 @@ impl Simulation {
                             unit.home_city = Some(plan.port);
                         }
                         if let Some(destination) = plan.reinforcement {
-                            self.unit_goto_tiles.insert(id, destination);
-                            self.unit_goto_tiles.insert(boat.id, destination);
+                            self.goto_orders.set(id, destination);
+                            self.goto_orders.set(boat.id, destination);
                             self.ai.memory.ground_targets.remove(&id);
                         }
                     }
@@ -270,7 +270,7 @@ impl Simulation {
                 let destination = (city.x, city.y);
                 labels[self.map_wrap.index(city.x, city.y)] != origin
                     && self.naval_city_access(city, staged.kind)
-                    && self.city_founders.get(&city.id).is_some_and(|&founder| {
+                    && self.city_records.founder(city.id).is_some_and(|founder| {
                         founder != staged.owner && self.diplomatic_at_war(staged.owner, founder)
                     })
                     && self
@@ -281,8 +281,7 @@ impl Simulation {
                                 && !unit.kind.is_aircraft()
                                 && ((unit.transport.is_none() && (unit.x, unit.y) == destination)
                                     || (unit.transport.is_some()
-                                        && self.unit_goto_tiles.get(&unit.id)
-                                            == Some(&destination)))
+                                        && self.goto_orders.get(unit.id) == Some(destination)))
                         })
                         .take(2)
                         .count()
@@ -306,14 +305,14 @@ impl Simulation {
     }
 
     fn deliver_port_reinforcements(&mut self, boat: &Unit, cargo: &[u32]) -> bool {
-        let Some(&destination) = self.unit_goto_tiles.get(&boat.id) else {
+        let Some(destination) = self.goto_orders.get(boat.id) else {
             return false;
         };
         let passengers: Vec<_> = cargo
             .iter()
             .copied()
             .filter(|id| {
-                self.unit_goto_tiles.get(id) == Some(&destination)
+                self.goto_orders.get(*id) == Some(destination)
                     && !self.ai.memory.ground_targets.contains_key(id)
                     && self.unit_by_id(*id).is_some_and(|unit| {
                         unit.kind.is_military() && !unit.kind.is_naval() && !unit.kind.is_aircraft()
@@ -328,7 +327,7 @@ impl Simulation {
             .any(|city| (city.x, city.y) == destination)
         {
             for id in passengers {
-                self.unit_goto_tiles.remove(&id);
+                self.goto_orders.cancel(id);
             }
             return false;
         }
@@ -340,11 +339,11 @@ impl Simulation {
         {
             for id in passengers {
                 if self.board_or_deboard(id) {
-                    self.unit_goto_tiles.remove(&id);
+                    self.goto_orders.cancel(id);
                 }
             }
             if self.cargo_count(boat.id) == 0 {
-                self.unit_goto_tiles.remove(&boat.id);
+                self.goto_orders.cancel(boat.id);
             }
         }
         true
@@ -355,7 +354,7 @@ impl Simulation {
         let city = self.city_by_id(*self.ai.memory.ground_targets.get(&passenger.id)?)?;
         (passenger.transport == Some(boat.id)
             && self.at_war(boat.owner, city.owner)
-            && self.unit_goto_tiles.get(&passenger.id) == Some(&(city.x, city.y)))
+            && self.goto_orders.get(passenger.id) == Some((city.x, city.y)))
         .then_some((passenger, city))
     }
 
@@ -551,7 +550,7 @@ impl Simulation {
                     break;
                 }
                 if sim.board_specific_ship(troop_id, boat_id) {
-                    sim.unit_goto_tiles.remove(&troop_id);
+                    sim.goto_orders.cancel(troop_id);
                 }
             }
         };
@@ -569,7 +568,7 @@ impl Simulation {
 
         if !attacking {
             if offensive_cargo.is_empty() && (boat.x, boat.y) != port {
-                self.unit_goto_tiles.insert(boat.id, port);
+                self.goto_orders.set(boat.id, port);
                 self.ai_goto_unit(boat.id, port, GotoTask::None);
                 board_at_port(self, boat.id);
                 offensive_cargo = self
@@ -589,7 +588,7 @@ impl Simulation {
             let ready_to_stage = !offensive_cargo.is_empty()
                 && (full || offensive_cargo.len() >= 2 || (current_boat.x, current_boat.y) != port);
             if ready_to_stage && (current_boat.x, current_boat.y) != objective.staging {
-                self.unit_goto_tiles.insert(boat.id, objective.staging);
+                self.goto_orders.set(boat.id, objective.staging);
                 self.ai_goto_unit(boat.id, objective.staging, GotoTask::None);
             }
             return true;
@@ -597,7 +596,7 @@ impl Simulation {
 
         if offensive_cargo.is_empty() {
             if (boat.x, boat.y) != port {
-                self.unit_goto_tiles.insert(boat.id, port);
+                self.goto_orders.set(boat.id, port);
                 self.ai_goto_unit(boat.id, port, GotoTask::None);
                 board_at_port(self, boat.id);
                 offensive_cargo = self
@@ -648,7 +647,7 @@ impl Simulation {
                         .is_some_and(|unit| Self::can_join_ground_offensive(unit.kind))
                     {
                         self.ai.memory.ground_targets.insert(id, objective.city);
-                        self.unit_goto_tiles.insert(id, goal);
+                        self.goto_orders.set(id, goal);
                     }
                 }
             }

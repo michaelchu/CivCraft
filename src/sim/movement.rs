@@ -1467,16 +1467,16 @@ impl Simulation {
         path: Vec<(i32, i32)>,
     ) -> bool {
         if path.is_empty() {
-            self.unit_goto_tiles.remove(&id);
+            self.goto_orders.cancel(id);
             return true;
         }
-        self.unit_goto_tiles.insert(id, destination);
+        self.goto_orders.set(id, destination);
         let moved = self.follow_grid_path(id, path);
         if self
             .unit_by_id(id)
             .is_some_and(|unit| (unit.x, unit.y) == destination)
         {
-            self.unit_goto_tiles.remove(&id);
+            self.goto_orders.cancel(id);
         }
         moved
     }
@@ -1515,7 +1515,7 @@ impl Simulation {
             return false;
         }
         self.units[index].order = Some(UnitOrder::Connect { x, y });
-        self.unit_goto_tiles.remove(&id);
+        self.goto_orders.cancel(id);
         true
     }
 
@@ -1554,7 +1554,7 @@ impl Simulation {
             return false;
         };
         let had_order = self.units[index].order.take().is_some();
-        self.unit_goto_tiles.remove(&id);
+        self.goto_orders.cancel(id);
         had_order
     }
 
@@ -1706,7 +1706,7 @@ impl Simulation {
 
     pub(super) fn continue_player_gotos(&mut self) {
         let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<u32>> = BTreeMap::new();
-        for (&id, &goal) in &self.unit_goto_tiles {
+        for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self.unit_by_id(id).filter(|unit| unit.owner == HUMAN) else {
                 continue;
             };
@@ -1738,7 +1738,7 @@ impl Simulation {
                 if let Some(index) = self.unit_index_by_id(id) {
                     let current_position = (self.units[index].x, self.units[index].y);
                     if current_position == (x, y) {
-                        self.unit_goto_tiles.remove(&id);
+                        self.goto_orders.cancel(id);
                     }
                     if current_position != original_position {
                         let spent = (shared_moves - self.units[index].moves_left).max(0);
@@ -1750,16 +1750,16 @@ impl Simulation {
             }
         }
         let finished: Vec<_> = self
-            .unit_goto_tiles
+            .goto_orders
             .iter()
-            .filter_map(|(&id, &(x, y))| {
+            .filter_map(|(id, (x, y))| {
                 self.unit_by_id(id)
                     .is_some_and(|unit| (unit.x, unit.y) == (x, y))
                     .then_some(id)
             })
             .collect();
         for id in finished {
-            self.unit_goto_tiles.remove(&id);
+            self.goto_orders.cancel(id);
         }
         self.continue_unit_orders();
     }

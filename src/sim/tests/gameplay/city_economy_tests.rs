@@ -97,7 +97,7 @@ impl Simulation {
     pub(crate) fn city_output_rules_test(&mut self) -> bool {
         self.units.clear();
         self.cities.clear();
-        self.city_rapture.clear();
+        self.city_records.clear_rapture();
         self.ai.memory.government_cache.clear();
         self.players[1].government = Government::COMMUNISM;
         self.players[1].known.clear();

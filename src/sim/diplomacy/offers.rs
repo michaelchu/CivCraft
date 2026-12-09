@@ -147,7 +147,7 @@ impl Simulation {
 
     pub(in crate::sim) fn city_clause_value(&self, city: &City, buyer: usize) -> i32 {
         let value = 15 * self.city_gold_worth(city);
-        if self.city_founders.get(&city.id) == Some(&buyer) {
+        if self.city_records.founder(city.id) == Some(buyer) {
             value / 2
         } else {
             value

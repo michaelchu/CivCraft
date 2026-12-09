@@ -317,7 +317,7 @@ impl Simulation {
     }
 
     fn ai_charge_goal(&self, charge: &Unit) -> Option<(i32, i32)> {
-        self.unit_goto_tiles.get(&charge.id).copied().or_else(|| {
+        self.goto_orders.get(charge.id).or_else(|| {
             self.ai
                 .memory
                 .ground_targets
@@ -669,7 +669,7 @@ impl Simulation {
             };
             if !keep {
                 self.clear_ai_charge(id);
-                self.unit_goto_tiles.remove(&id);
+                self.goto_orders.cancel(id);
             }
         }
         if !self.ai.memory.guard_targets.contains_key(&id)
@@ -684,7 +684,7 @@ impl Simulation {
                 GuardTarget::City(city) => self.city_by_id(city).map(|c| (c.x, c.y)),
             };
             if let Some(goal) = goal {
-                self.unit_goto_tiles.insert(id, goal);
+                self.goto_orders.set(id, goal);
             }
         }
         let Some(target) = self.ai.memory.guard_targets.get(&id).copied() else {
@@ -700,7 +700,7 @@ impl Simulation {
         if (actor.x, actor.y) != destination {
             if self.ai_goto_is_sane(&actor, destination) {
                 self.ai_guard_for_destination(id, destination.0, destination.1);
-                self.unit_goto_tiles.insert(id, destination);
+                self.goto_orders.set(id, destination);
                 let result = self.ai_goto_unit_checked(id, destination, GotoTask::Escort, true);
                 // dai_gothere also returns false for a living guard which
                 // has not reached the rendezvous or an adjacent tile yet.
@@ -715,7 +715,7 @@ impl Simulation {
                 }
             } else {
                 self.clear_ai_charge(id);
-                self.unit_goto_tiles.remove(&id);
+                self.goto_orders.cancel(id);
                 return false;
             }
         }

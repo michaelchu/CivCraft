@@ -257,7 +257,7 @@ impl Simulation {
             live.clear_work();
             self.list_order.unit(live);
         }
-        self.unit_goto_tiles.remove(&id);
+        self.goto_orders.cancel(id);
         self.record_transport_change(id, target_carrier);
         self.refresh_visibility();
         if let Some(visual_unit) = visual_mover {
@@ -415,7 +415,7 @@ impl Simulation {
             y: unit.y,
         });
         self.units[index].air_superiority_shot = false;
-        self.unit_goto_tiles.remove(&id);
+        self.goto_orders.cancel(id);
         true
     }
 
