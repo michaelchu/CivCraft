@@ -63,7 +63,10 @@ pub(super) struct RankingArt {
 }
 
 impl RankingArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let read = |name: &str| -> AssetResult<(std::path::PathBuf, Vec<u8>)> {
             let path = media.resolve(&format!("Art/{name}"))?;
             let bytes =
@@ -87,7 +90,7 @@ impl RankingArt {
         Ok(Self {
             background: art("RankView/ranking_background")?,
             banner: art("RankView/banner")?,
-            exit: crate::client::ui::exit_art(media)?,
+            exit: chrome.exit.clone(),
             lights: (1..=TITLES)
                 .map(|rung| art(&format!("RankView/bulb{rung:02}")))
                 .collect::<AssetResult<_>>()?,

@@ -113,7 +113,10 @@ pub(super) struct VerdictArt {
 }
 
 impl VerdictArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let texture =
             |path: &std::path::Path, keys: &[u8]| crate::client::ui::pcx_texture(path, keys);
         let art = |name: &str, keys: &[u8]| -> AssetResult<Texture2D> {
@@ -159,7 +162,7 @@ impl VerdictArt {
             backdrops,
             portraits,
             bubble: [piece("top")?, piece("mid")?, piece("bot")?],
-            exit: crate::client::ui::exit_art(media)?,
+            exit: chrome.exit.clone(),
             labels: script_text::labels(&script_text::read(media, "labels.txt")?, "LABELS"),
         })
     }

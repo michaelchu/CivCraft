@@ -30,7 +30,10 @@ pub(super) struct StandingsArt {
 }
 
 impl StandingsArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str| -> AssetResult<Texture2D> {
             let path = match media.lookup(&format!("Conquests/Art/{name}.pcx"))? {
                 Some(found) => found.path,
@@ -53,7 +56,7 @@ impl StandingsArt {
             .into(),
             histograph: art("histograph-top5_final")?,
             victory: art("histograph-win5_final")?,
-            exit: crate::client::ui::exit_art(media)?,
+            exit: chrome.exit.clone(),
             labels: script_text::labels(&script_text::read(media, "labels.txt")?, "LABELS"),
         })
     }

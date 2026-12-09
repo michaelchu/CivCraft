@@ -25,13 +25,16 @@ pub(super) struct MilitaryArt {
 }
 
 impl MilitaryArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         Ok(Self {
             screen: art("Advisors/military", &[])?,
             advisor: crate::client::ui::art(media, "SmallHeads/popupMILITARY")?,
-            speech: crate::client::ui::speech_art(media)?,
-            exit: crate::client::ui::exit_art(media)?,
+            speech: chrome.speech.clone(),
+            exit: chrome.exit.clone(),
             arrows: crate::client::ui::art(media, "Advisors/militaryNAV")?,
         })
     }

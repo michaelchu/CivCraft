@@ -124,7 +124,10 @@ fn covered(image: &Image) -> Rect {
 }
 
 impl SpaceshipArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str| {
             crate::client::ui::pcx_image(&media.resolve(name)?, &crate::client::ui::KEYS)
         };
@@ -169,7 +172,7 @@ impl SpaceshipArt {
             bar: upload(&image("progressbar")?),
             button: upload(&image("launchbutton")?),
             eye: upload(&image("bigbrother")?),
-            exit: crate::client::ui::exit_art(media)?,
+            exit: chrome.exit.clone(),
             words,
         })
     }

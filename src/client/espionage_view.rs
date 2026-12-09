@@ -132,7 +132,10 @@ pub(super) struct EspionageArt {
 }
 
 impl EspionageArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let texture = |name: &str| {
             crate::client::ui::pcx_texture(&media.resolve(name)?, &crate::client::ui::KEYS)
         };
@@ -147,7 +150,7 @@ impl EspionageArt {
             screen: texture("civ3PTW/Art/Espionage/X_ESPIONAGEbkg.pcx")?,
             parts: texture("civ3PTW/Art/Espionage/X_ESPIONAGE PARTS.PCX")?,
             lit: texture("civ3PTW/Art/Espionage/X_ESPIONAGE PARTS2.PCX")?,
-            scroll: crate::client::ui::scroll_art(media)?,
+            scroll: chrome.scroll.clone(),
             words,
         })
     }

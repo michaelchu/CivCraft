@@ -18,11 +18,14 @@ pub(super) struct DemographicsArt {
 }
 
 impl DemographicsArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
             background: art("Advisors/demographics")?,
-            exit: crate::client::ui::exit_art(media)?,
+            exit: chrome.exit.clone(),
             labels: script_text::labels(&script_text::read(media, "labels.txt")?, "DEMO_WIN"),
         })
     }

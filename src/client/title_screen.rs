@@ -157,7 +157,10 @@ pub(crate) async fn title_screen(
     preferences: &mut Preferences,
 ) -> AssetResult<TitleChoice> {
     let art = TitleArt::load(context)?;
-    let menu = MenuArt::load(&context.media)?;
+    let menu = MenuArt::load(
+        &context.media,
+        &super::assets::UiChrome::load(&context.media)?,
+    )?;
     // The list of saved games, while it is up.
     let mut loading: Option<SaveDialog> = None;
     let last_world = NewGame::load(std::path::Path::new(crate::paths::LAST_WORLD_PATH));

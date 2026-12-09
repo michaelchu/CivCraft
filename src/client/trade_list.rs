@@ -35,15 +35,18 @@ pub(super) struct TradeArt {
 }
 
 impl TradeArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str| crate::client::ui::art(media, name);
         let labels = script_text::read(media, "labels.txt")?;
         Ok(Self {
             screen: art("Advisors/trade")?,
             advisor: art("SmallHeads/popupTRADE")?,
-            speech: crate::client::ui::speech_art(media)?,
-            exit: crate::client::ui::exit_art(media)?,
-            scroll: crate::client::ui::scroll_art(media)?,
+            speech: chrome.speech.clone(),
+            exit: chrome.exit.clone(),
+            scroll: chrome.scroll.clone(),
             labels: script_text::labels(&labels, "TRADE_ADVISOR"),
             advice: script_text::advice(&script_text::read(media, "script.txt")?),
         })

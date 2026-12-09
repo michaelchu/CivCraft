@@ -33,7 +33,10 @@ pub(super) struct DomesticArt {
 }
 
 impl DomesticArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(
+        media: &MediaResolver,
+        chrome: &super::assets::UiChrome,
+    ) -> AssetResult<Self> {
         let art = |name: &str, keys: &[u8]| crate::client::ui::art_keyed(media, name, keys);
         let keyed = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
@@ -42,8 +45,8 @@ impl DomesticArt {
             plus_minus: keyed("Advisors/domestic_plusminus")?,
             heads: keyed("SmallHeads/popHeads")?,
             advisor: keyed("SmallHeads/popupDOMESTIC")?,
-            speech: crate::client::ui::speech_art(media)?,
-            exit: crate::client::ui::exit_art(media)?,
+            speech: chrome.speech.clone(),
+            exit: chrome.exit.clone(),
             popups: {
                 let script = script_text::read(media, "script.txt")?;
                 [
