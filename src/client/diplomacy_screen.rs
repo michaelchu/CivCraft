@@ -277,7 +277,7 @@ impl Frame {
 
 impl Game {
     pub(super) fn draw_diplomacy(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let art = &assets.diplomacy;
+        let art = assets.diplomacy();
         let mut frame = Frame {
             origin: screen_origin(),
             mouse: ui_pointer(),
@@ -470,7 +470,7 @@ impl Game {
         owner: usize,
         view: &DiplomacyMeetingView,
     ) {
-        let art = &assets.diplomacy;
+        let art = assets.diplomacy();
         let offer = &view.offer;
         let theirs = view.ai_offer.as_ref() == Some(offer);
         let editable = view.can_negotiate;

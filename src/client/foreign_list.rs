@@ -1,7 +1,7 @@
 //! The Foreign Advisor: the known leaders in a ring, joined by the chosen
 //! leader's treaties.
 
-use super::asset_error::{AssetError, AssetResult};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::script_text;
@@ -79,23 +79,13 @@ impl ForeignArt {
         let texture =
             |path: &std::path::Path| crate::client::ui::pcx_texture(path, &crate::client::ui::KEYS);
         let art = |name: &str| texture(&media.resolve(&format!("Art/{name}.pcx"))?);
-        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
-            Some(found) => found.path,
-            None => media.resolve("Text/PediaIcons.txt")?,
-        };
-        let bytes =
-            std::fs::read(&index).map_err(|error| AssetError::io("read asset", &index, error))?;
-        let text = String::from_utf8_lossy(&bytes);
-        let lines: Vec<_> = text.lines().map(str::trim).collect();
+        let sections = super::script_text::pedia_sections(media)?;
         let mut heads = HashMap::new();
         for (id, race) in RACES {
-            let key = format!("#RACE_{race}");
+            let key = format!("#RACE_{race}").to_ascii_uppercase();
             // The second line under a race is its round portraits. A missing
             // file leaves a plain disc.
-            if let Some(at) = lines
-                .iter()
-                .position(|line| line.eq_ignore_ascii_case(&key))
-                && let Some(path) = lines.get(at + 2)
+            if let Some(path) = sections.get(&key).and_then(|lines| lines.get(1))
                 && let Some(found) = media.lookup(&path.replace('\\', "/"))?
             {
                 heads.insert(id, texture(&found.path)?);

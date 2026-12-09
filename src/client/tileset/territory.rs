@@ -129,7 +129,7 @@ impl TerritoryArt {
     pub(super) fn load(theme: &Theme, media: &MediaResolver) -> AssetResult<Self> {
         let territory_sheet = match theme.territory_sheet(false)? {
             Some(sheet) => sheet,
-            None => Theme::read_with_media(&locate_default_art(media)?, media)?
+            None => Theme::read_images_only(&locate_default_art(media)?, media)?
                 .territory_sheet(true)?
                 .expect("required territory border texture"),
         };

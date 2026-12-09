@@ -34,7 +34,7 @@ impl Game {
             return vec![];
         };
         let popup = assets
-            .standings
+            .standings()
             .popup("VERBOSE_DISEASE_TERRAIN")
             .filter(|popup| !popup.words.is_empty());
         let words = popup.map_or(OURS, |popup| &popup.words);

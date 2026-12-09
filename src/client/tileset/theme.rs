@@ -25,6 +25,9 @@ impl Theme {
     pub(super) fn read_with_media(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
         Self::read_inner(path, media, true)
     }
+    pub(super) fn read_images_only(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
+        Self::read_inner(path, media, false)
+    }
     #[cfg(test)]
     pub(super) fn read(path: &Path) -> AssetResult<Self> {
         let root = if path.is_dir() {

@@ -201,7 +201,7 @@ impl VerdictArt {
 
 impl Game {
     pub(super) fn draw_verdict_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let art = &assets.verdict;
+        let art = assets.verdict();
         let mut actions = Vec::new();
         let Some(verdict) = self.sim.verdict_view() else {
             return actions;

@@ -85,11 +85,12 @@ struct Shown {
     clip: Option<Flic>,
     frame: usize,
     texture: Option<Texture2D>,
+    rgba_scratch: Vec<u8>,
 }
 
 /// The installed clips, decoding the one on screen.
 pub(super) struct LeaderClips {
-    paths: HashMap<(&'static str, usize), PathBuf>,
+    paths: HashMap<&'static str, [Option<PathBuf>; 4]>,
     shown: RefCell<Option<Shown>>,
 }
 
@@ -97,10 +98,16 @@ impl LeaderClips {
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let mut paths = HashMap::new();
         for (id, _) in RACES {
-            for era in 0..4 {
+            let mut era_paths: [Option<PathBuf>; 4] = Default::default();
+            let mut any = false;
+            for (era, slot) in era_paths.iter_mut().enumerate() {
                 if let Some(found) = media.lookup_variants(&clip_names(id, era))? {
-                    paths.insert((id, era), found.path);
+                    *slot = Some(found.path);
+                    any = true;
                 }
+            }
+            if any {
+                paths.insert(id, era_paths);
             }
         }
         Ok(Self {
@@ -111,13 +118,14 @@ impl LeaderClips {
 
     /// Draws the face at `position` along its clip; false if there is none.
     pub(super) fn draw(&self, civilization: &str, era: usize, position: f32, at: Vec2) -> bool {
-        let Some((&key, path)) = self
-            .paths
-            .iter()
-            .find(|((id, age), _)| *id == civilization && *age == era.min(3))
-        else {
+        let age = era.min(3);
+        let Some((&civ_key, era_paths)) = self.paths.get_key_value(civilization) else {
             return false;
         };
+        let Some(path) = era_paths[age].as_ref() else {
+            return false;
+        };
+        let key = (civ_key, age);
         let mut cache = self.shown.borrow_mut();
         if cache.as_ref().is_none_or(|shown| shown.key != key) {
             let clip = std::fs::read(path)
@@ -130,6 +138,7 @@ impl LeaderClips {
                 clip,
                 frame: 0,
                 texture: None,
+                rgba_scratch: Vec::new(),
             });
         }
         let shown = cache.as_mut().expect("just filled");
@@ -140,15 +149,15 @@ impl LeaderClips {
         let frame = (position.clamp(0.0, 1.0) * (frames.len() - 1) as f32).round() as usize;
         if shown.texture.is_none() || shown.frame != frame {
             let palette = &clip.frame_palettes[0][frame];
-            let bytes = frames[frame]
-                .iter()
-                .flat_map(|&index| {
-                    let [r, g, b] = palette[usize::from(index)];
-                    [r, g, b, 255]
-                })
-                .collect();
+            let needed = frames[frame].len() * 4;
+            shown.rgba_scratch.clear();
+            shown.rgba_scratch.reserve(needed);
+            for &index in &frames[frame] {
+                let [r, g, b] = palette[usize::from(index)];
+                shown.rgba_scratch.extend_from_slice(&[r, g, b, 255]);
+            }
             let image = Image {
-                bytes,
+                bytes: std::mem::take(&mut shown.rgba_scratch),
                 width: clip.width as u16,
                 height: clip.height as u16,
             };
@@ -160,6 +169,7 @@ impl LeaderClips {
                     shown.texture = Some(texture);
                 }
             }
+            shown.rgba_scratch = image.bytes;
             shown.frame = frame;
         }
         if let Some(texture) = &shown.texture {

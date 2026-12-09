@@ -200,7 +200,7 @@ pub(super) fn draw_espionage(
     picked: &Choices,
     assets: &Assets,
 ) -> Vec<(Rect, UiAction)> {
-    let art = &assets.espionage;
+    let art = assets.espionage();
     let mouse = ui_pointer();
     let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
     draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);

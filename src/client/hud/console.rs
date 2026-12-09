@@ -30,9 +30,8 @@ impl ConsoleArt {
         };
         let texture = crate::client::ui::upload;
         // Civ III keeps the transparency of its console art in grey masks.
-        let masked = |color: &str, mask: &str| -> AssetResult<Texture2D> {
+        let apply_mask = |color: &str, mask: &crate::client::Image| -> AssetResult<Texture2D> {
             let mut picture = image(color)?;
-            let mask = image(mask)?;
             for y in 0..u32::from(picture.height.min(mask.height)) {
                 for x in 0..u32::from(picture.width.min(mask.width)) {
                     let mut pixel = picture.get_pixel(x, y);
@@ -42,9 +41,14 @@ impl ConsoleArt {
             }
             Ok(texture(&picture))
         };
-        let cycle =
-            |state: &str| masked(&format!("x_cycle button {state}"), "x_cycle button alpha");
-        let order = |sheet: &str| masked(sheet, "ButtonAlpha");
+        let masked = |color: &str, mask_name: &str| -> AssetResult<Texture2D> {
+            let mask = image(mask_name)?;
+            apply_mask(color, &mask)
+        };
+        let cycle_alpha = image("x_cycle button alpha")?;
+        let order_alpha = image("ButtonAlpha")?;
+        let cycle = |state: &str| apply_mask(&format!("x_cycle button {state}"), &cycle_alpha);
+        let order = |sheet: &str| apply_mask(sheet, &order_alpha);
         Ok(Self {
             right: masked("box right color", "box right alpha")?,
             left: masked("box left color", "box left alpha")?,

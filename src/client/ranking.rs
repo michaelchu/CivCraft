@@ -130,7 +130,7 @@ const NAMES: [&str; TITLES] = [
 
 impl Game {
     pub(super) fn draw_ranking_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let art = &assets.ranking;
+        let art = assets.ranking();
         let origin = screen_origin();
         let screen = Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y);
         let elapsed = get_time() - self.ceremonies.ranking_opened;

@@ -105,7 +105,7 @@ fn columns(values: &[i32], width: f32) -> Vec<(f32, f32)> {
 
 impl Game {
     pub(super) fn draw_standings(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let art = &assets.standings;
+        let art = assets.standings();
         let view = self.sim.standings_view(HUMAN);
         let origin = screen_origin();
         let mut actions = Vec::new();

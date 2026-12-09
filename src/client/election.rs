@@ -18,7 +18,7 @@ impl Game {
     }
 
     pub(super) fn draw_election(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let words = &assets.standings;
+        let words = assets.standings();
         // Results name the leaders, so that each line reads as a sentence.
         let name = |owner: usize| self.sim.ruler_name(owner);
         let full = |owner: usize| format!("{} ({})", name(owner), self.sim.nation_name(owner));

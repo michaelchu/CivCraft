@@ -32,7 +32,7 @@ impl Game {
             "WE_CAPTURE_CITY_GOLD"
         };
         let popup = assets
-            .standings
+            .standings()
             .popup(tag)
             .filter(|popup| !popup.words.is_empty());
         let ours = format!(

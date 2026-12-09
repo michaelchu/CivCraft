@@ -1,6 +1,5 @@
 //! Civ III art for the research screen.
 
-use super::asset_error::AssetError;
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use crate::rules::Tech;
@@ -128,43 +127,31 @@ impl ResearchArt {
         let sheet = crate::client::ui::pcx_image(&unit_sheet, &crate::client::ui::KEYS)?;
         let mut unit_cells = HashMap::new();
         // Conquests lists everything; older indexes fill any gaps.
-        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
-            Some(found) => Some(found),
-            None => media.lookup("Text/PediaIcons.txt")?,
-        };
-        if let Some(index) = index {
-            let bytes = std::fs::read(&index.path)
-                .map_err(|error| AssetError::io("read asset", &index.path, error))?;
-            let text = String::from_utf8_lossy(&bytes);
-            let lines: Vec<_> = text.lines().map(str::trim).collect();
+        if let Some(sections) = super::script_text::pedia_sections_optional(media)? {
             for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
-                let key = format!("#TECH_{}", tech.name().replace(' ', "_"));
+                let key = format!("#TECH_{}", tech.name().replace(' ', "_")).to_ascii_uppercase();
                 // A missing icon leaves the card with its name only.
-                if let Some(at) = lines
-                    .iter()
-                    .position(|line| line.eq_ignore_ascii_case(&key))
-                    && let Some(path) = lines.get(at + 1)
+                if let Some(path) = sections.get(&key).and_then(|lines| lines.first())
                     && let Some(found) = media.lookup(&path.replace('\\', "/"))?
                 {
                     loaded.insert(tech.0, texture(&found.path)?);
                 }
             }
-            for (at, line) in lines.iter().enumerate() {
-                let unit = line.strip_prefix("#ICON_PRTO_");
-                let Some(name) = unit.or_else(|| line.strip_prefix("#ICON_BLDG_")) else {
+            for (section_key, entries) in sections.iter() {
+                let unit = section_key.strip_prefix("#ICON_PRTO_");
+                let Some(name) = unit.or_else(|| section_key.strip_prefix("#ICON_BLDG_")) else {
                     continue;
                 };
                 // Large art comes first, then the same number of small icons.
-                let paths: Vec<_> = lines[at + 1..]
+                let paths: Vec<_> = entries
                     .iter()
-                    .take_while(|line| !line.starts_with('#'))
                     .filter(|line| line.to_ascii_lowercase().ends_with(".pcx"))
                     .collect();
                 let small = paths.get(paths.len() / 2);
                 if unit.is_some() {
                     let cell = EXPANSION_CELLS
                         .iter()
-                        .find(|&&(expansion, _)| expansion == name)
+                        .find(|&&(expansion, _)| expansion.eq_ignore_ascii_case(name))
                         .map(|&(_, cell)| cell)
                         .or_else(|| small.and_then(|path| leading_number(path)));
                     if let Some(rect) = cell.and_then(|cell| sheet_cell(&sheet, cell)) {

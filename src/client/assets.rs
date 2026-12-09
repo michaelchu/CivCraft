@@ -6,6 +6,7 @@ use super::{
     media::{AssetRoots, MediaResolver},
 };
 use crate::sim::UnitDress;
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 /// One startup configuration snapshot shared by every asset consumer.
@@ -102,7 +103,8 @@ pub(crate) fn window_conf() -> Conf {
 pub(super) const ERA_CHANGE: &str = "ERA_CHANGE";
 
 pub(crate) struct Assets {
-    pub(super) era: super::era_splash::EraArt,
+    media: Arc<MediaResolver>,
+    era: OnceCell<super::era_splash::EraArt>,
     era_sound: Option<std::path::PathBuf>,
     pub(super) art_tileset: super::tileset::ArtTileset,
     pub(super) research: super::research_art::ResearchArt,
@@ -112,16 +114,16 @@ pub(crate) struct Assets {
     pub(super) trade: super::trade_list::TradeArt,
     pub(super) advisor_tabs: super::advisor_tabs::AdvisorTabs,
     pub(super) foreign: super::foreign_list::ForeignArt,
-    pub(super) standings: super::standings::StandingsArt,
-    pub(super) demographics: super::demographics::DemographicsArt,
-    pub(super) ranking: super::ranking::RankingArt,
-    pub(super) verdict: super::verdict::VerdictArt,
-    pub(super) espionage: super::espionage_view::EspionageArt,
-    pub(super) spaceship: super::spaceship_view::SpaceshipArt,
+    standings: OnceCell<super::standings::StandingsArt>,
+    demographics: OnceCell<super::demographics::DemographicsArt>,
+    ranking: OnceCell<super::ranking::RankingArt>,
+    verdict: OnceCell<super::verdict::VerdictArt>,
+    espionage: OnceCell<super::espionage_view::EspionageArt>,
+    spaceship: OnceCell<super::spaceship_view::SpaceshipArt>,
     pub(super) menu: super::main_menu::MenuArt,
     pub(super) console: super::hud::ConsoleArt,
     pub(super) city_screen: super::city_screen::CityScreenArt,
-    pub(super) diplomacy: super::diplomacy_screen::DiplomacyArt,
+    diplomacy: OnceCell<super::diplomacy_screen::DiplomacyArt>,
     pub(super) source_fog: Texture2D,
     pub(super) hut_sound: Option<std::path::PathBuf>,
     pub(super) sam_sound: Option<std::path::PathBuf>,
@@ -131,6 +133,61 @@ pub(crate) struct Assets {
 }
 
 impl Assets {
+    pub(super) fn era(&self) -> &super::era_splash::EraArt {
+        self.era.get_or_init(|| {
+            super::era_splash::EraArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load era art: {error}"))
+        })
+    }
+
+    pub(super) fn standings(&self) -> &super::standings::StandingsArt {
+        self.standings.get_or_init(|| {
+            super::standings::StandingsArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load standings art: {error}"))
+        })
+    }
+
+    pub(super) fn demographics(&self) -> &super::demographics::DemographicsArt {
+        self.demographics.get_or_init(|| {
+            super::demographics::DemographicsArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load demographics art: {error}"))
+        })
+    }
+
+    pub(super) fn ranking(&self) -> &super::ranking::RankingArt {
+        self.ranking.get_or_init(|| {
+            super::ranking::RankingArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load ranking art: {error}"))
+        })
+    }
+
+    pub(super) fn verdict(&self) -> &super::verdict::VerdictArt {
+        self.verdict.get_or_init(|| {
+            super::verdict::VerdictArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load verdict art: {error}"))
+        })
+    }
+
+    pub(super) fn espionage(&self) -> &super::espionage_view::EspionageArt {
+        self.espionage.get_or_init(|| {
+            super::espionage_view::EspionageArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load espionage art: {error}"))
+        })
+    }
+
+    pub(super) fn spaceship(&self) -> &super::spaceship_view::SpaceshipArt {
+        self.spaceship.get_or_init(|| {
+            super::spaceship_view::SpaceshipArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load spaceship art: {error}"))
+        })
+    }
+
+    pub(super) fn diplomacy(&self) -> &super::diplomacy_screen::DiplomacyArt {
+        self.diplomacy.get_or_init(|| {
+            super::diplomacy_screen::DiplomacyArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load diplomacy art: {error}"))
+        })
+    }
     pub(crate) fn unit_sound_path(
         &self,
         kind: crate::sim::UnitKind,
@@ -187,7 +244,6 @@ impl Assets {
             .media
             .lookup("Sounds/Hut.wav")?
             .map(|found| found.path);
-        let era = super::era_splash::EraArt::load(&context.media)?;
         let era_sound = context
             .media
             .lookup(super::era_splash::ERA_FANFARE)?
@@ -219,37 +275,31 @@ impl Assets {
         let advisor_tabs = super::advisor_tabs::AdvisorTabs::load(&context.media)?;
         let trade = super::trade_list::TradeArt::load(&context.media)?;
         let foreign = super::foreign_list::ForeignArt::load(&context.media)?;
-        let standings = super::standings::StandingsArt::load(&context.media)?;
-        let demographics = super::demographics::DemographicsArt::load(&context.media)?;
-        let ranking = super::ranking::RankingArt::load(&context.media)?;
-        let verdict = super::verdict::VerdictArt::load(&context.media)?;
         let menu = super::main_menu::MenuArt::load(&context.media)?;
         let console = super::hud::ConsoleArt::load(&context.media)?;
         let city_screen = super::city_screen::CityScreenArt::load(&context.media)?;
-        let diplomacy = super::diplomacy_screen::DiplomacyArt::load(&context.media)?;
-        let espionage = super::espionage_view::EspionageArt::load(&context.media)?;
-        let spaceship = super::spaceship_view::SpaceshipArt::load(&context.media)?;
         Ok(Self {
+            media: context.media.clone(),
             art_tileset,
             domestic,
             military,
             culture,
             foreign,
-            standings,
-            demographics,
-            ranking,
-            verdict,
+            standings: OnceCell::new(),
+            demographics: OnceCell::new(),
+            ranking: OnceCell::new(),
+            verdict: OnceCell::new(),
             menu,
             console,
             city_screen,
             trade,
             advisor_tabs,
-            diplomacy,
-            espionage,
-            spaceship,
+            diplomacy: OnceCell::new(),
+            espionage: OnceCell::new(),
+            spaceship: OnceCell::new(),
             research,
             source_fog,
-            era,
+            era: OnceCell::new(),
             era_sound,
             hut_sound,
             sam_sound,

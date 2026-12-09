@@ -1,6 +1,8 @@
 //! Unit art: animation clips tinted per team, the unit cursor and team ring, icon sheets.
 use super::ArtTileset;
-use super::pcx::{UnitTeamPalette, decode_pcx_indexed, decode_pcx_palette, team_colored};
+use super::pcx::{
+    DecodedPcx, UnitTeamPalette, decode_pcx_indexed, decode_pcx_palette, team_colored,
+};
 use super::sprite::nearest_texture;
 use super::theme::Theme;
 use super::unit_sources::{
@@ -14,9 +16,16 @@ use crate::client::{
     WHITE, WORLD_ART_SCALE, draw_texture_ex, get_time, vec2,
 };
 use crate::sim::{UnitDress, UnitLook};
-use std::{cell::RefCell, collections::HashMap, fs, path::Path};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 const UNIT_TEAM_PALETTE_COUNT: usize = 32;
+/// Upper bound on decoded unit FLC animation sheets kept resident simultaneously.
+const UNIT_ART_CACHE_LIMIT: usize = 96;
 
 /// Civ III unit cursor art.
 struct UnitCursor {
@@ -37,6 +46,7 @@ struct UnitArt {
     flic: crate::client::flc::Flic,
     untinted: Option<(Texture2D, Texture2D)>,
     team_textures: HashMap<u8, Texture2D>,
+    last_used_tick: u64,
     width: f32,
     height: f32,
     frame_count: usize,
@@ -283,7 +293,10 @@ type ResolvedUnitRoleCache = HashMap<(UnitKind, UnitDress, UnitArtAction), Optio
 /// tinted with, and the textures built from them on demand.
 pub(super) struct UnitSprites {
     unit_art: RefCell<HashMap<String, UnitArt>>,
+    unit_art_tick: Cell<u64>,
     unit_team_palettes: Vec<UnitTeamPalette>,
+    /// Cached decoded `units_32.pcx` indexed sheet, reused across team palettes.
+    icon_sheet_source: RefCell<Option<(PathBuf, DecodedPcx)>>,
     /// The unit icon sheet in each team colour drawn so far.
     team_icon_sheets: RefCell<HashMap<u8, Texture2D>>,
     unit_cursor: UnitCursor,
@@ -310,7 +323,9 @@ impl UnitSprites {
         let team_disc = load_team_disc(theme)?;
         Ok(Self {
             unit_art: RefCell::default(),
+            unit_art_tick: Cell::new(0),
             unit_team_palettes,
+            icon_sheet_source: RefCell::default(),
             team_icon_sheets: RefCell::default(),
             unit_cursor,
             team_disc,
@@ -384,8 +399,13 @@ impl UnitSprites {
             return Some(sheet.clone());
         }
         let team = self.unit_team_palettes.get(usize::from(palette_index))?;
-        let picture = decode_pcx_indexed(&fs::read(path).ok()?).ok()?;
-        let texture = crate::client::ui::upload(&team_colored(&picture, team));
+        let mut source = self.icon_sheet_source.borrow_mut();
+        if source.as_ref().is_none_or(|(cached, _)| cached != path) {
+            let picture = decode_pcx_indexed(&fs::read(path).ok()?).ok()?;
+            *source = Some((path.to_path_buf(), picture));
+        }
+        let (_, picture) = source.as_ref()?;
+        let texture = crate::client::ui::upload(&team_colored(picture, team));
         self.team_icon_sheets
             .borrow_mut()
             .insert(palette_index, texture.clone());
@@ -520,12 +540,24 @@ impl UnitSprites {
         let original_height = flic.original_height.max(flic.height) as f32;
         let offset_left = flic.offset_left as f32;
         let offset_top = flic.offset_top as f32;
-        self.unit_art.borrow_mut().insert(
+        let next_tick = self.unit_art_tick.get().wrapping_add(1);
+        self.unit_art_tick.set(next_tick);
+        let mut cache = self.unit_art.borrow_mut();
+        if cache.len() >= UNIT_ART_CACHE_LIMIT
+            && let Some(oldest_key) = cache
+                .iter()
+                .min_by_key(|(_, art)| art.last_used_tick)
+                .map(|(k, _)| k.clone())
+        {
+            cache.remove(&oldest_key);
+        }
+        cache.insert(
             role.to_owned(),
             UnitArt {
                 flic,
                 untinted,
                 team_textures,
+                last_used_tick: next_tick,
                 width,
                 height,
                 frame_count,
@@ -584,6 +616,42 @@ impl UnitSprites {
         Ok(())
     }
 
+    fn resolve_role(&self, kind: UnitKind, dress: UnitDress, action: UnitArtAction) {
+        let key = (kind, dress, action);
+        if self.resolved_roles.borrow().contains_key(&key) {
+            return;
+        }
+        let role = self.unit_animation_role(kind, dress);
+        let action_role = action
+            .role_suffix()
+            .map_or_else(|| role.clone(), |suffix| format!("{role}{suffix}"));
+        let alternate_role = match action {
+            UnitArtAction::Attack2 | UnitArtAction::Attack3 | UnitArtAction::Defend => {
+                Some(format!("{role}-attack"))
+            }
+            UnitArtAction::FortifyHold => Some(format!("{role}-fortify")),
+            UnitArtAction::PauseRoad => Some(format!("{role}-road")),
+            UnitArtAction::PauseMine => Some(format!("{role}-mine")),
+            UnitArtAction::PauseIrrigate => Some(format!("{role}-irrigate")),
+            UnitArtAction::PauseForest => Some(format!("{role}-forest")),
+            UnitArtAction::Plant => Some(format!("{role}-jungle")),
+            _ => None,
+        };
+        let selected = [
+            Some(action_role.as_str()),
+            alternate_role.as_deref(),
+            Some(role.as_str()),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|candidate| self.unit_animation_sources.contains_key(*candidate))
+        .map(|candidate| {
+            let used_alternate = alternate_role.as_deref() == Some(candidate);
+            (candidate.to_owned(), used_alternate)
+        });
+        self.resolved_roles.borrow_mut().insert(key, selected);
+    }
+
     /// Draw a compact unit portrait using the same source FLC art as the map.
     #[expect(
         clippy::too_many_arguments,
@@ -599,8 +667,18 @@ impl UnitSprites {
         bounds: Vec2,
         has_moves: bool,
     ) -> bool {
-        let role = self.unit_animation_role(kind, dress);
-        if self.load_unit_animation(&role, team_palette_index).is_err() {
+        let key = (kind, dress, UnitArtAction::Default);
+        self.resolve_role(kind, dress, UnitArtAction::Default);
+        let role = {
+            let roles = self.resolved_roles.borrow();
+            let Some((selected_role, _)) = roles.get(&key).and_then(Option::as_ref) else {
+                return false;
+            };
+            selected_role.clone()
+        };
+        if !self.unit_art.borrow().contains_key(&role)
+            && self.load_unit_animation(&role, team_palette_index).is_err()
+        {
             return false;
         }
         let (frame_width, frame_height, original_width, original_height, offset_left, offset_top) = {
@@ -658,52 +736,36 @@ impl UnitSprites {
         _has_moves: bool,
     ) -> bool {
         let key = (kind, dress, action);
-        if !self.resolved_roles.borrow().contains_key(&key) {
-            let role = self.unit_animation_role(kind, dress);
-            let action_role = action
-                .role_suffix()
-                .map_or_else(|| role.clone(), |suffix| format!("{role}{suffix}"));
-            let alternate_role = match action {
-                UnitArtAction::Attack2 | UnitArtAction::Attack3 | UnitArtAction::Defend => {
-                    Some(format!("{role}-attack"))
-                }
-                UnitArtAction::FortifyHold => Some(format!("{role}-fortify")),
-                UnitArtAction::PauseRoad => Some(format!("{role}-road")),
-                UnitArtAction::PauseMine => Some(format!("{role}-mine")),
-                UnitArtAction::PauseIrrigate => Some(format!("{role}-irrigate")),
-                UnitArtAction::PauseForest => Some(format!("{role}-forest")),
-                UnitArtAction::Plant => Some(format!("{role}-jungle")),
-                _ => None,
-            };
-            let selected = [
-                Some(action_role.as_str()),
-                alternate_role.as_deref(),
-                Some(role.as_str()),
-            ]
-            .into_iter()
-            .flatten()
-            .find(|candidate| self.unit_animation_sources.contains_key(*candidate))
-            .map(|candidate| {
-                let used_alternate = alternate_role.as_deref() == Some(candidate);
-                (candidate.to_owned(), used_alternate)
-            });
-            self.resolved_roles.borrow_mut().insert(key, selected);
-        }
+        self.resolve_role(kind, dress, action);
         let roles = self.resolved_roles.borrow();
         let Some((selected_role, used_alternate)) = roles.get(&key).and_then(Option::as_ref) else {
             return false;
         };
         let selected_role = selected_role.as_str();
         let used_alternate = *used_alternate;
-        if self
-            .load_unit_animation(selected_role, team_palette_index)
-            .is_err()
-        {
-            return false;
+        let ready = {
+            let loaded = self.unit_art.borrow();
+            loaded
+                .get(selected_role)
+                .is_some_and(|art| match team_palette_index {
+                    Some(index) => art.team_textures.contains_key(&index),
+                    None => art.untinted.is_some(),
+                })
+        };
+        if !ready {
+            if self
+                .load_unit_animation(selected_role, team_palette_index)
+                .is_err()
+            {
+                return false;
+            }
+            let _ = self.ensure_unit_palette_texture(selected_role, team_palette_index);
         }
-        let _ = self.ensure_unit_palette_texture(selected_role, team_palette_index);
-        let loaded_unit_art = self.unit_art.borrow();
-        let art = loaded_unit_art.get(selected_role).unwrap();
+        let next_tick = self.unit_art_tick.get().wrapping_add(1);
+        self.unit_art_tick.set(next_tick);
+        let mut loaded_unit_art = self.unit_art.borrow_mut();
+        let art = loaded_unit_art.get_mut(selected_role).unwrap();
+        art.last_used_tick = next_tick;
         let frame = if let Some(still) = action.fixed_frame(art.frame_count, used_alternate) {
             still
         } else {

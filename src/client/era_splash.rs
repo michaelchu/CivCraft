@@ -146,12 +146,12 @@ impl Game {
             return vec![];
         };
         let line = words(
-            &assets.era.lines[line_index(splash.to)],
+            &assets.era().lines[line_index(splash.to)],
             &self.sim.ruler_name(HUMAN),
         );
         let labels = [
-            assets.standings.label(177, "What's the big picture?"),
-            assets.standings.label(176, "Great, let's play the game."),
+            assets.standings().label(177, "What's the big picture?"),
+            assets.standings().label(176, "Great, let's play the game."),
         ];
         let window = vec2(screen_width(), screen_height());
         let rows = choices_height(labels.len()) + 40.0;
@@ -165,7 +165,7 @@ impl Game {
         let shown = fade(get_time() - splash.opened_at);
         for (era, alpha) in [(splash.from, 1.0), (splash.to, shown)] {
             draw_texture_ex(
-                &assets.era.pictures[era.index()],
+                &assets.era().pictures[era.index()],
                 at.x,
                 at.y,
                 macroquad::color::Color { a: alpha, ..WHITE },

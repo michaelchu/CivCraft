@@ -40,6 +40,70 @@ pub(super) fn read(media: &MediaResolver, name: &str) -> AssetResult<String> {
     Ok(text)
 }
 
+/// Optional variant of [`read`] that returns `Ok(None)` when neither
+/// `Conquests/Text/{name}` nor `Text/{name}` exists.
+pub(super) fn read_optional(media: &MediaResolver, name: &str) -> AssetResult<Option<String>> {
+    if media.lookup(&format!("Conquests/Text/{name}"))?.is_none()
+        && media.lookup(&format!("Text/{name}"))?.is_none()
+    {
+        return Ok(None);
+    }
+    read(media, name).map(Some)
+}
+
+pub(super) type PediaSections = std::sync::Arc<HashMap<String, Vec<String>>>;
+
+/// Parsed `PediaIcons.txt` sections keyed by uppercased `#TAG`, mapping each
+/// heading to its immediately following trimmed lines until the next `#` tag
+/// or blank line. Cached by canonical path so startup screens do O(1) lookups
+/// without re-reading or linearly rescanning `PediaIcons.txt`.
+pub(super) fn pedia_sections(media: &MediaResolver) -> AssetResult<PediaSections> {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    thread_local! {
+        static CACHE: RefCell<HashMap<PathBuf, PediaSections>> = RefCell::new(HashMap::new());
+    }
+    let path = match media.lookup("Conquests/Text/PediaIcons.txt")? {
+        Some(found) => found.path,
+        None => media.resolve("Text/PediaIcons.txt")?,
+    };
+    if let Some(cached) = CACHE.with(|cache| cache.borrow().get(&path).cloned()) {
+        return Ok(cached);
+    }
+    let text = read(media, "PediaIcons.txt")?;
+    let mut sections: HashMap<String, Vec<String>> = HashMap::new();
+    let mut current: Option<String> = None;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            current = None;
+        } else if line.starts_with('#') {
+            let key = line.to_ascii_uppercase();
+            sections.entry(key.clone()).or_default();
+            current = Some(key);
+        } else if let Some(key) = &current
+            && let Some(entries) = sections.get_mut(key)
+        {
+            entries.push(line.to_owned());
+        }
+    }
+    let arc = Arc::new(sections);
+    CACHE.with(|cache| {
+        cache.borrow_mut().insert(path, arc.clone());
+    });
+    Ok(arc)
+}
+
+pub(super) fn pedia_sections_optional(media: &MediaResolver) -> AssetResult<Option<PediaSections>> {
+    if media.lookup("Conquests/Text/PediaIcons.txt")?.is_none()
+        && media.lookup("Text/PediaIcons.txt")?.is_none()
+    {
+        return Ok(None);
+    }
+    pedia_sections(media).map(Some)
+}
+
 /// The entries listed under `#tag` in a labels file, up to the next blank line.
 pub(super) fn labels(text: &str, tag: &str) -> Vec<String> {
     let heading = format!("#{tag}");

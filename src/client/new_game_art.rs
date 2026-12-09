@@ -1,6 +1,6 @@
 //! Civ III art for the world and player setup screens.
 
-use super::asset_error::{AssetError, AssetResult};
+use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use macroquad::prelude::*;
 use std::collections::HashMap;
@@ -101,21 +101,11 @@ impl NewGameArt {
 pub(super) fn leader_portraits(
     media: &MediaResolver,
 ) -> AssetResult<HashMap<&'static str, Texture2D>> {
-    let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
-        Some(found) => found.path,
-        None => media.resolve("Text/PediaIcons.txt")?,
-    };
-    let bytes =
-        std::fs::read(&index).map_err(|error| AssetError::io("read asset", &index, error))?;
-    let text = String::from_utf8_lossy(&bytes);
-    let lines: Vec<_> = text.lines().map(str::trim).collect();
+    let sections = super::script_text::pedia_sections(media)?;
     let mut leaders = HashMap::new();
     for (id, race) in RACES {
-        let key = format!("#RACE_{race}");
-        if let Some(at) = lines
-            .iter()
-            .position(|line| line.eq_ignore_ascii_case(&key))
-            && let Some(path) = lines.get(at + 1)
+        let key = format!("#RACE_{race}").to_ascii_uppercase();
+        if let Some(path) = sections.get(&key).and_then(|lines| lines.first())
             && let Some(found) = media.lookup(&path.replace('\\', "/"))?
         {
             leaders.insert(id, crate::client::ui::pcx_texture(&found.path, &[])?);

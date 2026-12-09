@@ -146,7 +146,8 @@ pub(super) fn load_improvement_art(
             image
         } else {
             if fallback_theme.is_none() {
-                *fallback_theme = Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
+                *fallback_theme =
+                    Some(Theme::read_images_only(&locate_default_art(media)?, media)?);
             }
             fallback_theme
                 .as_ref()
@@ -168,7 +169,8 @@ pub(super) fn load_improvement_art(
             image
         } else {
             if fallback_theme.is_none() {
-                *fallback_theme = Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
+                *fallback_theme =
+                    Some(Theme::read_images_only(&locate_default_art(media)?, media)?);
             }
             fallback_theme
                 .as_ref()
@@ -231,15 +233,17 @@ fn theme_or_default_airfields(
     const SIZE: (u16, u16) = (2 * WIDTH as u16, HEIGHT as u16);
     const SHEET: &str = "Terrain/x_airfields and detect.pcx";
     const SHADOWS: &str = "Terrain/X_AIRfields and detect_shadow.pcx";
-    let mut source = theme;
-    if theme.image("airfields", SHEET, SIZE, false)?.is_none() {
+    let (source, mut sheet) = if let Some(sheet) = theme.image("airfields", SHEET, SIZE, false)? {
+        (theme, sheet)
+    } else {
         if fallback.is_none() {
-            *fallback = Some(Theme::read_with_media(&locate_default_art(media)?, media)?);
+            *fallback = Some(Theme::read_images_only(&locate_default_art(media)?, media)?);
         }
-        source = fallback.as_ref().expect("fallback theme was just read");
-    }
-    let Some(mut sheet) = source.image("airfields", SHEET, SIZE, false)? else {
-        return Ok(None);
+        let fallback_theme = fallback.as_ref().expect("fallback theme was just read");
+        let Some(sheet) = fallback_theme.image("airfields", SHEET, SIZE, false)? else {
+            return Ok(None);
+        };
+        (fallback_theme, sheet)
     };
     prepare_keyed_overlay(&mut sheet);
     let shadows = source.image("airfield-shadows", SHADOWS, SIZE, false)?;

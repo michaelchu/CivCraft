@@ -73,7 +73,7 @@ pub(super) fn load_marker_art(theme: &Theme, media: &MediaResolver) -> AssetResu
     let movement_image = if let Some(image) = movement_image {
         image
     } else {
-        Theme::read_with_media(&locate_default_art(media)?, media)?
+        Theme::read_images_only(&locate_default_art(media)?, media)?
             .image(
                 "movement-indicators",
                 "interface/MovementLED.PCX",

@@ -39,7 +39,8 @@ fn decode_mp3_to_wav(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|error| error.to_string())?;
     let mut sample_rate = None;
     let mut channel_count = None;
-    let mut samples = Vec::<i16>::new();
+    let mut sample_buf: Option<(usize, SampleBuffer<i16>)> = None;
+    let mut wav = vec![0_u8; 44];
 
     loop {
         let packet = match format.next_packet() {
@@ -73,35 +74,45 @@ fn decode_mp3_to_wav(bytes: &[u8]) -> Result<Vec<u8>, String> {
         }
         sample_rate = Some(rate);
         channel_count = Some(channels);
-        let mut buffer = SampleBuffer::<i16>::new(decoded.capacity() as u64, spec);
+        let needed_capacity = decoded.capacity();
+        if sample_buf
+            .as_ref()
+            .is_none_or(|(cap, _)| *cap < needed_capacity)
+        {
+            sample_buf = Some((
+                needed_capacity,
+                SampleBuffer::<i16>::new(needed_capacity as u64, spec),
+            ));
+        }
+        let (_, buffer) = sample_buf.as_mut().expect("sample buffer initialized");
         buffer.copy_interleaved_ref(decoded);
-        samples.extend_from_slice(buffer.samples());
+        let pcm = buffer.samples();
+        wav.reserve(pcm.len() * 2);
+        for &sample in pcm {
+            wav.extend_from_slice(&sample.to_le_bytes());
+        }
     }
 
     let sample_rate = sample_rate.ok_or_else(|| "MP3 contained no decoded samples".to_owned())?;
     let channels = channel_count.ok_or_else(|| "MP3 contained no audio channels".to_owned())?;
-    let data_bytes = u32::try_from(samples.len() * 2)
+    let data_bytes = u32::try_from(wav.len().saturating_sub(44))
         .map_err(|_| "decoded MP3 is too large for a WAV buffer".to_owned())?;
     let channels = u16::try_from(channels).map_err(|_| "MP3 has too many channels".to_owned())?;
     let block_align = channels * 2;
     let byte_rate = sample_rate * u32::from(block_align);
 
-    let mut wav = Vec::with_capacity(44 + data_bytes as usize);
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16_u32.to_le_bytes());
-    wav.extend_from_slice(&1_u16.to_le_bytes());
-    wav.extend_from_slice(&channels.to_le_bytes());
-    wav.extend_from_slice(&sample_rate.to_le_bytes());
-    wav.extend_from_slice(&byte_rate.to_le_bytes());
-    wav.extend_from_slice(&block_align.to_le_bytes());
-    wav.extend_from_slice(&16_u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&data_bytes.to_le_bytes());
-    for sample in samples {
-        wav.extend_from_slice(&sample.to_le_bytes());
-    }
+    wav[0..4].copy_from_slice(b"RIFF");
+    wav[4..8].copy_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav[8..16].copy_from_slice(b"WAVEfmt ");
+    wav[16..20].copy_from_slice(&16_u32.to_le_bytes());
+    wav[20..22].copy_from_slice(&1_u16.to_le_bytes());
+    wav[22..24].copy_from_slice(&channels.to_le_bytes());
+    wav[24..28].copy_from_slice(&sample_rate.to_le_bytes());
+    wav[28..32].copy_from_slice(&byte_rate.to_le_bytes());
+    wav[32..34].copy_from_slice(&block_align.to_le_bytes());
+    wav[34..36].copy_from_slice(&16_u16.to_le_bytes());
+    wav[36..40].copy_from_slice(b"data");
+    wav[40..44].copy_from_slice(&data_bytes.to_le_bytes());
     Ok(wav)
 }
 

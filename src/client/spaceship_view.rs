@@ -181,7 +181,7 @@ impl SpaceshipArt {
 
 impl Game {
     pub(super) fn draw_spaceship(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let art = &assets.spaceship;
+        let art = assets.spaceship();
         let view = self.sim.spaceship_assembly_view(HUMAN);
         let mouse = ui_pointer();
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());

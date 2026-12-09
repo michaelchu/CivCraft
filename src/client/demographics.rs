@@ -103,7 +103,7 @@ fn draw_figures(art: &DemographicsArt, view: &DemographicsView, origin: Vec2) {
 
 impl Game {
     pub(super) fn draw_demographics(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let art = &assets.demographics;
+        let art = assets.demographics();
         let view = self.sim.demographics_view(HUMAN);
         let origin = screen_origin();
         let mut actions = Vec::new();

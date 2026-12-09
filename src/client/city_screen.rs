@@ -1,7 +1,7 @@
 //! Civ III's city screen: its 1024x768 background with the real map showing
 //! through the window cut in it.
 
-use super::asset_error::{AssetError, AssetResult};
+use super::asset_error::AssetResult;
 use super::city_map::CityMapLayout;
 use super::hud::button_state;
 use super::map_overlays::draw_health_segments;
@@ -132,16 +132,8 @@ impl CityScreenArt {
 
     pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str| crate::client::ui::art(media, name);
-        let index = match media.lookup("Conquests/Text/PediaIcons.txt")? {
-            Some(found) => Some(found),
-            None => media.lookup("Text/PediaIcons.txt")?,
-        };
-        let buildings = match index {
-            Some(found) => {
-                let bytes = std::fs::read(&found.path)
-                    .map_err(|error| AssetError::io("read asset", &found.path, error))?;
-                building_rows(&String::from_utf8_lossy(&bytes))
-            }
+        let buildings = match super::script_text::read_optional(media, "PediaIcons.txt")? {
+            Some(text) => building_rows(&text),
             None => HashMap::new(),
         };
         Ok(Self {

@@ -78,6 +78,7 @@ pub(crate) struct MusicPlayer {
     incoming_playing: bool,
     fade_kind: FadeKind,
     fade_elapsed: f32,
+    last_applied_volume: Option<f32>,
     enabled: bool,
 }
 
@@ -105,6 +106,7 @@ impl MusicPlayer {
             incoming_playing: false,
             fade_kind: FadeKind::None,
             fade_elapsed: 0.0,
+            last_applied_volume: None,
             enabled,
         }
     }
@@ -239,6 +241,7 @@ impl MusicPlayer {
                                             self.fade_kind = FadeKind::In;
                                         }
                                         self.fade_elapsed = 0.0;
+                                        self.last_applied_volume = None;
                                     }
                                     Err(error) => {
                                         self.stop_current();
@@ -279,6 +282,7 @@ impl MusicPlayer {
                 );
                 self.fade_kind = FadeKind::In;
                 self.fade_elapsed = 0.0;
+                self.last_applied_volume = None;
                 self.intro_duration = None;
                 self.intro_elapsed = 0.0;
             }
@@ -295,13 +299,18 @@ impl MusicPlayer {
         let progress = (self.fade_elapsed / MUSIC_FADE_SECONDS).clamp(0.0, 1.0);
         match self.fade_kind {
             FadeKind::None => {
-                if let Some(sound) = &self.current_sound {
+                if let Some(sound) = &self.current_sound
+                    && self.last_applied_volume != Some(volume)
+                {
                     set_sound_volume(sound, volume);
+                    self.last_applied_volume = Some(volume);
                 }
             }
             FadeKind::In => {
+                let applied = volume * progress;
                 if let Some(sound) = &self.current_sound {
-                    set_sound_volume(sound, volume * progress);
+                    set_sound_volume(sound, applied);
+                    self.last_applied_volume = Some(applied);
                 }
                 if progress >= 1.0 {
                     self.fade_kind = FadeKind::None;
@@ -315,6 +324,7 @@ impl MusicPlayer {
                 if let Some(sound) = &self.incoming_sound {
                     set_sound_volume(sound, volume * incoming);
                 }
+                self.last_applied_volume = None;
                 if progress >= 1.0 {
                     if let Some(sound) = &self.current_sound {
                         stop_sound(sound);
@@ -323,6 +333,7 @@ impl MusicPlayer {
                     self.playing = self.current_sound.is_some();
                     self.incoming_playing = false;
                     self.fade_kind = FadeKind::None;
+                    self.last_applied_volume = Some(volume);
                     self.full_after_intro = None;
                     self.intro_duration = None;
                     self.intro_elapsed = 0.0;
