@@ -270,7 +270,7 @@ impl Simulation {
                 let destination = (city.x, city.y);
                 labels[self.map_wrap.index(city.x, city.y)] != origin
                     && self.naval_city_access(city, staged.kind)
-                    && self.city_founders.get(&city.id).is_some_and(|&founder| {
+                    && self.city_records.founder(city.id).is_some_and(|founder| {
                         founder != staged.owner && self.diplomatic_at_war(staged.owner, founder)
                     })
                     && self

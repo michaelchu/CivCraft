@@ -45,12 +45,10 @@ impl Simulation {
     pub(in crate::sim) fn record_celebration(&mut self, index: usize, celebrating: bool) {
         let id = self.cities[index].id;
         if celebrating {
-            let turns = self.city_rapture.entry(id).or_default();
-            *turns = turns.wrapping_add(1);
-            if *turns == 1 {
+            if self.city_records.extend_rapture(id) == 1 {
                 self.announce_celebration(index, false);
             }
-        } else if self.city_rapture.remove(&id).is_some() {
+        } else if self.city_records.end_rapture(id) {
             self.announce_celebration(index, true);
         }
     }

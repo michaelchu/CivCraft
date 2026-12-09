@@ -221,7 +221,7 @@ impl Simulation {
         self.ai.memory.guard_targets.clear();
         self.ai.memory.unit_guards.clear();
         self.unit_goto_tiles.clear();
-        self.city_rapture.clear();
+        self.city_records.clear_rapture();
         self.players[1].government = Government::DESPOTISM;
         self.players[1].known = vec![Tech::BRONZE_WORKING];
         self.players[1].researching = Tech::WARRIOR_CODE;

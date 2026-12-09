@@ -117,8 +117,9 @@ impl Simulation {
                 .iter()
                 .any(|city| city.id == *id && city.owner == HUMAN)
         });
-        self.city_rapture
-            .retain(|id, _| self.cities.iter().any(|city| city.id == *id));
+        let cities = &self.cities;
+        self.city_records
+            .retain_rapture(|id| cities.iter().any(|city| city.id == id));
         self.ai.memory.settlement_targets.retain(|id, reservation| {
             self.units
                 .iter()

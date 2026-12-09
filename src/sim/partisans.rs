@@ -77,7 +77,7 @@ impl Simulation {
         }
         let city = self.cities[index].clone();
         let settings = selected_partisan_citizen_settings();
-        let original_owner = self.city_founders.get(&city.id).copied();
+        let original_owner = self.city_records.founder(city.id);
         if !city_has_partisan_local_support(&city, original_owner, defender, settings) {
             return 0;
         }
@@ -147,7 +147,7 @@ mod tests {
         let city = game.cities.len() - 1;
         game.cities[city].size = 4;
         game.cities[city].foreign_citizens = vec![(1, 3)];
-        game.city_founders.insert(game.cities[city].id, 1);
+        game.city_records.record_founder(game.cities[city].id, 1);
         (game, city)
     }
 

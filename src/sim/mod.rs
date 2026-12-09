@@ -101,6 +101,7 @@ pub(crate) mod trace;
 pub(crate) use government::Government;
 mod achievements;
 mod citizens;
+mod city_records;
 mod climate;
 mod culture;
 mod disasters;
@@ -335,10 +336,10 @@ pub(crate) struct Simulation {
     outbreaks: OutbreakReports,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
-    city_founders: std::collections::BTreeMap<u32, usize>,
+    /// Founders and celebration history per city.
+    city_records: city_records::CityRecords,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
     governors: governor::Governors,
-    city_rapture: std::collections::BTreeMap<u32, i32>,
     volcanoes: VolcanoState,
     unit_goto_tiles: std::collections::BTreeMap<u32, (i32, i32)>,
     list_order: list_order::ListOrder,
@@ -639,10 +640,9 @@ impl Simulation {
             outbreaks: Default::default(),
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
-            city_founders: Default::default(),
+            city_records: Default::default(),
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),
-            city_rapture: Default::default(),
             volcanoes: Default::default(),
             unit_goto_tiles: Default::default(),
             list_order: Default::default(),

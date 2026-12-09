@@ -181,7 +181,7 @@ impl Simulation {
         self.cities.clear();
         self.ai.memory.settlement_targets.clear();
         self.ai.memory.government_cache.clear();
-        self.city_rapture.clear();
+        self.city_records.clear_rapture();
         self.players[1].government = Government::COMMUNISM;
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Plains;

@@ -133,7 +133,7 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI purchase reserve"));
         }
-        if game.city_founders.iter().any(|(&city, &owner)| {
+        if game.city_records.founders().iter().any(|(&city, &owner)| {
             city == 0 || city >= game.ids.city || owner >= game.players.len()
         }) {
             return Err(invalid("Invalid city founder"));
@@ -270,7 +270,8 @@ impl Simulation {
             return Err(invalid("Invalid AI bodyguard assignments"));
         }
         if game
-            .city_rapture
+            .city_records
+            .rapture()
             .iter()
             .any(|(&id, &counter)| counter < 0 || !game.cities.iter().any(|city| city.id == id))
         {
