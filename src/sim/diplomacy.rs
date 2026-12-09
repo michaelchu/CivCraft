@@ -16,6 +16,7 @@ pub(in crate::sim) struct DiplomacyState {
     /// The turn until which each pair stays in diplomatic contact.
     pub(in crate::sim) contact_until: std::collections::BTreeMap<(usize, usize), i32>,
 }
+#[cfg(feature = "desktop")]
 pub(crate) use deals::DealVerdict;
 mod attitude;
 mod clauses;
@@ -36,6 +37,7 @@ mod vision;
 pub(crate) use vassalage::VassalKind;
 pub(crate) use vassalage::VassalTerms;
 mod war_planning;
+#[cfg(feature = "desktop")]
 #[cfg(feature = "desktop")]
 pub(crate) use espionage::{EspionageAssets, EspionageRivalView};
 pub(crate) use espionage::{EspionageMission, EspionageRisk};

@@ -13,7 +13,9 @@ pub(crate) use visibility::KnownBy;
 mod unit_stats;
 mod units;
 
-pub(crate) use crate::world::{Resource, Terrain, TerrainBase};
+#[cfg(feature = "desktop")]
+pub(crate) use crate::world::TerrainBase;
+pub(crate) use crate::world::{Resource, Terrain};
 pub(crate) use entities::{
     City, CultureBuildingAge, Player, Production, Unit, UnitOrder, UnitState, WorkKind,
 };

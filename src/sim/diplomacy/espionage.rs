@@ -90,6 +90,7 @@ pub(crate) struct SpyAsset {
     pub(crate) veteran: bool,
 }
 
+#[cfg(feature = "desktop")]
 #[derive(Clone, Debug)]
 pub(crate) struct EspionageRivalView {
     pub(crate) owner: usize,
@@ -110,6 +111,7 @@ pub(crate) struct EspionageRivalView {
     pub(crate) spy_veteran: Option<bool>,
 }
 
+#[cfg(feature = "desktop")]
 /// What the player brings to espionage.
 #[derive(Clone, Debug)]
 pub(crate) struct EspionageAssets {
@@ -131,6 +133,7 @@ impl Simulation {
         self.has_tech(owner, Tech::ESPIONAGE) && self.has_active_intelligence_agency(owner)
     }
 
+    #[cfg(feature = "desktop")]
     pub(crate) fn espionage_rivals_view(&self) -> Vec<EspionageRivalView> {
         if !self.espionage_available() {
             return Vec::new();
@@ -194,6 +197,7 @@ impl Simulation {
             .collect()
     }
 
+    #[cfg(feature = "desktop")]
     pub(crate) fn espionage_assets_view(&self) -> EspionageAssets {
         EspionageAssets {
             nation: self.players[HUMAN].name.clone(),

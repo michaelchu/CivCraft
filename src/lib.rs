@@ -1,7 +1,11 @@
 //! Shared application code. Both executables use this single module tree so
 //! shared unit tests are compiled and run once.
 // The headless runner exposes the same engine without the desktop command
-// surface. Keep the dead-code lint active in the default, full build.
+// surface. The client's view builders (`client_views`, `ui_review`, the
+// presentation projection) are gated on `feature = "desktop"`. What remains
+// unused without it is small and cannot be gated cleanly: fields of the
+// engine's presentation events that only the client reads, and a few
+// accessors shared with it. Keep the lint active in the default, full build.
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
 #![warn(clippy::wildcard_imports)]
 
