@@ -14,7 +14,7 @@ state and never participate in gameplay decisions.
 | Domain event payloads | `src/sim/cities/observations.rs`, `src/sim/settlement/observations.rs` | Typed, versioned facts about actual execution |
 | Read-only adapters and typed snapshots | `src/sim/observation.rs` | Expose observational state without JSON strings or mutation |
 | Snapshot provider registry | `src/analytics/providers.rs` | Capture requested domains once per observation boundary |
-| Analyzer interface and registry | `src/analytics/mod.rs`, `src/analytics/registry.rs` | Select independent modules and union their requirements |
+| Analyzer interface and registry | `src/analytics.rs`, `src/analytics/registry.rs` | Select independent modules and union their requirements |
 | Analyzers | `src/analytics/analyzers/` | State, thresholds, findings, metrics |
 | Finding lifecycle | `src/analytics/finding.rs` | Episodes, recovery, recurrence, evidence references |
 | Output | `src/headless/report.rs` | Stream JSONL and atomically replace summary checkpoints |
@@ -54,7 +54,7 @@ runner to UI code.
 ### Registering a scenario
 
 The catalog entry point is `src/scenarios/catalog.rs`. It includes `generated-ai`
-and the optional definitions registered in `src/scenarios/definitions/mod.rs`.
+and the optional definitions registered in `src/scenarios/definitions.rs`.
 Direct definitions live in `src/scenarios/definitions`. A scripted definition is
 a function over a newly generated campaign that records named checks:
 

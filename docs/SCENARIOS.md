@@ -3,7 +3,7 @@
 ## Ownership
 
 - **`src/scenarios`** owns registered gameplay scenarios. `catalog.rs` combines the
-  always-available `generated-ai` entry with the optional `definitions/mod.rs` table.
+  always-available `generated-ai` entry with the optional `definitions.rs` table.
   Each definition owns its setup composition, actions, observations and named checks.
 - **`src/headless`** (the runner) owns tracing, analytics, turn advancement and report
   output. Scenario code never advances a full turn itself.
