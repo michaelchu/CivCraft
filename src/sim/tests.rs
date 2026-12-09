@@ -595,8 +595,7 @@ fn irrigation_uses_ruleset_water_enablers_and_conflicts_with_mines() {
 
 #[test]
 fn a_chosen_civilization_plays_the_human_seat() {
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let game = Simulation::new_chosen(
         map,
         &crate::rules::civilizations::RosterChoice {
@@ -614,8 +613,7 @@ fn a_chosen_civilization_plays_the_human_seat() {
 }
 
 fn campaign_at(difficulty: crate::rules::game_rules::Difficulty) -> Simulation {
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let rules = crate::rules::game_rules::GameRules {
         difficulty,
         ..Default::default()
@@ -645,8 +643,7 @@ fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
 #[test]
 fn the_chosen_rules_survive_a_save() {
     use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules, Victories};
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let rules = GameRules {
         difficulty: Difficulty::Deity,
         barbarians: Barbarians::None,
@@ -668,8 +665,7 @@ fn the_chosen_rules_survive_a_save() {
 #[test]
 fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
     use crate::rules::game_rules::{GameRules, Victories};
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let rules = GameRules {
         victories: Victories {
             space_race: false,
@@ -739,8 +735,7 @@ fn the_city_list_keeps_specialists_and_counts_coinage() {
 #[cfg(feature = "desktop")]
 #[test]
 fn the_unit_list_shows_a_rival_only_through_an_embassy() {
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let game = Simulation::new_chosen(map, &Default::default(), Default::default());
     let view = game.military_view(HUMAN);
     let owned = game.units.iter().filter(|unit| unit.owner == HUMAN).count();
@@ -752,8 +747,7 @@ fn the_unit_list_shows_a_rival_only_through_an_embassy() {
 #[test]
 fn the_culture_list_splits_each_rating_into_its_sources() {
     use crate::rules::Building;
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let mut game = Simulation::new_chosen(map, &Default::default(), Default::default());
     let (x, y) = (game.units[0].x, game.units[0].y);
     game.cities
@@ -784,8 +778,7 @@ fn the_culture_list_splits_each_rating_into_its_sources() {
 #[cfg(feature = "desktop")]
 #[test]
 fn the_foreign_advisor_lists_only_civilizations_you_have_met() {
-    let map =
-        crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Tiny).generate(11);
+    let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let game = Simulation::new_chosen(map, &Default::default(), Default::default());
     let view = game.foreign_view(HUMAN);
     let met = (1..game.players.len())

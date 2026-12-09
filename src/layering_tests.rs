@@ -326,7 +326,7 @@ fn crate_modules_named(text: &str, known: &BTreeSet<&str>) -> BTreeSet<String> {
     found
 }
 
-fn production_edges() -> BTreeMap<String, BTreeMap<String, String>> {
+fn collect_edges(include_tests: bool) -> BTreeMap<String, BTreeMap<String, String>> {
     let root = source_root();
     let known: BTreeSet<&str> = ALLOWED.iter().map(|(name, _)| *name).collect();
     let mut files = Vec::new();
@@ -342,10 +342,15 @@ fn production_edges() -> BTreeMap<String, BTreeMap<String, String>> {
             .to_string_lossy()
             .trim_end_matches(".rs")
             .to_string();
-        if !known.contains(top.as_str()) || is_test_file(relative) {
+        if !known.contains(top.as_str()) || (!include_tests && is_test_file(relative)) {
             continue;
         }
-        let text = production_text(&fs::read_to_string(&path).unwrap());
+        let raw = fs::read_to_string(&path).unwrap();
+        let text = if include_tests {
+            blank_literals(&raw)
+        } else {
+            production_text(&raw)
+        };
         for target in crate_modules_named(&text, &known) {
             if target != top {
                 edges
@@ -357,6 +362,65 @@ fn production_edges() -> BTreeMap<String, BTreeMap<String, String>> {
         }
     }
     edges
+}
+
+fn production_edges() -> BTreeMap<String, BTreeMap<String, String>> {
+    collect_edges(false)
+}
+
+#[test]
+fn top_level_modules_including_tests_have_no_layer_cycles() {
+    let edges = collect_edges(true);
+    let mut state: BTreeMap<&str, u8> = BTreeMap::new();
+    let mut stack: Vec<(&str, Option<String>)> = Vec::new();
+
+    fn find_cycle<'a>(
+        node: &'a str,
+        edges: &'a BTreeMap<String, BTreeMap<String, String>>,
+        state: &mut BTreeMap<&'a str, u8>,
+        stack: &mut Vec<(&'a str, Option<String>)>,
+    ) -> Option<String> {
+        state.insert(node, 1);
+        if let Some(neighbors) = edges.get(node) {
+            for (next, example) in neighbors {
+                let next_str = next.as_str();
+                match state.get(next_str).copied().unwrap_or(0) {
+                    1 => {
+                        let start = stack.iter().position(|(m, _)| *m == next_str).unwrap();
+                        let mut parts: Vec<String> = stack[start..]
+                            .iter()
+                            .map(|(m, ex)| match ex {
+                                Some(ex) => format!("{m} ({ex})"),
+                                None => (*m).to_string(),
+                            })
+                            .collect();
+                        parts.push(format!("{node} -> {next_str} ({example})"));
+                        return Some(parts.join(" -> "));
+                    }
+                    0 => {
+                        stack.push((next_str, Some(example.clone())));
+                        if let Some(cycle) = find_cycle(next_str, edges, state, stack) {
+                            return Some(cycle);
+                        }
+                        stack.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        state.insert(node, 2);
+        None
+    }
+
+    for (module, _) in ALLOWED {
+        if state.get(*module).copied().unwrap_or(0) == 0 {
+            stack.push((*module, None));
+            if let Some(cycle) = find_cycle(module, &edges, &mut state, &mut stack) {
+                panic!("dependency cycle across top-level modules (including tests): {cycle}");
+            }
+            stack.pop();
+        }
+    }
 }
 
 #[test]

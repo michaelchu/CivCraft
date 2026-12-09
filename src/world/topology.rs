@@ -781,40 +781,4 @@ mod wrap_tests {
             assert!(radius.iter().any(|&(_, _, x, _)| x == 0));
         }
     }
-
-    /// Mirrors Civ III behavior.
-    #[test]
-    fn generated_river_markers_become_reciprocal_native_edges() {
-        let wrap = MapWrap::X;
-        let mut map = crate::mapgen::generate_with_wrap(42, wrap);
-        let (x, y) = (10, 20);
-        let (nx, ny) = wrap.eight_way_neighbor(x, y, 1).unwrap();
-        map.tiles[wrap.index(x, y)].river = true;
-        map.tiles[wrap.index(nx, ny)].river = true;
-        rebuild_river_edges(wrap, &mut map.tiles);
-        assert_ne!(map.tiles[wrap.index(x, y)].river_edges & (1 << 1), 0);
-        assert_ne!(map.tiles[wrap.index(nx, ny)].river_edges & (1 << 5), 0);
-    }
-
-    #[test]
-    fn generated_river_courses_have_only_reciprocal_edges() {
-        let wrap = MapWrap::X;
-        let map = crate::mapgen::generate_with_wrap(42, wrap);
-        let mut edge_count = 0;
-        for (index, tile) in map.tiles.iter().enumerate() {
-            let (x, y) = wrap.position(index);
-            for direction in 0..EIGHT_WAY_DIRS.len() {
-                if tile.river_edges & (1 << direction) == 0 {
-                    continue;
-                }
-                edge_count += 1;
-                let (nx, ny) = wrap.eight_way_neighbor(x, y, direction).unwrap();
-                assert_ne!(
-                    map.tiles[wrap.index(nx, ny)].river_edges & (1 << ((direction + 4) % 8)),
-                    0
-                );
-            }
-        }
-        assert!(edge_count > 0);
-    }
 }

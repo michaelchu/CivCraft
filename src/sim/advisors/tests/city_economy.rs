@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn upkeep_uses_safe_city_production_without_cutting_science_or_replacing_a_garrison_build() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    crate::scenarios::funding_campaign_fixture(&mut game);
+    crate::sim::fixtures::funding_campaign_fixture(&mut game);
     let home = game.cities[0].id;
     let safe = game.cities[1].id;
     let defender = Production::Unit(UnitKind::Warrior);

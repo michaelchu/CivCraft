@@ -3,7 +3,8 @@ use super::*;
 
 #[test]
 fn industrial_contender_commits_to_space_research_before_launch_infrastructure() {
-    let (game, _) = crate::scenarios::space_victory_fixture(crate::test_support::seeded_map());
+    let (game, _, _) =
+        crate::sim::fixtures::space_victory_campaign(crate::test_support::seeded_map());
     let strategy = game.strategic_priorities(1);
     assert_eq!(
         strategy.space_research_goal,
@@ -45,7 +46,7 @@ fn assessments_are_read_only_and_missing_identity_has_neutral_preferences() {
 #[test]
 fn active_space_program_prioritizes_science_without_blocking_defense() {
     let mut game = Simulation::new(crate::mapgen::generate(42));
-    crate::scenarios::strategy_pair_fixture(&mut game);
+    crate::sim::fixtures::strategy_pair_fixture(&mut game);
     let before = game.strategic_priorities(1);
     game.space_race.add_part(1, 0);
     let space = game.strategic_priorities(1);
@@ -59,7 +60,7 @@ fn active_space_program_prioritizes_science_without_blocking_defense() {
 #[test]
 fn human_private_state_does_not_change_public_technology_estimates() {
     let mut game = Simulation::new(crate::mapgen::generate(42));
-    crate::scenarios::strategy_pair_fixture(&mut game);
+    crate::sim::fixtures::strategy_pair_fixture(&mut game);
     game.players[1].ai = false;
     let before = game.diplomatic_technology_value(1, 2, Tech::POTTERY, false);
     game.players[1].research_goal = Tech::POTTERY;
@@ -76,7 +77,7 @@ fn human_private_state_does_not_change_public_technology_estimates() {
 #[test]
 fn unmet_targets_and_defeated_enemies_do_not_create_military_pressure() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    crate::scenarios::strategy_pair_fixture(&mut game);
+    crate::sim::fixtures::strategy_pair_fixture(&mut game);
     game.diplomacy.relations.remove(&(1, 2));
     game.ai.memory.war_plans.insert(
         (1, 2),

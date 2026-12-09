@@ -1,5 +1,7 @@
 //! Typed, read-only providers. Snapshot construction never advances gameplay.
 pub(crate) use super::diplomacy::observation::DiplomacySnapshot;
+#[cfg(test)]
+pub(crate) use super::diplomacy::observation::WarPlanSnapshot;
 pub(crate) use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
 use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};
 use serde::Serialize;

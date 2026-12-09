@@ -2,6 +2,7 @@
 
 use crate::{rules::Tech, sim::Simulation};
 
+mod campaigns;
 mod cities;
 mod diplomacy;
 mod economy;
@@ -10,6 +11,9 @@ mod religion;
 mod research;
 mod units;
 mod world;
+pub(crate) use campaigns::{
+    funding_campaign_fixture, space_victory_campaign, strategy_pair_fixture,
+};
 pub(crate) use readiness::UnitReadiness;
 #[cfg(test)]
 pub(crate) use units::give_unit_full_movement;

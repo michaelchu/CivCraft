@@ -47,13 +47,6 @@ mod vassalage_ai;
 mod war_preparation;
 mod wartime_funding;
 
-#[cfg(test)]
-pub(crate) use shared_strategy::setup as strategy_pair_fixture;
-#[cfg(test)]
-pub(crate) use space_victory::setup as space_victory_fixture;
-#[cfg(test)]
-pub(crate) use wartime_funding::setup as funding_campaign_fixture;
-
 impl Checks {
     pub(crate) fn push(&mut self, (name, passed, detail): (&'static str, bool, String)) {
         self.0.push(Check {

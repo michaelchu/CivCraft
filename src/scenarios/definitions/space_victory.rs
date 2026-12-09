@@ -6,13 +6,10 @@ use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{
-        Government, HUMAN, Pact, Simulation, UnitKind,
-        drive::Drive,
-        fixtures::{CivPreset, TilePreset, TileSurface, WorldBuilder},
-        lifecycle::CityRemoval,
+        HUMAN, Simulation, drive::Drive, fixtures::space_victory_campaign, lifecycle::CityRemoval,
         trace::Entity,
     },
-    world::{GeneratedMap, Resource, Terrain, TerrainBase},
+    world::GeneratedMap,
 };
 use serde_json::{Value, json};
 
@@ -48,133 +45,7 @@ pub(crate) fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 fn campaign(map: GeneratedMap) -> (Simulation, SpaceVictory) {
-    let known: Vec<_> = Tech::all()
-        .filter(|tech| tech.is_researchable_advance())
-        .collect();
-    let contender_known: Vec<_> = known
-        .iter()
-        .copied()
-        .filter(|tech| !MISSING.contains(tech))
-        .collect();
-    let mut game = WorldBuilder::ocean_campaign(
-        map,
-        &[
-            CivPreset {
-                id: "rome",
-                technologies: Some(&known),
-            },
-            CivPreset {
-                id: "greece",
-                technologies: Some(&contender_known),
-            },
-        ],
-    );
-    let mut world = WorldBuilder::new(&mut game);
-    world.start_at(350, 1800);
-    world.map_surface(TileSurface {
-        terrain: Some(Terrain::Plains),
-        resource: Some(Some(Resource::Cattle)),
-        road: Some(true),
-        river: Some(true),
-        irrigation: Some(true),
-        ..Default::default()
-    });
-    for owner in [HUMAN, CONTENDER] {
-        world.government_state(owner, Government::DEMOCRACY);
-        world.economy(owner, 2000, [50, 30, 20]);
-    }
-    world.completed_great_wonders();
-
-    let capital_location = (12, 16);
-    let frontier_location = (22, 16);
-    let enemy_border = (28, 16);
-    let mut capital = 0;
-    let mut frontier = 0;
-    for (owner, position) in [
-        (CONTENDER, capital_location),
-        (CONTENDER, frontier_location),
-        (CONTENDER, (5, 8)),
-        (CONTENDER, (12, 8)),
-        (CONTENDER, (19, 8)),
-        (CONTENDER, (5, 16)),
-        (CONTENDER, (5, 24)),
-        (CONTENDER, (12, 24)),
-        (CONTENDER, (19, 24)),
-        (CONTENDER, (12, 32)),
-        (HUMAN, (28, 24)),
-        (HUMAN, enemy_border),
-    ] {
-        let city = world.city(owner, position, 12);
-        let mut buildings = vec![
-            Building::AQUEDUCT,
-            Building::FACTORY,
-            Building::HYDRO_PLANT,
-            Building::MFG_PLANT,
-            Building::LIBRARY,
-            Building::UNIVERSITY,
-            Building::MARKETPLACE,
-            Building::BANK,
-            Building::CATHEDRAL,
-            Building::COLOSSEUM,
-            Building::MASS_TRANSIT,
-        ];
-        if position == capital_location || position == (28, 24) {
-            buildings.push(Building::PALACE);
-        }
-        if owner != CONTENDER {
-            buildings.push(Building::RESEARCH_LAB);
-        }
-        world.city_buildings(city, &buildings);
-        world.city_workers(city, 12);
-        world.unit(owner, UnitKind::MechInfantry, position);
-        if position == capital_location {
-            capital = city;
-        }
-        if position == frontier_location {
-            frontier = city;
-            for _ in 0..3 {
-                world.unit(owner, UnitKind::MechInfantry, position);
-            }
-        }
-        if position == enemy_border {
-            for _ in 0..3 {
-                world.unit(owner, UnitKind::Tank, (26, 16));
-            }
-        }
-        // Rail corridors support developed cities using ordinary tile outputs.
-        for x in position.0 - 2..=position.0 + 2 {
-            for y in position.1 - 3..=position.1 + 3 {
-                let mut tile = TilePreset::new(Terrain::Plains, TerrainBase::Plains);
-                tile.resource = Some(Resource::Cattle);
-                tile.railroad = true;
-                tile.road = true;
-                tile.river = true;
-                // Civ III spaceship parts need connected strategic resources.
-                // Each resource sits on terrain that can actually hold it.
-                match (x - position.0, y - position.1) {
-                    (1, 0) => {
-                        tile.terrain = Terrain::Hills;
-                        tile.resource = Some(Resource::Aluminum);
-                    }
-                    (-1, 0) => {
-                        tile.terrain = Terrain::Mountains;
-                        tile.resource = Some(Resource::Uranium);
-                    }
-                    (0, 1) => {
-                        tile.terrain = Terrain::Forest;
-                        tile.resource = Some(Resource::Rubber);
-                    }
-                    _ => {}
-                }
-                world.tile((x, y), tile);
-            }
-        }
-    }
-    world.diplomacy(CONTENDER, HUMAN, Pact::War, 1, [-10_000, -10_000]);
-    world.mark_known(HUMAN, frontier_location);
-    world.mark_known(CONTENDER, enemy_border);
-    world.research_project(CONTENDER, Tech::UNSET, 0);
-    world.finish();
+    let (game, capital, frontier) = space_victory_campaign(map);
     (
         game,
         SpaceVictory {

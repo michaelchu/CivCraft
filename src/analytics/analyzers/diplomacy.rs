@@ -248,4 +248,64 @@ mod tests {
         );
         assert!(!out.metrics.contains_key("diplomacy.transitions"));
     }
+
+    #[test]
+    fn active_war_plan_metric_excludes_cooldowns_and_existing_wars() {
+        use crate::sim::{
+            Pact, Simulation,
+            observation::{DiplomacySnapshot, Snapshot, WarPlanSnapshot},
+        };
+
+        let mut analyzer = Diplomacy::default();
+        let mut out = AnalysisOutput::default();
+        out.context("diplomacy", 30, None, None);
+        let game = Simulation::new(crate::mapgen::generate(42));
+        for (contact, alive, pact, countdowns, expected) in [
+            (Some(1), [true, true], Some(Pact::Peace), [3, 0], 2),
+            (Some(1), [true, true], Some(Pact::Ceasefire), [0, -20], 1),
+            (Some(1), [true, true], Some(Pact::Peace), [-20, -1], 0),
+            // Both stale zero and still-positive timers can outlive a treaty.
+            (Some(1), [true, true], Some(Pact::War), [0, 3], 0),
+            (Some(1), [false, true], Some(Pact::Peace), [3, 0], 0),
+            (Some(1), [true, false], Some(Pact::Peace), [3, 0], 0),
+            (None, [true, true], None, [3, 0], 0),
+        ] {
+            let pair = DiplomacySnapshot {
+                players: [0, 1],
+                religion_attitude: [0, 0],
+                names: ["Romans".into(), "Inca".into()],
+                alive,
+                first_contact: contact,
+                pact,
+                vassalage: None,
+                independence_reason: None,
+                until: 0,
+                trust: [0, 0],
+                embassy: [false, false],
+                offer: None,
+                relationship_memory: std::array::from_fn(|_| game.observe_relationship(0, 1)),
+                war_plans: countdowns.map(|countdown| {
+                    Some(WarPlanSnapshot {
+                        countdown,
+                        reason: "hatred".into(),
+                        objective: None,
+                    })
+                }),
+            };
+            let mut snapshot = Snapshot::new(30, Phase::TurnEnd, 2);
+            snapshot.insert("diplomacy", vec![pair]);
+            analyzer.on_boundary(&snapshot, &mut out);
+            assert_eq!(
+                out.metrics["diplomacy.active_war_plans"], expected,
+                "contact={contact:?}, alive={alive:?}, pact={pact:?}, timers={countdowns:?}"
+            );
+            if contact.is_some() {
+                // Filtering the summary must not remove diagnostic memory.
+                assert_eq!(
+                    out.metrics["diplomacy.relationships"][0]["war_plans"][0]["countdown"],
+                    countdowns[0]
+                );
+            }
+        }
+    }
 }
