@@ -138,22 +138,38 @@ pub struct Concessions {
     workers: Vec<u32>,
 }
 
+/// Adds `item` to a concession list unless it is already there.
+pub(in crate::sim) fn insert_once<T: PartialEq>(list: &mut Vec<T>, item: T) {
+    if !list.contains(&item) {
+        list.push(item);
+    }
+}
+
+/// Removes every copy of `item` from a concession list.
+pub(in crate::sim) fn remove_every<T: PartialEq>(list: &mut Vec<T>, item: &T) {
+    list.retain(|known| known != item);
+}
+
 impl Concessions {
     const VALID_MASK: u64 = 14;
 
+    /// A copy with one edit applied: concessions are values, so every setter
+    /// returns a changed copy and leaves the offer it was called on alone.
+    pub(in crate::sim) fn edited(&self, edit: impl FnOnce(&mut Self)) -> Self {
+        let mut changed = self.clone();
+        edit(&mut changed);
+        changed
+    }
+
     pub fn set_gold(&self, gold: i32) -> Self {
-        Self {
-            gold: gold.max(0),
-            ..self.clone()
-        }
+        self.edited(|c| c.gold = gold.max(0))
     }
 
     pub fn set_technology(&self, technology: Option<Tech>) -> Self {
-        Self {
-            technology,
-            additional_technologies: Vec::new(),
-            ..self.clone()
-        }
+        self.edited(|c| {
+            c.technology = technology;
+            c.additional_technologies.clear();
+        })
     }
 
     pub fn technologies(&self) -> impl Iterator<Item = Tech> + '_ {
@@ -163,31 +179,30 @@ impl Concessions {
     }
 
     pub fn add_technology(&self, tech: Tech) -> Self {
-        let mut changed = self.clone();
-        if !changed.technologies().any(|existing| existing == tech) {
-            if changed.technology.is_none() {
-                changed.technology = Some(tech);
-            } else {
-                changed.additional_technologies.push(tech);
+        self.edited(|c| {
+            if c.technologies().any(|existing| existing == tech) {
+                return;
             }
-        }
-        changed
+            if c.technology.is_none() {
+                c.technology = Some(tech);
+            } else {
+                c.additional_technologies.push(tech);
+            }
+        })
     }
 
     pub fn remove_technology(&self, tech: Tech) -> Self {
-        let mut changed = self.clone();
-        if changed.technology == Some(tech) {
-            changed.technology = if changed.additional_technologies.is_empty() {
-                None
+        self.edited(|c| {
+            if c.technology == Some(tech) {
+                c.technology = if c.additional_technologies.is_empty() {
+                    None
+                } else {
+                    Some(c.additional_technologies.remove(0))
+                };
             } else {
-                Some(changed.additional_technologies.remove(0))
-            };
-        } else {
-            changed
-                .additional_technologies
-                .retain(|&candidate| candidate != tech);
-        }
-        changed
+                remove_every(&mut c.additional_technologies, &tech);
+            }
+        })
     }
 
     pub(in crate::sim) fn technologies_are_unique(&self) -> bool {
@@ -197,41 +212,25 @@ impl Concessions {
     }
 
     pub fn set_map(&self, map: Option<TreatyMap>) -> Self {
-        let mut access = self.access;
-        if let Some(map) = map {
-            access |= map.flag();
-        } else {
-            access &= !Self::VALID_MASK;
-        }
-        Self {
-            access,
-            ..self.clone()
-        }
+        self.edited(|c| match map {
+            Some(map) => c.access |= map.flag(),
+            None => c.access &= !Self::VALID_MASK,
+        })
     }
 
     pub fn remove_map(&self, map: TreatyMap) -> Self {
-        Self {
-            access: self.access & !map.flag(),
-            ..self.clone()
-        }
+        self.edited(|c| c.access &= !map.flag())
     }
 
     pub fn set_city(&self, city: Option<u32>) -> Self {
-        let mut changed = self.clone();
-        if let Some(id) = city {
-            if !changed.cities.contains(&id) {
-                changed.cities.push(id);
-            }
-        } else {
-            changed.cities.clear();
-        }
-        changed
+        self.edited(|c| match city {
+            Some(id) => insert_once(&mut c.cities, id),
+            None => c.cities.clear(),
+        })
     }
 
     pub fn remove_city(&self, city: u32) -> Self {
-        let mut changed = self.clone();
-        changed.cities.retain(|&id| id != city);
-        changed
+        self.edited(|c| remove_every(&mut c.cities, &city))
     }
 
     pub fn cities(&self) -> &[u32] {
@@ -263,10 +262,7 @@ impl Concessions {
     }
 
     pub fn set_passage(&self, passage: bool) -> Self {
-        Self {
-            passage,
-            ..self.clone()
-        }
+        self.edited(|c| c.passage = passage)
     }
 
     pub fn protection(&self) -> bool {
@@ -274,10 +270,7 @@ impl Concessions {
     }
 
     pub fn set_protection(&self, protection: bool) -> Self {
-        Self {
-            protection,
-            ..self.clone()
-        }
+        self.edited(|c| c.protection = protection)
     }
 
     pub fn alliances(&self) -> &[usize] {
@@ -285,17 +278,11 @@ impl Concessions {
     }
 
     pub fn add_alliance(&self, target: usize) -> Self {
-        let mut changed = self.clone();
-        if !changed.alliances.contains(&target) {
-            changed.alliances.push(target);
-        }
-        changed
+        self.edited(|c| insert_once(&mut c.alliances, target))
     }
 
     pub fn remove_alliance(&self, target: usize) -> Self {
-        let mut changed = self.clone();
-        changed.alliances.retain(|&known| known != target);
-        changed
+        self.edited(|c| remove_every(&mut c.alliances, &target))
     }
 
     pub fn embargoes(&self) -> &[usize] {
@@ -303,17 +290,11 @@ impl Concessions {
     }
 
     pub fn add_embargo(&self, target: usize) -> Self {
-        let mut changed = self.clone();
-        if !changed.embargo.contains(&target) {
-            changed.embargo.push(target);
-        }
-        changed
+        self.edited(|c| insert_once(&mut c.embargo, target))
     }
 
     pub fn remove_embargo(&self, target: usize) -> Self {
-        let mut changed = self.clone();
-        changed.embargo.retain(|&known| known != target);
-        changed
+        self.edited(|c| remove_every(&mut c.embargo, &target))
     }
 
     pub fn contacts(&self) -> &[usize] {
@@ -321,17 +302,11 @@ impl Concessions {
     }
 
     pub fn add_contact(&self, other: usize) -> Self {
-        let mut changed = self.clone();
-        if !changed.contacts.contains(&other) {
-            changed.contacts.push(other);
-        }
-        changed
+        self.edited(|c| insert_once(&mut c.contacts, other))
     }
 
     pub fn remove_contact(&self, other: usize) -> Self {
-        let mut changed = self.clone();
-        changed.contacts.retain(|&known| known != other);
-        changed
+        self.edited(|c| remove_every(&mut c.contacts, &other))
     }
 
     pub fn workers(&self) -> &[u32] {
@@ -339,17 +314,11 @@ impl Concessions {
     }
 
     pub fn add_worker(&self, unit: u32) -> Self {
-        let mut changed = self.clone();
-        if !changed.workers.contains(&unit) {
-            changed.workers.push(unit);
-        }
-        changed
+        self.edited(|c| insert_once(&mut c.workers, unit))
     }
 
     pub fn remove_worker(&self, unit: u32) -> Self {
-        let mut changed = self.clone();
-        changed.workers.retain(|&known| known != unit);
-        changed
+        self.edited(|c| remove_every(&mut c.workers, &unit))
     }
 
     fn lists_are_unique(&self) -> bool {

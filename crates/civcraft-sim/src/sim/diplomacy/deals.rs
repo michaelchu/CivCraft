@@ -66,26 +66,15 @@ pub(in crate::sim) struct DealState {
 
 impl Concessions {
     pub fn set_gold_per_turn(&self, gold_per_turn: i32) -> Self {
-        Self {
-            gold_per_turn: gold_per_turn.max(0),
-            ..self.clone()
-        }
+        self.edited(|c| c.gold_per_turn = gold_per_turn.max(0))
     }
 
     pub fn add_resource(&self, resource: Resource) -> Self {
-        let mut changed = self.clone();
-        if !changed.resources.contains(&resource) {
-            changed.resources.push(resource);
-        }
-        changed
+        self.edited(|c| super::insert_once(&mut c.resources, resource))
     }
 
-    // Used by the diplomacy screen from stage 2.
-    #[allow(dead_code)]
     pub fn remove_resource(&self, resource: Resource) -> Self {
-        let mut changed = self.clone();
-        changed.resources.retain(|&known| known != resource);
-        changed
+        self.edited(|c| super::remove_every(&mut c.resources, &resource))
     }
 
     pub fn resources(&self) -> &[Resource] {
