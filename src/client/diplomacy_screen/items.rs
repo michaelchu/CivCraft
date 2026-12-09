@@ -84,22 +84,16 @@ pub(super) fn groups(
         treaties.push(("Right of Passage".to_owned(), put(terms.set_passage(true))));
     }
     if view.can_protect && !terms.protection() {
-        // A protection pact binds both nations, so it goes on both sides.
-        let mut changed = offer.clone();
-        changed.terms = changed.terms.map(|side| side.set_protection(true));
         treaties.push((
             "Mutual Protection Pact".to_owned(),
-            Pick::Put(Box::new(changed)),
+            Pick::Put(Box::new(offer.with_mutual_protection())),
         ));
     }
     for (target, name) in &view.alliance_targets {
         if !terms.alliances().contains(target) {
-            // An alliance binds both nations, so it goes on both sides.
-            let mut changed = offer.clone();
-            changed.terms = changed.terms.map(|side| side.add_alliance(*target));
             treaties.push((
                 format!("Military Alliance against {name}"),
-                Pick::Put(Box::new(changed)),
+                Pick::Put(Box::new(offer.with_mutual_alliance(*target))),
             ));
         }
     }

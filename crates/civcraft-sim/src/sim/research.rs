@@ -23,6 +23,33 @@ impl Simulation {
             .collect()
     }
 
+    /// The goal and every advance that must be known before it, whatever any
+    /// nation already knows: its direct prerequisites, and every required
+    /// advance of an earlier era (the era gate), followed transitively.
+    /// `Tech::FUTURE` needs the whole catalog and `Tech::UNSET` nothing.
+    pub fn research_goal_branch(goal: Tech) -> Vec<Tech> {
+        if goal == Tech::UNSET {
+            return Vec::new();
+        }
+        if goal == Tech::FUTURE {
+            return Tech::all().chain([Tech::FUTURE]).collect();
+        }
+        let mut found = vec![goal];
+        let mut cursor = 0;
+        while cursor < found.len() {
+            let node = found[cursor];
+            let era_gate =
+                Tech::all().filter(|tech| tech.era() < node.era() && tech.is_required_for_era());
+            for required in era_gate.chain(node.prerequisites().iter().copied()) {
+                if !found.contains(&required) {
+                    found.push(required);
+                }
+            }
+            cursor += 1;
+        }
+        found
+    }
+
     pub fn has_tech(&self, owner: usize, tech: Tech) -> bool {
         self.players[owner].known.contains(&tech)
     }

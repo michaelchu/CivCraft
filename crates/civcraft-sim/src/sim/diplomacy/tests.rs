@@ -785,3 +785,17 @@ fn a_democracy_may_break_a_treaty_unprovoked() {
     assert!(game.apply(Command::CancelPact(1)));
     assert!(game.at_war(HUMAN, 1));
 }
+
+#[test]
+fn mutual_pacts_are_written_on_both_sides_of_the_table() {
+    let offer = TreatyOffer::default();
+    let protection = offer.with_mutual_protection();
+    assert!(protection.terms.iter().all(Concessions::protection));
+    assert_eq!(offer, TreatyOffer::default(), "the original is untouched");
+
+    let alliance = protection.with_mutual_alliance(2);
+    assert!(alliance.terms.iter().all(|side| side.alliances() == [2]));
+    assert!(alliance.terms.iter().all(Concessions::protection));
+    // Adding the same alliance again changes nothing.
+    assert_eq!(alliance.with_mutual_alliance(2), alliance);
+}
