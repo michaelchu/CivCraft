@@ -494,7 +494,6 @@ pub(super) struct Relation {
     pub(super) war_aggressor: Option<usize>,
 }
 
-#[cfg(any(test, feature = "scenarios"))]
 impl crate::sim::diplomacy::DiplomacyState {
     pub(in crate::sim) fn relation_key(a: usize, b: usize) -> (usize, usize) {
         (a.min(b), a.max(b))
@@ -514,6 +513,10 @@ impl Simulation {
     pub(crate) fn contacted_pact(&self, a: usize, b: usize) -> Option<Pact> {
         self.diplomacy.contacted_pact(a, b)
     }
+}
+
+#[cfg(any(test, feature = "scenarios"))]
+impl Simulation {
     pub(in crate::sim) fn set_scenario_diplomacy(
         &mut self,
         first: usize,
