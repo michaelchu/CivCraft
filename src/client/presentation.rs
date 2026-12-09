@@ -1270,7 +1270,8 @@ mod tests {
     #[test]
     fn playback_is_clock_driven_and_drops_all_overrides_at_completion() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, target) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, false);
+        let (id, target) =
+            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
         let before = sim.unit_by_id(id).unwrap().clone();
         assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
         let mut playback = Playback::default();
@@ -1298,7 +1299,8 @@ mod tests {
     #[test]
     fn playback_overrides_follow_queue_append_completion_and_finish() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, target) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, true);
+        let (id, target) =
+            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(id).unwrap().clone();
         let defender = sim
             .units()
@@ -1347,7 +1349,7 @@ mod tests {
     #[test]
     fn playback_overrides_preserve_first_retained_snapshot_when_queue_is_capped() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, false);
+        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.rendered_unit_override_view(sim.unit_by_id(id).unwrap());
         let event = |x| {
             let mut unit = unit.clone();
@@ -1376,7 +1378,7 @@ mod tests {
     #[test]
     fn movement_sound_request_is_emitted_once_when_the_event_starts() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, false);
+        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
         assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
         let mut playback = Playback::default();
         playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
@@ -1391,7 +1393,7 @@ mod tests {
     #[test]
     fn combat_rounds_complete_before_damage_and_result_clips_start() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, true);
+        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(id).unwrap().clone();
         let defender = sim
             .units()
@@ -1436,7 +1438,8 @@ mod tests {
     #[test]
     fn combat_sounds_follow_each_attack_and_terminal_result() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (attacker_id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, true);
+        let (attacker_id, _) =
+            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(attacker_id).unwrap().clone();
         let defender = sim
             .units()
@@ -1467,7 +1470,7 @@ mod tests {
     #[test]
     fn worker_order_uses_its_ini_action_name() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, false);
+        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.unit_by_id(id).unwrap().clone();
         let requests = sound_requests_for(
             &sim,
@@ -1484,7 +1487,7 @@ mod tests {
     #[test]
     fn unit_events_use_the_matching_ini_sound_action() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, false);
+        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.unit_by_id(id).unwrap().clone();
 
         for (event, expected_action) in [
@@ -1516,7 +1519,7 @@ mod tests {
     #[test]
     fn worker_orders_map_to_their_ini_sound_actions() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, false);
+        let (id, _) = crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(false);
         let unit = sim.unit_by_id(id).unwrap().clone();
         let cases = [
             (WorkKind::Road, Some("ROAD")),
@@ -1561,7 +1564,8 @@ mod tests {
     #[test]
     fn combat_sound_uses_death_and_victory_for_either_loser() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (attacker_id, _) = crate::sim::ui_review::ui_review_animation_setup(&mut sim, true);
+        let (attacker_id, _) =
+            crate::sim::ui_review::ReviewFixture::new(&mut sim).animation_setup(true);
         let attacker = sim.unit_by_id(attacker_id).unwrap().clone();
         let defender = sim
             .units()
@@ -1603,7 +1607,7 @@ mod tests {
         for attacking in [true, false] {
             let mut sim = Simulation::new(crate::mapgen::generate(42));
             let (actor, _, army) =
-                crate::sim::ui_review::ui_review_army_combat_setup(&mut sim, attacking);
+                crate::sim::ui_review::ReviewFixture::new(&mut sim).army_combat_setup(attacking);
             assert!(sim.apply(Command::move_by_offset(&sim, actor, 1, 0)));
             let mut playback = Playback {
                 review_progress: Some(0.0),
@@ -1662,7 +1666,8 @@ mod tests {
     #[test]
     fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
         let mut sim = Simulation::new(crate::mapgen::generate(42));
-        let (bomber, (tx, ty)) = crate::sim::ui_review::ui_review_air_combat_setup(&mut sim, false);
+        let (bomber, (tx, ty)) =
+            crate::sim::ui_review::ReviewFixture::new(&mut sim).air_combat_setup(false);
         let bomber_unit = sim.unit_by_id(bomber).unwrap().clone();
         let (sx, sy) = (bomber_unit.x, bomber_unit.y);
         let defender_unit = sim

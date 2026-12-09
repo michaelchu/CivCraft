@@ -33,7 +33,7 @@ fn resource_shadow_review_scene_contains_every_native_resource() {
 
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.players[HUMAN].known = Tech::all().collect();
-    ui_review_resource_shadows(&mut sim);
+    ReviewFixture::new(&mut sim).resource_shadows();
     let placed: Vec<_> = sim
         .tiles
         .iter()
@@ -85,7 +85,7 @@ fn resource_shadow_review_scene_contains_every_native_resource() {
 #[test]
 fn wrap_seam_review_unit_can_move_after_polar_edge_rejection() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
-    let unit = ui_review_wrap_seam(&mut sim);
+    let unit = ReviewFixture::new(&mut sim).wrap_seam();
     assert!(!sim.apply(Command::move_by_offset(&sim, unit, 0, -1)));
     assert_eq!(sim.unit_by_id(unit).unwrap().y, 0);
     assert!(sim.apply(Command::move_by_offset(&sim, unit, 1, 0)));
