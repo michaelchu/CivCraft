@@ -97,8 +97,7 @@ impl Simulation {
             return 0.0;
         }
         let (_, final_unhappy, _) = self.city_feelings(city, luxury);
-        let (_, before_military, _) = self.city_feelings(city, luxury);
-        let max_converted = final_unhappy.min(before_military);
+        let max_converted = final_unhappy;
         let entertainers = city.specialists[2];
         let supported = self
             .units
@@ -130,38 +129,16 @@ impl Simulation {
     pub(super) fn defense_effect_context(&self, city: &City) -> DefenseEffectContext {
         // advdata.c labels land AND ocean components, then records hostile
         // cities on continents and offensive sea-capable units on oceans.
-        let mut regions = vec![0_i32; self.tiles.len()];
-        let (mut lands, mut oceans) = (0, 0);
-        for start in 0..self.tiles.len() {
-            if regions[start] != 0 {
-                continue;
-            }
-            let water = self.tiles[start].terrain.is_water();
-            let label = if water {
-                oceans += 1;
-                -oceans
-            } else {
-                lands += 1;
-                lands
-            };
-            regions[start] = label;
-            let mut pending = vec![self.map_wrap.position(start)];
-            while let Some((x, y)) = pending.pop() {
-                for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                    let index = self.map_wrap.index(nx, ny);
-                    if regions[index] == 0 && self.tiles[index].terrain.is_water() == water {
-                        regions[index] = label;
-                        pending.push((nx, ny));
-                    }
-                }
-            }
-        }
-        let continent = regions[self.map_wrap.index(city.x, city.y)];
+        let continents = self.advisor_continent_labels();
+        let oceans = self.ocean_labels();
+        let city_index = self.map_wrap.index(city.x, city.y);
+        let continent = continents[city_index];
+        let ocean = oceans[city_index];
         let mut threatened_oceans = std::collections::BTreeSet::new();
         let continent_threat = continent > 0
             && self.cities.iter().any(|other| {
                 self.advisor_player_dangerous(city.owner, other.owner)
-                    && regions[self.map_wrap.index(other.x, other.y)] == continent
+                    && continents[self.map_wrap.index(other.x, other.y)] == continent
             });
         let mut invasions = false;
         for unit in self
@@ -181,13 +158,13 @@ impl Simulation {
                 invasions = true;
             }
             if unit.kind.stats().attack > 1 {
-                let label = regions[self.map_wrap.index(unit.x, unit.y)];
-                if label < 0 {
+                let label = oceans[self.map_wrap.index(unit.x, unit.y)];
+                if label > 0 {
                     threatened_oceans.insert(label);
                 } else {
                     for (x, y) in self.map_wrap.eight_way_neighbors(unit.x, unit.y) {
-                        let label = regions[self.map_wrap.index(x, y)];
-                        if label < 0 {
+                        let label = oceans[self.map_wrap.index(x, y)];
+                        if label > 0 {
                             threatened_oceans.insert(label);
                         }
                     }
@@ -197,18 +174,21 @@ impl Simulation {
         let coastal = self
             .map_wrap
             .eight_way_neighbors(city.x, city.y)
-            .any(|(x, y)| regions[self.map_wrap.index(x, y)] < 0);
-        let ocean_threat = if continent < 0 {
-            threatened_oceans.contains(&continent)
+            .any(|(x, y)| oceans[self.map_wrap.index(x, y)] > 0);
+        let ocean_threat = if ocean > 0 {
+            threatened_oceans.contains(&ocean)
         } else {
             self.map_wrap
                 .eight_way_neighbors(city.x, city.y)
-                .any(|(x, y)| threatened_oceans.contains(&regions[self.map_wrap.index(x, y)]))
+                .any(|(x, y)| {
+                    let label = oceans[self.map_wrap.index(x, y)];
+                    label > 0 && threatened_oceans.contains(&label)
+                })
         };
         DefenseEffectContext {
             capital: city.has_building(Building::PALACE)
                 || city.has_building(Building::FORBIDDEN_PALACE),
-            ocean_city: continent < 0,
+            ocean_city: ocean > 0,
             coastal,
             continent_threat,
             ocean_threat,
@@ -373,56 +353,73 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn projected_wonder_want(
-        &self,
-        scratch: &mut Self,
-        city: &City,
-        building: Building,
-    ) -> f64 {
-        let owned: Vec<_> = self.cities_owned_by(city.owner).collect();
-        let baseline_outputs: Vec<_> = owned
-            .iter()
-            .map(|owned_city| self.advisor_city_output_exact(owned_city, None))
-            .collect();
-        self.projected_wonder_want_with_baselines(
-            scratch,
-            city,
-            building,
-            &owned,
-            &baseline_outputs,
-        )
-    }
-
-    pub(super) fn projected_wonder_want_with_baselines(
-        &self,
-        scratch: &mut Self,
-        city: &City,
-        building: Building,
-        owned: &[&City],
-        baseline_outputs: &[f64],
-    ) -> f64 {
-        let index = scratch
+    pub(super) fn projected_wonder_want(&mut self, city: &City, building: Building) -> f64 {
+        let city_index = self
             .cities
             .iter()
             .position(|candidate| candidate.id == city.id)
             .unwrap();
-        scratch.cities[index].buildings.push(building);
-        if building.data().genus == Genus::GreatWonder {
-            scratch.completed_wonders.push(building);
-        }
-        let count = owned.len() as i32;
+        let owned_indices: Vec<usize> = self
+            .cities
+            .iter()
+            .enumerate()
+            .filter(|(_, owned)| owned.owner == city.owner)
+            .map(|(idx, _)| idx)
+            .collect();
+        let baseline_outputs: Vec<f64> = owned_indices
+            .iter()
+            .map(|&idx| self.advisor_city_output_exact(&self.cities[idx], None))
+            .collect();
+        let baseline_move_rates: Vec<(usize, i32)> = self
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, unit)| unit.owner == city.owner)
+            .map(|(idx, unit)| (idx, self.unit_move_rate(unit)))
+            .collect();
+        self.projected_wonder_want_in_place(
+            city_index,
+            city,
+            building,
+            &owned_indices,
+            &baseline_outputs,
+            &baseline_move_rates,
+        )
+    }
+
+    pub(super) fn projected_wonder_want_in_place(
+        &mut self,
+        city_index: usize,
+        city: &City,
+        building: Building,
+        owned_indices: &[usize],
+        baseline_outputs: &[f64],
+        baseline_move_rates: &[(usize, i32)],
+    ) -> f64 {
         // daicity.c:base_want adds the building, recomputes outputs in its
-        // entire effect range, and restores it. This scratch preserves live
-        // units, cities, technology, completed world effects, and RNG state.
-        let mut want = 0.0;
-        for (original, &baseline) in owned.iter().zip(baseline_outputs) {
-            let projected = scratch
-                .cities
-                .iter()
-                .find(|candidate| candidate.id == original.id)
-                .unwrap();
-            want += scratch.advisor_city_output_exact(projected, None) - baseline;
+        // entire effect range, and restores it. Mutating in place avoids
+        // cloning the entire Simulation while preserving exact live state.
+        self.cities[city_index].buildings.push(building);
+        if building.data().genus == Genus::GreatWonder {
+            self.completed_wonders.push(building);
         }
+        let mut want = 0.0;
+        for (&idx, &baseline) in owned_indices.iter().zip(baseline_outputs) {
+            want += self.advisor_city_output_exact(&self.cities[idx], None) - baseline;
+        }
+        // Reference Move_Bonus uses the number of affected units. Compare the
+        // actual rules-driven allowances instead of assigning a fixed ship bonus.
+        let move_bonus = baseline_move_rates
+            .iter()
+            .filter(|&&(u_idx, base_rate)| self.unit_move_rate(&self.units[u_idx]) > base_rate)
+            .count() as f64;
+        // Remove the exact hypothetical addition; no completion callbacks or
+        // random draws run while evaluating an option.
+        self.cities[city_index].buildings.pop();
+        if building.data().genus == Genus::GreatWonder {
+            self.completed_wonders.pop();
+        }
+        let count = owned_indices.len() as i32;
         want += self.building_happiness_want(city, building);
         let owned_units = || self.units_owned_by(city.owner);
         let land = owned_units()
@@ -473,17 +470,7 @@ impl Simulation {
         if building == Building::APOLLO_PROGRAM {
             want += self.space_production_want(city, building);
         }
-        // Reference Move_Bonus uses the number of affected units. Compare the
-        // actual rules-driven allowances instead of assigning a fixed ship bonus.
-        want += owned_units()
-            .filter(|unit| scratch.unit_move_rate(unit) > self.unit_move_rate(unit))
-            .count() as f64;
-        // Remove the exact hypothetical addition; no completion callbacks or
-        // random draws run while evaluating an option.
-        scratch.cities[index].buildings.pop();
-        if building.data().genus == Genus::GreatWonder {
-            scratch.completed_wonders.pop();
-        }
+        want += move_bonus;
         want = self.adjust_building_want(city, building, want);
         if building.data().genus == Genus::GreatWonder {
             want *= 1.5; // deny competitors the great wonder

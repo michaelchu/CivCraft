@@ -29,7 +29,7 @@ fn small_wonder_projects_government_center_effects_across_empire() {
     let city = game.cities[1].clone();
     let original = game.advisor_city_output(&game.cities[2], None);
     let mut scratch = game.clone();
-    let want = game.projected_wonder_want(&mut scratch, &city, Building::FORBIDDEN_PALACE);
+    let want = game.projected_wonder_want(&city, Building::FORBIDDEN_PALACE);
     assert!(want > 0.0);
     scratch.cities[1].buildings.push(Building::FORBIDDEN_PALACE);
     assert!(scratch.advisor_city_output(&scratch.cities[2], None) > original);
@@ -86,16 +86,14 @@ fn projected_wonder_counts_other_cities_and_restores_scratch_state() {
     game.players[1].rates = [80, 20, 0];
     game.cities[0].buildings.push(Building::LIBRARY);
     let city = game.cities[0].clone();
-    let mut scratch = game.clone();
-    let before = scratch.encode_campaign().unwrap();
-    let single = game.projected_wonder_want(&mut scratch, &city, Building::GREAT_LIBRARY);
-    assert_eq!(scratch.encode_campaign().unwrap(), before);
+    let before = game.encode_campaign().unwrap();
+    let single = game.projected_wonder_want(&city, Building::GREAT_LIBRARY);
+    assert_eq!(game.encode_campaign().unwrap(), before);
     game.create_city(1, 20, 24);
     game.cities[1].size = 5;
     game.cities[1].buildings.push(Building::LIBRARY);
     game.reconcile_city_workers();
-    scratch = game.clone();
-    let empire = game.projected_wonder_want(&mut scratch, &city, Building::GREAT_LIBRARY);
+    let empire = game.projected_wonder_want(&city, Building::GREAT_LIBRARY);
     assert!(empire > single);
     // Empire-wide surviving science boost is still projected when the
     // building city itself has no extra workers or specialist output.

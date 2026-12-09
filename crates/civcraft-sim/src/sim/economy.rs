@@ -55,7 +55,7 @@ pub(super) struct CityManagerCandidateTrade {
     pub(super) religion_outputs: [i32; 2],
 }
 
-pub(super) type CityManagerMoodCache = std::collections::BTreeMap<([i32; 3], i32), (bool, bool)>;
+use city_mood::CityMoodProfile;
 
 impl CityForecast {
     pub fn food_surplus(&self, size: i32, support_food: i32) -> i32 {
@@ -113,14 +113,14 @@ impl Simulation {
         self.city_forecast_from_final_yields(city, yields)
     }
 
-    pub(super) fn city_manager_candidate_outputs(
+    fn city_manager_candidate_outputs(
         &self,
         city: &City,
         raw: (i32, i32, i32),
         route_income: i32,
         trade: CityManagerCandidateTrade,
         output_rules: &ruleset::CityOutputRuleCache,
-        mood_cache: &mut CityManagerMoodCache,
+        mood_profile: CityMoodProfile,
     ) -> CityManagerCandidateOutputs {
         // Freeciv's common/city.c caches each city's tile outputs for the
         // duration of city-manager search. CivCraft's lattice already summed
@@ -143,19 +143,7 @@ impl Simulation {
                 trade.religion_outputs,
             )
         };
-        let mood_key = (city.specialists, luxury);
-        let (disorder, happy) = if let Some(&mood) = mood_cache.get(&mood_key) {
-            self.trace
-                .count_operation("city_manager.mood_cache_hits", 1);
-            mood
-        } else {
-            self.trace
-                .count_operation("city_manager.mood_cache_misses", 1);
-            let _profile = self.trace.profiler().scope("city_manager.query.leaf_mood");
-            let mood = self.city_mood(city, luxury);
-            mood_cache.insert(mood_key, mood);
-            mood
-        };
+        let (disorder, happy) = mood_profile.mood(city.specialists.iter().sum(), luxury);
         CityManagerCandidateOutputs {
             food: yields.0,
             shields: yields.1,

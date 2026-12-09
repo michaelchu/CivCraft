@@ -12,7 +12,11 @@ use crate::sim::economy::{
 };
 
 impl Simulation {
-    fn resolve_city_shield_upkeep(&mut self, city_id: u32, forecast: &CityForecast) -> Option<i32> {
+    fn resolve_city_shield_upkeep(
+        &mut self,
+        city_id: u32,
+        forecast: &CityForecast,
+    ) -> Option<(i32, bool)> {
         let _city_index = self.city_index_by_id(city_id)?;
         let shield_output = if forecast.disorder {
             0
@@ -21,9 +25,10 @@ impl Simulation {
         };
         let mut surplus = shield_output - forecast.support.shields;
         if surplus >= 0 {
-            return Some(surplus);
+            return Some((surplus, false));
         }
 
+        let mut mutated = false;
         // city_distribute_surplus_shields() first offers each unit with a
         // positive per-unit cost after free upkeep the selected ruleset's
         // ordered auto actions. Removing a unit refreshes every remaining
@@ -46,6 +51,7 @@ impl Simulation {
                 continue;
             }
             if self.resolve_missing_unit_upkeep(row.unit_id, UnitUpkeepOutput::Shield) {
+                mutated = true;
                 let index = self.city_index_by_id(city_id)?;
                 surplus = shield_output - self.city_unit_upkeep(&self.cities[index]).shields;
             }
@@ -68,6 +74,7 @@ impl Simulation {
         }
 
         if protected_population_losses > 0 {
+            mutated = true;
             let index = self.city_index_by_id(city_id)?;
             let city = &self.cities[index];
             if city.size <= protected_population_losses {
@@ -92,7 +99,7 @@ impl Simulation {
                 ));
             }
         }
-        Some(surplus)
+        Some((surplus, mutated))
     }
 
     fn first_food_upkeep_unit(&self, city_id: u32) -> Option<u32> {
@@ -300,7 +307,7 @@ impl Simulation {
             self.quell_resistance(index);
             let before_shield_upkeep = self.cities[index].clone();
             let before_shield_forecast = self.city_forecast(&before_shield_upkeep);
-            let Some(shield_surplus) =
+            let Some((shield_surplus, shield_upkeep_mutated)) =
                 self.resolve_city_shield_upkeep(city_id, &before_shield_forecast)
             else {
                 continue;
@@ -308,11 +315,16 @@ impl Simulation {
             let Some(index) = self.city_index_by_id(city_id) else {
                 continue;
             };
-            let snapshot = self.cities[index].clone();
-            let forecast = self.city_forecast(&snapshot);
-            let shield_refreshed = snapshot.size != before_shield_upkeep.size
-                || self.city_unit_upkeep(&snapshot).per_unit.len()
-                    != before_shield_forecast.support.per_unit.len();
+            let (snapshot, forecast, shield_refreshed) = if shield_upkeep_mutated {
+                let snapshot = self.cities[index].clone();
+                let forecast = self.city_forecast(&snapshot);
+                let shield_refreshed = snapshot.size != before_shield_upkeep.size
+                    || forecast.support.per_unit.len()
+                        != before_shield_forecast.support.per_unit.len();
+                (snapshot, forecast, shield_refreshed)
+            } else {
+                (before_shield_upkeep, before_shield_forecast, false)
+            };
             let initial_gold = forecast.support.gold_upkeep();
             let can_produce = match snapshot.production {
                 Production::Unit(kind) => self.unit_buildable(&snapshot, kind),
@@ -714,7 +726,10 @@ mod upkeep_tests {
         let mut forecast = game.city_forecast(&game.cities[0]);
         assert_eq!(forecast.support.shields, 0);
         forecast.shields = 0;
-        assert_eq!(game.resolve_city_shield_upkeep(city_id, &forecast), Some(0));
+        assert_eq!(
+            game.resolve_city_shield_upkeep(city_id, &forecast),
+            Some((0, false))
+        );
         assert!(game.unit_by_id(older).is_some());
         assert!(game.unit_by_id(newer).is_some());
     }

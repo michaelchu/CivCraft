@@ -18,12 +18,16 @@ pub(in crate::sim) struct PlanningCaches {
     /// Continent labels used outside a planning pass (budgets, trade routes).
     /// Survives `finish`; reused only while the land/water mask is identical.
     continent_memo: RefCell<ContinentMemo>,
+    /// Pure water-region labels (`terrain.is_water()` only, ignoring cities).
+    /// Survives `finish`; reused only while the land/water mask is identical.
+    ocean_memo: RefCell<ContinentMemo>,
 }
 
 #[derive(Clone, Default)]
 struct SpatialCaches {
     airfields: OnceCell<Vec<(i32, i32)>>,
     continents: OnceCell<Arc<[usize]>>,
+    oceans: OnceCell<Arc<[usize]>>,
     sea_regions: RefCell<Option<(usize, Arc<[usize]>)>>,
 }
 
@@ -40,8 +44,10 @@ impl PlanningCaches {
 
     fn finish(&mut self) {
         let continent_memo = std::mem::take(&mut self.continent_memo);
+        let ocean_memo = std::mem::take(&mut self.ocean_memo);
         *self = Self::default();
         self.continent_memo = continent_memo;
+        self.ocean_memo = ocean_memo;
     }
 
     pub(in crate::sim) fn airfields(
@@ -83,6 +89,28 @@ impl PlanningCaches {
                 let labels = build();
                 let mask = tiles.iter().map(|tile| tile.terrain.is_water()).collect();
                 *self.continent_memo.borrow_mut() = Some((mask, labels.clone()));
+                labels
+            }
+        }
+    }
+
+    pub(in crate::sim) fn oceans(&self, tiles: &[Tile], map_wrap: MapWrap) -> Arc<[usize]> {
+        let build = || build_ocean_labels(tiles, map_wrap);
+        match &self.spatial {
+            Some(spatial) => spatial.oceans.get_or_init(build).clone(),
+            None => {
+                if let Some((mask, labels)) = self.ocean_memo.borrow().as_ref()
+                    && mask.len() == tiles.len()
+                    && mask
+                        .iter()
+                        .zip(tiles)
+                        .all(|(&water, tile)| water == tile.terrain.is_water())
+                {
+                    return labels.clone();
+                }
+                let labels = build();
+                let mask = tiles.iter().map(|tile| tile.terrain.is_water()).collect();
+                *self.ocean_memo.borrow_mut() = Some((mask, labels.clone()));
                 labels
             }
         }
@@ -130,6 +158,29 @@ fn build_continent_labels(tiles: &[Tile], map_wrap: MapWrap) -> Arc<[usize]> {
                 let index = map_wrap.index(nx, ny);
                 if labels[index] == 0 && !tiles[index].terrain.is_water() {
                     labels[index] = continent;
+                    pending.push((nx, ny));
+                }
+            }
+        }
+    }
+    labels.into()
+}
+
+fn build_ocean_labels(tiles: &[Tile], map_wrap: MapWrap) -> Arc<[usize]> {
+    let mut labels = vec![0; tiles.len()];
+    let mut ocean = 0;
+    for index in 0..tiles.len() {
+        if labels[index] != 0 || !tiles[index].terrain.is_water() {
+            continue;
+        }
+        ocean += 1;
+        labels[index] = ocean;
+        let mut pending = vec![map_wrap.position(index)];
+        while let Some((x, y)) = pending.pop() {
+            for (nx, ny) in map_wrap.eight_way_neighbors(x, y) {
+                let next = map_wrap.index(nx, ny);
+                if labels[next] == 0 && tiles[next].terrain.is_water() {
+                    labels[next] = ocean;
                     pending.push((nx, ny));
                 }
             }
@@ -226,6 +277,10 @@ impl MovementConnectivity {
 }
 
 impl Simulation {
+    pub(in crate::sim) fn ocean_labels(&self) -> Arc<[usize]> {
+        self.ai.planning.oceans(&self.tiles, self.map_wrap)
+    }
+
     pub(in crate::sim) fn sea_region_labels(&self) -> Arc<[usize]> {
         self.ai
             .planning

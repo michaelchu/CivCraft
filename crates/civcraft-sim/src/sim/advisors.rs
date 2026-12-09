@@ -43,12 +43,13 @@ pub(super) struct GuardCityAssessment {
 
 impl Simulation {
     #[allow(dead_code)] // Direct parity helper used by unit tests and focused tests.
-    fn wonder_build_choice(&self, city: &City) -> Option<AiBuildChoice> {
-        self.wonder_build_choice_with_wonder_city(city, self.ai_wonder_city(city.owner))
+    fn wonder_build_choice(&mut self, city: &City) -> Option<AiBuildChoice> {
+        let wonder_city = self.ai_wonder_city(city.owner);
+        self.wonder_build_choice_with_wonder_city(city, wonder_city)
     }
 
     fn wonder_build_choice_with_wonder_city(
-        &self,
+        &mut self,
         city: &City,
         wonder_city: Option<u32>,
     ) -> Option<AiBuildChoice> {
@@ -70,23 +71,41 @@ impl Simulation {
         if candidates.is_empty() {
             return None;
         }
-        let mut scratch = self.clone();
-        let owned: Vec<_> = self.cities_owned_by(city.owner).collect();
-        let baseline_outputs: Vec<_> = owned
+        let city_index = self
+            .cities
             .iter()
-            .map(|owned_city| self.advisor_city_output_exact(owned_city, None))
+            .position(|candidate| candidate.id == city.id)
+            .unwrap();
+        let owned_indices: Vec<usize> = self
+            .cities
+            .iter()
+            .enumerate()
+            .filter(|(_, owned)| owned.owner == city.owner)
+            .map(|(idx, _)| idx)
+            .collect();
+        let baseline_outputs: Vec<f64> = owned_indices
+            .iter()
+            .map(|&idx| self.advisor_city_output_exact(&self.cities[idx], None))
+            .collect();
+        let baseline_move_rates: Vec<(usize, i32)> = self
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, unit)| unit.owner == city.owner)
+            .map(|(idx, unit)| (idx, self.unit_move_rate(unit)))
             .collect();
         candidates
             .into_iter()
             .filter_map(|building| {
                 // Freeciv applies Builder to building_advisor_choose's
                 // improvement choice, not to the separate wonder helper.
-                let want = self.projected_wonder_want_with_baselines(
-                    &mut scratch,
+                let want = self.projected_wonder_want_in_place(
+                    city_index,
                     city,
                     building,
-                    &owned,
+                    &owned_indices,
                     &baseline_outputs,
+                    &baseline_move_rates,
                 );
                 (want > 0.0).then_some(AiBuildChoice {
                     production: Production::Building(building),

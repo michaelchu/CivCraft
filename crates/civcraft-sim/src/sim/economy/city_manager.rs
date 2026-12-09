@@ -5,7 +5,7 @@ use super::ruleset::{
     CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache, GoldUpkeepStyle,
 };
 use super::{
-    City, CityForecast, CityManagerCandidateOutputs, CityManagerMoodCache, EffectKind, Government,
+    City, CityForecast, CityManagerCandidateOutputs, CityMoodProfile, EffectKind, Government,
     HUMAN, Simulation,
 };
 use crate::sim::upkeep::UnitUpkeep;
@@ -458,7 +458,7 @@ impl Simulation {
             orders,
             by_stat,
         };
-        let mut mood_cache = CityManagerMoodCache::new();
+        let mood_profile = self.city_mood_profile(city);
         if let Some(mut settings) = governor {
             if settings.fastest_growth {
                 // cm.c computes this from the free city center and raw tile food.
@@ -485,14 +485,14 @@ impl Simulation {
                 };
             }
             return self
-                .city_manager_query_with_mood_cache(
+                .city_manager_query_with_mood_profile(
                     city,
                     &lattice,
                     food_factor,
                     settings.minimum,
                     false,
                     CM_MAX_LOOP,
-                    &mut mood_cache,
+                    mood_profile,
                     Some(settings),
                 )
                 .city;
@@ -512,14 +512,14 @@ impl Simulation {
                 ],
                 _ => [-CM_INFINITY; 6],
             };
-            let result = self.city_manager_query_with_mood_cache(
+            let result = self.city_manager_query_with_mood_profile(
                 city,
                 &lattice,
                 food_factor,
                 minima,
                 stage == 3,
                 CM_MAX_LOOP,
-                &mut mood_cache,
+                mood_profile,
                 None,
             );
             // cityturn.c deliberately checks validity, not the abort flag:
@@ -614,24 +614,24 @@ impl Simulation {
         emergency: bool,
         limit: usize,
     ) -> CmQueryResult {
-        let mut mood_cache = CityManagerMoodCache::new();
-        self.city_manager_query_with_mood_cache(
+        let mood_profile = self.city_mood_profile(city);
+        self.city_manager_query_with_mood_profile(
             city,
             lattice,
             food_factor,
             minima,
             emergency,
             limit,
-            &mut mood_cache,
+            mood_profile,
             None,
         )
     }
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "The city-manager search context is explicit and its mood cache must span staged queries."
+        reason = "The city-manager search context is explicit and its mood profile spans staged queries."
     )]
-    fn city_manager_query_with_mood_cache(
+    fn city_manager_query_with_mood_profile(
         &self,
         city: &City,
         lattice: &CmLattice,
@@ -639,7 +639,7 @@ impl Simulation {
         minima: [i32; 6],
         emergency: bool,
         limit: usize,
-        mood_cache: &mut CityManagerMoodCache,
+        mood_profile: CityMoodProfile,
         governor: Option<GovernorSettings>,
     ) -> CmQueryResult {
         let profiler = self.trace.profiler();
@@ -744,7 +744,7 @@ impl Simulation {
                     route_income,
                     trade,
                     &output_rules,
-                    mood_cache,
+                    mood_profile,
                 );
                 let surplus = Self::city_manager_candidate_surplus(
                     &candidate,
