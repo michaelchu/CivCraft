@@ -55,14 +55,23 @@ pub(super) struct StepMovementProfile {
     can_occupy_city: bool,
 }
 
+/// Move fragments remaining for the current turn after spending `spent`
+/// fragments starting from `moves_left` with per-turn move rate `allowance`.
+pub(in crate::sim) fn remaining_moves_after(spent: i32, moves_left: i32, allowance: i32) -> i32 {
+    if spent < moves_left {
+        moves_left - spent
+    } else {
+        allowance - (spent - moves_left.max(0)) % allowance
+    }
+}
+
 impl StepMovementProfile {
     fn new(kind: UnitKind, class: super::unit_catalog::UnitClass, can_occupy_city: bool) -> Self {
+        let caps = super::native_unit_rules::get(kind);
         Self {
             class,
-            ignores_terrain: super::action_rules::unit_type_flag(kind, "IgTer")
-                .expect("campaign C2C3 unit-type IgTer binding"),
-            coast_strict: super::action_rules::unit_type_flag(kind, "CoastStrict")
-                .expect("campaign C2C3 unit-type CoastStrict binding"),
+            ignores_terrain: caps.ignores_terrain,
+            coast_strict: caps.coast_strict,
             can_occupy_city,
         }
     }
@@ -447,10 +456,7 @@ impl Simulation {
             |profile| profile.class,
         );
         let ignores_terrain = profile.map_or_else(
-            || {
-                super::action_rules::unit_type_flag(unit.kind, "IgTer")
-                    .expect("campaign C2C3 unit-type IgTer binding")
-            },
+            || super::native_unit_rules::get(unit.kind).ignores_terrain,
             |profile| profile.ignores_terrain,
         );
         self.movement_destination_accessible(unit, nx, ny, class, None, profile)
@@ -467,10 +473,7 @@ impl Simulation {
         profile: Option<&StepMovementProfile>,
     ) -> bool {
         let coast_strict = profile.map_or_else(
-            || {
-                super::action_rules::unit_type_flag(unit.kind, "CoastStrict")
-                    .expect("campaign C2C3 unit-type CoastStrict binding")
-            },
+            || super::native_unit_rules::get(unit.kind).coast_strict,
             |profile| profile.coast_strict,
         );
         let dest = self.tile(nx, ny);
@@ -665,9 +668,7 @@ impl Simulation {
     }
 
     fn unit_projects_zoc(kind: UnitKind) -> bool {
-        Self::unit_class_uses_zoc(kind)
-            && !super::action_rules::unit_type_flag(kind, "HasNoZOC")
-                .expect("campaign C2C3 unit-type HasNoZOC binding")
+        Self::unit_class_uses_zoc(kind) && !super::native_unit_rules::get(kind).has_no_zoc
     }
 
     pub(super) fn terrain_has_no_zoc(terrain: Terrain) -> bool {
@@ -698,9 +699,7 @@ impl Simulation {
     }
 
     pub(super) fn unit_ignores_zoc(kind: UnitKind) -> bool {
-        !Self::unit_class_uses_zoc(kind)
-            || super::action_rules::unit_type_flag(kind, "IgZOC")
-                .expect("campaign C2C3 unit-type IgZOC binding")
+        !Self::unit_class_uses_zoc(kind) || super::native_unit_rules::get(kind).ignores_zoc
     }
 
     pub(super) fn live_path_zone(&self, owner: usize, x: i32, y: i32) -> PathZone {
@@ -917,9 +916,7 @@ impl Simulation {
     fn capture_units_unique_preflight(&self, owner: usize, targets: &[Unit]) -> bool {
         let mut unique_types = Vec::new();
         for target in targets {
-            if !super::action_rules::unit_type_flag(target.kind, "Unique")
-                .expect("campaign C2C3 unit-type Unique binding")
-            {
+            if !super::native_unit_rules::get(target.kind).unique {
                 continue;
             }
             if self
@@ -1013,8 +1010,7 @@ impl Simulation {
     pub(super) fn unit_is_nonallied_to(&self, unit: &Unit, owner: usize) -> bool {
         unit.owner != owner
             && (!self.diplomacy.military_access(owner, unit.owner)
-                || crate::sim::action_rules::unit_type_flag(unit.kind, "Flagless")
-                    .expect("campaign C2C3 unit-type Flagless binding"))
+                || super::native_unit_rules::get(unit.kind).flagless)
     }
 
     pub(super) fn try_capture_units_by_id(&mut self, actor_id: u32, x: i32, y: i32) -> bool {

@@ -139,6 +139,7 @@ impl Terrain {
     pub fn mine_bonus(self) -> i32 {
         match self {
             Self::Desert
+            | Self::Glacier
             | Self::Grassland
             | Self::GrasslandShield
             | Self::Plains
@@ -186,7 +187,7 @@ impl Terrain {
     }
 
     pub fn allows_city(self) -> bool {
-        !self.is_water() && !matches!(self, Self::Mountains | Self::Glacier)
+        !self.is_water() && !matches!(self, Self::Mountains | Self::Glacier | Self::Volcano)
     }
 }
 

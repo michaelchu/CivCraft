@@ -1,7 +1,6 @@
 //! Implements guards behavior within the sim subsystem.
 
 use super::normal_paths::GotoTask;
-use super::unit_catalog::UnitClass;
 use super::{
     BARBARIANS, Base, EIGHT_WAY_DIRS, POWER_FACTOR, Simulation, Unit, UnitKind, UnitState,
     advisors, combat_win_chance, exploration, percent_of,
@@ -187,25 +186,37 @@ impl Simulation {
         super::action_rules::unit_has_role(kind, "DefendGood")
     }
 
-    fn guard_native_sets(kind: UnitKind) -> (u16, u16) {
-        // Literal terrain.native_to and extra.native_to class sets used by
-        // common/unittype.c:set_unit_class_caches (including Maglev/River).
-        const LAND: u16 = 0b11_1111_1111_1000;
-        const WATER: u16 = 0b111;
-        if kind.is_aircraft() || kind.is_missile() {
-            return (LAND | WATER, 0b100);
+    fn guard_native_sets(kind: UnitKind) -> (u32, u8) {
+        use super::movement_rules::MovementRules;
+        use crate::world::Terrain;
+
+        const EXTRAS: [&str; 5] = ["Road", "Railroad", "Airbase", "Maglev", "River"];
+        let rules = MovementRules::campaign();
+        let class = rules
+            .unit_class_for_kind(kind)
+            .expect("campaign unit class for guard nativity");
+        let mut terrain_mask = 0_u32;
+        for (bit, &terrain) in Terrain::ALL.iter().enumerate() {
+            if terrain == Terrain::Volcano {
+                continue;
+            }
+            if rules
+                .terrain_is_native_to_class(terrain, class)
+                .unwrap_or(false)
+            {
+                terrain_mask |= 1_u32 << bit;
+            }
         }
-        if kind == UnitKind::Galley {
-            return (0b101, 0b10000);
+        let mut extra_mask = 0_u8;
+        for (bit, &extra) in EXTRAS.iter().enumerate() {
+            if rules
+                .extra_is_native_to_class(extra, class)
+                .unwrap_or(false)
+            {
+                extra_mask |= 1_u8 << bit;
+            }
         }
-        if kind.is_naval() {
-            return (WATER, 0);
-        }
-        if kind.unit_class() == UnitClass::BigLand {
-            // Terrain enumeration indices: Jungle4, Mountains9, Swamp11.
-            return (LAND & !(1 << 4 | 1 << 9 | 1 << 11), 0b0011);
-        }
-        (LAND, 0b11011)
+        (terrain_mask, extra_mask)
     }
 
     pub(super) fn guard_can_follow(guard: UnitKind, charge: UnitKind) -> bool {

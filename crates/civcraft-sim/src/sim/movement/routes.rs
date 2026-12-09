@@ -179,11 +179,7 @@ impl Simulation {
             }
             let (cx, cy) = self.map_wrap.position(current);
             (step_unit.x, step_unit.y) = (cx, cy);
-            let remaining = if spent < unit.moves_left {
-                unit.moves_left - spent
-            } else {
-                allowance - (spent - unit.moves_left.max(0)) % allowance
-            };
+            let remaining = super::remaining_moves_after(spent, unit.moves_left, allowance);
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(cx, cy, dx, dy) else {
                     continue;

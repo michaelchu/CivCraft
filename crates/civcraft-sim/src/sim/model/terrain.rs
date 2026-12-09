@@ -50,6 +50,37 @@ pub(in crate::sim) struct TileYieldState {
 }
 
 impl Tile {
+    /// Applies a terrain change (cultivate/plant/transform) and clears any tile
+    /// improvements or features that are no longer valid on `target`.
+    pub(in crate::sim) fn apply_terrain_change(&mut self, target: Terrain) {
+        self.terrain = target;
+        if matches!(target, Terrain::Lake | Terrain::Ocean) {
+            self.pollution = false;
+            self.fallout = false;
+        }
+        if target.irrigation_time() == 0 {
+            self.irrigation = false;
+            self.farmland = false;
+        }
+        if !matches!(target, Terrain::Desert | Terrain::Glacier) {
+            self.oil_well = false;
+        }
+        if target != Terrain::Ocean {
+            self.oil_platform = false;
+        }
+        if target.mine_time() == 0 {
+            self.mine = false;
+        }
+        if target.is_water() {
+            self.road = false;
+            self.railroad = false;
+            self.river = false;
+            self.river_edges = 0;
+            self.hut = false;
+            self.base = None;
+        }
+    }
+
     /// The part of this tile that ruleset yield effects read: terrain, river,
     /// resource, extras, base and claim. Visibility and altitude do not matter.
     pub(in crate::sim) fn yield_state(&self) -> TileYieldState {

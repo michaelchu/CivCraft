@@ -479,11 +479,8 @@ impl Simulation {
                 }
             }
             (traveler.x, traveler.y) = (x, y);
-            let remaining = if cost < founder.moves_left {
-                founder.moves_left - cost
-            } else {
-                allowance - (cost - founder.moves_left.max(0)) % allowance
-            };
+            let remaining =
+                super::movement::remaining_moves_after(cost, founder.moves_left, allowance);
             traveler.moves_left = remaining;
             for (nx, ny, step, direction) in self.settler_land_steps(
                 &traveler,

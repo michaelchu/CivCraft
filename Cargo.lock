@@ -126,7 +126,6 @@ name = "civcraft"
 version = "0.6.0"
 dependencies = [
  "assert_cmd",
- "bincode",
  "civcraft-headless",
  "civcraft-mapgen",
  "civcraft-rules",
@@ -146,7 +145,6 @@ name = "civcraft-headless"
 version = "0.6.0"
 dependencies = [
  "civcraft-mapgen",
- "civcraft-rules",
  "civcraft-scenarios",
  "civcraft-sim",
  "image 0.25.10",
@@ -200,6 +198,7 @@ dependencies = [
 name = "civcraft-tools"
 version = "0.6.0"
 dependencies = [
+ "serde",
  "serde_json",
 ]
 

@@ -1,7 +1,7 @@
 //! Candidate scoring and plan construction for the parent automation system.
 
 use super::super::{ACTIVITY_FACTOR, City, Contamination, Tile, map_to_native, native_to_map};
-use super::{BTreeMap, Simulation, Terrain, Unit, WorkKind, WorkerRequest};
+use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
 const ROAD_ACTIVITY_INDEX: usize = 10;
@@ -403,31 +403,7 @@ impl Simulation {
             WorkKind::Cultivate | WorkKind::Plant => {
                 let (terrain, _) = self.terrain_work(actor, activity)?;
                 let time = self.work_activity_time_fail_closed(activity, tile.terrain);
-                tile.terrain = terrain;
-                if terrain.irrigation_time() == 0 {
-                    tile.irrigation = false;
-                    tile.farmland = false;
-                }
-                if terrain.mine_time() == 0 {
-                    tile.mine = false;
-                }
-                if !matches!(terrain, Terrain::Desert | Terrain::Glacier) {
-                    tile.oil_well = false;
-                }
-                if terrain != Terrain::Ocean {
-                    tile.oil_platform = false;
-                }
-                if matches!(terrain, Terrain::Lake | Terrain::Ocean) {
-                    tile.pollution = false;
-                    tile.fallout = false;
-                }
-                if terrain.is_water() {
-                    tile.road = false;
-                    tile.railroad = false;
-                    tile.river = false;
-                    tile.hut = false;
-                    tile.base = None;
-                }
+                tile.apply_terrain_change(terrain);
                 time
             }
             _ => return None,

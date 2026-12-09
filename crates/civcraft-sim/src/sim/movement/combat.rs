@@ -351,20 +351,12 @@ impl Simulation {
         let defender = army_defender.as_ref().unwrap_or(defender);
         let mut attack = attacker.kind.stats().firepower;
         let mut defense = defender.kind.stats().firepower;
-        let in_city = self
-            .cities
-            .iter()
-            .any(|city| (city.x, city.y) == (defender.x, defender.y));
-        let attacker_city_buster =
-            crate::sim::action_rules::unit_type_flag(attacker.kind, "CityBuster")
-                .expect("campaign C2C3 CityBuster flags are explicitly mapped");
-        if in_city && attacker_city_buster {
+        let in_city = self.city_at_cached(defender.x, defender.y).is_some();
+        let attacker_caps = super::super::native_unit_rules::get(attacker.kind);
+        if in_city && attacker_caps.city_buster {
             attack *= 2;
         }
-        let attacker_bad_wall =
-            crate::sim::action_rules::unit_type_flag(attacker.kind, "BadWallAttacker")
-                .expect("campaign C2C3 BadWallAttacker flags are explicitly mapped");
-        if attacker_bad_wall
+        if attacker_caps.bad_wall_attacker
             && self.defend_bonus_against(
                 defender.owner,
                 attacker.kind,
@@ -377,10 +369,7 @@ impl Simulation {
                 super::super::combat_rules::selected().low_firepower_badwallattacker;
             attack = attack.min(low_firepower);
         }
-        let defender_bad_city =
-            crate::sim::action_rules::unit_type_flag(defender.kind, "BadCityDefender")
-                .expect("campaign C2C3 BadCityDefender flags are explicitly mapped");
-        if in_city && defender_bad_city {
+        if in_city && super::super::native_unit_rules::get(defender.kind).bad_city_defender {
             attack *= 2;
             defense =
                 defense.min(super::super::combat_rules::selected().low_firepower_pearl_harbor);
@@ -464,8 +453,7 @@ impl Simulation {
         // places, then prefers the cheaper unit and finally the higher
         // defense rating when those values tie.
         let mut defender_value = (100_000.0 * (1.0 - attacker_win)) as i32;
-        let game_loss = crate::sim::action_rules::unit_type_flag(defender.kind, "GameLoss")
-            .expect("campaign C2C3 GameLoss flag is explicitly mapped");
+        let game_loss = super::super::native_unit_rules::get(defender.kind).game_loss;
         if game_loss && !self.stack_vulnerable(x, y) {
             // common/combat.c::get_defender keeps a GameLoss unit as the last
             // defender while the target stack is protected.
@@ -515,8 +503,7 @@ impl Simulation {
             crate::sim::action_rules::unit_class_flag(attacker.kind, "AttackNonNative")
                 .expect("campaign C2C3 attacker AttackNonNative class flag is explicitly mapped");
         let only_native_attack =
-            crate::sim::action_rules::unit_type_flag(attacker.kind, "Only_Native_Attack")
-                .expect("campaign C2C3 attacker Only_Native_Attack flag is explicitly mapped");
+            super::super::native_unit_rules::get(attacker.kind).only_native_attack;
         if !destination_native && (!attack_non_native || only_native_attack) {
             return PhysicalAttackResult::NonNativeTarget;
         }
@@ -539,16 +526,14 @@ impl Simulation {
         let mut any_neverprotect_unit = false;
 
         for defender in self
-            .units
-            .iter()
-            .filter(|unit| (unit.x, unit.y) == (x, y) && unit.transport.is_none())
+            .tile_units_ordered(x, y)
+            .filter(|unit| unit.transport.is_none())
         {
             any_untransported_unit = true;
             let result = self.physical_attack_result(attacker, defender, x, y);
             if unreachable_protects {
                 if result == PhysicalAttackResult::Unreachable
-                    && crate::sim::action_rules::unit_type_flag(defender.kind, "NeverProtects")
-                        .expect("campaign C2C3 NeverProtects flag is explicitly mapped")
+                    && super::super::native_unit_rules::get(defender.kind).never_protects
                 {
                     any_neverprotect_unit = true;
                     continue;
@@ -632,8 +617,7 @@ impl Simulation {
                     .any(|(tx, ty)| native_at(tx, ty));
         }
 
-        let coast_strict = crate::sim::action_rules::unit_type_flag(unit.kind, "CoastStrict")
-            .expect("campaign C2C3 CoastStrict flags are explicitly mapped");
+        let coast_strict = super::super::native_unit_rules::get(unit.kind).coast_strict;
         if coast_strict && tile.terrain.is_water() && !self.safe_ocean_tile(x, y) {
             return false;
         }
@@ -671,10 +655,7 @@ impl Simulation {
             return true;
         }
 
-        if crate::sim::action_rules::unit_type_flag(unit.kind, "Coast")
-            .expect("campaign C2C3 Coast flag is explicitly mapped")
-            && self.safe_ocean_tile(x, y)
-        {
+        if super::super::native_unit_rules::get(unit.kind).coast && self.safe_ocean_tile(x, y) {
             return true;
         }
         if unit.kind.fuel_capacity() > 0 {

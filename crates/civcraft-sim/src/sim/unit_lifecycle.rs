@@ -35,6 +35,8 @@ impl Simulation {
         self.ai.memory.ferries.forget(id);
         self.ai.memory.ground_targets.remove(&id);
         self.ai.memory.settlement_targets.remove(&id);
+        self.ai.hunter_targets.remove(&id);
+        self.ai.hunter_targets.retain(|_, &mut target| target != id);
     }
 
     pub(in crate::sim) fn spawn_unit(

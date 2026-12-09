@@ -62,32 +62,7 @@ impl Simulation {
     pub(super) fn alter_terrain(&mut self, x: i32, y: i32, target: Terrain) {
         let tile = self.tile_mut(x, y);
         let changed_class = tile.terrain.is_water() != target.is_water();
-        tile.terrain = target;
-        if matches!(target, Terrain::Lake | Terrain::Ocean) {
-            tile.pollution = false;
-            tile.fallout = false;
-        }
-        if target.irrigation_time() == 0 {
-            tile.irrigation = false;
-            tile.farmland = false;
-        }
-        if !matches!(target, Terrain::Desert | Terrain::Glacier) {
-            tile.oil_well = false;
-        }
-        if target != Terrain::Ocean {
-            tile.oil_platform = false;
-        }
-        if target.mine_time() == 0 {
-            tile.mine = false;
-        }
-        if target.is_water() {
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.river_edges = 0;
-            tile.hut = false;
-            tile.base = None;
-        }
+        tile.apply_terrain_change(target);
         for unit in self
             .units
             .iter_mut()

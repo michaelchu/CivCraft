@@ -238,12 +238,8 @@ impl Simulation {
     }
 
     fn city_hosts_game_loss_unit(&self, city: &City, owner: usize) -> bool {
-        self.units.iter().any(|unit| {
-            unit.owner == owner
-                && (unit.x, unit.y) == (city.x, city.y)
-                && super::action_rules::unit_type_flag(unit.kind, "GameLoss")
-                    .expect("campaign C2C3 GameLoss flags are explicitly mapped")
-        })
+        self.tile_units_ordered(city.x, city.y)
+            .any(|unit| unit.owner == owner && super::native_unit_rules::get(unit.kind).game_loss)
     }
 
     pub(super) fn resolve_split_stacks(&mut self, original: usize, rebel: usize) {

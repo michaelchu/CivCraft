@@ -762,16 +762,13 @@ impl Simulation {
         city_id: u32,
         rehome: bool,
     ) {
-        let unique = crate::sim::action_rules::unit_type_flag(unit.kind, "Unique")
-            .expect("campaign C2C3 city-transfer Unique flag is explicitly mapped");
-        let unique_conflict = unique
+        let caps = super::native_unit_rules::get(unit.kind);
+        let unique_conflict = caps.unique
             && self.units.iter().any(|other| {
                 other.id != unit.id && other.owner == new_owner && other.kind == unit.kind
             });
         if unique_conflict {
-            let game_loss = crate::sim::action_rules::unit_type_flag(unit.kind, "GameLoss")
-                .expect("campaign C2C3 city-transfer GameLoss flag is explicitly mapped");
-            if game_loss {
+            if caps.game_loss {
                 self.bounce_unit(unit.id);
             } else {
                 self.remove_units_with_cargo(vec![unit.id]);

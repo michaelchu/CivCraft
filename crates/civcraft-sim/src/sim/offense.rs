@@ -498,17 +498,16 @@ impl Simulation {
                         .count_operation("offensive.candidate_route.pruned_by_upper_bound", 1);
                     continue;
                 }
+                let caps = super::native_unit_rules::get(kind);
                 let route_key: CandidateRouteKey = (
                     crate::sim::movement_rules::MovementRules::campaign_unit_class(kind),
                     self.unit_move_rate(&candidate),
-                    super::action_rules::unit_type_flag(kind, "IgTer")
-                        .expect("campaign C2C3 unit-type IgTer binding"),
+                    caps.ignores_terrain,
                     Simulation::unit_ignores_zoc(kind),
-                    super::action_rules::unit_type_flag(kind, "CoastStrict")
-                        .expect("campaign C2C3 CoastStrict unit flag"),
+                    caps.coast_strict,
                     kind.has_marine_attack(),
                     kind.is_naval(),
-                    kind.has_flag(UnitFlag::OneAttack),
+                    caps.one_attack,
                     kind.is_naval()
                         && !matches!(kind, UnitKind::Galley | UnitKind::Submarine)
                         && kind.attack_strength() > 0,

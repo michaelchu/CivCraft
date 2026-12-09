@@ -296,10 +296,9 @@ impl NormalPaths {
         let start = sim.map_wrap.index(unit.x, unit.y);
         let &(movement_class, ref class_rules) =
             MovementRules::campaign_unit_movement_data(unit.kind);
-        let ignores_terrain = super::action_rules::unit_type_flag(unit.kind, "IgTer")
-            .expect("campaign C2C3 unit-type IgTer binding");
-        let coast_strict = super::action_rules::unit_type_flag(unit.kind, "CoastStrict")
-            .expect("campaign C2C3 CoastStrict unit flag");
+        let caps = super::native_unit_rules::get(unit.kind);
+        let ignores_terrain = caps.ignores_terrain;
+        let coast_strict = caps.coast_strict;
         let (allied_mask, war_mask, peace_mask) = sim.pact_masks(unit.owner);
         let rate = sim.unit_move_rate(unit);
         let unknown_move_cost = MovementRules::campaign()

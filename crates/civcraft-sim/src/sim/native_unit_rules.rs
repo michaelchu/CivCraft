@@ -10,6 +10,21 @@ pub(super) struct UnitCapabilities {
     pub(super) unit_class: String,
     pub(super) flags: Vec<String>,
     pub(super) class_flags: Vec<String>,
+    // Precomputed O(1) flags matching `action_rules::unit_type_flag` for hot paths.
+    pub(super) ignores_terrain: bool,
+    pub(super) coast_strict: bool,
+    pub(super) has_no_zoc: bool,
+    pub(super) ignores_zoc: bool,
+    pub(super) unique: bool,
+    pub(super) flagless: bool,
+    pub(super) game_loss: bool,
+    pub(super) city_buster: bool,
+    pub(super) bad_wall_attacker: bool,
+    pub(super) bad_city_defender: bool,
+    pub(super) only_native_attack: bool,
+    pub(super) never_protects: bool,
+    pub(super) coast: bool,
+    pub(super) one_attack: bool,
 }
 
 pub(super) fn get(kind: UnitKind) -> &'static UnitCapabilities {
@@ -90,11 +105,44 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
             class_flags.push(name.to_owned());
         }
     }
+    let has = |flag_name: &str| {
+        flags
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(flag_name))
+    };
+    let ignores_terrain = has("IgTer");
+    let coast_strict = has("CoastStrict");
+    let has_no_zoc = has("HasNoZOC");
+    let ignores_zoc = has("IgZOC");
+    let unique = has("Unique");
+    let flagless = has("Flagless");
+    let game_loss = has("GameLoss");
+    let city_buster = has("CityBuster");
+    let bad_wall_attacker = has("BadWallAttacker");
+    let bad_city_defender = has("BadCityDefender");
+    let only_native_attack = has("Only_Native_Attack");
+    let never_protects = has("NeverProtects");
+    let coast = has("Coast");
+    let one_attack = has("OneAttack");
     UnitCapabilities {
         id: rule.id,
         unit_class: class.rule_name().to_owned(),
         flags,
         class_flags,
+        ignores_terrain,
+        coast_strict,
+        has_no_zoc,
+        ignores_zoc,
+        unique,
+        flagless,
+        game_loss,
+        city_buster,
+        bad_wall_attacker,
+        bad_city_defender,
+        only_native_attack,
+        never_protects,
+        coast,
+        one_attack,
     }
 }
 

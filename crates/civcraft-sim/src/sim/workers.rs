@@ -199,11 +199,8 @@ impl Simulation {
                 break;
             }
             let from = self.map_wrap.position(index);
-            let remaining = if spent < unit.moves_left {
-                unit.moves_left - spent
-            } else {
-                allowance - (spent - unit.moves_left.max(0)) % allowance
-            };
+            let remaining =
+                super::movement::remaining_moves_after(spent, unit.moves_left, allowance);
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
                 let Some((x, y)) = self.map_wrap.eight_way_neighbor(from.0, from.1, direction)
                 else {

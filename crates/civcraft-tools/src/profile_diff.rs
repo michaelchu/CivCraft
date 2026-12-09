@@ -5,7 +5,7 @@
 //! Reads `turn_profiles` directly, so it works on any report that was run
 //! with profiling enabled, including reports made before `profile_summary`.
 
-use serde_json::Value;
+use civcraft_tools::ProfileReport;
 use std::{collections::BTreeMap, env, fs, process::ExitCode};
 
 #[derive(Default, Clone, Copy)]
@@ -24,25 +24,21 @@ struct Side {
 
 fn load(path: &str) -> Result<Side, String> {
     let text = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let report: Value =
-        serde_json::from_str(&text).map_err(|error| format!("{path}: invalid JSON: {error}"))?;
-    let profiles = report["turn_profiles"]
-        .as_array()
-        .ok_or_else(|| format!("{path}: report is missing turn_profiles"))?;
+    let report = ProfileReport::from_json_str(&text).map_err(|error| format!("{path}: {error}"))?;
+    let profiles = report
+        .profiles()
+        .map_err(|error| format!("{path}: {error}"))?;
     let mut side = Side::default();
-    for profile in profiles.iter().filter(|p| p["details_recorded"] == true) {
+    for profile in profiles.iter().filter(|p| p.details_recorded) {
         side.turns += 1;
-        side.seconds += profile["elapsed_seconds"].as_f64().unwrap_or(0.0);
-        for span in profile["spans"].as_array().into_iter().flatten() {
-            let Some(name) = span["name"].as_str() else {
-                continue;
-            };
-            let total = side.spans.entry(name.to_owned()).or_default();
-            total.calls += span["calls"].as_u64().unwrap_or(0);
-            total.exclusive_seconds += span["exclusive_seconds"].as_f64().unwrap_or(0.0);
+        side.seconds += profile.elapsed_seconds;
+        for span in &profile.spans {
+            let total = side.spans.entry(span.name.clone()).or_default();
+            total.calls += span.calls;
+            total.exclusive_seconds += span.exclusive_seconds;
         }
-        for (name, count) in profile["operations"].as_object().into_iter().flatten() {
-            *side.operations.entry(name.clone()).or_default() += count.as_u64().unwrap_or(0);
+        for (name, &count) in &profile.operations {
+            *side.operations.entry(name.clone()).or_default() += count;
         }
     }
     if side.turns == 0 {

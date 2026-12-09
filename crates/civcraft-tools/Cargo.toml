@@ -12,4 +12,5 @@ name = "profile_diff"
 path = "src/profile_diff.rs"
 
 [dependencies]
+serde.workspace = true
 serde_json.workspace = true
