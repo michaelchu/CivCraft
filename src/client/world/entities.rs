@@ -242,9 +242,8 @@ impl Game {
                 assets.art_tileset.draw_city_icon(icon, position, icon_size);
             }
             if city.espionage {
-                self.espionage_badges
-                    .borrow_mut()
-                    .push((Rect::new(box_left, top, side_width, height), city.owner));
+                self.espionage
+                    .add_badge(Rect::new(box_left, top, side_width, height), city.owner);
             }
         }
         if self.selection.city == Some(city.id) {

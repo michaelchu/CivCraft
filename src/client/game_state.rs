@@ -84,3 +84,66 @@ pub(super) struct MapCamera {
     pub(super) position: Vec2,
     pub(super) zoom: f32,
 }
+
+/// The latest important notification, shown on a timer above the routine ones.
+#[derive(Default)]
+pub(super) struct Toast {
+    /// The text and the time it stops being shown.
+    active: Option<(String, f64)>,
+    /// The newest notification already looked at.
+    last_notification_id: u64,
+}
+
+impl Toast {
+    /// Seeds the seen mark so notifications that predate the client stay quiet.
+    pub(super) fn starting_after(last_notification_id: u64) -> Self {
+        Self {
+            active: None,
+            last_notification_id,
+        }
+    }
+
+    /// Takes in new notifications at `now` and drops a toast that has run out.
+    pub(super) fn refresh(&mut self, notifications: &[crate::sim::Notification], now: f64) {
+        let (newest_seen, toast) =
+            super::hud::new_important_toast(notifications, self.last_notification_id);
+        if let Some(message) = toast {
+            self.active = Some((message, now + 6.0));
+        }
+        self.last_notification_id = newest_seen;
+        if self.active.as_ref().is_some_and(|(_, until)| now > *until) {
+            self.active = None;
+        }
+    }
+
+    pub(super) fn message(&self) -> Option<&str> {
+        self.active.as_ref().map(|(message, _)| message.as_str())
+    }
+}
+
+/// What the spaceship screen is listing, and how many parts it has announced.
+#[derive(Default)]
+pub(super) struct SpaceshipScreen {
+    /// Whether the screen is listing the space race.
+    pub(super) race_shown: bool,
+    /// Components built when last looked, to show each new one.
+    parts_seen: Option<usize>,
+}
+
+impl SpaceshipScreen {
+    /// Records `built` parts. Returns whether a new one should bring the screen
+    /// up: only when nothing else is in the way (`clear`).
+    pub(super) fn note_built(&mut self, built: usize, clear: bool) -> bool {
+        let new = self.parts_seen.is_some_and(|seen| built > seen);
+        if !new {
+            self.parts_seen = Some(built);
+            false
+        } else if clear {
+            self.parts_seen = Some(built);
+            self.race_shown = false;
+            true
+        } else {
+            false
+        }
+    }
+}

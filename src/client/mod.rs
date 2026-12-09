@@ -417,8 +417,7 @@ pub(crate) struct Game {
     pub(crate) sim: ClientSimulation,
     minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     religion: government_view::ReligionScreen,
-    last_notification_id: u64,
-    active_toast: Option<(String, f64)>,
+    toast: game_state::Toast,
     menu_page: MenuPage,
     pub(crate) preferences: Preferences,
     /// What X on the Preferences screen goes back to.
@@ -432,10 +431,7 @@ pub(crate) struct Game {
     targeting: TargetingMode,
     overlay: Overlay,
     espionage: espionage_view::Choices,
-    /// Whether the spaceship screen is listing the space race.
-    space_race_shown: bool,
-    /// Components built when last looked, to show each new one.
-    spaceship_parts_seen: Option<usize>,
+    spaceship: game_state::SpaceshipScreen,
     diplomacy: diplomacy_screen::DiplomacyState,
     research_screen: research_view::ResearchScreen,
     research_tree: &'static ResearchTree,
@@ -448,8 +444,6 @@ pub(crate) struct Game {
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     pointer: input::PointerState,
-    /// Where the last map drawn put each espionage shield, and whose it is.
-    espionage_badges: std::cell::RefCell<Vec<(Rect, usize)>>,
     stack_menu: Option<StackMenu>,
     turn_flow: game_state::TurnFlow,
     selection: game_state::Selection,
@@ -533,8 +527,7 @@ impl Game {
             unit_audio: Default::default(),
             minimap_cache: Default::default(),
             religion: Default::default(),
-            last_notification_id,
-            active_toast: None,
+            toast: game_state::Toast::starting_after(last_notification_id),
             menu_page: MenuPage::Main,
             preferences: Preferences::default(),
             preferences_before: Preferences::default(),
@@ -553,15 +546,13 @@ impl Game {
             standings_menu: false,
             save_dialog: None,
             espionage: Default::default(),
-            space_race_shown: false,
-            spaceship_parts_seen: None,
+            spaceship: Default::default(),
             diplomacy: Default::default(),
             research_screen: Default::default(),
             research_tree: research_tree::shared_tree(),
             hud_elements_drawn: 0,
             playback: Default::default(),
             pointer: Default::default(),
-            espionage_badges: Default::default(),
             stack_menu: None,
         }
     }
@@ -1002,7 +993,9 @@ impl Game {
             Overlay::CityNotice => return self.draw_city_notice(assets),
             Overlay::EraSplash => return self.draw_era_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
-            Overlay::Espionage => return self.draw_espionage(assets),
+            Overlay::Espionage => {
+                return espionage_view::draw_espionage(&self.sim, &self.espionage, assets);
+            }
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
             Overlay::Saves => {
                 return self
