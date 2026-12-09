@@ -169,6 +169,11 @@ impl WorldBuilder<'_> {
     ) -> u32 {
         assert!(owner < self.game.civilization_count);
         assert!(!terrain.is_water());
+        assert_eq!(
+            self.game.map_wrap.normalize(position.0, position.1),
+            Some(position),
+            "fixture city must be founded on a canonical map tile"
+        );
         self.game.tile_mut(position.0, position.1).terrain = terrain;
         self.game.create_city(owner, position.0, position.1);
         self.game.cities.last().expect("city was just created").id

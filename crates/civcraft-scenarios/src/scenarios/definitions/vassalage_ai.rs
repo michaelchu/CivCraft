@@ -112,7 +112,7 @@ fn setup(
     );
     let mut world = WorldBuilder::new(&mut game);
     for (owner, position) in [
-        (0, (36, 36)),
+        (0, (30, 40)),
         (master, (8, 20)),
         (subject, (12, 25)),
         (3, (18, 30)),
@@ -155,7 +155,7 @@ fn setup(
     }
     let mut lost_cities = Vec::new();
     if matches!(case, Case::Independence) {
-        for position in [(28, 12), (36, 12)] {
+        for position in [(20, 12), (28, 12)] {
             for dx in -2..=2 {
                 for dy in -2..=2 {
                     world.grassland((position.0 + dx, position.1 + dy));
