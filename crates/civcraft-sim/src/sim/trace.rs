@@ -134,31 +134,9 @@ pub struct ProfileSpan {
     id: u64,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct PhaseProfile {
-    pub phase: Phase,
-    pub elapsed_seconds: f64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct TurnProfile {
-    pub turn: i32,
-    pub details_recorded: bool,
-    pub city_count: usize,
-    pub unit_count: usize,
-    pub elapsed_seconds: f64,
-    pub phases: Vec<PhaseProfile>,
-    pub spans: Vec<SpanProfile>,
-    pub operations: BTreeMap<&'static str, u64>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct SpanProfile {
-    pub name: &'static str,
-    pub calls: u64,
-    pub inclusive_seconds: f64,
-    pub exclusive_seconds: f64,
-}
+pub type PhaseProfile = civcraft_profile_schema::PhaseProfile<Phase>;
+pub type TurnProfile = civcraft_profile_schema::TurnProfile<Phase>;
+pub use civcraft_profile_schema::SpanProfile;
 
 // Simulation clones are used for speculation. They must not share or duplicate traces.
 impl Clone for Collector {
@@ -313,21 +291,24 @@ impl Collector {
         )
         .into_iter()
         .map(|(name, aggregate)| SpanProfile {
-            name,
+            name: name.into(),
             calls: aggregate.calls,
             inclusive_seconds: aggregate.inclusive_seconds,
             exclusive_seconds: aggregate.exclusive_seconds,
         })
         .collect();
         self.profiles.push(TurnProfile {
-            turn: current.turn,
+            turn: current.turn.into(),
             details_recorded: self.profile_details_active,
-            city_count: current.city_count,
-            unit_count: current.unit_count,
+            city_count: current.city_count as u64,
+            unit_count: current.unit_count as u64,
             elapsed_seconds: now.duration_since(current.started).as_secs_f64(),
             phases: current.phases,
             spans,
-            operations: std::mem::take(self.operations.get_mut()),
+            operations: std::mem::take(self.operations.get_mut())
+                .into_iter()
+                .map(|(name, count)| (name.into(), count))
+                .collect(),
         });
         self.profile_details_active = false;
         self.span_recorder
