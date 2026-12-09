@@ -190,7 +190,12 @@ impl Simulation {
         luxury: i32,
         martial_enabled: bool,
     ) -> CitizenFeelingStages {
-        self.city_feelings_with_content(city, luxury, martial_enabled, self.religion_content(city))
+        self.city_feelings_with_content(
+            city,
+            luxury,
+            martial_enabled,
+            self.religion.religion_content(city),
+        )
     }
 
     /// Read-only counterfactual through the complete native mood pipeline.

@@ -86,7 +86,7 @@ impl Simulation {
                     per_turn: self.city_culture_per_turn(city),
                     improvements,
                     wonders,
-                    faith: i64::from(self.religion_culture(city)),
+                    faith: i64::from(self.religion.religion_culture(city)),
                     sources,
                 }
             })

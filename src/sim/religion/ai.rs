@@ -164,6 +164,7 @@ impl Simulation {
             let city = self.city_by_id(id).unwrap();
             if self.city_dominant_faith(id) != Some(faith) {
                 let existing = self
+                    .religion
                     .city_faith_definition(city)
                     .map_or(0, |old| self.faith_city_value(city, old, g));
                 targets.insert(id, (self.faith_city_value(city, f, g) - existing).max(0));
@@ -248,7 +249,10 @@ impl Simulation {
                 }
                 FaithPolicy::Devout if faith.is_some() && faith == dominant => {
                     let output = self.city_forecast(city);
-                    let intrinsic = self.city_faith_definition(city).map_or(0, |f| f.content);
+                    let intrinsic = self
+                        .religion
+                        .city_faith_definition(city)
+                        .map_or(0, |f| f.content);
                     let without =
                         self.city_mood_with_religious_content(city, output.luxury, intrinsic);
                     let with = self.city_mood_with_religious_content(

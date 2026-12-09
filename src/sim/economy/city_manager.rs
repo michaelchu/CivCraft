@@ -165,8 +165,8 @@ impl CmTradeCache {
             rates: simulation.players[city.owner].rates,
             rules: output_rules.trade,
             religion_outputs: [
-                simulation.religion_output(city, "Science"),
-                simulation.religion_output(city, "Gold"),
+                simulation.religion.religion_output(city, "Science"),
+                simulation.religion.religion_output(city, "Gold"),
             ],
             center_additions,
             group_additions,
@@ -590,8 +590,8 @@ impl Simulation {
             [raw[5], raw[3], raw[4]],
             &output_rules.trade,
             [
-                self.religion_output(city, "Science"),
-                self.religion_output(city, "Gold"),
+                self.religion.religion_output(city, "Science"),
+                self.religion.religion_output(city, "Gold"),
             ],
         );
         [
