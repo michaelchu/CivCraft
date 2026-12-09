@@ -31,7 +31,7 @@ struct Position {
     previous: Option<usize>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct Node {
     cost: i32,
     moves: u16, // Native unsigned 12-bit field.
@@ -64,6 +64,41 @@ impl Default for Node {
     }
 }
 
+/// Reusable per-map buffers. Every node a search touches passes through
+/// `initialize`, which records it in `touched`, so returning a map to the
+/// pool only has to reset those nodes and the marked bases.
+struct FuelPathsScratch {
+    nodes: Vec<Node>,
+    touched: Vec<usize>,
+    positions: Vec<Position>,
+    is_base: Vec<bool>,
+    bases: Vec<(usize, i32, i32)>,
+}
+
+thread_local! {
+    static FUEL_PATHS_POOL: std::cell::RefCell<Vec<FuelPathsScratch>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn acquire_fuel_paths_scratch(tile_count: usize) -> FuelPathsScratch {
+    FUEL_PATHS_POOL.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        if let Some(position) = pool
+            .iter()
+            .position(|scratch| scratch.nodes.len() == tile_count)
+        {
+            return pool.swap_remove(position);
+        }
+        FuelPathsScratch {
+            nodes: vec![Node::default(); tile_count],
+            touched: Vec::with_capacity(64),
+            positions: Vec::new(),
+            is_base: vec![false; tile_count],
+            bases: Vec::new(),
+        }
+    })
+}
+
 pub(super) struct FuelPaths {
     map_wrap: MapWrap,
     actor: Unit,
@@ -75,11 +110,41 @@ pub(super) struct FuelPaths {
     current: usize,
     start: usize,
     nodes: Vec<Node>,
+    touched: Vec<usize>,
     positions: Vec<Position>,
     queue: ExplorerQueue,
     waited_queue: ExplorerQueue,
     is_base: Vec<bool>,
     bases: Vec<(usize, i32, i32)>,
+}
+
+impl Drop for FuelPaths {
+    fn drop(&mut self) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        for index in self.touched.drain(..) {
+            self.nodes[index] = Node::default();
+        }
+        for &(index, _, _) in &self.bases {
+            self.is_base[index] = false;
+        }
+        self.bases.clear();
+        self.positions.clear();
+        let scratch = FuelPathsScratch {
+            nodes: std::mem::take(&mut self.nodes),
+            touched: std::mem::take(&mut self.touched),
+            positions: std::mem::take(&mut self.positions),
+            is_base: std::mem::take(&mut self.is_base),
+            bases: std::mem::take(&mut self.bases),
+        };
+        FUEL_PATHS_POOL.with(|pool| {
+            let mut pool = pool.borrow_mut();
+            if pool.len() < 6 {
+                pool.push(scratch);
+            }
+        });
+    }
 }
 
 fn moves_field(value: i32) -> u16 {
@@ -117,8 +182,17 @@ impl FuelPaths {
         let start = sim.map_wrap.index(unit.x, unit.y);
         let tile_count = sim.tiles.len();
         let owner = unit.owner;
-        let mut is_base = vec![false; tile_count];
-        let mut bases = Vec::new();
+        let FuelPathsScratch {
+            nodes,
+            touched,
+            positions,
+            mut is_base,
+            mut bases,
+        } = acquire_fuel_paths_scratch(tile_count);
+        // Bases are rescanned for every map rather than cached: the set also
+        // depends on the actor's kind, and no existing revision changes when a
+        // city changes owner, a tile gains or loses an airbase, a tile becomes
+        // known, or a carrier moves within sight.
         let mut mark_base = |index: usize, pos: (i32, i32)| {
             let known = sim.tiles[index].known_by[owner];
             if !(omniscient || known) || is_base[index] {
@@ -159,8 +233,9 @@ impl FuelPaths {
             city_attack,
             current: start,
             start,
-            nodes: vec![Node::default(); tile_count],
-            positions: Vec::new(),
+            nodes,
+            touched,
+            positions,
             queue: ExplorerQueue::default(),
             waited_queue: ExplorerQueue::default(),
             is_base,
@@ -238,6 +313,7 @@ impl FuelPaths {
             return self.nodes[index].behavior != Behavior::Ignore;
         }
         self.nodes[index].status = Status::Init;
+        self.touched.push(index);
         let (x, y) = self.map_wrap.position(index);
         let known = self.omniscient || sim.tile(x, y).known_by[self.actor.owner];
         self.nodes[index].known = known;
@@ -368,7 +444,7 @@ impl FuelPaths {
         let mut index = self.current;
         let mut waited = false;
         loop {
-            let node = self.nodes[index].clone();
+            let node = self.nodes[index];
             if node.behavior != Behavior::DontLeave && (self.rate > 0 || node.cost < 0) {
                 let mut budget = i32::from(node.moves);
                 if node.required == 0
@@ -393,7 +469,7 @@ impl FuelPaths {
                     if !self.initialize(sim, next) {
                         continue;
                     }
-                    let destination = self.nodes[next].clone();
+                    let destination = self.nodes[next];
                     let mut cost = if destination.step_cost[direction] == 0 {
                         let cost = if destination.attack {
                             if self.all_attack_moves() || self.suicide() {

@@ -255,3 +255,44 @@ fn full_allied_carrier_is_a_possible_refuel_point_and_unreachable_aircraft_do_no
     sim.units.retain(|unit| unit.id != ship);
     assert_eq!(map.attack_at(&sim, target.0, target.1, true), Err(()));
 }
+
+#[test]
+fn a_pooled_map_returns_clean_buffers_and_repeats_the_fresh_search() {
+    let mut sim = world();
+    sim.create_city(HUMAN, 10, 20);
+    let plane = actor(&mut sim, UnitKind::Fighter, (10, 20));
+    let airstrip = offset_native_by_map(10, 20, 1, 0);
+    sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
+    let airbase = offset_native_by_map(10, 20, 2, 0);
+    sim.tile_mut(airbase.0, airbase.1).base = Some(Base::Airbase);
+    let search = |sim: &Simulation| {
+        let mut map = FuelPaths::new(sim, &plane, true).unwrap();
+        map.reachable_within(sim, i32::MAX, true, true)
+            .collect::<Vec<_>>()
+    };
+    let first = search(&sim);
+    assert!(first.len() > 1);
+    FUEL_PATHS_POOL.with(|pool| {
+        let pool = pool.borrow();
+        assert!(!pool.is_empty());
+        for scratch in pool.iter() {
+            assert!(scratch.touched.is_empty() && scratch.bases.is_empty());
+            assert!(scratch.positions.is_empty());
+            assert!(scratch.is_base.iter().all(|&base| !base));
+            assert!(scratch.nodes.iter().all(|node| {
+                node.status == Status::Uninit
+                    && node.pos.is_none()
+                    && node.segment.is_none()
+                    && node.direction.is_none()
+                    && node.step_cost == [0; 8]
+                    && node.cost == 0
+                    && node.moves == 0
+                    && node.required == 0
+                    && !node.attack
+                    && !node.known
+                    && node.behavior == Behavior::Normal
+            }));
+        }
+    });
+    assert_eq!(search(&sim), first);
+}
