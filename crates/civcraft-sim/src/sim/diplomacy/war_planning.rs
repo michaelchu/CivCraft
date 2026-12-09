@@ -313,17 +313,12 @@ impl Simulation {
     fn choose_war_objective(&self, owner: usize, target: usize) -> Option<WarObjective> {
         // No game state changes during objective selection. Share tile
         // occupancy, action and ZOC facts across probes for this objective.
-        let owns_cache = !self.ai.advisor_cache.active();
-        if owns_cache {
-            self.begin_ai_advisor_cache();
-        }
+        let owns_cache = self.open_ai_advisor_pass();
         let continents = self.continent_labels();
         let objective = self
             .choose_land_war_objective(owner, target, &continents)
             .or_else(|| self.choose_naval_war_objective(owner, target, &continents));
-        if owns_cache {
-            self.end_ai_advisor_cache();
-        }
+        self.close_ai_advisor_pass(owns_cache);
         objective
     }
 
