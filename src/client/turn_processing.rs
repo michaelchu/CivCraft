@@ -105,13 +105,12 @@ impl Game {
         // A proposal that arrived this turn opens the diplomacy screen at the
         // table once the turn has played out (see `open_due_popup`); one
         // already waiting (and left pending) does not reopen it.
-        if let Some(owner) = self
+        let arrived: Vec<usize> = self
             .offering_leaders()
             .into_iter()
-            .find(|owner| !offering_before.contains(owner))
-        {
-            self.ceremonies.proposal_from = Some(owner);
-        }
+            .filter(|owner| !offering_before.contains(owner))
+            .collect();
+        self.ceremonies.proposals.extend(arrived);
         let after = self.city_states_now();
         self.queue_city_notices(&before, &after);
         self.ceremonies.city_states = Some(after);
