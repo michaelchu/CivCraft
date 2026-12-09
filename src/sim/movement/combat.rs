@@ -668,7 +668,7 @@ impl Simulation {
                                 .native_to
                                 .unwrap_or_default()
                                 .iter()
-                                .any(|name| name.eq_ignore_ascii_case(&class))
+                                .any(|name| name.eq_ignore_ascii_case(class))
                         },
                     )
             })

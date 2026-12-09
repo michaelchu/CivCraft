@@ -20,8 +20,8 @@ pub(crate) fn unit_build_cost(unit: UnitKind) -> i32 {
 
 /// Resolve the native unit rule's class while retaining the legacy helper name
 /// used by callers during the migration.
-pub(crate) fn unit_class_rule_name(unit: UnitKind) -> Option<String> {
-    native_unit_capabilities(unit).map(|native| native.unit_class.clone())
+pub(crate) fn unit_class_rule_name(unit: UnitKind) -> Option<&'static str> {
+    native_unit_capabilities(unit).map(|native| native.unit_class.as_str())
 }
 
 /// Civ III PRTO supplies no per-target Freeciv combat-bonus table.

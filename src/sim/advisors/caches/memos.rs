@@ -19,7 +19,7 @@ use std::{
 };
 
 pub(in crate::sim) type CachedOffensiveAdvice = (Option<AiBuildChoice>, Vec<(Tech, f32)>, bool);
-pub(in crate::sim) type UnitClassTotals = BTreeMap<Option<String>, i32>;
+pub(in crate::sim) type UnitClassTotals = BTreeMap<Option<&'static str>, i32>;
 pub(in crate::sim) type ActionKey = (usize, usize, usize, bool, bool, bool);
 pub(in crate::sim) type OverlapMapKey = (usize, usize, i32, i32, i32, i32, usize);
 pub(in crate::sim) type SightRevision = (u64, usize, usize);

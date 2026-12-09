@@ -382,7 +382,7 @@ impl<'a> SimulationRequirementContext<'a> {
     fn unit_class_rule_name(
         unit: UnitKind,
         requirement: &Requirement,
-    ) -> Result<String, RequirementEvaluationError> {
+    ) -> Result<&'static str, RequirementEvaluationError> {
         unit_class_rule_name(unit).ok_or_else(|| Self::unsupported(requirement))
     }
 
@@ -664,32 +664,42 @@ impl<'a> SimulationRequirementContext<'a> {
             return Ok(false);
         };
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
-        let state = self.tile_state(tile);
-        let native = crate::sim::movement_rules::MovementRules::campaign()
-            .tile_native_to_class(
-                state.terrain,
-                state.road,
-                state.railroad,
-                state.river,
-                state.base,
-                crate::sim::movement_rules::MovementRules::campaign()
-                    .unit_class_for_kind(unit.kind)
-                    .map_err(|_| Self::unsupported(requirement))?,
-            )
-            .map_err(|_| Self::unsupported(requirement))?;
-        Ok(match name.to_ascii_lowercase().as_str() {
-            "transported" => unit.transport.is_some(),
-            "transporting" => self
+        let is_native = || -> Result<bool, RequirementEvaluationError> {
+            let state = self.tile_state(tile);
+            let rules = crate::sim::movement_rules::MovementRules::campaign();
+            let class = rules
+                .unit_class_for_kind(unit.kind)
+                .map_err(|_| Self::unsupported(requirement))?;
+            rules
+                .tile_native_to_class(
+                    state.terrain,
+                    state.road,
+                    state.railroad,
+                    state.river,
+                    state.base,
+                    class,
+                )
+                .map_err(|_| Self::unsupported(requirement))
+        };
+        if name.eq_ignore_ascii_case("transported") {
+            Ok(unit.transport.is_some())
+        } else if name.eq_ignore_ascii_case("transporting") {
+            Ok(self
                 .simulation
                 .units
                 .iter()
-                .any(|cargo| cargo.transport == Some(unit.id)),
-            "onnativetile" => native,
-            "onlivabletile" => native || self.simulation.city_at(tile.0, tile.1).is_some(),
-            "hashomecity" => unit.home_city.is_some(),
-            "movedthisturn" => unit.moved,
-            _ => return Err(Self::unsupported(requirement)),
-        })
+                .any(|cargo| cargo.transport == Some(unit.id)))
+        } else if name.eq_ignore_ascii_case("onnativetile") {
+            is_native()
+        } else if name.eq_ignore_ascii_case("onlivabletile") {
+            Ok(is_native()? || self.simulation.city_at(tile.0, tile.1).is_some())
+        } else if name.eq_ignore_ascii_case("hashomecity") {
+            Ok(unit.home_city.is_some())
+        } else if name.eq_ignore_ascii_case("movedthisturn") {
+            Ok(unit.moved)
+        } else {
+            Err(Self::unsupported(requirement))
+        }
     }
 
     fn diplomatic_relation(

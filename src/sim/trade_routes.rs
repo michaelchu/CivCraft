@@ -100,16 +100,11 @@ impl Simulation {
         let mut cities: Vec<_> = self.cities.iter().map(|city| city.id).collect();
         cities.sort_unstable();
         for (position, &from_city_id) in cities.iter().enumerate() {
-            let mut targets: Vec<_> = cities.iter().skip(position + 1).copied().collect();
-            self.order_religious_trade_ties(from_city_id, &mut targets, &continents, settings);
-            for to_city_id in targets {
-                if components.get(&from_city_id) != components.get(&to_city_id) {
-                    continue;
-                }
-                let Some(from) = self.city_by_id(from_city_id) else {
-                    continue;
-                };
-                let good = settings
+            let Some(from_component) = components.get(&from_city_id) else {
+                continue;
+            };
+            let Some(good) = self.city_by_id(from_city_id).and_then(|from| {
+                settings
                     .goods
                     .iter()
                     .filter(|good| self.city_provides_good(from, good))
@@ -118,10 +113,16 @@ impl Simulation {
                             .select_priority
                             .cmp(&second.select_priority)
                             .then_with(|| second.id.cmp(&first.id))
-                    });
-                let Some(good) = good else {
+                    })
+            }) else {
+                continue;
+            };
+            let mut targets: Vec<_> = cities.iter().skip(position + 1).copied().collect();
+            self.order_religious_trade_ties(from_city_id, &mut targets, &continents, settings);
+            for to_city_id in targets {
+                if components.get(&to_city_id) != Some(from_component) {
                     continue;
-                };
+                }
                 if !self.can_establish_trade_route_with_continents(
                     from_city_id,
                     to_city_id,
@@ -312,25 +313,29 @@ impl Simulation {
             return 0;
         }
         let settings = campaign_settings();
-        let continents = self.continent_labels();
+        let continents = self.advisor_continent_labels();
+        let mut route_effect: Option<i32> = None;
         self.trade_routes
             .iter()
             .filter_map(|route| {
-                let from = self
-                    .cities
-                    .iter()
-                    .find(|candidate| candidate.id == route.from_city_id)?;
-                let to = self
-                    .cities
-                    .iter()
-                    .find(|candidate| candidate.id == route.to_city_id)?;
-                let good = settings.good(&route.goods_rule_name)?;
-                let direction_pct = if city.id == from.id {
-                    good.from_percent
-                } else if city.id == to.id {
-                    good.to_percent
+                let (from, to, from_is_self) = if route.from_city_id == city.id {
+                    let to = if route.to_city_id == city.id {
+                        city
+                    } else {
+                        self.city_by_id(route.to_city_id)?
+                    };
+                    (city, to, true)
+                } else if route.to_city_id == city.id {
+                    let from = self.city_by_id(route.from_city_id)?;
+                    (from, city, false)
                 } else {
                     return None;
+                };
+                let good = settings.good(&route.goods_rule_name)?;
+                let direction_pct = if from_is_self {
+                    good.from_percent
+                } else {
+                    good.to_percent
                 };
                 let route_type = self.trade_route_type(from, to, &continents);
                 let route_type_settings = settings.route_type(route_type)?;
@@ -348,17 +353,19 @@ impl Simulation {
                         / 100;
                 value = value.max(settings.minimum_trade_route_value);
                 // The pinned Freeciv effect name is `Traderoute_Pct`.
-                let route_effect = self.city_rule_effect(
-                    city,
-                    EffectKind::TraderoutePct,
-                    None,
-                    None,
-                    None,
-                    false,
-                    self.players[city.owner].government,
-                    granted,
-                );
-                Some(value * (100 + route_effect) / 100)
+                let effect = *route_effect.get_or_insert_with(|| {
+                    self.city_rule_effect(
+                        city,
+                        EffectKind::TraderoutePct,
+                        None,
+                        None,
+                        None,
+                        false,
+                        self.players[city.owner].government,
+                        granted,
+                    )
+                });
+                Some(value * (100 + effect) / 100)
             })
             .sum()
     }

@@ -221,6 +221,7 @@ impl MovementRules {
     /// Return the selected terrain record's Freeciv `native_to` unit-class
     /// names, preserving entries such as `Merchant` that have no Civ III
     /// runtime class equivalent.
+    #[cfg(test)]
     pub(super) fn terrain_native_classes(
         &self,
         terrain: Terrain,
@@ -298,8 +299,40 @@ impl MovementRules {
         terrain: Terrain,
         class: UnitClass,
     ) -> Result<bool, MovementRulesError> {
-        let classes = self.terrain_native_classes(terrain)?;
-        Ok(has_flag(&classes, class.rule_name()))
+        static TABLE: OnceLock<
+            [[Option<bool>; UnitClass::Missile as usize + 1]; Terrain::ALL.len()],
+        > = OnceLock::new();
+        let table = TABLE.get_or_init(|| {
+            let mut entries = [[None; UnitClass::Missile as usize + 1]; Terrain::ALL.len()];
+            for terrain in Terrain::ALL {
+                let Some(rule_name) = terrain.engine_rule_name() else {
+                    continue;
+                };
+                let Some(spec) = crate::rules::terrain_catalog::terrain_spec(rule_name) else {
+                    continue;
+                };
+                for (class, class_name) in UnitClass::RULE_NAMES {
+                    entries[terrain as usize][class as usize] = Some(
+                        spec.native_to
+                            .iter()
+                            .any(|candidate| candidate.eq_ignore_ascii_case(class_name)),
+                    );
+                }
+            }
+            entries
+        });
+        match table[terrain as usize][class as usize] {
+            Some(native) => Ok(native),
+            None => {
+                let rule_name = terrain
+                    .engine_rule_name()
+                    .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
+                Err(MovementRulesError::MissingRecord {
+                    namespace: "terrain".to_owned(),
+                    rule_name: rule_name.to_owned(),
+                })
+            }
+        }
     }
 
     /// Check tile nativity from selected terrain and extra records while
@@ -313,22 +346,63 @@ impl MovementRules {
         base: Option<Base>,
         class: UnitClass,
     ) -> Result<bool, MovementRulesError> {
+        #[derive(Clone, Copy)]
+        struct ExtraNativeMasks {
+            road: u8,
+            railroad: u8,
+            river: u8,
+            bases: [u8; 4],
+        }
+        static EXTRA_MASKS: OnceLock<ExtraNativeMasks> = OnceLock::new();
+        let masks = EXTRA_MASKS.get_or_init(|| {
+            let mask_for = |extra_name: &str| {
+                let mut mask = 0_u8;
+                if let Ok(extra) = campaign_extra(extra_name)
+                    && let Some(native_to) = extra.native_to
+                {
+                    for (class, class_name) in UnitClass::RULE_NAMES {
+                        if native_to
+                            .iter()
+                            .any(|candidate| candidate.eq_ignore_ascii_case(class_name))
+                        {
+                            mask |= 1_u8 << (class as usize);
+                        }
+                    }
+                }
+                mask
+            };
+            ExtraNativeMasks {
+                road: mask_for("Road"),
+                railroad: mask_for("Railroad"),
+                river: mask_for("River"),
+                bases: [
+                    mask_for(Base::Fort.extra_rule_name()),
+                    mask_for(Base::Fortress.extra_rule_name()),
+                    mask_for(Base::Airstrip.extra_rule_name()),
+                    mask_for(Base::Airbase.extra_rule_name()),
+                ],
+            }
+        });
         if self.terrain_is_native_to_class(terrain, class)? {
             return Ok(true);
         }
-        if road && self.extra_is_native_to_class("Road", class)? {
-            return Ok(true);
-        }
-        if railroad && self.extra_is_native_to_class("Railroad", class)? {
-            return Ok(true);
-        }
-        if river && self.extra_is_native_to_class("River", class)? {
-            return Ok(true);
-        }
-        if let Some(base) = base
-            && self.extra_is_native_to_class(base.extra_rule_name(), class)?
+        let bit = 1_u8 << (class as usize);
+        if (road && masks.road & bit != 0)
+            || (railroad && masks.railroad & bit != 0)
+            || (river && masks.river & bit != 0)
         {
             return Ok(true);
+        }
+        if let Some(base) = base {
+            let index = match base {
+                Base::Fort => 0,
+                Base::Fortress => 1,
+                Base::Airstrip => 2,
+                Base::Airbase => 3,
+            };
+            if masks.bases[index] & bit != 0 {
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -513,7 +587,7 @@ impl MovementRules {
                 "no selected C2C3 class binding",
             )
         })?;
-        UnitClass::from_rule_name(&rule_name).ok_or_else(|| {
+        UnitClass::from_rule_name(rule_name).ok_or_else(|| {
             invalid_field(
                 &format!("unit {kind:?}"),
                 "class",
@@ -555,6 +629,7 @@ impl MovementRules {
     /// Return an extra's Freeciv `native_to` class names. The argument is the
     /// selected ruleset's stable extra rule name (for example `Road`,
     /// `Railroad`, `River`, `Fort`, or `Airbase`).
+    #[cfg(test)]
     pub(super) fn extra_native_classes(
         &self,
         extra_rule_name: &str,
@@ -571,8 +646,13 @@ impl MovementRules {
         extra_rule_name: &str,
         class: UnitClass,
     ) -> Result<bool, MovementRulesError> {
-        let classes = self.extra_native_classes(extra_rule_name)?;
-        Ok(has_flag(&classes, class.rule_name()))
+        let extra = campaign_extra(extra_rule_name)?;
+        let native_to = extra.native_to.ok_or_else(|| {
+            invalid_field(&extra.section(), "native_to", "required field is missing")
+        })?;
+        Ok(native_to
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(class.rule_name())))
     }
 
     /// Read a selected extra's defender bonus after checking its native unit
@@ -997,10 +1077,6 @@ fn campaign_road(name: &str) -> Result<&'static RoadRule, MovementRulesError> {
         namespace: "road".to_owned(),
         rule_name: name.to_owned(),
     })
-}
-
-fn has_flag(flags: &[String], expected: &str) -> bool {
-    flags.iter().any(|flag| flag.eq_ignore_ascii_case(expected))
 }
 
 fn invalid_field(record: &str, key: &str, reason: impl Into<String>) -> MovementRulesError {

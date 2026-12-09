@@ -336,3 +336,47 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
     assert_eq!(sim.tile(x, y).last_seen_owner, Some(HUMAN));
     assert!(!sim.render_tile_view(30, 24).seen);
 }
+
+#[test]
+fn border_source_bounded_scan_matches_border_shape_contains() {
+    use std::collections::BTreeSet;
+    for wrap in [
+        MapWrap::with_dimensions(36, 48).unwrap(),
+        MapWrap::with_dimensions(16, 16).unwrap(),
+        MapWrap::with_dimensions(20, 24).unwrap(),
+    ] {
+        let samples = [
+            (0, 0),
+            (0, 1),
+            (wrap.width() - 1, wrap.height() - 1),
+            (wrap.width() / 2, wrap.height() / 2),
+        ];
+        for (sx, sy) in samples {
+            for radius in 0..=6 {
+                let source = BorderSource {
+                    city_id: 1,
+                    owner: HUMAN,
+                    tile_index: wrap.index(sx, sy),
+                    x: sx,
+                    y: sy,
+                    radius,
+                    culture: 0,
+                };
+                let mut visited = BTreeSet::new();
+                source.for_each_tile(wrap, |tile_index, x, y| {
+                    assert_eq!(wrap.position(tile_index), (x, y));
+                    visited.insert(tile_index);
+                });
+                let expected: BTreeSet<usize> = (0..wrap.tile_count())
+                    .filter(|&tile_index| {
+                        wrap.border_shape_contains((sx, sy), wrap.position(tile_index), radius)
+                    })
+                    .collect();
+                assert_eq!(
+                    visited, expected,
+                    "mismatch for wrap={wrap:?}, origin=({sx},{sy}), radius={radius}"
+                );
+            }
+        }
+    }
+}

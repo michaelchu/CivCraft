@@ -13,13 +13,9 @@ pub(super) struct UnitCapabilities {
 }
 
 pub(super) fn get(kind: UnitKind) -> &'static UnitCapabilities {
-    static RULES: OnceLock<Vec<(UnitKind, UnitCapabilities)>> = OnceLock::new();
-    &RULES
-        .get_or_init(|| UnitKind::all().map(|kind| (kind, derive(kind))).collect())
-        .iter()
-        .find(|(candidate, _)| *candidate == kind)
-        .expect("native unit capabilities")
-        .1
+    static RULES: OnceLock<Vec<UnitCapabilities>> = OnceLock::new();
+    let table = RULES.get_or_init(|| UnitKind::all().map(derive).collect());
+    &table[kind.index()]
 }
 
 fn derive(kind: UnitKind) -> UnitCapabilities {

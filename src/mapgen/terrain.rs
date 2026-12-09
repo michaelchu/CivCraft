@@ -48,19 +48,29 @@ impl TerrainMapgenProperty {
 }
 
 fn terrain_for_rule_name(rule_name: &str) -> Option<Terrain> {
-    Some(match rule_name.to_ascii_lowercase().as_str() {
-        "desert" => Terrain::Desert,
-        "forest" => Terrain::Forest,
-        "grassland" => Terrain::Grassland,
-        "hills" => Terrain::Hills,
-        "jungle" => Terrain::Jungle,
-        "mountains" => Terrain::Mountains,
-        "plains" => Terrain::Plains,
-        "swamp" => Terrain::Marsh,
-        "tundra" => Terrain::Tundra,
-        "glacier" => Terrain::Glacier,
-        _ => return None,
-    })
+    if rule_name.eq_ignore_ascii_case("desert") {
+        Some(Terrain::Desert)
+    } else if rule_name.eq_ignore_ascii_case("forest") {
+        Some(Terrain::Forest)
+    } else if rule_name.eq_ignore_ascii_case("grassland") {
+        Some(Terrain::Grassland)
+    } else if rule_name.eq_ignore_ascii_case("hills") {
+        Some(Terrain::Hills)
+    } else if rule_name.eq_ignore_ascii_case("jungle") {
+        Some(Terrain::Jungle)
+    } else if rule_name.eq_ignore_ascii_case("mountains") {
+        Some(Terrain::Mountains)
+    } else if rule_name.eq_ignore_ascii_case("plains") {
+        Some(Terrain::Plains)
+    } else if rule_name.eq_ignore_ascii_case("swamp") {
+        Some(Terrain::Marsh)
+    } else if rule_name.eq_ignore_ascii_case("tundra") {
+        Some(Terrain::Tundra)
+    } else if rule_name.eq_ignore_ascii_case("glacier") {
+        Some(Terrain::Glacier)
+    } else {
+        None
+    }
 }
 
 /// C2C3 terrain identities relevant to its `place_map_labels` hook. These are

@@ -456,10 +456,13 @@ impl Generator {
 }
 
 impl Generator {
-    fn neighbors(&self, tile: usize) -> impl Iterator<Item = usize> {
-        self.eight_way_neighbors(tile)
-            .collect::<Vec<_>>()
-            .into_iter()
+    fn neighbors(&self, tile: usize) -> impl Iterator<Item = usize> + use<> {
+        let wrap = self.wrap;
+        let (x, y) = wrap.position(tile);
+        (0..EIGHT_WAY_DIRS.len()).filter_map(move |direction| {
+            wrap.eight_way_neighbor(x, y, direction)
+                .map(|(nx, ny)| wrap.index(nx, ny))
+        })
     }
 
     fn cardinal_neighbors(&self, tile: usize) -> impl Iterator<Item = usize> + '_ {
@@ -476,9 +479,11 @@ impl Generator {
     fn within(&self, tile: usize, radius: i32) -> impl Iterator<Item = usize> + use<> {
         let wrap = self.wrap;
         let (x, y) = wrap.position(tile);
-        wrap.tiles_within_steps(x, y, radius)
-            .into_iter()
-            .map(move |(nx, ny, _)| wrap.index(nx, ny))
+        let tiles = wrap.tiles_within_steps_shared(x, y, radius);
+        (0..tiles.len()).map(move |index| {
+            let (nx, ny, _) = tiles[index];
+            wrap.index(nx, ny)
+        })
     }
 
     fn distance(&self, a: usize, b: usize) -> i32 {
