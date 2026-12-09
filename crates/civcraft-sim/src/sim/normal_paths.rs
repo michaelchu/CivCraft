@@ -219,6 +219,29 @@ impl NormalPaths {
         Some(self.nodes[goal].cost / self.rate)
     }
 
+    pub(super) fn position_turn_astar_within(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+        max_turn: i32,
+    ) -> Option<i32> {
+        if max_turn < 0 {
+            return None;
+        }
+        let max_raw_cost = max_turn
+            .saturating_add(1)
+            .saturating_mul(self.rate)
+            .saturating_sub(1);
+        let goal = self.map_wrap.index(x, y);
+        self.heuristic_goal = Some(goal);
+        let reached = self.reach_astar_within_raw_cost(sim, x, y, max_raw_cost);
+        self.heuristic_goal = None;
+        sim.trace
+            .count_operation("normal_paths.astar_query_expansions", self.expanded);
+        reached.map(|g| self.nodes[g].cost / self.rate)
+    }
+
     /// A fresh land probe can answer every other reachability query from its
     /// origin if it exhausts the frontier. BuildAnywhere makes city scope
     /// independent of the predecessor, so the goal and heap order cannot
@@ -772,6 +795,36 @@ impl NormalPaths {
         }
         while self.nodes[goal].status != Status::Processed {
             if self.nodes[self.current].cost > max_raw_cost {
+                return None;
+            }
+            if !self.iterate(sim) {
+                return None;
+            }
+        }
+        (self.nodes[goal].cost <= max_raw_cost).then_some(goal)
+    }
+
+    fn reach_astar_within_raw_cost(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+        max_raw_cost: i32,
+    ) -> Option<usize> {
+        let goal = self.map_wrap.index(x, y);
+        if goal == self.start {
+            return (self.nodes[goal].cost <= max_raw_cost).then_some(goal);
+        }
+        if self.nodes[goal].status == Status::Processed {
+            return (self.nodes[goal].cost <= max_raw_cost).then_some(goal);
+        }
+        if !self.initialize(sim, goal, 0) {
+            return None;
+        }
+        let max_priority = i64::from(max_raw_cost) * i64::from(TURN_FACTOR);
+        while self.nodes[goal].status != Status::Processed {
+            let current = self.nodes[self.current];
+            if self.queue_priority(self.current, current.cost, current.extra) > max_priority {
                 return None;
             }
             if !self.iterate(sim) {

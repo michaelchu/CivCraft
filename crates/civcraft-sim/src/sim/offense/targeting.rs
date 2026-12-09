@@ -101,11 +101,57 @@ impl super::Simulation {
         best
     }
 
+    fn continent_adjacent_seas(&self, continent: usize) -> std::sync::Arc<[usize]> {
+        if self.ai.advisor_cache.active()
+            && let Some(cached) = self
+                .ai
+                .advisor_cache
+                .memos()
+                .continent_adjacent_seas(continent)
+        {
+            return cached;
+        }
+        let continents = self.advisor_continent_labels();
+        let seas = self.advisor_sea_regions();
+        let mut adj = Vec::new();
+        for (idx, &c) in continents.iter().enumerate() {
+            if c != continent {
+                continue;
+            }
+            let (x, y) = self.map_wrap.position(idx);
+            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
+                let s = seas[self.map_wrap.index(nx, ny)];
+                if s != 0 && !adj.contains(&s) {
+                    adj.push(s);
+                }
+            }
+        }
+        let result: std::sync::Arc<[usize]> = adj.into();
+        if self.ai.advisor_cache.active() {
+            self.ai
+                .advisor_cache
+                .memos()
+                .remember_continent_adjacent_seas(continent, std::sync::Arc::clone(&result));
+        }
+        result
+    }
+
     pub(super) fn offensive_find_ferry(&self, passenger: &Unit) -> Option<Unit> {
-        // Pre-mark only tiles from which an eligible transport with free capacity
-        // can actually be inspected, avoiding millions of empty-tile Vec scans.
-        let mut watch = Vec::new();
-        let mut remaining_watch = 0_usize;
+        let memo_key = (
+            passenger.owner,
+            passenger.kind.index(),
+            passenger.x,
+            passenger.y,
+            passenger.moves_left,
+        );
+        if self.ai.advisor_cache.active()
+            && let Some(cached) = self.ai.advisor_cache.memos().found_ferry(memo_key)
+        {
+            return cached;
+        }
+        // Collect eligible transports first so we can prune disconnected lakes/seas
+        // before launching NormalPaths::ferry_search_map.
+        let mut candidates = Vec::new();
         for boat in &self.units {
             if boat.owner == passenger.owner
                 && self.ferry_can_take_unit(boat, passenger)
@@ -113,17 +159,58 @@ impl super::Simulation {
                 && boat.kind.fuel_capacity() == 0
                 && boat.kind.hp_loss_percent() == 0
             {
+                candidates.push(boat);
+            }
+        }
+        if candidates.is_empty() {
+            if self.ai.advisor_cache.active() {
+                self.ai
+                    .advisor_cache
+                    .memos()
+                    .remember_found_ferry(memo_key, None);
+            }
+            return None;
+        }
+        let continents = self.advisor_continent_labels();
+        let seas = self.advisor_sea_regions();
+        let start_idx = self.map_wrap.index(passenger.x, passenger.y);
+        let passenger_continent = continents[start_idx];
+        let start_sea = seas[start_idx];
+        let adjacent_seas =
+            (passenger_continent != 0).then(|| self.continent_adjacent_seas(passenger_continent));
+        let sea_reachable = |sea: usize| -> bool {
+            if sea == 0 {
+                return false;
+            }
+            if let Some(adj) = adjacent_seas.as_ref() {
+                adj.contains(&sea)
+            } else {
+                sea == start_sea
+            }
+        };
+        let mut watch = Vec::new();
+        let mut remaining_watch = 0_usize;
+        for boat in candidates {
+            let bi = self.map_wrap.index(boat.x, boat.y);
+            let boat_tile_reachable = (passenger_continent != 0
+                && continents[bi] == passenger_continent)
+                || sea_reachable(seas[bi]);
+            if boat_tile_reachable {
                 if watch.is_empty() {
                     watch = vec![false; self.tiles.len()];
                 }
-                let bi = self.map_wrap.index(boat.x, boat.y);
                 if !watch[bi] {
                     watch[bi] = true;
                     remaining_watch += 1;
                 }
-                for (nx, ny) in self.map_wrap.eight_way_neighbors(boat.x, boat.y) {
-                    let ni = self.map_wrap.index(nx, ny);
-                    if self.tiles[ni].terrain.is_water() && !watch[ni] {
+            }
+            for (nx, ny) in self.map_wrap.eight_way_neighbors(boat.x, boat.y) {
+                let ni = self.map_wrap.index(nx, ny);
+                if self.tiles[ni].terrain.is_water() && sea_reachable(seas[ni]) {
+                    if watch.is_empty() {
+                        watch = vec![false; self.tiles.len()];
+                    }
+                    if !watch[ni] {
                         watch[ni] = true;
                         remaining_watch += 1;
                     }
@@ -131,6 +218,12 @@ impl super::Simulation {
             }
         }
         if remaining_watch == 0 {
+            if self.ai.advisor_cache.active() {
+                self.ai
+                    .advisor_cache
+                    .memos()
+                    .remember_found_ferry(memo_key, None);
+            }
             return None;
         }
         // aiferry_find_boat's combined PF and sea_move EC. The source
@@ -176,6 +269,12 @@ impl super::Simulation {
             if remaining_watch == 0 {
                 break;
             }
+        }
+        if self.ai.advisor_cache.active() {
+            self.ai
+                .advisor_cache
+                .memos()
+                .remember_found_ferry(memo_key, best.clone());
         }
         best
     }
@@ -354,7 +453,7 @@ impl super::Simulation {
             (enemy.x, enemy.y),
             false,
         );
-        let mut direct = {
+        let direct = {
             let _direct_profile = profiler.scope("offense.target_search.direct");
             if !direct_possible {
                 None
@@ -391,12 +490,6 @@ impl super::Simulation {
             });
             state.ferry_initialized = true;
         }
-        if direct.is_none() && direct_possible && bounded && state.ferry_map.is_some() {
-            let _direct_profile = profiler.scope("offense.target_search.direct");
-            // Only use a ferry when the enemy city is truly unreachable
-            // by land, not merely farther than 10 turns on the same landmass.
-            direct = state.map.position_turn(self, enemy.x, enemy.y);
-        }
         let turns = if let Some(turns) = direct {
             turns
         } else if let Some(fmap) = state.ferry_map.as_mut() {
@@ -421,8 +514,8 @@ impl super::Simulation {
                 }
                 return None;
             };
-            by_boat = true;
-            let mut turns = fmap.position_turn(self, x, y).unwrap() + i32::from((x, y) != beach);
+            let mut ferry_turns =
+                fmap.position_turn(self, x, y).unwrap() + i32::from((x, y) != beach);
             if let Some(boat) = state.ferry.as_ref()
                 && boat.id != 0
                 && (boat.x, boat.y) != (seed.x, seed.y)
@@ -430,7 +523,7 @@ impl super::Simulation {
                 let walk = if bounded {
                     state
                         .map
-                        .position_turn_within(self, boat.x, boat.y, (10 - turns).max(0))
+                        .position_turn_within(self, boat.x, boat.y, (10 - ferry_turns).max(0))
                 } else {
                     state.map.position_turn(self, boat.x, boat.y)
                 };
@@ -440,9 +533,25 @@ impl super::Simulation {
                     }
                     return None;
                 };
-                turns += walk;
+                ferry_turns += walk;
             }
-            turns
+            drop(_ferry_profile);
+            if direct_possible && bounded {
+                if ferry_turns > 10 {
+                    if virtual_unit {
+                        state.deferred_over_horizon.push(enemy);
+                    }
+                    return None;
+                }
+                let _direct_profile = profiler.scope("offense.target_search.direct");
+                // Only use a ferry when the enemy city is truly unreachable
+                // by land, not merely farther than 10 turns on the same landmass.
+                if let Some(land_turns) = state.map.position_turn(self, enemy.x, enemy.y) {
+                    return Some((land_turns, false));
+                }
+            }
+            by_boat = true;
+            ferry_turns
         } else {
             if bounded && virtual_unit {
                 state.deferred_over_horizon.push(enemy);
@@ -785,12 +894,30 @@ impl super::Simulation {
         )
     }
 
+    #[cfg(test)]
     pub(super) fn offensive_candidate_turns_with_connectivity(
         &self,
         candidate: &Unit,
         target: &OffensiveTarget,
         ferry_map: Option<&mut NormalPaths>,
         connectivity: &crate::sim::ai::MovementConnectivity,
+    ) -> Option<i32> {
+        self.offensive_candidate_turns_with_connectivity_within(
+            candidate,
+            target,
+            ferry_map,
+            connectivity,
+            None,
+        )
+    }
+
+    pub(super) fn offensive_candidate_turns_with_connectivity_within(
+        &self,
+        candidate: &Unit,
+        target: &OffensiveTarget,
+        ferry_map: Option<&mut NormalPaths>,
+        connectivity: &crate::sim::ai::MovementConnectivity,
+        max_turns: Option<i32>,
     ) -> Option<i32> {
         let _profile = self.trace.profiler().scope("offense.candidate_route");
         self.trace.count_operation("offensive.candidate_routes", 1);
@@ -861,7 +988,11 @@ impl super::Simulation {
                 .trace
                 .profiler()
                 .scope("offense.candidate_route.target_reach");
-            pf.position_turn_astar(self, target.x, target.y)
+            if let Some(limit) = max_turns {
+                pf.position_turn_astar_within(self, target.x, target.y, limit)
+            } else {
+                pf.position_turn_astar(self, target.x, target.y)
+            }
         }
     }
 }

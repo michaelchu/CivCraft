@@ -414,7 +414,11 @@ impl Simulation {
                 bool,
                 bool,
             );
-            let mut route_memo: Vec<(CandidateRouteKey, Option<i32>)> = Vec::new();
+            enum CandidateRouteMemo {
+                Exact(Option<i32>),
+                Exceeds(i32),
+            }
+            let mut route_memo: Vec<(CandidateRouteKey, CandidateRouteMemo)> = Vec::new();
             for kind in UnitKind::simple_military() {
                 self.trace.count_operation("offense.candidate_units", 1);
                 if kind.stats().attack <= 0
@@ -510,19 +514,63 @@ impl Simulation {
                         && kind.attack_strength() > 0,
                     kind.can_attack_aircraft(),
                 );
-                let turns = if let Some(&(_, cached_turns)) =
-                    route_memo.iter().find(|(key, _)| *key == route_key)
-                {
-                    cached_turns
+                let threshold = if missing.is_empty() {
+                    selected.want
                 } else {
-                    let computed = self.offensive_candidate_turns_with_connectivity(
-                        &candidate,
-                        &target,
-                        ferry_path.as_mut(),
-                        &connectivity,
-                    );
-                    route_memo.push((route_key, computed));
-                    computed
+                    0.0
+                };
+                let max_turns = {
+                    let hi = (desire_before_route / 17.0).ceil().max(0.0) as i32;
+                    let mut lo = 0_i32;
+                    let mut high = hi;
+                    while lo < high {
+                        let mid = lo + (high - lo + 1) / 2;
+                        let d = desire_before_route - (mid * 17) as f32;
+                        let w = self.offensive_amortize(city, d, mid.max(1), cost);
+                        if w > 0.0 && f64::from(w) > threshold {
+                            lo = mid;
+                        } else {
+                            high = mid - 1;
+                        }
+                    }
+                    lo
+                };
+                let turns = match route_memo.iter().position(|(key, _)| *key == route_key) {
+                    Some(idx) => match route_memo[idx].1 {
+                        CandidateRouteMemo::Exact(cached_turns) => cached_turns,
+                        CandidateRouteMemo::Exceeds(proved_limit) if max_turns <= proved_limit => {
+                            None
+                        }
+                        CandidateRouteMemo::Exceeds(_) => {
+                            let computed = self.offensive_candidate_turns_with_connectivity_within(
+                                &candidate,
+                                &target,
+                                ferry_path.as_mut(),
+                                &connectivity,
+                                Some(max_turns),
+                            );
+                            route_memo[idx].1 = match computed {
+                                Some(t) => CandidateRouteMemo::Exact(Some(t)),
+                                None => CandidateRouteMemo::Exceeds(max_turns),
+                            };
+                            computed
+                        }
+                    },
+                    None => {
+                        let computed = self.offensive_candidate_turns_with_connectivity_within(
+                            &candidate,
+                            &target,
+                            ferry_path.as_mut(),
+                            &connectivity,
+                            Some(max_turns),
+                        );
+                        let entry = match computed {
+                            Some(t) => CandidateRouteMemo::Exact(Some(t)),
+                            None => CandidateRouteMemo::Exceeds(max_turns),
+                        };
+                        route_memo.push((route_key, entry));
+                        computed
+                    }
                 };
                 let Some(turns) = turns else {
                     continue;
