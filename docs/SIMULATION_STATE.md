@@ -210,11 +210,23 @@ and `analytics` depend on `sim` and nothing depends back on them. Keep it that
 way: a `world` or `rules` type that needs a `sim` value belongs one layer up, and
 the engine must not spawn threads or name desktop-only modules. `sim` returns
 the background turn as a job (`ClientSimulation::begin_background_turn`) and the
-client decides where to run it.
+client decides where to run it. `src/layering_tests.rs` enforces this: it lists
+every top-level module's allowed production dependencies and fails on a new edge
+(and on an allowed edge that is no longer used). Tests and `#[cfg(test)]` items
+may reach across layers. Add an edge to the list only when the dependency is
+intended.
+
+The client already reaches the engine only through `ClientSimulation`, its
+commands and the owned view and domain types that `sim` returns (`client_views`,
+`presentation`); it does not read `Simulation` fields or call rule methods, and
+only test code names `Simulation` directly.
 
 Inside `sim` the layering is much weaker. Modules rarely `use` one another;
 they call each other's methods on the shared `Simulation`, so a `use` graph shows
 almost no cycles while the call graph is one large cycle. Treat the owner types
 above as the only enforced boundaries. `client_views`, `client_api`,
-`presentation` and `ui_review` sit inside `sim` for historical reasons and are
-presentation code, not engine rules.
+`presentation` and `ui_review` sit inside `sim` because they read its private
+state: moving `client_views` out would need 15 core fields and about 45 rule
+queries made visible crate-wide, or a read-only facade as wide as that surface.
+They are presentation code, not engine rules, but they are the engine's
+projection layer.

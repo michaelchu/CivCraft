@@ -38,3 +38,6 @@ pub fn desktop_window_conf() -> macroquad::prelude::Conf {
 
 #[cfg(test)]
 mod test_support;
+
+#[cfg(test)]
+mod layering_tests;
