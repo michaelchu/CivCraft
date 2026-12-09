@@ -491,7 +491,7 @@ impl NormalPaths {
                     self.nodes[index].behavior = Behavior::Ignore;
                 }
             }
-            let action = if self.style == Style::Overlap {
+            let action = if !foreign || self.style == Style::Overlap {
                 PfAction::None
             } else {
                 sim.pf_default_action(
@@ -617,6 +617,13 @@ impl NormalPaths {
             && (self.rate > 0 || node.cost < 0)
         {
             let (x, y) = self.map_wrap.position(current);
+            let ferry_on_non_land =
+                self.style == Style::FerrySearch && node.scope & (NATIVE | CITY) == 0;
+            let from_zone = if self.ignores_zoc {
+                PathZone::Unrestricted
+            } else {
+                self.path_zone(sim, current)
+            };
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
                 sim.trace.count_operation("normal_paths.neighbor_checks", 1);
                 sim.trace.count_operation(neighbor_counter, 1);
@@ -627,17 +634,22 @@ impl NormalPaths {
                 if self.nodes[next].status == Status::Processed {
                     continue;
                 }
+                if ferry_on_non_land
+                    && self.nodes[next].status == Status::Uninit
+                    && (sim.pf_native_tile(self.actor.kind, nx, ny)
+                        || (!self.omniscient && !sim.tile(nx, ny).known_by[self.actor.owner]))
+                {
+                    continue;
+                }
                 if !self.initialize(sim, next, node.scope) {
                     continue;
                 }
                 let dest = self.nodes[next];
                 // Freeciv PF_NORMAL classifies ZOC per node. Retain live
                 // occupancy and the attack exception for this stationary map.
-                if dest.action != PfAction::Attack && !self.ignores_zoc && {
+                if from_zone != PathZone::Unrestricted && dest.action != PfAction::Attack && {
                     sim.trace.count_operation("normal_paths.zoc_checks", 1);
-                    let from = self.path_zone(sim, current);
-                    from != PathZone::Unrestricted
-                        && self.path_zone(sim, next).blocks_entry_from(from)
+                    self.path_zone(sim, next).blocks_entry_from(from_zone)
                 } {
                     continue;
                 }

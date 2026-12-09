@@ -704,7 +704,7 @@ impl Simulation {
     }
 
     pub(super) fn live_path_zone(&self, owner: usize, x: i32, y: i32) -> PathZone {
-        if self.city_at(x, y).is_some()
+        if self.city_at_cached(x, y).is_some()
             || Self::terrain_has_no_zoc(self.tile(x, y).terrain)
             || !self.enemy_zoc_controls_tile(owner, x, y, false)
         {

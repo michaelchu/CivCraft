@@ -189,7 +189,9 @@ impl Simulation {
         if !seen {
             return true;
         }
-        let city = self.any_city_at(x, y, |city| !self.allied(owner, city.owner));
+        let city = self
+            .city_at_cached(x, y)
+            .is_some_and(|city| !self.allied(owner, city.owner));
         if self.any_unit_at(x, y, |unit| !self.at_war(owner, unit.owner)) {
             return false;
         }
@@ -231,7 +233,9 @@ impl Simulation {
             self.trace.count_operation("pf_actions.cache_hits", 1);
             return action;
         }
-        let city = self.any_city_at(x, y, |city| !self.allied(owner, city.owner));
+        let city = self
+            .city_at_cached(x, y)
+            .is_some_and(|city| !self.allied(owner, city.owner));
         let action = if city && kind == UnitKind::Explorer {
             PfAction::None
         } else {

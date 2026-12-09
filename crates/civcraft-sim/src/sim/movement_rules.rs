@@ -669,6 +669,27 @@ impl MovementRules {
         Ok(extra.defense_bonus)
     }
 
+    pub(in crate::sim) fn effective_road_move_cost(
+        &self,
+        road: RoadType,
+        class: UnitClass,
+        cardinal: bool,
+    ) -> i32 {
+        let native = self
+            .extra_is_native_to_class(road.extra_name(), class)
+            .expect("campaign C2C3 road native_to data");
+        let mode = self
+            .road_move_mode(road)
+            .expect("campaign C2C3 road move_mode data");
+        if !native || !road_move_mode_applies(mode, cardinal) {
+            return i32::MAX;
+        }
+        let cost = self
+            .road_move_cost(road)
+            .expect("campaign C2C3 road move_cost data");
+        if cost >= 0 { cost } else { i32::MAX }
+    }
+
     pub(super) fn road_move_cost(&self, road: RoadType) -> Result<i32, MovementRulesError> {
         Ok(campaign_road(road.rule_name())?.move_cost)
     }
@@ -924,7 +945,7 @@ pub(super) struct UnitMovementData {
     reason = "Maglev is a Freeciv road type kept for the full vocabulary"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RoadType {
+pub(in crate::sim) enum RoadType {
     Road,
     Railroad,
     Maglev,
