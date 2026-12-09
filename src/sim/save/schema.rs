@@ -249,8 +249,11 @@ impl<'a> SavedCampaign<'a> {
                 world.smoking_volcanoes.into_owned(),
             ),
             unit_goto_tiles: world.unit_goto_tiles.into_owned(),
-            list_order: world.list_order,
-            cargo_order: world.cargo_order,
+            list_order: {
+                let mut list_order = world.list_order;
+                list_order.restore_cargo(world.cargo_order);
+                list_order
+            },
             observed_map: world.observed_map.into_owned(),
             ai: AiState {
                 memory: super::super::ai_memory::AiMemory {

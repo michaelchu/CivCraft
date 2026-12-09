@@ -323,7 +323,6 @@ pub(crate) struct Simulation {
     year_0_hack: bool,
     ids: ids::Ids,
     random: random_state::RandomState,
-    cargo_order: std::collections::BTreeMap<u32, Vec<u32>>,
     /// Text-only mirror retained for source-adjacent legacy assertions.
     #[cfg(test)]
     events: Vec<String>,
@@ -595,7 +594,6 @@ impl Simulation {
                 legacy: 0x9e37_79b9_7f4a_7c15,
                 native: Some(game_random),
             },
-            cargo_order: Default::default(),
             visual_events: Default::default(),
             #[cfg(test)]
             events: Vec::new(),
