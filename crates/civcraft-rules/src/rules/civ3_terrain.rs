@@ -74,9 +74,9 @@ pub const CIV3_TERRAIN_RECORDS: [Civ3TerrainRecord; 14] = [
 pub const GRASSLAND_SHIELD_BONUS: i32 = 1;
 
 impl Terrain {
-    /// This terrain's Conquests record; `None` only for Glacier.
-    pub fn civ3_record(self) -> Option<&'static Civ3TerrainRecord> {
-        let name = match self {
+    /// The BIQ `TERR` record name behind this terrain; `None` only for Glacier.
+    pub const fn civ3_record_name(self) -> Option<&'static str> {
+        Some(match self {
             Terrain::Desert => "Desert",
             Terrain::Plains => "Plains",
             Terrain::Grassland | Terrain::GrasslandShield => "Grassland",
@@ -92,12 +92,42 @@ impl Terrain {
             Terrain::Sea => "Sea",
             Terrain::Ocean => "Ocean",
             Terrain::Glacier => return None,
-        };
-        CIV3_TERRAIN_RECORDS
-            .iter()
-            .find(|record| record.biq_name == name)
+        })
+    }
+
+    /// This terrain's Conquests record; `None` only for Glacier. An indexed
+    /// read of [`CIV3_RECORD_BY_TERRAIN`], resolved by name at compile time.
+    #[inline]
+    pub const fn civ3_record(self) -> Option<&'static Civ3TerrainRecord> {
+        CIV3_RECORD_BY_TERRAIN[self as usize]
     }
 }
+
+/// Each terrain's Conquests record, indexed by `Terrain` discriminant. Built at
+/// compile time from [`Terrain::civ3_record_name`]; a name missing from
+/// [`CIV3_TERRAIN_RECORDS`] fails the build.
+const CIV3_RECORD_BY_TERRAIN: [Option<&Civ3TerrainRecord>; Terrain::ALL.len()] = {
+    let records: &'static [Civ3TerrainRecord] = &CIV3_TERRAIN_RECORDS;
+    let mut table = [None; Terrain::ALL.len()];
+    let mut i = 0;
+    while i < Terrain::ALL.len() {
+        let terrain = Terrain::ALL[i];
+        if let Some(name) = terrain.civ3_record_name() {
+            let mut found = None;
+            let mut j = 0;
+            while j < records.len() {
+                if crate::rules::terrain_catalog::rule_names_match(records[j].biq_name, name) {
+                    found = Some(&records[j]);
+                }
+                j += 1;
+            }
+            assert!(found.is_some(), "terrain names a missing Conquests record");
+            table[terrain as usize] = found;
+        }
+        i += 1;
+    }
+    table
+};
 
 #[cfg(test)]
 mod tests {
@@ -139,6 +169,20 @@ mod tests {
                 record.allows_city,
                 source["allow_cities"].as_bool().unwrap()
             );
+        }
+    }
+
+    /// The discriminant-indexed table returns the record the name designates.
+    #[test]
+    fn indexed_records_match_the_named_biq_records() {
+        for terrain in Terrain::ALL {
+            let by_name = terrain.civ3_record_name().map(|name| {
+                CIV3_TERRAIN_RECORDS
+                    .iter()
+                    .find(|record| record.biq_name == name)
+                    .unwrap()
+            });
+            assert_eq!(terrain.civ3_record(), by_name, "{terrain:?}");
         }
     }
 

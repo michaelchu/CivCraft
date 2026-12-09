@@ -571,11 +571,61 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
     },
 ];
 
+/// Look a C2C3 record up by rule name, case-insensitively. Use it for names
+/// that come from data (ruleset requirements, terrain-change results); for a
+/// `Terrain`, [`Terrain::engine_spec`] is an indexed read.
 pub fn terrain_spec(rule_name: &str) -> Option<&'static TerrainSpec> {
     TERRAIN_SPECS
         .iter()
         .find(|spec| spec.rule_name.eq_ignore_ascii_case(rule_name))
 }
+
+/// `str::eq_ignore_ascii_case`, usable in const tables.
+pub(crate) const fn rule_names_match(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if !a[i].eq_ignore_ascii_case(&b[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn const_terrain_spec(rule_name: &str) -> &'static TerrainSpec {
+    let mut i = 0;
+    while i < TERRAIN_SPECS.len() {
+        if rule_names_match(TERRAIN_SPECS[i].rule_name, rule_name) {
+            return &TERRAIN_SPECS[i];
+        }
+        i += 1;
+    }
+    panic!("terrain crosswalk names a missing C2C3 record")
+}
+
+/// Each terrain's C2C3 record ([`Terrain::engine_rule_name`]) and rugged
+/// record ([`Terrain::engine_rugged_rule_name`]), indexed by `Terrain`
+/// discriminant and resolved by name at compile time.
+const ENGINE_SPECS_BY_TERRAIN: [(Option<&TerrainSpec>, &TerrainSpec); Terrain::ALL.len()] = {
+    let mut table = [(None, &TERRAIN_SPECS[0]); Terrain::ALL.len()];
+    let mut i = 0;
+    while i < Terrain::ALL.len() {
+        let terrain = Terrain::ALL[i];
+        table[terrain as usize] = (
+            match terrain.engine_rule_name() {
+                Some(name) => Some(const_terrain_spec(name)),
+                None => None,
+            },
+            const_terrain_spec(terrain.engine_rugged_rule_name()),
+        );
+        i += 1;
+    }
+    table
+};
 
 pub fn road_yields(name: &str) -> Option<RoadYields> {
     match name.to_ascii_lowercase().as_str() {
@@ -607,7 +657,7 @@ pub fn road_yields(name: &str) -> Option<RoadYields> {
 /// founding come from the Conquests records in `rules::civ3_terrain` instead.
 impl Terrain {
     /// See the crosswalk notes on this impl; `None` only for Volcano.
-    pub fn engine_rule_name(self) -> Option<&'static str> {
+    pub const fn engine_rule_name(self) -> Option<&'static str> {
         Some(match self {
             Terrain::Sea => "Ocean",
             Terrain::Ocean => "Deep Ocean",
@@ -629,7 +679,7 @@ impl Terrain {
     /// [`Self::engine_rule_name`] with CivCraft's rugged-terrain adaptation:
     /// Volcano borrows the Mountains record for defense, output and terrain
     /// class. Its exact identity, terrain flags and worker actions stay distinct.
-    pub fn engine_rugged_rule_name(self) -> &'static str {
+    pub const fn engine_rugged_rule_name(self) -> &'static str {
         match self {
             Terrain::Volcano => "Mountains",
             terrain => terrain
@@ -638,10 +688,23 @@ impl Terrain {
         }
     }
 
+    /// The C2C3 record named by [`Self::engine_rule_name`]; `None` only for
+    /// Volcano. An indexed read, no name lookup.
+    #[inline]
+    pub const fn engine_spec(self) -> Option<&'static TerrainSpec> {
+        ENGINE_SPECS_BY_TERRAIN[self as usize].0
+    }
+
+    /// The C2C3 record named by [`Self::engine_rugged_rule_name`]. An indexed
+    /// read, no name lookup.
+    #[inline]
+    pub const fn engine_rugged_spec(self) -> &'static TerrainSpec {
+        ENGINE_SPECS_BY_TERRAIN[self as usize].1
+    }
+
     /// Glacier's C2C3 record, the only terrain without a Conquests record.
     fn civ2civ3_fallback(self) -> &'static TerrainSpec {
-        terrain_spec(self.engine_rugged_rule_name())
-            .expect("terrain_catalog contains every rugged terrain mapping")
+        self.engine_rugged_spec()
     }
 
     /// Food, shields, commerce, irrigation, mining and road percentages that
@@ -715,9 +778,7 @@ impl Terrain {
         if self.irrigation_bonus() == 0 {
             return 0;
         }
-        self.engine_rule_name()
-            .and_then(terrain_spec)
-            .map_or(0, |spec| spec.irrigation_time)
+        self.engine_spec().map_or(0, |spec| spec.irrigation_time)
     }
 
     /// Worker time for a mine; zero where a mine adds nothing. Grassland and
@@ -726,14 +787,11 @@ impl Terrain {
         if self.mine_bonus() == 0 {
             return 0;
         }
-        let time = self
-            .engine_rule_name()
-            .and_then(terrain_spec)
-            .map_or(0, |spec| spec.mining_time);
+        let time = self.engine_spec().map_or(0, |spec| spec.mining_time);
         if time > 0 {
             time
         } else {
-            terrain_spec("Desert").expect("Desert record").mining_time
+            Terrain::Desert.engine_rugged_spec().mining_time
         }
     }
 
@@ -862,6 +920,23 @@ mod tests {
         assert!(!Marsh.allows_city());
         assert_eq!(Grassland.defense_bonus(), 10);
         assert_eq!(Ocean.base_yields(), (0, 0, 0));
+    }
+
+    /// The discriminant-indexed C2C3 records are the ones the crosswalk names.
+    #[test]
+    fn indexed_engine_specs_match_the_named_records() {
+        for terrain in Terrain::ALL {
+            assert_eq!(
+                terrain.engine_spec(),
+                terrain.engine_rule_name().and_then(super::terrain_spec),
+                "{terrain:?}"
+            );
+            assert_eq!(
+                terrain.engine_rugged_spec(),
+                super::terrain_spec(terrain.engine_rugged_rule_name()).unwrap(),
+                "{terrain:?}"
+            );
+        }
     }
 
     /// Glacier has no Conquests record and keeps its C2C3 record.

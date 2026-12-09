@@ -82,15 +82,9 @@ impl MovementRules {
         &self,
         terrain: Terrain,
     ) -> Result<TerrainMovementData, MovementRulesError> {
-        let rule_name = terrain
-            .engine_rule_name()
+        let spec = terrain
+            .engine_spec()
             .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name).ok_or_else(|| {
-            MovementRulesError::MissingRecord {
-                namespace: "terrain".to_owned(),
-                rule_name: rule_name.to_owned(),
-            }
-        })?;
         Ok(TerrainMovementData {
             rule_name: spec.rule_name.to_owned(),
             // Conquests movement cost; land irrigation and mine times are zero
@@ -163,16 +157,9 @@ impl MovementRules {
         if direct != 0 {
             return Ok(direct);
         }
-        let terrain_rule_name = terrain
-            .engine_rule_name()
+        let spec = terrain
+            .engine_spec()
             .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        let spec =
-            crate::rules::terrain_catalog::terrain_spec(terrain_rule_name).ok_or_else(|| {
-                MovementRulesError::MissingRecord {
-                    namespace: "terrain".to_owned(),
-                    rule_name: terrain_rule_name.to_owned(),
-                }
-            })?;
         let time = spec.extra_removal_time(extra_rule_name);
         time.checked_mul(factor).ok_or_else(|| {
             invalid_field(
@@ -193,16 +180,9 @@ impl MovementRules {
         if direct != 0 {
             return Ok(direct);
         }
-        let terrain_rule_name = terrain
-            .engine_rule_name()
+        let spec = terrain
+            .engine_spec()
             .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        let spec =
-            crate::rules::terrain_catalog::terrain_spec(terrain_rule_name).ok_or_else(|| {
-                MovementRulesError::MissingRecord {
-                    namespace: "terrain".to_owned(),
-                    rule_name: terrain_rule_name.to_owned(),
-                }
-            })?;
         spec.pillage_time().checked_mul(factor).ok_or_else(|| {
             invalid_field(
                 spec.rule_name,
@@ -228,15 +208,9 @@ impl MovementRules {
         &self,
         terrain: Terrain,
     ) -> Result<Vec<String>, MovementRulesError> {
-        let rule_name = terrain
-            .engine_rule_name()
+        let spec = terrain
+            .engine_spec()
             .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name).ok_or_else(|| {
-            MovementRulesError::MissingRecord {
-                namespace: "terrain".to_owned(),
-                rule_name: rule_name.to_owned(),
-            }
-        })?;
         Ok(spec.native_to.iter().map(|s| (*s).to_owned()).collect())
     }
 
@@ -257,15 +231,9 @@ impl MovementRules {
         if flag.eq_ignore_ascii_case(TerrainFlag::NoCities.rule_name()) {
             return Ok(!terrain.allows_city());
         }
-        let rule_name = terrain
-            .engine_rule_name()
+        let spec = terrain
+            .engine_spec()
             .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name).ok_or_else(|| {
-            MovementRulesError::MissingRecord {
-                namespace: "terrain".to_owned(),
-                rule_name: rule_name.to_owned(),
-            }
-        })?;
         Ok(spec.has_flag(flag))
     }
 
@@ -273,14 +241,7 @@ impl MovementRules {
         &self,
         terrain: Terrain,
     ) -> Result<&'static str, MovementRulesError> {
-        let rule_name = terrain.engine_rugged_rule_name();
-        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name).ok_or_else(|| {
-            MovementRulesError::MissingRecord {
-                namespace: "terrain".to_owned(),
-                rule_name: rule_name.to_owned(),
-            }
-        })?;
-        Ok(spec.class_name())
+        Ok(terrain.engine_rugged_spec().class_name())
     }
 
     /// Freeciv `common/combat.c::get_defense_power` terrain stage, using the
@@ -303,10 +264,7 @@ impl MovementRules {
         let table = TABLE.get_or_init(|| {
             let mut entries = [[None; UnitClass::Missile as usize + 1]; Terrain::ALL.len()];
             for terrain in Terrain::ALL {
-                let Some(rule_name) = terrain.engine_rule_name() else {
-                    continue;
-                };
-                let Some(spec) = crate::rules::terrain_catalog::terrain_spec(rule_name) else {
+                let Some(spec) = terrain.engine_spec() else {
                     continue;
                 };
                 for (class, class_name) in UnitClass::RULE_NAMES {
@@ -321,15 +279,7 @@ impl MovementRules {
         });
         match table[terrain as usize][class as usize] {
             Some(native) => Ok(native),
-            None => {
-                let rule_name = terrain
-                    .engine_rule_name()
-                    .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-                Err(MovementRulesError::MissingRecord {
-                    namespace: "terrain".to_owned(),
-                    rule_name: rule_name.to_owned(),
-                })
-            }
+            None => Err(MovementRulesError::UnsupportedTerrain(terrain)),
         }
     }
 

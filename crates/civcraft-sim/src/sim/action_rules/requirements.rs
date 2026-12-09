@@ -380,11 +380,9 @@ impl<'a> SimulationRequirementContext<'a> {
         let name = Self::string_name(requirement)?;
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
         let terrain = self.tile_state(tile).terrain;
-        let Some(rule_name) = terrain.engine_rule_name() else {
+        let Some(spec) = terrain.engine_spec() else {
             return Ok(false);
         };
-        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name)
-            .ok_or_else(|| Self::unsupported(requirement))?;
         let time = if name.eq_ignore_ascii_case("canroad") {
             spec.road_time
         } else if name.eq_ignore_ascii_case("canmine") {

@@ -102,8 +102,7 @@ impl Simulation {
                 let adjacent = self.tile(nx, ny);
                 adjacent.terrain.is_water() || adjacent.river
             });
-        let terrain_name = tile.terrain.engine_rule_name()?;
-        let spec = Self::climate_terrain_spec(terrain_name);
+        let spec = tile.terrain.engine_spec()?;
         let (preferred_result, fallback_result) = match (warming, wet) {
             (true, true) => (spec.warmer_wetter_result, spec.warmer_drier_result),
             (true, false) => (spec.warmer_drier_result, spec.warmer_wetter_result),
@@ -125,14 +124,12 @@ impl Simulation {
     /// Climate changes use terrain-control parameters, while worker
     /// transforms keep the separate CivCraft legality helper in terrain_work.
     fn climate_change_allowed(&self, x: i32, y: i32, target: Terrain) -> bool {
-        let Some(source_name) = self.tile(x, y).terrain.engine_rule_name() else {
+        let Some(source) = self.tile(x, y).terrain.engine_spec() else {
             return false;
         };
-        let Some(target_name) = target.engine_rule_name() else {
+        let Some(target) = target.engine_spec() else {
             return false;
         };
-        let source = Self::climate_terrain_spec(source_name);
-        let target = Self::climate_terrain_spec(target_name);
         if self.city_at(x, y).is_some() && target.has_flag("NoCities") {
             return false;
         }
@@ -146,8 +143,8 @@ impl Simulation {
             .filter(|&&(nx, ny)| {
                 self.tile(nx, ny)
                     .terrain
-                    .engine_rule_name()
-                    .is_some_and(|name| Self::climate_terrain_spec(name).oceanic)
+                    .engine_spec()
+                    .is_some_and(|spec| spec.oceanic)
             })
             .count() as i32;
 
@@ -172,8 +169,8 @@ impl Simulation {
             .filter(|&&(nx, ny)| {
                 self.tile(nx, ny)
                     .terrain
-                    .engine_rule_name()
-                    .is_some_and(|name| Self::climate_terrain_spec(name).has_flag("Frozen"))
+                    .engine_spec()
+                    .is_some_and(|spec| spec.has_flag("Frozen"))
             })
             .count() as i32;
         if source_frozen && !target_frozen {
@@ -187,13 +184,6 @@ impl Simulation {
             return false;
         }
         true
-    }
-
-    fn climate_terrain_spec(
-        rule_name: &str,
-    ) -> &'static crate::rules::terrain_catalog::TerrainSpec {
-        crate::rules::terrain_catalog::terrain_spec(rule_name)
-            .unwrap_or_else(|| panic!("missing campaign terrain {rule_name:?}"))
     }
 
     /// Follows the civ2civ3 climate terrain selection.
