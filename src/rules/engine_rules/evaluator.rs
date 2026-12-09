@@ -32,6 +32,13 @@ pub(crate) fn requirements_met(
     requirements: &[Requirement],
     context: &impl RequirementContext,
 ) -> Result<bool, RequirementEvaluationError> {
+    if requirements.is_empty() {
+        return Ok(true);
+    }
+    if requirements.len() == 1 {
+        let requirement = &requirements[0];
+        return Ok(context.is_present(requirement)? == requirement.present);
+    }
     // Every requirement must hold, so the order cannot change a clean answer.
     // Test the cheapest first: values the context already holds, then the
     // rest, and last the building tests that scan every city. Most lists are
@@ -44,11 +51,13 @@ pub(crate) fn requirements_met(
         ) => 2,
         _ => 1,
     };
+    let mut evaluated = 0;
     for tier in 0..3 {
         for requirement in requirements {
             if cost(requirement) != tier {
                 continue;
             }
+            evaluated += 1;
             match context.is_present(requirement) {
                 Ok(present) if present != requirement.present => return Ok(false),
                 Ok(_) => {}
@@ -56,6 +65,9 @@ pub(crate) fn requirements_met(
                 // earlier failed requirement hides it and a later one does not.
                 Err(_) => return requirements_met_in_order(requirements, context),
             }
+        }
+        if evaluated == requirements.len() {
+            break;
         }
     }
     Ok(true)
@@ -89,6 +101,7 @@ where
     evaluate_action_enablers(enablers.iter(), action, actor_context, target_context)
 }
 
+#[cfg(test)]
 pub(super) fn evaluate_action_enablers<'a, A: RequirementContext, T: RequirementContext>(
     enablers: impl IntoIterator<Item = &'a ActionEnabler>,
     action: &str,
@@ -104,6 +117,33 @@ pub(super) fn evaluate_action_enablers<'a, A: RequirementContext, T: Requirement
     for enabler in enablers {
         if enabler.action.eq_ignore_ascii_case(action)
             && requirements_met(&enabler.actor_requirements, actor_context)?
+            && requirements_met(&enabler.target_requirements, target_context)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn evaluate_indexed_action_enablers<A: RequirementContext, T: RequirementContext>(
+    enablers: &[ActionEnabler],
+    indices: &[usize],
+    action: &str,
+    actor_context: &A,
+    target_context: &T,
+) -> Result<bool, ActionEvaluationError> {
+    if indices.is_empty() {
+        if !identifiers::ACTION_NAMES
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(action))
+        {
+            return Err(ActionEvaluationError::UnknownAction(action.to_owned()));
+        }
+        return Ok(false);
+    }
+    for &index in indices {
+        let enabler = &enablers[index];
+        if requirements_met(&enabler.actor_requirements, actor_context)?
             && requirements_met(&enabler.target_requirements, target_context)?
         {
             return Ok(true);

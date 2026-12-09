@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 /// evaluation. `tile` is the position at which a prospective action or effect
 /// is evaluated, which may differ from the unit's current position for a
 /// projected movement or transport disembark.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct SimulationRequirementContext<'a> {
     simulation: &'a Simulation,
     owner: usize,
@@ -29,15 +29,26 @@ pub(crate) struct SimulationRequirementContext<'a> {
     city_tile_center_override: Option<((i32, i32), bool)>,
     building_override: Option<Building>,
     relation_target: Option<usize>,
-    output_type: Option<String>,
-    specialist: Option<String>,
-    action: Option<String>,
+    output_type: Option<&'a str>,
+    specialist: Option<&'a str>,
+    action: Option<&'a str>,
     government: Option<crate::sim::Government>,
     granted_tech: Option<Tech>,
     celebrating: Option<bool>,
     disordered: Option<bool>,
     native_unit_capabilities: Option<&'static crate::sim::native_unit_rules::UnitCapabilities>,
     unbound_content_is_absent: bool,
+}
+
+struct TilePositions {
+    coords: [(i32, i32); 9],
+    len: usize,
+}
+
+impl TilePositions {
+    fn as_slice(&self) -> &[(i32, i32)] {
+        &self.coords[..self.len]
+    }
 }
 
 struct CampaignExtra {
@@ -215,8 +226,8 @@ impl<'a> SimulationRequirementContext<'a> {
         context
     }
 
-    pub(crate) fn with_output_type(mut self, output_type: &str) -> Self {
-        self.output_type = Some(output_type.to_owned());
+    pub(crate) fn with_output_type(mut self, output_type: &'a str) -> Self {
+        self.output_type = Some(output_type);
         self
     }
 
@@ -241,13 +252,13 @@ impl<'a> SimulationRequirementContext<'a> {
         self
     }
 
-    pub(crate) fn with_specialist(mut self, specialist: &str) -> Self {
-        self.specialist = Some(specialist.to_owned());
+    pub(crate) fn with_specialist(mut self, specialist: &'a str) -> Self {
+        self.specialist = Some(specialist);
         self
     }
 
-    pub(crate) fn with_action(mut self, action: &str) -> Self {
-        self.action = Some(action.to_owned());
+    pub(crate) fn with_action(mut self, action: &'a str) -> Self {
+        self.action = Some(action);
         self
     }
 
@@ -279,7 +290,7 @@ impl<'a> SimulationRequirementContext<'a> {
     fn at_tile(&self, tile: (i32, i32)) -> Self {
         Self {
             tile: Some(tile),
-            ..self.clone()
+            ..*self
         }
     }
 
@@ -339,42 +350,59 @@ impl<'a> SimulationRequirementContext<'a> {
     fn tile_positions(
         &self,
         requirement: &Requirement,
-    ) -> Result<Vec<(i32, i32)>, RequirementEvaluationError> {
+    ) -> Result<TilePositions, RequirementEvaluationError> {
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
+        let mut coords = [(0, 0); 9];
+        let mut len = 0;
         match requirement.range {
-            RequirementRange::Tile => Ok(vec![tile]),
-            RequirementRange::Adjacent => Ok(self
-                .simulation
-                .map_wrap
-                .eight_way_neighbors(tile.0, tile.1)
-                .collect()),
+            RequirementRange::Tile => {
+                coords[0] = tile;
+                len = 1;
+            }
+            RequirementRange::Adjacent => {
+                for neighbor in self.simulation.map_wrap.eight_way_neighbors(tile.0, tile.1) {
+                    coords[len] = neighbor;
+                    len += 1;
+                }
+            }
             // Freeciv's CAdjacent range uses map_distance <= 1, so it includes
             // the target tile as well as its topology-adjacent neighbors.
-            RequirementRange::CAdjacent => Ok(std::iter::once(tile)
-                .chain(self.simulation.map_wrap.eight_way_neighbors(tile.0, tile.1))
-                .collect()),
-            _ => Err(Self::unsupported(requirement)),
+            RequirementRange::CAdjacent => {
+                coords[0] = tile;
+                len = 1;
+                for neighbor in self.simulation.map_wrap.eight_way_neighbors(tile.0, tile.1) {
+                    coords[len] = neighbor;
+                    len += 1;
+                }
+            }
+            _ => return Err(Self::unsupported(requirement)),
         }
+        Ok(TilePositions { coords, len })
     }
 
     fn terrain_alter(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
         let name = Self::string_name(requirement)?;
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
         let terrain = self.tile_state(tile).terrain;
-        if terrain == Terrain::Volcano {
+        let Some(rule_name) = terrain.engine_rule_name() else {
             return Ok(false);
-        }
-        let times = crate::sim::movement_rules::MovementRules::campaign()
-            .terrain_activity_times(terrain)
-            .map_err(|_| Self::unsupported(requirement))?;
-        let time = match name.to_ascii_lowercase().as_str() {
-            "canroad" => times.road,
-            "canmine" => times.mining,
-            "canirrigate" => times.irrigation,
-            "canbase" => times.base,
-            "cancultivate" => times.cultivate,
-            "canplant" => times.plant,
-            _ => return Err(Self::unsupported(requirement)),
+        };
+        let spec = crate::rules::terrain_catalog::terrain_spec(rule_name)
+            .ok_or_else(|| Self::unsupported(requirement))?;
+        let time = if name.eq_ignore_ascii_case("canroad") {
+            spec.road_time
+        } else if name.eq_ignore_ascii_case("canmine") {
+            spec.mining_time
+        } else if name.eq_ignore_ascii_case("canirrigate") {
+            spec.irrigation_time
+        } else if name.eq_ignore_ascii_case("canbase") {
+            spec.base_time
+        } else if name.eq_ignore_ascii_case("cancultivate") {
+            spec.cultivate_time
+        } else if name.eq_ignore_ascii_case("canplant") {
+            spec.plant_time
+        } else {
+            return Err(Self::unsupported(requirement));
         };
         Ok(time > 0)
     }
@@ -501,8 +529,8 @@ impl<'a> SimulationRequirementContext<'a> {
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
         let flag = Self::string_name(requirement)?;
-        let mapped = if flag.eq_ignore_ascii_case("Barracks") {
-            vec![Building::BARRACKS]
+        let mapped: &[Building] = if flag.eq_ignore_ascii_case("Barracks") {
+            &[Building::BARRACKS]
         } else {
             if self.unbound_content_is_absent {
                 return Ok(false);
@@ -640,13 +668,14 @@ impl<'a> SimulationRequirementContext<'a> {
     ) -> Result<bool, RequirementEvaluationError> {
         let flag = Self::string_name(requirement)?;
         let positions = self.tile_positions(requirement)?;
+        let positions = positions.as_slice();
         let mut known_flag = false;
         for record in campaign_extras() {
             if !record.has_flag(flag) {
                 continue;
             }
             known_flag = true;
-            for tile in &positions {
+            for tile in positions {
                 if self.extra_present(record.name, *tile) {
                     return Ok(true);
                 }
@@ -741,41 +770,54 @@ impl<'a> SimulationRequirementContext<'a> {
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
         let same = owner == other;
-        let key = Simulation::relation_key(owner, other);
-        // Contact timer entries are retained after their current contact
-        // expires, so entry presence records that the civilizations have met
-        // at least once. If diplomacy begins pruning those entries, it needs
-        // a separate persistent first-contact query for this universal.
-        let met = same
-            || self.simulation.diplomacy.contact_until.contains_key(&key)
-            || self.simulation.has_embassy(owner, other)
-            || self.simulation.has_embassy(other, owner)
-            || self.simulation.pact(owner, other) != Pact::War;
-        let pact = if same {
-            Pact::Alliance
-        } else {
-            self.simulation.pact(owner, other)
+        let pact = || {
+            if same {
+                Pact::Alliance
+            } else {
+                self.simulation.pact(owner, other)
+            }
         };
-        Ok(match name.to_ascii_lowercase().as_str() {
-            "foreign" => !same,
-            "domestic" => same,
-            "never met" => !met,
+        if name.eq_ignore_ascii_case("foreign") {
+            Ok(!same)
+        } else if name.eq_ignore_ascii_case("domestic") {
+            Ok(same)
+        } else if name.eq_ignore_ascii_case("never met") {
+            // Contact timer entries are retained after their current contact
+            // expires, so entry presence records that the civilizations have met
+            // at least once. If diplomacy begins pruning those entries, it needs
+            // a separate persistent first-contact query for this universal.
+            let key = Simulation::relation_key(owner, other);
+            let met = same
+                || self.simulation.diplomacy.contact_until.contains_key(&key)
+                || self.simulation.has_embassy(owner, other)
+                || self.simulation.has_embassy(other, owner)
+                || self.simulation.pact(owner, other) != Pact::War;
+            Ok(!met)
+        } else if name.eq_ignore_ascii_case("war") {
             // Freeciv DiplRel=War asks for the diplomatic state itself; the
             // `Never Met` relation is a separate universal. Players may be at
             // war before the campaign has recorded a contact event.
-            "war" => pact == Pact::War,
-            "cease-fire" | "ceasefire" => pact == Pact::Ceasefire,
-            "armistice" => pact == Pact::Armistice,
-            "peace" => pact == Pact::Peace,
-            "alliance" => pact == Pact::Alliance,
-            "has real embassy" => self.simulation.has_real_embassy(owner, other),
+            Ok(pact() == Pact::War)
+        } else if name.eq_ignore_ascii_case("cease-fire") || name.eq_ignore_ascii_case("ceasefire")
+        {
+            Ok(pact() == Pact::Ceasefire)
+        } else if name.eq_ignore_ascii_case("armistice") {
+            Ok(pact() == Pact::Armistice)
+        } else if name.eq_ignore_ascii_case("peace") {
+            Ok(pact() == Pact::Peace)
+        } else if name.eq_ignore_ascii_case("alliance") {
+            Ok(pact() == Pact::Alliance)
+        } else if name.eq_ignore_ascii_case("has real embassy") {
+            Ok(self.simulation.has_real_embassy(owner, other))
+        } else if name.eq_ignore_ascii_case("team") {
             // The current single-player model has no team assignment state;
             // each player is its own Freeciv team. This is centralized here
             // so future explicit teams can replace the policy for every
             // shared requirement/effect/action consumer.
-            "team" => same,
-            _ => return Err(Self::unsupported(requirement)),
-        })
+            Ok(same)
+        } else {
+            Err(Self::unsupported(requirement))
+        }
     }
 }
 
@@ -839,10 +881,10 @@ impl RequirementContext for SimulationRequirementContext<'_> {
                 self.gov_flag_present(requirement)
             }
             RequirementKind::OutputType if range == Range::Local => {
-                Self::local_name_matches(requirement, self.output_type.as_deref())
+                Self::local_name_matches(requirement, self.output_type)
             }
             RequirementKind::Specialist if range == Range::Local => {
-                Self::local_name_matches(requirement, self.specialist.as_deref())
+                Self::local_name_matches(requirement, self.specialist)
             }
             RequirementKind::MinSize if range == Range::City => self.min_size_present(requirement),
             RequirementKind::CityStatus if range == Range::City => {
@@ -931,7 +973,7 @@ impl SimulationRequirementContext<'_> {
         &self,
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
-        Self::local_name_matches(requirement, self.action.as_deref())
+        Self::local_name_matches(requirement, self.action)
     }
 
     fn effective_government(&self) -> crate::sim::Government {
@@ -1098,7 +1140,7 @@ impl SimulationRequirementContext<'_> {
     ) -> Result<bool, RequirementEvaluationError> {
         let name = Self::string_name(requirement)?;
         let rules = crate::sim::movement_rules::MovementRules::campaign();
-        for tile in self.tile_positions(requirement)? {
+        for &tile in self.tile_positions(requirement)?.as_slice() {
             let class = rules
                 .terrain_class(self.tile_state(tile).terrain)
                 .map_err(|_| Self::unsupported(requirement))?;
@@ -1154,9 +1196,12 @@ impl SimulationRequirementContext<'_> {
         let extra = CampaignExtra::find(name);
         let present = |tile| extra.is_some_and(|extra| (extra.present)(self.tile_state(tile)));
         match requirement.range {
-            RequirementRange::Adjacent | RequirementRange::CAdjacent => {
-                Ok(self.tile_positions(requirement)?.into_iter().any(present))
-            }
+            RequirementRange::Adjacent | RequirementRange::CAdjacent => Ok(self
+                .tile_positions(requirement)?
+                .as_slice()
+                .iter()
+                .copied()
+                .any(present)),
             _ => Ok(present(
                 self.tile.ok_or_else(|| Self::unsupported(requirement))?,
             )),
@@ -1184,7 +1229,7 @@ impl SimulationRequirementContext<'_> {
     ) -> Result<bool, RequirementEvaluationError> {
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
         let maximum: usize = Self::numeric_value(requirement)?;
-        let ignore_non_defending_air = self.action.as_deref().is_some_and(|action| {
+        let ignore_non_defending_air = self.action.is_some_and(|action| {
             matches!(
                 action,
                 "Conquer City Shrink" | "Conquer City Shrink 2" | "Unit Move"
@@ -1213,7 +1258,6 @@ impl SimulationRequirementContext<'_> {
     pub(crate) fn effect(&self, kind: EffectKind) -> i64 {
         match self
             .output_type
-            .as_deref()
             .and_then(|output| Self::effects_for_output(kind, output))
         {
             Some(effects) => sum_effects(effects.iter().copied(), self)

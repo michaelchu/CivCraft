@@ -31,7 +31,7 @@ pub(crate) use combat::{
 pub(crate) use disasters::{Disaster, DisasterEffect, campaign_disasters};
 #[cfg(test)]
 pub(crate) use evaluator::action_enabled;
-use evaluator::evaluate_action_enablers;
+use evaluator::evaluate_indexed_action_enablers;
 pub(crate) use evaluator::{
     ActionEvaluationError, EffectContext, EffectEvaluationError, RequirementContext,
     RequirementEvaluationError, campaign_effect, effect_value, requirements_met, sum_effects,
@@ -393,11 +393,9 @@ impl RulesetData {
         actor: &A,
         target: &T,
     ) -> Result<bool, ActionEvaluationError> {
-        evaluate_action_enablers(
-            self.action_index
-                .get(action)
-                .iter()
-                .map(|&index| &self.action_enablers[index]),
+        evaluate_indexed_action_enablers(
+            &self.action_enablers,
+            self.action_index.get(action),
             action,
             actor,
             target,

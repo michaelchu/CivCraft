@@ -285,7 +285,7 @@ impl Simulation {
             return true;
         }
         Self::ai_building_source_effects(building, rules)
-            .into_iter()
+            .iter()
             .any(|effect| !Self::ai_effect_is_replaced(self, city, effect))
     }
 
@@ -334,27 +334,55 @@ impl Simulation {
             && city.buildings.contains(&building)
     }
 
-    fn ai_building_source_effects(
-        building: Building,
-        rules: &'static RulesetData,
-    ) -> Vec<&'static EffectRecord> {
-        let flags = Self::ai_ruleset_building_record(building)
-            .map(|record| record.flags.as_slice())
-            .unwrap_or_default();
-        rules
-            .effects
-            .iter()
-            .filter(|effect| {
-                effect.requirements.iter().any(|requirement| {
-                    requirement.present
-                        && ((requirement.kind == RequirementKind::Building
+    fn ai_building_index() -> &'static [(Vec<&'static EffectRecord>, bool)] {
+        static INDEX: std::sync::OnceLock<Vec<(Vec<&'static EffectRecord>, bool)>> =
+            std::sync::OnceLock::new();
+        INDEX.get_or_init(|| {
+            let rules = RulesetData::campaign_default();
+            let count = crate::rules::native::buildings().rules.len();
+            (0..count)
+                .map(|index| {
+                    let building = Building(index);
+                    let flags = Self::ai_ruleset_building_record(building)
+                        .map(|record| record.flags.as_slice())
+                        .unwrap_or_default();
+                    let matches_building = |requirement: &Requirement| {
+                        (requirement.kind == RequirementKind::Building
                             && Self::ai_requirement_names_building(requirement, building))
                             || (requirement.kind == RequirementKind::BuildingFlag
                                 && matches!(&requirement.name, RequirementValue::String(flag)
-                                    if flags.iter().any(|candidate| candidate.eq_ignore_ascii_case(flag)))))
+                                    if flags.iter().any(|candidate| candidate.eq_ignore_ascii_case(flag))))
+                    };
+                    let effects: Vec<&'static EffectRecord> = rules
+                        .effects
+                        .iter()
+                        .filter(|effect| {
+                            effect
+                                .requirements
+                                .iter()
+                                .any(|req| req.present && matches_building(req))
+                        })
+                        .collect();
+                    let has_side_effect = rules.action_enablers.iter().any(|enabler| {
+                        enabler
+                            .actor_requirements
+                            .iter()
+                            .chain(&enabler.target_requirements)
+                            .any(matches_building)
+                    });
+                    (effects, has_side_effect)
                 })
-            })
-            .collect()
+                .collect()
+        })
+    }
+
+    fn ai_building_source_effects(
+        building: Building,
+        _rules: &'static RulesetData,
+    ) -> &'static [&'static EffectRecord] {
+        Self::ai_building_index()
+            .get(building.0)
+            .map_or(&[], |(effects, _)| effects.as_slice())
     }
 
     fn ai_ruleset_building_record(
@@ -383,24 +411,11 @@ impl Simulation {
     fn ai_building_has_side_effect(
         _city: &City,
         building: Building,
-        record: &crate::rules::native::NativeBuildingRule,
+        _record: &crate::rules::native::NativeBuildingRule,
     ) -> bool {
-        let rules = RulesetData::campaign_default();
-        let flags = &record.flags;
-        let requirement_needs_building = |requirement: &Requirement| {
-            (requirement.kind == RequirementKind::Building
-                && Self::ai_requirement_names_building(requirement, building))
-                || (requirement.kind == RequirementKind::BuildingFlag
-                    && matches!(&requirement.name, RequirementValue::String(flag)
-                        if flags.iter().any(|candidate| candidate.eq_ignore_ascii_case(flag))))
-        };
-        rules.action_enablers.iter().any(|enabler| {
-            enabler
-                .actor_requirements
-                .iter()
-                .chain(&enabler.target_requirements)
-                .any(requirement_needs_building)
-        })
+        Self::ai_building_index()
+            .get(building.0)
+            .is_some_and(|(_, has_side_effect)| *has_side_effect)
     }
 
     fn ai_effect_is_replaced(simulation: &Simulation, city: &City, effect: &EffectRecord) -> bool {
