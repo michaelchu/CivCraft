@@ -107,7 +107,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Locations:** [`crates/civcraft-sim/src/sim/trace.rs`](../crates/civcraft-sim/src/sim/trace.rs#L137-L161) (`TurnProfile`, Serialize-only), [`crates/civcraft-headless/src/headless/profile_summary.rs`](../crates/civcraft-headless/src/headless/profile_summary.rs#L8-L50), [`crates/civcraft-tools/src/profile_diff.rs`](../crates/civcraft-tools/src/profile_diff.rs#L11-L54), [`crates/civcraft-tools/src/ramp_report.rs`](../crates/civcraft-tools/src/ramp_report.rs#L6-L167).
 - **Issue:** `profile_diff` and `ramp_report` scrape untyped `serde_json::Value` keys and duplicate span/operation aggregation from `profile_summary.rs` — and already diverge (`profile_summary` and `profile_diff` filter `details_recorded == true`, whereas `ramp_report` averages across all profiles regardless of `details_recorded`). Sharing a tiny zero-dep `TurnProfile` schema (or putting `Deserialize` on a shared lightweight schema crate/module) eliminates drift.
 - **Impact:** Medium–High | **Effort:** Small
-- **Status (2026-12-09, Batch 4):** Partial. `civcraft-tools` now has one typed, `Deserialize` `TurnProfile`/`ProfileReport` schema (`lib.rs`) shared by `ramp_report` and `profile_diff`; both filter `details_recorded` like `profile_summary`, so the untyped scraping and the aggregation drift are gone. Still open: `civcraft-headless` keeps the sim's own Serialize-only `TurnProfile` (it holds `&'static str` names), so the two crates still have two definitions of the schema.
+- **Status (2026-12-09, Batch 5):** Done (`HASH`). The new `civcraft-profile-schema` crate (depends only on `serde`) holds the one `TurnProfile`/`SpanProfile`/`PhaseProfile` definition: the sim serializes it (`Phase` as the phase type, static names in `Cow`) and `civcraft-tools` deserializes it (`ProfileReport` stays in the tools crate). A 60-turn seed-42 `--profile-turns true` report matches the pre-change one apart from timings, the summary's time-sorted order, file names and `working_tree_dirty`; `ramp_report` and `profile_diff` read it. The layering test is unaffected (it scans top-level modules, not crates).
 
 #### B5. Copy-pasted terrain cleanup, AI combat/role/cache boilerplate, and client `PediaIcons`/`labels.txt`/chrome duplication
 - **Locations:**
@@ -326,7 +326,7 @@ Four small items run in parallel, one branch each, merged into `main`. Workspace
 | **B5** | Done | `582c4ced`, `9b6bf45a` | Headless providers and diplomacy counters shared; `UiChrome` on `Assets`. |
 | **A1** | Partial | `2ba91326` | Client scene indices named; `UiAction` already had one exhaustive match, so sub-enums were skipped. `Simulation`/`Game` split open. |
 | **C2** | Mostly done | `dcbb4516` | 220 of 599 unused `pub fn` names narrowed. |
-| **B4** | Partial | (Batch 4) | `civcraft-tools` shares one typed schema; `civcraft-headless` keeps its own Serialize-only `TurnProfile`. |
+| **B4** | Done | HASH (Batch 5) | One `civcraft-profile-schema` `TurnProfile` is serialized by the sim and read by `civcraft-tools`. |
 | **C5** | Done | (verified) | Layering test scans `civcraft_*::` imports; phantom `sim -> mapgen` edge gone. |
 
 Still open after Batch 4:
@@ -334,7 +334,6 @@ Still open after Batch 4:
 - **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the `Game` decomposition.
 - **A2, D9:** subsystem folders and the `civcraft-sim` crate split ([`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)).
 - **B2:** wider pathfinder consolidation.
-- **B4:** one `TurnProfile` definition shared by the sim and `civcraft-tools`.
 - **C1:** `client_views`/`ui_review` still in the sim crate; display text in the diplomacy, map and standings views.
 - **C2:** the crate-wide `allow(dead_code)` until the desktop views leave the crate.
 - **C4:** event-based notices need an owner decision.

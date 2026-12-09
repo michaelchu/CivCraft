@@ -57,7 +57,7 @@ fn span_means(
     let mut totals = BTreeMap::<String, f64>::new();
     for profile in &detailed {
         for span in &profile.spans {
-            *totals.entry(span.name.clone()).or_default() += extract(span);
+            *totals.entry(span.name.clone().into_owned()).or_default() += extract(span);
         }
     }
     for total in totals.values_mut() {
@@ -74,7 +74,7 @@ fn operation_means(profiles: &[TurnProfile]) -> BTreeMap<String, f64> {
     let mut totals = BTreeMap::<String, f64>::new();
     for profile in &detailed {
         for (name, &count) in &profile.operations {
-            *totals.entry(name.clone()).or_default() += count as f64;
+            *totals.entry(name.clone().into_owned()).or_default() += count as f64;
         }
     }
     for total in totals.values_mut() {

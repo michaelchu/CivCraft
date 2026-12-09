@@ -163,6 +163,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "civcraft-profile-schema"
+version = "0.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "civcraft-rules"
 version = "0.6.0"
 dependencies = [
@@ -189,6 +197,7 @@ version = "0.6.0"
 dependencies = [
  "bincode",
  "civcraft-mapgen",
+ "civcraft-profile-schema",
  "civcraft-rules",
  "serde",
  "serde_json",
@@ -198,6 +207,7 @@ dependencies = [
 name = "civcraft-tools"
 version = "0.6.0"
 dependencies = [
+ "civcraft-profile-schema",
  "serde",
  "serde_json",
 ]

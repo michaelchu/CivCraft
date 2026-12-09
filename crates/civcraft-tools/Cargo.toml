@@ -12,5 +12,6 @@ name = "profile_diff"
 path = "src/profile_diff.rs"
 
 [dependencies]
+civcraft-profile-schema = { path = "../civcraft-profile-schema" }
 serde.workspace = true
 serde_json.workspace = true

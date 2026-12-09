@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/civcraft-rules",
+    "crates/civcraft-profile-schema",
     "crates/civcraft-mapgen",
     "crates/civcraft-sim",
     "crates/civcraft-scenarios",

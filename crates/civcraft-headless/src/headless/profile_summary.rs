@@ -21,11 +21,11 @@ fn profiled_seconds(profiles: &[TurnProfile]) -> f64 {
         .sum()
 }
 
-fn span_totals(profiles: &[TurnProfile]) -> Vec<(&'static str, Totals)> {
-    let mut totals = BTreeMap::<&'static str, Totals>::new();
+fn span_totals(profiles: &[TurnProfile]) -> Vec<(&str, Totals)> {
+    let mut totals = BTreeMap::<&str, Totals>::new();
     for profile in profiles {
         for span in &profile.spans {
-            let total = totals.entry(span.name).or_default();
+            let total = totals.entry(span.name.as_ref()).or_default();
             total.calls += span.calls;
             total.inclusive_seconds += span.inclusive_seconds;
             total.exclusive_seconds += span.exclusive_seconds;
@@ -37,11 +37,11 @@ fn span_totals(profiles: &[TurnProfile]) -> Vec<(&'static str, Totals)> {
     ordered
 }
 
-fn operation_totals(profiles: &[TurnProfile]) -> Vec<(&'static str, u64)> {
-    let mut totals = BTreeMap::<&'static str, u64>::new();
+fn operation_totals(profiles: &[TurnProfile]) -> Vec<(&str, u64)> {
+    let mut totals = BTreeMap::<&str, u64>::new();
     for profile in profiles {
-        for (&name, &count) in &profile.operations {
-            *totals.entry(name).or_default() += count;
+        for (name, &count) in &profile.operations {
+            *totals.entry(name.as_ref()).or_default() += count;
         }
     }
     let mut ordered: Vec<_> = totals.into_iter().collect();
@@ -121,7 +121,7 @@ mod tests {
     use super::*;
     use crate::sim::trace::SpanProfile;
 
-    fn profile(turn: i32, spans: Vec<SpanProfile>, seconds: f64) -> TurnProfile {
+    fn profile(turn: i64, spans: Vec<SpanProfile>, seconds: f64) -> TurnProfile {
         TurnProfile {
             turn,
             details_recorded: true,
@@ -130,13 +130,13 @@ mod tests {
             elapsed_seconds: seconds,
             phases: Vec::new(),
             spans,
-            operations: BTreeMap::from([("ops.a", 2)]),
+            operations: BTreeMap::from([("ops.a".into(), 2)]),
         }
     }
 
     fn span(name: &'static str, calls: u64, inclusive: f64, exclusive: f64) -> SpanProfile {
         SpanProfile {
-            name,
+            name: name.into(),
             calls,
             inclusive_seconds: inclusive,
             exclusive_seconds: exclusive,

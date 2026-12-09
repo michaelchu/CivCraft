@@ -33,12 +33,18 @@ fn load(path: &str) -> Result<Side, String> {
         side.turns += 1;
         side.seconds += profile.elapsed_seconds;
         for span in &profile.spans {
-            let total = side.spans.entry(span.name.clone()).or_default();
+            let total = side
+                .spans
+                .entry(span.name.clone().into_owned())
+                .or_default();
             total.calls += span.calls;
             total.exclusive_seconds += span.exclusive_seconds;
         }
         for (name, &count) in &profile.operations {
-            *side.operations.entry(name.clone()).or_default() += count;
+            *side
+                .operations
+                .entry(name.clone().into_owned())
+                .or_default() += count;
         }
     }
     if side.turns == 0 {
