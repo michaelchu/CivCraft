@@ -432,7 +432,7 @@ impl Simulation {
 
     /// Runs Freeciv's redundant-building and solvency sales before city
     /// production choices are calculated.
-    pub fn manage_ai_city_sales(&mut self, owner: usize) {
+    pub(in crate::sim) fn manage_ai_city_sales(&mut self, owner: usize) {
         self.ai_sell_redundant_city_buildings(owner);
         self.ai_sell_for_solvency(owner);
     }
