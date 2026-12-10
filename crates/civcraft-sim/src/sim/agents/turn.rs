@@ -99,6 +99,11 @@ impl Simulation {
         self.manage_ai_city_sales(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.domestic_tech_wants");
+        let cities = &self.cities;
+        self.ai
+            .memory
+            .city_advice
+            .retain_cities(|id| cities.iter().any(|city| city.id == id));
         self.record_ai_domestic_tech_wants(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.city_defenses");

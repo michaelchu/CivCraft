@@ -9,6 +9,8 @@ mod advisor_threats;
 pub(in crate::sim) use advisor_threats::advisor_wall_value;
 mod caches;
 pub(in crate::sim) use caches::AdvisorCaches;
+mod city_advice;
+pub(in crate::sim) use city_advice::{CityAdvice, CityAdvisorMemo};
 mod planning;
 #[cfg(test)]
 use advisor_buildings::DefenseEffectContext;

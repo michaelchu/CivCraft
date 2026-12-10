@@ -15,6 +15,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+pub(in crate::sim) mod city_record;
 mod schema;
 use schema::SavedCampaign;
 

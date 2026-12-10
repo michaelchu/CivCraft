@@ -27,4 +27,6 @@ pub(in crate::sim) struct AiMemory {
     pub(in crate::sim) ferries: ferries::FerryRegistry,
     pub(in crate::sim) government_cache:
         std::collections::BTreeMap<usize, government::GovernmentAdvisorCache>,
+    /// Each city's stable production and technology advice.
+    pub(in crate::sim) city_advice: super::advisors::CityAdvice,
 }

@@ -23,12 +23,12 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     game.reconcile_city_workers();
     let city = game.cities()[0].clone();
     let early = game.cached_settlement_choice(&city, None);
-    let cached = game.cities()[0].settlement_advice_cache();
+    let cached = game.settlement_advice_cache(city.id);
     for _ in 0..30 {
         WorldBuilder::new(game).unit(1, UnitKind::Settler, (city.x, city.y));
     }
     let backlog = game.cached_settlement_choice(&city, None);
-    let fresh_pressure = backlog.is_none() && game.cities()[0].settlement_advice_cache() == cached;
+    let fresh_pressure = backlog.is_none() && game.settlement_advice_cache(city.id) == cached;
     WorldBuilder::new(game).clear_units();
     let recovered = game.cached_settlement_choice(&city, None);
     let recovered = recovered.zip(early).is_some_and(|(a, b)| a.want == b.want);

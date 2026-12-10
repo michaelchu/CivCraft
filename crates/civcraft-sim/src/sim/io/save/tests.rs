@@ -865,3 +865,34 @@ fn save_bytes_match_golden() {
         "encoded save layout changed; see the comment on GOLDEN_SAVE_LEN"
     );
 }
+
+/// The AI's city advice lives outside `City` but is saved in the city record,
+/// so every field must come back for the city it belongs to.
+#[test]
+fn city_advice_memos_survive_reload_for_their_own_cities() {
+    use crate::sim::Production;
+    use crate::sim::advisors::CityAdvisorMemo;
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let advised = game.create_city(1, 10, 20);
+    let unadvised = game.create_city(1, 20, 20);
+    let memo = CityAdvisorMemo {
+        building_choice: Some((Production::Building(Building::TEMPLE), 12.5)),
+        building_next: 7,
+        settlement_choice: Some((Production::Unit(crate::sim::UnitKind::Settler), 3.25)),
+        settlement_next: 9,
+        domestic_tech_wants: Some(vec![(crate::sim::Tech::MAP_MAKING, 42)]),
+        domestic_tech_rates: [30, 50, 20],
+        domestic_tech_next: 11,
+    };
+    *game.ai.memory.city_advice.entry(advised) = memo.clone();
+    let path = temporary_save("city-advice-memo");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.city_advice(advised), Some(&memo));
+    assert_eq!(
+        loaded.city_advice(unadvised),
+        Some(&CityAdvisorMemo::default())
+    );
+    assert!(loaded.ai.memory.city_advice.get(unadvised).is_none());
+}

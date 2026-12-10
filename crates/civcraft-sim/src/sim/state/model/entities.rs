@@ -340,24 +340,9 @@ pub struct City {
     pub(in crate::sim) protected_shields: i32,
     pub(in crate::sim) production_before_switch: Option<(Production, i32)>,
     pub buildings: Vec<Building>,
-    /// Slow-changing production-advisor results. Freeciv persists the
-    /// equivalent building/founder wants and their next evaluation turns so
-    /// loading a campaign neither causes a CPU spike nor changes AI cadence.
-    #[serde(default)]
-    pub(in crate::sim) ai_building_choice: Option<(Production, f64)>,
-    #[serde(default)]
-    pub(in crate::sim) ai_building_next: i32,
-    #[serde(default)]
-    pub(in crate::sim) ai_settlement_choice: Option<(Production, f64)>,
-    #[serde(default)]
-    pub(in crate::sim) ai_settlement_next: i32,
-    /// Per-city Freeciv-style cached domestic building tech feedback.
-    #[serde(default)]
-    pub(in crate::sim) ai_domestic_tech_wants: Option<Vec<(Tech, i32)>>,
-    #[serde(default)]
-    pub(in crate::sim) ai_domestic_tech_rates: [i32; 3],
-    #[serde(default)]
-    pub(in crate::sim) ai_domestic_tech_next: i32,
+    // The AI's stable advice for this city lives in `ai::AiState` (see
+    // `agents/advisors/city_advice.rs`); the save writes it between
+    // `buildings` and `drafts`, where it used to be a field.
     /// Turns on which citizens were drafted, while still resented.
     #[serde(default)]
     pub(in crate::sim) drafts: Vec<i32>,
@@ -411,13 +396,6 @@ impl City {
             protected_shields: 0,
             production_before_switch: None,
             buildings: Vec::new(),
-            ai_building_choice: None,
-            ai_building_next: 0,
-            ai_settlement_choice: None,
-            ai_settlement_next: 0,
-            ai_domestic_tech_wants: None,
-            ai_domestic_tech_rates: [0; 3],
-            ai_domestic_tech_next: 0,
         }
     }
 
@@ -521,14 +499,6 @@ impl Player {
                     "Rebel Council".to_owned()
                 }
             })
-    }
-}
-
-impl City {
-    /// Read-only advisor cache diagnostics for deterministic scenario checks.
-    #[cfg(any(test, feature = "scenarios"))]
-    pub fn settlement_advice_cache(&self) -> (i32, Option<(Production, f64)>) {
-        (self.ai_settlement_next, self.ai_settlement_choice)
     }
 }
 
