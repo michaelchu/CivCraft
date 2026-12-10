@@ -86,14 +86,13 @@ impl Simulation {
     }
 
     pub(crate) fn unit_visible_to_human(&self, unit: &Unit) -> bool {
-        let tile = self.tile(unit.x, unit.y);
         let allied = unit.owner == HUMAN;
         // The human map shows city defenders whenever current sight permits it.
         allied
-            || (tile.visible
+            || (self.human_sees_at(unit.x, unit.y)
                 && unit.transport.is_none()
                 && (!self.unit_vision_layer_for(unit.kind).requires_detection()
-                    || tile.stealth_visible))
+                    || self.human_detects_stealth_at(unit.x, unit.y)))
     }
 }
 

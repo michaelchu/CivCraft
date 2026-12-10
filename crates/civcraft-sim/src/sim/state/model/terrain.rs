@@ -50,6 +50,21 @@ pub(in crate::sim) struct TileYieldState {
 }
 
 impl Tile {
+    /// A per-player memory copy of this live tile: known, but not in sight.
+    /// Native `server/maphand.c` keeps a player's private tile the same way.
+    pub(in crate::sim) fn memory_snapshot(&self) -> Tile {
+        let mut snapshot = self.clone();
+        snapshot.seen = true;
+        snapshot.visible = false;
+        snapshot.stealth_visible = false;
+        snapshot
+    }
+
+    /// Whether this tile has the view flags that [`Tile::memory_snapshot`] sets.
+    pub(in crate::sim) fn is_memory_snapshot(&self) -> bool {
+        self.seen && !self.visible && !self.stealth_visible
+    }
+
     /// Applies a terrain change (cultivate/plant/transform) and clears any tile
     /// improvements or features that are no longer valid on `target`.
     pub(in crate::sim) fn apply_terrain_change(&mut self, target: Terrain) {
