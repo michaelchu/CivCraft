@@ -246,7 +246,7 @@ fn box_change(word: usize) -> Option<Change> {
         7 => Toggle::DisorderPopup,
         10 => Toggle::BuildOrders,
         2 => Toggle::CapitalGovernorDefault,
-        29 => Toggle::RepeatUnits,
+        30 => Toggle::RepeatUnits,
         22 => Toggle::TeamDisc,
         _ => return None,
     };
@@ -470,7 +470,10 @@ mod tests {
             box_change(2),
             Some(Change::Toggle(Toggle::CapitalGovernorDefault))
         );
-        assert_eq!(box_change(29), Some(Change::Toggle(Toggle::RepeatUnits)));
+        // Word 30 is "Always Build Previously Built Unit"; the two Cancel
+        // Orders boxes before it are not built.
+        assert_eq!(box_change(30), Some(Change::Toggle(Toggle::RepeatUnits)));
+        assert_eq!(box_change(29), None);
         assert_eq!(box_change(28), None);
     }
 
