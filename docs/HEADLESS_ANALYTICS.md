@@ -254,15 +254,16 @@ done
 ```
 
 To test recovery directly, run `city-governor-food-shock` and
-`city-governor-food-shock-control` for one turn. Both start with the capital
-working tiles that have just lost their food yields. Replacement tiles
+`city-governor-food-shock-control` for one turn. Both start with the size-three
+capital working tiles that have just lost their food yields. Replacement tiles
 remain available. The governed arm must apply nonnegative food in the
 first city turn, and the control must apply a deficit. This checks the
 actual city result after reassignment.
 
 To test unrest handling, run `city-governor-unrest-shock` and
 `city-governor-unrest-shock-control` with the same seed for one turn. Both
-start with two size-five human cities on grassland. The report records whether
+start with a size-three human city working three grassland tiles (its two
+Regent content citizens cannot hold three workers) and a size-one neighbour. The report records whether
 the target city forecasts disorder before turn processing and whether any city
 enters disorder after processing. The governed case must start with a disorder
 risk and finish without disorder; the control must exhibit disorder. This
