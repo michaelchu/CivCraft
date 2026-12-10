@@ -356,6 +356,15 @@ impl Game {
                 .collect();
             self.set_unit_selection(remaining, active.filter(|selected| *selected != id));
         }
+        // A unit that has spent its last move is no longer active.
+        if self.play.selection.unit == Some(id)
+            && self
+                .sim
+                .unit_moves_left_view(id)
+                .is_some_and(|moves_left| moves_left <= 0)
+        {
+            self.select_next_unit();
+        }
         true
     }
 
@@ -487,6 +496,12 @@ impl Game {
         {
             self.focus_camera_on(x, y);
         }
+    }
+
+    fn has_moves_left(&self, id: u32) -> bool {
+        self.sim
+            .unit_moves_left_view(id)
+            .is_some_and(|moves_left| moves_left > 0)
     }
 
     /// Selects `id` as the active unit and brings it into view, as for the next unit in turn.
@@ -1115,6 +1130,89 @@ mod tests {
             .unwrap();
         assert!(waited.moves_left > 0);
         assert_eq!(waited.state, UnitState::Idle);
+    }
+
+    #[test]
+    fn a_unit_that_spends_its_last_move_is_no_longer_selected() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let id = game
+            .sim
+            .selectable_unit_ids_view()
+            .next()
+            .expect("human unit with movement remaining");
+        game.play.selection.unit = Some(id);
+        let mut exhausted = false;
+        for direction in 0..8 {
+            if game.move_selected(Command::MoveByDirection(id, direction), id)
+                && game.sim.unit_moves_left_view(id) == Some(0)
+            {
+                exhausted = true;
+                break;
+            }
+        }
+        assert!(exhausted, "no direction used up the unit's moves");
+        assert_ne!(game.play.selection.unit, Some(id));
+    }
+
+    #[test]
+    fn a_grouped_unit_that_spends_its_last_move_is_no_longer_active() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
+        units.sort_unstable();
+        assert!(units.len() >= 2);
+        let id = units[0];
+        game.set_unit_selection(vec![units[0], units[1]], Some(id));
+        let mut exhausted = false;
+        for direction in 0..8 {
+            if game.move_selected(Command::MoveByDirection(id, direction), id)
+                && game.sim.unit_moves_left_view(id) == Some(0)
+            {
+                exhausted = true;
+                break;
+            }
+        }
+        assert!(exhausted, "no direction used up the unit's moves");
+        assert_ne!(game.play.selection.unit, Some(id));
+    }
+
+    #[test]
+    fn a_group_go_to_hands_the_focus_to_the_next_unit() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
+        units.sort_unstable();
+        assert!(units.len() >= 2);
+        let (active, mate) = (units[0], units[1]);
+        game.set_unit_selection(vec![active, mate], Some(active));
+        let (x, y) = game.sim.unit_position_view(active).unwrap();
+        game.play.targeting = TargetingMode::Goto;
+        game.click_map_tile(Vec2::ZERO, x + 2, y);
+        assert_ne!(game.play.selection.unit, Some(active));
+        assert!(game.play.selection.units.len() <= 1);
+    }
+
+    #[test]
+    fn automating_the_active_unit_deselects_it() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let id = game
+            .sim
+            .selectable_unit_ids_view()
+            .find(|&id| {
+                game.sim
+                    .unit_action_view(id)
+                    .is_some_and(|view| view.automate)
+            })
+            .expect("human unit that can be automated");
+        game.play.selection.unit = Some(id);
+        game.perform_action(UiAction::Automate);
+        assert_ne!(game.play.selection.unit, Some(id));
     }
 
     #[test]

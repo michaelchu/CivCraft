@@ -286,7 +286,17 @@ impl Game {
         {
             return;
         }
+        let active = self.play.selection.unit;
+        let had_moves = active.is_some_and(|id| self.has_moves_left(id));
         self.dispatch_action(action);
+        // An order that spent the active unit's last move hands the focus on.
+        if had_moves
+            && let Some(id) = active
+            && self.play.selection.unit == Some(id)
+            && !self.has_moves_left(id)
+        {
+            self.select_next_unit();
+        }
     }
 
     fn dispatch_action(&mut self, action: UiAction) {
@@ -504,8 +514,12 @@ impl Game {
                 }
             }
             UiAction::Automate => {
-                if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::Automate(id));
+                if let Some(id) = self.play.selection.unit
+                    && self.sim.apply(Command::Automate(id))
+                    // Automation acts at once and takes the unit out of the cycle.
+                    && !self.sim.selectable_unit_ids_view().any(|unit| unit == id)
+                {
+                    self.select_next_unit();
                 }
             }
 

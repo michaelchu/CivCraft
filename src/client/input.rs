@@ -74,10 +74,8 @@ impl Game {
         if shift_down && self.pan_camera_with_arrows() {
             return;
         }
-        if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key())
-            && self.move_selected(Command::MoveByDirection(id, direction), id)
-        {
-            self.select_next_if_exhausted(id);
+        if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
+            self.move_selected(Command::MoveByDirection(id, direction), id);
         }
     }
 
@@ -377,16 +375,6 @@ impl Game {
             .map(|(direction, _)| *direction)
     }
 
-    fn select_next_if_exhausted(&mut self, id: u32) {
-        let exhausted = self
-            .sim
-            .unit_moves_left_view(id)
-            .is_none_or(|moves_left| moves_left <= 0);
-        if exhausted {
-            self.select_next_unit();
-        }
-    }
-
     pub(super) fn viewport_rect() -> Rect {
         Rect::new(0.0, 0.0, screen_width(), screen_height())
     }
@@ -657,8 +645,10 @@ impl Game {
             if !self.play.selection.units.contains(&unit_id) {
                 self.set_unit_selection(vec![unit_id], Some(unit_id));
             }
-            let group_order = self.play.selection.units.len() > 1;
-            if self.move_selected_to(x, y, unit_id) && !group_order {
+            if self.move_selected_to(x, y, unit_id)
+                // Spending its last move may already have moved the focus on.
+                && self.play.selection.unit == Some(unit_id)
+            {
                 self.select_next_unit();
             }
         }
@@ -701,7 +691,7 @@ impl Game {
     }
 
     /// A left press on tile (x, y): begin a press, or finish the active targeting mode.
-    fn click_map_tile(&mut self, mouse: Vec2, x: i32, y: i32) {
+    pub(super) fn click_map_tile(&mut self, mouse: Vec2, x: i32, y: i32) {
         match self.play.targeting {
             TargetingMode::None => {
                 let stack = self.sim.human_units_at_view(x, y);
@@ -729,10 +719,10 @@ impl Game {
             TargetingMode::Rebase => self.perform_action(UiAction::RebaseTo(x, y)),
             TargetingMode::Recon => self.perform_action(UiAction::ReconTo(x, y)),
             TargetingMode::Goto => {
-                let group_order = self.play.selection.units.len() > 1;
                 if let Some(id) = self.play.selection.unit
                     && self.move_selected_to(x, y, id)
-                    && !group_order
+                    // Spending its last move may already have moved the focus on.
+                    && self.play.selection.unit == Some(id)
                 {
                     self.select_next_unit();
                 }
