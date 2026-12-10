@@ -378,6 +378,13 @@ impl Simulation {
         connected
     }
 
+    /// Whether `resource` reaches the city over its trade network (Civ III
+    /// domestic trade, imports included). Read-only, for views and reports.
+    pub fn city_has_connected_resource(&self, city_id: CityId, resource: Resource) -> bool {
+        self.city(city_id)
+            .is_some_and(|city| self.resource_connected_to_city(city, resource))
+    }
+
     /// Every resource on the city's trade network. While advisors run, the
     /// network is flooded once per city and pass instead of once per question.
     pub(in crate::sim) fn connected_resources(&self, city: &City) -> std::sync::Arc<[Resource]> {
