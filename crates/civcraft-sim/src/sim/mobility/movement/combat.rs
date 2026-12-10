@@ -178,6 +178,23 @@ impl Simulation {
         self.defense_power_with_attacker(&unit, x, y, None, None)
     }
 
+    /// Freeciv `get_fortified_defense_power(NULL, unit)`: defense with no
+    /// attacker (so no Defend_Bonus) and the fortified stage applied when the
+    /// unit can fortify. The AI's garrison rating reads this so its terrain,
+    /// river and fortification steps are the ones combat uses.
+    pub(in crate::sim) fn fortified_defense_power_without_attacker(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+    ) -> i32 {
+        let mut fortified = unit.clone();
+        if unit.kind.can_fortify() {
+            fortified.state = crate::sim::UnitState::Fortified;
+        }
+        self.defense_power_with_attacker(&fortified, x, y, None, None)
+    }
+
     pub(in crate::sim) fn defense_power_with_building(
         &self,
         unit: &Unit,

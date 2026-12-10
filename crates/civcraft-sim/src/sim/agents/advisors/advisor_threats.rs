@@ -1,13 +1,8 @@
 //! Advisor assessment of military threats and urgency.
 
-use super::super::{
-    Base, CITY_DEFEND_BONUS, EIGHT_WAY_DIRS, EffectKind, FORTIFY_DEFENSE_BONUS,
-    LARGE_CITY_DEFEND_BONUS, LARGE_CITY_SIZE, Unit, apply_percent_bonus, campaign_move_fragments,
-    percent_of,
-};
+use super::super::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments, percent_of};
 use super::{
-    ADVISOR_POWER_DIVIDER, Building, City, GuardCityAssessment, POWER_FACTOR, Simulation,
-    UnitClass, UnitFlag, UnitKind,
+    ADVISOR_POWER_DIVIDER, City, GuardCityAssessment, POWER_FACTOR, Simulation, UnitFlag, UnitKind,
 };
 use crate::sim::movement_rules::MovementRules;
 
@@ -443,41 +438,15 @@ impl Simulation {
         turns
     }
 
+    /// Freeciv `assess_danger`'s `get_unittype_bonus(.., EFT_DEFEND_BONUS)`
+    /// for `attacker` at the city tile. It is the very evaluation real combat
+    /// applies (`defend_bonus_against`): the effect table's RULE city-size
+    /// steps (Town 0, City +50, Metropolis +100), Walls (+50, towns only,
+    /// against Ground), Civil Defense, Coastal Fortress against ships, the
+    /// Great Wall's continent Walls, base extras, SAM and SDI. The advisor keeps
+    /// no numbers of its own.
     pub(in crate::sim) fn advisor_city_defend_bonus(&self, city: &City, attacker: UnitKind) -> i32 {
-        let aerial = attacker.is_aircraft();
-        let naval = attacker.is_naval();
-        let mut bonus = if aerial {
-            match self.tile(city.x, city.y).base {
-                Some(Base::Airstrip | Base::Fortress) => 50,
-                Some(Base::Airbase) => 100,
-                _ => 0,
-            }
-        } else {
-            self.tile(city.x, city.y)
-                .base
-                .map_or(0, Base::defense_bonus)
-        };
-        if !aerial && !naval {
-            bonus += CITY_DEFEND_BONUS;
-            if city.has_building(Building::CITY_WALLS) {
-                bonus += 100;
-            }
-            if self.has_active_wonder(city.owner, Building::GREAT_WALL) {
-                bonus += 50;
-            }
-        }
-        if !aerial && city.size >= LARGE_CITY_SIZE {
-            bonus += LARGE_CITY_DEFEND_BONUS;
-        }
-        if naval && city.has_building(Building::COASTAL_DEFENSE) {
-            bonus += 100;
-        }
-        // SDI supplies Nuke_Proof, not Defend_Bonus. Missiles also have
-        // their own class, outside both SAM Air/Helicopter effects.
-        if aerial && !attacker.is_missile() && city.has_building(Building::SAM_BATTERY) {
-            bonus += 100;
-        }
-        bonus
+        self.defend_bonus_against(city.owner, attacker, city.x, city.y, None)
     }
 
     /// Source assess_danger and assess_defense_quadratic, with normal AI's
@@ -698,26 +667,11 @@ impl Simulation {
             return 0;
         }
         let stats = unit.kind.stats();
-        let mut power = unit.veteran_defense_power();
-        if !unit.kind.is_aircraft()
-            && !unit.kind.is_naval()
-            && unit.kind.unit_class() != UnitClass::BigLand
-        {
-            power = apply_percent_bonus(power, self.tile(city.x, city.y).terrain.defense_bonus());
-        }
-        // With attacker==NULL native deliberately skips Defend_Bonus
-        // effects. Natural River defense remains an extra bonus, only
-        // for native Land/Small Land classes (not Big Land or Sea).
-        if self.tile(city.x, city.y).river
-            && !unit.kind.is_aircraft()
-            && !unit.kind.is_naval()
-            && unit.kind.unit_class() != UnitClass::BigLand
-        {
-            power = apply_percent_bonus(power, 25);
-        }
-        if unit.kind.can_fortify() {
-            power = apply_percent_bonus(power, FORTIFY_DEFENSE_BONUS);
-        }
+        // Freeciv base_assess_defense_unit: get_fortified_defense_power(NULL,
+        // unit), the combat defense power with no attacker (so no
+        // Defend_Bonus) and the fortified stage applied. Terrain, river and
+        // fortification come from the same ruleset reads as real combat.
+        let power = self.fortified_defense_power_without_attacker(unit, city.x, city.y);
         let mut rating = power * unit.hp;
         if unit.kind.has_flag(UnitFlag::BadCityDefender) {
             rating = rating * stats.firepower.min(1) / 2;

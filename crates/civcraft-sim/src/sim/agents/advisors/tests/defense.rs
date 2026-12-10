@@ -281,3 +281,238 @@ fn direct_attack_forecasts_use_attack_stats_and_sam_excludes_missiles() {
             .has_ai_strategy(crate::sim::unit_catalog::UnitAiStrategy::TacticalNuke)
     );
 }
+
+/// R1: the AI's city-defense estimate is the DefendBonus real combat applies.
+/// Expected values come from conquests.biq RULE town/city/metropolis defence
+/// 0/50/100 (sizes <=6, <=12, >=13), BLDG Walls `defenceBonus` 50 (towns
+/// only, Civilopedia BLDG_Walls), Civil Defense 50 (Civilopedia
+/// BLDG_Civil_Defense), Coastal Fortress `navalDefenceBonus` 50, The Great
+/// Wall `gainOnContinent` Walls, and the effect table's base/SAM/SDI rows.
+/// Each case also checks the estimate against the defense power combat
+/// computes for a defender in the city, so the two cannot drift apart again.
+#[test]
+fn advisor_city_defense_estimate_matches_combat_defense() {
+    use super::super::super::{Base, apply_percent_bonus};
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (x, y) = (20, 20);
+    let tile = game.tile_mut(x, y);
+    tile.terrain = Terrain::Grassland;
+    tile.river = false;
+    tile.river_edges = 0;
+    tile.base = None;
+    game.create_city(1, x, y);
+
+    struct Case {
+        size: i32,
+        buildings: &'static [Building],
+        base: Option<Base>,
+        expected: &'static [(UnitKind, i32)],
+    }
+    let cases = [
+        // Town: RULE townDefenceBonus 0.
+        Case {
+            size: 3,
+            buildings: &[],
+            base: None,
+            expected: &[
+                (UnitKind::Swordsman, 0),
+                (UnitKind::Frigate, 0),
+                (UnitKind::Bomber, 0),
+            ],
+        },
+        // Walls +50 against land units in a town only.
+        Case {
+            size: 3,
+            buildings: &[Building::CITY_WALLS],
+            base: None,
+            expected: &[
+                (UnitKind::Swordsman, 50),
+                (UnitKind::Frigate, 0),
+                (UnitKind::Bomber, 0),
+            ],
+        },
+        // Walls and Civil Defense add up in a town.
+        Case {
+            size: 3,
+            buildings: &[Building::CITY_WALLS, Building::CIVIL_DEFENSE],
+            base: None,
+            expected: &[(UnitKind::Swordsman, 100)],
+        },
+        // City: RULE cityDefenceBonus 50; Walls no longer count.
+        Case {
+            size: 8,
+            buildings: &[Building::CITY_WALLS],
+            base: None,
+            expected: &[
+                (UnitKind::Swordsman, 50),
+                (UnitKind::Frigate, 50),
+                (UnitKind::Bomber, 0),
+            ],
+        },
+        // Metropolis: RULE metropolisDefenceBonus 100.
+        Case {
+            size: 13,
+            buildings: &[],
+            base: None,
+            expected: &[(UnitKind::Swordsman, 100), (UnitKind::Bomber, 0)],
+        },
+        // Coastal Fortress +50 against ships only.
+        Case {
+            size: 3,
+            buildings: &[Building::COASTAL_DEFENSE],
+            base: None,
+            expected: &[
+                (UnitKind::Swordsman, 0),
+                (UnitKind::Frigate, 50),
+                (UnitKind::Galley, 50),
+            ],
+        },
+        // The Great Wall acts as Walls in its continent's towns, never twice.
+        Case {
+            size: 3,
+            buildings: &[Building::GREAT_WALL],
+            base: None,
+            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Frigate, 0)],
+        },
+        Case {
+            size: 3,
+            buildings: &[Building::GREAT_WALL, Building::CITY_WALLS],
+            base: None,
+            expected: &[(UnitKind::Swordsman, 50)],
+        },
+        // SAM Battery against Air/Helicopter, SDI against missiles.
+        Case {
+            size: 3,
+            buildings: &[Building::SAM_BATTERY, Building::SDI_DEFENSE],
+            base: None,
+            expected: &[
+                (UnitKind::Bomber, 100),
+                (UnitKind::Helicopter, 100),
+                (UnitKind::CruiseMissile, 100),
+                (UnitKind::Swordsman, 0),
+            ],
+        },
+        // Effect table airbase_defense (all) and airstrip_defense (Aerial).
+        Case {
+            size: 3,
+            buildings: &[],
+            base: Some(Base::Airbase),
+            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Bomber, 100)],
+        },
+    ];
+
+    let attackers = [
+        UnitKind::Swordsman,
+        UnitKind::Knight,
+        UnitKind::Frigate,
+        UnitKind::Galley,
+        UnitKind::Bomber,
+        UnitKind::Helicopter,
+        UnitKind::CruiseMissile,
+    ];
+    for (index, case) in cases.iter().enumerate() {
+        game.tile_mut(x, y).base = case.base;
+        let city = game.cities.last_mut().unwrap();
+        city.size = case.size;
+        city.buildings.clear();
+        city.buildings.extend(case.buildings.iter().copied());
+        let city = game.cities.last().unwrap().clone();
+        for &(attacker, expected) in case.expected {
+            assert_eq!(
+                game.advisor_city_defend_bonus(&city, attacker),
+                expected,
+                "case {index}: {attacker:?}"
+            );
+        }
+        let defender = game.make_unit(0, 1, UnitKind::Musketman, x, y);
+        let undefended = game.virtual_defense_power(1, UnitKind::Musketman, x, y);
+        for attacker in attackers {
+            let estimate = game.advisor_city_defend_bonus(&city, attacker);
+            assert_eq!(
+                game.defense_power_against(&defender, x, y, attacker),
+                apply_percent_bonus(undefended, estimate),
+                "case {index}: combat and the advisor disagree against {attacker:?}"
+            );
+        }
+    }
+}
+
+/// R1: the garrison rating is Freeciv's `get_fortified_defense_power(NULL,
+/// unit)`, the combat defense with no attacker, fortified. Terrain (TERR
+/// Hills 50), river (RULE riverDefensiveBonus 25) and fortification (RULE
+/// fortificationsDefenceBonus 25) come from combat's own ruleset reads.
+#[test]
+fn garrison_rating_uses_the_combat_fortified_defense() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (x, y) = (20, 20);
+    let tile = game.tile_mut(x, y);
+    tile.terrain = Terrain::Hills;
+    tile.river = true;
+    tile.base = None;
+    game.create_city(1, x, y);
+    let city = game.cities[0].clone();
+    for kind in [
+        UnitKind::Spearman,
+        UnitKind::Musketman,
+        UnitKind::Cannon,
+        UnitKind::Catapult,
+    ] {
+        let unit = game.make_unit(0, 1, kind, x, y);
+        let combat = game.virtual_defense_power(1, kind, x, y);
+        let fortified_power = game.fortified_defense_power_without_attacker(&unit, x, y);
+        assert!(fortified_power >= combat, "{kind:?}");
+        let stats = kind.stats();
+        let mut expected = fortified_power * unit.hp;
+        if kind.has_flag(UnitFlag::BadCityDefender) {
+            expected = expected * stats.firepower.min(1) / 2;
+        } else {
+            expected *= stats.firepower;
+        }
+        assert_eq!(
+            game.advisor_garrison_defense_rating(&city, &unit),
+            expected / super::super::ADVISOR_POWER_DIVIDER,
+            "{kind:?}"
+        );
+    }
+    // A fortified Spearman on Hills with a river: +50% Hills, then +25%
+    // river, then +25% fortified, each an integer stage as in combat.
+    let spearman = game.make_unit(0, 1, UnitKind::Spearman, x, y);
+    let base = spearman.veteran_defense_power();
+    let expected = base * 150 / 100;
+    let expected = expected + expected * 25 / 100;
+    let expected = expected * 125 / 100;
+    assert_eq!(
+        game.fortified_defense_power_without_attacker(&spearman, x, y),
+        expected
+    );
+}
+
+/// R1: the advisor and the base model keep no private DefendBonus copy. A
+/// reintroduced hand-written city or base bonus would fail here.
+#[test]
+fn defense_estimates_hold_no_private_defend_bonus_copy() {
+    let advisor = include_str!("../advisor_threats.rs");
+    for needle in [
+        "Building::CITY_WALLS",
+        "Building::COASTAL_DEFENSE",
+        "Building::SAM_BATTERY",
+        "Building::GREAT_WALL",
+        "CITY_DEFEND_BONUS",
+        "LARGE_CITY",
+        "FORTIFY_DEFENSE_BONUS",
+        "defense_bonus()",
+    ] {
+        assert!(
+            !advisor.contains(needle),
+            "advisor_threats.rs mentions {needle}"
+        );
+    }
+    let bases = include_str!("../../../military/bases.rs");
+    assert!(!bases.contains("fn defense_bonus("));
+    let rules = include_str!("../../../military/combat_rules.rs");
+    assert!(!rules.contains("CITY_DEFEND_BONUS") && !rules.contains("FORTIFY_DEFENSE_BONUS"));
+}

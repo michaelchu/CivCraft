@@ -179,10 +179,7 @@ pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
-use combat_rules::{
-    CITY_DEFEND_BONUS, FORTIFY_DEFENSE_BONUS, LARGE_CITY_DEFEND_BONUS, LARGE_CITY_SIZE,
-    POWER_FACTOR, combat_win_chance, unit_rating,
-};
+use combat_rules::{POWER_FACTOR, combat_win_chance, unit_rating};
 use movement_rules::campaign_move_fragments;
 use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
 // Historical movement fixtures use the original six-fragment scale.
