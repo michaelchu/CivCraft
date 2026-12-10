@@ -552,13 +552,14 @@ fn famine_destroys_size_one_city() {
     assert!(game.found_city(settler));
     game.cities[0].history = 300;
     game.cities[0].food = -100;
+    let history_before = game.players[HUMAN].history;
     game.process_cities();
     assert!(game.cities.iter().all(|city| city.owner != HUMAN));
-    assert_eq!(
-        game.civilization_culture(HUMAN),
-        0,
-        "Freeciv has no retired-city culture ledger after the city is destroyed"
-    );
+    // Famine removal goes through `remove_city_because` like every other city
+    // loss (AD-7), so the destroyed city's culture history stays with the
+    // nation (Civ III culture model, AGENTS.md "core culture").
+    // The city also records this turn's culture before it starves.
+    assert!(game.players[HUMAN].history >= history_before + 300);
 }
 
 #[test]
