@@ -333,6 +333,11 @@ impl Simulation {
     pub(crate) fn unit_index_by_id(&self, id: u32) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
     }
+    /// Finds a live unit by its typed id. The typed entry point later AD-5
+    /// passes migrate `unit_by_id` callers to.
+    pub fn unit(&self, id: UnitId) -> Option<&Unit> {
+        self.unit_by_id(id.get())
+    }
     /// Returns all cities in their stable simulation order.
     pub fn cities(&self) -> &[City] {
         &self.cities
@@ -364,6 +369,11 @@ impl Simulation {
     /// Finds a city's index by its persistent identifier.
     pub fn city_index_by_id(&self, id: u32) -> Option<usize> {
         self.caches.city_index(&self.cities, id)
+    }
+    /// Finds a city by its typed id. The typed entry point later AD-5 passes
+    /// migrate `city_by_id` callers to.
+    pub fn city(&self, id: CityId) -> Option<&City> {
+        self.city_by_id(id.get())
     }
     /// Returns players in their stable slot order.
     pub fn players(&self) -> &[Player] {

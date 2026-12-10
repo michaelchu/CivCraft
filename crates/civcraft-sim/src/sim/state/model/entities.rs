@@ -2,6 +2,7 @@
 
 use super::units::UnitKind;
 use crate::rules::{Building, Tech};
+use crate::sim::state::entity_ids::{CityId, UnitId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum UnitState {
@@ -123,6 +124,12 @@ pub struct Unit {
 }
 
 impl Unit {
+    /// This unit's persistent id as a typed [`UnitId`]. The typed entry
+    /// point later AD-5 passes migrate `.id` readers to.
+    pub fn unit_id(&self) -> UnitId {
+        UnitId::new(self.id)
+    }
+
     pub(in crate::sim) fn new(id: u32, owner: usize, kind: UnitKind, x: i32, y: i32) -> Self {
         let veteran = if kind.conquests_id().is_some() {
             crate::sim::unit_rules::default_experience_rank()
@@ -358,6 +365,12 @@ pub struct City {
 }
 
 impl City {
+    /// This city's persistent id as a typed [`CityId`]. The typed entry
+    /// point later AD-5 passes migrate `.id` readers to.
+    pub fn city_id(&self) -> CityId {
+        CityId::new(self.id)
+    }
+
     pub(in crate::sim) fn new(
         id: u32,
         owner: usize,
