@@ -4,6 +4,7 @@ use super::super::{
     ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
 };
 use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
+use crate::sim::UnitId;
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
 const ROAD_ACTIVITY_INDEX: usize = 10;
@@ -154,8 +155,8 @@ type WorkerDemographics = (
 #[derive(Default)]
 pub(in crate::sim) struct WorkMap {
     // This is native's calloc-per-phase workermap, not save-game state.
-    pub(super) reservations: BTreeMap<(i32, i32), (u32, i32)>,
-    pub(super) orders: BTreeMap<u32, ((i32, i32), WorkKind)>,
+    pub(super) reservations: BTreeMap<(i32, i32), (UnitId, i32)>,
+    pub(super) orders: BTreeMap<UnitId, ((i32, i32), WorkKind)>,
     // Freeciv's infrastructure cache computes city/tile improvement values
     // once for an auto-worker pass. Routing, arrival and reservations remain
     // worker-specific, while these yield projections are shared by every real

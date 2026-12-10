@@ -1,6 +1,7 @@
 //! Capture Units and the bounce of units left on a tile they may not hold.
 
 use super::{ActionId, EffectKind, Simulation, Unit, VisualEvent};
+use crate::sim::UnitId;
 
 impl Simulation {
     fn try_capture_units(&mut self, actor: &Unit, x: i32, y: i32) -> bool {
@@ -92,8 +93,8 @@ impl Simulation {
 
     pub(super) fn bounce_captured_unit_if_needed(
         &mut self,
-        id: u32,
-        remaining_capture_ids: &[u32],
+        id: UnitId,
+        remaining_capture_ids: &[UnitId],
     ) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
@@ -114,7 +115,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn bounce_unit(&mut self, id: u32) {
+    pub(in crate::sim) fn bounce_unit(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -177,7 +178,7 @@ impl Simulation {
 
     pub(in crate::sim) fn try_capture_units_by_id(
         &mut self,
-        actor_id: u32,
+        actor_id: UnitId,
         x: i32,
         y: i32,
     ) -> bool {

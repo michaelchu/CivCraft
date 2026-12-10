@@ -19,6 +19,7 @@ use super::{
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 use std::collections::BTreeMap;
 
 mod activities;
@@ -225,7 +226,7 @@ impl Simulation {
         victim: &Unit,
         owner: usize,
         home: Option<u32>,
-    ) -> u32 {
+    ) -> UnitId {
         self.refresh_diplomatic_contact_at(owner, victim.x, victim.y);
         self.units.retain(|unit| unit.id != victim.id);
         self.trace
@@ -249,7 +250,7 @@ impl Simulation {
         gained.paradropped = victim.paradropped;
         gained.moves_left = victim.moves_left;
         gained.home_city = home;
-        gained.home_order = gained.id;
+        gained.home_order = gained.id.get();
         gained.id
     }
 
@@ -718,7 +719,7 @@ impl Simulation {
     }
 
     /// Civ III eight-direction grid.
-    pub fn direction_for_unit_offset(&self, unit_id: u32, dx: i32, dy: i32) -> Option<usize> {
+    pub fn direction_for_unit_offset(&self, unit_id: UnitId, dx: i32, dy: i32) -> Option<usize> {
         let unit = self.unit_by_id(unit_id)?;
         let destination = self.map_wrap.offset(unit.x, unit.y, dx, dy)?;
         (0..super::topology::EIGHT_WAY_DIRS.len()).find(|&direction| {
@@ -730,7 +731,7 @@ impl Simulation {
     #[cfg(test)]
     pub(in crate::sim) fn try_move_unit_by_offset(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         dx: i32,
         dy: i32,
     ) -> MoveResult {
@@ -741,7 +742,11 @@ impl Simulation {
     }
 
     /// Moves along Civ III's eight-direction grid.
-    pub(in crate::sim) fn try_move_unit(&mut self, unit_id: u32, direction: usize) -> MoveResult {
+    pub(in crate::sim) fn try_move_unit(
+        &mut self,
+        unit_id: UnitId,
+        direction: usize,
+    ) -> MoveResult {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return MoveResult::Blocked;
         };
@@ -756,7 +761,7 @@ impl Simulation {
 
     fn try_move_unit_to(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         nx: i32,
         ny: i32,
         facing: Option<u8>,
@@ -924,7 +929,7 @@ impl Simulation {
 
     pub(in crate::sim) fn enter_tile(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         nx: i32,
         ny: i32,
         cost: i32,
@@ -935,7 +940,7 @@ impl Simulation {
 
     pub(in crate::sim) fn enter_tile_with_conquest_action(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         nx: i32,
         ny: i32,
         cost: i32,

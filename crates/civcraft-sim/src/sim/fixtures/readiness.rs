@@ -1,6 +1,7 @@
 //! Presets for cities and units already in operation and projects in progress.
 
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 use std::collections::BTreeSet;
 
 use super::WorldBuilder;
@@ -89,14 +90,14 @@ impl WorldBuilder<'_> {
     }
 
     /// Board co-located cargo through the same transport checks as a normal order.
-    pub fn load_cargo(&mut self, passenger: u32, carrier: u32) {
+    pub fn load_cargo(&mut self, passenger: UnitId, carrier: UnitId) {
         assert!(
             self.game.board_specific_ship(passenger, carrier),
             "scenario unit {passenger} cannot board carrier {carrier}"
         );
     }
 
-    pub fn unit_readiness(&mut self, id: u32, readiness: UnitReadiness) {
+    pub fn unit_readiness(&mut self, id: UnitId, readiness: UnitReadiness) {
         let unit = self.game.unit_by_id(id).expect("fixture unit must exist");
         let allowance = self.game.unit_move_rate(unit);
         assert!(

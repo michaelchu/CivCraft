@@ -1,11 +1,12 @@
 //! Run-local, passive lifecycle accounting. Never serialized into campaigns.
 use super::{City, Simulation, Unit, UnitKind, trace};
+use crate::sim::UnitId;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitRecord {
-    pub id: u32,
+    pub id: UnitId,
     pub owner: usize,
     pub kind: String,
     pub x: i32,
@@ -49,7 +50,7 @@ impl From<&City> for CityRecord {
 #[serde(tag = "source", rename_all = "snake_case")]
 pub enum UnitOrigin {
     ArmyFormed {
-        leader_id: u32,
+        leader_id: UnitId,
         city_id: u32,
     },
     Spawned,
@@ -58,11 +59,11 @@ pub enum UnitOrigin {
     },
     Transferred {
         previous_owner: usize,
-        previous_unit_id: u32,
+        previous_unit_id: UnitId,
     },
     /// Created by an elite unit's victory; see `great_leader`.
     GreatLeader {
-        winner_id: u32,
+        winner_id: UnitId,
     },
     /// Created by researching a technology first; see `great_leader`.
     ScientificLeader {
@@ -267,7 +268,7 @@ pub struct LifecycleSnapshot {
 pub(in crate::sim) struct Ledger {
     since_turn: i32,
     unobserved: u64,
-    units: BTreeMap<u32, UnitRecord>,
+    units: BTreeMap<UnitId, UnitRecord>,
     cities: BTreeMap<u32, CityRecord>,
     unit_totals: BTreeMap<(usize, String), UnitTotals>,
     city_totals: BTreeMap<usize, CityTotals>,

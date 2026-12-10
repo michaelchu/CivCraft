@@ -28,7 +28,7 @@ fn city_fixture(size: i32) -> (Simulation, u32) {
     (game, city_id)
 }
 
-fn set_moves(game: &mut Simulation, id: u32) {
+fn set_moves(game: &mut Simulation, id: UnitId) {
     game.units
         .iter_mut()
         .find(|unit| unit.id == id)

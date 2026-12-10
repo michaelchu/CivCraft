@@ -3,10 +3,10 @@
 use super::WorldBuilder;
 #[cfg(test)]
 use crate::sim::Simulation;
-use crate::sim::UnitKind;
+use crate::sim::{UnitId, UnitKind};
 
 impl WorldBuilder<'_> {
-    pub fn unit(&mut self, owner: usize, kind: UnitKind, position: (i32, i32)) -> u32 {
+    pub fn unit(&mut self, owner: usize, kind: UnitKind, position: (i32, i32)) -> UnitId {
         assert!(
             owner < self.game.civilization_count || owner == crate::sim::BARBARIANS,
             "inactive scenario unit owner {owner}"
@@ -15,26 +15,26 @@ impl WorldBuilder<'_> {
     }
 
     /// A Scientific Great Leader, as born from a first discovery.
-    pub fn scientific_leader(&mut self, owner: usize, position: (i32, i32)) -> u32 {
+    pub fn scientific_leader(&mut self, owner: usize, position: (i32, i32)) -> UnitId {
         let id = self.unit(owner, UnitKind::Leader, position);
         self.unit_mut(id).scientific = true;
         id
     }
 
-    pub fn unit_experience_rank(&mut self, id: u32, rank: usize) {
+    pub fn unit_experience_rank(&mut self, id: UnitId, rank: usize) {
         let unit = self.unit_mut(id);
         assert!(rank < crate::rules::native::experience().levels.len());
         unit.set_experience_rank(rank);
         unit.hp = unit.max_hit_points();
     }
 
-    pub fn unit_hit_points(&mut self, id: u32, hit_points: i32) {
+    pub fn unit_hit_points(&mut self, id: UnitId, hit_points: i32) {
         let unit = self.unit_mut(id);
         assert!((1..=unit.max_hit_points()).contains(&hit_points));
         unit.hp = hit_points;
     }
 
-    pub(super) fn unit_mut(&mut self, id: u32) -> &mut crate::sim::Unit {
+    pub(super) fn unit_mut(&mut self, id: UnitId) -> &mut crate::sim::Unit {
         let index = self
             .game
             .unit_index_by_id(id)
@@ -43,7 +43,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Seed the previous turn's position for AI policies that track movement.
-    pub fn previous_unit_position(&mut self, id: u32, position: (i32, i32)) {
+    pub fn previous_unit_position(&mut self, id: UnitId, position: (i32, i32)) {
         assert!(
             self.game.unit_by_id(id).is_some(),
             "fixture unit must exist"
@@ -51,12 +51,12 @@ impl WorldBuilder<'_> {
         self.game.ai.previous_naval_positions.insert(id, position);
     }
 
-    pub fn unit_home_city(&mut self, unit_id: u32, home: u32) {
+    pub fn unit_home_city(&mut self, unit_id: UnitId, home: u32) {
         assert!(self.game.city_by_id(home).is_some());
         self.unit_mut(unit_id).home_city = Some(home);
     }
 
-    pub fn unit_moved(&mut self, unit_id: u32, moved: bool) {
+    pub fn unit_moved(&mut self, unit_id: UnitId, moved: bool) {
         self.unit_mut(unit_id).moved = moved;
     }
 
@@ -71,7 +71,7 @@ impl WorldBuilder<'_> {
 }
 
 #[cfg(test)]
-pub fn give_unit_full_movement(sim: &mut Simulation, id: u32, kind: UnitKind) {
+pub fn give_unit_full_movement(sim: &mut Simulation, id: UnitId, kind: UnitKind) {
     sim.units
         .iter_mut()
         .find(|unit| unit.id == id)

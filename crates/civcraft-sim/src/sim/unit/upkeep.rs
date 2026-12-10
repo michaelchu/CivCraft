@@ -1,6 +1,7 @@
 //! Unit support and upkeep calculations.
 
 use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
+use crate::sim::UnitId;
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
 use std::sync::OnceLock;
@@ -36,7 +37,7 @@ pub struct UnitOutputCosts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnitUpkeepRow {
-    pub unit_id: u32,
+    pub unit_id: UnitId,
     pub costs: UnitOutputCosts,
 }
 
@@ -68,7 +69,7 @@ fn missing_unit_upkeep_settings() -> &'static crate::rules::engine_rules::Missin
 }
 
 pub struct UnitGoldUpkeep {
-    pub paid: Vec<(u32, i32)>,
+    pub paid: Vec<(UnitId, i32)>,
 }
 
 impl Simulation {
@@ -198,7 +199,11 @@ impl Simulation {
         Some(0)
     }
 
-    pub(in crate::sim) fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(u32, i32)]) {
+    pub(in crate::sim) fn balance_unit_gold_upkeep(
+        &mut self,
+        owner: usize,
+        paid: &[(UnitId, i32)],
+    ) {
         while self.players[owner].gold < 0 {
             let candidates: Vec<_> = self
                 .player_units_ordered(owner)
@@ -251,7 +256,7 @@ impl Simulation {
     /// final wipe policy for one unit that cannot be supported.
     pub(in crate::sim) fn resolve_missing_unit_upkeep(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         output: UnitUpkeepOutput,
     ) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {

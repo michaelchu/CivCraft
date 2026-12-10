@@ -43,7 +43,7 @@ mod ai_integration_tests {
             .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
             .unwrap()
             .id;
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
 
         let source_turn = game.turn;
         let source_units = game.units.len();
@@ -145,7 +145,7 @@ mod ai_integration_tests {
             .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
             .unwrap()
             .id;
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         assert_eq!(game.obsolete_wonders_test(), (true, true, true));
     }
 
@@ -164,7 +164,7 @@ mod ai_integration_tests {
             .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
             .unwrap()
             .id;
-        assert!(game.apply(Command::FoundCity(UnitId::new(id))));
+        assert!(game.apply(Command::FoundCity(id)));
         game.theatre_output_test();
     }
 

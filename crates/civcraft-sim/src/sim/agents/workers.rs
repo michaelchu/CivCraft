@@ -6,6 +6,7 @@ use super::pathfinding::reconstruct_path;
 use super::{
     Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind, guards,
 };
+use crate::sim::UnitId;
 
 mod connections;
 mod planning;
@@ -287,7 +288,7 @@ impl Simulation {
 
     fn run_worker(
         &mut self,
-        id: u32,
+        id: UnitId,
         state: &mut WorkMap,
         requests: &mut Vec<WorkerRequest>,
         depth: usize,
@@ -393,7 +394,7 @@ impl Simulation {
         &mut self,
         owner: usize,
         requests: &mut Vec<WorkerRequest>,
-    ) -> HashSet<u32> {
+    ) -> HashSet<UnitId> {
         let workers: Vec<_> = self
             .player_units_ordered(owner)
             .filter(|u| {
@@ -454,7 +455,7 @@ impl Simulation {
         workers.into_iter().collect()
     }
 
-    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<u32> {
+    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<UnitId> {
         let mut requests = self.space_resource_road_requests(owner);
         requests.extend(self.connection_road_requests(owner));
         self.run_worker_phase_with_requests(owner, &mut requests)
@@ -478,7 +479,7 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn run_auto_worker(&mut self, id: u32) {
+    pub(in crate::sim) fn run_auto_worker(&mut self, id: UnitId) {
         let mut requests = self
             .unit_by_id(id)
             .filter(|unit| unit.kind.is_worker())

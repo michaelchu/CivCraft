@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn nuclear_fixture(&mut self, intercepted: bool) -> (u32, u32, u32) {
+    pub fn nuclear_fixture(&mut self, intercepted: bool) -> (UnitId, UnitId, u32) {
         // Stage both cities explicitly for the launch and SDI checks.
         self.units.clear();
         self.cities.clear();
@@ -37,7 +37,7 @@ impl Simulation {
         (missile, defender, city_id)
     }
 
-    pub fn cruise_missile_fixture(&mut self) -> (u32, u32, u32) {
+    pub fn cruise_missile_fixture(&mut self) -> (UnitId, UnitId, UnitId) {
         let (x, y) = (10, 20);
         let (nx, ny) = offset_native_by_map(x, y, 1, 0);
         for (tx, ty) in [(x, y), (nx, ny)] {
@@ -58,7 +58,7 @@ impl Simulation {
         (carrier, missile, target)
     }
 
-    pub fn aegis_fixture(&mut self) -> (u32, u32) {
+    pub fn aegis_fixture(&mut self) -> (UnitId, UnitId) {
         let (x, y) = (10, 20);
         let (nx, ny) = offset_native_by_map(x, y, 1, 0);
         for (tx, ty) in [(x, y), (nx, ny)] {
@@ -82,7 +82,7 @@ impl Simulation {
         (attacker, cruiser)
     }
 
-    pub fn sam_battery_fixture(&mut self, protected: bool) -> (u32, u32) {
+    pub fn sam_battery_fixture(&mut self, protected: bool) -> (UnitId, UnitId) {
         let (x, y) = (10, 20);
         let (nx, ny) = offset_native_by_map(x, y, 1, 0);
         let tile = self.tile_mut(nx, ny);
@@ -110,7 +110,7 @@ impl Simulation {
         (bomber, defender)
     }
 
-    pub fn stealth_aircraft_fixture(&mut self) -> (u32, u32) {
+    pub fn stealth_aircraft_fixture(&mut self) -> (UnitId, UnitId) {
         if self.cities_owned_by(HUMAN).next().is_none() {
             self.tile_mut(10, 20).terrain = Terrain::Grassland;
             self.create_city(HUMAN, 10, 20);
@@ -146,7 +146,7 @@ impl Simulation {
         (bomber, target)
     }
 
-    pub fn carrier_fixture(&mut self) -> (u32, u32) {
+    pub fn carrier_fixture(&mut self) -> (UnitId, UnitId) {
         let (x, y) = (10, 20);
         let deck = offset_native_by_map(x, y, 1, 0);
         let sailing = offset_native_by_map(x, y, 2, 0);
@@ -161,7 +161,7 @@ impl Simulation {
         (carrier, fighter)
     }
 
-    pub fn bombard_fixture(&mut self) -> (u32, [u32; 2]) {
+    pub fn bombard_fixture(&mut self) -> (UnitId, [UnitId; 2]) {
         let (x, y) = (10, 20);
         let (nx, ny) = offset_native_by_map(x, y, 1, 0);
         self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -177,7 +177,7 @@ impl Simulation {
         (bomber, targets)
     }
 
-    pub fn airlift_fixture(&mut self) -> (u32, u32, u32) {
+    pub fn airlift_fixture(&mut self) -> (UnitId, UnitId, u32) {
         let (x, y) = {
             let source = self
                 .cities
@@ -199,7 +199,7 @@ impl Simulation {
         (first, second, destination)
     }
 
-    pub fn ai_aircraft_advisor_fixture(&mut self) -> (u32, u32) {
+    pub fn ai_aircraft_advisor_fixture(&mut self) -> (UnitId, UnitId) {
         self.units.clear();
         self.cities.clear();
         let (x, y) = (10, 24);

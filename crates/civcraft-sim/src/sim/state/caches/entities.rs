@@ -1,18 +1,26 @@
 //! Index positions are hints: validate their persistent IDs on every lookup.
+use crate::sim::state::entity_ids::UnitId;
 use crate::sim::{City, Unit};
+use std::hash::Hash;
 use std::{cell::RefCell, collections::HashMap};
 
 #[derive(Clone, Default)]
 pub(super) struct EntityIndexes {
-    units: IdIndex,
-    cities: IdIndex,
+    units: IdIndex<UnitId>,
+    cities: IdIndex<u32>,
 }
 
-#[derive(Clone, Default)]
-struct IdIndex(RefCell<HashMap<u32, usize>>);
+#[derive(Clone)]
+struct IdIndex<Id>(RefCell<HashMap<Id, usize>>);
 
-impl IdIndex {
-    fn lookup<T>(&self, rows: &[T], id: u32, row_id: impl Fn(&T) -> u32) -> Option<usize> {
+impl<Id> Default for IdIndex<Id> {
+    fn default() -> Self {
+        Self(RefCell::default())
+    }
+}
+
+impl<Id: Copy + Eq + Hash> IdIndex<Id> {
+    fn lookup<T>(&self, rows: &[T], id: Id, row_id: impl Fn(&T) -> Id) -> Option<usize> {
         if let Some(index) = self.0.borrow().get(&id).copied()
             && rows.get(index).is_some_and(|row| row_id(row) == id)
         {
@@ -30,7 +38,7 @@ impl IdIndex {
 }
 
 impl EntityIndexes {
-    pub(super) fn unit_index(&self, units: &[Unit], id: u32) -> Option<usize> {
+    pub(super) fn unit_index(&self, units: &[Unit], id: UnitId) -> Option<usize> {
         self.units.lookup(units, id, |unit| unit.id)
     }
     pub(super) fn city_index(&self, cities: &[City], id: u32) -> Option<usize> {

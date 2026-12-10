@@ -427,6 +427,6 @@ impl ReviewFixture<'_> {
             tile.last_seen_owner = None;
         }
         ReviewFixture::new(sim).record_knowledge();
-        UnitId::new(sim.spawn_unit(HUMAN, UnitKind::Warrior, 12, 0))
+        sim.spawn_unit(HUMAN, UnitKind::Warrior, 12, 0)
     }
 }

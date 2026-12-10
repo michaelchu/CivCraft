@@ -80,6 +80,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
     use crate::sim::{BARBARIANS, Base, Government, Tech, Terrain};
 
     fn captured_city_fixture() -> (Simulation, usize) {
@@ -165,7 +166,7 @@ mod tests {
         let tile = game.map_wrap.index(x, y);
         game.tiles[tile].base = Some(Base::Airbase);
         let virtual_score = game.virtual_defense_power(1, kind, x, y);
-        let attacker = game.make_unit(0, 1, kind, x, y);
+        let attacker = game.make_unit(UnitId::VIRTUAL, 1, kind, x, y);
         let combat_score = game.defense_power_against(&attacker, x, y, kind);
 
         assert_eq!(virtual_score, base_score);

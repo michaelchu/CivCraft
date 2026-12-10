@@ -1,8 +1,8 @@
 //! Production, loss, founding, capture and transfer remain in lifecycle history.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
+use crate::sim::CityId;
 use crate::sim::drive::Drive;
-use crate::sim::{CityId, UnitId};
 use crate::sim::{
     Pact, Production, Simulation, UnitKind,
     fixtures::WorldBuilder,
@@ -35,19 +35,19 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         .find(|u| u.home_city == Some(factory) && u.kind == UnitKind::Warrior)
         .map(|u| u.id);
     if let Some(id) = built {
-        game.remove_units_with_cargo_because(vec![UnitId::new(id)], UnitRemoval::Combat);
+        game.remove_units_with_cargo_because(vec![id], UnitRemoval::Combat);
     }
     let founder = WorldBuilder::new(game).unit(0, UnitKind::Settler, (26, 40));
-    game.found_city(UnitId::new(founder));
+    game.found_city(founder);
     let spare = WorldBuilder::new(game).unit(0, UnitKind::Worker, (10, 24));
-    game.disband_unit(UnitId::new(spare), None);
+    game.disband_unit(spare, None);
 
     let enemy = WorldBuilder::new(game).founding_city(1, (28, 12));
     // Big enough that its taker keeps it rather than razing it.
     WorldBuilder::new(game).city_population(enemy, 4, None);
     game.sign_pact(0, 1, Pact::War);
     let attacker = WorldBuilder::new(game).unit(0, UnitKind::Warrior, (28, 12));
-    game.capture_city_if_needed(UnitId::new(attacker), 28, 12);
+    game.capture_city_if_needed(attacker, 28, 12);
     let traded = WorldBuilder::new(game).founding_city(1, (20, 24));
     WorldBuilder::new(game).unit(1, UnitKind::Worker, (20, 24));
     let index = game.city_index_by_id(traded).unwrap();

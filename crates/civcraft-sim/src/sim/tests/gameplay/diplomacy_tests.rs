@@ -69,7 +69,7 @@ impl Simulation {
         self.diplomacy_test_tick(13);
     }
 
-    pub fn diplomacy_test_unit(&mut self, rival: usize) -> Option<(u32, i32, i32, usize)> {
+    pub fn diplomacy_test_unit(&mut self, rival: usize) -> Option<(UnitId, i32, i32, usize)> {
         let city = self.cities_owned_by(rival).next()?;
         let (x, y) = (city.x, city.y);
         let (start_x, start_y, direction) =
@@ -96,7 +96,7 @@ impl Simulation {
     }
 
     /// Set up late-game civil-war conditions for the scenario test.
-    pub fn civil_war_test(&mut self) -> Option<(u32, usize)> {
+    pub fn civil_war_test(&mut self) -> Option<(UnitId, usize)> {
         let city = self.cities_owned_by(HUMAN).next()?;
         let (x, y) = (city.x, city.y);
         let (direction, (capital_x, capital_y)) =

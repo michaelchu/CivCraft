@@ -10,6 +10,7 @@ use crate::rules::engine_rules::{
     extra_by_any_name,
 };
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::UnitId;
 use crate::sim::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::world::Terrain;
 
@@ -37,7 +38,7 @@ impl Simulation {
 
     pub(crate) fn action_available_fail_closed(
         &self,
-        actor_id: u32,
+        actor_id: UnitId,
         action: ActionId,
         target_xy: (i32, i32),
     ) -> bool {
@@ -119,7 +120,7 @@ impl Simulation {
     /// project conflicts and action-result handlers remain separate checks.
     pub(crate) fn action_available(
         &self,
-        actor_id: u32,
+        actor_id: UnitId,
         action: ActionId,
         target_xy: (i32, i32),
     ) -> Result<bool, ActionEvaluationError> {
@@ -377,7 +378,7 @@ impl Simulation {
     /// project and target-conflict checks are still the caller's responsibility.
     pub(crate) fn work_action_available(
         &self,
-        actor_id: u32,
+        actor_id: UnitId,
         kind: WorkKind,
         target_xy: (i32, i32),
     ) -> Result<bool, ActionEvaluationError> {
@@ -487,7 +488,11 @@ impl Simulation {
     /// Reject a load that would make a carrier chain contain the cargo unit.
     /// CivCraft stores one parent id per unit and can check this cycle shape;
     /// Freeciv's broader type-level recursion is handled separately above.
-    pub(crate) fn transport_would_create_cycle(&self, passenger_id: u32, carrier_id: u32) -> bool {
+    pub(crate) fn transport_would_create_cycle(
+        &self,
+        passenger_id: UnitId,
+        carrier_id: UnitId,
+    ) -> bool {
         let mut current = Some(carrier_id);
         let mut remaining = self.units.len().saturating_add(1);
         while let Some(id) = current {
@@ -624,7 +629,7 @@ impl Simulation {
 
     pub(crate) fn work_action_available_fail_closed(
         &self,
-        actor_id: u32,
+        actor_id: UnitId,
         kind: WorkKind,
         target_xy: (i32, i32),
     ) -> bool {
@@ -881,7 +886,7 @@ mod tests {
                 .unwrap()
         );
         game.units[0].moves_left = 1;
-        game.units[0].transport = Some(999);
+        game.units[0].transport = Some(UnitId::new(999));
         assert!(
             !game
                 .action_available(worker, ActionId::UnitMove, (x + 1, y))

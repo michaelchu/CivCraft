@@ -3,6 +3,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Checks, Scenario, ScenarioRun};
+use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -146,10 +147,10 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct NuclearWarfare {
-    rome_icbm: u32,
-    rome_tactical: u32,
-    rome_cruise: u32,
-    germany_icbms: Vec<u32>,
+    rome_icbm: UnitId,
+    rome_tactical: UnitId,
+    rome_cruise: UnitId,
+    germany_icbms: Vec<UnitId>,
     icbm_launched: bool,
     tactical_nuke_launched: bool,
     cruise_missile_fired: bool,

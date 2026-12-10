@@ -113,7 +113,7 @@ fn road_bonus_cache_tracks_new_work_and_founder_terrain_changes() {
 fn non_worker_units_skip_worker_routes_and_scoring() {
     let mut game = game();
     game.create_city(1, 10, 20);
-    let scout = game.make_unit(999, 1, UnitKind::Scout, 10, 20);
+    let scout = game.make_unit(UnitId::new(999), 1, UnitKind::Scout, 10, 20);
     assert!(!scout.kind.is_worker());
     game.trace.enable_profiling();
     game.trace
@@ -685,7 +685,7 @@ fn virtual_worker_scores_match_independent_plans_without_reconstructing_walks() 
     for (x, y) in sites {
         game.create_city(1, x, y);
     }
-    let actors = sites.map(|(x, y)| game.make_unit(0, 1, UnitKind::Worker, x, y));
+    let actors = sites.map(|(x, y)| game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Worker, x, y));
     let expected = actors.each_ref().map(|actor| {
         let plan = game
             .worker_plan(actor, &mut WorkMap::default(), &[])

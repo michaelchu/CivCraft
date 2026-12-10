@@ -1,6 +1,7 @@
 //! Disease from flood plains, jungle and marsh.
 
 use super::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
+use crate::sim::UnitId;
 use serde::{Deserialize, Serialize};
 
 /// Chance per thousand each turn that one unhealthy tile worked strikes a city.
@@ -96,7 +97,7 @@ impl Simulation {
         if owner == BARBARIANS {
             return;
         }
-        let exposed: Vec<u32> = self
+        let exposed: Vec<UnitId> = self
             .player_units_ordered(owner)
             .filter(|unit| {
                 let stats = unit.kind.stats();

@@ -157,7 +157,7 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
         .find(|unit| unit.kind == UnitKind::Settler)
         .map(|unit| (unit.id, unit.x, unit.y));
     if let Some((id, x, y)) = capital
-        && game.apply(Command::FoundCity(UnitId::new(id)))
+        && game.apply(Command::FoundCity(id))
     {
         // Prefer a legal nearby site to exercise overlapping work radii.
         let mut sites = Vec::new();
@@ -176,7 +176,7 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
         sites.sort_unstable();
         if let Some(&(_, sy, sx)) = sites.first() {
             let settler = WorldBuilder::new(&mut game).unit(HUMAN, UnitKind::Settler, (sx, sy));
-            game.apply(Command::FoundCity(UnitId::new(settler)));
+            game.apply(Command::FoundCity(settler));
         }
     }
 

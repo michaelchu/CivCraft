@@ -2,6 +2,7 @@
 
 use super::super::super::{Government, Resource, Terrain};
 use super::*;
+use crate::sim::UnitId;
 
 fn worker_advisor_city(food_positive: bool) -> (Simulation, u32) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -122,7 +123,7 @@ fn city_production_shares_worker_values_with_exact_uncached_results() {
                 game.players[1].known.push(Tech::STEAM_POWER);
                 game.players[1].government = Government::REPUBLIC;
                 game.tile_mut(11, 24).road = true;
-                let worker = game.make_unit(900, 1, UnitKind::Worker, 19, 24);
+                let worker = game.make_unit(UnitId::new(900), 1, UnitKind::Worker, 19, 24);
                 game.units.push(worker);
                 game.reconcile_city_workers();
             }

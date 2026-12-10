@@ -1,5 +1,6 @@
 //! City lifecycle and turn processing, including production and population changes.
 
+use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
 #[cfg(test)]
@@ -100,7 +101,7 @@ impl Simulation {
         None
     }
 
-    pub(in crate::sim) fn found_city(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn found_city(&mut self, unit_id: UnitId) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -191,7 +192,7 @@ impl Simulation {
             && city.size + unit.kind.stats().pop_cost <= self.city_size_limit(city)
     }
 
-    pub(in crate::sim) fn join_city(&mut self, unit_id: u32, city_id: u32) -> bool {
+    pub(in crate::sim) fn join_city(&mut self, unit_id: UnitId, city_id: u32) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -421,7 +422,7 @@ impl Simulation {
         self.refresh_visibility();
     }
 
-    fn bounce_traded_city_unit(&mut self, id: u32) {
+    fn bounce_traded_city_unit(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -484,7 +485,7 @@ impl Simulation {
             )
     }
 
-    pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: u32, x: i32, y: i32) {
+    pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };

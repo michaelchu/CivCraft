@@ -261,7 +261,7 @@ impl Simulation {
             let id = self.spawn_unit(1, UnitKind::Warrior, 12, 24);
             let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
             unit.home_city = Some(home);
-            unit.home_order = id;
+            unit.home_order = id.get();
         }
         let charge = self.spawn_unit(1, UnitKind::Catapult, 12, 24);
         self.request_ai_guard(charge);

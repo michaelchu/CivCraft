@@ -6,6 +6,7 @@ use super::super::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 #[cfg(test)]
 use super::UnitKind;
 use super::{City, GotoTask, Simulation, Unit, diplomacy};
+use crate::sim::UnitId;
 
 pub(in crate::sim) type SharedInvasionSupport =
     std::sync::Arc<std::collections::BTreeMap<u32, (i32, i32)>>;
@@ -133,7 +134,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (u32, u32, u32) {
+    pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (UnitId, UnitId, u32) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.ground_targets.clear();
@@ -177,7 +178,7 @@ impl Simulation {
         &self,
         owner: usize,
         city: &City,
-        except: u32,
+        except: UnitId,
     ) -> (i32, i32) {
         self.invasion_support_many(owner, &[city], except)
             .get(&city.id)
@@ -199,7 +200,8 @@ impl Simulation {
             .iter()
             .filter(|city| self.at_war(owner, city.owner))
             .collect();
-        let markers = std::sync::Arc::new(self.invasion_support_many(owner, &cities, 0));
+        let markers =
+            std::sync::Arc::new(self.invasion_support_many(owner, &cities, UnitId::VIRTUAL));
         if cached {
             self.ai
                 .advisor_cache
@@ -214,7 +216,7 @@ impl Simulation {
         &self,
         owner: usize,
         target_cities: &[&City],
-        except: u32,
+        except: UnitId,
     ) -> std::collections::BTreeMap<u32, (i32, i32)> {
         let _profile = self.trace.profiler().scope("ai.invasion_support");
         let targets: Vec<_> = target_cities
@@ -242,7 +244,7 @@ impl Simulation {
         let any_undefended = undefended.iter().any(|&u| u);
         let indexed = self.list_order.planning_active();
         let mut units_scanned = 0;
-        let mut cargo_support = std::collections::BTreeMap::<u32, (i32, i32)>::new();
+        let mut cargo_support = std::collections::BTreeMap::<UnitId, (i32, i32)>::new();
         let add_cargo = |support: &mut (i32, i32), cargo: &Unit| {
             if cargo.kind.is_military() {
                 support.0 += cargo.kind.stats().moves * campaign_move_fragments();
@@ -328,8 +330,8 @@ impl Simulation {
     pub(super) fn refresh_ground_invasions(
         &mut self,
         owner: usize,
-        reserved: &std::collections::HashSet<u32>,
-    ) -> std::collections::HashMap<u32, super::super::offense::OffensiveTarget> {
+        reserved: &std::collections::HashSet<UnitId>,
+    ) -> std::collections::HashMap<UnitId, super::super::offense::OffensiveTarget> {
         let mut missions = std::collections::HashMap::new();
         let valid: std::collections::HashSet<_> = self
             .ai
@@ -539,7 +541,7 @@ impl Simulation {
         true
     }
 
-    fn follow_ground_invasion_path(&mut self, id: u32, path: &[(i32, i32)]) {
+    fn follow_ground_invasion_path(&mut self, id: UnitId, path: &[(i32, i32)]) {
         let profiler = self.trace.profiler();
         let length = path.len();
         let _profile = profiler.scope("ai.ground_invasion.step_execution");

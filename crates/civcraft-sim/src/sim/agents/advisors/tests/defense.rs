@@ -2,6 +2,7 @@
 
 use super::super::super::{Government, HUMAN, Pact, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::UnitId;
 
 #[test]
 fn native_defense_effects_and_static_research_match_independent_numeric_cases() {
@@ -289,7 +290,7 @@ fn big_land_city_defense_does_not_receive_terrain_defense() {
     game.tile_mut(10, 24).base = None;
     game.create_city(1, 10, 24);
     for kind in [UnitKind::Chariot, UnitKind::Catapult, UnitKind::Cannon] {
-        let unit = game.make_unit(0, 1, kind, 10, 24);
+        let unit = game.make_unit(UnitId::VIRTUAL, 1, kind, 10, 24);
         assert_eq!(
             kind.unit_class(),
             crate::sim::unit_catalog::UnitClass::BigLand
@@ -484,7 +485,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
                 "case {index}: {attacker:?}"
             );
         }
-        let defender = game.make_unit(0, 1, UnitKind::Musketman, x, y);
+        let defender = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Musketman, x, y);
         let undefended = game.virtual_defense_power(1, UnitKind::Musketman, x, y);
         for attacker in attackers {
             let estimate = game.advisor_city_defend_bonus(&city, attacker);
@@ -519,7 +520,7 @@ fn garrison_rating_uses_the_combat_fortified_defense() {
         UnitKind::Cannon,
         UnitKind::Catapult,
     ] {
-        let unit = game.make_unit(0, 1, kind, x, y);
+        let unit = game.make_unit(UnitId::VIRTUAL, 1, kind, x, y);
         let combat = game.virtual_defense_power(1, kind, x, y);
         let fortified_power = game.fortified_defense_power_without_attacker(&unit, x, y);
         assert!(fortified_power >= combat, "{kind:?}");
@@ -538,7 +539,7 @@ fn garrison_rating_uses_the_combat_fortified_defense() {
     }
     // A fortified Spearman on Hills with a river: +50% Hills, then +25%
     // river, then +25% fortified, each an integer stage as in combat.
-    let spearman = game.make_unit(0, 1, UnitKind::Spearman, x, y);
+    let spearman = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Spearman, x, y);
     let base = spearman.veteran_defense_power();
     let expected = base * 150 / 100;
     let expected = expected + expected * 25 / 100;

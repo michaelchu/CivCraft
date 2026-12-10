@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn hunter_production_fixture(&mut self) -> (u32, u32) {
+    pub fn hunter_production_fixture(&mut self) -> (u32, UnitId) {
         self.sign_pact(1, HUMAN, Pact::War);
         let (x, y) = (10, 20);
         let (tx, ty) = offset_native_by_map(x, y, 1, 0);
@@ -43,7 +43,7 @@ impl Simulation {
         (city, target)
     }
 
-    pub fn ai_submarine_fixture(&mut self) -> (u32, u32, u32) {
+    pub fn ai_submarine_fixture(&mut self) -> (UnitId, UnitId, UnitId) {
         let (submarine, missile, target, _) = self.submarine_fixture();
         self.sign_pact(1, HUMAN, Pact::War);
         for unit in &mut self.units {
@@ -81,7 +81,7 @@ impl Simulation {
         (submarine, missile, target)
     }
 
-    pub fn submarine_fixture(&mut self) -> (u32, u32, u32, bool) {
+    pub fn submarine_fixture(&mut self) -> (UnitId, UnitId, UnitId, bool) {
         let (submarine, missile, target) = self.cruise_missile_fixture();
         let ship = self
             .units

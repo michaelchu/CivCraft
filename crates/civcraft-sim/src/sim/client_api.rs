@@ -125,11 +125,7 @@ impl ClientSimulation {
         self.simulation.city_faith_shares(city)
     }
     pub fn city_police(&self, city: CityId) -> Vec<UnitId> {
-        self.simulation
-            .city_police(city.get())
-            .into_iter()
-            .map(UnitId::new)
-            .collect()
+        self.simulation.city_police(city.get())
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
         self.simulation.public_faith_summary(owner)
@@ -901,12 +897,8 @@ mod cache_tests {
             tile.road = false;
             tile.railroad = false;
         }
-        let id = UnitId::new(simulation.spawn_unit(
-            super::super::HUMAN,
-            super::super::UnitKind::Warrior,
-            10,
-            24,
-        ));
+        let id =
+            simulation.spawn_unit(super::super::HUMAN, super::super::UnitKind::Warrior, 10, 24);
         simulation.remember_visible_human_tiles();
         let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.goto_preview_view(id, 12, 24).unwrap();

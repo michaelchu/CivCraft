@@ -1,6 +1,7 @@
 //! Build a ferry and founder, transport that founder, and settle through normal turns.
 use super::{Check, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::UnitId;
 use crate::{
     rules::Tech,
     sim::{
@@ -140,9 +141,9 @@ struct Voyage {
     home: u32,
     island: (i32, i32),
     ferry_queued: Option<u32>,
-    ship: Option<u32>,
+    ship: Option<UnitId>,
     ferry_built: Option<u32>,
-    founder: Option<u32>,
+    founder: Option<UnitId>,
     settler_sequenced: Option<u32>,
     embarked: bool,
     founder_consumed: Option<(i32, i32)>,
@@ -173,7 +174,7 @@ impl ScenarioRun for Voyage {
                             && p["origin"]["source"] == "built"
                             && p["origin"]["city_id"] == self.home =>
                     {
-                        let id = p["unit"]["id"].as_u64().unwrap() as u32;
+                        let id = UnitId::new(p["unit"]["id"].as_u64().unwrap() as u32);
                         if p["unit"]["kind"] == UnitKind::Galley.name() && self.ship.is_none() {
                             self.ship = Some(id);
                             self.ferry_built = Some(turn);
@@ -187,7 +188,8 @@ impl ScenarioRun for Voyage {
                         }
                     }
                     Some("unit_removed")
-                        if p["unit"]["id"].as_u64() == self.founder.map(u64::from)
+                        if p["unit"]["id"].as_u64()
+                            == self.founder.map(|id| u64::from(id.get()))
                             && self.founder.is_some()
                             && p["reason"] == "founded_city" =>
                     {

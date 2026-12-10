@@ -262,7 +262,7 @@ fn unit_unrest_still_changes_city_feelings_without_martial_law() {
             let id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, 24);
             let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
             unit.home_city = Some(city_id);
-            unit.home_order = id;
+            unit.home_order = id.get();
         }
 
         assert_eq!(game.city_unit_happiness(&city), 0);

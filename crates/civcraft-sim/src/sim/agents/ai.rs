@@ -15,6 +15,7 @@ use super::{
     BARBARIANS, City, Contamination, Simulation, Unit, UnitKind, UnitOrder, WorkKind,
     combat_win_chance, diplomacy, military_observation,
 };
+use crate::sim::UnitId;
 
 mod assault_transports;
 mod city_defense;
@@ -36,9 +37,9 @@ pub(in crate::sim) struct AiState {
     /// Per-pass memoization while advisors run.
     pub(in crate::sim) advisor_cache: super::advisors::AdvisorCaches,
     /// Which unit each naval hunter is chasing.
-    pub(in crate::sim) hunter_targets: std::collections::HashMap<u32, u32>,
+    pub(in crate::sim) hunter_targets: std::collections::HashMap<UnitId, UnitId>,
     /// Where each hunted ship stood last turn.
-    pub(in crate::sim) previous_naval_positions: std::collections::HashMap<u32, (i32, i32)>,
+    pub(in crate::sim) previous_naval_positions: std::collections::HashMap<UnitId, (i32, i32)>,
 }
 mod space_race;
 mod unit_automation;
@@ -146,7 +147,7 @@ impl Simulation {
     // `goto_orders` is CivCraft's persisted movement order. Reuse an
     // owned-city destination to retain DEFEND_HOME when rampage spent the
     // defender's remaining movement on the prior turn.
-    fn returning_ai_defenders(&self, owner: usize) -> Vec<(u32, (i32, i32))> {
+    fn returning_ai_defenders(&self, owner: usize) -> Vec<(UnitId, (i32, i32))> {
         self.units
             .iter()
             .filter_map(|unit| {
@@ -183,7 +184,7 @@ impl Simulation {
         &self,
         owner: usize,
         objective: Option<diplomacy::WarObjective>,
-    ) -> std::collections::HashSet<u32> {
+    ) -> std::collections::HashSet<UnitId> {
         if objective.is_some_and(|objective| objective.kind == diplomacy::WarObjectiveKind::Naval) {
             self.units_owned_by(owner)
                 .filter(|unit| Self::is_naval_assault_transport(unit.kind))

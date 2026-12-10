@@ -74,11 +74,11 @@ impl WorkKind {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Unit {
-    pub id: u32,
+    pub id: UnitId,
     pub(in crate::sim) nationality: usize,
     pub owner: usize,
     pub kind: UnitKind,
-    pub transport: Option<u32>,
+    pub transport: Option<UnitId>,
     pub home_city: Option<u32>,
     pub(in crate::sim) home_order: u32,
     /// Civ III experience rank retained for source HP and display behavior.
@@ -129,10 +129,10 @@ impl Unit {
     /// This unit's persistent id as a typed [`UnitId`]. The typed entry
     /// point later AD-5 passes migrate `.id` readers to.
     pub fn unit_id(&self) -> UnitId {
-        UnitId::new(self.id)
+        self.id
     }
 
-    pub(in crate::sim) fn new(id: u32, owner: usize, kind: UnitKind, x: i32, y: i32) -> Self {
+    pub(in crate::sim) fn new(id: UnitId, owner: usize, kind: UnitKind, x: i32, y: i32) -> Self {
         let veteran = if kind.conquests_id().is_some() {
             crate::sim::unit_rules::default_experience_rank()
         } else {

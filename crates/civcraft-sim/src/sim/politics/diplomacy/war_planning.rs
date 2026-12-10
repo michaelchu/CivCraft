@@ -9,6 +9,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::sim::HUMAN;
+use crate::sim::UnitId;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
 use std::collections::{HashMap, HashSet};
 
@@ -183,7 +184,8 @@ impl Simulation {
                     return None;
                 }
                 let home = self.city_by_id(home)?;
-                let probe = self.make_unit(0, owner, UnitKind::Warrior, home.x, home.y);
+                let probe =
+                    self.make_unit(UnitId::VIRTUAL, owner, UnitKind::Warrior, home.x, home.y);
                 self.trace.count_operation("war_objective.land.searches", 1);
                 let (reached, reachable) =
                     NormalPaths::probe_goto_reachability(self, &probe, (x, y));
@@ -210,7 +212,7 @@ impl Simulation {
                 continue;
             };
             let home_continent = continents[self.map_wrap.index(home.x, home.y)];
-            let probe = self.make_unit(0, owner, transport_kind, home.x, home.y);
+            let probe = self.make_unit(UnitId::VIRTUAL, owner, transport_kind, home.x, home.y);
             let mut peace_routes = None;
             let mut attack_routes = None;
 
@@ -362,7 +364,7 @@ impl Simulation {
         self.war_muster_garrison(city).is_some()
     }
 
-    pub(in crate::sim) fn war_muster_garrison(&self, city: &City) -> Option<u32> {
+    pub(in crate::sim) fn war_muster_garrison(&self, city: &City) -> Option<UnitId> {
         self.tile_units_ordered(city.x, city.y)
             .filter(|unit| {
                 unit.owner == city.owner
@@ -492,7 +494,13 @@ impl Simulation {
         }
         // Cities conceal their garrison. Estimate that garrison separately
         // from troops that can visibly reinforce it from surrounding tiles.
-        let mut expected = self.make_unit(0, city.owner, UnitKind::Spearman, city.x, city.y);
+        let mut expected = self.make_unit(
+            UnitId::VIRTUAL,
+            city.owner,
+            UnitKind::Spearman,
+            city.x,
+            city.y,
+        );
         expected.state = UnitState::Fortified;
         let bombarders = self.staged_bombard_units(owner, objective);
         let bombard_softening = bombarders

@@ -1,4 +1,5 @@
 //! Passive runtime instrumentation. No callbacks or gameplay decisions live here.
+use crate::sim::UnitId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
@@ -25,7 +26,7 @@ pub enum Phase {
 #[serde(tag = "kind", content = "id", rename_all = "snake_case")]
 pub enum Entity {
     City(u32),
-    Unit(u32),
+    Unit(UnitId),
     Civilization(usize),
 }
 

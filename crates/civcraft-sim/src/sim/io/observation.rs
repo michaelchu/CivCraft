@@ -4,6 +4,7 @@ pub use super::diplomacy::observation::DiplomacySnapshot;
 pub use super::diplomacy::observation::WarPlanSnapshot;
 pub use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
 use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};
+use crate::sim::UnitId;
 use serde::Serialize;
 
 /// Providers return typed values; analyzers never parse JSON to inspect state.
@@ -169,7 +170,7 @@ pub struct CivilizationSnapshot {
 }
 #[derive(Clone, Serialize)]
 pub struct UnitSnapshot {
-    pub id: u32,
+    pub id: UnitId,
     pub owner: usize,
     pub kind: String,
     pub home_city: Option<u32>,

@@ -405,19 +405,10 @@ fn airlift_uses_airport_capacity_and_resets_next_turn() {
     }
     game.create_city(HUMAN, 10, 20);
     let (first, second, destination) = game.airlift_fixture();
-    assert!(game.apply(Command::Airlift(
-        UnitId::new(first),
-        CityId::new(destination)
-    )));
-    assert!(!game.apply(Command::Airlift(
-        UnitId::new(second),
-        CityId::new(destination)
-    )));
+    assert!(game.apply(Command::Airlift(first, CityId::new(destination))));
+    assert!(!game.apply(Command::Airlift(second, CityId::new(destination))));
     assert!(game.apply(Command::EndTurn));
-    assert!(game.apply(Command::Airlift(
-        UnitId::new(second),
-        CityId::new(destination)
-    )));
+    assert!(game.apply(Command::Airlift(second, CityId::new(destination))));
 }
 
 #[test]
@@ -837,7 +828,7 @@ fn native_lethal_bombard_hits_each_reachable_target_and_removes_killed_units() {
     }
     game.random.native = None;
     game.random.legacy = 0;
-    assert!(game.apply(Command::Bombard(UnitId::new(bomber), tx, ty)));
+    assert!(game.apply(Command::Bombard(bomber, tx, ty)));
     assert!(targets.iter().all(|&id| game.unit_by_id(id).is_none()));
     let aircraft = game.unit_by_id(bomber).unwrap();
     assert_eq!(
@@ -846,7 +837,7 @@ fn native_lethal_bombard_hits_each_reachable_target_and_removes_killed_units() {
     );
 }
 
-fn empty_terrain_bombard_setup() -> (Simulation, u32, (i32, i32)) {
+fn empty_terrain_bombard_setup() -> (Simulation, UnitId, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -865,7 +856,12 @@ fn empty_terrain_bombard_setup() -> (Simulation, u32, (i32, i32)) {
     (game, artillery, (tx, ty))
 }
 
-fn seed_for_successful_terrain_bombard(game: &Simulation, artillery: u32, x: i32, y: i32) -> u64 {
+fn seed_for_successful_terrain_bombard(
+    game: &Simulation,
+    artillery: UnitId,
+    x: i32,
+    y: i32,
+) -> u64 {
     let actor = game.unit_by_id(artillery).unwrap();
     let attack = game.attack_power_against_with_base_for_action(
         actor,
@@ -894,7 +890,7 @@ fn bombard_destroys_road_and_mine_on_an_empty_terrain_tile() {
     game.random.native = None;
     game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, x, y);
 
-    assert!(game.apply(Command::Bombard(UnitId::new(artillery), x, y)));
+    assert!(game.apply(Command::Bombard(artillery, x, y)));
     assert!(!game.tile(x, y).road);
     assert!(!game.tile(x, y).mine);
 }
@@ -908,7 +904,7 @@ fn bombard_destroys_railroad_before_other_terrain_improvements() {
     game.random.native = None;
     game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, x, y);
 
-    assert!(game.apply(Command::Bombard(UnitId::new(artillery), x, y)));
+    assert!(game.apply(Command::Bombard(artillery, x, y)));
     assert!(!game.tile(x, y).railroad);
     assert!(game.tile(x, y).road);
     assert!(game.tile(x, y).mine);
@@ -930,7 +926,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
         .find(|seed| {
             let mut probe = game.clone();
             probe.random.legacy = *seed;
-            probe.apply(Command::AutoBombard(UnitId::new(artillery), x, y))
+            probe.apply(Command::AutoBombard(artillery, x, y))
                 && !probe.tile(x, y).railroad
                 && probe.tile(x, y).road
                 && probe.tile(x, y).mine
@@ -943,7 +939,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
         .expect("a deterministic seed should produce the required shot sequence");
     game.random.legacy = seed;
 
-    assert!(game.apply(Command::AutoBombard(UnitId::new(artillery), x, y)));
+    assert!(game.apply(Command::AutoBombard(artillery, x, y)));
     assert_eq!(
         game.unit_by_id(artillery).unwrap().order,
         Some(UnitOrder::Bombard { x, y })
@@ -960,7 +956,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
     assert_eq!(game.tile(x, y).base, Some(Base::Fort));
     assert!(game.unit_by_id(artillery).unwrap().order.is_some());
     let mut canceled = game.clone();
-    assert!(canceled.apply(Command::CancelOrder(UnitId::new(artillery))));
+    assert!(canceled.apply(Command::CancelOrder(artillery)));
     assert_eq!(canceled.unit_by_id(artillery).unwrap().order, None);
 
     game.update_activities_and_restore();
@@ -995,7 +991,7 @@ fn ai_artillery_bombards_a_known_hostile_terrain_improvement() {
     assert!(!game.tile(tx, ty).mine);
 }
 
-fn city_bombard_setup() -> (Simulation, u32, i32, i32) {
+fn city_bombard_setup() -> (Simulation, UnitId, i32, i32) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -1073,7 +1069,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
     game.players[HUMAN].known.push(Tech::SMART_WEAPONS);
     assert!(game.can_precision_bomb(game.unit_by_id(bomber_id).unwrap()));
     assert_eq!(
-        game.precision_bombardable_targets_in_range(UnitId::new(bomber_id)),
+        game.precision_bombardable_targets_in_range(bomber_id),
         vec![(x, y)]
     );
 
@@ -1088,7 +1084,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
         })
         .expect("a seed should produce a precision hit against the city improvement");
     game.random.legacy = seed;
-    assert!(game.apply(Command::AutoPrecisionBombard(UnitId::new(bomber_id), x, y)));
+    assert!(game.apply(Command::AutoPrecisionBombard(bomber_id, x, y)));
     assert_eq!(
         game.unit_by_id(bomber_id).unwrap().order,
         Some(UnitOrder::PrecisionBombard { x, y })
@@ -1264,7 +1260,7 @@ fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
     game.sign_pact(HUMAN, 1, Pact::War);
     let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
     let bomber = game.spawn_unit(1, UnitKind::Bomber, near.0, near.1);
-    assert!(game.apply(Command::AirSuperiority(UnitId::new(fighter))));
+    assert!(game.apply(Command::AirSuperiority(fighter)));
     assert_eq!(
         game.unit_by_id(fighter).unwrap().order,
         Some(UnitOrder::AirSuperiority {
@@ -1339,7 +1335,7 @@ fn bombard_orders_use_each_campaign_units_full_range() {
         if range <= 0 || kind.bombard_strength() <= 0 || kind.bombard_rate() <= 0 {
             continue;
         }
-        let gun = game.make_unit(0, HUMAN, kind, 0, 20);
+        let gun = game.make_unit(UnitId::VIRTUAL, HUMAN, kind, 0, 20);
         // Fire west across the seam at a visible hostile road.
         for distance in [range, range + 1] {
             let x = width - distance;
@@ -1368,12 +1364,9 @@ fn cruise_missile_is_spent_only_on_a_legal_ranged_shot() {
         game.tile_mut(x, 20).owner = Some(1);
         game.tile_mut(x, 20).visible = true;
     }
-    assert!(!game.apply(Command::Bombard(UnitId::new(id), 15, 20)));
-    assert!(
-        game.bombardable_targets_in_range(UnitId::new(id))
-            .contains(&(14, 20))
-    );
-    assert!(game.apply(Command::Bombard(UnitId::new(id), 14, 20)));
+    assert!(!game.apply(Command::Bombard(id, 15, 20)));
+    assert!(game.bombardable_targets_in_range(id).contains(&(14, 20)));
+    assert!(game.apply(Command::Bombard(id, 14, 20)));
     assert!(game.unit_by_id(id).is_none());
 }
 
@@ -1420,7 +1413,7 @@ fn bombard_uses_native_range_and_unit_mapping() {
 
     game.random.native = None;
     game.random.legacy = 0;
-    assert!(game.apply(Command::Bombard(UnitId::new(bomber), tx, ty)));
+    assert!(game.apply(Command::Bombard(bomber, tx, ty)));
     assert!(matches!(
         game.take_visual_events().front(),
         Some(VisualEvent::AirMission(mission))
@@ -1429,7 +1422,7 @@ fn bombard_uses_native_range_and_unit_mapping() {
     let unit = game.unit_by_id(bomber).unwrap();
     assert_eq!((unit.x, unit.y, unit.moves_left), (x, y, 0));
     let target_hp = game.unit_by_id(far_target).unwrap().hp;
-    assert!(game.apply(Command::Bombard(UnitId::new(artillery), far_x, far_y)));
+    assert!(game.apply(Command::Bombard(artillery, far_x, far_y)));
     assert!(game.unit_by_id(far_target).unwrap().hp < target_hp);
     assert_eq!(game.unit_by_id(artillery).unwrap().moves_left, 0);
     assert!(matches!(
@@ -1483,7 +1476,7 @@ fn native_bombard_can_target_an_empty_enemy_city_and_uses_selected_citizen_class
     // while creating the adjacent cities in this fixture.
     game.set_random_seed(33);
     assert!(
-        game.apply(Command::Bombard(UnitId::new(bomber), tx, ty)),
+        game.apply(Command::Bombard(bomber, tx, ty)),
         "Freeciv accepts a legal city-target bombardment with no units present"
     );
     let city = game.city_at(tx, ty).unwrap();
@@ -1616,7 +1609,7 @@ fn native_sea_lethal_bombard_can_sink_a_ship() {
     game.random.native = None;
     game.random.legacy = seed;
 
-    assert!(game.apply(Command::Bombard(UnitId::new(dromon), tx, ty)));
+    assert!(game.apply(Command::Bombard(dromon, tx, ty)));
     assert!(game.unit_by_id(battleship).is_none());
     assert!(game.unit_by_id(dromon).is_some());
 }
@@ -1655,7 +1648,6 @@ fn aircraft_can_return_to_airstrips_or_crash_when_out_of_fuel() {
 #[cfg(test)]
 mod fighter_tests {
     use super::*;
-    use crate::sim::UnitId;
 
     #[test]
     fn fighter_attacks_an_aircraft_through_ruleset_target_tile_combat() {
@@ -1677,8 +1669,8 @@ mod fighter_tests {
         // Under Civ III Conquests rules, fixed-wing aircraft cannot make direct
         // tile-by-tile melee moves; Fighters engage enemy aircraft via Air
         // Superiority interception.
-        assert!(!game.apply(Command::move_by_offset(&game, UnitId::new(fighter), 1, 0)));
-        assert!(game.apply(Command::AirSuperiority(UnitId::new(fighter))));
+        assert!(!game.apply(Command::move_by_offset(&game, fighter, 1, 0)));
+        assert!(game.apply(Command::AirSuperiority(fighter)));
         game.units
             .iter_mut()
             .find(|unit| unit.id == bomber)
@@ -1705,7 +1697,6 @@ mod fighter_tests {
 #[cfg(test)]
 mod carrier_tests {
     use super::*;
-    use crate::sim::UnitId;
 
     #[test]
     fn carrier_production_and_emergency_landing_follow_aircraft_cargo_rules() {
@@ -1747,11 +1738,7 @@ mod carrier_tests {
             .known_by
             .set(HUMAN, true);
         let city_fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, x, y);
-        assert!(game.apply(Command::Rebase(
-            UnitId::new(city_fighter),
-            carrier_pos.0,
-            carrier_pos.1
-        )));
+        assert!(game.apply(Command::Rebase(city_fighter, carrier_pos.0, carrier_pos.1)));
         let aboard = game.unit_by_id(city_fighter).unwrap();
         assert_eq!((aboard.x, aboard.y), carrier_pos);
         assert_eq!(aboard.transport, Some(carrier));
@@ -1785,7 +1772,7 @@ mod stealth_tests {
         distance: i32,
         kind: UnitKind,
         platform: UnitKind,
-    ) -> (Simulation, u32, u32, u32) {
+    ) -> (Simulation, UnitId, UnitId, UnitId) {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -2055,7 +2042,7 @@ mod stealth_tests {
         assert!(game.tile(distant.0, distant.1).visible);
         assert!(game.unit_visible_to_human(game.unit_by_id(hidden).unwrap()));
         let explorer = game.spawn_unit(HUMAN, UnitKind::Explorer, city.x, city.y);
-        assert!(game.apply(Command::move_by_offset(&game, UnitId::new(explorer), 1, 0)));
+        assert!(game.apply(Command::move_by_offset(&game, explorer, 1, 0)));
         assert!(game.unit_visible_to_human(game.unit_by_id(hidden).unwrap()));
 
         game.players[HUMAN].known.extend([
@@ -2091,7 +2078,7 @@ mod stealth_tests {
         game.spawn_unit(1, UnitKind::Warrior, tx, ty);
         assert!(game.can_begin_bombard(game.unit_by_id(fighter).unwrap()));
         assert!(game.can_bombard_tile(game.unit_by_id(fighter).unwrap(), tx, ty));
-        assert!(game.apply(Command::Bombard(UnitId::new(fighter), tx, ty)));
+        assert!(game.apply(Command::Bombard(fighter, tx, ty)));
     }
 
     #[test]
@@ -2129,7 +2116,7 @@ mod stealth_tests {
         assert_eq!(UnitKind::TacticalNuke.operational_range(), 0);
         assert!(UnitKind::TacticalNuke.bombard_range() > 0);
         assert!(game.can_launch_nuclear_strike_at(&nuke, target.0, target.1));
-        assert!(game.apply(Command::NuclearStrike(UnitId::new(id), target.0, target.1)));
+        assert!(game.apply(Command::NuclearStrike(id, target.0, target.1)));
         assert!(game.unit_by_id(id).is_none());
     }
     #[test]
@@ -2144,7 +2131,7 @@ mod stealth_tests {
         game.create_city(HUMAN, target.0, target.1);
         assert_eq!(game.aircraft_target_value(&plane, target.0, target.1), 0.0);
         let mut virtual_plane = plane.clone();
-        virtual_plane.id = 0;
+        virtual_plane.id = UnitId::new(0);
         assert!(game.aircraft_target_value(&virtual_plane, target.0, target.1) > 0.0);
         let occupier = game.spawn_unit(1, UnitKind::Warrior, plane.x, plane.y);
         // Nearby troops alone do not support bombing a defended city.
@@ -2363,7 +2350,7 @@ fn paradrop_conquer_enters_and_captures_an_undefended_city() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (troop, target, gates) = game.paradrop_fixture();
     assert!(gates, "Civ III tech gate or range check failed");
-    assert!(game.apply(Command::Paradrop(UnitId::new(troop), target.0, target.1)));
+    assert!(game.apply(Command::Paradrop(troop, target.0, target.1)));
     let landed = game.unit_by_id(troop).unwrap();
     assert_eq!((landed.x, landed.y), target);
     assert!(landed.paradropped);
@@ -2430,29 +2417,13 @@ fn native_fixed_wing_rebase_range_is_3x_operational_range_and_blocks_open_tile_m
     );
 
     // Tile-by-tile movement and GoTo onto open tiles are blocked.
-    assert!(!game.apply(Command::move_by_offset(&game, UnitId::new(fighter), 1, 0)));
-    assert!(!game.apply(Command::GoTo(
-        UnitId::new(fighter),
-        open_tile.0,
-        open_tile.1
-    )));
-    assert!(!game.apply(Command::Rebase(
-        UnitId::new(fighter),
-        open_tile.0,
-        open_tile.1
-    )));
+    assert!(!game.apply(Command::move_by_offset(&game, fighter, 1, 0)));
+    assert!(!game.apply(Command::GoTo(fighter, open_tile.0, open_tile.1)));
+    assert!(!game.apply(Command::Rebase(fighter, open_tile.0, open_tile.1)));
     // Rebase beyond 3 * operational_range is rejected.
-    assert!(!game.apply(Command::Rebase(
-        UnitId::new(fighter),
-        too_far_city.0,
-        too_far_city.1
-    )));
+    assert!(!game.apply(Command::Rebase(fighter, too_far_city.0, too_far_city.1)));
     // Rebase at exact 3 * operational_range succeeds and spends the turn.
-    assert!(game.apply(Command::Rebase(
-        UnitId::new(fighter),
-        in_range_city.0,
-        in_range_city.1
-    )));
+    assert!(game.apply(Command::Rebase(fighter, in_range_city.0, in_range_city.1)));
     let moved = game.unit_by_id(fighter).unwrap();
     assert_eq!((moved.x, moved.y), in_range_city);
     assert_eq!(moved.moves_left, 0);
@@ -2480,13 +2451,9 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
     let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
     game.refresh_visibility();
     assert!(!game.tile(target.0, target.1).known_by[HUMAN]);
-    assert!(!game.apply(Command::Recon(
-        UnitId::new(fighter),
-        out_of_range.0,
-        out_of_range.1
-    )));
+    assert!(!game.apply(Command::Recon(fighter, out_of_range.0, out_of_range.1)));
 
-    assert!(game.apply(Command::Recon(UnitId::new(fighter), target.0, target.1)));
+    assert!(game.apply(Command::Recon(fighter, target.0, target.1)));
     let scout = game.unit_by_id(fighter).unwrap();
     assert_eq!((scout.x, scout.y), home);
     assert_eq!(scout.moves_left, 0);
@@ -2521,7 +2488,7 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
         let mut probe = contested.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Recon(UnitId::new(recon_plane), target.0, target.1)));
+        assert!(probe.apply(Command::Recon(recon_plane, target.0, target.1)));
         if probe
             .unit_by_id(cap_plane)
             .is_none_or(|u| u.air_superiority_shot)
@@ -2572,7 +2539,7 @@ fn native_air_superiority_interception_aborts_bombard_even_if_attacker_survives(
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(UnitId::new(bomber), enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         let cap_engaged = probe.unit_by_id(cap).is_none_or(|u| u.air_superiority_shot);
         if cap_engaged && probe.unit_by_id(bomber).is_some() {
             let live_bomber = probe.unit_by_id(bomber).unwrap();
@@ -2634,7 +2601,7 @@ fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_score
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(UnitId::new(bomber), enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         if probe.unit_by_id(bomber).is_none() {
             sam_kill = true;
             assert_eq!(probe.unit_by_id(garrison).unwrap().hp, garrison_hp);
@@ -2676,7 +2643,7 @@ fn native_overrunning_undefended_airfield_destroys_stationed_enemy_aircraft() {
     game.sign_pact(HUMAN, 1, Pact::War);
     let tank = game.spawn_unit(HUMAN, UnitKind::Tank, start.0, start.1);
     let enemy_bomber = game.spawn_unit(1, UnitKind::Bomber, airfield.0, airfield.1);
-    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(tank), 1, 0)));
+    assert!(game.apply(Command::move_by_offset(&game, tank, 1, 0)));
     assert_eq!(
         (
             game.unit_by_id(tank).unwrap().x,
@@ -2743,7 +2710,7 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
     let mut treatment = build_world();
     let bomber = treatment.spawn_unit(HUMAN, UnitKind::Bomber, 16, 20);
     treatment.tile_mut(10, 20).visible = true;
-    assert!(treatment.apply(Command::Bombard(UnitId::new(bomber), 10, 20)));
+    assert!(treatment.apply(Command::Bombard(bomber, 10, 20)));
     assert!(treatment.observed_enemy_air_threat(1) > 0);
     let city = treatment.city_at(10, 20).unwrap().clone();
     let choice = treatment
@@ -2939,7 +2906,7 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
         let mut probe = base_artillery.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(UnitId::new(artillery), enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(artillery, enemy.0, enemy.1)));
         let live = probe
             .unit_by_id(parked_a)
             .expect("non-lethal Artillery must not kill parked aircraft");
@@ -2961,7 +2928,7 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
         let mut probe = base_bomber.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(UnitId::new(bomber), enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         if probe.unit_by_id(parked_b).is_none() {
             killed_lethal = true;
             break;
@@ -3008,7 +2975,7 @@ fn native_sinking_carrier_in_naval_combat_destroys_embarked_aircraft() {
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::MoveByDirection(UnitId::new(battleship), 2)));
+        assert!(probe.apply(Command::MoveByDirection(battleship, 2)));
         if probe.unit_by_id(carrier).is_none() {
             assert!(
                 probe.unit_by_id(embarked).is_none(),
@@ -3063,7 +3030,7 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(UnitId::new(bomber), enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
         if let Some(survivor) = probe.unit_by_id(cap)
             && survivor.air_superiority_shot
             && survivor.hp > 0
@@ -3109,7 +3076,7 @@ fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
     for (x, y) in [(cx, cy), (rx, ry)] {
         let artillery = game.spawn_unit(HUMAN, UnitKind::Artillery, sx, sy);
         game.take_visual_events();
-        assert!(game.apply(Command::Bombard(UnitId::new(artillery), x, y)));
+        assert!(game.apply(Command::Bombard(artillery, x, y)));
         assert!(game.take_visual_events().iter().any(|event| matches!(
             event,
             VisualEvent::Shot(shot)
@@ -3266,7 +3233,7 @@ fn bombard_destroys_town_walls_before_anything_else() {
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(UnitId::new(artillery), x, y)));
+        assert!(probe.apply(Command::Bombard(artillery, x, y)));
         let city = probe.city_at(x, y).unwrap();
         assert_eq!(city.size, 3, "seed {seed}");
         assert!(city.has_building(Building::BARRACKS), "seed {seed}");

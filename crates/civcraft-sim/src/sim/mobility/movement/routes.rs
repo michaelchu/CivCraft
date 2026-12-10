@@ -3,6 +3,8 @@
 use super::super::Pact;
 use super::super::pathfinding::reconstruct_path;
 use super::{BinaryHeap, EIGHT_WAY_DIRS, Reverse, Simulation, Unit};
+#[cfg(test)]
+use crate::sim::UnitId;
 
 type RouteSearchResult = (
     Vec<(i32, usize)>,
@@ -12,7 +14,7 @@ type RouteSearchResult = (
 
 impl Simulation {
     #[cfg(test)]
-    pub(in crate::sim) fn path_to(&self, unit_id: u32, tx: i32, ty: i32) -> Vec<(i32, i32)> {
+    pub(in crate::sim) fn path_to(&self, unit_id: UnitId, tx: i32, ty: i32) -> Vec<(i32, i32)> {
         let Some(unit) = self.unit_by_id(unit_id) else {
             return Vec::new();
         };

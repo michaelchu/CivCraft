@@ -3,6 +3,7 @@
 //! unit kill with survivor HP halving, and empire-wide SDI Defense).
 
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 use crate::sim::{
     Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
     presentation,
@@ -40,7 +41,7 @@ impl Simulation {
         unit.owner < self.players.len() && unit.kind.is_nuclear_weapon()
     }
 
-    pub(in crate::sim) fn run_ai_nuclear_strike(&mut self, id: u32) {
+    pub(in crate::sim) fn run_ai_nuclear_strike(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -152,7 +153,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn launch_nuclear_strike(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn launch_nuclear_strike(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.units.iter().find(|unit| unit.id == id).cloned() else {
             return false;
         };
@@ -466,7 +467,7 @@ mod tests {
         game
     }
 
-    fn make_nuke(game: &mut Simulation, x: i32, y: i32) -> u32 {
+    fn make_nuke(game: &mut Simulation, x: i32, y: i32) -> UnitId {
         game.tile_mut(x, y).known_by.set(HUMAN, true);
         game.spawn_unit(HUMAN, UnitKind::TacticalNuke, x, y)
     }
@@ -478,7 +479,7 @@ mod tests {
         assert!(!game.unit_available(HUMAN, UnitKind::TacticalNuke));
         game.completed_wonders.push(Building::MANHATTAN_PROJECT);
         assert!(game.unit_available(HUMAN, UnitKind::TacticalNuke));
-        let unit = game.make_unit(0, HUMAN, UnitKind::TacticalNuke, 10, 20);
+        let unit = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::TacticalNuke, 10, 20);
         assert_eq!(
             game.unit_move_rate(&unit),
             UnitKind::TacticalNuke.stats().moves * MOVE_FRAGMENTS
@@ -549,12 +550,8 @@ mod tests {
         game.spawn_unit(HUMAN, UnitKind::Warrior, beyond.0, y + 1);
         game.refresh_visibility();
         assert_eq!(game.observed_city_owner(HUMAN, beyond.0, beyond.1), Some(1));
-        assert!(!game.apply(Command::NuclearStrike(
-            UnitId::new(nuke),
-            beyond.0,
-            beyond.1
-        )));
-        assert!(game.apply(Command::NuclearStrike(UnitId::new(nuke), edge.0, edge.1)));
+        assert!(!game.apply(Command::NuclearStrike(nuke, beyond.0, beyond.1)));
+        assert!(game.apply(Command::NuclearStrike(nuke, edge.0, edge.1)));
         assert!(game.unit_by_id(nuke).is_none());
     }
 
@@ -577,7 +574,7 @@ mod tests {
             if ai {
                 game.run_ai_nuclear_strike(id);
             } else {
-                assert!(game.apply(Command::NuclearStrike(UnitId::new(id), target.0, target.1)));
+                assert!(game.apply(Command::NuclearStrike(id, target.0, target.1)));
             }
             assert!(game.unit_by_id(id).is_none());
         }
@@ -708,7 +705,7 @@ mod tests {
 
         let blast_tiles = game.nuclear_blast_tiles(x, y);
         assert_eq!(blast_tiles.len(), 9);
-        assert!(game.apply(Command::NuclearStrike(UnitId::new(nuke), x, y)));
+        assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
         assert_eq!(game.cities[city_index].size, 5);
         assert_eq!(
             game.cities[city_index].food,
@@ -799,7 +796,7 @@ mod tests {
                 game.create_city(1, distant_sdi.0, distant_sdi.1);
                 let sdi_index = game.city_index_at(distant_sdi.0, distant_sdi.1).unwrap();
                 game.cities[sdi_index].buildings.push(Building::SDI_DEFENSE);
-                let weapon = Unit::new(99, HUMAN, kind, 10, 20);
+                let weapon = Unit::new(UnitId::new(99), HUMAN, kind, 10, 20);
                 game.random.native = Some(GameRng::new(seed + 1));
                 if game.nuclear_sdi_intercepts(&weapon, target.0, target.1) == Some(1) {
                     *counter += 1;
@@ -829,7 +826,7 @@ mod tests {
             .buildings
             .push(Building::SDI_DEFENSE);
         game.random.native = Some(GameRng::new(32));
-        assert!(game.apply(Command::NuclearStrike(UnitId::new(nuke), x, y)));
+        assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
         assert!(game.events.iter().any(|event| event.contains("detonated")));
     }
 }

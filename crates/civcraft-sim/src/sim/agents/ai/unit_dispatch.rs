@@ -3,6 +3,7 @@
 use super::{
     BARBARIANS, GotoTask, Simulation, Unit, UnitKind, UnitOrder, diplomacy, military_observation,
 };
+use crate::sim::UnitId;
 use crate::sim::offense::OffensiveTarget;
 use crate::sim::settlement_ferries::SettlementFerry;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,16 +11,16 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// What the role-assignment stages decided before units are dispatched.
 pub(super) struct UnitPass {
     pub(super) coordinated_objective: Option<diplomacy::WarObjective>,
-    pub(super) muster_guard: Option<u32>,
-    pub(super) city_defender_homes: HashMap<u32, (i32, i32)>,
-    pub(super) counterattacks: HashSet<u32>,
-    pub(super) reinforcements: HashSet<u32>,
-    pub(super) drops: HashSet<u32>,
-    pub(super) assault: HashSet<u32>,
-    pub(super) settlement_ferries: BTreeMap<u32, SettlementFerry>,
-    pub(super) ground_missions: HashMap<u32, OffensiveTarget>,
-    pub(super) claimed_targets: HashSet<u32>,
-    pub(super) ferry_managed: HashSet<u32>,
+    pub(super) muster_guard: Option<UnitId>,
+    pub(super) city_defender_homes: HashMap<UnitId, (i32, i32)>,
+    pub(super) counterattacks: HashSet<UnitId>,
+    pub(super) reinforcements: HashSet<UnitId>,
+    pub(super) drops: HashSet<UnitId>,
+    pub(super) assault: HashSet<UnitId>,
+    pub(super) settlement_ferries: BTreeMap<UnitId, SettlementFerry>,
+    pub(super) ground_missions: HashMap<UnitId, OffensiveTarget>,
+    pub(super) claimed_targets: HashSet<UnitId>,
+    pub(super) ferry_managed: HashSet<UnitId>,
 }
 
 /// How each unit was handled, collected for the military turn summary.
@@ -28,7 +29,7 @@ pub(super) struct DispatchLog {
     war_enemies: Vec<usize>,
     at_war_now: bool,
     counts: BTreeMap<&'static str, u32>,
-    army_dispatches: BTreeMap<u32, (&'static str, (i32, i32), i32)>,
+    army_dispatches: BTreeMap<UnitId, (&'static str, (i32, i32), i32)>,
     idle_wartime_military: u32,
 }
 
@@ -56,7 +57,7 @@ impl Simulation {
             army_dispatches: BTreeMap::new(),
             idle_wartime_military: 0,
         };
-        let unit_ids: Vec<u32> = self.player_units_ordered(owner).map(|u| u.id).collect();
+        let unit_ids: Vec<UnitId> = self.player_units_ordered(owner).map(|u| u.id).collect();
         for id in unit_ids {
             let Some(unit) = self.unit_by_id(id).cloned() else {
                 continue;

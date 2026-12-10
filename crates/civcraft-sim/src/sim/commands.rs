@@ -136,7 +136,7 @@ impl Command {
     /// Moves along Civ III's eight-direction grid.
     pub fn move_by_offset(simulation: &Simulation, unit_id: UnitId, dx: i32, dy: i32) -> Self {
         let direction = simulation
-            .direction_for_unit_offset(unit_id.get(), dx, dy)
+            .direction_for_unit_offset(unit_id, dx, dy)
             .unwrap_or(usize::MAX);
         Self::MoveByDirection(unit_id, direction)
     }
@@ -180,7 +180,7 @@ impl Simulation {
             | CompleteProduction { unit_id: id, .. }
             | JoinCity { unit_id: id, .. }
             | Paradrop(id, ..)
-            | Airlift(id, _) => Some(id.get()),
+            | Airlift(id, _) => Some(id),
             _ => None,
         };
         let unit_index = unit_id.and_then(|id| {
@@ -202,51 +202,47 @@ impl Simulation {
             AnswerCapture(raze) => self.answer_capture(raze),
             DismissOutbreak => self.dismiss_outbreak(),
             MoveByDirection(id, direction) => {
-                self.try_move_unit(id.get(), direction) != MoveResult::Blocked
+                self.try_move_unit(id, direction) != MoveResult::Blocked
             }
-            CaptureUnits(id, x, y) => self.try_capture_units_by_id(id.get(), x, y),
+            CaptureUnits(id, x, y) => self.try_capture_units_by_id(id, x, y),
             Bombard(id, x, y) => {
-                let succeeded = self.try_ranged_bombard(id.get(), x, y) != MoveResult::Blocked;
+                let succeeded = self.try_ranged_bombard(id, x, y) != MoveResult::Blocked;
                 if succeeded {
-                    self.cancel_unit_order(id.get());
+                    self.cancel_unit_order(id);
                 }
                 succeeded
             }
-            AutoBombard(id, x, y) => self.start_repeated_bombard(id.get(), x, y),
+            AutoBombard(id, x, y) => self.start_repeated_bombard(id, x, y),
             PrecisionBombard(id, x, y) => {
-                let succeeded = self.try_precision_bombard(id.get(), x, y) != MoveResult::Blocked;
+                let succeeded = self.try_precision_bombard(id, x, y) != MoveResult::Blocked;
                 if succeeded {
-                    self.cancel_unit_order(id.get());
+                    self.cancel_unit_order(id);
                 }
                 succeeded
             }
-            AutoPrecisionBombard(id, x, y) => self.start_repeated_precision_bombard(id.get(), x, y),
-            AirSuperiority(id) => self.start_air_superiority(id.get()),
-            Rebase(id, x, y) => self.rebase_aircraft(id.get(), x, y),
-            Recon(id, x, y) => self.recon_aircraft(id.get(), x, y),
-            CancelOrder(id) => self.cancel_unit_order(id.get()),
-            GoTo(id, x, y) => self.issue_player_goto(id.get(), x, y),
-            GoToGroup(ids, x, y) => {
-                self.issue_player_goto_group(ids.into_iter().map(UnitId::get).collect(), x, y)
-            }
-            Connect(id, x, y) => self.start_connect_order(id.get(), x, y),
-            Patrol(id, x, y) => self.start_patrol_order(id.get(), x, y),
-            FoundCity(id) => self.found_city(id.get()),
-            Disband { unit_id, city_id } => {
-                self.disband_unit(unit_id.get(), city_id.map(CityId::get))
-            }
-            NuclearStrike(id, x, y) => self.launch_nuclear_strike(id.get(), x, y),
+            AutoPrecisionBombard(id, x, y) => self.start_repeated_precision_bombard(id, x, y),
+            AirSuperiority(id) => self.start_air_superiority(id),
+            Rebase(id, x, y) => self.rebase_aircraft(id, x, y),
+            Recon(id, x, y) => self.recon_aircraft(id, x, y),
+            CancelOrder(id) => self.cancel_unit_order(id),
+            GoTo(id, x, y) => self.issue_player_goto(id, x, y),
+            GoToGroup(ids, x, y) => self.issue_player_goto_group(ids, x, y),
+            Connect(id, x, y) => self.start_connect_order(id, x, y),
+            Patrol(id, x, y) => self.start_patrol_order(id, x, y),
+            FoundCity(id) => self.found_city(id),
+            Disband { unit_id, city_id } => self.disband_unit(unit_id, city_id.map(CityId::get)),
+            NuclearStrike(id, x, y) => self.launch_nuclear_strike(id, x, y),
             CompleteProduction { unit_id, city_id } => {
-                self.complete_production(unit_id.get(), city_id.get())
+                self.complete_production(unit_id, city_id.get())
             }
-            JoinCity { unit_id, city_id } => self.join_city(unit_id.get(), city_id.get()),
-            Paradrop(id, x, y) => self.paradrop(id.get(), x, y),
-            Airlift(id, city) => self.airlift(id.get(), city.get()),
-            Work(id, kind) => self.begin_work(id.get(), kind),
-            Fortify(id) => self.fortify_unit(id.get()),
-            FormArmy(id) => self.form_army(id.get()),
-            Sentry(id) => self.set_unit_sentry(id.get()),
-            Wake(id) => self.wake_unit(id.get()),
+            JoinCity { unit_id, city_id } => self.join_city(unit_id, city_id.get()),
+            Paradrop(id, x, y) => self.paradrop(id, x, y),
+            Airlift(id, city) => self.airlift(id, city.get()),
+            Work(id, kind) => self.begin_work(id, kind),
+            Fortify(id) => self.fortify_unit(id),
+            FormArmy(id) => self.form_army(id),
+            Sentry(id) => self.set_unit_sentry(id),
+            Wake(id) => self.wake_unit(id),
             Automate(id) => {
                 let unit = &mut self.units[unit_index.unwrap()];
                 if !unit.automated && !unit.kind.can_automate() {
@@ -260,7 +256,7 @@ impl Simulation {
                     unit.state = UnitState::Idle;
                 }
                 if now_automated && has_moves {
-                    super::agents::turn::run_automated_unit(self, id.get());
+                    super::agents::turn::run_automated_unit(self, id);
                 }
                 true
             }
@@ -314,13 +310,13 @@ impl Simulation {
                 index,
                 delta,
             } => self.assign_specialist(city_id.get(), index, delta),
-            BoardOrDeboard(id) => self.board_or_deboard(id.get()),
-            UnloadAll(id) => self.unload_all(id.get()),
+            BoardOrDeboard(id) => self.board_or_deboard(id),
+            UnloadAll(id) => self.unload_all(id),
             UpgradeUnit {
                 unit_id,
                 target,
                 price,
-            } => self.upgrade_unit(unit_id.get(), target, price),
+            } => self.upgrade_unit(unit_id, target, price),
             HomeCity(_) => self.change_home_city(unit_index.unwrap()),
             Research(goal) => {
                 if ((goal.data().is_none() || !goal.is_researchable_advance())

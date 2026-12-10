@@ -1,6 +1,6 @@
 use crate::rules::Tech;
 use crate::sim::movement_rules::MovementTile;
-use crate::sim::{CityId, Command, HUMAN, Simulation, UnitId, UnitKind};
+use crate::sim::{CityId, Command, HUMAN, Simulation, UnitKind};
 
 #[test]
 fn entity_positions_revalidate_after_reordering_removal_and_insertion() {
@@ -47,7 +47,7 @@ fn typed_lookups_agree_with_raw_lookups() {
     game.create_city(1, 22, 24);
     game.units.swap(0, 1);
     for unit in &game.units {
-        let typed = UnitId::new(unit.id);
+        let typed = unit.id;
         assert_eq!(unit.unit_id(), typed);
         assert_eq!(game.unit(typed).map(|u| u.id), Some(unit.id));
     }
@@ -56,7 +56,7 @@ fn typed_lookups_agree_with_raw_lookups() {
         assert_eq!(city.city_id(), typed);
         assert_eq!(game.city(typed).map(|c| c.id), Some(city.id));
     }
-    let missing = UnitId::new(game.ids.unit_bound());
+    let missing = game.ids.unit_bound();
     assert!(game.unit(missing).is_none());
     let missing = CityId::new(game.ids.city_bound());
     assert!(game.city(missing).is_none());
@@ -147,7 +147,7 @@ fn warming_clearing_and_loading_caches_preserve_saves_memory_and_future_turns() 
         .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
         .unwrap()
         .id;
-    assert!(warm.apply(Command::FoundCity(UnitId::new(founder))));
+    assert!(warm.apply(Command::FoundCity(founder)));
     warm.enable_all_civilizations_as_ai();
     warm.refresh_visibility();
     assert!(

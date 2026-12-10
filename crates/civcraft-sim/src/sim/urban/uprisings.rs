@@ -3,6 +3,7 @@
 use super::villages::BARBARIAN_ONSET;
 use super::{BARBARIANS, Simulation, Terrain, UnitKind};
 use crate::rules::game_rules::Barbarians;
+use crate::sim::UnitId;
 
 #[derive(Clone, Copy)]
 struct BarbarianRoleUnit {
@@ -69,8 +70,8 @@ impl Simulation {
         kind: UnitKind,
         x: i32,
         y: i32,
-        transport: Option<u32>,
-    ) -> u32 {
+        transport: Option<UnitId>,
+    ) -> UnitId {
         let id = self.spawn_unit(BARBARIANS, kind, x, y);
         if let Some(boat) = transport {
             self.units

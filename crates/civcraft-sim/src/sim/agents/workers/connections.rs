@@ -227,6 +227,7 @@ mod tests {
     use super::super::super::{Pact, Resource, Tech};
     use super::super::{Terrain, UnitKind};
     use super::*;
+    use crate::sim::UnitId;
 
     /// Player 1 owns a flat, roadless strip with its capital at (8, 20) and
     /// another city at (13, 20).
@@ -408,7 +409,7 @@ mod tests {
             .iter_mut()
             .find(|unit| unit.id == first)
             .unwrap()
-            .transport = Some(9999);
+            .transport = Some(UnitId::new(9999));
         assert!(!game.connection_road_requests(1).is_empty());
     }
 

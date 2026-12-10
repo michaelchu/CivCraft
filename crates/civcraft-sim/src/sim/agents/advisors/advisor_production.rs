@@ -6,6 +6,7 @@ use super::{
     AiBuildChoice, BARBARIANS, Building, City, DOMESTIC_WANT_MAX, FOOD_WEIGHT, Genus,
     GuardCityAssessment, MILITARY_EMERGENCY_WANT, Production, Simulation, UnitKind,
 };
+use crate::sim::UnitId;
 
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
@@ -258,7 +259,7 @@ impl Simulation {
         // path delay, and the worker-factor normalization used by the native
         // autoworker advisor. A virtual unit starts at this city, like the
         // unit created by contemplate_terrain_improvements.
-        let worker = self.make_unit(0, city.owner, kind, city.x, city.y);
+        let worker = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
         let raw_want = self.worker_improvement_want_with_cache(&worker, worker_cache) as i32;
         if raw_want <= 0 {
             return None;
@@ -309,7 +310,7 @@ impl Simulation {
     /// CivCraft's shared unit-economics evaluator with a temporary home-city
     /// binding and read its pre-free-upkeep cost.
     fn worker_food_upkeep(&self, city: &City, kind: UnitKind) -> Option<i32> {
-        let mut worker = self.make_unit(u32::MAX, city.owner, kind, city.x, city.y);
+        let mut worker = self.make_unit(UnitId::VIRTUAL_MAX, city.owner, kind, city.x, city.y);
         worker.home_city = Some(city.id);
         self.virtual_unit_raw_food_upkeep(city, &worker)
     }
@@ -581,7 +582,7 @@ impl Simulation {
         sea: bool,
     ) -> Option<(UnitKind, f64)> {
         let kind = self.preferred_bodyguard_type(city, sea)?;
-        let mut virtual_unit = self.make_unit(0, city.owner, kind, city.x, city.y);
+        let mut virtual_unit = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
         virtual_unit.set_experience_rank(self.trained_rank(city, kind));
         virtual_unit.hp = virtual_unit.max_hit_points();
         virtual_unit.home_city = Some(city.id);

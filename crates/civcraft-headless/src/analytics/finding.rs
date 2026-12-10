@@ -164,6 +164,7 @@ impl AnalysisOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
     use serde_json::json;
     #[test]
     fn recovery_and_recurrence_create_separate_episodes() {
@@ -203,7 +204,7 @@ mod tests {
         out.invariant(
             "unit:1".into(),
             "negative_hp",
-            vec![Entity::Unit(1)],
+            vec![Entity::Unit(UnitId::new(1))],
             true,
             "HP must not be negative",
             json!({"hp":-1}),
@@ -218,6 +219,7 @@ mod tests {
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
+    use crate::sim::UnitId;
     use serde_json::json;
     #[test]
     fn event_gaps_require_snapshot_recovery_instead_of_silent_resolution() {
@@ -226,7 +228,7 @@ mod coverage_tests {
         out.check(
             "unit:1".into(),
             "stall",
-            vec![Entity::Unit(1)],
+            vec![Entity::Unit(UnitId::new(1))],
             true,
             "",
             json!({}),
@@ -236,7 +238,7 @@ mod coverage_tests {
         out.check(
             "unit:1".into(),
             "stall",
-            vec![Entity::Unit(1)],
+            vec![Entity::Unit(UnitId::new(1))],
             false,
             "",
             json!({}),
@@ -246,7 +248,7 @@ mod coverage_tests {
         out.check(
             "unit:1".into(),
             "stall",
-            vec![Entity::Unit(1)],
+            vec![Entity::Unit(UnitId::new(1))],
             false,
             "",
             json!({}),

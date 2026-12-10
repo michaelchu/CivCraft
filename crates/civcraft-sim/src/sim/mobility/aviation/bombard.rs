@@ -295,7 +295,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(in crate::sim) fn start_repeated_bombard(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_repeated_bombard(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         if self.try_ranged_bombard(id, x, y) == MoveResult::Blocked {
             return false;
         }
@@ -308,7 +308,7 @@ impl Simulation {
 
     pub(in crate::sim) fn start_repeated_precision_bombard(
         &mut self,
-        id: u32,
+        id: UnitId,
         x: i32,
         y: i32,
     ) -> bool {
@@ -357,7 +357,12 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn try_precision_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_precision_bombard(
+        &mut self,
+        id: UnitId,
+        x: i32,
+        y: i32,
+    ) -> MoveResult {
         let Some(attacker) = self.unit_by_id(id).cloned() else {
             return MoveResult::Blocked;
         };
@@ -367,7 +372,7 @@ impl Simulation {
         self.try_bombard_mode(&attacker, x, y, true)
     }
 
-    pub(in crate::sim) fn try_ranged_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_ranged_bombard(&mut self, id: UnitId, x: i32, y: i32) -> MoveResult {
         let Some(attacker) = self.unit_by_id(id).cloned() else {
             return MoveResult::Blocked;
         };

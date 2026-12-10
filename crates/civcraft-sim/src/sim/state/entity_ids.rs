@@ -21,12 +21,20 @@ use std::fmt;
 pub struct UnitId(u32);
 
 impl UnitId {
-    /// Wraps a raw unit id read from the model.
+    /// The id advisors give hypothetical (never spawned) units. The allocator
+    /// starts at 1, so no live unit ever holds it.
+    pub const VIRTUAL: Self = Self(0);
+    /// The other id some advisors give hypothetical units. The counter would
+    /// have to wrap to issue it.
+    pub const VIRTUAL_MAX: Self = Self(u32::MAX);
+
+    /// Wraps a raw unit id, for ids read from outside the model (tests,
+    /// scenario fixtures, external tools).
     pub const fn new(raw: u32) -> Self {
         Self(raw)
     }
 
-    /// The raw id the model and save layer still store.
+    /// The raw number, for arithmetic and for formats that need one.
     pub const fn get(self) -> u32 {
         self.0
     }

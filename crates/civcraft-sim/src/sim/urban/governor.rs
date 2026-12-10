@@ -163,7 +163,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Resource, Terrain, UnitKind};
     use super::*;
-    use crate::sim::{CityId, UnitId};
+    use crate::sim::CityId;
 
     #[test]
     fn human_founding_enables_governor_and_allows_releasing_control() {
@@ -171,7 +171,7 @@ mod tests {
         game.units.clear();
         game.flatten_terrain(Terrain::Grassland);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         let city_id = game.cities[0].city_id();
         let governor = game.city_manager_view(city_id).unwrap().governor;
         assert!(governor.active);

@@ -6,6 +6,7 @@ use super::{
     trace,
 };
 use crate::rules::engine_rules::UnitUpkeepOutput;
+use crate::sim::UnitId;
 use crate::sim::economy::{
     CityForecast,
     ruleset::{CityEconomySettings, GoldUpkeepStyle},
@@ -102,7 +103,7 @@ impl Simulation {
         Some((surplus, mutated))
     }
 
-    fn first_food_upkeep_unit(&self, city_id: u32) -> Option<u32> {
+    fn first_food_upkeep_unit(&self, city_id: u32) -> Option<UnitId> {
         let city = self.city_by_id(city_id)?;
         self.city_unit_upkeep(city)
             .per_unit
@@ -231,7 +232,10 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(u32, i32)>) {
+    pub(in crate::sim) fn process_player_cities(
+        &mut self,
+        owner: usize,
+    ) -> (i32, Vec<(UnitId, i32)>) {
         let mut city_ids: Vec<u32> = self
             .player_cities_ordered(owner)
             .map(|city| city.id)
@@ -329,7 +333,7 @@ impl Simulation {
                         shields_after: self.cities[index].shields,
                     },
                 );
-                let mut built_unit = 0;
+                let mut built_unit = UnitId::VIRTUAL;
                 match target {
                     Production::Unit(kind) => {
                         self.nation_scores[snapshot.owner].units_built += 1;
@@ -347,7 +351,7 @@ impl Simulation {
                         let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
                         unit.nationality = nationality;
                         unit.home_city = Some(city_id);
-                        unit.home_order = id;
+                        unit.home_order = id.get();
                         unit.set_experience_rank(rank);
                         unit.hp = unit.max_hit_points();
                         if kind.stats().pop_cost > 0 {
@@ -364,7 +368,7 @@ impl Simulation {
                         Production::Unit(_) => {
                             self.built_units_for_human.push(crate::sim::BuiltUnit {
                                 city: crate::sim::CityId::new(city_id),
-                                unit: crate::sim::UnitId::new(built_unit),
+                                unit: built_unit,
                             });
                         }
                         Production::Building(building)
@@ -542,7 +546,7 @@ impl Simulation {
     pub(in crate::sim) fn finish_player_national_activities(
         &mut self,
         owner: usize,
-        income: (i32, Vec<(u32, i32)>),
+        income: (i32, Vec<(UnitId, i32)>),
     ) {
         if owner != BARBARIANS {
             let style = CityEconomySettings::campaign().gold_upkeep_style;
@@ -660,12 +664,12 @@ mod upkeep_tests {
         game
     }
 
-    fn add_supported_unit(game: &mut Simulation, city_id: u32, kind: UnitKind) -> u32 {
+    fn add_supported_unit(game: &mut Simulation, city_id: u32, kind: UnitKind) -> UnitId {
         let city = game.city_by_id(city_id).unwrap();
         let id = game.spawn_unit(HUMAN, kind, city.x, city.y);
         let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
         unit.home_city = Some(city_id);
-        unit.home_order = id;
+        unit.home_order = id.get();
         id
     }
 

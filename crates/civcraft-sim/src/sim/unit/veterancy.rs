@@ -2,6 +2,7 @@
 
 use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
+use crate::sim::UnitId;
 use crate::sim::{ACTIVITY_FACTOR, Building, City, Simulation, Unit, UnitKind};
 use std::sync::OnceLock;
 
@@ -144,8 +145,8 @@ impl Unit {
 impl Simulation {
     pub(in crate::sim) fn promote_combat_veterans(
         &mut self,
-        attacker_id: u32,
-        defender_id: u32,
+        attacker_id: UnitId,
+        defender_id: UnitId,
         powerless: bool,
     ) {
         let settings = super::combat_rules::selected();
@@ -171,7 +172,7 @@ impl Simulation {
         }
     }
 
-    fn promote_unit_after_combat(&mut self, id: u32, vs_barbarian: bool) {
+    fn promote_unit_after_combat(&mut self, id: UnitId, vs_barbarian: bool) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -452,7 +453,7 @@ mod tests {
     /// `#GCON_Experience`; `experience_levels.toml`).
     #[test]
     fn set_experience_rank_sets_the_level_of_the_same_rank_and_clamps_it() {
-        let mut unit = Unit::new(1, HUMAN, UnitKind::Warrior, 0, 0);
+        let mut unit = Unit::new(UnitId::new(1), HUMAN, UnitKind::Warrior, 0, 0);
         assert_eq!((unit.veteran, unit.veteran_level), (1, 1), "a Regular");
         unit.set_experience_rank(2);
         assert_eq!((unit.veteran, unit.veteran_level), (2, 2));
@@ -467,7 +468,7 @@ mod tests {
         let fixed = UnitKind::all()
             .find(|kind| kind.no_veteran() && kind.conquests_id().is_some())
             .expect("a Conquests unit that cannot gain ranks");
-        let mut unit = Unit::new(2, HUMAN, fixed, 0, 0);
+        let mut unit = Unit::new(UnitId::new(2), HUMAN, fixed, 0, 0);
         assert_eq!(unit.veteran_level, 0);
         unit.set_experience_rank(3);
         assert_eq!((unit.veteran, unit.veteran_level), (3, 0));
@@ -477,7 +478,7 @@ mod tests {
                 selected_veteran_system(kind).levels.len(),
                 "{kind:?}"
             );
-            let unit = Unit::new(3, HUMAN, kind, 0, 0);
+            let unit = Unit::new(UnitId::new(3), HUMAN, kind, 0, 0);
             assert_eq!(
                 unit.veteran_level,
                 level_for_rank(kind, unit.veteran),
@@ -492,7 +493,7 @@ mod tests {
     #[test]
     fn promotion_odds_and_elite_status_follow_the_displayed_rank() {
         let game = Simulation::new(crate::test_support::seeded_map());
-        let mut unit = Unit::new(1, HUMAN, UnitKind::Swordsman, 0, 0);
+        let mut unit = Unit::new(UnitId::new(1), HUMAN, UnitKind::Swordsman, 0, 0);
         assert_eq!(unit.rank_name(), "regular");
         assert_eq!(
             promotion_chance_denominator(unit.veteran_level, false, false),
@@ -513,7 +514,7 @@ mod tests {
             None
         );
 
-        let mut conscript = Unit::new(2, HUMAN, UnitKind::Swordsman, 0, 0);
+        let mut conscript = Unit::new(UnitId::new(2), HUMAN, UnitKind::Swordsman, 0, 0);
         conscript.set_experience_rank(0);
         assert_eq!(
             promotion_chance_denominator(conscript.veteran_level, false, false),

@@ -2,11 +2,12 @@
 
 use super::super::{EIGHT_WAY_DIRS, MoveResult, exploration};
 use super::{GotoTask, Simulation};
+use crate::sim::UnitId;
 
 impl Simulation {
     pub(in crate::sim) fn ai_ferry_goto_waypoint(
         &mut self,
-        id: u32,
+        id: UnitId,
         waypoint: (i32, i32),
         destination: (i32, i32),
     ) {
@@ -19,7 +20,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn wander_unit(&mut self, unit_id: u32) {
+    pub(in crate::sim) fn wander_unit(&mut self, unit_id: UnitId) {
         let mut safety = 0;
         while self
             .units
@@ -44,7 +45,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn run_automated_unit(&mut self, unit_id: u32) {
+    pub(in crate::sim) fn run_automated_unit(&mut self, unit_id: UnitId) {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };

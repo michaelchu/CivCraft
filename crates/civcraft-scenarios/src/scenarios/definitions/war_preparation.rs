@@ -3,6 +3,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -117,7 +118,7 @@ fn setup_distant(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct DistantOffensive {
     home: (i32, i32),
     target: u32,
-    defender: u32,
+    defender: UnitId,
     staging: Option<(i32, i32)>,
     land_objective_seen: bool,
     first_assembly: Option<u32>,
@@ -322,7 +323,7 @@ fn setup_overseas(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct OverseasOffensive {
     home: (i32, i32),
     target: u32,
-    defender: u32,
+    defender: UnitId,
     staging: Option<(i32, i32)>,
     naval_objective_seen: bool,
     built_transport: bool,
@@ -358,7 +359,7 @@ impl ScenarioRun for OverseasOffensive {
             self.built_transport = true;
         }
         let staged_cargo: usize = objective.map_or(0, |goal| {
-            let staged_boats: Vec<u32> = transports
+            let staged_boats: Vec<UnitId> = transports
                 .iter()
                 .filter(|&&(_, x, y)| (x, y) == goal.staging)
                 .map(|&(id, _, _)| id)

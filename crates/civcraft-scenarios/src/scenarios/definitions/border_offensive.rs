@@ -113,7 +113,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, BorderOffensive) {
 struct BorderOffensive {
     home: (i32, i32),
     target: u32,
-    defender: u32,
+    defender: UnitId,
     staging: Option<(i32, i32)>,
     first_assembly: Option<u32>,
     first_war: Option<u32>,
@@ -228,7 +228,7 @@ struct ReinforcementAudit {
     control_audit: BorderOffensive,
     audit: BorderOffensive,
     reinforcement_turn: Option<u32>,
-    defenders: Vec<u32>,
+    defenders: Vec<UnitId>,
     staged_at_shock: usize,
     first_readiness_deferral: Option<u32>,
     spotted_reinforcements: bool,
@@ -263,7 +263,7 @@ impl ScenarioRun for ReinforcementAudit {
                                 game.map_distance(x, y, target.0, target.1) < distance
                             })
                     }) {
-                        game.try_move_unit(UnitId::new(id), direction);
+                        game.try_move_unit(id, direction);
                     }
                 }
             }

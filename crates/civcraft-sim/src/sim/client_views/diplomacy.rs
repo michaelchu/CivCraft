@@ -81,7 +81,7 @@ impl Attitude {
 /// A worker one side could hand over in a treaty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreatyWorker {
-    pub id: u32,
+    pub id: UnitId,
     pub kind: UnitKind,
     pub x: i32,
     pub y: i32,

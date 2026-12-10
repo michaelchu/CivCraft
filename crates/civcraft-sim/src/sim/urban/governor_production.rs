@@ -544,8 +544,8 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Terrain};
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::HUMAN;
-    use crate::sim::{CityId, UnitId};
     use GeneralOrder as G;
     use GovernorSetting::{General, Produce};
     use ProductionKind as K;
@@ -656,7 +656,7 @@ mod tests {
         changes.push((General(G::EmphasizeCommerce), 1));
         order(&mut game, id, &changes, Scope::City, true);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         let new = game.cities[1].id;
         assert_eq!(game.governor_sheet(new), game.governor_sheet(id));
     }
@@ -670,7 +670,7 @@ mod tests {
         order(&mut game, id, &changes, Scope::City, false);
         game.human_build_preferences.capital_governor_default = true;
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         let new = game.cities[1].id;
         assert_eq!(game.governor_sheet(new), game.governor_sheet(id));
     }

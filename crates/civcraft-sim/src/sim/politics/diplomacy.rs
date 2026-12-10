@@ -1,6 +1,7 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
 use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
+use crate::sim::UnitId;
 use crate::sim::{Pact, TreatyMap};
 
 pub(in crate::sim) use deals::DealState;
@@ -87,7 +88,7 @@ pub struct Concessions {
     contacts: Vec<usize>,
     /// Worker units the giver hands over.
     #[serde(default)]
-    workers: Vec<u32>,
+    workers: Vec<UnitId>,
 }
 
 /// Adds `item` to a concession list unless it is already there.
@@ -261,15 +262,15 @@ impl Concessions {
         self.edited(|c| remove_every(&mut c.contacts, &other))
     }
 
-    pub fn workers(&self) -> &[u32] {
+    pub fn workers(&self) -> &[UnitId] {
         &self.workers
     }
 
-    pub fn add_worker(&self, unit: u32) -> Self {
+    pub fn add_worker(&self, unit: UnitId) -> Self {
         self.edited(|c| insert_once(&mut c.workers, unit))
     }
 
-    pub fn remove_worker(&self, unit: u32) -> Self {
+    pub fn remove_worker(&self, unit: UnitId) -> Self {
         self.edited(|c| remove_every(&mut c.workers, &unit))
     }
 

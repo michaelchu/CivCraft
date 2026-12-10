@@ -342,7 +342,7 @@ fn healing_uses_city_minimum_and_fortified_regeneration() {
         .find(|unit| unit.kind == UnitKind::Warrior)
         .cloned()
         .unwrap_or_else(|| {
-            let mut unit = Unit::new(999, HUMAN, UnitKind::Warrior, x, y);
+            let mut unit = Unit::new(UnitId::new(999), HUMAN, UnitKind::Warrior, x, y);
             unit.hp = 1;
             unit
         });
@@ -442,7 +442,7 @@ fn defense_stages_and_research_costs_match_ruleset() {
     game.tile_mut(x, y).terrain = Terrain::Forest;
     game.tile_mut(x, y).river = false;
     game.tile_mut(x, y).river_edges = 0;
-    let mut defender = Unit::new(999, HUMAN, UnitKind::Warrior, x, y);
+    let mut defender = Unit::new(UnitId::new(999), HUMAN, UnitKind::Warrior, x, y);
     defender.hp = 10;
     defender.moves_left = MOVE_FRAGMENTS;
 
@@ -478,21 +478,21 @@ fn combat_odds_and_defender_selection_match_native_rules() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, 0, 0);
+    let mut attacker = Unit::new(UnitId::new(1), HUMAN, UnitKind::Warrior, 0, 0);
     attacker.hp = 10;
     attacker.moves_left = MOVE_FRAGMENTS;
     let mut fragile_defender = attacker.clone();
-    fragile_defender.id = 2;
+    fragile_defender.id = UnitId::new(2);
     fragile_defender.owner = 1;
     fragile_defender.x = 1;
     fragile_defender.hp = 1;
     let mut healthy_defender = fragile_defender.clone();
-    healthy_defender.id = 3;
+    healthy_defender.id = UnitId::new(3);
     healthy_defender.hp = 10;
     game.units = vec![attacker.clone(), fragile_defender, healthy_defender];
     game.tile_mut(1, 0).terrain = Terrain::Grassland;
 
-    assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(3));
+    assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(UnitId::new(3)));
 }
 
 #[test]

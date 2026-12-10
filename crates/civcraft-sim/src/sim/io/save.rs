@@ -7,6 +7,7 @@ use super::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
     Production, Simulation, Tech, UnitKind,
 };
+use crate::sim::UnitId;
 use bincode::Options;
 use std::{
     fs::{self, OpenOptions},
@@ -302,7 +303,7 @@ impl Simulation {
         // Older village losses left destinations for dead units. These routes
         // are cleared on load, so accept them for previously issued unit IDs.
         if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
-            id == 0
+            id == UnitId::VIRTUAL
                 || id >= game.ids.unit_bound()
                 || !(0..game.map_wrap.width()).contains(&x)
                 || !(0..game.map_wrap.height()).contains(&y)

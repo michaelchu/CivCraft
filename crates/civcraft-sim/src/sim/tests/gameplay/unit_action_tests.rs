@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn cooperative_work_fixture(&mut self) -> (u32, u32) {
+    pub fn cooperative_work_fixture(&mut self) -> (UnitId, UnitId) {
         let city = self.cities_owned_by(HUMAN).next().unwrap();
         let (x, y) = (city.x, city.y);
         let tile = self.tile_mut(x, y);
@@ -15,7 +15,7 @@ impl Simulation {
         (first, second)
     }
 
-    pub fn upgrade_fixture(&mut self) -> u32 {
+    pub fn upgrade_fixture(&mut self) -> UnitId {
         let city = self.cities_owned_by(HUMAN).next().unwrap();
         let (x, y) = (city.x, city.y);
         self.players[HUMAN]
@@ -47,7 +47,7 @@ impl Simulation {
         (id, expected_rank)
     }
 
-    pub fn zone_control_fixture(&mut self) -> (u32, u32, (i32, i32)) {
+    pub fn zone_control_fixture(&mut self) -> (UnitId, UnitId, (i32, i32)) {
         self.units.clear();
         let (x, y) = (10, 20);
         let enemy = offset_native_by_map(x, y, 1, 1);
@@ -61,7 +61,7 @@ impl Simulation {
         (warrior, explorer, destination)
     }
 
-    pub fn base_fixture(&mut self) -> u32 {
+    pub fn base_fixture(&mut self) -> UnitId {
         if self.cities_owned_by(HUMAN).next().is_none() {
             let (x, y) = self
                 .units
@@ -99,10 +99,10 @@ impl Simulation {
         game.tile_mut(10, 24).resource = Some(Resource::Oil);
         let ship = game.spawn_unit(HUMAN, UnitKind::Transport, 10, 24);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
-        let boarded = game.apply(Command::BoardOrDeboard(UnitId::new(worker)));
-        let gated = !game.apply(Command::Work(UnitId::new(worker), WorkKind::OilPlatform));
+        let boarded = game.apply(Command::BoardOrDeboard(worker));
+        let gated = !game.apply(Command::Work(worker, WorkKind::OilPlatform));
         game.players[HUMAN].known.push(Tech::MINIATURIZATION);
-        let started = game.apply(Command::Work(UnitId::new(worker), WorkKind::OilPlatform));
+        let started = game.apply(Command::Work(worker, WorkKind::OilPlatform));
         for _ in 0..10 {
             game.progress_player_unit_activities(HUMAN);
         }

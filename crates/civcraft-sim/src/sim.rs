@@ -343,17 +343,17 @@ impl Simulation {
         self.units.iter().filter(move |unit| unit.owner == owner)
     }
     /// Finds a live unit by its persistent identifier.
-    pub fn unit_by_id(&self, id: u32) -> Option<&Unit> {
+    pub fn unit_by_id(&self, id: UnitId) -> Option<&Unit> {
         self.unit_index_by_id(id).map(|index| &self.units[index])
     }
     /// Finds a live unit's position in the stable unit collection.
-    pub(crate) fn unit_index_by_id(&self, id: u32) -> Option<usize> {
+    pub(crate) fn unit_index_by_id(&self, id: UnitId) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
     }
     /// Finds a live unit by its typed id. The typed entry point later AD-5
     /// passes migrate `unit_by_id` callers to.
     pub fn unit(&self, id: UnitId) -> Option<&Unit> {
-        self.unit_by_id(id.get())
+        self.unit_by_id(id)
     }
     /// Returns all cities in their stable simulation order.
     pub fn cities(&self) -> &[City] {

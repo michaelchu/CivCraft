@@ -347,7 +347,7 @@ fn territory_maps_survive_the_offer_round_trip() {
         Concessions::default()
             .add_embargo(2)
             .add_contact(3)
-            .add_worker(7)
+            .add_worker(UnitId::new(7))
             .set_passage(true),
     );
     let text = serde_json::to_string(&table).unwrap();

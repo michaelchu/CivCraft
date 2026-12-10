@@ -175,7 +175,7 @@ fn reverse_query_keeps_the_native_permissive_unarmed_and_nonnative_target_quirks
     );
 }
 
-fn army_empire(owner: usize, count: usize) -> (Simulation, u32) {
+fn army_empire(owner: usize, count: usize) -> (Simulation, UnitId) {
     let mut game = Simulation::empty_grassland_world();
     for index in 0..count {
         game.create_city(
@@ -199,12 +199,8 @@ fn form_army_consumes_the_leader_and_preserves_owner_home_and_remaining_moves() 
         .moves_left = 1;
     let rng = game.random_snapshot();
     assert!(game.can_form_army(game.unit_by_id(leader).unwrap()));
-    assert!(
-        game.unit_action_view(UnitId::new(leader))
-            .unwrap()
-            .form_army
-    );
-    assert!(game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(game.unit_action_view(leader).unwrap().form_army);
+    assert!(game.apply(Command::FormArmy(leader)));
     assert!(game.unit_by_id(leader).is_none());
     let army = game
         .units
@@ -217,16 +213,16 @@ fn form_army_consumes_the_leader_and_preserves_owner_home_and_remaining_moves() 
     );
     assert_eq!(army.moves_left, 1);
     assert_eq!(game.random_snapshot(), rng);
-    assert!(!game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(!game.apply(Command::FormArmy(leader)));
 }
 
 #[test]
 fn army_formation_checks_city_ownership_capacity_transport_and_moves() {
     let (mut game, leader) = army_empire(HUMAN, 3);
-    assert!(!game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(!game.apply(Command::FormArmy(leader)));
     assert!(game.unit_by_id(leader).is_some());
     game.create_city(1, 30, 30); // Foreign cities do not provide Army capacity.
-    assert!(!game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(!game.apply(Command::FormArmy(leader)));
     game.create_city(HUMAN, 24, 24);
     let index = game
         .units
@@ -234,21 +230,21 @@ fn army_formation_checks_city_ownership_capacity_transport_and_moves() {
         .position(|unit| unit.id == leader)
         .unwrap();
     game.units[index].moves_left = 0;
-    assert!(!game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(!game.apply(Command::FormArmy(leader)));
     game.units[index].moves_left = MOVE_FRAGMENTS;
-    game.units[index].transport = Some(9999);
-    assert!(!game.apply(Command::FormArmy(UnitId::new(leader))));
+    game.units[index].transport = Some(UnitId::new(9999));
+    assert!(!game.apply(Command::FormArmy(leader)));
     game.units[index].transport = None;
     game.units[index].x = 9;
-    assert!(!game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(!game.apply(Command::FormArmy(leader)));
     game.units[index].x = 8;
-    assert!(game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(game.apply(Command::FormArmy(leader)));
     let second = game.spawn_unit(HUMAN, UnitKind::Leader, 8, 12);
-    assert!(!game.apply(Command::FormArmy(UnitId::new(second))));
+    assert!(!game.apply(Command::FormArmy(second)));
     for x in [4, 12, 20, 28] {
         game.create_city(HUMAN, x, 36);
     }
-    assert!(game.apply(Command::FormArmy(UnitId::new(second))));
+    assert!(game.apply(Command::FormArmy(second)));
 }
 
 #[test]
@@ -268,7 +264,7 @@ fn army_cannot_be_produced_or_queued_even_with_all_technologies_and_military_aca
         edit: WorklistEdit::Append(Production::Unit(UnitKind::Army))
     }));
     let enemy_leader = game.spawn_unit(1, UnitKind::Leader, 8, 12);
-    assert!(!game.apply(Command::FormArmy(UnitId::new(enemy_leader))));
+    assert!(!game.apply(Command::FormArmy(enemy_leader)));
     assert!(game.unit_by_id(enemy_leader).is_some());
 }
 
@@ -297,7 +293,7 @@ fn pentagon_requires_three_owned_armies_and_rechecks_after_an_army_is_lost() {
 #[test]
 fn a_formed_army_round_trips_through_campaign_saves() {
     let (mut game, leader) = army_empire(HUMAN, 4);
-    assert!(game.apply(Command::FormArmy(UnitId::new(leader))));
+    assert!(game.apply(Command::FormArmy(leader)));
     let path =
         std::env::temp_dir().join(format!("civcraft-formed-army-{}.save", std::process::id()));
     game.save_campaign(&path).unwrap();

@@ -2,6 +2,7 @@
 //!
 //! Orders are keyed by persistent unit ID. [`GotoOrders::cancel`] is the only way
 //! an order ends, so callers state intent instead of editing a map.
+use crate::sim::UnitId;
 use std::collections::BTreeMap;
 
 use crate::sim::Simulation;
@@ -10,34 +11,34 @@ type Tile = (i32, i32);
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::sim) struct GotoOrders {
-    destinations: BTreeMap<u32, Tile>,
+    destinations: BTreeMap<UnitId, Tile>,
 }
 
 impl GotoOrders {
-    pub(in crate::sim) fn restore(destinations: BTreeMap<u32, Tile>) -> Self {
+    pub(in crate::sim) fn restore(destinations: BTreeMap<UnitId, Tile>) -> Self {
         Self { destinations }
     }
 
     /// The saved representation: unit ID to destination.
-    pub(in crate::sim) fn as_map(&self) -> &BTreeMap<u32, Tile> {
+    pub(in crate::sim) fn as_map(&self) -> &BTreeMap<UnitId, Tile> {
         &self.destinations
     }
 
-    pub(in crate::sim) fn get(&self, unit: u32) -> Option<Tile> {
+    pub(in crate::sim) fn get(&self, unit: UnitId) -> Option<Tile> {
         self.destinations.get(&unit).copied()
     }
 
-    pub(in crate::sim) fn has(&self, unit: u32) -> bool {
+    pub(in crate::sim) fn has(&self, unit: UnitId) -> bool {
         self.destinations.contains_key(&unit)
     }
 
     /// Orders a unit to a tile, returning the destination it replaced.
-    pub(in crate::sim) fn set(&mut self, unit: u32, destination: Tile) -> Option<Tile> {
+    pub(in crate::sim) fn set(&mut self, unit: UnitId, destination: Tile) -> Option<Tile> {
         self.destinations.insert(unit, destination)
     }
 
     /// Ends a unit's order, returning the destination it had.
-    pub(in crate::sim) fn cancel(&mut self, unit: u32) -> Option<Tile> {
+    pub(in crate::sim) fn cancel(&mut self, unit: UnitId) -> Option<Tile> {
         self.destinations.remove(&unit)
     }
 
@@ -51,7 +52,7 @@ impl GotoOrders {
     }
 
     /// Every order as `(unit, destination)`, in unit ID order.
-    pub(in crate::sim) fn iter(&self) -> impl Iterator<Item = (u32, Tile)> + '_ {
+    pub(in crate::sim) fn iter(&self) -> impl Iterator<Item = (UnitId, Tile)> + '_ {
         self.destinations.iter().map(|(&unit, &tile)| (unit, tile))
     }
 }
@@ -61,12 +62,12 @@ impl GotoOrders {
 /// `docs/SIM_SPLIT_PLAN.md`).
 impl Simulation {
     /// Orders a unit to travel to `destination`, replacing any earlier order.
-    pub(in crate::sim) fn set_goto_order(&mut self, unit: u32, destination: Tile) {
+    pub(in crate::sim) fn set_goto_order(&mut self, unit: UnitId, destination: Tile) {
         self.goto_orders.set(unit, destination);
     }
 
     /// Ends a unit's goto order, if it has one.
-    pub(in crate::sim) fn cancel_goto_order(&mut self, unit: u32) {
+    pub(in crate::sim) fn cancel_goto_order(&mut self, unit: UnitId) {
         self.goto_orders.cancel(unit);
     }
 }
