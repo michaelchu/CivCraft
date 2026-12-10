@@ -49,12 +49,7 @@ impl Simulation {
             && (self.diplomacy.same_vassal_group(owner, other)
                 || self.has_embassy(owner, other)
                 || self.has_embassy(other, owner)
-                || self
-                    .diplomacy
-                    .contact_until
-                    .get(&Self::relation_key(owner, other))
-                    .copied()
-                    .is_some_and(|until| self.turn < until))
+                || self.has_contact(owner, other))
     }
 
     pub(in crate::sim) fn refresh_diplomatic_contact_at(&mut self, owner: usize, x: i32, y: i32) {
@@ -149,19 +144,11 @@ impl Simulation {
                 self.players[other].leader_name()
             ));
         }
-        // Native decrements before advancing the turn and exempts the first
-        // contact turn. Later physical contacts refresh the ordinary20 turns.
-        // No_Diplomacy still permits the first-contact state transition, but
-        // Freeciv does not grant either player a contact timer in that case.
-        if self.player_has_no_diplomacy(a) || self.player_has_no_diplomacy(b) {
-            return;
-        }
-        let first_turn =
-            self.diplomacy.relations[&Self::relation_key(a, b)].first_contact == Some(self.turn);
-        self.diplomacy.contact_until.insert(
-            Self::relation_key(a, b),
-            self.turn.saturating_add(20 + i32::from(first_turn)),
-        );
+        // Civ III-style permanent contact: once two civilizations meet,
+        // `first_contact` is recorded in `relations` and contact never expires.
+        // No_Diplomacy players (like barbarians) still record `first_contact`
+        // for state transitions, while `diplomatic_meeting_possible` blocks
+        // meetings with them.
     }
 
     pub(super) fn initialize_diplomatic_contact(&mut self, a: usize, b: usize) {

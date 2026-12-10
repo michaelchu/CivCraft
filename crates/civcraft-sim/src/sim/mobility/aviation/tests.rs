@@ -2176,14 +2176,10 @@ mod stealth_tests {
         game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
         game.tile_mut(target.0, target.1).owner = Some(1);
         game.turn += 30;
-        game.diplomacy.contact_until.clear();
+        game.diplomacy.relations.remove(&(HUMAN, 1));
         assert!(game.airlift(visitor, arrival_city));
-        let contact_after_airlift = game.diplomacy.contact_until.clone();
-        assert!(
-            contact_after_airlift
-                .get(&(HUMAN, 1))
-                .is_some_and(|until| *until > game.turn)
-        );
+        assert!(game.has_contact(HUMAN, 1));
+        game.sign_pact(HUMAN, 1, Pact::War);
         let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, destination.0, destination.1);
         let aircraft = game.unit_by_id(bomber).unwrap().clone();
         let target_unit = game
@@ -2203,14 +2199,18 @@ mod stealth_tests {
             game.try_bombard(&aircraft, target.0, target.1),
             MoveResult::Fought
         );
-        assert_eq!(game.diplomacy.contact_until, contact_after_airlift);
+        assert!(game.has_contact(HUMAN, 1));
         game.sign_pact(HUMAN, 1, Pact::Peace);
-        game.diplomacy.contact_until.clear();
+        game.diplomacy
+            .relations
+            .get_mut(&(HUMAN, 1))
+            .unwrap()
+            .first_contact = None;
         assert_eq!(
             game.try_bombard(&aircraft, target.0, target.1),
             MoveResult::Blocked
         );
-        assert!(game.diplomacy.contact_until.is_empty());
+        assert!(!game.has_contact(HUMAN, 1));
     }
 
     #[test]
@@ -2227,15 +2227,10 @@ mod stealth_tests {
         game.tile_mut(landing.0, landing.1).seen = true;
         remember_all_tiles_for_human(&mut game);
         game.turn += 30;
-        game.diplomacy.contact_until.clear();
+        game.diplomacy.relations.remove(&(HUMAN, 1));
         assert!(game.paradrop(troop, landing.0, landing.1));
         assert!(!game.units.iter().any(|u| u.id == troop));
-        assert!(
-            game.diplomacy
-                .contact_until
-                .get(&(HUMAN, 1))
-                .is_some_and(|until| *until > game.turn)
-        );
+        assert!(game.has_contact(HUMAN, 1));
     }
 
     #[test]

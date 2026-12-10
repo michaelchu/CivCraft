@@ -68,7 +68,6 @@ struct SavedAi<'a> {
     ai_relationship_memory: Cow<'a, PairMemory<diplomacy::relationships::RelationshipMemory>>,
     ai_ferries: Cow<'a, ferries::FerryRegistry>,
     ai_government_cache: Cow<'a, BTreeMap<usize, government::GovernmentAdvisorCache>>,
-    diplomatic_contact_until: Cow<'a, PairMemory<i32>>,
     ai_air_raid_turn: Cow<'a, PairMemory<i32>>,
     ai_city_bombed_turn: Cow<'a, BTreeMap<u32, i32>>,
 }
@@ -164,7 +163,6 @@ impl<'a> SavedCampaign<'a> {
                 ai_relationship_memory: Cow::Borrowed(&game.ai.memory.relationship_memory),
                 ai_ferries: Cow::Borrowed(&game.ai.memory.ferries),
                 ai_government_cache: Cow::Borrowed(&game.ai.memory.government_cache),
-                diplomatic_contact_until: Cow::Borrowed(&game.diplomacy.contact_until),
                 ai_air_raid_turn: Cow::Borrowed(&game.ai.memory.air_raid_turn),
                 ai_city_bombed_turn: Cow::Borrowed(&game.ai.memory.city_bombed_turn),
             },
@@ -206,7 +204,6 @@ impl<'a> SavedCampaign<'a> {
                 deals: core.deals.into_owned(),
                 vassalage: core.vassalage.into_owned(),
                 united_nations: core.united_nations.into_owned(),
-                contact_until: ai.diplomatic_contact_until.into_owned(),
             },
             religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),

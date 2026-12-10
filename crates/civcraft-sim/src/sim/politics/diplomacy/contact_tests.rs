@@ -18,32 +18,24 @@ fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {
         game.diplomacy.relations[&(HUMAN, BARBARIANS)].first_contact,
         Some(game.turn)
     );
-    assert!(
-        !game
-            .diplomacy
-            .contact_until
-            .contains_key(&(HUMAN, BARBARIANS))
-    );
     assert!(!game.diplomatic_meeting_possible(HUMAN, BARBARIANS));
     assert!(game.at_war(HUMAN, BARBARIANS));
     assert!(game.pact_refusal(HUMAN, BARBARIANS, Pact::Peace).is_some());
 }
 
 #[test]
-fn finite_contact_expires_and_only_physical_events_refresh_it() {
+fn diplomatic_contact_is_permanent_after_first_meeting() {
     let mut game = war_planning_game();
     let first = game.diplomacy.relations[&(HUMAN, 1)].first_contact;
+    assert!(first.is_some());
+    assert!(game.has_contact(HUMAN, 1));
+    assert!(game.diplomatic_meeting_possible(HUMAN, 1));
     assert!(game.can_negotiate(1));
-    game.diplomacy_test_tick(20);
-    assert!(!game.can_negotiate(1));
-    assert!(!game.negotiate(1, Pact::Peace));
+    game.diplomacy_test_tick(100);
+    assert!(game.has_contact(HUMAN, 1));
+    assert!(game.diplomatic_meeting_possible(HUMAN, 1));
+    assert!(game.can_negotiate(1));
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].first_contact, first);
-    let city = game.cities.iter().find(|city| city.owner == 1).unwrap();
-    let (x, y) = (city.x, city.y);
-    game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-    game.refresh_diplomatic_contact_at(HUMAN, x, y);
-    assert!(game.can_negotiate(1));
-    assert_eq!(game.diplomacy.contact_until[&(HUMAN, 1)], game.turn + 20);
 }
 
 #[test]
@@ -71,7 +63,6 @@ fn ordinary_combat_and_city_conquest_do_not_fabricate_incidents() {
     relation.pact = Pact::War;
     relation.trust[1] = 0;
     relation.cause_until[1] = 0;
-    game.diplomacy.contact_until.clear();
     assert!(!game.diplomacy.relations.contains_key(&(HUMAN, 2)));
     game.set_random_seed(1);
     let attacker = game.unit_by_id(actor).unwrap().clone();
@@ -96,7 +87,7 @@ fn ordinary_combat_and_city_conquest_do_not_fabricate_incidents() {
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 0);
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].cause_until[1], 0);
     // Actual occupation still makes contact with a neighboring third party.
-    assert!(game.diplomacy.contact_until[&(HUMAN, 2)] > game.turn);
+    assert!(game.has_contact(HUMAN, 2));
 }
 
 #[test]
@@ -117,11 +108,11 @@ fn a_lost_attack_does_not_refresh_contact_without_actual_movement() {
     relation.pact = Pact::War;
     relation.trust[1] = 0;
     relation.cause_until[1] = 0;
-    game.diplomacy.contact_until.clear();
+    relation.first_contact = None;
     game.set_random_seed(1);
     assert!(game.apply(Command::move_by_offset(&game, actor, 1, 0)));
     assert!(game.units.iter().all(|unit| unit.id != actor));
-    assert!(!game.diplomacy.contact_until.contains_key(&(HUMAN, 1)));
+    assert!(!game.has_contact(HUMAN, 1));
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 0);
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].cause_until[1], 0);
 }
@@ -175,10 +166,10 @@ fn first_contact_skips_the_first_decrement_and_common_allies_start_at_peace() {
     game.sign_pact(1, 2, Pact::Peace);
     game.ally_for_test(1, 2);
     game.diplomacy.relations.remove(&(HUMAN, 1));
-    game.diplomacy.contact_until.remove(&(HUMAN, 1));
     game.make_diplomatic_contact(HUMAN, 1);
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert_eq!(game.diplomacy.contact_until[&(HUMAN, 1)], game.turn + 21);
+    assert!(game.has_contact(HUMAN, 1));
+    assert!(game.diplomatic_meeting_possible(HUMAN, 1));
 }
 
 #[test]

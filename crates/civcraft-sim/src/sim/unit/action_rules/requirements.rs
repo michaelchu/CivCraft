@@ -788,13 +788,8 @@ impl<'a> SimulationRequirementContext<'a> {
         } else if name.eq_ignore_ascii_case("domestic") {
             Ok(same)
         } else if name.eq_ignore_ascii_case("never met") {
-            // Contact timer entries are retained after their current contact
-            // expires, so entry presence records that the civilizations have met
-            // at least once. If diplomacy begins pruning those entries, it needs
-            // a separate persistent first-contact query for this universal.
-            let key = Simulation::relation_key(owner, other);
             let met = same
-                || self.simulation.diplomacy.contact_until.contains_key(&key)
+                || self.simulation.has_contact(owner, other)
                 || self.simulation.has_embassy(owner, other)
                 || self.simulation.has_embassy(other, owner)
                 || self.simulation.pact(owner, other) != Pact::War;

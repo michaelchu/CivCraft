@@ -335,8 +335,9 @@ fn ai_protector_refuses_a_voluntary_offer_with_overwhelming_inherited_pressure()
 fn subjects_remain_available_for_diplomacy_after_physical_contact_lapses() {
     let mut game = fixture();
     bind(&mut game, 0, 1, VassalKind::Voluntary);
-    game.diplomacy.contact_until.clear();
-    game.diplomacy.relations.get_mut(&(0, 1)).unwrap().embassy = [false, false];
+    let relation = game.diplomacy.relations.get_mut(&(0, 1)).unwrap();
+    relation.first_contact = None;
+    relation.embassy = [false, false];
     assert!(game.can_negotiate(1));
     assert!(game.diplomacy_meeting_view(1, None).unwrap().can_release);
 }

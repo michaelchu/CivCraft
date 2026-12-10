@@ -13,8 +13,6 @@ pub(in crate::sim) struct DiplomacyState {
     pub(in crate::sim) deals: DealState,
     pub(in crate::sim) vassalage: vassalage::VassalState,
     pub(in crate::sim) united_nations: super::united_nations::UnitedNations,
-    /// The turn until which each pair stays in diplomatic contact.
-    pub(in crate::sim) contact_until: std::collections::BTreeMap<(usize, usize), i32>,
 }
 mod attitude;
 mod clauses;

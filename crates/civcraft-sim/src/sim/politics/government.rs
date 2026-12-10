@@ -334,13 +334,7 @@ impl Simulation {
     fn enter_anarchy(&mut self, owner: usize) {
         self.invalidate_stable_city_advice_for_owner(owner);
         let previous = self.players[owner].government;
-        let length =
-            crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN.revolution_length;
-        let turns = if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
-            0
-        } else {
-            self.random_quick_revolution_length(previous, length)
-        };
+        let turns = self.anarchy_length(owner);
         let finish = self.turn + turns;
         let player = &mut self.players[owner];
         player.government = Government::during_revolution();
@@ -357,14 +351,11 @@ impl Simulation {
         let settings = crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN;
         let no_anarchy = self.player_effect(owner, EffectKind::NoAnarchy) > 0;
         let already_revolting = self.players[owner].revolution_turn;
-        let mut anarchy = !no_anarchy;
+        let anarchy = !no_anarchy;
         let turns = if let Some(finish) = already_revolting {
             finish - self.turn
-        } else if no_anarchy {
-            anarchy = false;
-            0
         } else {
-            self.random_quick_revolution_length(target, settings.revolution_length)
+            self.anarchy_length(owner)
         };
         if anarchy
             && turns <= 0
@@ -425,16 +416,27 @@ impl Simulation {
         }
     }
 
-    fn random_quick_revolution_length(&mut self, target: Government, length: i32) -> i32 {
-        if length <= 1 {
-            return 1;
+    /// Civ III: Conquests anarchy length: 0 with `NoAnarchy`, flat 2 turns for
+    /// Religious civilizations, and 3–9 turns (`2` base + `1..=4` random +
+    /// `0..=3` scaled by city count) for non-Religious civilizations.
+    fn anarchy_length(&mut self, owner: usize) -> i32 {
+        if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
+            return 0;
         }
-        // common/player.c::player_count counts used slots, including the
-        // campaign's allocated barbarian player slot.
-        let player_count = self.civilization_count as i32 + 1;
-        let change_speed = ((player_count / 2) / (length - 1)).max(1);
-        let max_turns = (length - self.government_adoptions[target.index()] / change_speed).max(1);
-        self.rand_below(max_turns) + 1
+        let is_religious = self
+            .ai_civilization(owner)
+            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious));
+        if is_religious {
+            return 2;
+        }
+        let city_count = self
+            .cities
+            .iter()
+            .filter(|city| city.owner == owner)
+            .count() as i32;
+        let size_penalty = (city_count / 4).min(3);
+        let random_turns = self.rand_below(4) + 1;
+        (2 + random_turns + size_penalty).clamp(3, 9)
     }
 
     pub(in crate::sim) fn finish_revolutions(&mut self) {

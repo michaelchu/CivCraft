@@ -278,14 +278,6 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI government cache"));
         }
-        if game
-            .diplomacy
-            .contact_until
-            .keys()
-            .any(|&(a, b)| a >= b || b >= game.players.len() || a == BARBARIANS || b == BARBARIANS)
-        {
-            return Err(invalid("Invalid diplomatic contact"));
-        }
         if !game.list_order.valid(&game.units, &game.cities) {
             return Err(invalid("Invalid native entity list order"));
         }

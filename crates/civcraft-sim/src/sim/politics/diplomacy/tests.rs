@@ -180,8 +180,9 @@ fn an_existing_offer_can_be_accepted_after_physical_contact_expires() {
     let mut game = war_planning_game();
     let mut offer = TreatyOffer::default();
     offer.terms[0].gold = 11;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().offer = Some(offer.clone());
-    game.diplomacy.contact_until.clear();
+    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
+    relation.offer = Some(offer.clone());
+    relation.first_contact = None;
     assert!(!game.can_negotiate(1));
     assert!(game.accept_offer(1, offer));
     assert_eq!(game.players[HUMAN].gold, 39);

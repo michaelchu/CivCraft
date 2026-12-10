@@ -208,7 +208,7 @@ fn revolution_respects_unlocks_anarchy_and_rate_caps() {
     game.players[HUMAN].known.push(Tech::MONARCHY);
     assert!(game.apply(Command::Government(Government::MONARCHY)));
     let finish = game.players[HUMAN].revolution_turn.unwrap();
-    assert!((1..=5).contains(&(finish - game.turn)));
+    assert!((3..=9).contains(&(finish - game.turn)));
     assert_eq!(
         game.players[HUMAN].government,
         Government::during_revolution()
@@ -282,31 +282,72 @@ fn eliminated_players_do_not_finish_or_count_government_revolutions() {
 }
 
 #[test]
-fn random_quick_revolution_length_handles_the_engine_minimum_setting() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.random_quick_revolution_length(Government::MONARCHY, 1),
-        1
-    );
+fn religious_civilization_has_flat_two_turn_anarchy() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].civilization_id = Some("india".to_owned());
+    game.players[HUMAN].known.push(Tech::MONARCHY);
+    for i in 0..12 {
+        game.create_city(HUMAN, 4 + i * 2, 10);
+    }
+
+    assert!(game.apply(Command::Revolution));
+    let finish = game.players[HUMAN].revolution_turn.unwrap();
+    assert_eq!(finish - game.turn, 2);
 }
 
 #[test]
-fn random_quick_adoption_acceleration_counts_used_civilization_and_barbarian_slots() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let target = Government::MONARCHY;
-    let length = 5;
-    game.government_adoptions[target.index()] = 2;
-    let players = game.civilization_count as i32 + 1;
-    let change_speed = ((players / 2) / (length - 1)).max(1);
-    let max_turns = (length - 2 / change_speed).max(1);
-    let mut expected = game.clone();
-    let expected_turns = expected.rand_below(max_turns) + 1;
+fn non_religious_civilization_anarchy_scales_between_three_and_nine_turns() {
+    for seed in 1..=20 {
+        let mut small = Simulation::flat_world(Terrain::Grassland);
+        small.set_random_seed(seed);
+        small.players[HUMAN].civilization_id = Some("rome".to_owned());
+        small.players[HUMAN].known.push(Tech::MONARCHY);
+        assert!(small.apply(Command::Government(Government::MONARCHY)));
+        let small_turns = small.players[HUMAN].revolution_turn.unwrap() - small.turn;
+        assert!(
+            (3..=6).contains(&small_turns),
+            "expected 3..=6 turns for small non-Religious empire, got {small_turns}"
+        );
 
-    assert_eq!(
-        game.random_quick_revolution_length(target, length),
-        expected_turns
-    );
-    assert_eq!(game.random_snapshot(), expected.random_snapshot());
+        let mut large = Simulation::flat_world(Terrain::Grassland);
+        large.set_random_seed(seed);
+        large.players[HUMAN].civilization_id = Some("rome".to_owned());
+        large.players[HUMAN].known.push(Tech::MONARCHY);
+        for i in 0..12 {
+            large.create_city(HUMAN, 4 + i * 2, 10);
+        }
+        assert!(large.apply(Command::Government(Government::MONARCHY)));
+        let large_turns = large.players[HUMAN].revolution_turn.unwrap() - large.turn;
+        assert!(
+            (6..=9).contains(&large_turns),
+            "expected 6..=9 turns for 12-city non-Religious empire, got {large_turns}"
+        );
+    }
+}
+
+#[test]
+fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 20);
+    game.players[1].ai = true;
+    game.players[1].civilization_id = Some("india".to_owned());
+    game.players[1].government = Government::DESPOTISM;
+    game.players[1].known.push(Tech::MONARCHY);
+
+    game.choose_ai_government(1);
+    assert_eq!(game.players[1].government, Government::during_revolution());
+    assert_eq!(game.players[1].revolution_turn.unwrap() - game.turn, 2);
+
+    game.create_city(2, 20, 20);
+    game.players[2].ai = true;
+    game.players[2].civilization_id = Some("rome".to_owned());
+    game.players[2].government = Government::DESPOTISM;
+    game.players[2].known.push(Tech::MONARCHY);
+
+    game.choose_ai_government(2);
+    assert_eq!(game.players[2].government, Government::during_revolution());
+    let ai2_turns = game.players[2].revolution_turn.unwrap() - game.turn;
+    assert!((3..=9).contains(&ai2_turns));
 }
 
 #[test]

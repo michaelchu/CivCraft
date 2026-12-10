@@ -757,7 +757,6 @@ mod tests {
         game.cities.clear();
         game.trade_routes.clear();
         game.diplomacy.relations.clear();
-        game.diplomacy.contact_until.clear();
         game.create_city(0, 5, 20);
         game.create_city(1, 20, 20);
         for city in &mut game.cities {
