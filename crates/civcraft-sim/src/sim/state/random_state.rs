@@ -6,9 +6,9 @@ use crate::random::GameRng;
 /// pre-port rolls; `native` is the Freeciv-compatible generator, absent in
 /// fixtures that want deterministic outcomes without a seeded stream.
 #[derive(Clone, Default)]
-pub(super) struct RandomState {
-    pub(super) legacy: u64,
-    pub(super) native: Option<GameRng>,
+pub(in crate::sim) struct RandomState {
+    pub(in crate::sim) legacy: u64,
+    pub(in crate::sim) native: Option<GameRng>,
 }
 
 /// Follows Freeciv's game identifier generation.
@@ -17,7 +17,7 @@ const GAME_IDENTIFIER_DRAWS: usize = 32;
 const BASE64URL_CHARACTERS: u32 = 64;
 
 /// Advances the gameplay stream through `shuffle_players()` after mapgen.
-pub(super) fn apply_player_shuffle_randomness(rng: &mut crate::random::GameRng) {
+pub(in crate::sim) fn apply_player_shuffle_randomness(rng: &mut crate::random::GameRng) {
     consume_shuffle_draws(rng, super::PLAYER_SLOTS);
 }
 
@@ -29,7 +29,7 @@ pub(super) fn apply_player_shuffle_randomness(rng: &mut crate::random::GameRng) 
 /// order. Apply the same Fisher-Yates shuffle to that deterministic order as
 /// an explicit adaptation. Pre-map nation/leader draws remain a separate
 /// parity gap.
-pub(super) fn apply_start_assignment_randomness(
+pub(in crate::sim) fn apply_start_assignment_randomness(
     rng: &mut crate::random::GameRng,
     starts: &mut [(i32, i32)],
 ) {

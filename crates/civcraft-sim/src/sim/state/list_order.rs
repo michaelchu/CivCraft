@@ -4,8 +4,8 @@ use super::{City, MapWrap, Simulation, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct ListOrder {
-    pub(super) next: u64,
+pub(in crate::sim) struct ListOrder {
+    pub(in crate::sim) next: u64,
     units: BTreeMap<u32, UnitOrder>,
     cities: BTreeMap<u32, CityOrder>,
     /// Cargo order per transport. Saved by the campaign schema beside this value,
@@ -61,7 +61,12 @@ impl PlanningMembership {
 }
 
 impl ListOrder {
-    pub(super) fn begin_planning(&mut self, units: &[Unit], cities: &[City], topology: MapWrap) {
+    pub(in crate::sim) fn begin_planning(
+        &mut self,
+        units: &[Unit],
+        cities: &[City],
+        topology: MapWrap,
+    ) {
         let mut membership = PlanningMembership::new(topology);
         for unit in units {
             if let Some(index) = membership.tile_index(unit.x, unit.y) {
@@ -112,21 +117,21 @@ impl ListOrder {
         }
         self.membership = Some(membership);
     }
-    pub(super) fn unit_ids_at(&self, x: i32, y: i32) -> Option<&[u32]> {
+    pub(in crate::sim) fn unit_ids_at(&self, x: i32, y: i32) -> Option<&[u32]> {
         self.membership.as_ref().map(|m| {
             m.tile_index(x, y)
                 .map_or(&[][..], |index| m.tiles[index].as_slice())
         })
     }
 
-    pub(super) fn city_id_at(&self, x: i32, y: i32) -> Option<u32> {
+    pub(in crate::sim) fn city_id_at(&self, x: i32, y: i32) -> Option<u32> {
         let m = self.membership.as_ref()?;
         m.city_tiles[m.tile_index(x, y)?]
     }
-    pub(super) fn planning_active(&self) -> bool {
+    pub(in crate::sim) fn planning_active(&self) -> bool {
         self.membership.is_some()
     }
-    pub(super) fn end_planning(&mut self) {
+    pub(in crate::sim) fn end_planning(&mut self) {
         self.membership = None;
     }
 
@@ -135,7 +140,7 @@ impl ListOrder {
         self.next
     }
 
-    pub(super) fn unit(&mut self, unit: &Unit) {
+    pub(in crate::sim) fn unit(&mut self, unit: &Unit) {
         let previous = self.units.get(&unit.id);
         if let Some(membership) = &mut self.membership {
             let tile = (unit.x, unit.y);
@@ -192,7 +197,7 @@ impl ListOrder {
         }
     }
 
-    pub(super) fn city(&mut self, city: &City) {
+    pub(in crate::sim) fn city(&mut self, city: &City) {
         if self
             .cities
             .get(&city.id)
@@ -227,7 +232,7 @@ impl ListOrder {
         );
     }
 
-    pub(super) fn forget_unit(&mut self, id: u32) {
+    pub(in crate::sim) fn forget_unit(&mut self, id: u32) {
         if let Some(old) = self.units.remove(&id) {
             if let Some(membership) = &mut self.membership {
                 if let Some(index) = membership.tile_index(old.tile.0, old.tile.1) {
@@ -241,25 +246,25 @@ impl ListOrder {
         }
     }
 
-    pub(super) fn tile_revision(&self) -> u64 {
+    pub(in crate::sim) fn tile_revision(&self) -> u64 {
         self.tile_revision
     }
 
-    pub(super) fn tile_unit_order_key(&self, unit: &Unit, tile: (i32, i32)) -> (bool, u64) {
+    pub(in crate::sim) fn tile_unit_order_key(&self, unit: &Unit, tile: (i32, i32)) -> (bool, u64) {
         self.units
             .get(&unit.id)
             .filter(|order| order.tile == tile)
             .map_or((true, u64::from(unit.id)), |order| (false, order.arrival))
     }
 
-    pub(super) fn owner_unit_order_key(&self, unit: &Unit, owner: usize) -> (bool, u64) {
+    pub(in crate::sim) fn owner_unit_order_key(&self, unit: &Unit, owner: usize) -> (bool, u64) {
         self.units
             .get(&unit.id)
             .filter(|order| order.owner == owner)
             .map_or((true, u64::from(unit.id)), |order| (false, order.player))
     }
 
-    pub(super) fn synchronize(&mut self, units: &[Unit], cities: &[City]) {
+    pub(in crate::sim) fn synchronize(&mut self, units: &[Unit], cities: &[City]) {
         let live_units: BTreeSet<_> = units.iter().map(|unit| unit.id).collect();
         let live_cities: BTreeSet<_> = cities.iter().map(|city| city.id).collect();
         self.units.retain(|id, _| live_units.contains(id));
@@ -272,7 +277,7 @@ impl ListOrder {
         }
     }
 
-    pub(super) fn valid(&self, units: &[Unit], cities: &[City]) -> bool {
+    pub(in crate::sim) fn valid(&self, units: &[Unit], cities: &[City]) -> bool {
         if self.units.len() != units.len() || self.cities.len() != cities.len() {
             return false;
         }
@@ -302,15 +307,15 @@ impl ListOrder {
 
 impl ListOrder {
     /// The recorded order of the units carried by `boat`.
-    pub(super) fn cargo(&self, boat: u32) -> Option<&Vec<u32>> {
+    pub(in crate::sim) fn cargo(&self, boat: u32) -> Option<&Vec<u32>> {
         self.cargo.get(&boat)
     }
 
-    pub(super) fn restore_cargo(&mut self, cargo: BTreeMap<u32, Vec<u32>>) {
+    pub(in crate::sim) fn restore_cargo(&mut self, cargo: BTreeMap<u32, Vec<u32>>) {
         self.cargo = cargo;
     }
 
-    pub(super) fn record_transport_change(&mut self, id: u32, boat: Option<u32>) {
+    pub(in crate::sim) fn record_transport_change(&mut self, id: u32, boat: Option<u32>) {
         if boat.is_some_and(|boat| self.cargo.get(&boat).is_some_and(|ids| ids.contains(&id))) {
             return;
         }
@@ -323,11 +328,11 @@ impl ListOrder {
         }
     }
 
-    pub(super) fn sync_cargo(&mut self, units: &[Unit]) {
+    pub(in crate::sim) fn sync_cargo(&mut self, units: &[Unit]) {
         self.cargo = self.cargo_snapshot(units);
     }
 
-    pub(super) fn cargo_snapshot(&self, units: &[Unit]) -> BTreeMap<u32, Vec<u32>> {
+    pub(in crate::sim) fn cargo_snapshot(&self, units: &[Unit]) -> BTreeMap<u32, Vec<u32>> {
         let mut cargo_order = self.cargo.clone();
         cargo_order.retain(|boat, ids| {
             ids.retain(|id| {
@@ -348,7 +353,7 @@ impl ListOrder {
         cargo_order
     }
 
-    pub(super) fn valid_cargo(&self, units: &[Unit]) -> bool {
+    pub(in crate::sim) fn valid_cargo(&self, units: &[Unit]) -> bool {
         let mut recorded = BTreeSet::new();
         self.cargo.iter().all(|(boat, ids)| {
             !ids.is_empty()
@@ -369,12 +374,12 @@ impl ListOrder {
 }
 
 impl Simulation {
-    pub(super) fn sync_list_order(&mut self) {
+    pub(in crate::sim) fn sync_list_order(&mut self) {
         self.list_order.synchronize(&self.units, &self.cities);
         self.sync_cargo_order();
     }
 
-    pub(super) fn cargo_units_ordered(&self, boat: u32) -> impl Iterator<Item = &Unit> {
+    pub(in crate::sim) fn cargo_units_ordered(&self, boat: u32) -> impl Iterator<Item = &Unit> {
         let order = self.list_order.cargo(boat);
         if self.list_order.planning_active() {
             return order
@@ -397,23 +402,27 @@ impl Simulation {
         cargo.into_iter()
     }
 
-    pub(super) fn record_transport_change(&mut self, id: u32, boat: Option<u32>) {
+    pub(in crate::sim) fn record_transport_change(&mut self, id: u32, boat: Option<u32>) {
         self.list_order.record_transport_change(id, boat);
     }
 
-    pub(super) fn sync_cargo_order(&mut self) {
+    pub(in crate::sim) fn sync_cargo_order(&mut self) {
         self.list_order.sync_cargo(&self.units);
     }
 
-    pub(super) fn cargo_order_snapshot(&self) -> BTreeMap<u32, Vec<u32>> {
+    pub(in crate::sim) fn cargo_order_snapshot(&self) -> BTreeMap<u32, Vec<u32>> {
         self.list_order.cargo_snapshot(&self.units)
     }
 
-    pub(super) fn valid_cargo_order(&self) -> bool {
+    pub(in crate::sim) fn valid_cargo_order(&self) -> bool {
         self.list_order.valid_cargo(&self.units)
     }
 
-    pub(super) fn city_transfer_unit_ids(&self, city_id: u32, previous_owner: usize) -> Vec<u32> {
+    pub(in crate::sim) fn city_transfer_unit_ids(
+        &self,
+        city_id: u32,
+        previous_owner: usize,
+    ) -> Vec<u32> {
         let Some(city) = self.city_by_id(city_id) else {
             return Vec::new();
         };
@@ -434,7 +443,7 @@ impl Simulation {
         ids
     }
 
-    pub(super) fn player_units_ordered(&self, owner: usize) -> impl Iterator<Item = &Unit> {
+    pub(in crate::sim) fn player_units_ordered(&self, owner: usize) -> impl Iterator<Item = &Unit> {
         if let Some(membership) = &self.list_order.membership {
             return membership
                 .owners
@@ -465,7 +474,7 @@ impl Simulation {
         units.into_iter()
     }
 
-    pub(super) fn tile_units_ordered(&self, x: i32, y: i32) -> impl Iterator<Item = &Unit> {
+    pub(in crate::sim) fn tile_units_ordered(&self, x: i32, y: i32) -> impl Iterator<Item = &Unit> {
         enum TileUnitsIter<'a> {
             Membership {
                 sim: &'a Simulation,
@@ -539,7 +548,10 @@ impl Simulation {
         TileUnitsIter::Owned(units.into_iter())
     }
 
-    pub(super) fn player_cities_ordered(&self, owner: usize) -> impl Iterator<Item = &City> {
+    pub(in crate::sim) fn player_cities_ordered(
+        &self,
+        owner: usize,
+    ) -> impl Iterator<Item = &City> {
         if let Some(membership) = &self.list_order.membership {
             return membership
                 .cities
