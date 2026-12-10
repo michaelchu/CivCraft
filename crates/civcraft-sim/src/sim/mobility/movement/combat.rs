@@ -534,7 +534,7 @@ impl Simulation {
         }
 
         let coast_strict = super::super::native_unit_rules::get(unit.kind).coast_strict;
-        if coast_strict && tile.terrain.is_water() && !self.safe_ocean_tile(x, y) {
+        if coast_strict && tile.terrain.is_water() && !self.safe_ocean_at(x, y, None) {
             return false;
         }
         native_at(x, y)
@@ -571,7 +571,7 @@ impl Simulation {
             return true;
         }
 
-        if super::super::native_unit_rules::get(unit.kind).coast && self.safe_ocean_tile(x, y) {
+        if super::super::native_unit_rules::get(unit.kind).coast && self.safe_ocean_at(x, y, None) {
             return true;
         }
         if unit.kind.fuel_capacity() > 0 {
@@ -579,20 +579,6 @@ impl Simulation {
         }
 
         true
-    }
-
-    fn safe_ocean_tile(&self, x: i32, y: i32) -> bool {
-        let movement = MovementRules::campaign();
-        self.map_wrap.eight_way_neighbors(x, y).any(|(tx, ty)| {
-            let terrain = self.tile(tx, ty).terrain;
-            matches!(
-                movement.terrain_has_flag(
-                    terrain,
-                    super::super::movement_rules::TerrainFlag::UnsafeCoast
-                ),
-                Ok(false)
-            )
-        })
     }
 
     /// `common/movement.c::unit_can_defend_here`: carried units only defend

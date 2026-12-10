@@ -628,36 +628,43 @@ impl Simulation {
             })
     }
 
+    /// Freeciv `common/map.c::is_cardinal_dir`: "Cardinal directions are
+    /// those in which adjacent tiles share an edge not just a vertex." On
+    /// CivCraft's staggered Civ III square grid those are the four diagonal
+    /// steps of [`EIGHT_WAY_DIRS`](super::topology::EIGHT_WAY_DIRS) (NE, SE,
+    /// SW, NW: 1, 3, 5, 7), the same edges mapgen's river tracer uses for
+    /// Freeciv's square-grid cardinals. The two-straight-step directions share
+    /// only a corner. The earlier six-way rule (all but 2 and 6) came from
+    /// civ2civ3's ISO|HEX server default, which does not describe this grid.
     pub(in crate::sim) fn movement_direction_is_cardinal(direction: usize) -> bool {
-        !matches!(direction, 2 | 6)
+        matches!(direction, 1 | 3 | 5 | 7)
     }
 
-    /// Freeciv `is_safe_ocean`: an adjacent known tile must not carry the
-    /// selected C2C3 UnsafeCoast terrain flag. `observer=None` uses live map
-    /// state; observer-scoped checks use that player's stored observation.
+    /// Freeciv `common/map.c::is_safe_ocean`: some adjacent known tile must
+    /// not carry the selected C2C3 UnsafeCoast terrain flag. Freeciv walks
+    /// `adjc_iterate`, every adjacent tile, so all eight CivCraft neighbours
+    /// count. `observer=None` uses live map state; observer-scoped checks use
+    /// that player's stored observation, where an unknown tile (Freeciv's
+    /// `T_UNKNOWN`) never counts as safe. Movement, PF scope and combat
+    /// existence/survival all read this one helper.
     pub(in crate::sim) fn safe_ocean_at(&self, x: i32, y: i32, observer: Option<usize>) -> bool {
         let rules = MovementRules::campaign();
-        self.map_wrap
-            .eight_way_neighbors(x, y)
-            .filter(|&(nx, ny)| self.movement_is_cardinal((x, y), (nx, ny)))
-            .any(|(nx, ny)| {
-                let tile = match observer {
-                    Some(owner) => self.known_tile_for(owner, nx, ny),
-                    None => Some(self.tile(nx, ny)),
-                };
-                tile.is_some_and(|tile| {
-                    match rules.terrain_has_flag(
-                        tile.terrain,
-                        super::movement_rules::TerrainFlag::UnsafeCoast,
-                    ) {
-                        Ok(unsafe_coast) => !unsafe_coast,
-                        Err(super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => {
-                            false
-                        }
-                        Err(error) => panic!("invalid selected C2C3 coast data: {error:?}"),
-                    }
-                })
+        self.map_wrap.eight_way_neighbors(x, y).any(|(nx, ny)| {
+            let tile = match observer {
+                Some(owner) => self.known_tile_for(owner, nx, ny),
+                None => Some(self.tile(nx, ny)),
+            };
+            tile.is_some_and(|tile| {
+                match rules.terrain_has_flag(
+                    tile.terrain,
+                    super::movement_rules::TerrainFlag::UnsafeCoast,
+                ) {
+                    Ok(unsafe_coast) => !unsafe_coast,
+                    Err(super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
+                    Err(error) => panic!("invalid selected C2C3 coast data: {error:?}"),
+                }
             })
+        })
     }
 
     fn class_can_occupy_city(&self, kind: UnitKind) -> bool {

@@ -169,9 +169,10 @@ impl Simulation {
         )
     }
 
-    /// Freeciv's C2C3 ISO|HEX topology marks six of CivCraft's eight steps as
-    /// cardinal. Delegate to movement's shared topology adapter so direct,
-    /// observed, and PF path costs classify X-wrap and bounded-Y steps alike.
+    /// Freeciv `is_move_cardinal`: the step crosses a shared tile edge (four of
+    /// CivCraft's eight steps; see `movement_direction_is_cardinal`). Delegate
+    /// to movement's shared topology adapter so direct, observed, and PF path
+    /// costs classify X-wrap and bounded-Y steps alike.
     fn pf_move_is_cardinal(&self, from: (i32, i32), to: (i32, i32)) -> bool {
         self.movement_is_cardinal(from, to)
     }
@@ -522,8 +523,8 @@ mod tests {
             base_cost.min(road_cost)
         );
 
-        // X-wrap seam adjacency retains the intended six-cardinal/two-diagonal
-        // direction classification; the north/south edges remain bounded.
+        // X-wrap seam adjacency keeps the four-edge cardinal classification;
+        // the north/south edges remain bounded.
         let seam_from = (0, 20);
         let seam_cardinal = sim
             .map_wrap
@@ -538,6 +539,34 @@ mod tests {
         assert!(sim.pf_move_is_cardinal(seam_from, seam_cardinal));
         assert!(!sim.pf_move_is_cardinal(seam_from, seam_diagonal));
         assert!(sim.map_wrap.eight_way_neighbor(10, 0, 0).is_none());
+    }
+
+    /// Freeciv `common/map.c::is_cardinal_dir`: a cardinal step crosses a
+    /// shared edge. On the staggered Civ III grid that is a neighbour one
+    /// column and one row away; the (0, ±2) and (±2, 0) neighbours touch only
+    /// a corner. The earlier six-way rule was civ2civ3's ISO|HEX default.
+    #[test]
+    fn cardinal_steps_are_the_four_edge_sharing_neighbors() {
+        let sim = Simulation::new(crate::test_support::seeded_map());
+        let from = (10, 20);
+        let mut cardinal = Vec::new();
+        for (direction, &(dx, dy)) in super::super::topology::EIGHT_WAY_DIRS.iter().enumerate() {
+            let shares_edge = dx.abs() == 1 && dy.abs() == 1;
+            assert_eq!(
+                Simulation::movement_direction_is_cardinal(direction),
+                shares_edge,
+                "direction {direction}"
+            );
+            let to = sim
+                .map_wrap
+                .eight_way_neighbor(from.0, from.1, direction)
+                .unwrap();
+            assert_eq!(sim.pf_move_is_cardinal(from, to), shares_edge);
+            if shares_edge {
+                cardinal.push(direction);
+            }
+        }
+        assert_eq!(cardinal, [1, 3, 5, 7]);
     }
 
     /// Mirrors the civ2civ3 ruleset behavior.
