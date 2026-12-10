@@ -47,7 +47,7 @@ fn unit_label(
 }
 
 impl Game {
-    pub(super) fn draw_stack_menu(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_stack_menu(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(menu) = &self.play.stack_menu else {
             return Vec::new();
         };

@@ -1,7 +1,7 @@
 //! City-bar timing mirrors common/city.c's turns_to_build/turns_to_grow.
 use super::TILE_H;
 
-pub(super) fn label_top(center_y: f32, zoom: f32) -> f32 {
+pub(in crate::client) fn label_top(center_y: f32, zoom: f32) -> f32 {
     // Keep a stable anchor with or without focus: the complete tile-sized
     // selection sprite extends farther down than either the unit or city.
     center_y + TILE_H * 0.5 * zoom + (4.0 * zoom).max(3.0)

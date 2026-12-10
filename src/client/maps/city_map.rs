@@ -4,7 +4,7 @@ use super::{
     draw_diamond, draw_line, get_internal_gl, screen_dpi_scale, ui_pointer, vec2, world,
 };
 
-pub(super) struct CityMapLayout {
+pub(in crate::client) struct CityMapLayout {
     pub bounds: Rect,
     pub tile_w: f32,
     pub tile_h: f32,
@@ -27,7 +27,7 @@ impl CityMapLayout {
     }
 }
 
-pub(super) fn tile_hit(rect: Rect, point: Vec2) -> bool {
+pub(in crate::client) fn tile_hit(rect: Rect, point: Vec2) -> bool {
     let center = vec2(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
     (point.x - center.x).abs() / (rect.w * 0.5) + (point.y - center.y).abs() / (rect.h * 0.5) <= 1.0
 }
@@ -59,7 +59,7 @@ fn draw_yields(art: &city_screen::CityScreenArt, center: Vec2, yields: (i32, i32
 }
 
 impl Game {
-    pub(super) fn draw_city_tiles_map(
+    pub(in crate::client) fn draw_city_tiles_map(
         &self,
         assets: &Assets,
         city: &CityManagerView,

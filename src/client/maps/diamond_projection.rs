@@ -4,7 +4,7 @@ use super::diamond_geometry::DiamondGeometry;
 use crate::world::topology::{MAP_W, MapWrap};
 use macroquad::prelude::*;
 
-pub(super) fn screen_to_world(
+pub(in crate::client) fn screen_to_world(
     point: Vec2,
     viewport: Rect,
     camera: Vec2,
@@ -27,7 +27,7 @@ pub(super) fn screen_to_world(
     wrap.normalize(x, y)
 }
 
-pub(super) fn world_screen_position(
+pub(in crate::client) fn world_screen_position(
     wrap: MapWrap,
     viewport: Rect,
     camera: Vec2,

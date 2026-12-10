@@ -2,16 +2,20 @@
 use super::{BLACK, Color, MAP_W, MapWrap, TILE_H, native_to_map};
 
 // data/misc/colors.tilespec: mapview_unknown = (0,0,0).
-pub(super) const MAP_UNKNOWN: Color = BLACK;
+pub(in crate::client) const MAP_UNKNOWN: Color = BLACK;
 
 // Visual rows only: these never enter the simulation or save data.
-pub(super) const EDGE_WATER_ROWS: i32 = 2;
+pub(in crate::client) const EDGE_WATER_ROWS: i32 = 2;
 
-pub(super) fn shortest_wrapped_delta(delta: f32, period: f32) -> f32 {
+pub(in crate::client) fn shortest_wrapped_delta(delta: f32, period: f32) -> f32 {
     (delta + period * 0.5).rem_euclid(period) - period * 0.5
 }
 
-pub(super) fn vertical_scroll_bounds(wrap: MapWrap, view_height: f32, zoom: f32) -> (f32, f32) {
+pub(in crate::client) fn vertical_scroll_bounds(
+    wrap: MapWrap,
+    view_height: f32,
+    zoom: f32,
+) -> (f32, f32) {
     let (mx, my) = native_to_map(0, 0);
     let mut min = (mx + my) as f32 * TILE_H * 0.5 * zoom;
     let (mx, my) = native_to_map(wrap.width() - 1, wrap.height() - 1);
@@ -28,7 +32,12 @@ pub(super) fn vertical_scroll_bounds(wrap: MapWrap, view_height: f32, zoom: f32)
     (min, max - view_height)
 }
 
-pub(super) fn normalize_camera_y(wrap: MapWrap, center_y: f32, view_height: f32, zoom: f32) -> f32 {
+pub(in crate::client) fn normalize_camera_y(
+    wrap: MapWrap,
+    center_y: f32,
+    view_height: f32,
+    zoom: f32,
+) -> f32 {
     let step = TILE_H * 0.5 * zoom;
     // Convert our center-in-native-row coordinates to the reference GUI origin.
     let first = MAP_W as f32 * TILE_H * 0.5 * zoom;

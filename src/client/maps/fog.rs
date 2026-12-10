@@ -2,7 +2,7 @@
 use super::{Assets, Game, Mesh, Vec2, Vertex, WHITE, draw_mesh, mesh_is_full};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Knowledge {
+pub(in crate::client) enum Knowledge {
     Unknown,
     Remembered,
     Visible,
@@ -10,14 +10,14 @@ pub(super) enum Knowledge {
 
 /// Batches `source_fog` intersection quads into a single Macroquad `Mesh` draw
 /// call per frame instead of issuing one `draw_texture_ex` per visible tile.
-pub(super) struct FogBatch {
+pub(in crate::client) struct FogBatch {
     mesh: Mesh,
     tex_w: f32,
     tex_h: f32,
 }
 
 impl FogBatch {
-    pub(super) fn new(assets: &Assets, capacity_quads: usize) -> Self {
+    pub(in crate::client) fn new(assets: &Assets, capacity_quads: usize) -> Self {
         let texture = assets.source_fog.clone();
         let tex_w = texture.width().max(1.0);
         let tex_h = texture.height().max(1.0);
@@ -36,7 +36,7 @@ impl FogBatch {
         clippy::too_many_arguments,
         reason = "Fog batching mirrors draw_fog_intersection parameters."
     )]
-    pub(super) fn push_intersection(
+    pub(in crate::client) fn push_intersection(
         &mut self,
         wrap: crate::world::topology::MapWrap,
         center: Vec2,
@@ -86,13 +86,13 @@ impl FogBatch {
         }
     }
 
-    pub(super) fn flush(mut self) {
+    pub(in crate::client) fn flush(mut self) {
         self.flush_in_place();
     }
 }
 
 impl Game {
-    pub(super) fn fog_knowledge(&self, x: i32, y: i32) -> Knowledge {
+    pub(in crate::client) fn fog_knowledge(&self, x: i32, y: i32) -> Knowledge {
         let Some((x, y)) = self.sim.map_wrap().normalize(x, y) else {
             return Knowledge::Remembered;
         };
@@ -141,7 +141,7 @@ fn fog_status(
 /// the column; `east` and `south` select the row. Each state contributes 0
 /// when unknown, 1 when remembered, and 2 when currently visible, with the
 /// west/south state in the high trit.
-pub(super) fn source_fog_cell(
+pub(in crate::client) fn source_fog_cell(
     north: Knowledge,
     south: Knowledge,
     east: Knowledge,

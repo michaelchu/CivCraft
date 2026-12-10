@@ -6,7 +6,7 @@ use super::{
 };
 
 impl Game {
-    pub(super) fn goto_preview(&self) -> Option<std::rc::Rc<GotoPreview>> {
+    pub(in crate::client) fn goto_preview(&self) -> Option<std::rc::Rc<GotoPreview>> {
         if (self.play.targeting != TargetingMode::Goto
             && self.play.pointer.goto_drag_unit.is_none())
             || self.presentation.playback.pending()
@@ -29,7 +29,7 @@ impl Game {
         )
     }
 
-    pub(super) fn draw_goto_preview(&self, _assets: &Assets) {
+    pub(in crate::client) fn draw_goto_preview(&self, _assets: &Assets) {
         let Some(preview) = self.goto_preview() else {
             return;
         };

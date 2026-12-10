@@ -11,7 +11,12 @@ const RIVER_CELL_H: usize = 64;
 /// Edge bits follow Civ III's N, NE, E, SE, S, SW, W, NW order.
 ///
 /// Uses the Civ III river sprite sheet layout.
-pub(super) fn river_junction_index(north: u8, east: u8, south: u8, west: u8) -> Option<usize> {
+pub(in crate::client) fn river_junction_index(
+    north: u8,
+    east: u8,
+    south: u8,
+    west: u8,
+) -> Option<usize> {
     let bit = |edges: u8, direction: usize| edges & (1 << direction) != 0;
     let mut index = 0;
     if bit(north, 5) || bit(west, 1) {
@@ -31,7 +36,7 @@ pub(super) fn river_junction_index(north: u8, east: u8, south: u8, west: u8) -> 
 }
 
 /// Uses the Civ III river sprite sheet layout.
-pub(super) fn river_sheet_cell(index: usize, is_mouth: bool) -> RiverSheet {
+pub(in crate::client) fn river_sheet_cell(index: usize, is_mouth: bool) -> RiverSheet {
     let diagonal_only = matches!(index, 1 | 2 | 4 | 8);
     if diagonal_only && is_mouth {
         RiverSheet::Delta
@@ -42,13 +47,13 @@ pub(super) fn river_sheet_cell(index: usize, is_mouth: bool) -> RiverSheet {
 
 /// Civ III river sprite sheets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RiverSheet {
+pub(in crate::client) enum RiverSheet {
     Delta,
     Mountain,
 }
 
 /// Uses the Civ III river sprite sheet layout.
-pub(super) fn river_sprite(index: usize) -> Rect {
+pub(in crate::client) fn river_sprite(index: usize) -> Rect {
     Rect::new(
         (index % 4 * RIVER_CELL_W) as f32,
         (index / 4 * RIVER_CELL_H) as f32,

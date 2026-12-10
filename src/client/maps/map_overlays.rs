@@ -6,7 +6,13 @@ use super::{
 
 /// A unit's remaining hit points as a column rising from `foot`, coloured by
 /// how many are left.
-pub(super) fn draw_health_segments(foot: Vec2, segment: Vec2, gap: f32, hp: i32, max_hp: i32) {
+pub(in crate::client) fn draw_health_segments(
+    foot: Vec2,
+    segment: Vec2,
+    gap: f32,
+    hp: i32,
+    max_hp: i32,
+) {
     let fraction = hp as f32 / max_hp.max(1) as f32;
     let color = if fraction >= 0.67 {
         Color::from_rgba(0, 255, 0, 255)
@@ -22,13 +28,13 @@ pub(super) fn draw_health_segments(foot: Vec2, segment: Vec2, gap: f32, hp: i32,
 }
 
 impl Game {
-    pub(super) fn unit_has_health_bar(unit: &RenderedUnitView) -> bool {
+    pub(in crate::client) fn unit_has_health_bar(unit: &RenderedUnitView) -> bool {
         unit.attack > 0 || unit.defense > 0
     }
 
     /// Civ III's short white lines under the health bar, showing that more
     /// units share the tile.
-    pub(super) fn draw_unit_stack_marks(&self, units: usize, center: Vec2, zoom: f32) {
+    pub(in crate::client) fn draw_unit_stack_marks(&self, units: usize, center: Vec2, zoom: f32) {
         let pixel = 1.0 / zoom.clamp(0.5, 1.0);
         // As wide as the bar with its outline, which ends one pixel below it.
         let left = center.x - 26.0 - pixel;
@@ -43,7 +49,7 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_unit_health_at_zoom(
+    pub(in crate::client) fn draw_unit_health_at_zoom(
         &self,
         assets: &Assets,
         unit: &RenderedUnitView,

@@ -26,7 +26,7 @@ fn name_lines(names: &[String]) -> Vec<String> {
 }
 
 impl Game {
-    pub(super) fn draw_tile_info(&self, assets: &Assets, at: Vec2, (x, y): (i32, i32)) {
+    pub(in crate::client) fn draw_tile_info(&self, assets: &Assets, at: Vec2, (x, y): (i32, i32)) {
         let Some(info) = self.sim.tile_info_view(x, y) else {
             return;
         };

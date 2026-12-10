@@ -9,7 +9,7 @@ use super::{
 #[cfg(test)]
 use crate::sim::Simulation;
 mod painter;
-pub(super) use painter::{WorldMapView, WorldPainter};
+pub(in crate::client) use painter::{WorldMapView, WorldPainter};
 mod entities;
 mod map;
 
@@ -65,7 +65,7 @@ mod infrastructure_tests {
 /// coordinates here; simulation adjacency is migrated separately.
 ///
 /// Uses Civ III's diamond map projection.
-pub(super) fn projected_screen_position(
+pub(in crate::client) fn projected_screen_position(
     wrap: MapWrap,
     viewport: Rect,
     camera: Vec2,

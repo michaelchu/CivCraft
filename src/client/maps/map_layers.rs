@@ -1,6 +1,6 @@
 //! Ordered Civ III map-painter passes, shared by the world and city work map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum MapLayer {
+pub(in crate::client) enum MapLayer {
     Blend,
     Terrain,
     Water,
@@ -10,7 +10,7 @@ pub(super) enum MapLayer {
     City,
     Special2,
 }
-pub(super) const MAP_LAYERS: [MapLayer; 8] = [
+pub(in crate::client) const MAP_LAYERS: [MapLayer; 8] = [
     MapLayer::Blend,
     MapLayer::Terrain,
     MapLayer::Water,
