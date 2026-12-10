@@ -25,9 +25,7 @@ mod ai_economy;
 mod ai_memory;
 mod ai_strategy;
 mod ai_traits;
-mod buildings;
 pub use bases::Base;
-mod cities;
 mod civil_war;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
@@ -59,23 +57,16 @@ pub mod observation;
 pub mod research_observation;
 pub mod trace;
 pub use government::Government;
-mod achievements;
-mod citizens;
-mod city_records;
-mod culture;
 mod ferries;
 mod leaders;
 pub mod lifecycle;
-mod migration;
 mod presentation;
 pub use presentation::VisualEvent;
 mod output_effects;
 pub use crate::random::GameRng;
 mod save;
 mod score;
-mod settlement;
 mod settlement_ferries;
-mod spaceship;
 use crate::rules::game_rules::{GameRules, Handicaps};
 use score::NationScore;
 mod turn;
@@ -98,12 +89,10 @@ mod military_research;
 mod offense;
 #[cfg(test)]
 mod roster_actions_tests;
-mod uprisings;
 mod verdict;
 pub use verdict::{GameResult, VictoryKind};
 use volcanoes::VolcanoState;
 mod workers;
-mod worklist;
 pub use worklist::WorklistEdit;
 
 mod environment;
@@ -113,6 +102,7 @@ mod military;
 mod mobility;
 mod state;
 mod unit;
+mod urban;
 use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Tech};
 pub(in crate::sim) use environment::climate;
@@ -122,6 +112,11 @@ pub(in crate::sim) use environment::observed_map;
 pub(in crate::sim) use environment::pollution;
 pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
+pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
+pub use governor_production::{
+    Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
+    ProductionOrders, Scope,
+};
 pub(in crate::sim) use military::bases;
 pub(in crate::sim) use military::combat_rules;
 pub(in crate::sim) use military::pillage;
@@ -143,6 +138,11 @@ pub(in crate::sim) use state::model;
 pub(in crate::sim) use state::notifications;
 pub(in crate::sim) use state::random_state;
 pub use state::topology;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the topology vocabulary is the sim-wide shared coordinate API"
+)]
+use topology::*;
 pub(in crate::sim) use unit::action_rules;
 pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::native_unit_rules;
@@ -151,18 +151,16 @@ pub(in crate::sim) use unit::unit_catalog_data;
 pub(in crate::sim) use unit::unit_rules;
 pub(in crate::sim) use unit::upkeep;
 pub(in crate::sim) use unit::veterancy;
-mod governor;
-mod governor_production;
-pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
-pub use governor_production::{
-    Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
-    ProductionOrders, Scope,
-};
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the topology vocabulary is the sim-wide shared coordinate API"
-)]
-use topology::*;
+pub(in crate::sim) use urban::buildings;
+pub(in crate::sim) use urban::cities;
+pub(in crate::sim) use urban::city_records;
+pub(in crate::sim) use urban::culture;
+pub(in crate::sim) use urban::governor;
+pub(in crate::sim) use urban::governor_production;
+pub(in crate::sim) use urban::migration;
+pub(in crate::sim) use urban::settlement;
+pub(in crate::sim) use urban::spaceship;
+pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
 pub use crate::world::MAX_CIVILIZATIONS;

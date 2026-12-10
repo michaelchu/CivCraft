@@ -12,7 +12,7 @@ impl City {
                 .sum::<i32>()
     }
 
-    pub(super) fn add_citizen_nationality(&mut self, nationality: usize, count: i32) {
+    pub(in crate::sim) fn add_citizen_nationality(&mut self, nationality: usize, count: i32) {
         if nationality == self.owner || count == 0 {
             return;
         }
@@ -28,7 +28,7 @@ impl City {
     /// Preserve each nationality cohort when city ownership changes. The new
     /// owner's existing cohort becomes domestic; the former owner's domestic
     /// residents become a foreign cohort.
-    pub(super) fn transfer_citizens(&mut self, new_owner: usize) {
+    pub(in crate::sim) fn transfer_citizens(&mut self, new_owner: usize) {
         let old_owner = self.owner;
         let domestic = self.domestic_citizens();
         self.owner = new_owner;
@@ -69,7 +69,7 @@ const fn selected_conquest_convert_pct() -> i32 {
 impl Simulation {
     /// Freeciv's cityturn phase rolls once for every city before city activity,
     /// then converts one randomly selected foreign resident on success.
-    pub(super) fn convert_city_citizen_for_turn(&mut self, city_index: usize) {
+    pub(in crate::sim) fn convert_city_citizen_for_turn(&mut self, city_index: usize) {
         if !crate::sim::migration::selected_citizen_nationality() {
             return;
         }
@@ -101,7 +101,7 @@ impl Simulation {
 
     /// Apply C2C3's optional nationality conversion after a city conquest.
     /// `cities.ruleset [citizen].conquest_convert_pct` is zero by default.
-    pub(super) fn convert_conquest_citizens(&mut self, city_index: usize) {
+    pub(in crate::sim) fn convert_conquest_citizens(&mut self, city_index: usize) {
         if !crate::sim::migration::selected_citizen_nationality() {
             return;
         }
@@ -111,7 +111,11 @@ impl Simulation {
 
     /// Apply a population loss to foreign nationality cohorts. Any remaining
     /// loss comes from the implicit city-owner cohort.
-    pub(super) fn remove_citizen_nationalities(&mut self, index: usize, mut loss: i32) -> usize {
+    pub(in crate::sim) fn remove_citizen_nationalities(
+        &mut self,
+        index: usize,
+        mut loss: i32,
+    ) -> usize {
         let mut foreign = self.cities[index].foreign_citizens.clone();
         let mut removed = Vec::<(usize, i32)>::new();
         let mut dominant = (self.cities[index].owner, 0);

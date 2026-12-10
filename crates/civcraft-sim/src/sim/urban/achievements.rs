@@ -118,7 +118,7 @@ impl Achievement {
 }
 
 impl Simulation {
-    pub(super) fn continent_labels(&self) -> std::sync::Arc<[usize]> {
+    pub(in crate::sim) fn continent_labels(&self) -> std::sync::Arc<[usize]> {
         self.ai.planning.continents(&self.tiles, self.map_wrap)
     }
 
@@ -233,7 +233,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn check_achievements(&mut self) {
+    pub(in crate::sim) fn check_achievements(&mut self) {
         let labels = self.continent_labels();
 
         // Freeciv iterates achievement records first, then player slots. A

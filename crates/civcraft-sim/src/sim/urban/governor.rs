@@ -133,7 +133,7 @@ impl Simulation {
             .is_some_and(|state| state.active)
     }
 
-    pub(super) fn set_city_governor(&mut self, id: u32, state: CityGovernor) -> bool {
+    pub(in crate::sim) fn set_city_governor(&mut self, id: u32, state: CityGovernor) -> bool {
         if !state.settings.valid() || self.city_by_id(id).is_none_or(|city| city.owner != HUMAN) {
             return false;
         }
@@ -142,7 +142,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
+    pub(in crate::sim) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
         let city = self.city_by_id(id).filter(|city| city.owner == HUMAN)?;
         let state = self.governors.cities.get(&id).copied().unwrap_or_default();
         if state.active {

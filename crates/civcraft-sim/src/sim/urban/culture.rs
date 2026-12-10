@@ -9,7 +9,7 @@ fn apply_culture_percent(value: i64, percent: i64) -> i64 {
     value.saturating_mul(100_i64.saturating_add(percent)) / 100
 }
 
-pub(super) const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
+pub(in crate::sim) const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
 #[cfg(test)]
 const CULTURE_VICTORY_STANDARD_EMPIRE_POINTS: i64 = 100_000;
 const CULTURE_BUILDING_AGE_BONUS_YEARS: i32 = 1_000;
@@ -17,7 +17,7 @@ const CULTURE_BORDER_THRESHOLDS: [i64; 4] = [10, 100, 1_000, 10_000];
 
 /// How a change in a city's culture must refresh territory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BorderRefresh {
+pub(in crate::sim) enum BorderRefresh {
     /// Nothing changes: no radius change and no contest to reorder.
     None,
     /// The culture gain passed a rival's culture next to a shared border.
@@ -102,7 +102,7 @@ impl Simulation {
             .saturating_add(cities)
     }
 
-    pub(super) fn culture_building_history(&self, city: &City, building: Building) -> i64 {
+    pub(in crate::sim) fn culture_building_history(&self, city: &City, building: Building) -> i64 {
         let age = city
             .culture_buildings
             .iter()
@@ -144,7 +144,7 @@ impl Simulation {
 
     /// Apply Civ III city culture after activity, production, and growth, and
     /// report which border refresh the change requires.
-    pub(super) fn record_city_history(&mut self, city_index: usize) -> BorderRefresh {
+    pub(in crate::sim) fn record_city_history(&mut self, city_index: usize) -> BorderRefresh {
         let city = &self.cities[city_index];
         let history = i64::from(city.history);
         let before = self.city_culture_score(city);
@@ -166,7 +166,11 @@ impl Simulation {
     /// the city's workers over its new tiles, as when it is founded. A contest
     /// refresh only moves a contested tile, so it keeps every worker and
     /// specialist assignment that is still legal.
-    pub(super) fn refresh_borders_for_culture(&mut self, city_id: u32, refresh: BorderRefresh) {
+    pub(in crate::sim) fn refresh_borders_for_culture(
+        &mut self,
+        city_id: u32,
+        refresh: BorderRefresh,
+    ) {
         match refresh {
             BorderRefresh::Expansion => self.rebuild_city_ownership_for_city_event(city_id),
             BorderRefresh::Contest => self.rebuild_city_ownership(),
@@ -202,7 +206,7 @@ impl Simulation {
     }
 
     /// Apply Freeciv national history at the end of national turn activities.
-    pub(super) fn record_player_history(&mut self, owner: usize) {
+    pub(in crate::sim) fn record_player_history(&mut self, owner: usize) {
         if owner >= self.players.len() {
             return;
         }
@@ -215,7 +219,7 @@ impl Simulation {
             i32::try_from(history.saturating_add(gain).max(0)).unwrap_or(i32::MAX);
     }
 
-    pub(super) fn preserve_city_culture_on_transfer(
+    pub(in crate::sim) fn preserve_city_culture_on_transfer(
         &mut self,
         city_index: usize,
         new_owner: usize,
@@ -239,7 +243,7 @@ impl Simulation {
         city.retain_existing_culture_buildings();
     }
 
-    pub(super) fn preserve_city_culture_on_destruction(&mut self, city: &City) {
+    pub(in crate::sim) fn preserve_city_culture_on_destruction(&mut self, city: &City) {
         let history = city.history.max(0);
         self.players[city.owner].history = self.players[city.owner].history.saturating_add(history);
     }
@@ -249,7 +253,7 @@ impl Simulation {
     }
 
     /// Civ III checks both a legendary city and a leading cultural empire.
-    pub(super) fn check_cultural_victory(&mut self) {
+    pub(in crate::sim) fn check_cultural_victory(&mut self) {
         if self.game_over.is_some()
             || !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::Culture)
         {

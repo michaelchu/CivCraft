@@ -12,7 +12,7 @@ pub enum WorklistEdit {
 }
 
 impl Simulation {
-    pub(super) fn edit_worklist(&mut self, city_id: u32, edit: WorklistEdit) -> bool {
+    pub(in crate::sim) fn edit_worklist(&mut self, city_id: u32, edit: WorklistEdit) -> bool {
         let Some(index) = self
             .cities
             .iter()
@@ -57,7 +57,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn advance_city_worklist(&mut self, index: usize) -> bool {
+    pub(in crate::sim) fn advance_city_worklist(&mut self, index: usize) -> bool {
         let city = &self.cities[index];
         if city.worklist.is_empty() {
             return false;

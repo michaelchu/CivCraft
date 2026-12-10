@@ -8,7 +8,7 @@
 
 use super::{Building, HUMAN, Simulation};
 
-pub(super) const SPACE_PART_PROJECTS: [(Building, usize); 10] = [
+pub(in crate::sim) const SPACE_PART_PROJECTS: [(Building, usize); 10] = [
     (Building::SS_THRUSTERS, 1),
     (Building::SS_ENGINE, 1),
     (Building::SS_DOCKING_BAY, 1),
@@ -22,67 +22,67 @@ pub(super) const SPACE_PART_PROJECTS: [(Building, usize); 10] = [
 ];
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct Spaceship {
-    pub(super) built: [usize; 10],
+pub(in crate::sim) struct Spaceship {
+    pub(in crate::sim) built: [usize; 10],
 }
 
 impl Spaceship {
-    pub(super) fn add_part(&mut self, part: usize) {
+    pub(in crate::sim) fn add_part(&mut self, part: usize) {
         self.built[part] = 1;
     }
 
-    pub(super) fn started(&self) -> bool {
+    pub(in crate::sim) fn started(&self) -> bool {
         self.built.iter().any(|&n| n > 0)
     }
 
-    pub(super) fn complete(&self) -> bool {
+    pub(in crate::sim) fn complete(&self) -> bool {
         self.built.iter().all(|&n| n > 0)
     }
 
-    pub(super) fn parts_built(&self) -> usize {
+    pub(in crate::sim) fn parts_built(&self) -> usize {
         self.built.iter().filter(|&&n| n > 0).count()
     }
 }
 
 /// Every civilization's ship, and whether the Apollo Program has opened the race.
 #[derive(Clone, Default)]
-pub(super) struct SpaceRace {
+pub(in crate::sim) struct SpaceRace {
     /// One per player, in player slot order.
     ships: Vec<Spaceship>,
     apollo_completed: bool,
 }
 
 impl SpaceRace {
-    pub(super) fn new(players: usize) -> Self {
+    pub(in crate::sim) fn new(players: usize) -> Self {
         Self::restore(vec![Spaceship::default(); players], false)
     }
-    pub(super) fn restore(ships: Vec<Spaceship>, apollo_completed: bool) -> Self {
+    pub(in crate::sim) fn restore(ships: Vec<Spaceship>, apollo_completed: bool) -> Self {
         Self {
             ships,
             apollo_completed,
         }
     }
-    pub(super) fn ships(&self) -> &[Spaceship] {
+    pub(in crate::sim) fn ships(&self) -> &[Spaceship] {
         &self.ships
     }
-    pub(super) fn ship(&self, owner: usize) -> &Spaceship {
+    pub(in crate::sim) fn ship(&self, owner: usize) -> &Spaceship {
         &self.ships[owner]
     }
-    pub(super) fn add_part(&mut self, owner: usize, part: usize) {
+    pub(in crate::sim) fn add_part(&mut self, owner: usize, part: usize) {
         self.ships[owner].add_part(part);
     }
     /// Gives a civilization created during play its own empty ship.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn add_player(&mut self) {
+    pub(in crate::sim) fn add_player(&mut self) {
         self.ships.push(Spaceship::default());
     }
     fn scrap(&mut self, owner: usize) {
         self.ships[owner] = Spaceship::default();
     }
-    pub(super) fn apollo_completed(&self) -> bool {
+    pub(in crate::sim) fn apollo_completed(&self) -> bool {
         self.apollo_completed
     }
-    pub(super) fn complete_apollo(&mut self) {
+    pub(in crate::sim) fn complete_apollo(&mut self) {
         self.apollo_completed = true;
     }
 }
@@ -118,7 +118,7 @@ impl Simulation {
     }
 
     /// Records a finished part. A computer player launches with its tenth.
-    pub(super) fn complete_space_part(&mut self, owner: usize, part: usize) {
+    pub(in crate::sim) fn complete_space_part(&mut self, owner: usize, part: usize) {
         self.space_race.add_part(owner, part);
         if self.players[owner].ai {
             self.launch_spaceship(owner);
@@ -126,7 +126,7 @@ impl Simulation {
     }
 
     /// Scraps every part built so far.
-    pub(super) fn destroy_spaceship(&mut self, owner: usize) {
+    pub(in crate::sim) fn destroy_spaceship(&mut self, owner: usize) {
         if self.space_race.ship(owner).started() && owner == HUMAN {
             self.add_event("Our spaceship was destroyed with our capital.".to_owned());
         }
@@ -134,7 +134,7 @@ impl Simulation {
     }
 
     /// Sends a finished ship on its way, which wins the space race.
-    pub(super) fn launch_spaceship(&mut self, owner: usize) -> bool {
+    pub(in crate::sim) fn launch_spaceship(&mut self, owner: usize) -> bool {
         let launches = self.space_race.ship(owner).complete()
             && self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
             && self.player_alive(owner)

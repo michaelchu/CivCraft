@@ -417,7 +417,7 @@ impl Simulation {
 
     /// The popup's O: this city takes the whole sheet, and each row also
     /// goes to the other cities in its scope.
-    pub(super) fn order_governor(
+    pub(in crate::sim) fn order_governor(
         &mut self,
         id: u32,
         values: GovernorSheet,
@@ -459,7 +459,7 @@ impl Simulation {
     }
 
     /// A newly founded city's orders: the default, or moods managed.
-    pub(super) fn found_governor(&mut self, id: u32) {
+    pub(in crate::sim) fn found_governor(&mut self, id: u32) {
         let owner = self.city_by_id(id).map(|city| city.owner);
         // With the preference on, the capital's orders are the default for a new city.
         let capital = owner
@@ -481,7 +481,7 @@ impl Simulation {
 
     /// What a managed city builds next, if its governor has anything to offer.
     /// The kind furthest behind its share goes first; Often has two shares.
-    pub(super) fn take_governor_choice(&mut self, id: u32) -> Option<Production> {
+    pub(in crate::sim) fn take_governor_choice(&mut self, id: u32) -> Option<Production> {
         let orders = *self.governors.production.get(&id)?;
         let city = self.city_by_id(id)?;
         if !orders.manage || city.owner != HUMAN || self.players[HUMAN].ai {

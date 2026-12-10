@@ -1,6 +1,6 @@
 //! City lifecycle and turn processing, including production and population changes.
 
-pub(super) mod observations;
+pub(in crate::sim) mod observations;
 
 #[cfg(test)]
 use super::MapWrap;
@@ -20,7 +20,10 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn city_radius_at(x: i32, y: i32) -> impl Iterator<Item = (i32, i32, i32, i32)> {
+    pub(in crate::sim) fn city_radius_at(
+        x: i32,
+        y: i32,
+    ) -> impl Iterator<Item = (i32, i32, i32, i32)> {
         MapWrap::X.city_radius(x, y)
     }
 
@@ -30,7 +33,7 @@ impl Simulation {
     ) -> impl Iterator<Item = (i32, i32, i32, i32)> + use<> {
         self.map_city_radius_at(city.x, city.y)
     }
-    pub(super) fn map_city_radius_at(
+    pub(in crate::sim) fn map_city_radius_at(
         &self,
         x: i32,
         y: i32,
@@ -48,7 +51,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn city_name(&self, owner: usize) -> String {
+    pub(in crate::sim) fn city_name(&self, owner: usize) -> String {
         if let Some(civilization_id) = self.players[owner].civilization_id.as_deref()
             && let Some(name) =
                 crate::rules::civilizations::next_city_name(civilization_id, |name| {
@@ -75,7 +78,7 @@ impl Simulation {
 
     // Settling eligibility belongs to the simulation so UI and AI see the
     // same restrictions as the command.
-    pub(super) fn founding_blocker(&self, unit: &Unit) -> Option<&'static str> {
+    pub(in crate::sim) fn founding_blocker(&self, unit: &Unit) -> Option<&'static str> {
         if unit.moves_left <= 0 {
             return Some("The settler has no movement remaining.");
         }
@@ -150,7 +153,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> String {
+    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> String {
         let name = self.city_name(owner);
         let id = self.ids.city;
         self.ids.city += 1;
@@ -183,7 +186,7 @@ impl Simulation {
             && city.size + unit.kind.stats().pop_cost <= self.city_size_limit(city)
     }
 
-    pub(super) fn join_city(&mut self, unit_id: u32, city_id: u32) -> bool {
+    pub(in crate::sim) fn join_city(&mut self, unit_id: u32, city_id: u32) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -218,11 +221,11 @@ impl Simulation {
         true
     }
 
-    pub(super) fn apply_combat_population_loss(&mut self, attacker: &Unit, x: i32, y: i32) {
+    pub(in crate::sim) fn apply_combat_population_loss(&mut self, attacker: &Unit, x: i32, y: i32) {
         self.apply_civilian_casualties(attacker, x, y, "Attack");
     }
 
-    pub(super) fn reduce_city_population_from_bombard(
+    pub(in crate::sim) fn reduce_city_population_from_bombard(
         &mut self,
         city_id: u32,
         attacker_owner: usize,
@@ -309,7 +312,7 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 
-    pub(super) fn reduce_city_population(&mut self, index: usize) {
+    pub(in crate::sim) fn reduce_city_population(&mut self, index: usize) {
         let city = &mut self.cities[index];
         debug_assert!(city.size > 1);
         city.size -= 1;
@@ -323,7 +326,7 @@ impl Simulation {
         self.transfer_city_because(index, buyer, lifecycle::TransferReason::Trade);
     }
 
-    pub(super) fn transfer_city_because(
+    pub(in crate::sim) fn transfer_city_because(
         &mut self,
         index: usize,
         buyer: usize,
@@ -452,7 +455,7 @@ impl Simulation {
         self.move_cargo(id, x, y);
     }
 
-    pub(super) fn city_conquest_action_for_unit(
+    pub(in crate::sim) fn city_conquest_action_for_unit(
         &self,
         unit: &Unit,
         city: &City,
@@ -962,7 +965,7 @@ impl Simulation {
         self.city_yields_with_tech(city, None)
     }
 
-    pub(super) fn city_tile_yields(
+    pub(in crate::sim) fn city_tile_yields(
         &self,
         city: &City,
         x: i32,
@@ -980,7 +983,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn city_tile_yields_under_government(
+    pub(in crate::sim) fn city_tile_yields_under_government(
         &self,
         city: &City,
         x: i32,
@@ -1001,7 +1004,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn city_yields_with_tech(
+    pub(in crate::sim) fn city_yields_with_tech(
         &self,
         city: &City,
         granted: Option<Tech>,
@@ -1018,7 +1021,7 @@ impl Simulation {
 
     /// Worked-tile output before city-wide output effects and trade routes.
     /// Freeciv's Simple route-revenue setting uses this citizen-base trade.
-    pub(super) fn city_gross_yields_with_tech(
+    pub(in crate::sim) fn city_gross_yields_with_tech(
         &self,
         city: &City,
         granted: Option<Tech>,

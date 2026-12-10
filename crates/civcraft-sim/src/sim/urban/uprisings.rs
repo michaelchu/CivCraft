@@ -83,7 +83,7 @@ impl Simulation {
         id
     }
 
-    pub(super) fn summon_barbarians(&mut self) {
+    pub(in crate::sim) fn summon_barbarians(&mut self) {
         if self.turn < BARBARIAN_ONSET {
             return;
         }

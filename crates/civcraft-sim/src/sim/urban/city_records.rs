@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct CityRecords {
+pub(in crate::sim) struct CityRecords {
     /// The civilization that founded the city, for recapture and incitement rules.
     founders: BTreeMap<u32, usize>,
     /// Consecutive turns of We Love the King Day. Absent means not celebrating.
@@ -12,20 +12,23 @@ pub(super) struct CityRecords {
 }
 
 /// What [`CityRecords`] contributes to a campaign save.
-pub(super) struct CityRecordsSnapshot<'a> {
-    pub(super) founders: &'a BTreeMap<u32, usize>,
-    pub(super) rapture: &'a BTreeMap<u32, i32>,
+pub(in crate::sim) struct CityRecordsSnapshot<'a> {
+    pub(in crate::sim) founders: &'a BTreeMap<u32, usize>,
+    pub(in crate::sim) rapture: &'a BTreeMap<u32, i32>,
 }
 
 impl CityRecords {
-    pub(super) fn restore(founders: BTreeMap<u32, usize>, rapture: BTreeMap<u32, i32>) -> Self {
+    pub(in crate::sim) fn restore(
+        founders: BTreeMap<u32, usize>,
+        rapture: BTreeMap<u32, i32>,
+    ) -> Self {
         Self { founders, rapture }
     }
 
     /// Borrowed view of everything the campaign save keeps. The save schema
     /// stores the two maps in separate places, so it takes them from here
     /// one by one; this is the only way the maps leave the owner.
-    pub(super) fn snapshot(&self) -> CityRecordsSnapshot<'_> {
+    pub(in crate::sim) fn snapshot(&self) -> CityRecordsSnapshot<'_> {
         CityRecordsSnapshot {
             founders: &self.founders,
             rapture: &self.rapture,
@@ -34,7 +37,7 @@ impl CityRecords {
 
     /// Whether a loaded founder map is usable: every city ID was issued
     /// (`1..next_city`) and every founder is a player slot below `players`.
-    pub(super) fn valid_founders(&self, next_city: u32, players: usize) -> bool {
+    pub(in crate::sim) fn valid_founders(&self, next_city: u32, players: usize) -> bool {
         self.founders
             .iter()
             .all(|(&city, &owner)| city != 0 && city < next_city && owner < players)
@@ -42,58 +45,58 @@ impl CityRecords {
 
     /// Whether loaded celebration history is usable: counters are not negative
     /// and each belongs to a city that `exists`.
-    pub(super) fn valid_rapture(&self, mut exists: impl FnMut(u32) -> bool) -> bool {
+    pub(in crate::sim) fn valid_rapture(&self, mut exists: impl FnMut(u32) -> bool) -> bool {
         self.rapture
             .iter()
             .all(|(&city, &turns)| turns >= 0 && exists(city))
     }
 
-    pub(super) fn founder(&self, city: u32) -> Option<usize> {
+    pub(in crate::sim) fn founder(&self, city: u32) -> Option<usize> {
         self.founders.get(&city).copied()
     }
 
-    pub(super) fn record_founder(&mut self, city: u32, owner: usize) {
+    pub(in crate::sim) fn record_founder(&mut self, city: u32, owner: usize) {
         self.founders.insert(city, owner);
     }
 
     /// Consecutive celebrating turns, zero when the city is not celebrating.
-    pub(super) fn rapture_turns(&self, city: u32) -> i32 {
+    pub(in crate::sim) fn rapture_turns(&self, city: u32) -> i32 {
         self.rapture.get(&city).copied().unwrap_or(0)
     }
 
-    pub(super) fn is_celebrating(&self, city: u32) -> bool {
+    pub(in crate::sim) fn is_celebrating(&self, city: u32) -> bool {
         self.rapture.contains_key(&city)
     }
 
     /// Counts one more celebrating turn and returns the new total.
-    pub(super) fn extend_rapture(&mut self, city: u32) -> i32 {
+    pub(in crate::sim) fn extend_rapture(&mut self, city: u32) -> i32 {
         let turns = self.rapture.entry(city).or_default();
         *turns = turns.wrapping_add(1);
         *turns
     }
 
     /// Ends a celebration, returning whether one was running.
-    pub(super) fn end_rapture(&mut self, city: u32) -> bool {
+    pub(in crate::sim) fn end_rapture(&mut self, city: u32) -> bool {
         self.rapture.remove(&city).is_some()
     }
 
     #[cfg(test)]
-    pub(super) fn clear_rapture(&mut self) {
+    pub(in crate::sim) fn clear_rapture(&mut self) {
         self.rapture.clear();
     }
 
     /// Keeps celebration history only for cities that `exists` accepts.
-    pub(super) fn retain_rapture(&mut self, mut exists: impl FnMut(u32) -> bool) {
+    pub(in crate::sim) fn retain_rapture(&mut self, mut exists: impl FnMut(u32) -> bool) {
         self.rapture.retain(|&id, _| exists(id));
     }
 
     #[cfg(test)]
-    pub(super) fn set_rapture(&mut self, city: u32, turns: i32) {
+    pub(in crate::sim) fn set_rapture(&mut self, city: u32, turns: i32) {
         self.rapture.insert(city, turns);
     }
 
     /// Drops everything recorded for a city that no longer exists.
-    pub(super) fn forget(&mut self, city: u32) {
+    pub(in crate::sim) fn forget(&mut self, city: u32) {
         self.founders.remove(&city);
         self.rapture.remove(&city);
     }

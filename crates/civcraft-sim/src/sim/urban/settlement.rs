@@ -2,34 +2,34 @@
 
 use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
 use super::pathfinding::reconstruct_path_to_root;
-pub(super) mod observations;
+pub(in crate::sim) mod observations;
 
 use super::{City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, trace};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct SettlementReservation {
-    pub(super) owner: usize,
-    pub(super) destination: (i32, i32),
-    pub(super) worker: Option<(i32, i32)>,
+pub(in crate::sim) struct SettlementReservation {
+    pub(in crate::sim) owner: usize,
+    pub(in crate::sim) destination: (i32, i32),
+    pub(in crate::sim) worker: Option<(i32, i32)>,
 }
 
 #[derive(Clone)]
-pub(super) struct CitySite {
-    pub(super) value: f64,
-    pub(super) worker: Option<(i32, i32)>,
+pub(in crate::sim) struct CitySite {
+    pub(in crate::sim) value: f64,
+    pub(in crate::sim) worker: Option<(i32, i32)>,
 }
 
 type ScoredCitySite = ((i32, i32), Vec<(i32, i32)>, f64);
 
-pub(super) struct CitySiteSearchContext<'a> {
-    pub(super) government: Government,
-    pub(super) reservations: &'a [i32],
-    pub(super) hostile_military: Option<&'a [bool]>,
-    pub(super) city_distance_blocked: Option<&'a [bool]>,
+pub(in crate::sim) struct CitySiteSearchContext<'a> {
+    pub(in crate::sim) government: Government,
+    pub(in crate::sim) reservations: &'a [i32],
+    pub(in crate::sim) hostile_military: Option<&'a [bool]>,
+    pub(in crate::sim) city_distance_blocked: Option<&'a [bool]>,
 }
 
 impl Simulation {
-    pub(super) fn advisor_city_site_result_with_threat_map(
+    pub(in crate::sim) fn advisor_city_site_result_with_threat_map(
         &self,
         founder: &Unit,
         x: i32,
@@ -106,11 +106,11 @@ impl Simulation {
         output
     }
 
-    pub(super) fn clear_founder_phase_maps(&mut self) {
+    pub(in crate::sim) fn clear_founder_phase_maps(&mut self) {
         self.ai.advisor_cache.clear_founder_maps();
     }
 
-    pub(super) fn settlement_citymap(&self, owner: usize, except: Option<u32>) -> Vec<i32> {
+    pub(in crate::sim) fn settlement_citymap(&self, owner: usize, except: Option<u32>) -> Vec<i32> {
         let cache = self.founder_phase || self.ai.advisor_cache.active();
         let cached = cache
             .then(|| self.ai.advisor_cache.memos().settlement_base())
@@ -165,7 +165,7 @@ impl Simulation {
         map
     }
 
-    pub(super) fn prune_settlement_reservations(&mut self, owner: usize) {
+    pub(in crate::sim) fn prune_settlement_reservations(&mut self, owner: usize) {
         let invalid: Vec<_> = self
             .ai
             .memory
@@ -196,7 +196,11 @@ impl Simulation {
         }
     }
 
-    pub(super) fn reserve_settlement_site(&mut self, founder: &Unit, destination: (i32, i32)) {
+    pub(in crate::sim) fn reserve_settlement_site(
+        &mut self,
+        founder: &Unit,
+        destination: (i32, i32),
+    ) {
         let government = self.ai_goal_government(founder.owner);
         let map = self.settlement_citymap(founder.owner, Some(founder.id));
         if let Some(site) = self.city_site_result(
@@ -266,7 +270,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn run_ai_founder(&mut self, founder: &Unit) {
+    pub(in crate::sim) fn run_ai_founder(&mut self, founder: &Unit) {
         let improvement = if founder.kind.stats().can_work {
             self.worker_improvement_want(founder)
         } else {
@@ -277,7 +281,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn run_ai_founder_with_improvement(
+    pub(in crate::sim) fn run_ai_founder_with_improvement(
         &mut self,
         founder: &Unit,
         improvement: f32,
@@ -363,7 +367,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn best_city_site(&self, founder: &Unit) -> Option<ScoredCitySite> {
+    pub(in crate::sim) fn best_city_site(&self, founder: &Unit) -> Option<ScoredCitySite> {
         self.best_city_site_with_stats(founder).0
     }
 
@@ -512,7 +516,7 @@ impl Simulation {
         (result, expanded, viable_candidates)
     }
 
-    pub(super) fn settler_land_steps<'a>(
+    pub(in crate::sim) fn settler_land_steps<'a>(
         &'a self,
         traveler: &'a Unit,
         blocked_land: &'a [bool],
@@ -544,7 +548,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn settlement_route_blocked_tiles(
+    pub(in crate::sim) fn settlement_route_blocked_tiles(
         &self,
         owner: usize,
     ) -> (Vec<bool>, Vec<bool>, Vec<bool>, Vec<bool>) {
@@ -577,14 +581,14 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn city_site_value(&self, owner: usize, x: i32, y: i32) -> Option<f64> {
+    pub(in crate::sim) fn city_site_value(&self, owner: usize, x: i32, y: i32) -> Option<f64> {
         let government = self.ai_goal_government(owner);
         let reservations = self.settlement_citymap(owner, None);
         self.city_site_result(owner, x, y, government, &reservations)
             .map(|site| site.value)
     }
 
-    pub(super) fn city_site_result(
+    pub(in crate::sim) fn city_site_result(
         &self,
         owner: usize,
         x: i32,
@@ -608,7 +612,7 @@ impl Simulation {
     /// Marks every tile too close to an existing city for founding. Build this
     /// once per settlement search so candidate evaluation is constant-time in
     /// city count, matching Freeciv's map-based city spacing checks.
-    pub(super) fn city_distance_blocked_map(&self) -> Vec<bool> {
+    pub(in crate::sim) fn city_distance_blocked_map(&self) -> Vec<bool> {
         let mut blocked = vec![false; self.tiles.len()];
         let mut visited = vec![0_usize; self.tiles.len()];
         let mut frontier = Vec::new();

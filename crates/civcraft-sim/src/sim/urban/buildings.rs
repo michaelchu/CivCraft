@@ -8,7 +8,7 @@ use crate::rules::{Genus, Requirement};
 
 /// The resource a building `Resource` requirement index names; the order is
 /// `RESOURCE_TARGETS` in `rules/native/buildings.rs`.
-pub(super) fn requirement_resource(id: usize) -> Option<Resource> {
+pub(in crate::sim) fn requirement_resource(id: usize) -> Option<Resource> {
     [
         Resource::Aluminum,
         Resource::Coal,
@@ -60,7 +60,7 @@ impl Simulation {
         Some(cost * if city.shields == 0 { 2 } else { 1 })
     }
 
-    pub(super) fn rush_production(&mut self, owner: usize, id: u32) -> bool {
+    pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: u32) -> bool {
         let Some(index) = self
             .cities
             .iter()
@@ -105,7 +105,12 @@ impl Simulation {
         .then_some((building.data().cost / 4).max(1))
     }
 
-    pub(super) fn sell_building(&mut self, owner: usize, id: u32, building: Building) -> bool {
+    pub(in crate::sim) fn sell_building(
+        &mut self,
+        owner: usize,
+        id: u32,
+        building: Building,
+    ) -> bool {
         let Some(city) = self
             .cities
             .iter_mut()
@@ -147,7 +152,7 @@ impl Simulation {
 
     // Native obsolescence walks the entire chain using player requirements,
     // independently of whether this particular city can launch the successor.
-    pub(super) fn available_unit_successor(
+    pub(in crate::sim) fn available_unit_successor(
         &self,
         owner: usize,
         kind: UnitKind,
@@ -194,7 +199,7 @@ impl Simulation {
         best
     }
 
-    pub(super) fn unit_buildable(&self, city: &City, kind: UnitKind) -> bool {
+    pub(in crate::sim) fn unit_buildable(&self, city: &City, kind: UnitKind) -> bool {
         self.unit_available(city.owner, kind)
             && self.unit_resources_available(city, kind)
             && self.buildable_unit_successor(city, kind).is_none()
@@ -206,7 +211,7 @@ impl Simulation {
     /// The subset of `kinds` the city can build, in order. Outside an advisor
     /// pass this floods the city's trade network once for all of them rather
     /// than once per unit type and resource.
-    pub(super) fn buildable_units(
+    pub(in crate::sim) fn buildable_units(
         &self,
         city: &City,
         kinds: impl IntoIterator<Item = UnitKind>,
@@ -416,7 +421,7 @@ impl Simulation {
     // common/city.c:can_city_build_unit_later deliberately ignores the
     // candidate's current technology/government requirements, but not an
     // already available successor or the city's native terrain access.
-    pub(super) fn unit_buildable_later(&self, city: &City, kind: UnitKind) -> bool {
+    pub(in crate::sim) fn unit_buildable_later(&self, city: &City, kind: UnitKind) -> bool {
         !kind.has_no_build()
             && self.available_unit_successor(city.owner, kind).is_none()
             && (kind.unit_class().buildable_in_any_city()
@@ -479,7 +484,7 @@ impl Simulation {
         matches == present
     }
 
-    pub(super) fn building_is_obsolete(
+    pub(in crate::sim) fn building_is_obsolete(
         &self,
         city: &City,
         building: Building,
@@ -502,7 +507,7 @@ impl Simulation {
     }
 
     /// Apollo and the ship parts are left out of a campaign without a space race.
-    pub(super) fn building_excluded(&self, building: Building) -> bool {
+    pub(in crate::sim) fn building_excluded(&self, building: Building) -> bool {
         (building == Building::APOLLO_PROGRAM || spaceship_part(building).is_some())
             && !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
     }
@@ -511,7 +516,7 @@ impl Simulation {
         self.building_blocker_with_tech(city, building, None)
     }
 
-    pub(super) fn building_blocker_with_tech(
+    pub(in crate::sim) fn building_blocker_with_tech(
         &self,
         city: &City,
         building: Building,
@@ -562,7 +567,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn finish_building(
+    pub(in crate::sim) fn finish_building(
         &mut self,
         city_id: u32,
         owner: usize,
@@ -641,7 +646,7 @@ fn requirement_name(requirement: Requirement) -> String {
     }
 }
 
-pub(super) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
+pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
     spaceship::SPACE_PART_PROJECTS
         .iter()
         .enumerate()
