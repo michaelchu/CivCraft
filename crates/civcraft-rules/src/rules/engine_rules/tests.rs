@@ -230,7 +230,122 @@ fn campaign_enablers_name_known_actions() {
 #[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.len(), 468);
+    assert_eq!(effects.len(), 406);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
+}
+
+fn biq_records(json: &str) -> Vec<serde_json::Value> {
+    serde_json::from_str(json).unwrap()
+}
+
+fn biq_building(name: &str) -> serde_json::Value {
+    biq_records(include_str!(
+        "../../../../../tests/fixtures/civ3_building_records.json"
+    ))
+    .into_iter()
+    .find(|record| record["name"] == name)
+    .unwrap_or_else(|| panic!("no BIQ BLDG record {name}"))
+}
+
+fn campaign_effect(rule_name: &str) -> EffectRecord {
+    RulesetData::campaign_default()
+        .effects
+        .iter()
+        .find(|effect| effect.rule_name == rule_name)
+        .unwrap_or_else(|| panic!("no effect {rule_name}"))
+        .clone()
+}
+
+fn min_size(effect: &EffectRecord) -> i64 {
+    effect
+        .requirements
+        .iter()
+        .find(|requirement| requirement.kind == RequirementKind::MinSize)
+        .map(|requirement| match &requirement.name {
+            RequirementValue::String(value) => value.parse().unwrap(),
+            RequirementValue::Integer(value) => *value,
+            RequirementValue::Bool(_) => panic!("boolean MinSize"),
+        })
+        .expect("MinSize requirement")
+}
+
+/// Building culture lives only in the native building data (BIQ BLDG
+/// `culture`); the Freeciv `History` rows disagreed with it and had no reader.
+#[test]
+fn building_culture_is_not_duplicated_as_history_effects() {
+    let effects = &RulesetData::campaign_default().effects;
+    assert_eq!(effects.of_kind(EffectKind::History).count(), 0);
+}
+
+/// City defense follows conquests.biq: RULE town/city/metropolis bonuses and
+/// size levels, BLDG Walls `defenceBonus`, BLDG Coastal Fortress
+/// `navalDefenceBonus`.
+#[test]
+fn defense_effects_match_the_conquests_biq() {
+    let rule = &biq_records(include_str!(
+        "../../../../../tests/fixtures/civ3_rule_records.json"
+    ))[0];
+    let int = |value: &serde_json::Value| value.as_i64().unwrap();
+    assert_eq!(int(&rule["town_defence_bonus"]), 0);
+    let city = campaign_effect("city_defense_city");
+    let metropolis = campaign_effect("city_defense_metropolis");
+    assert_eq!(city.value, int(&rule["city_defence_bonus"]));
+    assert_eq!(
+        city.value + metropolis.value,
+        int(&rule["metropolis_defence_bonus"])
+    );
+    assert_eq!(min_size(&city), int(&rule["max_city1_size"]) + 1);
+    assert_eq!(min_size(&metropolis), int(&rule["max_city2_size"]) + 1);
+
+    let walls = biq_building("Walls");
+    let city_walls = campaign_effect("city_walls_0");
+    assert_eq!(city_walls.value, int(&walls["defence_bonus"]));
+    assert_eq!(min_size(&city_walls), int(&rule["max_city1_size"]) + 1);
+
+    let coastal = biq_building("Coastal Fortress");
+    for name in ["coastal_defense", "coastal_defense_trireme"] {
+        assert_eq!(
+            campaign_effect(name).value,
+            int(&coastal["naval_defence_bonus"]),
+            "{name}"
+        );
+    }
+}
+
+/// Conquests' Great Wall gains Walls in every city on its continent (BLDG
+/// `gainOnContinent`); it is not Freeciv's empire-wide +50% bonus.
+#[test]
+fn great_wall_acts_as_walls_on_its_continent() {
+    let wonder = biq_building("The Great Wall");
+    assert_eq!(wonder["gain_on_continent"], "Walls");
+    let walls = campaign_effect("city_walls_0");
+    let great_wall = campaign_effect("great_wall");
+    assert_eq!(great_wall.kind, EffectKind::DefendBonus);
+    assert_eq!(great_wall.value, walls.value);
+    assert_eq!(min_size(&great_wall), min_size(&walls));
+    let wonder_requirement = great_wall
+        .requirements
+        .iter()
+        .find(|requirement| requirement.matches_name("Great Wall"))
+        .unwrap();
+    assert_eq!(wonder_requirement.range, RequirementRange::Continent);
+    assert!(wonder_requirement.present);
+    // A town with real City Walls is not counted twice.
+    assert!(great_wall.requirements.iter().any(|requirement| {
+        requirement.kind == RequirementKind::Building
+            && requirement.matches_name("City Walls")
+            && !requirement.present
+    }));
+    assert_eq!(
+        RulesetData::campaign_default()
+            .effects
+            .of_kind(EffectKind::DefendBonus)
+            .filter(|effect| effect
+                .requirements
+                .iter()
+                .any(|requirement| requirement.matches_name("Great Wall")))
+            .count(),
+        1
+    );
 }

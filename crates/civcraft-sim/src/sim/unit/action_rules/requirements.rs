@@ -506,6 +506,12 @@ impl<'a> SimulationRequirementContext<'a> {
         match requirement.range {
             RequirementRange::City => Ok(hypothetical_here
                 || local_city.is_some_and(|city| city.buildings.contains(&building))),
+            RequirementRange::Continent => {
+                if hypothetical_here {
+                    return Ok(true);
+                }
+                self.building_on_continent(requirement, building, local_city)
+            }
             RequirementRange::Player => {
                 if hypothetical_here {
                     return Ok(true);
@@ -534,6 +540,42 @@ impl<'a> SimulationRequirementContext<'a> {
                     .any(|city| city.buildings.contains(&building))),
             _ => Err(Self::unsupported(requirement)),
         }
+    }
+
+    /// Freeciv's Continent range for a building (`num_continent_buildings`):
+    /// the context player owns it in a city on the target tile's landmass. A
+    /// wonder counts only while active, so the Great Wall stops at Metallurgy.
+    fn building_on_continent(
+        &self,
+        requirement: &Requirement,
+        building: Building,
+        local_city: Option<&crate::sim::City>,
+    ) -> Result<bool, RequirementEvaluationError> {
+        let Some((x, y)) = self
+            .tile
+            .or_else(|| local_city.map(|city| (city.x, city.y)))
+        else {
+            return Err(Self::unsupported(requirement));
+        };
+        let wonder = matches!(
+            building.data().genus,
+            Genus::GreatWonder | Genus::SmallWonder
+        );
+        let simulation = self.simulation;
+        let mut holders = simulation
+            .cities
+            .iter()
+            .filter(|city| city.owner == self.owner && city.buildings.contains(&building))
+            .peekable();
+        if holders.peek().is_none()
+            || (wonder && !simulation.has_active_wonder(self.owner, building))
+        {
+            return Ok(false);
+        }
+        let labels = simulation.continent_labels();
+        let continent = labels[simulation.map_wrap.index(x, y)];
+        Ok(continent != 0
+            && holders.any(|city| labels[simulation.map_wrap.index(city.x, city.y)] == continent))
     }
 
     fn building_flag_present(
@@ -859,7 +901,10 @@ impl RequirementContext for SimulationRequirementContext<'_> {
         match requirement.kind {
             RequirementKind::Action if range == Range::Local => self.action_present(requirement),
             RequirementKind::Building
-                if matches!(range, Range::City | Range::Player | Range::World) =>
+                if matches!(
+                    range,
+                    Range::City | Range::Continent | Range::Player | Range::World
+                ) =>
             {
                 self.building_present(requirement)
             }

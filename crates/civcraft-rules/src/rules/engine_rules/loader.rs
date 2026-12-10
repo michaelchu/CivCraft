@@ -196,12 +196,9 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         ),
         RequirementKind::FormAge => integer_value(&name).is_some_and(|value| value > 0),
         RequirementKind::FutureTechs => integer_value(&name).is_some_and(|value| value > 0),
-        RequirementKind::Gov => {
-            crate::rules::native::governments().get(&name).is_some()
-                || ["Tribal", "Fundamentalism", "Federation"]
-                    .iter()
-                    .any(|gov| gov.eq_ignore_ascii_case(&name))
-        }
+        // Only the eight Conquests GOVT records exist; a Freeciv-only
+        // government (Tribal, Federation, Fundamentalism) is rejected.
+        RequirementKind::Gov => crate::rules::native::governments().get(&name).is_some(),
         RequirementKind::GovFlag => {
             super::identifiers::contains_case_insensitive(super::identifiers::GOV_FLAG_NAMES, &name)
         }
@@ -370,6 +367,34 @@ mod bundle_tests {
         assert!(requirement_value_is_valid(&unknown));
         unknown.name = RequirementValue::String("Flying".into());
         assert!(!requirement_value_is_valid(&unknown));
+    }
+
+    /// conquests.biq has eight GOVT records; Freeciv's Tribal, Federation and
+    /// Fundamentalism are not among them and cannot appear in a requirement.
+    #[test]
+    fn government_requirements_name_only_conquests_governments() {
+        let rules = RulesetData::campaign_default();
+        let mut government = rules
+            .effects
+            .iter()
+            .flat_map(|effect| &effect.requirements)
+            .find(|requirement| requirement.kind == RequirementKind::Gov)
+            .expect("a government requirement")
+            .clone();
+        for freeciv_only in ["Tribal", "Federation", "Fundamentalism"] {
+            government.name = RequirementValue::String(freeciv_only.into());
+            assert!(!requirement_value_is_valid(&government), "{freeciv_only}");
+        }
+        let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../../../tests/fixtures/civ3_government_records.json"
+        ))
+        .unwrap();
+        assert_eq!(records.len(), 8);
+        for record in &records {
+            let name = record["name"].as_str().unwrap();
+            government.name = RequirementValue::String(name.into());
+            assert!(requirement_value_is_valid(&government), "{name}");
+        }
     }
 
     #[test]

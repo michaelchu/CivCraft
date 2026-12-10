@@ -298,6 +298,23 @@ const BIQ_BUILDINGS_WITHOUT_RULE: [&str; 0] = [];
 /// Runtime rules with no Civ III record. The catalog is an exact Civ III clone.
 const FREECIV_ONLY_BUILDINGS: [&str; 0] = [];
 
+/// Culture rates that differ from the BIQ BLDG `culture` field, as
+/// (BIQ name, BIQ value, catalog value). The catalog values were audited from
+/// the Civilization III Complete manual (p. 147), and AGENTS.md records the
+/// culture rates as an owner-authorized deviation, so they stay until the
+/// owner decides otherwise. Every other building must match the BIQ.
+const CULTURE_RATE_DEVIATIONS_FROM_BIQ: [(&str, i32, i32); 9] = [
+    ("The Great Library", 6, 5),
+    ("Sistine Chapel", 6, 4),
+    ("Shakespeare's Theater", 8, 5),
+    ("JS Bach's Cathedral", 6, 5),
+    ("Newton's University", 6, 5),
+    ("Hoover Dam", 2, 3),
+    ("Cure for Cancer", 3, 5),
+    ("Forbidden Palace", 2, 3),
+    ("Apollo Program", 2, 3),
+];
+
 #[test]
 fn matched_buildings_follow_the_civ3_biq_records() {
     #[derive(serde::Deserialize)]
@@ -308,6 +325,8 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         required_resources: Vec<String>,
         obsolete_by_technology: String,
         upkeep: i32,
+        /// BIQ BLDG `culture`.
+        culture: i32,
     }
     let records: Vec<BiqBuilding> = serde_json::from_str(include_str!(
         "../../../../../tests/fixtures/civ3_building_records.json"
@@ -397,11 +416,31 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                     "{name} obsolescence"
                 );
                 assert_eq!(rule.upkeep, record.upkeep, "{name} upkeep");
+                let expected_culture = match CULTURE_RATE_DEVIATIONS_FROM_BIQ
+                    .iter()
+                    .find(|(biq, _, _)| biq == name)
+                {
+                    Some(&(_, biq, catalog)) => {
+                        assert_eq!(biq, record.culture, "{name}: stale deviation entry");
+                        catalog
+                    }
+                    None => record.culture,
+                };
+                assert_eq!(
+                    rule.culture_per_turn, expected_culture,
+                    "{name} culture per turn"
+                );
             }
             None => without_rule.push(record.name.as_str()),
         }
     }
     assert_eq!(matched.len(), 83);
+    for (name, _, _) in CULTURE_RATE_DEVIATIONS_FROM_BIQ {
+        assert!(
+            records.iter().any(|record| record.name == name),
+            "culture deviation names no BIQ record: {name}"
+        );
+    }
     assert_eq!(without_rule, BIQ_BUILDINGS_WITHOUT_RULE);
     let freeciv_only: Vec<_> = rules
         .iter()
@@ -421,4 +460,89 @@ fn rules_requirements(
             req.target.clone().unwrap_or_default(),
         )
     })
+}
+
+/// The native government table follows the conquests.biq GOVT records
+/// (tests/fixtures/civ3_government_records.json, written by
+/// scripts/civ3_biq_extract.py).
+#[test]
+fn governments_follow_the_civ3_biq_records() {
+    let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/civ3_government_records.json"
+    ))
+    .unwrap();
+    assert_eq!(governments().governments.len(), records.len());
+    for record in &records {
+        let name = record["name"].as_str().unwrap();
+        let int = |field: &str| record[field].as_i64().unwrap() as i32;
+        let government = governments()
+            .get(name)
+            .unwrap_or_else(|| panic!("no native government for GOVT {name}"));
+        let prerequisite = record["prerequisite_technology"].as_str().unwrap();
+        let expected_tech = if prerequisite.is_empty() {
+            None
+        } else {
+            Some(crate::rules::Tech::from_name(prerequisite).unwrap())
+        };
+        assert_eq!(government.technology, expected_tech, "{name} prerequisite");
+        assert_eq!(
+            (
+                government.town_free_units,
+                government.city_free_units,
+                government.metropolis_free_units,
+            ),
+            (
+                int("free_units_per_town"),
+                int("free_units_per_city"),
+                int("free_units_per_metropolis"),
+            ),
+            "{name} free units"
+        );
+        assert_eq!(
+            government.cost_per_excess_unit_gold,
+            int("cost_per_unit"),
+            "{name} unit cost"
+        );
+        assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
+        // Civilopedia "Worker efficiency" is workerRate x 50%.
+        assert_eq!(
+            government.worker_speed_percent,
+            int("worker_rate") * 50,
+            "{name} worker rate"
+        );
+    }
+}
+
+/// City-size levels and food consumption follow the conquests.biq RULE record.
+#[test]
+fn city_economy_follows_the_civ3_biq_rule_record() {
+    let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/civ3_rule_records.json"
+    ))
+    .unwrap();
+    assert_eq!(records.len(), 1);
+    let rule = &records[0];
+    let int = |field: &str| rule[field].as_i64().unwrap() as i32;
+    let city = &economy().city;
+    assert_eq!(city.town_max_size, int("max_city1_size"));
+    assert_eq!(city.city_max_size, int("max_city2_size"));
+    assert_eq!(city.food_cost, int("food_consumption_per_citizen"));
+    // We Love the King Day needs the RULE minimum population.
+    assert_eq!(city.celebrate_size_limit, int("wltkd_minimum_pop"));
+    // One granary entry per Town and City size plus the Metropolis entry; the
+    // food box steps up exactly when the city reaches a new size level.
+    assert_eq!(
+        city.granary_food_initial.len() as i32,
+        city.city_max_size + 1
+    );
+    let level = |size: i32| (size > city.town_max_size) as i32 + (size > city.city_max_size) as i32;
+    for size in 2..=city.city_max_size + 2 {
+        assert_eq!(
+            city.granary_food(size) > city.granary_food(size - 1),
+            level(size) != level(size - 1),
+            "size {size}"
+        );
+    }
+    assert_eq!(city.granary_food(0), 0);
+    assert_eq!(city.granary_food(40), city.granary_food(13));
 }

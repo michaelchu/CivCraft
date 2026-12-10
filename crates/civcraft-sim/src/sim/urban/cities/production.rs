@@ -167,7 +167,7 @@ impl Simulation {
                 (city.size >= 4, Building::GRANARY),
                 (city.size >= 2, Building::LIBRARY),
                 (city.size >= 3, Building::MARKETPLACE),
-                (city.size >= 7, Building::AQUEDUCT),
+                (city.size >= self.city_size_limit(city), Building::AQUEDUCT),
             ] {
                 if wanted && self.building_blocker(city, building).is_none() {
                     return Production::Building(building);
@@ -195,7 +195,7 @@ impl Simulation {
                 (city.size >= 4, Building::GRANARY),
                 (city.size >= 2, Building::LIBRARY),
                 (city.size >= 3, Building::MARKETPLACE),
-                (city.size >= 7, Building::AQUEDUCT),
+                (city.size >= self.city_size_limit(&city), Building::AQUEDUCT),
             ] {
                 if wanted && self.building_blocker(&city, building).is_none() {
                     return Production::Building(building);

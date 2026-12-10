@@ -1037,18 +1037,15 @@ impl Simulation {
         (food, shields, trade)
     }
 
+    /// Freeciv `city_granary_size`: the native granary table entry for
+    /// `size`, scaled by `foodbox_percent`. The table's Town/City/Metropolis
+    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`.
     pub fn growth_box(size: i32) -> i32 {
         if size <= 0 {
             return 0;
         }
         let settings = crate::sim::economy::ruleset::CityEconomySettings::campaign();
-        let base = if size <= 6 {
-            20
-        } else if size <= 12 {
-            40
-        } else {
-            60
-        };
+        let base = crate::rules::native::economy().city.granary_food(size);
         percent_of(base, settings.foodbox_percent).max(1)
     }
 }

@@ -25,9 +25,9 @@ struct ArmyVisualExchange {
 
 /// Powers of one fight, fixed before the first round.
 #[derive(Clone, Copy)]
-struct CombatPowers {
-    attack_power: i32,
-    defense_power: i32,
+pub(super) struct CombatPowers {
+    pub(super) attack_power: i32,
+    pub(super) defense_power: i32,
 }
 
 /// Hit points left and rounds fought when a fight ends.
@@ -940,7 +940,13 @@ impl Simulation {
     }
 
     /// Attack and defense power for the fight.
-    fn combat_powers(&self, attacker: &Unit, defender: &Unit, nx: i32, ny: i32) -> CombatPowers {
+    pub(super) fn combat_powers(
+        &self,
+        attacker: &Unit,
+        defender: &Unit,
+        nx: i32,
+        ny: i32,
+    ) -> CombatPowers {
         let air_to_air = attacker.kind.is_aircraft() && defender.kind.is_aircraft();
         let attack_power = if air_to_air {
             attacker.kind.stats().attack
@@ -959,8 +965,23 @@ impl Simulation {
             )
         };
         CombatPowers {
-            attack_power,
-            defense_power,
+            attack_power: attack_power * self.great_wall_barbarian_factor(attacker, defender),
+            defense_power: defense_power * self.great_wall_barbarian_factor(defender, attacker),
+        }
+    }
+
+    /// conquests.biq BLDG "The Great Wall" wonder flag
+    /// `doubleCombatVsBarbarians` (Civilopedia BLDG_Great_Wall: "Doubles unit
+    /// combat values versus Barbarians"): 2 for a unit of the active wonder's
+    /// owner fighting a barbarian, otherwise 1. Obsolete with Metallurgy.
+    fn great_wall_barbarian_factor(&self, unit: &Unit, opponent: &Unit) -> i32 {
+        if opponent.owner == BARBARIANS
+            && unit.owner != BARBARIANS
+            && self.has_active_wonder(unit.owner, Building::GREAT_WALL)
+        {
+            2
+        } else {
+            1
         }
     }
 
