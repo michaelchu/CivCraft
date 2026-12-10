@@ -1,40 +1,6 @@
 //! Military base construction and effects.
 
-use super::{EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum Base {
-    Fort,
-    Fortress,
-    Airstrip,
-    Airbase,
-}
-
-impl Base {
-    /// Every base kind, in declaration order.
-    pub const ALL: [Self; 4] = [Self::Fort, Self::Fortress, Self::Airstrip, Self::Airbase];
-    pub(in crate::sim) const COUNT: usize = Self::ALL.len();
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Fort => "Fort",
-            Self::Fortress => "Fortress",
-            Self::Airstrip => "Airstrip",
-            Self::Airbase => "Airbase",
-        }
-    }
-
-    /// The tile model stores one base even though C2C3's Fortress and Airbase
-    /// extras sit on top of Fort and Airstrip. Preserve that underlay when the
-    /// higher extra is pillaged.
-    pub(in crate::sim) fn underlying_after_removal(self) -> Option<Self> {
-        match self {
-            Self::Fortress => Some(Self::Fort),
-            Self::Airbase => Some(Self::Airstrip),
-            _ => None,
-        }
-    }
-}
+use super::{Base, EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
 
 impl Simulation {
     /// The DefendBonus percent the base on (x, y) gives a defender against

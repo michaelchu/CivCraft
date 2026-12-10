@@ -30,7 +30,6 @@
 //! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
 //! "Simulation folder order").
 
-pub use bases::Base;
 pub use religion::FaithPolicy;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
@@ -58,8 +57,6 @@ pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
 use climate::{ClimatePressure, ClimateState};
-pub use pillage::PillageTarget;
-pub use pollution::Contamination;
 use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
 mod drive;
@@ -106,6 +103,7 @@ pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
 pub(in crate::sim) use environment::harbor_network;
 pub(in crate::sim) use environment::observed_map;
+#[cfg(test)]
 pub(in crate::sim) use environment::pollution;
 #[cfg(test)]
 pub(in crate::sim) use environment::terrain_work;
@@ -125,8 +123,6 @@ pub use io::research_observation;
 #[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use io::save;
 pub use io::trace;
-pub(in crate::sim) use military::bases;
-pub(in crate::sim) use military::pillage;
 pub(in crate::sim) use military::raze;
 pub(in crate::sim) use mobility::movement;
 pub(in crate::sim) use mobility::normal_paths;

@@ -8,6 +8,7 @@
 
 mod entities;
 mod terrain;
+mod tile_extras;
 mod visibility;
 pub use visibility::KnownBy;
 mod unit_stats;
@@ -22,6 +23,7 @@ pub use entities::{
 };
 pub use terrain::Tile;
 pub(in crate::sim) use terrain::TileYieldState;
+pub use tile_extras::{Base, Contamination, PillageTarget};
 pub use units::UnitKind;
 
 #[cfg(test)]

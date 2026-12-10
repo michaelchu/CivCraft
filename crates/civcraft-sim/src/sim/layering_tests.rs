@@ -150,22 +150,7 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "mobility",
-        "Base",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "Contamination",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
         "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "PillageTarget",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
@@ -185,22 +170,7 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "state",
-        "Base",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
-        "Contamination",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
         "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
-        "PillageTarget",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
@@ -215,27 +185,12 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "unit",
-        "Base",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
-        "Contamination",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
         "Government",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
         "unit",
         "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
-        "PillageTarget",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (

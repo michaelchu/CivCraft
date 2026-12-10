@@ -2,45 +2,8 @@
 
 #[cfg(test)]
 use super::WorkKind;
-use super::{Base, Simulation, Unit};
+use super::{PillageTarget, Simulation, Unit};
 use crate::rules::engine_rules::ActionId;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum PillageTarget {
-    Road,
-    Railroad,
-    Irrigation,
-    Farmland,
-    Mine,
-    OilWell,
-    OilPlatform,
-    Base(Base),
-}
-
-impl PillageTarget {
-    pub const ALL: [Self; 7] = [
-        Self::Road,
-        Self::Railroad,
-        Self::Irrigation,
-        Self::Farmland,
-        Self::Mine,
-        Self::OilWell,
-        Self::OilPlatform,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Road => "Road",
-            Self::Railroad => "Railroad",
-            Self::Irrigation => "Irrigation",
-            Self::Farmland => "Farmland",
-            Self::Mine => "Mine",
-            Self::OilWell => "Oil Well",
-            Self::OilPlatform => "Oil Platform",
-            Self::Base(base) => base.name(),
-        }
-    }
-}
 
 impl Simulation {
     pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {

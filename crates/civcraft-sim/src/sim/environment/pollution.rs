@@ -1,23 +1,6 @@
 //! Pollution, contamination, and cleanup rules.
 
-use super::{Building, City, Simulation, Terrain, Tile};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum Contamination {
-    Pollution,
-    Fallout,
-    Craters,
-}
-
-impl Contamination {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Pollution => "pollution",
-            Self::Fallout => "fallout",
-            Self::Craters => "craters",
-        }
-    }
-}
+use super::{Building, City, Contamination, Simulation, Terrain, Tile};
 
 // Pinned Freeciv `common/city.c::generate_city_map_indices` builds this
 // radius-5 city map under C2C3's ISO|HEX topology, then sorts by (distance,
