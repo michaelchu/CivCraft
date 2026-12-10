@@ -238,3 +238,33 @@ state: moving `client_views` out would need 15 core fields and about 45 rule
 queries made visible crate-wide, or a read-only facade as wide as that surface.
 They are presentation code, not engine rules, but they are the engine's
 projection layer.
+
+### Simulation folder order
+
+The subsystem folders under `sim/` have a fixed order, lowest first: `state`
+(entities, ids, caches, the static unit catalog), `events` (the write-only
+sinks `io/trace`, `io/lifecycle`, `io/military_observation`,
+`io/research_observation`, and `presentation`), `unit` (unit rules, including
+the `combat_rules` and `movement_rules` tables), `mobility`, `military`,
+`environment`, `finance`, `science`, `urban`, `politics`, `agents`, `reports`
+(`io/observation` and `io/save`, which read everything) and the root (`turn`,
+`commands`, `headless`, `client_*`, fixtures and review code). `io` is split
+because its sinks are used by every folder while observation and saves read
+every folder.
+
+`sim/layering_tests.rs` enforces the order for named paths. A folder may name
+what sits at or below its rank; naming something higher (as `crate::sim::NAME`,
+or as a `super::` path that reaches the sim root or the folder's group module)
+must match a `BACK_EDGES` entry that says why. Each entry is a debt item:
+removing the edge makes the entry stale, and a stale entry fails the test, so
+the table only shrinks. A new folder fails until it is given a rank. The same
+file keeps `GLOB_GROUPS`, the group files that still glob the sim namespace
+with `use super::*;`. `state`, `science` and `finance` no longer do, so the
+compiler makes their modules spell `crate::sim::NAME`; leaves never glob.
+
+The limit: the scan sees named paths only. Most coupling between folders goes
+through `Simulation` methods and fields (`self.ai.*`, `ai_goto_unit`,
+`assign_ai_ferry`, ...), which a path scan cannot attribute to a folder, so a
+passing test does not mean a folder uses nothing above it. The call-level
+boundary is `agents/boundary_tests.rs` (AI world writes) and the step 5 work in
+`docs/SIM_SPLIT_PLAN.md`.

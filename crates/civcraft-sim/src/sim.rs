@@ -17,13 +17,18 @@
 //! rules: tests and reference fixtures depend on both, and several derived
 //! fields are deliberately skipped during save serialization.
 //!
-//! The modules live in subsystem folders: `state` (entities, ids, caches),
-//! `environment` (climate, disasters, borders, observed map), `mobility`
-//! (movement and path finding), `unit`, `military`, `urban` (cities),
-//! `finance`, `politics` (diplomacy, government, religion, score), `science`,
-//! `agents` (computer players) and `io` (saves, traces, observation).
-//! Presentation, commands, the turn pipeline and the client layer stay at this
-//! level.
+//! The modules live in subsystem folders, in this order, lowest first: `state`
+//! (entities, ids, caches, the static unit catalog), the event sinks
+//! (`io/trace`, `io/lifecycle`, the military and research observation sinks,
+//! and `presentation`), `unit` (unit rules and the combat and movement rule
+//! tables), `mobility` (movement and path finding), `military`, `environment`
+//! (climate, disasters, borders, observed map), `finance`, `science`, `urban`
+//! (cities), `politics` (diplomacy, government, religion, score), `agents`
+//! (computer players), the readers of everything (`io/observation`, `io/save`)
+//! and this level (commands, the turn pipeline and the client layer). A folder
+//! names only what sits at or below it; `layering_tests.rs` enforces that for
+//! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
+//! "Simulation folder order").
 
 pub use bases::Base;
 pub use religion::FaithPolicy;
