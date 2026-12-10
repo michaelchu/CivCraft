@@ -198,13 +198,18 @@ pub enum MoveResult {
     Blocked,
 }
 
-/// Preferences the client passes in for our own cities; both are off by default.
+/// Preferences the client passes in for our own cities and units; all are
+/// off by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HumanBuildPreferences {
     /// New cities copy the capital's governor orders.
     pub capital_governor_default: bool,
     /// A finished unit stays in production while it can still be built.
     pub repeat_units: bool,
+    /// Our units on orders stop when an enemy combat unit comes near.
+    pub cancel_for_enemy: bool,
+    /// The same for the combat units of owners we are not at war with.
+    pub cancel_for_friendly: bool,
 }
 
 /// One of our cities finishing a unit, reported to the client once.
@@ -225,6 +230,15 @@ pub struct BuiltImprovement {
     pub city: CityId,
     /// The building's catalog name.
     pub building: &'static str,
+}
+
+/// One of our cities whose food box is full but whose size cap stops it
+/// growing, with the building that lifts the cap (Civ III's Aqueduct or
+/// Hospital), for the Domestic Advisor's POPULATION_LIMIT question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PopulationLimit {
+    pub city: CityId,
+    pub building: Building,
 }
 
 /// One of our cities finishing a Great or Small Wonder, reported to the client once.
@@ -265,6 +279,11 @@ pub struct Simulation {
     built_wonders_for_human: Vec<BuiltWonder>,
     /// Our cities that finished a building and await their next order. Not saved.
     built_improvements_for_human: Vec<BuiltImprovement>,
+    /// Our cities held at their size cap this turn. Not saved.
+    population_limits_for_human: Vec<PopulationLimit>,
+    /// The foreign combat units near each of our ordered units when its
+    /// orders were last checked; a new one stops it. Not saved.
+    order_threats: std::collections::BTreeMap<UnitId, std::collections::BTreeSet<UnitId>>,
     /// Client preferences that change how our cities pick their orders. Not saved;
     /// the client sets them before each action and turn.
     human_build_preferences: HumanBuildPreferences,
@@ -557,6 +576,8 @@ impl Simulation {
             built_units_for_human: Vec::new(),
             built_wonders_for_human: Vec::new(),
             built_improvements_for_human: Vec::new(),
+            population_limits_for_human: Vec::new(),
+            order_threats: Default::default(),
             human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),
             nation_scores: vec![NationScore::default(); players.len()],

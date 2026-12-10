@@ -9,6 +9,8 @@ pub const WORKLIST_LIMIT: usize = 64;
 #[derive(Clone, Copy)]
 pub enum WorklistEdit {
     Append(Production),
+    /// Puts a build first in the worklist, to start once the current one is done.
+    Next(Production),
     Remove(usize),
 }
 
@@ -28,6 +30,11 @@ impl Simulation {
                 if count < WORKLIST_LIMIT && self.can_produce(city, target) =>
             {
                 self.cities[index].worklist.push(target);
+            }
+            WorklistEdit::Next(target)
+                if count < WORKLIST_LIMIT && self.can_produce(city, target) =>
+            {
+                self.cities[index].worklist.insert(0, target);
             }
             WorklistEdit::Remove(from) if from < count => {
                 self.cities[index].worklist.remove(from);

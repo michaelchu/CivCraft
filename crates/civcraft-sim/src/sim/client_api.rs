@@ -263,6 +263,11 @@ impl ClientSimulation {
         std::mem::take(&mut self.simulation.built_improvements_for_human)
     }
 
+    /// Our cities whose growth their size cap stopped this turn.
+    pub fn take_population_limits(&mut self) -> Vec<super::PopulationLimit> {
+        std::mem::take(&mut self.simulation.population_limits_for_human)
+    }
+
     pub fn apply(&mut self, command: Command) -> bool {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();
@@ -675,6 +680,12 @@ impl ClientSimulation {
 
     pub fn pact(&self, first: usize, second: usize) -> Pact {
         self.simulation.pact(first, second)
+    }
+
+    /// Whether two owners have a running Military Alliance: Civ III's
+    /// "friends", whose moves the Preferences screen treats apart.
+    pub fn allied(&self, first: usize, second: usize) -> bool {
+        self.simulation.allied(first, second)
     }
 
     #[cfg(any(test, feature = "desktop"))]

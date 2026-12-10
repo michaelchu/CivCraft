@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 
 mod activities;
 mod capture;
+mod interrupts;
 mod orders;
 mod routes;
 mod sentry;

@@ -464,6 +464,20 @@ impl Simulation {
             let food_unit_removed = food_upkeep_unit.is_some_and(|unit_id| {
                 self.resolve_missing_unit_upkeep(unit_id, UnitUpkeepOutput::Food)
             });
+            // A full food box at the size cap is held back by sanitation:
+            // Civ III's POPULATION_LIMIT names the building that lifts it.
+            if self.is_viewer(populated.owner)
+                && !rapture_growth
+                && populated.size >= size_limit
+                && self.cities[index].food + food_surplus >= Self::growth_box(populated.size)
+                && let Some(building) = population_cap_building(size_limit)
+            {
+                self.population_limits_for_human
+                    .push(crate::sim::PopulationLimit {
+                        city: city_id,
+                        building,
+                    });
+            }
             let city = &mut self.cities[index];
             let food_before = city.food;
             let population_before = city.size;
@@ -668,6 +682,16 @@ impl City {
             self.remove_citizen_assignments(population, wrap);
         }
         Some((self.production, cost))
+    }
+}
+
+/// The building that lifts a city past `limit`, from the size caps in
+/// `city_size_limit_from_ruleset`: Aqueduct past 6, Hospital past 12.
+fn population_cap_building(limit: i32) -> Option<Building> {
+    match limit {
+        6 => Some(Building::AQUEDUCT),
+        12 => Some(Building::HOSPITAL),
+        _ => None,
     }
 }
 
@@ -928,5 +952,31 @@ mod upkeep_tests {
                 building: Building::GRANARY.data().name,
             }]
         );
+    }
+
+    /// A full food box at the size cap reports the building that lifts it,
+    /// and a city with that building is not reported.
+    #[test]
+    fn a_city_held_at_its_size_cap_names_the_building_it_needs() {
+        let mut game = flat_game();
+        let city_id = game.cities[0].id;
+        let cap = game.city_size_limit(&game.cities[0]);
+        game.cities[0].size = cap;
+        game.cities[0].food = 10_000;
+        game.process_player_cities(HUMAN);
+        assert_eq!(game.cities[0].size, cap);
+        let needed = population_cap_building(cap).expect("a capped flat city");
+        assert_eq!(
+            std::mem::take(&mut game.population_limits_for_human),
+            [crate::sim::PopulationLimit {
+                city: city_id,
+                building: needed,
+            }]
+        );
+        // Below the cap the city just grows.
+        game.cities[0].size = cap - 1;
+        game.cities[0].food = 10_000;
+        game.process_player_cities(HUMAN);
+        assert!(game.population_limits_for_human.is_empty());
     }
 }

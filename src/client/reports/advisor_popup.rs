@@ -214,6 +214,29 @@ const WIDTH: f32 = 380.0;
 const TEXT: u16 = 16;
 const LINE: f32 = 20.0;
 const CHOICE: f32 = 27.0;
+/// The step between the wrapped lines of one choice.
+const CHOICE_LINE: f32 = 20.0;
+
+/// Breaks a choice at spaces so each line fits `width` at the choice size.
+fn wrap_choice(label: &str, width: f32) -> Vec<String> {
+    let fits = |text: &str| measure_cached(text, 17).width <= width;
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in label.split_whitespace() {
+        let candidate = if line.is_empty() {
+            word.to_string()
+        } else {
+            format!("{line} {word}")
+        };
+        if line.is_empty() || fits(&candidate) {
+            line = candidate;
+        } else {
+            lines.push(std::mem::replace(&mut line, word.to_string()));
+        }
+    }
+    lines.push(line);
+    lines
+}
 /// Civ III's links and the chosen answer.
 pub(in crate::client) const LINK: Color = Color::new(0.1, 0.35, 0.65, 1.0);
 const BORDER: Color = Color::new(8.0 / 255.0, 73.0 / 255.0, 43.0 / 255.0, 1.0);
@@ -368,7 +391,15 @@ impl AdvisorPopup<'_> {
         let lines = lines(self.rows);
         let text_top = 58.0;
         let choices_top = text_top + lines.len() as f32 * LINE + 6.0;
-        let height = choices_top + self.labels.len() as f32 * CHOICE + 34.0;
+        // A long choice wraps onto further lines under its orb.
+        let labels: Vec<Vec<String>> = self
+            .labels
+            .iter()
+            .map(|label| wrap_choice(label, WIDTH - 24.0 - 32.0 - 8.0))
+            .collect();
+        let choice_height =
+            |lines: &[String]| CHOICE + (lines.len().max(1) - 1) as f32 * CHOICE_LINE;
+        let height = choices_top + labels.iter().map(|l| choice_height(l)).sum::<f32>() + 34.0;
         // Below the advisor's head, at the right of the map.
         let head = vec2(149.0, 110.0);
         let x = (screen_width() - WIDTH - 24.0).max(0.0).floor();
@@ -430,17 +461,22 @@ impl AdvisorPopup<'_> {
             }
         }
 
-        for (index, label) in self.labels.iter().enumerate() {
+        let mut top = panel.y + choices_top;
+        for (index, lines) in labels.iter().enumerate() {
             let row = Rect::new(
                 panel.x + 12.0,
-                panel.y + choices_top + index as f32 * CHOICE,
+                top,
                 panel.w - 24.0,
-                CHOICE - 2.0,
+                choice_height(lines) - 2.0,
             );
+            top += choice_height(lines);
             let lit = row.contains(ui_pointer());
-            menu.orb(vec2(row.x + 14.0, row.center().y), lit);
+            menu.orb(vec2(row.x + 14.0, row.y + (CHOICE - 2.0) / 2.0), lit);
             let color = if index == self.picked { LINK } else { INK };
-            draw_text(label, row.x + 32.0, row.y + 18.0, 17.0, color);
+            for (line_index, line) in lines.iter().enumerate() {
+                let baseline = row.y + 18.0 + line_index as f32 * CHOICE_LINE;
+                draw_text(line, row.x + 32.0, baseline, 17.0, color);
+            }
             actions.push((row, pick(index)));
         }
         menu.ok_cancel(panel, accept, None, &mut actions);

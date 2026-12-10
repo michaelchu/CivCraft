@@ -7,6 +7,7 @@ use super::super::{
     draw_texture_ex, get_time, measure_cached, player_color,
 };
 use super::{Rect, RenderedUnitView, Vec2, WORLD_ART_SCALE, vec2};
+use crate::client::preferences_screen::Toggle;
 
 /// Civ III FLIC direction row 2 faces southeast, toward the lower right.
 const FORTIFY_FACING: u8 = 2;
@@ -22,6 +23,15 @@ fn centered_text_baseline(row_top: f32, row_height: f32, metrics: TextDimensions
 fn city_size_text_color(background: Color) -> Color {
     let brightness = background.r * 0.299 + background.g * 0.587 + background.b * 0.114;
     if brightness >= 0.52 { BLACK } else { WHITE }
+}
+
+/// The population's drop shadow: dark under white figures, pale under black.
+fn city_size_shadow_color(text: Color) -> Color {
+    if text == WHITE {
+        Color::new(0.0, 0.0, 0.0, 0.75)
+    } else {
+        Color::new(1.0, 1.0, 1.0, 0.5)
+    }
 }
 
 impl Game {
@@ -203,13 +213,19 @@ impl Game {
 
         let size_x = left + (side_width - size_metrics.width) * 0.5;
         let size_baseline = centered_text_baseline(top, height, size_metrics);
-        draw_text(
-            &size_text,
-            size_x,
-            size_baseline,
-            size_font,
-            city_size_text_color(owner_color),
-        );
+        let size_color = city_size_text_color(owner_color);
+        if self.shell.preferences.is_on(Toggle::PopDropshadow) {
+            // One pixel down and right, in the size's opposite shade.
+            let shadow = city_size_shadow_color(size_color);
+            draw_text(
+                &size_text,
+                size_x + 1.0,
+                size_baseline + 1.0,
+                size_font,
+                shadow,
+            );
+        }
+        draw_text(&size_text, size_x, size_baseline, size_font, size_color);
 
         let text_left = left + side_width;
         draw_text(
