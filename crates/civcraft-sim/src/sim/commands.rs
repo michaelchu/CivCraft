@@ -186,7 +186,7 @@ impl Simulation {
         let unit_index = unit_id.and_then(|id| {
             self.units
                 .iter()
-                .position(|unit| unit.id == id && unit.owner == HUMAN)
+                .position(|unit| unit.id == id && self.is_viewer(unit.owner))
         });
         if unit_id.is_some() && unit_index.is_none() {
             return false;
@@ -272,7 +272,7 @@ impl Simulation {
                 let Some(city) = self
                     .cities
                     .iter()
-                    .find(|city| city.id == id.get() && city.owner == HUMAN)
+                    .find(|city| city.id == id.get() && self.is_viewer(city.owner))
                 else {
                     return false;
                 };

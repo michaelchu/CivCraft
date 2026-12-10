@@ -59,7 +59,8 @@ impl ReviewFixture<'_> {
 
     pub fn reobserve_map(&mut self) {
         let sim = &mut *self.0;
-        let unit = sim.units.iter_mut().find(|u| u.owner == HUMAN).unwrap();
+        let viewer = sim.viewer();
+        let unit = sim.units.iter_mut().find(|u| u.owner == viewer).unwrap();
         unit.x = 19;
         unit.y = 24;
         sim.refresh_visibility();

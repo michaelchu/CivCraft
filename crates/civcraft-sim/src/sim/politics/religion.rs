@@ -344,7 +344,7 @@ impl Simulation {
     }
     #[cfg(feature = "desktop")]
     pub fn city_religion_summary(&self, city: CityId) -> String {
-        let Some(c) = self.city(city).filter(|c| c.owner == HUMAN) else {
+        let Some(c) = self.city(city).filter(|c| self.is_viewer(c.owner)) else {
             return "Religion: unavailable".into();
         };
         let Some(s) = self.religion.cities.get(&c.id) else {
@@ -438,7 +438,7 @@ pub struct ReligionManagementView {
 impl Simulation {
     /// Local influence shares, visible only for the human player's own cities.
     pub fn city_faith_shares(&self, city: CityId) -> Vec<CityFaithShare> {
-        if self.city(city).is_none_or(|c| c.owner != HUMAN) {
+        if self.city(city).is_none_or(|c| !self.is_viewer(c.owner)) {
             return Vec::new();
         }
         let state = self.religion.cities.get(&city.get());
@@ -472,7 +472,7 @@ impl Simulation {
             cities: self
                 .cities
                 .iter()
-                .filter(|c| c.owner == HUMAN)
+                .filter(|c| self.is_viewer(c.owner))
                 .map(|c| (c.city_id(), c.name.clone()))
                 .collect(),
             faiths: self
@@ -502,7 +502,7 @@ impl Simulation {
         }
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
-        if owner != HUMAN && self.contacted_pact(HUMAN, owner).is_none() {
+        if !self.is_viewer(owner) && self.contacted_pact(self.viewer(), owner).is_none() {
             return String::new();
         }
         let n = self.national_faith(owner);

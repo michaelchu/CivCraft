@@ -132,7 +132,7 @@ impl Simulation {
         owner: usize,
         draft: Option<TreatyOffer>,
     ) -> Option<DiplomacyMeetingView> {
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             return None;
         }
         let leader = self.players.get(owner)?;

@@ -49,7 +49,7 @@ impl Simulation {
         let won = winner == Some(HUMAN);
         let mut rivals: Vec<VerdictRival> = self
             .campaign_civilizations()
-            .filter(|&owner| owner != HUMAN)
+            .filter(|&owner| !self.is_viewer(owner))
             .map(|owner| VerdictRival {
                 owner,
                 civilization_id: self.players[owner].civilization_id.clone(),

@@ -76,7 +76,8 @@ impl ReviewFixture<'_> {
     /// The United Nations at `stage`: the offer, the ballot or the results.
     pub fn election(&mut self, stage: usize) {
         let sim = &mut self.0;
-        if let Some(city) = sim.cities.iter_mut().find(|city| city.owner == HUMAN) {
+        let viewer = sim.viewer();
+        if let Some(city) = sim.cities.iter_mut().find(|city| city.owner == viewer) {
             city.buildings.push(crate::rules::Building::UNITED_NATIONS);
         }
         sim.make_diplomatic_contact(HUMAN, 1);
@@ -95,7 +96,7 @@ impl ReviewFixture<'_> {
         let city_id = sim
             .cities
             .iter()
-            .find(|city| city.owner == HUMAN)
+            .find(|city| sim.is_viewer(city.owner))
             .unwrap()
             .id;
         sim.finish_building(city_id, HUMAN, Building::APOLLO_PROGRAM, 600);

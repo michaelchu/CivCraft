@@ -279,7 +279,7 @@ impl Simulation {
 
     /// Our Intelligence Agency's city, or a rival capital we can act against.
     pub(in crate::sim) fn shows_espionage_shield(&self, city: &City) -> bool {
-        if city.owner == HUMAN {
+        if self.is_viewer(city.owner) {
             return city.has_building(Building::INTELLIGENCE_AGENCY);
         }
         let spy = self
