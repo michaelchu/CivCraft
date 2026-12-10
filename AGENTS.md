@@ -528,6 +528,50 @@ warning and the lava pollution; the period comes from owner-supplied community
 notes; the percentages and damage limits are design choices. The AI does not
 avoid volcanoes. Rules and tests live in `crates/civcraft-sim/src/sim/environment/volcanoes.rs`.
 
+### Recorded exceptions: Conquests mechanics without a definite number (2026-12-10)
+
+The owner approved these on 2026-12-10, after `conquests.biq`, the Conquests
+Civilopedia and the manual were checked. Those sources establish each mechanic
+but give no numbers. The research is in
+[`docs/ARCHITECTURE_REVIEW_2026-12-10.md`](docs/ARCHITECTURE_REVIEW_2026-12-10.md)
+(sections "Wave 0" and "External search results").
+
+- **Ships lost at sea.** A unit with `SinksInSea`/`SinksInOcean` that ends its
+  turn on that terrain sinks with 50% probability, or 25% for a Seafaring
+  civilization. The odds are the same for Sea and Ocean and ignore difficulty,
+  HP, veterancy and Harbors. Sea is safe once the owner has Astronomy or an
+  active Great Lighthouse. Ocean is safe once the owner has Navigation or
+  Magnetism. The gates are definite (Civilopedia, BIQ `safeSeaTravel`). The
+  odds are a community measurement (CivFanatics, Conquests 1.22).
+  Implementation: `crates/civcraft-sim/src/sim/environment/sea_hazard.rs`.
+- **Gold rush at zero shields.** Gold rushing costs `shieldCostInGold` (4) per
+  missing shield, and double that when the production box is empty. The base is
+  definite (RULE). The doubling is a community rule. Wonders cannot be rushed
+  with gold.
+- **Corruption and waste.** The per-government corruption class (GOVT), the
+  optimal city counts (WSIZ) and the difficulty percentage (DIFF) are definite,
+  and **the AI uses the game's difficulty percentage like the human**. The
+  numeric formula is provisional, taken from community research: distance
+  factors, the rank curve, Forbidden Palace/Secret Police HQ terms,
+  Courthouse/Police strengths, the 90% cap (−10 points per Courthouse or Police
+  Station) and the WLTKD factor. Governments in the same GOVT corruption class
+  use the same distance factor (Feudalism = Monarchy, Problematic). Do not tune
+  these without asking the owner.
+- **Pollution (Civ III model).** Pollution follows the Civ III model, not
+  civ2civ3. Building pollution is the sum of the BIQ BLDG `pollution` values of
+  the city's improvements. Population pollution is one point per citizen above
+  12. A Recycling Center (`reduceBldgPollution`) reduces building pollution to at
+  most 1, and Mass Transit (`removePopPollution`) reduces population pollution
+  to at most 1. The Solar Plant has no reduction flag in the BIQ. The per-turn
+  chance that a polluted tile appears is provisional and has no source.
+- **Bombardment defence.** Walls (land) and Coastal Fortress (naval) are
+  separate bombard targets with bombard defence 8 (BIQ). They are not bonuses
+  added to the city. Citizens and buildings defend at `buildingDefensiveBonus`
+  16 × (1 + terrain defence + city-size defence). Terrain defence comes from
+  TERR, and city size from RULE (town 0, city 50, metropolis 100). A shot hits
+  with probability B / (B + D). The composition comes from community
+  debug-seed tests.
+
 ## Comparison source checkout
 
 The Freeciv source submodule at `reference/freeciv` tracks the public upstream
