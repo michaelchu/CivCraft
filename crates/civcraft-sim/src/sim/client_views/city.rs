@@ -171,6 +171,7 @@ impl Simulation {
             growth_box: Self::growth_box(city.size),
             growth_limited: city.size >= self.city_size_limit(city),
             rush_cost: self.rush_cost(city),
+            pop_rush_cost: self.pop_rush_cost(city),
             can_draft: self.can_draft(city),
             treasury: self.players[city.owner].gold,
             luxuries,

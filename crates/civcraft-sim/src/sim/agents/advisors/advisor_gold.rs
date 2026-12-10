@@ -813,6 +813,7 @@ mod strategy_spending_tests {
         base.cities.clear();
         base.diplomacy.relations.clear();
         base.ai.memory.war_plans.clear();
+        base.players[1].government = crate::Government::MONARCHY;
         base.players[1]
             .known
             .extend(Tech::all().filter(|tech| matches!(tech.name(), "Currency" | "Literature")));
@@ -867,6 +868,7 @@ mod payment_tests {
         base.cities.clear();
         base.diplomacy.relations.clear();
         base.ai.memory.war_plans.clear();
+        base.players[1].government = crate::Government::MONARCHY;
         base.players[1]
             .known
             .extend(Tech::all().filter(|tech| matches!(tech.name(), "Currency" | "Literature")));

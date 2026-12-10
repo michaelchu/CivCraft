@@ -233,7 +233,12 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn check_achievements(&mut self) {
+    /// Freeciv `civ2civ3` achievements are disabled in CivCraft.
+    #[allow(dead_code)]
+    pub(in crate::sim) fn check_achievements(&mut self) {}
+
+    #[allow(dead_code)]
+    fn check_achievements_disabled(&mut self) {
         let labels = self.continent_labels();
 
         // Freeciv iterates achievement records first, then player slots. A
@@ -280,7 +285,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Command, PLAYER_SLOTS, Pact, Terrain};
+    use super::super::{Building, Command};
     use super::*;
 
     fn achievement(name: &str) -> Achievement {
@@ -317,57 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn defeated_nonbarbarian_can_earn_an_unclaimed_culture_achievement() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.retain(|unit| unit.owner != HUMAN);
-        game.cities.retain(|city| city.owner != HUMAN);
-        game.players[HUMAN].history = 10_000;
-        assert!(!game.player_alive(HUMAN));
-
-        game.check_achievements();
-
-        assert!(
-            game.nation_scores[HUMAN]
-                .achievements
-                .contains("Cultured Nation")
-        );
-        assert_eq!(game.players[HUMAN].history, 10_000);
-    }
-
-    #[test]
-    fn simultaneous_nonunique_claimants_consume_one_first_awarder_draw() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.cities.clear();
-        game.units.clear();
-        for tile in &mut game.tiles {
-            tile.known_by = [false; PLAYER_SLOTS].into();
-        }
-        game.players[HUMAN].history = 10_000;
-        game.players[1].history = 10_000;
-
-        let mut expected = game.clone();
-        expected.rand_below(2);
-        game.check_achievements();
-
-        assert!(
-            game.nation_scores[HUMAN]
-                .achievements
-                .contains("Cultured Nation")
-        );
-        assert!(
-            game.nation_scores[1]
-                .achievements
-                .contains("Cultured Nation")
-        );
-        assert_eq!(game.random_snapshot(), expected.random_snapshot());
-
-        let after_claim = game.random_snapshot();
-        game.check_achievements();
-        assert_eq!(game.random_snapshot(), after_claim);
-    }
-
-    #[test]
-    fn culture_and_literacy_achievements_are_awarded_once() {
+    fn freeciv_achievements_are_disabled() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let city = &mut game.cities[0];
@@ -375,86 +330,30 @@ mod tests {
         city.size = 20;
         city.buildings
             .extend([Building::LIBRARY, Building::UNIVERSITY]);
+        game.players[HUMAN].history = 10_000;
         game.refresh_score_snapshot();
-        assert_eq!(game.nation_scores[HUMAN].score_literacy, 100);
-        let boundary_culture = game.nation_scores[HUMAN].score_culture;
-        let expected_reward: i32 = ["Literate", "Metropolis", "Cultured City", "Cultured Nation"]
-            .iter()
-            .map(|name| achievement(name).culture())
-            .sum();
-        game.check_achievements();
-        let score = &game.nation_scores[HUMAN];
-        for name in ["Literate", "Metropolis", "Cultured City", "Cultured Nation"] {
-            assert!(score.achievements.contains(name));
-        }
-        assert_eq!(game.players[HUMAN].history, expected_reward);
-        assert_eq!(game.nation_scores[HUMAN].score_culture, boundary_culture);
-        let history = game.players[HUMAN].history;
-        game.check_achievements();
-        assert_eq!(game.players[HUMAN].history, history);
-    }
 
-    #[test]
-    fn literate_achievement_uses_the_saved_begin_turn_score_snapshot() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.create_city(HUMAN, 10, 20);
-        game.cities[0].size = 20;
-        game.cities[0]
-            .buildings
-            .extend([Building::LIBRARY, Building::UNIVERSITY]);
-        game.refresh_score_snapshot();
-        assert_eq!(game.nation_scores[HUMAN].score_literacy, 100);
-
-        // Live science output changes after begin_turn; the current phase
-        // still checks the snapshot computed before that phase.
-        game.cities[0]
-            .buildings
-            .retain(|building| *building != Building::LIBRARY && *building != Building::UNIVERSITY);
+        let random = game.random_snapshot();
         game.check_achievements();
 
-        assert!(game.nation_scores[HUMAN].achievements.contains("Literate"));
-        assert_eq!(game.nation_scores[HUMAN].score_literacy, 100);
-    }
-
-    /// Mirrors Freeciv behavior.
-    #[test]
-    fn reference_culture_history_unlocks_culture_achievements() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.create_city(HUMAN, 10, 20);
-        game.cities[0].history = 10_000;
-        game.check_achievements();
+        assert!(game.nation_scores[HUMAN].achievements.is_empty());
+        assert_eq!(game.players[HUMAN].history, 10_000);
+        assert_eq!(game.random_snapshot(), random);
         assert!(
-            game.nation_scores[HUMAN]
-                .achievements
-                .contains("Cultured City")
-        );
-        assert!(
-            game.nation_scores[HUMAN]
-                .achievements
-                .contains("Cultured Nation")
-        );
-    }
-
-    #[test]
-    fn multicultural_achievement_counts_nationalities_across_owned_cities() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
-            game.tile_mut(x, y).terrain = Terrain::Grassland;
-        }
-        game.sign_pact(HUMAN, 1, Pact::War);
-        game.create_city(HUMAN, 10, 20);
-        let (attacker, target) = game.multicultural_fixture();
-        assert!(game.apply(Command::move_by_offset(&game, attacker, 1, 0)));
-        assert!(game.cities.iter().any(|city| {
-            city.id == target && city.owner == HUMAN && city.foreign_citizens == vec![(1, 2)]
-        }));
-
-        assert!(game.apply(Command::EndTurn));
-
-        assert!(
-            game.events
+            !game
+                .events
                 .iter()
-                .any(|event| { event.contains("Achievement earned: Multicultural") })
+                .any(|event| event.contains("Achievement earned"))
+        );
+
+        // EndTurn also does not award Freeciv achievements.
+        assert!(game.apply(Command::EndTurn));
+        assert!(game.nation_scores[HUMAN].achievements.is_empty());
+        assert!(
+            !game
+                .events
+                .iter()
+                .any(|event| event.contains("Achievement earned"))
         );
     }
 }

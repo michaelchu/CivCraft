@@ -12,15 +12,10 @@ use super::{
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
 
-    /// Score multiplier protecting the item in production from a class switch.
-    /// A switch keeps only half of the unprotected shields, so the item is
-    /// favored by the fraction of its cost already invested (at most 2x).
-    fn switch_commitment(city: &City, cost: i32) -> f64 {
-        if cost <= 0 {
-            return 1.0;
-        }
-        let unprotected = (city.shields - city.protected_shields).max(0);
-        (1.0 + f64::from(unprotected) / f64::from(cost)).min(2.0)
+    /// Production switching has a 0% shield penalty in Civ III, so no
+    /// artificial commitment multiplier is needed.
+    fn switch_commitment(_city: &City, _cost: i32) -> f64 {
+        1.0
     }
 
     pub(super) fn stable_advice_interval(&self, city_id: u32, salt: u64) -> i32 {

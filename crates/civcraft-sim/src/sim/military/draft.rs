@@ -36,14 +36,19 @@ impl Simulation {
             && taken.count() < draft_limit(self.players[city.owner].government)
     }
 
-    /// Citizens upset for now, by propaganda or by the draft.
+    /// Citizens upset for now, by propaganda, the draft, or pop-rushing.
     pub(in crate::sim) fn temporarily_unhappy(&self, city: &City) -> i32 {
         let drafted = city
             .drafts
             .iter()
             .filter(|&&turn| self.turn - turn < RESENTMENT_TURNS)
             .count() as i32;
-        (city.confused_citizens + drafted).clamp(0, city.size)
+        let pop_rushed = city
+            .pop_rushes
+            .iter()
+            .filter(|&&turn| self.turn - turn < RESENTMENT_TURNS)
+            .count() as i32;
+        (city.confused_citizens + drafted + pop_rushed).clamp(0, city.size)
     }
 
     pub(in crate::sim) fn draft(&mut self, owner: usize, city_id: u32) -> bool {

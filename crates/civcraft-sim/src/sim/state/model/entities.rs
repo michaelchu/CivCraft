@@ -269,6 +269,9 @@ pub struct City {
     /// Conquests specialists beyond the original 3: `[policemen, civil_engineers]`.
     #[serde(default)]
     pub(in crate::sim) extra_specialists: [i32; 2],
+    /// Turns on which citizens were sacrificed for pop-rushing, while still resented.
+    #[serde(default)]
+    pub(in crate::sim) pop_rushes: Vec<i32>,
 }
 
 impl City {
@@ -295,6 +298,7 @@ impl City {
             drafts: Vec::new(),
             resisters: Vec::new(),
             extra_specialists: [0; 2],
+            pop_rushes: Vec::new(),
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),

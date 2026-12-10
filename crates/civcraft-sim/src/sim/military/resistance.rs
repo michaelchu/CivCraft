@@ -196,9 +196,12 @@ mod tests {
         game.cities[index].foreign_citizens = vec![(1, 4)];
         game.cities[index].resisters = vec![(1, 2)];
         let attacker = UnitKind::Warrior;
+        assert_eq!(game.pop_rush_cost(&game.cities[index]), None);
         assert_eq!(game.rush_cost(&game.cities[index]), None);
         assert_eq!(game.defend_bonus_against(HUMAN, attacker, 20, 24, None), 0);
         game.cities[index].resisters.clear();
+        assert!(game.pop_rush_cost(&game.cities[index]).is_some());
+        game.players[HUMAN].government = crate::Government::MONARCHY;
         assert!(game.rush_cost(&game.cities[index]).is_some());
         assert!(game.defend_bonus_against(HUMAN, attacker, 20, 24, None) > 0);
     }

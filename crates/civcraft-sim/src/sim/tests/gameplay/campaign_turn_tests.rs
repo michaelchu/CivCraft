@@ -42,24 +42,17 @@ mod tests {
         let mut connected = route_turn_game(true);
         let mut disconnected = route_turn_game(false);
         let connected_start_gold = connected.players[HUMAN].gold;
-        let disconnected_start_gold = disconnected.players[HUMAN].gold;
         let connected_start_turn = connected.turn;
 
-        // Freeciv's actor-free adapter forms connected routes before city
-        // activity; route trade must therefore reach tax income in this same
-        // end_turn. Compare the same seeded campaign with only its road
-        // network changed.
+        // Per-city Freeciv trade routes are disabled; road connectivity does not
+        // create TradeRoute records or add per-city route tax income.
         connected.end_turn();
         disconnected.end_turn();
 
-        assert_eq!(connected.trade_routes.len(), 1);
+        assert!(connected.trade_routes.is_empty());
         assert!(disconnected.trade_routes.is_empty());
+        assert_eq!(connected.trade_route_income(&connected.cities[0], None), 0);
         assert!(connected.players[HUMAN].gold > connected_start_gold);
-        assert!(
-            connected.players[HUMAN].gold - connected_start_gold
-                > disconnected.players[HUMAN].gold - disconnected_start_gold,
-            "connected route trade should increase same-turn tax revenue"
-        );
 
         // The score snapshot is refreshed at the next begin-turn boundary,
         // after city growth and end-of-turn world events have resolved.

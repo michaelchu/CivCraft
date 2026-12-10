@@ -1,10 +1,13 @@
 //! Building completion, availability, and effects.
 
 use super::{
-    BARBARIANS, Building, City, HUMAN, Production, Resource, Simulation, Tech, Terrain, UnitKind,
-    spaceship, trace,
+    BARBARIANS, Building, City, Government, HUMAN, Production, Resource, Simulation, Tech, Terrain,
+    UnitKind, spaceship, trace,
 };
 use crate::rules::{Genus, Requirement};
+
+const POP_RUSH_SHIELDS_PER_CITIZEN: i32 = 20;
+const POP_RUSH_UNHAPPY_TURNS: i32 = 20;
 
 /// The resource a building `Resource` requirement index names; the order is
 /// `RESOURCE_TARGETS` in `rules/native/buildings.rs`.
@@ -33,7 +36,7 @@ impl Simulation {
         (!city.bought_production || city.shields <= 0) && self.can_produce(city, target)
     }
 
-    pub fn rush_cost(&self, city: &City) -> Option<i32> {
+    fn rush_missing_shields(&self, city: &City) -> Option<i32> {
         if city.resisting() > 0
             || city.founded_turn == self.turn
             || city.bought_production
@@ -45,19 +48,50 @@ impl Simulation {
         if missing <= 0 {
             return None;
         }
-        let cost = match city.production {
+        match city.production {
             Production::Unit(_) => {
                 if self.city_forecast(city).disorder {
                     return None;
                 }
-                4 * missing
             }
             Production::Building(building) => match building.data().genus {
                 Genus::Convert | Genus::GreatWonder => return None,
-                _ => 4 * missing,
+                _ => {}
             },
-        };
+        }
+        Some(missing)
+    }
+
+    pub fn rush_cost(&self, city: &City) -> Option<i32> {
+        let gov = self.players[city.owner].government;
+        if !matches!(
+            gov,
+            Government::MONARCHY
+                | Government::REPUBLIC
+                | Government::DEMOCRACY
+                | Government::FASCISM
+        ) {
+            return None;
+        }
+        let missing = self.rush_missing_shields(city)?;
+        let cost = 4 * missing;
         Some(cost * if city.shields == 0 { 2 } else { 1 })
+    }
+
+    pub fn pop_rush_cost(&self, city: &City) -> Option<i32> {
+        let gov = self.players[city.owner].government;
+        if !matches!(
+            gov,
+            Government::DESPOTISM | Government::FEUDALISM | Government::COMMUNISM
+        ) {
+            return None;
+        }
+        let missing = self.rush_missing_shields(city)?;
+        let citizens = (missing + POP_RUSH_SHIELDS_PER_CITIZEN - 1) / POP_RUSH_SHIELDS_PER_CITIZEN;
+        if city.size - citizens < 1 {
+            return None;
+        }
+        Some(citizens)
     }
 
     pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: u32) -> bool {
@@ -68,15 +102,46 @@ impl Simulation {
         else {
             return false;
         };
-        let Some(cost) = self.rush_cost(&self.cities[index]) else {
+        if let Some(cost) = self.rush_cost(&self.cities[index]) {
+            if cost > self.players[owner].gold {
+                return false;
+            }
+            self.players[owner].gold -= cost;
+            let needed = self.production_cost(owner, self.cities[index].production);
+            let city = &mut self.cities[index];
+            city.shields = needed;
+            city.bought_production = true;
+            self.trace.emit(
+                self.turn,
+                || vec![trace::Entity::City(id), trace::Entity::Civilization(owner)],
+                || super::cities::observations::ProductionRushed {
+                    item: city.production.name().into(),
+                    gold: cost,
+                },
+            );
+            let message = format!(
+                "{} rushed {} for {cost} gold.",
+                city.name,
+                city.production.name()
+            );
+            if owner == HUMAN {
+                self.add_event(message);
+            }
+            return true;
+        }
+        let Some(citizens) = self.pop_rush_cost(&self.cities[index]) else {
             return false;
         };
-        if cost > self.players[owner].gold {
-            return false;
+        let turn = self.turn;
+        for _ in 0..citizens {
+            self.reduce_city_population(index);
         }
-        self.players[owner].gold -= cost;
         let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
+        city.pop_rushes
+            .retain(|&known| turn - known < POP_RUSH_UNHAPPY_TURNS);
+        city.pop_rushes
+            .extend(std::iter::repeat_n(turn, citizens as usize));
         city.shields = needed;
         city.bought_production = true;
         self.trace.emit(
@@ -84,13 +149,14 @@ impl Simulation {
             || vec![trace::Entity::City(id), trace::Entity::Civilization(owner)],
             || super::cities::observations::ProductionRushed {
                 item: city.production.name().into(),
-                gold: cost,
+                gold: 0,
             },
         );
         let message = format!(
-            "{} rushed {} for {cost} gold.",
+            "{} rushed {} by sacrificing {citizens} citizen{}.",
             city.name,
-            city.production.name()
+            city.production.name(),
+            if citizens == 1 { "" } else { "s" }
         );
         if owner == HUMAN {
             self.add_event(message);
@@ -883,6 +949,7 @@ mod transaction_tests {
     #[test]
     fn foreign_nationality_preserves_rush_cost_and_command_effects() {
         let mut domestic = Simulation::new(crate::test_support::seeded_map());
+        domestic.players[HUMAN].government = Government::MONARCHY;
         domestic.create_city(HUMAN, 24, 15);
         domestic.turn += 1;
         let id = domestic.cities[0].id;
@@ -916,6 +983,7 @@ mod transaction_tests {
             tile.irrigation = true;
         }
         game.tile_mut(24, 15).terrain = Terrain::Grassland;
+        game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 24, 15);
         let id = game.cities[0].id;
         assert!(!game.apply(Command::RushProduction(id)));
@@ -1094,6 +1162,7 @@ mod transaction_tests {
     #[test]
     fn conquests_rush_cost_and_great_wonder_ban() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 10, 20);
         game.turn += 1;
         game.players[HUMAN].known = Tech::all().collect();
@@ -1117,5 +1186,89 @@ mod transaction_tests {
         game.cities[0].production = Production::Building(Building::PYRAMIDS);
         game.cities[0].shields = 10;
         assert_eq!(game.rush_cost(&game.cities[0]), None);
+    }
+
+    #[test]
+    fn pop_rushing_under_despotism_feudalism_and_communism_rules() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+        game.players[HUMAN].gold = 10_000;
+        let id = game.cities[0].id;
+
+        // Gold-rushing is allowed under Monarchy, Republic, Democracy, Fascism.
+        for gov in [
+            Government::MONARCHY,
+            Government::REPUBLIC,
+            Government::DEMOCRACY,
+            Government::FASCISM,
+        ] {
+            game.players[HUMAN].government = gov;
+            game.cities[0].production = Production::Building(Building::GRANARY);
+            game.cities[0].shields = 0;
+            game.cities[0].size = 5;
+            assert!(game.rush_cost(&game.cities[0]).is_some());
+            assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
+        }
+
+        // Anarchy disallows both.
+        game.players[HUMAN].government = Government::during_revolution();
+        assert_eq!(game.rush_cost(&game.cities[0]), None);
+        assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
+
+        // Despotism, Feudalism, Communism use pop-rushing (20 shields/citizen) and disallow gold-rushing.
+        let granary_cost = game.production_cost(HUMAN, Production::Building(Building::GRANARY));
+        let shields_for_two_pop = granary_cost - 35;
+        for gov in [
+            Government::DESPOTISM,
+            Government::FEUDALISM,
+            Government::COMMUNISM,
+        ] {
+            game.players[HUMAN].government = gov;
+            game.cities[0].production = Production::Building(Building::GRANARY);
+            game.cities[0].shields = shields_for_two_pop;
+            game.cities[0].size = 3;
+            game.cities[0].bought_production = false;
+            assert_eq!(game.rush_cost(&game.cities[0]), None);
+            assert_eq!(game.pop_rush_cost(&game.cities[0]), Some(2));
+
+            // Cannot reduce city below size 1.
+            game.cities[0].size = 2;
+            assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
+
+            // Cannot rush Great Wonders.
+            game.cities[0].size = 10;
+            game.cities[0].production = Production::Building(Building::PYRAMIDS);
+            assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
+
+            // Cannot pop-rush if city is in resistance.
+            game.cities[0].production = Production::Building(Building::GRANARY);
+            game.cities[0].foreign_citizens = vec![(1, 1)];
+            game.cities[0].resisters = vec![(1, 1)];
+            assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
+            game.cities[0].resisters.clear();
+            game.cities[0].foreign_citizens.clear();
+        }
+
+        // Execute pop-rush and verify population loss, shields filled, and 20-turn unhappiness.
+        game.players[HUMAN].government = Government::DESPOTISM;
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = shields_for_two_pop;
+        game.cities[0].size = 4;
+        game.cities[0].bought_production = false;
+        game.cities[0].pop_rushes.clear();
+        let rush_turn = game.turn;
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(game.cities[0].size, 2);
+        assert_eq!(game.cities[0].shields, Building::GRANARY.data().cost);
+        assert!(game.cities[0].bought_production);
+        assert_eq!(game.players[HUMAN].gold, 10_000);
+        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
+
+        game.turn = rush_turn + 19;
+        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
+        game.turn = rush_turn + 20;
+        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 0);
     }
 }

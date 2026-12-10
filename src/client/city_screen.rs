@@ -655,9 +655,10 @@ impl Game {
         };
         let governor = cell(&art.governor, 841.0, 20.0, 22.0, 21.0, true);
         actions.push((governor, UiAction::CityGovernorPage));
-        let rush = city.rush_cost.filter(|&cost| cost <= city.treasury);
-        let hurry = cell(&art.hurry, 864.0, 20.0, 22.0, 21.0, rush.is_some());
-        if rush.is_some() && !city.bought_production {
+        let can_rush = city.rush_cost.is_some_and(|cost| cost <= city.treasury)
+            || city.pop_rush_cost.is_some();
+        let hurry = cell(&art.hurry, 864.0, 20.0, 22.0, 21.0, can_rush);
+        if can_rush && !city.bought_production {
             actions.push((hurry, UiAction::RushProduction(city.id)));
         }
         let draft = cell(&art.draft, 887.0, 19.0, 22.0, 20.0, city.can_draft);
@@ -668,10 +669,13 @@ impl Game {
             draw_city_tip("Draft a citizen", draft);
         }
         if hurry.contains(ui_pointer()) {
-            let tip = city.rush_cost.map_or_else(
-                || "Cannot hurry".to_owned(),
-                |cost| format!("Hurry: {cost} gold"),
-            );
+            let tip = if let Some(cost) = city.rush_cost {
+                format!("Hurry: {cost} gold")
+            } else if let Some(pop) = city.pop_rush_cost {
+                format!("Hurry: {pop} citizen{}", if pop == 1 { "" } else { "s" })
+            } else {
+                "Cannot hurry".to_owned()
+            };
             draw_city_tip(&tip, hurry);
         }
     }
