@@ -155,7 +155,8 @@ order differs by seed.
    nuclear-warfare all identical). `client`, `client_api`, `client_views`, `ui_review`,
    `review` and `presentation` stayed at the root for step 3.
 3. **Extract the read/command client layer as `civcraft-sim-client`** (new first crate cut,
-   was "optionally later"). `client_api` + `client` (1.0k lines) and `client_views/` (4.1k)
+   was "optionally later"). **Phase A measured 2026-12-09 at afa88870: stopped, the surface is
+   too large; see "Step 3 surface" below.** `client_api` + `client` (1.0k lines) and `client_views/` (4.1k)
    are a leaf: core references them only from `sim.rs`, `raze.rs`, `presentation.rs` and a
    few test modules, and nothing in core needs them back. They need only the read and
    command surface the `civcraft_sim::client` façade already defines, plus
@@ -223,6 +224,88 @@ order differs by seed.
      sim. The extra modules are entangled with movement and pathfinding rules, so move each
      one only after step 5 shows its calls into core are a small, listed API; the step 0
      timings say whether the smaller crate is still worth it.
+
+## Step 3 surface
+
+Measured 2026-12-09 at `afa88870` (production code only; test modules excluded) by listing
+every `self.<x>` in `client_views.rs` + `client_views/*.rs` and every
+`self.simulation.<x>` in `client_api.rs`, then checking where each is declared. The step 3
+text above assumed the views read a small existing façade. They do not.
+
+**Structural blocker.** The 63 `pub` (plus 34 non-`pub`) view methods are inherent
+`impl Simulation { fn x_view(&self) }` blocks in 12 files (97 `fn`s in all). Rust allows an
+inherent `impl` only in the type's own crate, so moving them means rewriting each as a free
+function or an extension trait in the new crate, with `self.<field>` turned into accessor
+calls. That is not a textual move.
+
+**What the moved code reads from core.**
+
+| kind | distinct items | already `pub` | must become `pub` |
+| --- | --- | --- | --- |
+| `Simulation` fields (all 44 are private) | 17 | 0 | 17 |
+| `Simulation` methods defined outside the client files | 107 | 30 | 77 (46 `pub(crate)`, 26 `pub(in crate::sim)`, 1 private, 4 not found by the scan: `turn`, `game_over`, `map_distance`, `production_cost`) |
+| free items and types in `sim` (culture constants and fns, `economy::luxury_faces`, `deals::DEAL_TURNS`, `score::{DOMINATION_PERCENT, TURN_LIMIT}`, `religion` views, `route_preview`, `movement::TransportAction`, `Notification`, `ObservedCity`, `Trajectory`, `Concessions`, `WORKLIST_LIMIT`) | about 20 | some | most |
+| **total** | **about 145** | | **about 100 to widen, plus 97 methods to re-express** |
+
+Fields: `built_units_for_human`, `cities`, `city_records`, `diplomacy`, `goto_orders`,
+`human_build_preferences`, `map_wrap`, `nation_scores`, `notifications`, `players`,
+`religion`, `tiles`, `turn`, `units`, `volcanoes`, `world_seed`, `year`.
+
+Methods (107): `action_available_fail_closed`, `allied`, `army_move_rate`, `at_war`,
+`base_city_celebrating`, `base_work_time`, `building_blocker`, `building_excluded`,
+`can_*` (about 30 predicates: airlift, begin_bombard/capture_units/nuclear_strike/paradrop/
+rebase/recon, change_government/production, complete_production, disband, draft, form_army,
+join_city, mobilize, negotiate, pillage, precision_bomb, produce, revolt, set_air_superiority,
+start_connect/patrol, unload_all, assign_city_tile), `capital_of`, `capitals_connected`,
+`cargo_count`, `cities_owned_by`, `city_by_id`, `city_culture_per_turn`, `city_culture_score`,
+`city_disease_risk`, `city_feelings`, `city_forecast`, `city_resource_flood`, `city_size_limit`,
+`civilization_culture`, `civilization_score`, `connected_resources`,
+`connected_trade_city_components`, `contacted_pact`, `culture_building_history`,
+`culture_empire_target`, `deals_between`, `founding_blocker`, `free_unit_support`,
+`government_choice_due`, `governor_sheet`, `great_wonder_available`, `has_active_wonder`,
+`has_embassy`, `has_tech`, `home_city_target`, `human_known_tile`, `informed_about`,
+`is_army_member`, `literacy_score`, `map_distance`, `next_pact`, `observed_city`,
+`player_alive`, `pollution_risk`, `pop_rush_cost`, `preview_goto`, `production_cost`,
+`project_turns_left`, `promise_distrusted`, `relational_terms_valid`, `render_cities*` (3),
+`research_era`, `resource_connected_to_city`, `resource_visible_to`, `ruins_at`,
+`ruleset_city_tile_yields`, `rush_cost`, `score_parts`, `score_standings`,
+`shows_espionage_shield`, `spaceship_parts`, `spaceship_status`, `spare_copies`, `target_cost`,
+`tech_available`, `terrain_work`, `tile`, `transport_action`, `treaty_offer`,
+`unit_attack_strength`, `unit_by_id`, `unit_move_rate`, `unit_transport_capacity`,
+`unit_visible_to_human`, `united_nations_owner`, `units_owned_by`, `vassal_master`,
+`vassal_offer_view`, `vassal_status`, `victory_enabled`, `work_action_available_fail_closed`,
+`worklist_replacement`, `world_shares`; from `ClientSimulation` also `add_event`,
+`asking_price`, `deal_verdict`, `enable_visual_events`, `encode_campaign`,
+`notification_texts_since`, `remember_visible_human_tiles`, `clone`.
+
+**Mutation.** `ClientSimulation` itself is mostly read-only plus `apply(Command)` (8 `&mut self`
+methods). The views take `&self`. So the mutable surface is small (`apply`, the build
+preferences setter, `enable_visual_events`, the save and load entry points). The size comes
+from reads, and from the 97 inherent methods that must be re-expressed.
+
+**Back edges (the plan's "core does not call these" is wrong).** Core production code calls
+view methods in at least five places: `urban/governor.rs` (`city_manager_view`),
+`finance/economy/city_mood.rs` and `presentation/views.rs` (`rendered_city_override_view`,
+`rendered_unit_override_view`), `urban/spaceship.rs` (`spaceship_assembly_view`),
+`state/notifications.rs` (`unread_notifications_view`), `politics/diplomacy/espionage.rs`
+(`advisor_era`), plus `politics/religion/ai.rs` and `mobility/normal_paths.rs` (`total`, a
+different method). Those would have to stay in core or move behind a new trait, and many test
+modules in core (`tests.rs`, `observed_map/tests.rs`, `deals/tests.rs`, ...) call the views.
+Tests inside `client_views.rs` and `client_api.rs` (about 850 lines) construct state through
+private fixtures (`create_city`, `spawn_unit`, direct `players[..]` writes) and
+`ui_review::ReviewFixture`.
+
+**Decision (recommendation, not done).** Do not move the crate now. The surface is about
+145 items, three times the 20 or so `civcraft_sim::client` names the old plan counted, and
+the views are `impl Simulation` code with back edges. Options, cheapest first:
+1. Leave the client layer in place. The payoff measured in step 0 was about 0.5 s of a 8-14 s
+   debug rebuild per client edit.
+2. First add a narrow read-only `SimView` API in core (one small trait or struct of accessors
+   over the 17 fields and about 60 queries, each deliberate), then convert the 97 views to
+   functions over it. That is a refactor of its own (no longer behavior-neutral by moves
+   alone) and has to come before any crate cut.
+3. Do step 5 first: its "list the exact methods the boundary needs" work produces the same
+   list this crate needs.
 
 ## Step 2 layout
 
