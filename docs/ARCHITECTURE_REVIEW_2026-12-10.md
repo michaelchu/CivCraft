@@ -1127,3 +1127,29 @@ All four open decisions were approved and recorded in AGENTS.md ("Recorded excep
 - AD-8: human view state off `Tile`.
 - B5: subsystem ordering.
 - ORG-9: `client/` structure.
+
+## Wave 5 follow-ups (2026-12-10, `wave5/followups`)
+
+Small leftovers not covered by waves 1-4. Status lines are under B6 (espionage gate), AD-4 (typed extra and tech flags), DRY-8 (one AI rating divider, one attack power) and AD-1 (one rank-to-level mapping).
+
+### Aircraft scenarios that failed on the wave-1 base (293d7c3c)
+
+Measured with release `headless_sim`, lean reports. The two aircraft scenarios that fail on 293d7c3c are **air-counter-defense** and **air-warfare**, at the turn counts AGENTS.md documents for them (6 and 10 turns) and at all three seeds:
+
+| Scenario (turns) | 293d7c3c (42/7/99) | 8743ecfa (42/7/99) | wave 5 (42/7/99) |
+|---|---|---|---|
+| air-counter-defense (6) | fail/fail/fail | pass/fail/fail | pass/fail/fail |
+| air-counter-defense-control (6) | pass/pass/pass | pass/pass/pass | pass/pass/pass |
+| air-warfare (10) | fail/fail/fail | fail/fail/pass | fail/fail/pass |
+| air-warfare (30, default) | pass/pass/fail | fail/fail/pass | pass/pass/pass |
+
+Both failures are AI production choices, not rule defects:
+
+- **air-counter-defense** fails `defender_built_or_queued_counter_air`: the AI observes the enemy air raids (`enemy_air_raids_observed: true` from the first turn) but every city keeps choosing Modern Armor in the offensive stage (`military.production_decision`: military want about 8,900-10,600, `grave_danger` 6-9), so no SAM Battery, Mobile SAM, Flak or CAP fighter is queued within 6 turns.
+- **air-warfare** fails `ai_produced_air_or_counter_air`: offensive land wants (Tank/Modern Armor, about 1,850-6,060) outbid Bomber wants (about 1,000-2,350) and counter-air throughout the window. At the default 30 turns it passed on 293d7c3c only because Rome captured German cities, which lowered its land wants; since the civilization-trait commit e75a7266 no city changed hands in 30 turns at seed 42. After the AD-1 veterancy change Germany queues counter-air and the 30-turn run passes at all three seeds again; the documented 10-turn run still fails at seeds 42 and 7.
+
+AGENTS.md says AI counter-air responds only to observable threats; it gives no weight. No Conquests source and no Freeciv rule says how a city should trade an offensive unit against a counter-air unit, so this is an AI-weighting judgment. **No AI weights or scenario checks were changed; the question is with the owner.**
+
+modern-combined-arms (`loaded_army_engaged`, seed 42, 30 turns) has failed since merge 4217204a, although both parents pass: `assign_ai_city_defenders` keeps the pre-loaded Roman Army as the defender of (18,22) for all 30 turns (`army_dispatch_counts {city_defender: 30}`). It still fails after the AD-1 change. Civ III lets Armies defend, and no definite source says whether the AI should garrison one, so this is also an owner question.
+
+At the default turn count (seed 42) 21 scripted scenarios fail both on 293d7c3c and on 8743ecfa (for example harbor-trade-route, which the docs run with `--turns 1`). They were not checked one by one; they appear to need their documented `--turns` values.
