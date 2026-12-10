@@ -50,12 +50,11 @@ impl Simulation {
                 if self.city_forecast(city).disorder {
                     return None;
                 }
-                2 * missing + missing * missing / 20
+                4 * missing
             }
             Production::Building(building) => match building.data().genus {
-                Genus::Convert => return None,
-                Genus::GreatWonder => 4 * missing,
-                _ => 2 * missing,
+                Genus::Convert | Genus::GreatWonder => return None,
+                _ => 4 * missing,
             },
         };
         Some(cost * if city.shields == 0 { 2 } else { 1 })
@@ -103,7 +102,7 @@ impl Simulation {
         (!city.sold_building
             && building.data().genus == Genus::Improvement
             && city.buildings.contains(&building))
-        .then_some(building.data().cost.max(1))
+        .then_some((building.data().cost / 4).max(1))
     }
 
     pub(super) fn sell_building(&mut self, owner: usize, id: u32, building: Building) -> bool {
@@ -913,8 +912,8 @@ mod transaction_tests {
         let id = game.cities[0].id;
         assert!(!game.apply(Command::RushProduction(id)));
         game.turn += 1;
-        assert_eq!(game.rush_cost(&game.cities[0]), Some(50));
-        game.players[HUMAN].gold = 49;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(80));
+        game.players[HUMAN].gold = 79;
         assert!(!game.apply(Command::RushProduction(id)));
         assert_eq!(game.cities[0].shields, 0);
 
@@ -923,7 +922,7 @@ mod transaction_tests {
             id,
             Production::Building(Building::GRANARY)
         )));
-        let price = Building::GRANARY.data().cost * 4;
+        let price = Building::GRANARY.data().cost * 8;
         assert_eq!(game.rush_cost(&game.cities[0]), Some(price));
         game.players[HUMAN].gold = price;
         assert!(game.apply(Command::RushProduction(id)));
@@ -953,7 +952,7 @@ mod transaction_tests {
         assert!(!game.cities[0].has_building(Building::TEMPLE));
         assert_eq!(
             game.players[HUMAN].gold,
-            gold + Building::TEMPLE.data().cost
+            gold + Building::TEMPLE.data().cost / 4
         );
         assert!(!game.apply(Command::SellBuilding(id, Building::GRANARY)));
         game.process_cities();
@@ -1082,5 +1081,33 @@ mod transaction_tests {
             .map(|(part, _)| part.0)
             .collect();
         assert_eq!(parts.len(), 10);
+    }
+
+    #[test]
+    fn conquests_rush_cost_and_great_wonder_ban() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+
+        // 0 shields invested -> 8g per missing shield.
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = 0;
+        assert_eq!(
+            game.rush_cost(&game.cities[0]),
+            Some(Building::GRANARY.data().cost * 8)
+        );
+
+        // >0 shields invested -> 4g per missing shield.
+        game.cities[0].shields = 10;
+        assert_eq!(
+            game.rush_cost(&game.cities[0]),
+            Some((Building::GRANARY.data().cost - 10) * 4)
+        );
+
+        // Great Wonders cannot be gold-rushed.
+        game.cities[0].production = Production::Building(Building::PYRAMIDS);
+        game.cities[0].shields = 10;
+        assert_eq!(game.rush_cost(&game.cities[0]), None);
     }
 }

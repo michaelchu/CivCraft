@@ -896,22 +896,24 @@ impl Simulation {
 
 impl City {
     pub(crate) fn tile_workers(&self) -> i32 {
-        (self.size - self.resisting() - self.specialists.iter().sum::<i32>()).max(0)
+        (self.size - self.resisting() - self.total_specialists()).max(0)
     }
 
     pub(in crate::sim) fn remove_specialists(&mut self, mut excess: i32) {
-        // The ruleset removes entertainers first, followed by scientists and taxmen.
-        for index in [2, 0, 1] {
-            let removed = excess.min(self.specialists[index]);
-            self.specialists[index] -= removed;
-            excess -= removed;
+        // Remove entertainers first, then scientists, taxmen, policemen, and civil engineers.
+        for index in [2, 0, 1, 3, 4] {
+            if let Some(count) = self.specialist_count_mut(index) {
+                let removed = excess.min(*count);
+                *count -= removed;
+                excess -= removed;
+            }
         }
     }
 
     pub(in crate::sim) fn remove_citizen_assignments(&mut self, loss: i32, wrap: MapWrap) {
-        let before = self.specialists.iter().sum::<i32>();
+        let before = self.total_specialists();
         self.remove_specialists(loss);
-        let remaining = loss - (before - self.specialists.iter().sum::<i32>());
+        let remaining = loss - (before - self.total_specialists());
         if remaining <= 0 {
             return;
         }
@@ -1084,14 +1086,16 @@ impl Simulation {
         else {
             return false;
         };
-        if index >= city.specialists.len()
+        if index >= City::SPECIALIST_COUNT
             || !matches!(delta, -1 | 1)
             || (delta == 1 && city.tile_workers() == 0)
-            || (delta == -1 && city.specialists[index] == 0)
+            || (delta == -1 && city.specialist_count(index) == 0)
         {
             return false;
         }
-        city.specialists[index] += delta;
+        if let Some(count) = city.specialist_count_mut(index) {
+            *count += delta;
+        }
         self.reconcile_city_workers();
         true
     }
@@ -1132,13 +1136,18 @@ impl Simulation {
             self.cities[index].worked_tiles.remove(tile);
             self.cities[index].specialists[2] += 1;
         } else {
-            let Some(specialist) = [2, 0, 1].into_iter().find(|&i| city.specialists[i] > 0) else {
+            let Some(specialist) = [2, 0, 1, 3, 4]
+                .into_iter()
+                .find(|&i| city.specialist_count(i) > 0)
+            else {
                 return false;
             };
             if !self.can_assign_city_tile(city, x, y) {
                 return false;
             }
-            self.cities[index].specialists[specialist] -= 1;
+            if let Some(count) = self.cities[index].specialist_count_mut(specialist) {
+                *count -= 1;
+            }
             self.cities[index].worked_tiles.push((x, y));
         }
         true

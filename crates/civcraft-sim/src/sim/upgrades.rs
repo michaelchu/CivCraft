@@ -1,6 +1,6 @@
 //! Unit upgrade eligibility and costs.
 
-use super::{Building, HUMAN, Simulation, Tech, Unit, UnitKind, percent_of};
+use super::{Building, HUMAN, Simulation, Unit, UnitKind};
 
 impl Simulation {
     pub(super) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
@@ -42,14 +42,13 @@ impl Simulation {
             .iter()
             .find(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))?;
         let target = self.upgrade_target(unit)?;
-        let missing = target.stats().cost - percent_of(unit.kind.stats().cost, 50);
-        let price = 2 * missing + missing * missing / 20;
-        let discount = if self.has_tech(unit.owner, Tech::INVENTION) {
-            50
+        let missing = (target.stats().cost - unit.kind.stats().cost).max(0);
+        let price = if self.has_active_wonder(unit.owner, Building::LEONARDOS_WORKSHOP) {
+            (3 * missing) / 2
         } else {
-            100
+            3 * missing
         };
-        Some((target, percent_of(price, discount)))
+        Some((target, price))
     }
 
     pub(super) fn upgrade_unit(&mut self, id: u32, target: UnitKind, quoted_price: i32) -> bool {
@@ -63,44 +62,12 @@ impl Simulation {
             return false;
         }
         self.players[owner].gold -= quoted_price;
-        let veteran_loss =
-            crate::rules::engine_rules::VeterancySettings::CAMPAIGN.upgrade_veteran_loss;
-        self.transform_upgraded_unit(index, target, quoted_price, veteran_loss);
+        self.transform_upgraded_unit(index, target, quoted_price);
         self.refresh_visibility();
         true
     }
 
-    #[cfg(test)]
-    pub(super) fn apply_workshop_upgrades(&mut self) {
-        for owner in 0..self.players.len() {
-            self.apply_workshop_upgrades_for(owner);
-        }
-    }
-
-    pub(super) fn apply_workshop_upgrades_for(&mut self, owner: usize) {
-        if !self.has_active_wonder(owner, Building::LEONARDOS_WORKSHOP) {
-            return;
-        }
-        let candidates: Vec<_> = self
-            .player_units_ordered(owner)
-            .filter_map(|unit| self.upgrade_target(unit).map(|target| (unit.id, target)))
-            .collect();
-        if !candidates.is_empty() {
-            let (id, target) = candidates[self.rand_below(candidates.len() as i32) as usize];
-            let index = self.unit_index_by_id(id).unwrap();
-            let veteran_loss =
-                crate::rules::engine_rules::VeterancySettings::CAMPAIGN.autoupgrade_veteran_loss;
-            self.transform_upgraded_unit(index, target, 0, veteran_loss);
-        }
-    }
-
-    fn transform_upgraded_unit(
-        &mut self,
-        index: usize,
-        target: UnitKind,
-        price: i32,
-        veteran_loss: usize,
-    ) {
+    fn transform_upgraded_unit(&mut self, index: usize, target: UnitKind, price: i32) {
         let unit = &mut self.units[index];
         let original = unit.kind;
         self.trace.unit_upgraded(self.turn, unit, target);
@@ -108,15 +75,11 @@ impl Simulation {
         let from = original.stats();
         let to = target.stats();
         unit.kind = target;
-        unit.veteran = unit.veteran.saturating_sub(1);
         let max_ruleset_veteran = super::veterancy::selected_veteran_system(target)
             .levels
             .len()
             .saturating_sub(1);
-        unit.veteran_level = unit
-            .veteran_level
-            .min(max_ruleset_veteran)
-            .saturating_sub(veteran_loss);
+        unit.veteran_level = unit.veteran_level.min(max_ruleset_veteran);
         let new_max_hp = unit.max_hit_points();
         unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
         unit.moves_left = unit.moves_left * to.moves / from.moves;
@@ -133,26 +96,22 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Production, Terrain, lifecycle};
+    use super::super::{Command, Production, Tech, Terrain, lifecycle};
     use super::*;
 
     #[test]
-    fn paid_upgrades_apply_selected_veteran_loss_and_require_own_city() {
+    fn paid_upgrades_preserve_veteran_rank_and_require_own_city() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let id = game.upgrade_fixture();
         game.units.last_mut().unwrap().veteran_level = 3;
         let original = game.units.last().unwrap().clone();
         game.start_lifecycle_observation();
-        let cost = UnitKind::Legionary.stats().cost - UnitKind::Warrior.stats().cost / 2;
-        let price = (2 * cost + cost * cost / 20) / 2;
-        let expected_hp = (original.hp
-            * UnitKind::Legionary.hit_points_at_rank(original.veteran - 1)
+        let missing = UnitKind::Legionary.stats().cost - UnitKind::Warrior.stats().cost;
+        let price = 3 * missing;
+        let expected_hp = (original.hp * UnitKind::Legionary.hit_points_at_rank(original.veteran)
             / original.max_hit_points())
-        .clamp(
-            1,
-            UnitKind::Legionary.hit_points_at_rank(original.veteran - 1),
-        );
+        .clamp(1, UnitKind::Legionary.hit_points_at_rank(original.veteran));
         assert_eq!(
             game.paid_upgrade(&original),
             Some((UnitKind::Legionary, price))
@@ -169,8 +128,8 @@ mod tests {
             price,
         }));
         let unit = game.units.last().unwrap();
-        assert_eq!(unit.veteran, 1);
-        assert_eq!(unit.veteran_level, 2);
+        assert_eq!(unit.veteran, 2);
+        assert_eq!(unit.veteran_level, 3);
         assert_eq!(unit.hp, expected_hp);
         assert_eq!(game.players[HUMAN].gold, gold - price);
         game.reconcile_lifecycle_observation();
@@ -228,36 +187,18 @@ mod tests {
     }
 
     #[test]
-    fn leonardo_does_not_upgrade_workers_without_a_conquests_successor() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.create_city(HUMAN, 10, 20);
-        game.cities[0].buildings.push(Building::LEONARDOS_WORKSHOP);
-        game.players[HUMAN]
-            .known
-            .extend([Tech::INVENTION, Tech::ENGINEERING]);
-        for x in [11, 12] {
-            game.spawn_unit(HUMAN, UnitKind::Worker, x, 20);
-        }
-        let gold = game.players[HUMAN].gold;
-        game.apply_workshop_upgrades();
-        assert!(game.units.iter().all(|unit| unit.kind == UnitKind::Worker));
-        assert_eq!(game.players[HUMAN].gold, gold);
-    }
-
-    #[test]
-    fn workshop_upgrades_apply_selected_automatic_veteran_loss() {
+    fn leonardo_halves_upgrade_cost_rounded_down_without_free_upgrades() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let id = game.upgrade_fixture();
-        game.units.last_mut().unwrap().veteran_level = 3;
         game.cities[0].buildings.push(Building::LEONARDOS_WORKSHOP);
-
-        game.apply_workshop_upgrades_for(HUMAN);
-
-        let unit = game.unit_by_id(id).unwrap();
-        assert_eq!(unit.kind, UnitKind::Legionary);
-        assert_eq!(unit.veteran, 1);
-        assert_eq!(unit.veteran_level, 2);
+        let missing = UnitKind::Legionary.stats().cost - UnitKind::Warrior.stats().cost;
+        assert_eq!(
+            game.paid_upgrade(game.unit_by_id(id).unwrap()),
+            Some((UnitKind::Legionary, (3 * missing) / 2))
+        );
+        // End-of-turn restore does not trigger free random upgrades.
+        game.restore_player_units(HUMAN);
+        assert_eq!(game.unit_by_id(id).unwrap().kind, UnitKind::Warrior);
     }
 }

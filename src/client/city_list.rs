@@ -206,8 +206,8 @@ impl Game {
                 Citizen::Unhappy => (person, view.era * 4 + 3),
                 // Specialists have one man and one woman for each era.
                 Citizen::Entertainer => (view.era + 5 * (person % 2), 16),
-                Citizen::Scientist => (view.era + 5 * (person % 2), 17),
-                Citizen::Taxman => (view.era + 5 * (person % 2), 18),
+                Citizen::Scientist | Citizen::CivilEngineer => (view.era + 5 * (person % 2), 17),
+                Citizen::Taxman | Citizen::Policeman => (view.era + 5 * (person % 2), 18),
             };
             sprite(
                 &assets.domestic.heads,

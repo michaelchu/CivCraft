@@ -1187,3 +1187,27 @@ fn civil_war_never_hands_a_leader_to_the_rebels() {
         "a rebel civilization must not own a Leader"
     );
 }
+
+#[test]
+fn conquests_food_box_and_granary_retention() {
+    assert_eq!(Simulation::growth_box(1), 20);
+    assert_eq!(Simulation::growth_box(6), 20);
+    assert_eq!(Simulation::growth_box(7), 40);
+    assert_eq!(Simulation::growth_box(12), 40);
+    assert_eq!(Simulation::growth_box(13), 60);
+    assert_eq!(Simulation::growth_box(20), 60);
+
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 20);
+    for size in [2, 6, 8, 14] {
+        game.cities[0].size = size;
+        assert_eq!(game.growth_food_retained(&game.cities[0]), 0);
+        assert_eq!(game.shrink_food_retained(&game.cities[0]), 0);
+    }
+    game.cities[0].buildings.push(Building::GRANARY);
+    for size in [2, 6, 8, 14] {
+        game.cities[0].size = size;
+        assert_eq!(game.growth_food_retained(&game.cities[0]), 50);
+        assert_eq!(game.shrink_food_retained(&game.cities[0]), 50);
+    }
+}

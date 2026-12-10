@@ -162,16 +162,18 @@ impl Simulation {
     }
 
     pub(super) fn government_center_distance(&self, city: &City) -> Option<i32> {
-        if city.has_building(Building::PALACE) || city.has_building(Building::FORBIDDEN_PALACE) {
+        let communism = self.players[city.owner].government == Government::COMMUNISM;
+        let is_center = |candidate: &City| {
+            candidate.has_building(Building::PALACE)
+                || candidate.has_building(Building::FORBIDDEN_PALACE)
+                || (communism && candidate.has_building(Building::SECRET_POLICE_HQ))
+        };
+        if is_center(city) {
             Some(0)
         } else {
             self.cities
                 .iter()
-                .filter(|center| {
-                    center.owner == city.owner
-                        && (center.has_building(Building::PALACE)
-                            || center.has_building(Building::FORBIDDEN_PALACE))
-                })
+                .filter(|center| center.owner == city.owner && is_center(center))
                 .map(|center| self.map_distance(city.x, city.y, center.x, center.y))
                 .min()
         }

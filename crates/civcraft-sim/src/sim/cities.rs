@@ -1054,12 +1054,12 @@ impl Simulation {
             return 0;
         }
         let settings = crate::sim::economy::ruleset::CityEconomySettings::campaign();
-        let initial_count = settings.granary_food_initial.len() as i32;
-        let base = if size <= initial_count {
-            settings.granary_food_initial[(size - 1) as usize]
+        let base = if size <= 6 {
+            20
+        } else if size <= 12 {
+            40
         } else {
-            settings.granary_food_initial[settings.granary_food_initial.len() - 1]
-                + settings.granary_food_increment * (size - initial_count)
+            60
         };
         percent_of(base, settings.foodbox_percent).max(1)
     }

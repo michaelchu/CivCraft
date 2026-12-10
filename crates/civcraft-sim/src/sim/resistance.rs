@@ -54,7 +54,7 @@ impl Simulation {
         let city = &mut self.cities[index];
         city.resisters = resisters;
         let free = city.size - city.resisting();
-        let excess = city.specialists.iter().sum::<i32>() - free;
+        let excess = city.total_specialists() - free;
         city.remove_specialists(excess.max(0));
         let workers = city.tile_workers() as usize;
         city.worked_tiles.truncate(workers);
@@ -153,7 +153,7 @@ mod tests {
         let resisting = city.resisting();
         assert!(resisting > 0 && resisting < city.size, "{resisting}");
         assert_eq!(
-            city.tile_workers() + city.specialists.iter().sum::<i32>(),
+            city.tile_workers() + city.total_specialists(),
             city.size - resisting
         );
         assert_eq!(city.worked_tiles.len() as i32, city.tile_workers());

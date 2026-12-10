@@ -259,9 +259,15 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         // The campaign's server settings are code constants, not ruleset names.
         RequirementKind::ServerSetting => false,
         RequirementKind::Site => building_name_exists(&name),
-        RequirementKind::Specialist => ["Elvis", "scientist", "taxman"]
-            .iter()
-            .any(|s| s.eq_ignore_ascii_case(&name)),
+        RequirementKind::Specialist => [
+            "Elvis",
+            "scientist",
+            "taxman",
+            "policeman",
+            "civil_engineer",
+        ]
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case(&name)),
         RequirementKind::TechFlag => super::identifiers::contains_case_insensitive(
             super::identifiers::TECH_FLAG_NAMES,
             &name,

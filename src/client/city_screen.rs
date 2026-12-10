@@ -520,6 +520,8 @@ impl Game {
                 Citizen::Entertainer => (specialist(0).0, 16, Some(2)),
                 Citizen::Scientist => (specialist(1).0, 17, Some(0)),
                 Citizen::Taxman => (specialist(2).0, 18, Some(1)),
+                Citizen::Policeman => (specialist(2).0, 18, Some(3)),
+                Citizen::CivilEngineer => (specialist(1).0, 17, Some(4)),
             };
             let at = vec2(x, origin.y + 448.0);
             if let Citizen::Resister(nation) = citizen

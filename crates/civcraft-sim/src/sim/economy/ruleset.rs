@@ -6,16 +6,18 @@
 
 use std::sync::OnceLock;
 
-use super::super::{Terrain, Tile};
+use super::super::{Production, Terrain, Tile};
 use super::{Building, City, EffectKind, Government, Simulation, Tech};
+use crate::rules::Genus;
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::world::Resource;
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct CityOutputRuleCache {
-    rules: [(i32, i32, i32, i32); 3],
-    distance: Option<i32>,
+    bonuses: [i32; 3],
+    waste_fraction: [f64; 3],
+    is_anarchy: bool,
     pub(in crate::sim) trade: CityTradeRuleCache,
 }
 
@@ -145,41 +147,13 @@ impl Simulation {
         granted_tech: Option<Tech>,
     ) -> CityOutputRuleCache {
         let output_types = ["Food", "Shield", "Trade"];
-        let rules = output_types.map(|output| {
-            (
-                self.city_output_bonus_percent(city, output, government, granted_tech),
-                self.city_rule_effect(
-                    city,
-                    EffectKind::OutputWasteByDistance,
-                    None,
-                    Some(output),
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                ),
-                self.city_rule_effect(
-                    city,
-                    EffectKind::OutputWaste,
-                    None,
-                    Some(output),
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                ),
-                self.city_rule_effect(
-                    city,
-                    EffectKind::OutputWastePct,
-                    None,
-                    Some(output),
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                ),
-            )
-        });
+        let bonuses = output_types
+            .map(|output| self.city_output_bonus_percent(city, output, government, granted_tech));
+        let waste_fraction = [
+            0.0,
+            self.conquests_waste_fraction(city, "Shield", government),
+            self.conquests_waste_fraction(city, "Trade", government),
+        ];
         let trade_output_types = ["Science", "Gold", "Luxury"];
         let trade = CityTradeRuleCache {
             output_additions: trade_output_types
@@ -222,13 +196,15 @@ impl Simulation {
             },
         };
         CityOutputRuleCache {
-            rules,
-            distance: self.government_center_distance(city),
+            bonuses,
+            waste_fraction,
+            is_anarchy: government == Government::ANARCHY,
             trade,
         }
     }
 
-    /// Applies civ2civ3 city output finalization.
+    /// Applies Civ III: Conquests city output finalization (corruption, waste,
+    /// Policemen, and Civil Engineers).
     pub(super) fn finalize_city_outputs_cached(
         &self,
         city: &City,
@@ -237,44 +213,15 @@ impl Simulation {
     ) -> (i32, i32, i32) {
         let values = [gross.0, gross.1, gross.2];
         let result: [i32; 3] = std::array::from_fn(|index| {
-            let (bonus, distance_factor, base_waste, reduction) = cache.rules[index];
+            let bonus = cache.bonuses[index];
             let produced = values[index].wrapping_mul(bonus) / 100;
-            let settings = CityEconomySettings::campaign();
-            let (size_penalty, remaining) = if index == 2 {
-                let no_trade = settings.no_trade_size.min(settings.full_trade_size);
-                let full_trade = settings.no_trade_size.max(settings.full_trade_size);
-                let penalty = if city.size <= no_trade {
-                    produced
-                } else if city.size >= full_trade || full_trade == no_trade {
-                    0
-                } else {
-                    produced * (full_trade - city.size) / (full_trade - no_trade)
-                };
-                (penalty, produced - penalty)
-            } else {
-                (0, produced)
-            };
-            let mut waste_all = false;
-            let mut waste_level = base_waste;
-            if remaining > 0 && distance_factor > 0 {
-                if let Some(distance) = cache.distance {
-                    waste_level += distance_factor * distance / 100;
-                } else {
-                    waste_all = true;
-                }
-            }
-            let mut waste = if waste_all {
-                remaining
-            } else if waste_level > 0 {
-                remaining.wrapping_mul(waste_level) / 100
-            } else {
-                0
-            };
-            if !waste_all {
-                waste -= waste * reduction / 100;
-            }
-            let waste = waste.clamp(0, remaining.max(0));
-            (produced - size_penalty - waste).max(0)
+            self.apply_conquests_waste(
+                city,
+                produced,
+                index,
+                cache.waste_fraction[index],
+                cache.is_anarchy,
+            )
         });
         (result[0], result[1], result[2])
     }
@@ -603,16 +550,141 @@ impl Simulation {
         self.city_output_after_bonus(city, produced, output_type, government, granted_tech)
     }
 
-    pub(in crate::sim) fn city_output_after_bonus(
+    fn map_optimal_city_number(&self) -> f64 {
+        let tiles = self.map_wrap.width() * self.map_wrap.height();
+        if tiles <= 3600 {
+            14.0
+        } else if tiles <= 6400 {
+            17.0
+        } else if tiles <= 10000 {
+            20.0
+        } else if tiles <= 16900 {
+            28.0
+        } else {
+            36.0
+        }
+    }
+
+    fn conquests_waste_fraction(
+        &self,
+        city: &City,
+        output_type: &str,
+        government: Government,
+    ) -> f64 {
+        if output_type.eq_ignore_ascii_case("Food") {
+            return 0.0;
+        }
+        if government == Government::ANARCHY {
+            return 1.0;
+        }
+        if city.has_building(Building::PALACE) {
+            return 0.0;
+        }
+
+        let owner_cities: Vec<&City> = self.cities_owned_by(city.owner).collect();
+        let palace = owner_cities
+            .iter()
+            .copied()
+            .find(|candidate| candidate.has_building(Building::PALACE));
+        let has_fp = owner_cities
+            .iter()
+            .any(|candidate| candidate.has_building(Building::FORBIDDEN_PALACE));
+        let has_sphq = government == Government::COMMUNISM
+            && owner_cities
+                .iter()
+                .any(|candidate| candidate.has_building(Building::SECRET_POLICE_HQ));
+
+        let diff_pct = if self.players[city.owner].ai {
+            90.0
+        } else {
+            f64::from(self.game_rules.difficulty.optimal_city_percent())
+        };
+        let base_ocn = self.map_optimal_city_number() * diff_pct / 100.0;
+        let mut n_opt = base_ocn;
+        if has_fp {
+            n_opt += base_ocn * 0.375;
+        }
+        if has_sphq {
+            n_opt += base_ocn * 0.375;
+        }
+        if government == Government::COMMUNISM {
+            n_opt *= 2.0;
+        }
+        n_opt = n_opt.max(1.0);
+
+        let rank_corruption = if government == Government::COMMUNISM {
+            owner_cities.len() as f64 / (2.0 * n_opt)
+        } else {
+            let mut ranked: Vec<(i32, u32)> = owner_cities
+                .iter()
+                .map(|candidate| {
+                    let dist = palace.map_or(0, |cap| {
+                        self.map_distance(candidate.x, candidate.y, cap.x, cap.y)
+                    });
+                    (dist, candidate.id)
+                })
+                .collect();
+            ranked.sort_unstable();
+            let rank = ranked
+                .iter()
+                .position(|&(_, id)| id == city.id)
+                .unwrap_or(0) as f64;
+            if rank < n_opt {
+                rank / (2.0 * n_opt)
+            } else {
+                (2.0 * rank - n_opt) / (2.0 * n_opt)
+            }
+        };
+
+        let gov_dist_factor = if government == Government::DEMOCRACY {
+            0.5
+        } else if government == Government::FEUDALISM {
+            1.25
+        } else if government == Government::DESPOTISM {
+            1.5
+        } else if government == Government::COMMUNISM {
+            0.0
+        } else {
+            1.0
+        };
+
+        let has_courthouse = city.has_building(Building::COURTHOUSE);
+        let has_police = city.has_building(Building::POLICE_STATION);
+        let building_dist_mult =
+            if has_courthouse { 0.5 } else { 1.0 } * if has_police { 0.5 } else { 1.0 };
+
+        let max_d = ((self.map_wrap.width() + self.map_wrap.height()) as f64 / 4.0).max(1.0);
+        let dist_corruption = if gov_dist_factor == 0.0 {
+            0.0
+        } else if let Some(dist) = self.government_center_distance(city) {
+            (f64::from(dist) / (2.0 * max_d)) * gov_dist_factor * building_dist_mult
+        } else {
+            0.5 * gov_dist_factor
+        };
+
+        let mut rank_mult =
+            if has_courthouse { 0.75 } else { 1.0 } * if has_police { 0.75 } else { 1.0 };
+        if output_type.eq_ignore_ascii_case("Shield")
+            && (self.city_records.rapture_turns(city.id) > 0 || self.base_city_celebrating(city))
+        {
+            rank_mult *= 0.75;
+        }
+
+        let max_cap =
+            0.90 - if has_courthouse { 0.10 } else { 0.0 } - if has_police { 0.10 } else { 0.0 };
+        (dist_corruption + rank_corruption * rank_mult).clamp(0.0, max_cap)
+    }
+
+    fn apply_conquests_waste(
         &self,
         city: &City,
         produced: i32,
-        output_type: &str,
-        government: Government,
-        granted_tech: Option<Tech>,
+        output_index: usize,
+        waste_fraction: f64,
+        is_anarchy: bool,
     ) -> i32 {
         let settings = CityEconomySettings::campaign();
-        let (size_penalty, remaining) = if output_type.eq_ignore_ascii_case("Trade") {
+        let (size_penalty, remaining) = if output_index == 2 {
             let no_trade = settings.no_trade_size.min(settings.full_trade_size);
             let full_trade = settings.no_trade_size.max(settings.full_trade_size);
             let penalty = if city.size <= no_trade {
@@ -626,59 +698,58 @@ impl Simulation {
         } else {
             (0, produced)
         };
-        let distance_factor = self.city_rule_effect(
-            city,
-            EffectKind::OutputWasteByDistance,
-            None,
-            Some(output_type),
-            None,
-            false,
-            government,
-            granted_tech,
-        );
-        let mut waste_all = false;
-        let mut waste_level = self.city_rule_effect(
-            city,
-            EffectKind::OutputWaste,
-            None,
-            Some(output_type),
-            None,
-            false,
-            government,
-            granted_tech,
-        );
-        if remaining > 0 && distance_factor > 0 {
-            if let Some(distance) = self.government_center_distance(city) {
-                waste_level += distance_factor * distance / 100;
-            } else {
-                waste_all = true;
-            }
-        }
-        let mut waste = if waste_all {
-            remaining
-        } else if waste_level > 0 {
-            // Freeciv's C implementation performs this multiplication in
-            // the native int width. Keep that behavior for the synthetic
-            // city-manager sentinels as well as ordinary production values.
-            remaining.wrapping_mul(waste_level) / 100
-        } else {
+
+        let mut net = if output_index == 0 {
+            (produced - size_penalty).max(0)
+        } else if remaining <= 0 {
             0
+        } else {
+            let raw_waste =
+                ((f64::from(remaining) * waste_fraction).round() as i32).clamp(0, remaining);
+            let reduced_waste = (raw_waste - city.policemen()).max(0);
+            let max_waste = if is_anarchy {
+                remaining
+            } else {
+                (remaining - 1).max(0)
+            };
+            let waste = reduced_waste.min(max_waste);
+            (produced - size_penalty - waste).max(0)
         };
-        if !waste_all {
-            let reduction = self.city_rule_effect(
-                city,
-                EffectKind::OutputWastePct,
-                None,
-                Some(output_type),
-                None,
-                false,
-                government,
-                granted_tech,
-            );
-            waste -= waste * reduction / 100;
+
+        if output_index == 1
+            && matches!(
+                city.production,
+                Production::Building(building) if building.data().genus != Genus::Convert
+            )
+        {
+            net += city.civil_engineers() * 2;
         }
-        let waste = waste.clamp(0, remaining.max(0));
-        (produced - size_penalty - waste).max(0)
+        net
+    }
+
+    pub(in crate::sim) fn city_output_after_bonus(
+        &self,
+        city: &City,
+        produced: i32,
+        output_type: &str,
+        government: Government,
+        _granted_tech: Option<Tech>,
+    ) -> i32 {
+        let output_index = if output_type.eq_ignore_ascii_case("Food") {
+            0
+        } else if output_type.eq_ignore_ascii_case("Shield") {
+            1
+        } else {
+            2
+        };
+        let waste_fraction = self.conquests_waste_fraction(city, output_type, government);
+        self.apply_conquests_waste(
+            city,
+            produced,
+            output_index,
+            waste_fraction,
+            government == Government::ANARCHY,
+        )
     }
 
     pub(in crate::sim) fn city_growth_retention(&self, city: &City, shrinking: bool) -> i32 {

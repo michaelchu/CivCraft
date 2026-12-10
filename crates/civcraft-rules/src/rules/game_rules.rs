@@ -84,6 +84,20 @@ impl Difficulty {
             barbarian_attack_bonus: barbarians,
         }
     }
+
+    /// Conquests `DIFF` percentage of optimal cities for corruption/waste.
+    pub const fn optimal_city_percent(self) -> i32 {
+        match self {
+            Self::Chieftain => 100,
+            Self::Warlord => 95,
+            Self::Regent => 90,
+            Self::Monarch => 85,
+            Self::Emperor => 80,
+            Self::Demigod => 70,
+            Self::Deity => 60,
+            Self::Sid => 50,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

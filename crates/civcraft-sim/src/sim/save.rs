@@ -394,7 +394,8 @@ impl Simulation {
                     || city.history < 0
                     || invalid_culture
                     || city.specialists.iter().any(|&count| count < 0)
-                    || city.specialists.iter().sum::<i32>() > city.size
+                    || city.extra_specialists.iter().any(|&count| count < 0)
+                    || city.total_specialists() > city.size
                     || city
                         .foreign_citizens
                         .iter()

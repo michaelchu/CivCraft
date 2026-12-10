@@ -90,8 +90,38 @@ impl CityForecast {
 }
 
 impl City {
+    pub(crate) const SPECIALIST_COUNT: usize = 5;
+
     pub fn has_building(&self, building: Building) -> bool {
         self.buildings.contains(&building)
+    }
+
+    pub(crate) fn specialist_count(&self, index: usize) -> i32 {
+        match index {
+            0..=2 => self.specialists[index],
+            3..=4 => self.extra_specialists[index - 3],
+            _ => 0,
+        }
+    }
+
+    pub(in crate::sim) fn specialist_count_mut(&mut self, index: usize) -> Option<&mut i32> {
+        match index {
+            0..=2 => Some(&mut self.specialists[index]),
+            3..=4 => Some(&mut self.extra_specialists[index - 3]),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn total_specialists(&self) -> i32 {
+        self.specialists.iter().sum::<i32>() + self.extra_specialists.iter().sum::<i32>()
+    }
+
+    pub(crate) fn policemen(&self) -> i32 {
+        self.extra_specialists[0]
+    }
+
+    pub(crate) fn civil_engineers(&self) -> i32 {
+        self.extra_specialists[1]
     }
 }
 
@@ -143,7 +173,7 @@ impl Simulation {
                 trade.religion_outputs,
             )
         };
-        let (disorder, happy) = mood_profile.mood(city.specialists.iter().sum(), luxury);
+        let (disorder, happy) = mood_profile.mood(city.total_specialists(), luxury);
         CityManagerCandidateOutputs {
             food: yields.0,
             shields: yields.1,
@@ -406,7 +436,7 @@ impl Simulation {
             city.buildings.retain(|&built| built != building);
             city.forget_culture_building(building);
             self.ai.advisor_cache.memos().clear_connected_resources();
-            self.players[owner].gold += building.data().cost;
+            self.players[owner].gold += (building.data().cost / 4).max(1);
             if owner == HUMAN {
                 let message = format!(
                     "{} sold its {} to cover upkeep.",
