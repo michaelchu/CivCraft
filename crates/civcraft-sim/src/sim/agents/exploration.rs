@@ -720,7 +720,7 @@ impl Simulation {
             };
             // autoexplorer.c:explorer_goto sets this before the temporary
             // adv_follow_path activity, which restores this same destination.
-            self.goto_orders.set(id, goal);
+            self.set_goto_order(id, goal);
             self.follow_explorer_goal(&unit, goal);
             let Some(actor) = self.unit_by_id(id) else {
                 return ExploreResult::Dead;

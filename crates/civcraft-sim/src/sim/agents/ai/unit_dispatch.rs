@@ -91,7 +91,7 @@ impl Simulation {
             return "no_moves";
         }
         if Some(id) == pass.muster_guard {
-            self.goto_orders.cancel(id);
+            self.cancel_goto_order(id);
             self.fortify_unit(id);
             return "pass.muster_guard";
         }
@@ -256,7 +256,7 @@ impl Simulation {
                         .is_some_and(|target| self.run_ground_mission(unit, target))
                     {
                         self.ai.memory.ground_targets.remove(&id);
-                        self.goto_orders.cancel(id);
+                        self.cancel_goto_order(id);
                         self.run_auto_explorer(id);
                         return "fallback_explore";
                     }
@@ -270,14 +270,14 @@ impl Simulation {
                     .min_by_key(|c| self.map_distance(unit.x, unit.y, c.x, c.y))
                     .cloned()
                 {
-                    self.goto_orders.set(id, (target.x, target.y));
+                    self.set_goto_order(id, (target.x, target.y));
                     self.ai_goto_unit(id, (target.x, target.y), GotoTask::Attack);
                     "fallback_attack"
                 } else if owner == BARBARIANS {
                     self.wander_unit(id);
                     "wander"
                 } else {
-                    self.goto_orders.cancel(id);
+                    self.cancel_goto_order(id);
                     self.run_auto_explorer(id);
                     "fallback_explore"
                 }

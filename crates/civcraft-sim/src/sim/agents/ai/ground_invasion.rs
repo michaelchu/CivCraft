@@ -69,7 +69,7 @@ impl Simulation {
                 } else {
                     self.ai.memory.ground_targets.remove(&actor.id);
                 }
-                self.goto_orders.set(actor.id, goal);
+                self.set_goto_order(actor.id, goal);
                 self.follow_ground_invasion_path(actor.id, &path);
                 true
             }
@@ -87,7 +87,7 @@ impl Simulation {
                         .memory
                         .ground_targets
                         .insert(actor.id, objective.city);
-                    self.goto_orders.set(actor.id, goal);
+                    self.set_goto_order(actor.id, goal);
                     self.follow_ground_invasion_path(actor.id, &path);
                     return true;
                 }
@@ -105,7 +105,7 @@ impl Simulation {
                         return false;
                     };
                     self.ai.memory.ground_targets.remove(&actor.id);
-                    self.goto_orders.set(actor.id, port);
+                    self.set_goto_order(actor.id, port);
                     self.follow_ground_invasion_path(actor.id, &path);
                 }
                 if let Some(current) = self.unit_by_id(actor.id).cloned()
@@ -124,7 +124,7 @@ impl Simulation {
                     if let Some(boat_id) = boat_id
                         && self.board_specific_ship(actor.id, boat_id)
                     {
-                        self.goto_orders.cancel(actor.id);
+                        self.cancel_goto_order(actor.id);
                     }
                 }
                 true
@@ -518,7 +518,7 @@ impl Simulation {
                 return false;
             }
             if (boat.x, boat.y) == (ferry.x, ferry.y) {
-                self.goto_orders.set(id, goal);
+                self.set_goto_order(id, goal);
                 self.follow_ground_invasion_path(id, &target.path);
             } else {
                 self.ai_ferry_goto_waypoint(id, (boat.x, boat.y), goal);
@@ -534,7 +534,7 @@ impl Simulation {
             return true;
         }
         self.ai_guard_for_destination(id, goal.0, goal.1);
-        self.goto_orders.set(id, goal);
+        self.set_goto_order(id, goal);
         self.follow_ground_invasion_path(id, &target.path);
         true
     }
