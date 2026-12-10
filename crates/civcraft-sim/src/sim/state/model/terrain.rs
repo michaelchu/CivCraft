@@ -34,10 +34,13 @@ pub struct Tile {
     pub oil_platform: bool,
     pub owner: Option<usize>,
     pub border_city: Option<u32>,
-    pub last_seen_owner: Option<usize>,
-    pub seen: bool,
-    pub visible: bool,
-    pub stealth_visible: bool,
+    // Human-only view state (AD-8). Production code goes through
+    // environment/observed_map/human_view.rs; the fields stay here, in this
+    // order, because they are part of the saved Tile layout.
+    pub(in crate::sim) last_seen_owner: Option<usize>,
+    pub(in crate::sim) seen: bool,
+    pub(in crate::sim) visible: bool,
+    pub(in crate::sim) stealth_visible: bool,
     pub known_by: crate::sim::KnownBy,
 }
 
