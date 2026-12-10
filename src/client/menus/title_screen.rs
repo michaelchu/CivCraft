@@ -167,6 +167,8 @@ pub(crate) async fn title_screen(
     let mut saves_present = has_saves();
     // What X goes back to, while the Preferences screen is up.
     let mut before = None;
+    // Whether the Map Scroll Speed list is open.
+    let mut speeds_open = false;
     let mut trouble = String::new();
     loop {
         clear_background(BLACK);
@@ -200,7 +202,7 @@ pub(crate) async fn title_screen(
             continue;
         }
         if let Some(kept) = before {
-            let actions = menu.draw_preferences(*preferences);
+            let actions = menu.draw_preferences(*preferences, speeds_open);
             let action = actions
                 .into_iter()
                 .rev()
@@ -208,6 +210,11 @@ pub(crate) async fn title_screen(
                 .map(|(_, action)| action);
             match action {
                 Some(UiAction::Preference(change)) => preferences.apply(change),
+                Some(UiAction::ToggleScrollSpeeds) => speeds_open = !speeds_open,
+                Some(UiAction::PickScrollSpeed(change)) => {
+                    preferences.apply(change);
+                    speeds_open = false;
+                }
                 Some(UiAction::ClosePreferences(keep)) => {
                     if !keep {
                         *preferences = kept;
@@ -220,6 +227,9 @@ pub(crate) async fn title_screen(
                 }
                 _ if is_key_pressed(KeyCode::Enter) => before = None,
                 _ => {}
+            }
+            if before.is_none() {
+                speeds_open = false;
             }
             if before.is_none()
                 && *preferences != kept

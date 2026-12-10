@@ -381,6 +381,8 @@ impl Simulation {
                         Production::Building(_) => {}
                     }
                 }
+                // Whether the player still has to choose what comes next.
+                let mut choice_due = false;
                 if !self.advance_city_worklist(index) {
                     // The repeat preference keeps the finished unit in production; a
                     // governor would otherwise pick the next build.
@@ -391,9 +393,11 @@ impl Simulation {
                         && matches!(target, Production::Unit(kind)
                             if self.cities[index].size > kind.stats().pop_cost)
                         && self.can_produce(&self.cities[index], target);
+                    choice_due = !repeat;
                     if repeat {
                         // Nothing to change: the same unit goes on.
                     } else if let Some(next) = self.take_governor_choice(city_id) {
+                        choice_due = false;
                         self.cities[index].production = next;
                     } else if self.players[snapshot.owner].ai
                         || !self.can_produce(&self.cities[index], target)
@@ -401,6 +405,18 @@ impl Simulation {
                         self.cities[index].production =
                             self.choose_ai_production_mut(snapshot.owner, city_id);
                     }
+                }
+                // Civ III's Domestic Advisor asks what to build after a building;
+                // a unit goes on as the city's build orders say.
+                if let Production::Building(building) = target
+                    && choice_due
+                    && self.is_viewer(snapshot.owner)
+                {
+                    self.built_improvements_for_human
+                        .push(crate::sim::BuiltImprovement {
+                            city: crate::sim::CityId::new(city_id),
+                            building: building.data().name,
+                        });
                 }
             }
             let refresh = self.record_city_history(index);
@@ -879,6 +895,30 @@ mod upkeep_tests {
                     wonder: Building::INTELLIGENCE_AGENCY.data().name,
                 },
             ]
+        );
+    }
+
+    /// A finished building asks the client for the next build, unless the
+    /// worklist already says what comes next.
+    #[test]
+    fn finished_buildings_without_a_worklist_ask_for_the_next_build() {
+        let mut game = flat_game();
+        game.players[HUMAN].known = Tech::all().collect();
+        let city_id = game.cities[0].id;
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = 10_000;
+        game.process_player_cities(HUMAN);
+        game.cities[0].production = Production::Building(Building::BARRACKS);
+        game.cities[0].worklist = vec![Production::Building(Building::LIBRARY)];
+        game.cities[0].shields = 10_000;
+        game.process_player_cities(HUMAN);
+        assert!(game.cities[0].buildings.contains(&Building::BARRACKS));
+        assert_eq!(
+            std::mem::take(&mut game.built_improvements_for_human),
+            [crate::sim::BuiltImprovement {
+                city: crate::sim::CityId::new(city_id),
+                building: Building::GRANARY.data().name,
+            }]
         );
     }
 }

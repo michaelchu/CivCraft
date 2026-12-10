@@ -74,6 +74,8 @@ pub(in crate::client) use maps::map_view;
 pub(in crate::client) use maps::rivers;
 pub(in crate::client) use maps::world;
 mod reports;
+pub(in crate::client) use reports::advisor_popup;
+pub(in crate::client) use reports::advisor_prompts;
 pub(in crate::client) use reports::celebration;
 mod game_state;
 mod menus;
@@ -776,7 +778,7 @@ impl Game {
             actions.extend(self.draw_intro());
             return actions;
         }
-        if self.screens.overlay.is_council() {
+        if self.screens.overlay.dims_map() {
             draw_rectangle(
                 0.0,
                 0.0,
@@ -793,6 +795,7 @@ impl Game {
             Overlay::Outbreak => return self.draw_outbreak(assets),
             Overlay::Celebration => return self.draw_celebration(assets),
             Overlay::CityNotice => return self.draw_city_notice(assets),
+            Overlay::AdvisorPrompt => return self.draw_advisor_prompt(assets),
             Overlay::EraSplash => return self.draw_era_splash(assets),
             Overlay::WonderSplash => return self.draw_wonder_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),

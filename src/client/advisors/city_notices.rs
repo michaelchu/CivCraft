@@ -6,9 +6,18 @@ use std::collections::BTreeMap;
 
 use crate::sim::CityId;
 
+use super::advisor_popup::{Advisor, AdvisorPopup, Row, Span};
 use super::preferences_screen::Toggle;
-use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction, screen_height, screen_width, vec2};
-use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
+use super::script_text::{ANGRY, HAPPY};
+use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
+
+/// One of the Domestic Advisor's notices: its words and the face she wears,
+/// angry at disorder as in Civ III's `DISORDER_REPORT_*` popups.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::client) struct CityNotice {
+    pub(in crate::client) words: String,
+    pub(in crate::client) mood: usize,
+}
 
 /// A city's state as the notices compare it: its name, whether it is in
 /// disorder, and the Great Wonder it is building, if any.
@@ -53,7 +62,10 @@ impl Game {
                 self.presentation
                     .ceremonies
                     .city_notices
-                    .push_back(format!("Civil disorder has broken out in {}.", now.name));
+                    .push_back(CityNotice {
+                        words: format!("Civil disorder has broken out in {}.", now.name),
+                        mood: ANGRY,
+                    });
             }
             if let Some(wonder) = now.wonder
                 && was.is_none_or(|was| was.wonder != Some(wonder))
@@ -62,7 +74,10 @@ impl Game {
                 self.presentation
                     .ceremonies
                     .city_notices
-                    .push_back(format!("{} has begun work on {wonder}.", now.name));
+                    .push_back(CityNotice {
+                        words: format!("{} has begun work on {wonder}.", now.name),
+                        mood: HAPPY,
+                    });
             }
         }
     }
@@ -109,28 +124,26 @@ impl Game {
         let Some(notice) = self.presentation.ceremonies.city_notices.front() else {
             return vec![];
         };
-        let text = wrap(notice, 16, POPUP_TEXT_WIDTH);
-        let size = vec2(POPUP_TEXT_WIDTH + 24.0, 96.0 + text.len() as f32 * 19.0);
-        let panel = Rect::new(
-            (screen_width() - size.x) / 2.0,
-            (screen_height() - size.y) / 3.0,
-            size.x,
-            size.y,
-        );
-        assets.menu.frame(panel);
-        centred(
-            "Domestic Advisor",
-            vec2(panel.center().x, panel.y + 30.0),
-            24,
-            INK,
-        );
-        popup_text(panel, &text);
-        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
-        let mut actions = vec![(screen, UiAction::BlockMapClick)];
-        assets
-            .menu
-            .ok_cancel(panel, UiAction::CloseCityNotice, None, &mut actions);
-        actions
+        let rows = [Row {
+            centred: false,
+            spans: vec![Span::Words(notice.words.clone())],
+        }];
+        AdvisorPopup {
+            advisor: Advisor::Domestic,
+            mood: notice.mood,
+            era: self.human_era().index(),
+            rows: &rows,
+            pulldown: None,
+            labels: &[],
+            picked: 0,
+        }
+        .draw(
+            assets,
+            |_| UiAction::BlockMapClick,
+            UiAction::CloseCityNotice,
+            UiAction::BlockMapClick,
+            |_| UiAction::BlockMapClick,
+        )
     }
 }
 
@@ -141,6 +154,11 @@ mod tests {
 
     fn game() -> Game {
         Game::new(Simulation::new(crate::test_support::seeded_map()))
+    }
+
+    fn words(game: &Game) -> Vec<String> {
+        let notices = &game.presentation.ceremonies.city_notices;
+        notices.iter().map(|notice| notice.words.clone()).collect()
     }
 
     fn city(name: &str, disorder: bool, wonder: Option<&'static str>) -> CityState {
@@ -164,11 +182,15 @@ mod tests {
         ]);
         game.queue_city_notices(&before, &after);
         assert_eq!(
-            Vec::from(game.presentation.ceremonies.city_notices.clone()),
+            words(&game),
             vec![
                 "Civil disorder has broken out in Rome.".to_string(),
                 "Ur has begun work on Pyramids.".to_string(),
             ]
+        );
+        assert_eq!(
+            game.presentation.ceremonies.city_notices[0].mood, ANGRY,
+            "disorder angers the advisor"
         );
         // A city that was already in disorder, or already building the wonder, is not news.
         game.presentation.ceremonies.city_notices.clear();
@@ -201,7 +223,7 @@ mod tests {
         let after = BTreeMap::from([(CityId::new(1), city("Rome", true, Some("Pyramids")))]);
         game.queue_city_notices(&before, &after);
         assert_eq!(
-            Vec::from(game.presentation.ceremonies.city_notices.clone()),
+            words(&game),
             vec!["Rome has begun work on Pyramids.".to_string()]
         );
     }

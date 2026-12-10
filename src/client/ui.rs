@@ -287,6 +287,100 @@ pub(super) fn button_state(button: Rect) -> usize {
     }
 }
 
+/// Civ III's combo boxes, as the city governor draws them: the field from
+/// `interface/comboTopBar.pcx` with the arrow of `interface/comboButtons.pcx`,
+/// and a cream list that lights up under the pointer.
+const COMBO_LIST: Color = Color::new(1.0, 0.96, 0.86, 1.0);
+const COMBO_LIT: Color = Color::new(0.98, 0.76, 0.43, 1.0);
+/// The height of a closed combo box (its art's) and of each row of its list.
+pub(super) const COMBO_HEIGHT: f32 = 24.0;
+pub(super) const COMBO_ROW: f32 = 19.0;
+/// Room the arrow takes at the right of a combo box.
+pub(super) const COMBO_ARROW: f32 = 23.0;
+/// `comboTopBar.pcx` holds three 84 pixel pieces between magenta guide
+/// columns: the bevelled left end, a plain middle and the bevelled right end.
+const COMBO_PIECE: f32 = 84.0;
+const COMBO_PIECES: [f32; 3] = [1.0, 86.0, 171.0];
+
+/// The art of Civ III's combo boxes.
+pub(in crate::client) struct ComboArt {
+    bar: Texture2D,
+    arrows: Texture2D,
+}
+
+impl ComboArt {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+        Ok(Self {
+            bar: art(media, "interface/comboTopBar")?,
+            arrows: art(media, "interface/comboButtons")?,
+        })
+    }
+
+    /// The bar's ends at their own size and its middle stretched between
+    /// them, so a box of any width keeps its bevelled edges.
+    fn field(&self, hit: Rect) {
+        let end = (hit.w / 2.0).min(COMBO_PIECE).floor();
+        let piece = |left: f32, width: f32, at: f32, wide: f32| {
+            draw_texture_ex(
+                &self.bar,
+                at,
+                hit.y,
+                WHITE,
+                DrawTextureParams {
+                    source: Some(Rect::new(left, 0.0, width, COMBO_HEIGHT)),
+                    dest_size: Some(vec2(wide, hit.h)),
+                    ..Default::default()
+                },
+            );
+        };
+        piece(COMBO_PIECES[0], end, hit.x, end);
+        let middle = hit.w - end * 2.0;
+        if middle > 0.0 {
+            piece(COMBO_PIECES[1], COMBO_PIECE, hit.x + end, middle);
+        }
+        let right = COMBO_PIECES[2] + COMBO_PIECE - end;
+        piece(right, end, hit.right() - end, end);
+    }
+
+    /// A closed combo box over `hit`: `shown` centred beside the arrow,
+    /// which turns yellow under the pointer.
+    pub(super) fn draw(&self, hit: Rect, shown: &str) {
+        self.field(hit);
+        let room = hit.w - COMBO_ARROW - 6.0;
+        let shown = fit_text(shown, 16.0, room);
+        let centre = vec2(hit.x + (hit.w - COMBO_ARROW) / 2.0, hit.y + 17.0);
+        centred(&shown, centre, 16, DARK_INK);
+        let column = if hit.contains(ui_pointer()) {
+            21.0
+        } else {
+            1.0
+        };
+        let top = hit.y + ((hit.h - 20.0) / 2.0).floor();
+        sprite(
+            &self.arrows,
+            Rect::new(column, 1.0, 19.0, 20.0),
+            vec2(hit.right() - 22.0, top),
+        );
+    }
+}
+
+/// The thin dark edge round an open combo list, so it stands off what it
+/// covers. Drawn before the list's rows.
+pub(super) fn combo_edge(list: Rect) {
+    // A thin edge just outside the rows, which cover the list's own area.
+    let edge = Color::new(0.35, 0.33, 0.27, 1.0);
+    draw_rectangle_lines(list.x - 1.0, list.y, list.w + 2.0, list.h + 1.0, 1.0, edge);
+}
+
+/// One row of an open combo list, lit under the pointer or when `picked`.
+pub(super) fn combo_row(hit: Rect, label: &str, picked: bool) {
+    let lit = picked || hit.contains(ui_pointer());
+    let fill = if lit { COMBO_LIT } else { COMBO_LIST };
+    draw_rectangle(hit.x, hit.y, hit.w, hit.h, fill);
+    let label = fit_text(label, 15.0, hit.w - 4.0);
+    draw_text(&label, hit.x + 2.0, hit.y + 15.0, 15.0, DARK_INK);
+}
+
 /// A popup's text and choices are laid out by these.
 const POPUP_WIDTH: f32 = 440.0;
 const POPUP_LINE: f32 = 19.0;

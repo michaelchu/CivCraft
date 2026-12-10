@@ -18,7 +18,7 @@ fn address(titles: &[&str], roll: u64, name: impl FnOnce() -> String) -> String 
 
 /// A fresh random number. Each `RandomState` gets new keys, so nothing
 /// seeded by the campaign is drawn from.
-fn random_roll() -> u64 {
+pub(in crate::client) fn random_roll() -> u64 {
     use std::hash::BuildHasher;
     std::collections::hash_map::RandomState::new().hash_one(0_u8)
 }
@@ -52,6 +52,7 @@ impl Game {
         self.open_wonder_splash();
         self.open_celebration();
         self.open_city_notice();
+        self.open_advisor_prompt();
         self.open_build_order_city();
         if self.screens.overlay != Overlay::None || self.turn_busy() {
             return;

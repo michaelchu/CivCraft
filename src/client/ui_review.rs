@@ -113,6 +113,10 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "era-splash",
     "wonder-splash",
     "city-shared-tiles",
+    "research-prompt",
+    "research-prompt-list",
+    "production-prompt",
+    "preferences-scroll-speed",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -211,6 +215,7 @@ pub(crate) mod scenes {
     pub(crate) const FOREIGN_DETAILS: usize = scene("foreign-details");
     pub(crate) const MAIN_MENU: usize = scene("main-menu");
     pub(crate) const PREFERENCES: usize = scene("preferences");
+    pub(crate) const PREFERENCES_SCROLL_SPEED: usize = scene("preferences-scroll-speed");
     pub(crate) const ESPIONAGE: usize = scene("espionage");
     pub(crate) const HISTOGRAPH: usize = scene("histograph");
     pub(crate) const HISTOGRAPH_POWER: usize = scene("histograph-power");
@@ -240,6 +245,9 @@ pub(crate) mod scenes {
     pub(crate) const ERA_SPLASH: usize = scene("era-splash");
     pub(crate) const WONDER_SPLASH: usize = scene("wonder-splash");
     pub(crate) const CITY_SHARED_TILES: usize = scene("city-shared-tiles");
+    pub(crate) const RESEARCH_PROMPT: usize = scene("research-prompt");
+    pub(crate) const RESEARCH_PROMPT_LIST: usize = scene("research-prompt-list");
+    pub(crate) const PRODUCTION_PROMPT: usize = scene("production-prompt");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -455,6 +463,10 @@ impl Game {
             scenes::ADVISOR_CULTURE => self.perform_action(UiAction::ToggleCultureList),
             scenes::MAIN_MENU => self.perform_action(UiAction::ToggleMenu),
             scenes::PREFERENCES => self.perform_action(UiAction::MenuPage(MenuPage::Preferences)),
+            scenes::PREFERENCES_SCROLL_SPEED => {
+                self.perform_action(UiAction::MenuPage(MenuPage::Preferences));
+                self.perform_action(UiAction::ToggleScrollSpeeds);
+            }
             scenes::FOREIGN_TRADES | scenes::FOREIGN_DETAILS => {
                 self.sim.review_fixture().trade(false);
                 self.perform_action(UiAction::ToggleForeignList);
@@ -577,6 +589,22 @@ impl Game {
             scenes::ERA_SPLASH => {
                 self.sim.review_fixture().modern_era();
                 self.presentation.ceremonies.seen_era = crate::rules::TechEra::Industrial;
+                return;
+            }
+            scenes::RESEARCH_PROMPT | scenes::RESEARCH_PROMPT_LIST => {
+                self.sim.review_fixture().opening_research();
+                self.ask_first_research();
+                self.open_advisor_prompt();
+                self.presentation.ceremonies.prompt.open = scene == scenes::RESEARCH_PROMPT_LIST;
+                return;
+            }
+            scenes::PRODUCTION_PROMPT => {
+                let city = sources.ids.0;
+                self.queue_prompt(super::advisor_prompts::Prompt::Production {
+                    city,
+                    built: "Granary",
+                });
+                self.open_advisor_prompt();
                 return;
             }
             scenes::WONDER_SPLASH => {

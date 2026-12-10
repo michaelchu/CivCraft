@@ -84,7 +84,7 @@ fn picture_size(window: Vec2, below: f32) -> Vec2 {
 }
 
 impl Game {
-    fn human_era(&self) -> TechEra {
+    pub(in crate::client) fn human_era(&self) -> TechEra {
         self.sim
             .music_cue_view(HUMAN)
             .map_or(TechEra::Ancient, |view| view.era)

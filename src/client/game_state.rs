@@ -15,6 +15,8 @@ pub(crate) struct Shell {
     pub(crate) preferences: Preferences,
     /// What X on the Preferences screen goes back to.
     pub(super) preferences_before: Preferences,
+    /// Whether the Map Scroll Speed list is open.
+    pub(super) scroll_speeds_open: bool,
     /// Set for the program's loop to act on.
     pub(crate) app_request: Option<AppRequest>,
     pub(super) save_dialog: Option<saves::SaveDialog>,
@@ -30,6 +32,7 @@ impl Shell {
             menu_page: MenuPage::Main,
             preferences: Preferences::default(),
             preferences_before: Preferences::default(),
+            scroll_speeds_open: false,
             app_request: None,
             save_dialog: None,
             toast: Toast::starting_after(last_notification_id),
@@ -149,6 +152,8 @@ impl Presentation {
                 outbreak_choice: 1,
                 city_notices: Default::default(),
                 build_order_cities: Default::default(),
+                prompts: Default::default(),
+                prompt: Default::default(),
                 city_states: None,
             },
             unit_audio: Default::default(),
@@ -221,9 +226,13 @@ pub(super) struct Ceremonies {
     pub(super) capture_choice: usize,
     pub(super) outbreak_choice: usize,
     /// Disorder and Great Wonder notices from the Domestic Advisor, oldest first.
-    pub(super) city_notices: std::collections::VecDeque<String>,
+    pub(super) city_notices: std::collections::VecDeque<super::city_notices::CityNotice>,
     /// Cities that finished a unit and are waiting for their build orders to be set.
     pub(super) build_order_cities: std::collections::VecDeque<CityId>,
+    /// The advisors' questions about research and production, oldest first.
+    pub(super) prompts: std::collections::VecDeque<super::advisor_prompts::Prompt>,
+    /// The open question's answers so far.
+    pub(super) prompt: super::advisor_prompts::PromptState,
     /// Each city's state when the last turn ended, to tell what has changed since.
     pub(super) city_states:
         Option<std::collections::BTreeMap<CityId, super::city_notices::CityState>>,

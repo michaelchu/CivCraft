@@ -106,6 +106,10 @@ impl Game {
             self.queue_city_notices(&previous, &before);
         }
         let offering_before = self.offering_leaders();
+        let researching_before = self
+            .sim
+            .research_progress_view(crate::sim::HUMAN)
+            .map(|progress| progress.researching);
         let autosave = prepared.outcome.commit(&mut self.sim);
         // A proposal that arrived this turn opens the diplomacy screen at the
         // table once the turn has played out (see `open_due_popup`); one
@@ -120,6 +124,7 @@ impl Game {
         self.queue_city_notices(&before, &after);
         self.presentation.ceremonies.city_states = Some(after);
         self.queue_wonder_splashes();
+        self.queue_turn_prompts(researching_before);
         let built = self.sim.take_built_units();
         let new_unit = built.first().map(|built| built.unit);
         if self.shell.preferences.is_on(Toggle::BuildOrders) {

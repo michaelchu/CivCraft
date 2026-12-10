@@ -74,6 +74,8 @@ pub(super) enum Overlay {
     Outbreak,
     Celebration,
     CityNotice,
+    /// An advisor's question about research or production.
+    AdvisorPrompt,
     EraSplash,
     WonderSplash,
     Religion,
@@ -114,7 +116,13 @@ impl Overlay {
         )
     }
 
-    /// Overlays drawn as a dimmed panel above the world map.
+    /// Overlays that dim the world map behind them. Civ III's advisor popups
+    /// (the captured city, the outbreak) leave it lit.
+    pub(super) fn dims_map(self) -> bool {
+        self.is_council() && !matches!(self, Self::Capture | Self::Outbreak)
+    }
+
+    /// Overlays drawn as a panel above the world map that take every key.
     pub(super) fn is_council(self) -> bool {
         matches!(
             self,

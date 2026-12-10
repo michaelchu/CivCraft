@@ -775,7 +775,9 @@ impl Simulation {
         self.invalidate_stable_city_advice_for_owner(owner);
         let era_before = self.research_era(owner);
         let was_researching = self.players[owner].researching == tech;
-        if self.players[owner].ai && was_researching {
+        // techtools.c:found_new_tech keeps a finished project's overflow free
+        // to put into any advance this turn, for every research owner.
+        if was_researching {
             self.ai
                 .memory
                 .free_bulbs

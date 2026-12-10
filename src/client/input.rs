@@ -233,6 +233,17 @@ impl Game {
             );
             return true;
         }
+        if self.screens.overlay == Overlay::AdvisorPrompt {
+            let step =
+                i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
+            self.prompt_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+                step,
+                mouse_wheel().1,
+            );
+            return true;
+        }
         if self.screens.overlay == Overlay::CityNotice {
             self.city_notice_keys(
                 is_key_pressed(KeyCode::Enter),

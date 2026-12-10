@@ -1,10 +1,12 @@
 //! Civ III's City Governor popup, shown over the city screen.
 
 use super::{
-    Assets, Color, Game, Rect, UiAction, Vec2, draw_rectangle, draw_rectangle_lines, draw_text,
-    screen_height, screen_width, ui_pointer, vec2,
+    Assets, Color, Game, Rect, UiAction, Vec2, draw_rectangle_lines, draw_text, screen_height,
+    screen_width, vec2,
 };
-use crate::client::ui::{DARK_INK, centred, sprite, wrap};
+use crate::client::ui::{
+    COMBO_HEIGHT, COMBO_ROW, DARK_INK, centred, combo_edge, combo_row, sprite, wrap,
+};
 use crate::sim::{
     Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind, Scope,
 };
@@ -152,13 +154,8 @@ impl GovernorWords {
 /// The popup inside its 1024x768 background.
 const PANEL: Rect = Rect::new(172.0, 83.0, 678.0, 621.0);
 const ROW: f32 = 30.0;
-const CHOICE: f32 = 19.0;
 const SELECTED_TAB: Color = Color::new(0.07, 0.42, 0.62, 1.0);
-const BOX: Color = Color::new(0.74, 0.72, 0.62, 1.0);
-const BOX_EDGE: Color = Color::new(0.45, 0.43, 0.35, 1.0);
-const LIST: Color = Color::new(1.0, 0.96, 0.86, 1.0);
 const EDGE: Color = Color::new(0.12, 0.33, 0.2, 1.0);
-const LIT: Color = Color::new(0.98, 0.76, 0.43, 1.0);
 
 impl Game {
     pub(in crate::client) fn draw_city_governor(
@@ -190,17 +187,9 @@ impl Game {
             let hit = Rect::new(origin.x + x, origin.y + 124.0, 76.0, 20.0);
             actions.push((hit, UiAction::GovernorTab(page == 1)));
         }
-        // Plain, or yellow under the pointer.
-        let arrow = |x: f32, y: f32, lit: bool| {
-            let column = if lit { 21.0 } else { 1.0 };
-            sprite(&art.pulldown, Rect::new(column, 1.0, 19.0, 20.0), at(x, y));
-        };
         let dropdown = |x: f32, y: f32, shown: &str| {
-            let hit = Rect::new(origin.x + x, origin.y + y, 199.0, 22.0);
-            draw_rectangle(hit.x, hit.y, hit.w, hit.h, BOX);
-            draw_rectangle_lines(hit.x, hit.y, hit.w, hit.h, 1.0, BOX_EDGE);
-            centred(shown, at(x + 88.0, y + 16.0), 16, DARK_INK);
-            arrow(x + 179.0, y + 1.0, hit.contains(ui_pointer()));
+            let hit = Rect::new(origin.x + x, origin.y + y, 199.0, COMBO_HEIGHT);
+            art.combo.draw(hit, shown);
             hit
         };
 
@@ -245,7 +234,7 @@ impl Game {
         let Some(place) = rows.iter().position(|&shown| shown == row) else {
             return;
         };
-        let top = 197.0 + place as f32 * ROW;
+        let top = 175.0 + COMBO_HEIGHT + place as f32 * ROW;
         let x = if cities { 618.0 } else { 358.0 };
         // A click anywhere else only puts the list away.
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
@@ -255,12 +244,12 @@ impl Game {
         } else {
             words.choices(row)
         };
+        let height = labels.len() as f32 * COMBO_ROW;
+        combo_edge(Rect::new(origin.x + x, origin.y + top, 199.0, height));
         for (choice, label) in labels.iter().enumerate() {
-            let y = top + choice as f32 * CHOICE;
-            let hit = Rect::new(origin.x + x, origin.y + y, 199.0, CHOICE);
-            let lit = hit.contains(ui_pointer());
-            draw_rectangle(hit.x, hit.y, hit.w, hit.h, if lit { LIT } else { LIST });
-            text(label, x + 2.0, y + 15.0, DARK_INK);
+            let y = top + choice as f32 * COMBO_ROW;
+            let hit = Rect::new(origin.x + x, origin.y + y, 199.0, COMBO_ROW);
+            combo_row(hit, label, false);
             let mut changed = draft;
             changed.open = None;
             if cities {

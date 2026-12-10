@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 /// The columns of the advisors' portrait sheets.
 pub(in crate::client) const HAPPY: usize = 0;
-const ANGRY: usize = 1;
+pub(in crate::client) const ANGRY: usize = 1;
 pub(in crate::client) const SAD: usize = 2;
 const SURPRISED: usize = 3;
 
@@ -132,12 +132,7 @@ pub(in crate::client) fn advice(text: &str) -> HashMap<String, Line> {
         let Some(speaker) = rows.next_if(|row| row.starts_with("#advisor ")) else {
             continue;
         };
-        let mood = match speaker.split_whitespace().last() {
-            Some("Angry") => ANGRY,
-            Some("Sad") => SAD,
-            Some("Surprised") => SURPRISED,
-            _ => HAPPY,
-        };
+        let mood = mood(speaker.split_whitespace().nth(2));
         let words: Vec<_> = std::iter::from_fn(|| {
             rows.next_if(|row| !row.is_empty() && !row.starts_with(['#', ';']))
         })
@@ -150,12 +145,35 @@ pub(in crate::client) fn advice(text: &str) -> HashMap<String, Line> {
     lines
 }
 
+/// Who speaks a popup: an advisor's name, such as `Science`, and the mood
+/// they wear, as a column of their portrait sheet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::client) struct Speaker {
+    pub(in crate::client) advisor: String,
+    pub(in crate::client) mood: usize,
+}
+
 /// A popup of a script file: its caption, its words and the choices listed.
 #[derive(Default)]
 pub(in crate::client) struct Popup {
     pub(in crate::client) caption: String,
+    /// The advisor of its `#advisor` line, if it has one.
+    pub(in crate::client) speaker: Option<Speaker>,
     pub(in crate::client) words: String,
     pub(in crate::client) items: Vec<String>,
+    /// The choice its `#active` line picks first.
+    pub(in crate::client) active: Option<usize>,
+}
+
+/// The column of a mood word in an `#advisor` line; none or an unknown one is
+/// the happy face.
+fn mood(word: Option<&str>) -> usize {
+    match word.map(str::to_ascii_lowercase).as_deref() {
+        Some("angry") => ANGRY,
+        Some("sad") => SAD,
+        Some("surprised") => SURPRISED,
+        _ => HAPPY,
+    }
 }
 
 pub(in crate::client) fn popup(text: &str, tag: &str) -> Popup {
@@ -172,6 +190,14 @@ pub(in crate::client) fn popup(text: &str, tag: &str) -> Popup {
     {
         if let Some(caption) = line.strip_prefix("#caption ") {
             popup.caption = caption.to_owned();
+        } else if let Some(speaker) = line.strip_prefix("#advisor ") {
+            let mut words = speaker.split_whitespace();
+            popup.speaker = words.next().map(|advisor| Speaker {
+                advisor: advisor.to_owned(),
+                mood: mood(words.next()),
+            });
+        } else if let Some(active) = line.strip_prefix("#active ") {
+            popup.active = active.trim().parse().ok();
         } else if line == "#itemlist" {
             listing = true;
         } else if line.starts_with(['#', ';']) {
@@ -206,6 +232,18 @@ mod tests {
             ("Kinds", "Choose one.")
         );
         assert_eq!(popup(text, "ASK").items, ["Aye.", "Nay."]);
+    }
+
+    #[test]
+    fn a_popup_names_its_advisor_mood_and_first_choice() {
+        let text = "#ASK\r\n#map_center 1\r\n#advisor Science Sad\r\n#text\r\nWhat now?\r\n\
+                    #itemlist\r\nThis.\r\nThat.\r\n#active 1\r\n\r\n\
+                    #PLAIN\r\n#advisor Domestic\r\nOK.\r\n";
+        let ask = popup(text, "ASK");
+        let speaker = ask.speaker.expect("an advisor speaks");
+        assert_eq!((speaker.advisor.as_str(), speaker.mood), ("Science", SAD));
+        assert_eq!((ask.words.as_str(), ask.active), ("What now?", Some(1)));
+        assert_eq!(popup(text, "PLAIN").speaker.map(|s| s.mood), Some(HAPPY));
     }
 
     #[test]

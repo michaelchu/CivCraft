@@ -216,6 +216,17 @@ pub struct BuiltUnit {
     pub unit: UnitId,
 }
 
+/// One of our cities finishing a building and needing its next build chosen,
+/// reported to the client once. A city that went on to its worklist or whose
+/// governor picked the next build needs no choice and is not reported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltImprovement {
+    /// The city that built it.
+    pub city: CityId,
+    /// The building's catalog name.
+    pub building: &'static str,
+}
+
 /// One of our cities finishing a Great or Small Wonder, reported to the client once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltWonder {
@@ -250,6 +261,8 @@ pub struct Simulation {
     built_units_for_human: Vec<BuiltUnit>,
     /// Our cities that finished a wonder since the client last took the list. Not saved.
     built_wonders_for_human: Vec<BuiltWonder>,
+    /// Our cities that finished a building and await their next order. Not saved.
+    built_improvements_for_human: Vec<BuiltImprovement>,
     /// Client preferences that change how our cities pick their orders. Not saved;
     /// the client sets them before each action and turn.
     human_build_preferences: HumanBuildPreferences,
@@ -530,6 +543,7 @@ impl Simulation {
             completed_wonders: Vec::new(),
             built_units_for_human: Vec::new(),
             built_wonders_for_human: Vec::new(),
+            built_improvements_for_human: Vec::new(),
             human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),
             nation_scores: vec![NationScore::default(); players.len()],

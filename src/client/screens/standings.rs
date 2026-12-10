@@ -25,7 +25,8 @@ pub(in crate::client) struct StandingsArt {
     exit: Texture2D,
     /// Civ III's `#LABELS`.
     labels: Vec<String>,
-    /// The United Nations and capture popups, by their `script.txt` tags.
+    /// The United Nations, capture, outbreak and advisor question popups, by
+    /// their `script.txt` tags.
     popups: HashMap<&'static str, script_text::Popup>,
 }
 
@@ -51,6 +52,9 @@ impl StandingsArt {
                 "WE_CAPTURE_CITY_GOLD",
                 "SEIZE_CITY_WITH_WONDER",
                 "VERBOSE_DISEASE_TERRAIN",
+                super::advisor_prompts::PROMPT_TAGS[0],
+                super::advisor_prompts::PROMPT_TAGS[1],
+                super::advisor_prompts::PROMPT_TAGS[2],
             ]
             .map(|tag| (tag, script_text::popup(&script, tag)))
             .into(),

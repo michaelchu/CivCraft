@@ -83,6 +83,7 @@ impl MenuArt {
     pub(in crate::client) fn draw_preferences(
         &self,
         preferences: Preferences,
+        speeds_open: bool,
     ) -> Vec<(Rect, UiAction)> {
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
         draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);
@@ -95,6 +96,10 @@ impl MenuArt {
             Some(UiAction::ClosePreferences(false)),
             &mut actions,
         );
+        if speeds_open {
+            self.preferences
+                .draw_scroll_speeds(preferences, origin, &mut actions);
+        }
         actions
     }
 
@@ -220,7 +225,7 @@ impl Game {
 
     pub(in crate::client) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
         if self.shell.menu_page == MenuPage::Preferences {
-            return art.draw_preferences(self.shell.preferences);
+            return art.draw_preferences(self.shell.preferences, self.shell.scroll_speeds_open);
         }
         let (panel, mut actions) = popup_panel(art, PANEL);
         let mouse = ui_pointer();

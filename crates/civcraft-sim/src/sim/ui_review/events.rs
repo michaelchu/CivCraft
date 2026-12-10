@@ -44,6 +44,16 @@ impl ReviewFixture<'_> {
             .collect();
     }
 
+    /// The player knows no advance yet and has no research goal, as at the
+    /// start of a game.
+    pub fn opening_research(&mut self) {
+        let player = &mut self.0.players[HUMAN];
+        player.known.clear();
+        player.research_goal = crate::rules::Tech::UNSET;
+        player.researching = crate::rules::Tech::BRONZE_WORKING;
+        player.research = 0;
+    }
+
     /// A finished game whose score is high or low.
     pub fn finished(&mut self, well: bool) {
         let sim = &mut self.0;

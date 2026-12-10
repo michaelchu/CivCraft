@@ -1,30 +1,12 @@
 //! The report that disease has struck one of our cities.
 
+use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
+use super::advisor_prompts::wise_men;
 use super::{Assets, Game, Rect, UiAction};
-use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 use crate::sim::CityId;
 
 const OURS: &str = "$RULER_TITLE1, the people of $CITY0 are dying of disease. \
                     The surrounding $TERRAIN3 may be unhealthy.";
-
-/// Civ III's wording as one paragraph: brackets only mark emphasis, a link
-/// shows its text, and the names go where their placeholders stand.
-fn report(words: &str, city: &str, terrain: &str, ruler: &str) -> String {
-    let mut text = words
-        .replace(['[', ']', '^'], "")
-        .replace("$RULER_TITLE1", ruler)
-        .replace("$CITY0", city)
-        .replace("$TERRAIN3", terrain)
-        .replace("$WISEMEN2", "wise men");
-    while let Some(start) = text.find("$LINK<") {
-        let Some(end) = text[start..].find('>').map(|end| start + end) else {
-            break;
-        };
-        let shown = text[start + 6..end].split('=').next().unwrap_or_default();
-        text = format!("{}{shown}{}", &text[..start], &text[end + 1..]);
-    }
-    text
-}
 
 impl Game {
     pub(in crate::client) fn draw_outbreak(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -40,8 +22,14 @@ impl Game {
             .filter(|popup| !popup.words.is_empty());
         let words = popup.map_or(OURS, |popup| &popup.words);
         let ruler = self.ruler_title();
-        let paragraph = report(words, &city, outbreak.terrain.name(), &ruler);
-        let text = wrap(&paragraph, 16, POPUP_TEXT_WIDTH);
+        let era = self.human_era().index();
+        let values = [
+            ("$RULER_TITLE1", ruler.as_ref()),
+            ("$CITY0", city.as_str()),
+            ("$TERRAIN3", outbreak.terrain.name()),
+            ("$WISEMEN2", wise_men(era, 0)),
+        ];
+        let rows = rows(words, &values, "");
         let labels: Vec<&str> = ["Zoom to city.", "Continue."]
             .into_iter()
             .enumerate()
@@ -51,28 +39,48 @@ impl Game {
                     .map_or(ours, String::as_str)
             })
             .collect();
-        choice_popup(
-            &assets.menu,
-            &city,
-            &text,
-            &labels,
-            self.presentation.ceremonies.outbreak_choice,
+        let (advisor, mood) = speaker_of(popup, Advisor::Domestic);
+        let picked = self.presentation.ceremonies.outbreak_choice;
+        AdvisorPopup {
+            advisor,
+            mood,
+            era,
+            rows: &rows,
+            pulldown: None,
+            labels: &labels,
+            picked,
+        }
+        .draw(
+            assets,
             UiAction::OutbreakChoice,
-            UiAction::AnswerOutbreak(self.presentation.ceremonies.outbreak_choice == 0),
+            UiAction::AnswerOutbreak(picked == 0),
+            UiAction::BlockMapClick,
+            |_| UiAction::BlockMapClick,
         )
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::advisor_popup::Span;
     use super::*;
 
     #[test]
-    fn the_report_names_the_city_and_terrain_and_shows_link_text() {
+    fn the_report_names_the_city_and_terrain_and_links_the_disease() {
         let words = "$RULER_TITLE1, [$CITY0] has $LINK<disease=GCON_Disease> from $TERRAIN3.";
+        let values = [
+            ("$RULER_TITLE1", "Caesar"),
+            ("$CITY0", "Veii"),
+            ("$TERRAIN3", "Jungle"),
+        ];
+        let spans = &rows(words, &values, "")[0].spans;
         assert_eq!(
-            report(words, "Veii", "Jungle", "Caesar"),
-            "Caesar, Veii has disease from Jungle."
+            spans,
+            &[
+                Span::Words("Caesar, Veii has ".to_owned()),
+                Span::Link("disease".to_owned()),
+                Span::Words(" from Jungle.".to_owned()),
+            ]
         );
     }
 }

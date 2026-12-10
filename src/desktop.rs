@@ -186,11 +186,13 @@ pub async fn run_desktop() {
                 remember_world(&chosen);
                 world = chosen.world;
                 let map = world.generate(chosen.seed);
-                Game::from_client_simulation(sim::ClientSimulation::new_chosen(
+                let mut game = Game::from_client_simulation(sim::ClientSimulation::new_chosen(
                     map,
                     &chosen.roster,
                     chosen.rules,
-                ))
+                ));
+                game.ask_first_research();
+                game
             }
         }
     };
@@ -297,7 +299,9 @@ pub async fn run_desktop() {
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
                             sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        game.replace_campaign(Game::from_client_simulation(simulation));
+                        let mut next = Game::from_client_simulation(simulation);
+                        next.ask_first_research();
+                        game.replace_campaign(next);
                         buttons.clear();
                     }
                     // Backing out of the setup screens keeps this game.
@@ -321,7 +325,9 @@ pub async fn run_desktop() {
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
                             sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        game.replace_campaign(Game::from_client_simulation(simulation));
+                        let mut next = Game::from_client_simulation(simulation);
+                        next.ask_first_research();
+                        game.replace_campaign(next);
                     }
                     Err(error) => {
                         game.notify_important(format!("Could not open the main menu. {error}"));

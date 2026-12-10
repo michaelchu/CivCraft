@@ -3,8 +3,13 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::{Color, Rect, Texture2D, UiAction, Vec2, draw_text, measure_cached, ui_pointer, vec2};
-use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
+use super::{
+    Color, Rect, Texture2D, UiAction, Vec2, draw_text, measure_cached, screen_height, screen_width,
+    ui_pointer, vec2,
+};
+use crate::client::ui::{
+    COMBO_HEIGHT, COMBO_ROW, DARK_INK, SCREEN_SIZE, centred, combo_edge, combo_row, sprite,
+};
 
 const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
 
@@ -104,15 +109,15 @@ pub(crate) enum Change {
     Toggle(Toggle),
     ToggleSound(Channel),
     SetVolume(Channel, u8),
-    CycleScrollSpeed,
+    SetScrollSpeed(u8),
 }
 
 impl Preferences {
     pub(in crate::client) fn apply(&mut self, change: Change) {
         match change {
             Change::ToggleAutosave => self.autosave = !self.autosave,
-            Change::CycleScrollSpeed => {
-                self.scroll_speed = (self.scroll_speed + 1) % SCROLL_SPEEDS.len() as u8;
+            Change::SetScrollSpeed(speed) => {
+                self.scroll_speed = speed.min(SCROLL_SPEEDS.len() as u8 - 1);
             }
             Change::Toggle(toggle) => {
                 let on = self.option(toggle);
@@ -250,6 +255,7 @@ fn box_change(word: usize) -> Option<Change> {
 
 pub(in crate::client) struct PreferencesArt {
     background: Texture2D,
+    combo: crate::client::ui::ComboArt,
     /// Empty, hovered and ticked.
     checks: Texture2D,
     pub(in crate::client) scroll: Texture2D,
@@ -266,6 +272,7 @@ impl PreferencesArt {
         };
         Ok(Self {
             background: texture("civ3PTW/Art/interface/x_pref background.pcx")?,
+            combo: crate::client::ui::ComboArt::load(media)?,
             checks: texture("Conquests/Art/3checkboxes-USE.pcx")?,
             scroll: chrome.scroll.clone(),
             words: Words::read(&super::script_text::read(media, "labels.txt")?),
@@ -340,14 +347,13 @@ impl PreferencesArt {
             let change = Change::ToggleSound(channel);
             check(centre, words.get(31 + row), !muted, Some(change));
         }
-        // Map Scroll Speed is a list; clicking its box steps to the next choice.
+        // Map Scroll Speed is the city governor's combo box, over the box the
+        // background art draws for it.
         centred(words.get(0), origin + vec2(794.0, 218.0), 15, DARK_INK);
-        let speed = SCROLL_SPEEDS[usize::from(preferences.scroll_speed) % SCROLL_SPEEDS.len()].0;
-        centred(speed, origin + vec2(785.0, 241.0), 15, DARK_INK);
-        actions.push((
-            Rect::new(origin.x + 715.0, origin.y + 230.0, 140.0, 22.0),
-            UiAction::Preference(Change::CycleScrollSpeed),
-        ));
+        let picked = usize::from(preferences.scroll_speed) % SCROLL_SPEEDS.len();
+        let field = speed_field(origin);
+        self.combo.draw(field, SCROLL_SPEEDS[picked].0);
+        actions.push((field, UiAction::ToggleScrollSpeeds));
 
         for (row, (channel, _, volume)) in sliders.into_iter().enumerate() {
             let top = origin.y + 552.0 + 30.0 * row as f32;
@@ -385,6 +391,35 @@ impl PreferencesArt {
             }
         }
     }
+
+    /// The open Map Scroll Speed list, drawn over everything else on the
+    /// screen, O and X included.
+    pub(in crate::client) fn draw_scroll_speeds(
+        &self,
+        preferences: Preferences,
+        origin: Vec2,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
+        let field = speed_field(origin);
+        let picked = usize::from(preferences.scroll_speed) % SCROLL_SPEEDS.len();
+        // A click anywhere else closes the list, as the governor's does.
+        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
+        actions.push((screen, UiAction::ToggleScrollSpeeds));
+        let height = SCROLL_SPEEDS.len() as f32 * COMBO_ROW;
+        combo_edge(Rect::new(field.x, field.bottom(), field.w, height));
+        for (index, (label, _)) in SCROLL_SPEEDS.iter().enumerate() {
+            let y = field.bottom() + index as f32 * COMBO_ROW;
+            let hit = Rect::new(field.x, y, field.w, COMBO_ROW);
+            combo_row(hit, label, index == picked);
+            let speed = Change::SetScrollSpeed(index as u8);
+            actions.push((hit, UiAction::PickScrollSpeed(speed)));
+        }
+    }
+}
+
+/// Map Scroll Speed's combo box, over the box the background art draws for it.
+fn speed_field(origin: Vec2) -> Rect {
+    Rect::new(origin.x + 716.0, origin.y + 225.0, 154.0, COMBO_HEIGHT)
 }
 
 #[cfg(test)]
@@ -459,15 +494,15 @@ mod tests {
     }
 
     #[test]
-    fn map_scroll_speed_cycles_and_sets_the_pan_step() {
+    fn the_picked_map_scroll_speed_sets_the_pan_step() {
         let mut preferences = Preferences::default();
         assert_eq!(preferences.pan_step(), 0.5);
-        preferences.apply(Change::CycleScrollSpeed);
+        preferences.apply(Change::SetScrollSpeed(2));
         assert_eq!(preferences.pan_step(), 1.0);
-        preferences.apply(Change::CycleScrollSpeed);
+        preferences.apply(Change::SetScrollSpeed(0));
         assert_eq!(preferences.pan_step(), 0.25);
-        preferences.apply(Change::CycleScrollSpeed);
-        assert_eq!(preferences.pan_step(), 0.5);
+        preferences.apply(Change::SetScrollSpeed(9));
+        assert_eq!(preferences.pan_step(), 1.0);
     }
 
     #[test]

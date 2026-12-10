@@ -623,3 +623,26 @@ fn goal_branch_of_a_non_advance_is_empty() {
         );
     }
 }
+
+/// Mirrors `techtools.c:found_new_tech`, which frees a finished project's
+/// overflow for every research owner: choosing the next advance right after a
+/// discovery (the Science Advisor's question) costs the human nothing.
+#[test]
+fn a_human_redirecting_overflow_after_a_discovery_keeps_every_bulb() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    sim.players[HUMAN].known.clear();
+    sim.players[HUMAN].research_goal = Tech::UNSET;
+    sim.players[HUMAN].researching = Tech::POTTERY;
+    sim.players[HUMAN].research = sim.target_cost(HUMAN, Tech::POTTERY) + 5;
+    let upkeep = sim.technology_upkeep(HUMAN);
+    sim.resolve_research_turn(HUMAN, upkeep);
+    assert!(sim.has_tech(HUMAN, Tech::POTTERY));
+    let overflow = sim.players[HUMAN].research;
+    let other = [Tech::ALPHABET, Tech::BRONZE_WORKING]
+        .into_iter()
+        .find(|&tech| tech != sim.players[HUMAN].researching)
+        .unwrap();
+    assert!(sim.apply(Command::Research(other)));
+    assert_eq!(sim.players[HUMAN].researching, other);
+    assert_eq!(sim.players[HUMAN].research, overflow);
+}

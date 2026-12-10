@@ -151,6 +151,7 @@ pub(crate) struct Assets {
     pub(in crate::client) advisor_tabs: super::advisor_tabs::AdvisorTabs,
     pub(in crate::client) foreign: super::foreign_list::ForeignArt,
     standings: OnceCell<super::standings::StandingsArt>,
+    advisor_heads: OnceCell<super::advisor_popup::AdvisorHeads>,
     demographics: OnceCell<super::demographics::DemographicsArt>,
     ranking: OnceCell<super::ranking::RankingArt>,
     verdict: OnceCell<super::verdict::VerdictArt>,
@@ -187,6 +188,13 @@ impl Assets {
         self.standings.get_or_init(|| {
             super::standings::StandingsArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load standings art: {error}"))
+        })
+    }
+
+    pub(in crate::client) fn advisor_heads(&self) -> &super::advisor_popup::AdvisorHeads {
+        self.advisor_heads.get_or_init(|| {
+            super::advisor_popup::AdvisorHeads::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load advisor heads: {error}"))
         })
     }
 
@@ -331,6 +339,7 @@ impl Assets {
             culture,
             foreign,
             standings: OnceCell::new(),
+            advisor_heads: OnceCell::new(),
             demographics: OnceCell::new(),
             ranking: OnceCell::new(),
             verdict: OnceCell::new(),

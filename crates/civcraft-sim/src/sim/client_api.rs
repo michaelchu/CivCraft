@@ -261,6 +261,12 @@ impl ClientSimulation {
         std::mem::take(&mut self.simulation.built_wonders_for_human)
     }
 
+    /// Our cities that finished a building since the last call and now need
+    /// their next build chosen, in the order they finished.
+    pub fn take_built_improvements(&mut self) -> Vec<super::BuiltImprovement> {
+        std::mem::take(&mut self.simulation.built_improvements_for_human)
+    }
+
     pub fn apply(&mut self, command: Command) -> bool {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();

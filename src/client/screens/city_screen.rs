@@ -37,7 +37,7 @@ pub(in crate::client) struct CityScreenArt {
     governor: Texture2D,
     /// The City Governor popup's parchment, arrows, ticks and words.
     pub(in crate::client) governor_back: Texture2D,
-    pub(in crate::client) pulldown: Texture2D,
+    pub(in crate::client) combo: crate::client::ui::ComboArt,
     pub(in crate::client) checks: Texture2D,
     pub(in crate::client) governor_words: super::city_manager::GovernorWords,
     hurry: Texture2D,
@@ -160,7 +160,7 @@ impl CityScreenArt {
             queue: art("city screen/ProductionQueueBox")?,
             governor: art("city screen/govern")?,
             governor_back: art("city screen/governorBack")?,
-            pulldown: art("interface/comboButtons")?,
+            combo: crate::client::ui::ComboArt::load(media)?,
             checks: art("3checkboxes-USE")?,
             governor_words: super::city_manager::GovernorWords::read(&super::script_text::read(
                 media,

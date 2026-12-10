@@ -17,6 +17,9 @@ pub(crate) enum UiAction {
     Preference(preferences_screen::Change),
     /// O keeps the changes, X undoes them.
     ClosePreferences(bool),
+    /// Opens or closes the Map Scroll Speed list, and picks from it.
+    ToggleScrollSpeeds,
+    PickScrollSpeed(preferences_screen::Change),
     MenuPage(MenuPage),
     Confirmed(AppRequest),
     SaveGame,
@@ -108,6 +111,13 @@ pub(crate) enum UiAction {
     AnswerOutbreak(bool),
     CloseCelebration,
     CloseCityNotice,
+    /// The round button picked in an advisor's question.
+    PromptChoice(usize),
+    /// Open or close the question's pull-down.
+    TogglePromptList,
+    /// Pick an entry of the question's pull-down.
+    PickPromptOption(usize),
+    AnswerPrompt,
     PickEraChoice(usize),
     AcceptEraSplash,
     CloseEraSplash,
@@ -283,6 +293,8 @@ impl Game {
                 | UiAction::Confirmed(_)
                 | UiAction::Preference(_)
                 | UiAction::ClosePreferences(_)
+                | UiAction::ToggleScrollSpeeds
+                | UiAction::PickScrollSpeed(_)
                 | UiAction::ElectionChoice(_)
                 | UiAction::CloseElection
                 | UiAction::CloseVerdict
@@ -347,7 +359,15 @@ impl Game {
             | UiAction::SavesAccept
             | UiAction::SavesCancel => self.use_save_dialog(action),
             UiAction::Preference(change) => self.shell.preferences.apply(change),
+            UiAction::ToggleScrollSpeeds => {
+                self.shell.scroll_speeds_open = !self.shell.scroll_speeds_open;
+            }
+            UiAction::PickScrollSpeed(change) => {
+                self.shell.preferences.apply(change);
+                self.shell.scroll_speeds_open = false;
+            }
             UiAction::ClosePreferences(keep) => {
+                self.shell.scroll_speeds_open = false;
                 if !keep {
                     self.shell.preferences = self.shell.preferences_before;
                 }
@@ -888,6 +908,10 @@ impl Game {
                 self.presentation.ceremonies.celebrations.pop_front();
                 self.screens.overlay.close(Overlay::Celebration);
             }
+            UiAction::PromptChoice(index) => self.presentation.ceremonies.prompt.choice = index,
+            UiAction::TogglePromptList => self.toggle_prompt_list(),
+            UiAction::PickPromptOption(index) => self.pick_prompt_option(index),
+            UiAction::AnswerPrompt => self.answer_prompt(),
             UiAction::CloseCityNotice => {
                 self.presentation.ceremonies.city_notices.pop_front();
                 self.screens.overlay.close(Overlay::CityNotice);
