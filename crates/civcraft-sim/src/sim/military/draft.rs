@@ -18,12 +18,14 @@ const DRAFTEES: [UnitKind; 5] = [
 /// How near an enemy must be for a computer player to call people up.
 const AI_THREAT_STEPS: i32 = 3;
 
-/// Citizens one city may give up in a turn.
+/// Citizens one city may give up in a turn: `conquests.biq` GOVT
+/// `draftLimit` (Anarchy 0, Republic and Democracy 1, every other government
+/// 2, Communism included); Conquests Civilopedia `GCON_Draft`,
+/// Civilopedia.txt lines 653-655.
 fn draft_limit(government: Government) -> usize {
     match government {
         government if government == Government::during_revolution() => 0,
         Government::REPUBLIC | Government::DEMOCRACY => 1,
-        Government::COMMUNISM => 3,
         _ => 2,
     }
 }
@@ -150,5 +152,26 @@ mod tests {
         game.players[HUMAN].known.clear();
         game.turn += 1;
         assert!(!game.apply(Command::Draft(id)), "no Nationalism");
+    }
+
+    /// Communism drafts two citizens per turn, like Despotism, Monarchy,
+    /// Fascism and Feudalism: `conquests.biq` GOVT Communism `draftLimit` = 2;
+    /// Civilopedia.txt line 655.
+    #[test]
+    fn communism_drafts_two_citizens_a_turn() {
+        let (mut game, id) = game(12);
+        game.players[HUMAN].government = Government::COMMUNISM;
+        assert!(game.apply(Command::Draft(id)));
+        assert!(game.apply(Command::Draft(id)));
+        assert!(!game.apply(Command::Draft(id)), "two under Communism");
+        for government in [
+            Government::DESPOTISM,
+            Government::MONARCHY,
+            Government::COMMUNISM,
+            Government::FASCISM,
+            Government::FEUDALISM,
+        ] {
+            assert_eq!(draft_limit(government), 2, "{government:?}");
+        }
     }
 }

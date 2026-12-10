@@ -134,15 +134,9 @@ impl Simulation {
     }
 
     fn remove_city_after_upkeep_population_loss(&mut self, city_id: u32) {
-        let Some(index) = self.city_index_by_id(city_id) else {
-            return;
-        };
-        self.release_city_support(city_id);
-        let removed = self.cities.remove(index);
-        self.trace
-            .city_destroyed(self.turn, &removed, lifecycle::CityRemoval::Upkeep, None);
-        self.city_records.forget(removed.id);
-        self.rebuild_city_ownership_for_city_event(removed.id);
+        // One removal path, so religion, culture history and home cities are
+        // cleaned up the same way as every other city loss (AD-7).
+        self.remove_city_because(city_id, lifecycle::CityRemoval::Upkeep, None);
     }
 
     pub(in crate::sim) fn change_production(&mut self, city_id: u32, target: Production) -> bool {
@@ -473,16 +467,7 @@ impl Simulation {
                 self.remove_citizen_nationalities(index, 1);
             }
             if growth == Growth::Destroyed {
-                self.release_city_support(city_id);
-                let removed = self.cities.remove(index);
-                self.trace.city_destroyed(
-                    self.turn,
-                    &removed,
-                    lifecycle::CityRemoval::Famine,
-                    None,
-                );
-                self.city_records.forget(removed.id);
-                self.rebuild_city_ownership_for_city_event(removed.id);
+                self.remove_city_because(city_id, lifecycle::CityRemoval::Famine, None);
                 if snapshot.owner == HUMAN {
                     self.add_event(format!("Famine destroyed {} entirely.", snapshot.name));
                 }
@@ -759,6 +744,43 @@ mod upkeep_tests {
             forecast.food_surplus(game.cities[0].size, forecast.support.food),
             expected
         );
+    }
+
+    /// AD-7 regression: losing a city to unit upkeep runs the same cleanup as
+    /// every other city removal (`remove_city_because`).
+    #[test]
+    fn upkeep_city_loss_clears_religion_and_keeps_culture_history() {
+        let mut game = flat_game();
+        let city_id = game.cities[0].id;
+        game.cities[0].history = 250;
+        game.religion.cities.insert(city_id, Default::default());
+        let history_before = game.players[HUMAN].history;
+
+        game.remove_city_after_upkeep_population_loss(city_id);
+
+        assert!(game.city_by_id(city_id).is_none());
+        assert!(!game.religion.cities.contains_key(&city_id));
+        assert_eq!(game.players[HUMAN].history, history_before + 250);
+    }
+
+    /// AD-7 regression: a city destroyed by famine folds its culture history
+    /// into the nation and leaves no religion state behind.
+    #[test]
+    fn famine_city_loss_clears_religion_and_keeps_culture_history() {
+        let mut game = flat_game();
+        let city_id = game.cities[0].id;
+        game.cities[0].size = 1;
+        game.cities[0].food = -100;
+        game.cities[0].history = 250;
+        game.religion.cities.insert(city_id, Default::default());
+        let history_before = game.players[HUMAN].history;
+
+        game.process_player_cities(HUMAN);
+
+        assert!(game.city_by_id(city_id).is_none());
+        assert!(!game.religion.cities.contains_key(&city_id));
+        // The city also records this turn's culture before it starves.
+        assert!(game.players[HUMAN].history >= history_before + 250);
     }
 
     #[test]

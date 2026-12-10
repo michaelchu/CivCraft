@@ -1,6 +1,23 @@
 use super::super::Terrain;
 use super::*;
 
+/// AD-7 regression: the ownership rebuild drops religion state keyed by a
+/// city that no longer exists, like the governor and rapture tables.
+#[test]
+fn ownership_rebuild_prunes_religion_state_of_missing_cities() {
+    let mut game = flat_game(Terrain::Grassland);
+    game.create_city(HUMAN, 12, 24);
+    let live = game.cities.last().unwrap().id;
+    let gone = live + 1_000;
+    game.religion.cities.insert(live, Default::default());
+    game.religion.cities.insert(gone, Default::default());
+
+    game.rebuild_city_ownership();
+
+    assert!(game.religion.cities.contains_key(&live));
+    assert!(!game.religion.cities.contains_key(&gone));
+}
+
 fn flat_game(terrain: Terrain) -> Simulation {
     let mut game = Simulation::flat_world(terrain);
     for tile in &mut game.tiles {

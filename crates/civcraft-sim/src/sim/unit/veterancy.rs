@@ -79,6 +79,30 @@ impl Unit {
         ["conscript", "regular", "veteran", "elite"][self.veteran.min(3)]
     }
 
+    /// Sets the ruleset `veteran_level` and moves the Civ III experience
+    /// rank `veteran` (display rank and max HP) by the same number of steps,
+    /// so the two never drift apart.
+    ///
+    /// A battlefield promotion moves a unit to "the next level", and the rank
+    /// sets the health-bar blocks (Conscript 2, Regular 3, Veteran 4, Elite 5):
+    /// Conquests Civilopedia `#GCON_Experience`, Civilopedia.txt lines
+    /// 1450-1458 and 1470-1472. A lowered level (an upgrade into a unit with
+    /// fewer levels) lowers the rank by the same amount. The rank stays within
+    /// the Conquests experience table (`experience_levels.toml`).
+    pub(in crate::sim) fn set_veteran_level(&mut self, level: usize) {
+        let max_rank = crate::rules::native::experience()
+            .levels
+            .len()
+            .saturating_sub(1);
+        let rank = if level >= self.veteran_level {
+            self.veteran.saturating_add(level - self.veteran_level)
+        } else {
+            self.veteran.saturating_sub(self.veteran_level - level)
+        };
+        self.veteran = rank.min(max_rank);
+        self.veteran_level = level;
+    }
+
     pub(in crate::sim) fn veteran_power(&self) -> i32 {
         selected_veteran_level(self).power_factor
     }
@@ -179,13 +203,19 @@ impl Simulation {
         }
 
         let promoted_level = unit.veteran_level + 1;
-        let promoted_name = system
-            .level(promoted_level)
-            .map(|level| level.name.clone())
-            .unwrap_or_else(|| promoted_level.to_string());
-        if let Some(index) = self.unit_index_by_id(id) {
-            self.units[index].veteran_level = promoted_level;
-        }
+        let Some(index) = self.unit_index_by_id(id) else {
+            return;
+        };
+        let promoted = &mut self.units[index];
+        let max_hp_before = promoted.max_hit_points();
+        promoted.set_veteran_level(promoted_level);
+        // The new rank's extra health block arrives filled, as the combat
+        // playback contract in presentation.rs expects (a promotion adds
+        // exactly the new rank's HP to the surviving unit).
+        promoted.hp += (promoted.max_hit_points() - max_hp_before).max(0);
+        // Name the promotion after the Civ III rank the unit panel shows
+        // (`rank_name`), so the event and the panel agree.
+        let promoted_name = crate::sim::unit_rules::experience_rank(self.units[index].veteran).name;
         if unit.owner == HUMAN {
             let message = format!(
                 "Your {} gained {promoted_name} experience.",
@@ -326,9 +356,13 @@ mod tests {
         assert_eq!(game.unit_by_id(elite_id).unwrap().veteran_level, 3);
     }
 
-    /// Mirrors Civ III behavior.
+    /// AD-1 regression: a battlefield promotion moves the unit to "the next
+    /// level" and the rank sets its health-bar blocks (Conquests Civilopedia
+    /// `#GCON_Experience`, Civilopedia.txt lines 1450-1458 and 1470-1472), so
+    /// the displayed rank and max HP follow the promotion. The new health
+    /// block arrives filled (the presentation.rs combat playback contract).
     #[test]
-    fn a_real_combat_can_promote_both_survivors_without_changing_native_hp_rank() {
+    fn a_real_combat_promotes_both_survivors_and_their_native_hp_rank() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -346,10 +380,39 @@ mod tests {
         let defender = game.unit_by_id(defender_id).unwrap();
         assert_eq!(attacker.veteran_level, 1);
         assert_eq!(defender.veteran_level, 1);
-        assert_eq!(attacker.veteran, original_attacker.veteran);
-        assert_eq!(defender.veteran, original_defender.veteran);
-        assert_eq!(attacker.hp, original_attacker.hp);
-        assert_eq!(defender.hp, original_defender.hp);
+        assert_eq!(attacker.veteran, original_attacker.veteran + 1);
+        assert_eq!(defender.veteran, original_defender.veteran + 1);
+        assert_eq!(attacker.rank_name(), "veteran");
+        assert_eq!(
+            attacker.max_hit_points(),
+            original_attacker.max_hit_points() + 1
+        );
+        assert_eq!(attacker.hp, original_attacker.hp + 1);
+        assert_eq!(defender.hp, original_defender.hp + 1);
+        assert!(
+            game.events
+                .iter()
+                .any(|event| event.contains("gained Veteran experience")),
+            "the promotion event names the rank the unit panel shows"
+        );
+    }
+
+    #[test]
+    fn set_veteran_level_moves_the_native_rank_in_step_and_clamps_it() {
+        let mut unit = Unit::new(1, HUMAN, UnitKind::Warrior, 0, 0);
+        unit.veteran = 1; // Regular, as cities train by default.
+        unit.veteran_level = 0;
+        unit.set_veteran_level(2);
+        assert_eq!((unit.veteran, unit.veteran_level), (3, 2));
+        assert_eq!(unit.rank_name(), "elite");
+        // The rank never passes Elite, the last Conquests experience level.
+        unit.set_veteran_level(3);
+        assert_eq!((unit.veteran, unit.veteran_level), (3, 3));
+        // Lowering the level (an upgrade clamp) lowers the rank by as much.
+        unit.set_veteran_level(1);
+        assert_eq!((unit.veteran, unit.veteran_level), (1, 1));
+        unit.set_veteran_level(0);
+        assert_eq!((unit.veteran, unit.veteran_level), (0, 0));
     }
 
     #[test]

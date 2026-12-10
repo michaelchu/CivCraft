@@ -84,14 +84,13 @@ impl Simulation {
         Some(missing)
     }
 
+    /// Gold hurrying. Allowed governments: `conquests.biq` GOVT `hurrying` = 2
+    /// (pay gold) for Monarchy, Republic and Democracy only.
     pub fn rush_cost(&self, city: &City) -> Option<i32> {
         let gov = self.players[city.owner].government;
         if !matches!(
             gov,
-            Government::MONARCHY
-                | Government::REPUBLIC
-                | Government::DEMOCRACY
-                | Government::FASCISM
+            Government::MONARCHY | Government::REPUBLIC | Government::DEMOCRACY
         ) {
             return None;
         }
@@ -100,11 +99,19 @@ impl Simulation {
         Some(cost * if city.shields == 0 { 2 } else { 1 })
     }
 
+    /// Forced-labor (population) hurrying. Allowed governments:
+    /// `conquests.biq` GOVT `hurrying` = 1 (forced labor) for Despotism,
+    /// Communism, Fascism and Feudalism; Conquests Civilopedia
+    /// `GCON_Hurry_Production`, Civilopedia.txt line 1536. Anarchy has
+    /// `hurrying` = 0 and cannot hurry.
     pub fn pop_rush_cost(&self, city: &City) -> Option<i32> {
         let gov = self.players[city.owner].government;
         if !matches!(
             gov,
-            Government::DESPOTISM | Government::FEUDALISM | Government::COMMUNISM
+            Government::DESPOTISM
+                | Government::FEUDALISM
+                | Government::COMMUNISM
+                | Government::FASCISM
         ) {
             return None;
         }
@@ -1211,7 +1218,7 @@ mod transaction_tests {
     }
 
     #[test]
-    fn pop_rushing_under_despotism_feudalism_and_communism_rules() {
+    fn pop_rushing_under_despotism_feudalism_communism_and_fascism_rules() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.turn += 1;
@@ -1219,12 +1226,12 @@ mod transaction_tests {
         game.players[HUMAN].gold = 10_000;
         let id = game.cities[0].id;
 
-        // Gold-rushing is allowed under Monarchy, Republic, Democracy, Fascism.
+        // Gold-rushing is allowed under Monarchy, Republic and Democracy
+        // (conquests.biq GOVT `hurrying` = 2).
         for gov in [
             Government::MONARCHY,
             Government::REPUBLIC,
             Government::DEMOCRACY,
-            Government::FASCISM,
         ] {
             game.players[HUMAN].government = gov;
             game.cities[0].production = Production::Building(Building::GRANARY);
@@ -1239,13 +1246,17 @@ mod transaction_tests {
         assert_eq!(game.rush_cost(&game.cities[0]), None);
         assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
 
-        // Despotism, Feudalism, Communism use pop-rushing (20 shields/citizen) and disallow gold-rushing.
+        // Despotism, Feudalism, Communism and Fascism use pop-rushing (20
+        // shields/citizen) and disallow gold-rushing: conquests.biq GOVT
+        // `hurrying` = 1 (forced labor); Civilopedia.txt line 1536 lists the
+        // same four governments.
         let granary_cost = game.production_cost(HUMAN, Production::Building(Building::GRANARY));
         let shields_for_two_pop = granary_cost - 35;
         for gov in [
             Government::DESPOTISM,
             Government::FEUDALISM,
             Government::COMMUNISM,
+            Government::FASCISM,
         ] {
             game.players[HUMAN].government = gov;
             game.cities[0].production = Production::Building(Building::GRANARY);

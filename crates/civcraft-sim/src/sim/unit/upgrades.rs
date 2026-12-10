@@ -84,7 +84,8 @@ impl Simulation {
             .levels
             .len()
             .saturating_sub(1);
-        unit.veteran_level = unit.veteran_level.min(max_ruleset_veteran);
+        let level = unit.veteran_level.min(max_ruleset_veteran);
+        unit.set_veteran_level(level);
         let new_max_hp = unit.max_hit_points();
         unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
         unit.moves_left = unit.moves_left * to.moves / from.moves;

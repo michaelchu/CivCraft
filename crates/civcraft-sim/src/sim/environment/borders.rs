@@ -146,6 +146,11 @@ impl Simulation {
         let cities = &self.cities;
         self.city_records
             .retain_rapture(|id| cities.iter().any(|city| city.id == id));
+        // Religion state is keyed by city ID too; drop entries for cities that
+        // no longer exist so they are never saved (AD-7).
+        self.religion
+            .cities
+            .retain(|id, _| cities.iter().any(|city| city.id == *id));
         self.ai.memory.settlement_targets.retain(|id, reservation| {
             self.units
                 .iter()
