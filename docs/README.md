@@ -21,5 +21,19 @@ Start here for the project’s current sources of truth:
 - [`RULESET_CONFIGURATION.md`](RULESET_CONFIGURATION.md) — editable gameplay, compiled technology tree, and retained metadata boundaries.
 - [`reference/freeciv`](../reference/freeciv) — pinned Freeciv source and ruleset authority.
 
-Focused audits remain beside the source-of-truth document they support; obsolete
-historical and migration-only notes have been removed.
+Focused audits remain beside the source-of-truth document they support.
+
+## Architecture reviews
+
+- [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md) — the current architecture review: findings by lens, the Conquests source research behind the owner decisions in [`AGENTS.md`](../AGENTS.md), and the remediation wave plan.
+- [`ARCHITECTURE_EVALUATION.md`](ARCHITECTURE_EVALUATION.md) — the Round 2 evaluation (2026-12-09) and its batch-by-batch status record. Read its statuses with the 2026-12-10 corrections it now carries.
+
+## Completed plans (decision records)
+
+These plans are finished. They are kept because they record what was decided and why,
+not as work still to do.
+
+- [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md) — splitting `sim` into subsystem folders and the AI boundary; records why no crate was split off `civcraft-sim`.
+- [`CLIENT_GAME_PLAN.md`](CLIENT_GAME_PLAN.md) — decomposing the desktop client's `Game` struct.
+- [`superpowers/specs/2026-11-17-great-leader-design.md`](superpowers/specs/2026-11-17-great-leader-design.md), [`superpowers/specs/2026-11-19-culture-core-design.md`](superpowers/specs/2026-11-19-culture-core-design.md) and [`superpowers/specs/2026-12-08-era-splash-design.md`](superpowers/specs/2026-12-08-era-splash-design.md) — implemented feature designs.
+- [`superpowers/plans/2026-12-08-era-splash.md`](superpowers/plans/2026-12-08-era-splash.md) — implementation plan for the era splash, now shipped (`src/client/era_splash.rs`).

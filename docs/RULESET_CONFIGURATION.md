@@ -12,7 +12,7 @@ are outside this migration.
 | Owner | Contents |
 | --- | --- |
 | `data/rulesets/civcraft/content/` | Player-tuneable unit, building, technology, civilization, experience, and religion catalogs |
-| `src/rules/engine_rules/` | Internal generic effects, action enablers, extras and roads, disasters, and campaign settings, all as Rust tables |
+| `crates/civcraft-rules/src/rules/engine_rules/` | Internal generic effects, action enablers, extras and roads, disasters, and campaign settings, all as Rust tables |
 | Rust simulation modules | Formulas, rule interpretation, state execution, validation, and turn processing |
 | `data/presentation/` | Animation pacing, independent of gameplay rules |
 | Campaign saves | Current health, activities, discovered technologies, research progress, owned buildings, and other mutable state |
@@ -52,7 +52,7 @@ named resource vocabulary.
 `capabilities` names supported behaviors, including `Fortify`, `FoundCity`,
 `Worker`, `JoinCity`, `Paradrop`, `Embark`, `Disembark`, `Airlift`, `AttackAir`,
 `IgnoreTerrain`, `Radar`, and transport/combat restrictions. The complete accepted
-vocabulary is in `src/rules/unit_capabilities.rs`. `ai_roles` names existing
+vocabulary is in `crates/civcraft-rules/src/rules/unit_capabilities.rs`. `ai_roles` names existing
 strategies such as `Offense`, `Defense`, `Terraform`, or `NavalTransport`.
 Unknown capabilities and roles fail validation. No raw PRTO masks or imported AI
 profiles are decoded. Frozen native capability and strategy expectations live in
@@ -67,7 +67,7 @@ have been removed. `UnitKind` is a data-driven index handle backed by
 
 Values that tie a record to artwork, to saved-game identity or to presentation
 are not tuning knobs and are not in the TOML files. They live in
-`src/rules/native/bindings.rs`: unit art folders and installation labels,
+`crates/civcraft-rules/src/rules/native/bindings.rs`: unit art folders and installation labels,
 which units play bombardment impact effects, each technology's persistent
 `Tech` save index, and each civilization's palette colors, city style and
 culture group. Unit art defaults to the unit's display name under the `base`
@@ -115,16 +115,40 @@ unless it is `false`. Civilizations list only the traits they have
 ## Terrain and governments
 
 Base terrain yields, road/railroad bonuses, and movement costs live in
-`src/rules/terrain_catalog.rs`, paired with `src/rules/engine_rules/extras.rs` for Freeciv
+`crates/civcraft-rules/src/rules/terrain_catalog.rs`, paired with `crates/civcraft-rules/src/rules/engine_rules/extras.rs` for Freeciv
 extras and roads. Civ III terrain/resource
 identities and artwork mappings stay in their existing Rust adapters, and city
-economy and resource yield overrides live directly in `src/rules/native/`.
+economy and resource yield overrides live directly in `crates/civcraft-rules/src/rules/native/`.
 
 Government definitions, prerequisites, and unit-support rules live directly in Rust
-(`src/rules/native/` and `src/sim/politics/government.rs`), while `src/rules/engine_rules/effect_table.rs`
+(`crates/civcraft-rules/src/rules/native/` and `crates/civcraft-sim/src/sim/politics/government.rs`), while `crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`
 supplies the rate cap, empire size, and civil-war chance for every campaign
 government. Every government's rate cap is 100%, as in Civ III, where only what
-the player can afford limits science and entertainment funding. Diplomacy policy parameters live directly in `src/rules/policies.rs`.
+the player can afford limits science and entertainment funding.
+
+Some government economics do not come from `effect_table.rs` at all; they are
+hand-coded in the simulation:
+
+- Corruption and waste: `conquests_waste_fraction` and its optimal-city ladder
+  in `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
+- Pollution: `pollution_risk` in
+  `crates/civcraft-sim/src/sim/environment/pollution.rs`.
+- Hurry methods and draft limits: `rush_cost`/`pop_rush_cost` in
+  `crates/civcraft-sim/src/sim/urban/buildings.rs` and `draft_limit` in
+  `crates/civcraft-sim/src/sim/military/draft.rs`.
+
+The `OutputWaste*` and `Pollu*` rows in `effect_table.rs` have no reader, so
+editing them changes nothing. The owner's decisions on the numbers that
+`conquests.biq` and the Civilopedia leave open (the corruption formula, the
+Civ III pollution model, gold rush at zero shields) are recorded in
+[`AGENTS.md`](../AGENTS.md) under "Recorded exceptions: Conquests mechanics
+without a definite number (2026-12-10)".
+
+Diplomacy policy parameters (AI negotiation valuations) live directly in
+`crates/civcraft-rules/src/rules/policies.rs`. Treaty-clause valuations and
+validation live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs`,
+as the AGENTS.md exception "Civ III treaty clauses and espionage unlock"
+records.
 
 ## Supported states
 
@@ -143,7 +167,7 @@ entities' current states continue to live in campaign saves.
 
 AI strategy, diplomacy, vassalage, settlement AI, Great Leader odds, village
 outcomes, and barbarian/partisan unit selections live directly in Rust
-(`src/rules/policies.rs` and `src/rules/native/`). Supported village reward
+(`crates/civcraft-rules/src/rules/policies.rs` and `crates/civcraft-rules/src/rules/native/`). Supported village reward
 kinds (`Gold`, `Technology`, `Reinforcements`, `Barbarians`, `Settlement`,
 `Map`) and their weights are validated alongside the unit catalog at
 initialization.
@@ -151,7 +175,7 @@ initialization.
 ## Compatibility and evidence
 
 Native catalogs load directly from `data/rulesets/civcraft/content/*.toml`
-via `src/rules/native/` and `src/rules/policies.rs`. Neither path joins
+via `crates/civcraft-rules/src/rules/native/` and `crates/civcraft-rules/src/rules/policies.rs`. Neither path joins
 source records or requires BIQ files, hashes, source indices, or raw flag
 encodings. Building obsolescence policy (`selected_obsolescence`) lives directly
 in `content/buildings.toml`. Existing unit and technology save identities remain

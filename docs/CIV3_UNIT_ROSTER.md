@@ -3,7 +3,7 @@
 The campaign has the 92 unit identities of the installed Conquests rules: 59
 standard, 31 unique and two created by wonders (Ancient Cavalry and Crusader).
 Their editable data is `data/rulesets/civcraft/content/units.toml`; art folders
-are bound in `src/rules/native/bindings.rs`. The Civ III records supply content,
+are bound in `crates/civcraft-rules/src/rules/native/bindings.rs`. The Civ III records supply content,
 not gameplay authority: Freeciv rules govern how units behave.
 
 ## Where it came from

@@ -1,5 +1,7 @@
 # Splitting the `sim` module and `Simulation` struct (plan)
 
+**Status: completed (2026-12-09).** This plan is finished and kept as a decision record; see the outcome below. It is not a list of open work.
+
 Reviewed 2026-12-09 against `main` bc418643. The first version of this plan (measured at
 1d67b416) ended in "`civcraft-sim-core` + `civcraft-ai`". The review below found four
 blockers in that last step, a cheaper first crate cut, and a missing payoff check, so the
@@ -25,7 +27,7 @@ No crate is split off `civcraft-sim`. What remains of the original idea is step 
 
 ## Measurements
 
-`Simulation` has 44 fields (`sim.rs`, 809 lines). Non-test files touching each field (via
+`Simulation` has 44 fields (`sim.rs`, 809 lines at 1d67b416; 764 lines on 2026-12-10). Non-test files touching each field (via
 `self.`/`game.`/`sim.`), measured at 1d67b416:
 
 | reach | fields |
@@ -435,7 +437,13 @@ planning scopes `begin/end_founder_phase` (urban/settlement), `begin/end_list_or
 already existed are the 51 methods in "Mutating rule API the AI uses today" above
 (movement, transport, work, strikes, founding, production and purchases, government, diplomacy,
 visibility, `rand_below`, observation). That list plus this one is the future public API if the
-crate is ever cut; nothing was widened beyond `pub(in crate::sim)`.
+crate is ever cut. Step 5 widened none of these world-write methods beyond `pub(in crate::sim)`.
+That statement covers only the methods the AI calls, not AI code exposed outward: several
+`agents/` methods are plain `pub` so scenarios can call them, among them read-only queries
+(`strategic_priorities`, `ai_gold_reserve`, `ai_funding_decision`) and one cache-writing method,
+`cached_settlement_choice(&mut self)` in `agents/advisors/advisor_production.rs`, which by the
+`Drive` contract belongs on `drive::Drive` (B2 in
+[`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md)).
 
 ## Step 3 surface
 
@@ -540,6 +548,10 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 | `science/` | research, military_research |
 | `agents/` (computer players) | ai, advisors, ai_economy, ai_memory, ai_strategy, ai_traits, offense, guards, exploration, workers, settlement_ferries, ferries, leaders |
 | `io/` | save, trace, observation, military_observation, research_observation, lifecycle |
+
+Because a module moves with its child folder, combat execution (`movement/combat.rs`, a child
+of `movement`) now lives under `mobility/`, not `military/`; only `combat_rules` is in
+`military/`.
 
 Re-applied on `3db32a2d` after the Civ III Tier 1 & 2 merge: that work added no new file or
 folder at the `sim/` root (the root listing is the same 110 names as before), so the table is

@@ -2,7 +2,7 @@
 
 A Civ IV-inspired extension the owner requested, on top of the Freeciv
 baseline. It does not change government, treaty legality, city ownership or
-victory rules. The code is in `src/sim/politics/religion.rs` and `src/sim/politics/religion/`;
+victory rules. The code is in `crates/civcraft-sim/src/sim/politics/religion.rs` and `crates/civcraft-sim/src/sim/politics/religion/`;
 the numbers below come from
 `data/rulesets/civcraft/content/religion.toml`, which also holds the AI's
 weights. Changing it requires a rebuild.
