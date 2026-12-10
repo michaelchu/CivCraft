@@ -467,7 +467,7 @@ fn defense_stages_and_research_costs_match_ruleset() {
 
 #[test]
 fn combat_odds_and_defender_selection_match_native_rules() {
-    let even_fight = combat_win_chance(10, 10, 1, 10, 10, 1);
+    let even_fight = combat_win_chance(10, 10, 10, 10);
     assert!((even_fight - 0.5).abs() < 1.0e-12);
 
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -490,9 +490,8 @@ fn combat_odds_and_defender_selection_match_native_rules() {
     assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(3));
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn combat_win_chance_matches_pinned_reference_source_vectors() {
+fn combat_win_chance_matches_civ3_binomial_vectors() {
     for line in include_str!("../../../../tests/fixtures/freeciv_combat_vectors.tsv").lines() {
         if line.starts_with('#') || line.trim().is_empty() {
             continue;
@@ -504,24 +503,26 @@ fn combat_win_chance_matches_pinned_reference_source_vectors() {
                 .parse::<i32>()
                 .unwrap_or_else(|error| panic!("invalid vector input on row {line:?}: {error}"))
         };
+        if integer(3) != 1 || integer(6) != 1 {
+            continue;
+        }
         let expected = fields[7]
             .parse::<f64>()
             .unwrap_or_else(|error| panic!("invalid vector output on row {line:?}: {error}"));
-        let actual = combat_win_chance(
-            integer(1),
-            integer(2),
-            integer(3),
-            integer(4),
-            integer(5),
-            integer(6),
-        );
+        let actual = combat_win_chance(integer(1), integer(2), integer(4), integer(5));
         let relative_error = (actual - expected).abs() / expected.abs().max(f64::MIN_POSITIVE);
         assert!(
             relative_error <= 5.0e-14,
-            "Freeciv win_chance vector {} differs: expected {expected:.17e}, got {actual:.17e} (relative error {relative_error:.3e})",
+            "Civ III win_chance vector {} differs: expected {expected:.17e}, got {actual:.17e} (relative error {relative_error:.3e})",
             fields[0]
         );
     }
+
+    // Direct 1-HP-per-hit Civ III checks:
+    // A=2, D=1, 1 HP each => 2/3.
+    assert!((combat_win_chance(2, 1, 1, 1) - 2.0 / 3.0).abs() < 1.0e-12);
+    // A=1, D=1, 2 HP vs 1 HP => 1 - (1/2)^2 = 3/4.
+    assert!((combat_win_chance(1, 2, 1, 1) - 0.75).abs() < 1.0e-12);
 }
 
 #[test]

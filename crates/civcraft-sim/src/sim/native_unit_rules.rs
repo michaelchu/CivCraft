@@ -20,8 +20,20 @@ pub(super) struct UnitCapabilities {
     pub(super) unique: bool,
     pub(super) flagless: bool,
     pub(super) game_loss: bool,
+    #[allow(
+        dead_code,
+        reason = "Freeciv firepower flags unused under Civ III combat"
+    )]
     pub(super) city_buster: bool,
+    #[allow(
+        dead_code,
+        reason = "Freeciv firepower flags unused under Civ III combat"
+    )]
     pub(super) bad_wall_attacker: bool,
+    #[allow(
+        dead_code,
+        reason = "Freeciv firepower flags unused under Civ III combat"
+    )]
     pub(super) bad_city_defender: bool,
     pub(super) only_native_attack: bool,
     pub(super) never_protects: bool,

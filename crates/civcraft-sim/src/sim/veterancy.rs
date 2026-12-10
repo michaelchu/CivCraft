@@ -340,10 +340,9 @@ mod tests {
 
         let attack_power = game.attack_power_against(&attacker, tx, ty);
         let defense_power = game.defense_power_against(&defender, tx, ty, attacker.kind);
-        let (attack_firepower, defense_firepower) = game.combat_firepower(&attacker, &defender);
         let (attacker_vet_base_chance, _) = combat_veterancy_chances(
-            i64::from(attack_power) * i64::from(attacker.hp) * i64::from(attack_firepower),
-            i64::from(defense_power) * i64::from(defender.hp) * i64::from(defense_firepower),
+            i64::from(attack_power) * i64::from(attacker.hp),
+            i64::from(defense_power) * i64::from(defender.hp),
             super::super::combat_rules::selected().combat_odds_scaled_veterancy,
         );
         let attacker_level = selected_veteran_system(attacker.kind)
@@ -372,9 +371,9 @@ mod tests {
                 let mut defender_hp = defender.hp;
                 while attacker_hp > 0 && defender_hp > 0 {
                     if probe.rand_below(attack_power + defense_power) >= defense_power {
-                        defender_hp -= attack_firepower;
+                        defender_hp -= 1;
                     } else {
-                        attacker_hp -= defense_firepower;
+                        attacker_hp -= 1;
                     }
                 }
                 if attacker_hp <= 0 || defender_hp > 0 {

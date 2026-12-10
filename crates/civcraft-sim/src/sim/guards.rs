@@ -605,14 +605,11 @@ impl Simulation {
                 if !vulnerable && self.tile_units_ordered(target.0, target.1).count() > 1 {
                     benefit = benefit * actor.hp / actor.max_hit_points();
                 }
-                let (attack_fp, defense_fp) = self.combat_firepower(&actor, enemy);
                 let chance = combat_win_chance(
                     Self::attack_power(&actor),
                     actor.hp,
-                    attack_fp,
                     self.defense_power_against(enemy, target.0, target.1, actor.kind),
                     enemy.hp,
-                    defense_fp,
                 );
                 let loss = actor.kind.stats().cost;
                 let desire = ((f64::from(benefit + loss) * chance - f64::from(loss)) * 17.0) as i32;

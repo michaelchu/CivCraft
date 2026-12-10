@@ -34,7 +34,7 @@ impl Base {
     pub(super) fn defense_bonus(self) -> i32 {
         match self {
             Self::Fort => 50,
-            Self::Fortress => 100,
+            Self::Fortress => 50,
             Self::Airstrip => 0,
             Self::Airbase => 50,
         }

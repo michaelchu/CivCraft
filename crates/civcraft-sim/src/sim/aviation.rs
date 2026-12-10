@@ -1292,12 +1292,11 @@ impl Simulation {
                 (attack, rate)
             });
             let defense = self.defense_power_against(target, x, y, attacker.kind);
-            let firepower = self.combat_firepower(attacker, target).0;
             if attack + defense <= 0 {
                 continue;
             }
             let expected_damage = (f64::from(attack) / f64::from(attack + defense)
-                * f64::from(rate * firepower))
+                * f64::from(rate))
             .min(f64::from(damage_cap));
             let lethal_bonus = if lethal && expected_damage >= f64::from(target.hp) {
                 f64::from(target.kind.stats().cost) * 0.5
@@ -1604,16 +1603,15 @@ impl Simulation {
         // is marked non-lethal by the pinned engine's ruleset loader.
         for target in targets {
             let defense = self.defense_power_against(&target, x, y, attacker.kind);
-            let (attack_firepower, _) = self.combat_firepower(&attacker, &target);
             let mut hp = target.hp;
             let mut hp_steps = vec![(attacker.hp, hp)];
             let lethal = attacker.kind.has_lethal_bombard_against(target.kind);
             for _ in 0..rate {
                 if self.rand_below(attack + defense) < attack {
                     hp = if lethal {
-                        (hp - attack_firepower).max(0)
+                        (hp - 1).max(0)
                     } else {
-                        (hp - attack_firepower).max(1)
+                        (hp - 1).max(1)
                     };
                     hp_steps.push((attacker.hp, hp));
                     if hp == 0 {

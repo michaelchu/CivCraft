@@ -342,14 +342,11 @@ impl Simulation {
         building: Option<Building>,
     ) -> f64 {
         let full_strength = enemy.veteran_attack_power();
-        let (attack_fp, defense_fp) = self.combat_firepower(enemy, defender);
         combat_win_chance(
             full_strength,
             enemy.hp,
-            attack_fp,
             self.defense_power_with_building(defender, city.x, city.y, enemy.kind, building),
             defender.hp,
-            defense_fp,
         )
     }
 

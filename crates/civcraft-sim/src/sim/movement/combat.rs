@@ -28,8 +28,6 @@ struct ArmyVisualExchange {
 struct CombatPowers {
     attack_power: i32,
     defense_power: i32,
-    attack_firepower: i32,
-    defense_firepower: i32,
     attacker_veteran_chance: i32,
     defender_veteran_chance: i32,
 }
@@ -95,13 +93,7 @@ impl Simulation {
     }
 
     fn attack_power_with_base(unit: &Unit, attack: i32) -> i32 {
-        let mut power = percent_of(attack * POWER_FACTOR, unit.veteran_power());
-        if super::super::combat_rules::selected().tired_attack
-            && unit.moves_left < campaign_move_fragments()
-        {
-            power = power * unit.moves_left.max(0) / campaign_move_fragments();
-        }
-        power
+        percent_of(attack * POWER_FACTOR, unit.veteran_power())
     }
 
     pub(in crate::sim) fn attack_power_against(&self, attacker: &Unit, x: i32, y: i32) -> i32 {
@@ -341,69 +333,6 @@ impl Simulation {
             .expect("campaign C2C3 combat-bonus total fits in i32")
     }
 
-    pub(in crate::sim) fn combat_firepower(&self, attacker: &Unit, defender: &Unit) -> (i32, i32) {
-        let army_attacker = self.army_combat_member(attacker, true);
-        let army_defender = self.army_combat_member(defender, false);
-        let attacker = army_attacker.as_ref().unwrap_or(attacker);
-        let defender = army_defender.as_ref().unwrap_or(defender);
-        let mut attack = attacker.kind.stats().firepower;
-        let mut defense = defender.kind.stats().firepower;
-        let in_city = self.city_at_cached(defender.x, defender.y).is_some();
-        let attacker_caps = super::super::native_unit_rules::get(attacker.kind);
-        if in_city && attacker_caps.city_buster {
-            attack *= 2;
-        }
-        if attacker_caps.bad_wall_attacker
-            && self.defend_bonus_against(
-                defender.owner,
-                attacker.kind,
-                defender.x,
-                defender.y,
-                None,
-            ) > 0
-        {
-            let low_firepower =
-                super::super::combat_rules::selected().low_firepower_badwallattacker;
-            attack = attack.min(low_firepower);
-        }
-        if in_city && super::super::native_unit_rules::get(defender.kind).bad_city_defender {
-            attack *= 2;
-            defense =
-                defense.min(super::super::combat_rules::selected().low_firepower_pearl_harbor);
-        }
-        if self.unit_combat_bonus_total(
-            attacker.kind,
-            defender.kind,
-            crate::rules::engine_rules::CombatBonusKind::LowFirepower,
-        ) != 0
-        {
-            defense =
-                defense.min(super::super::combat_rules::selected().low_firepower_combat_bonus);
-        }
-        self.cap_non_native_bombard_firepower(attacker, defender, attack, defense)
-    }
-
-    fn cap_non_native_bombard_firepower(
-        &self,
-        attacker: &Unit,
-        defender: &Unit,
-        mut attack: i32,
-        mut defense: i32,
-    ) -> (i32, i32) {
-        let non_native_bombard_target = super::super::native_unit_rules::get(defender.kind)
-            .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::NonNatBombardTgt);
-        if non_native_bombard_target
-            && !self.combat_unit_is_native_at(attacker.kind, defender.x, defender.y)
-            && (!self.combat_unit_can_exist_at_tile(defender, attacker.x, attacker.y)
-                || !self.combat_unit_is_native_at(attacker.kind, attacker.x, attacker.y))
-        {
-            let low_firepower = super::super::combat_rules::selected().low_firepower_nonnat_bombard;
-            attack = attack.min(low_firepower);
-            defense = defense.min(low_firepower);
-        }
-        (attack, defense)
-    }
-
     fn combat_unit_is_native_at(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         let movement = MovementRules::campaign();
         let class = movement
@@ -435,15 +364,7 @@ impl Simulation {
             .map_or(attacker.kind, |u| u.kind);
         let defense_power = self.defense_power_against(defender, x, y, attack_kind);
         let defender_stats = defender.kind.stats();
-        let (attack_firepower, defense_firepower) = self.combat_firepower(attacker, defender);
-        let attacker_win = combat_win_chance(
-            attack_power,
-            attacker.hp,
-            attack_firepower,
-            defense_power,
-            defender.hp,
-            defense_firepower,
-        );
+        let attacker_win = combat_win_chance(attack_power, attacker.hp, defense_power, defender.hp);
 
         // get_defender truncates the defender's win chance to five decimal
         // places, then prefers the cheaper unit and finally the higher
@@ -455,8 +376,7 @@ impl Simulation {
             // defender while the target stack is protected.
             defender_value = -1;
         }
-        let rounds_survived = (defender.hp + attack_firepower - 1) / attack_firepower;
-        let defense_rating = defense_power * rounds_survived * defense_firepower;
+        let defense_rating = defense_power * defender.hp;
         (defender_value, -defender_stats.cost, defense_rating)
     }
 
@@ -979,10 +899,8 @@ impl Simulation {
         })
     }
 
-    /// Attack, defense and firepower for the fight, and veteran odds.
+    /// Attack and defense power for the fight, and veteran odds.
     fn combat_powers(&self, attacker: &Unit, defender: &Unit, nx: i32, ny: i32) -> CombatPowers {
-        let (attack_firepower, defense_firepower) = self.combat_firepower(attacker, defender);
-
         let air_to_air = attacker.kind.is_aircraft() && defender.kind.is_aircraft();
         let attack_power = if air_to_air {
             attacker.kind.stats().attack
@@ -1000,10 +918,8 @@ impl Simulation {
                     .map_or(attacker.kind, |u| u.kind),
             )
         };
-        let attacker_strength =
-            i64::from(attack_power) * i64::from(attacker.hp) * i64::from(attack_firepower);
-        let defender_strength =
-            i64::from(defense_power) * i64::from(defender.hp) * i64::from(defense_firepower);
+        let attacker_strength = i64::from(attack_power) * i64::from(attacker.hp);
+        let defender_strength = i64::from(defense_power) * i64::from(defender.hp);
         let (attacker_veteran_chance, defender_veteran_chance) =
             super::super::veterancy::combat_veterancy_chances(
                 attacker_strength,
@@ -1013,8 +929,6 @@ impl Simulation {
         CombatPowers {
             attack_power,
             defense_power,
-            attack_firepower,
-            defense_firepower,
             attacker_veteran_chance,
             defender_veteran_chance,
         }
@@ -1033,8 +947,6 @@ impl Simulation {
         let CombatPowers {
             attack_power,
             defense_power,
-            attack_firepower,
-            defense_firepower,
             ..
         } = *powers;
         let mut att_hp = attacker.hp;
@@ -1068,9 +980,8 @@ impl Simulation {
             });
             // Ordinary combat keeps its original powers and RNG sequence.
             // Armies switch to another member as the active member is exhausted.
-            let (round_attack, round_defense, attack_fp, defense_fp) =
+            let (round_attack, round_defense) =
                 if attacker.kind == UnitKind::Army || defender.kind == UnitKind::Army {
-                    let (a, d) = self.combat_firepower(attacker, defender);
                     (
                         self.attack_power_against(attacker, nx, ny),
                         self.defense_power_against(
@@ -1080,28 +991,21 @@ impl Simulation {
                             self.army_combat_member(attacker, true)
                                 .map_or(attacker.kind, |u| u.kind),
                         ),
-                        a,
-                        d,
                     )
                 } else {
-                    (
-                        attack_power,
-                        defense_power,
-                        attack_firepower,
-                        defense_firepower,
-                    )
+                    (attack_power, defense_power)
                 };
             if self.rand_below(round_attack + round_defense) >= round_defense {
                 def_hp = if defender.kind == UnitKind::Army {
-                    self.damage_army_member(defender, attack_fp, false)
+                    self.damage_army_member(defender, 1, false)
                 } else {
-                    def_hp - attack_fp
+                    def_hp - 1
                 };
             } else {
                 att_hp = if attacker.kind == UnitKind::Army {
-                    self.damage_army_member(attacker, defense_fp, true)
+                    self.damage_army_member(attacker, 1, true)
                 } else {
-                    att_hp - defense_fp
+                    att_hp - 1
                 };
             }
             if let (Some(exchanges), Some(mut exchange)) = (&mut army_exchanges, exchange) {
@@ -1552,39 +1456,6 @@ mod tests {
         assert!(UnitKind::all().all(|kind| {
             crate::sim::action_rules::unit_type_flag(kind, "NeverProtects") == Some(false)
         }));
-    }
-
-    #[test]
-    fn non_native_bombard_caps_both_firepowers_only_for_selected_target_class() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        game.tile_mut(10, 24).terrain = Terrain::Ocean;
-        game.tile_mut(11, 24).terrain = Terrain::Grassland;
-        let attacker = game.make_unit(1, HUMAN, UnitKind::Battleship, 10, 24);
-        let defender = game.make_unit(2, 1, UnitKind::Warrior, 11, 24);
-        let cap = crate::sim::combat_rules::selected().low_firepower_nonnat_bombard;
-
-        assert_eq!(
-            game.cap_non_native_bombard_firepower(&attacker, &defender, 4, 3),
-            (cap, cap),
-            "a Sea-class attack on a non-native Land-class target caps both firepowers"
-        );
-
-        game.create_city(HUMAN, 10, 24);
-        assert_eq!(
-            game.cap_non_native_bombard_firepower(&attacker, &defender, 4, 3),
-            (4, 3),
-            "the cap does not apply when the defender could exist at the attacker's source tile"
-        );
-
-        game.tile_mut(10, 24).terrain = Terrain::Grassland;
-        let native_attacker = game.make_unit(3, HUMAN, UnitKind::Artillery, 10, 24);
-        assert_eq!(
-            game.cap_non_native_bombard_firepower(&native_attacker, &defender, 4, 3),
-            (4, 3),
-            "the cap does not apply when the attacker is native at the defender tile"
-        );
     }
 
     #[test]

@@ -49,14 +49,11 @@ impl Simulation {
             .best_defender_id(hunter, target.x, target.y)
             .and_then(|id| self.unit_by_id(id))
         {
-            let (attack, defense) = self.combat_firepower(hunter, defender);
             let win = combat_win_chance(
                 Self::attack_power(hunter),
                 hunter.hp,
-                attack,
                 self.defense_power_against(defender, target.x, target.y, hunter.kind),
                 defender.hp,
-                defense,
             );
             (f64::from(cost) * win) as i32
         } else {

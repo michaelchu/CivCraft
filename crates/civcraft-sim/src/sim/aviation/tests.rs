@@ -631,11 +631,6 @@ fn cruise_missile_uses_missile_class_city_defense_and_sdi_bonus() {
         .buildings
         .push(Building::SDI_DEFENSE);
     assert_eq!(defense(&game), 594);
-    assert_eq!(
-        game.combat_firepower(&attacker, &target),
-        (1, 1),
-        "Native missiles do not inherit the foreign CityBuster multiplier"
-    );
     assert_eq!(attacker.kind.fuel_capacity(), 1);
 }
 
@@ -1490,15 +1485,14 @@ fn bombard_rate_scales_with_health_and_matches_per_target_rng_draws() {
     for id in targets {
         let target = expected.unit_by_id(id).unwrap().clone();
         let defense = expected.defense_power_against(&target, tx, ty, bomb_unit.kind);
-        let (firepower, _) = expected.combat_firepower(&bomb_unit, &target);
         let lethal = bomb_unit.kind.has_lethal_bombard_against(target.kind);
         let mut hp = target.hp;
         for _ in 0..rate {
             if expected.rand_below(attack + defense) < attack {
                 hp = if lethal {
-                    (hp - firepower).max(0)
+                    (hp - 1).max(0)
                 } else {
-                    (hp - firepower).max(1)
+                    (hp - 1).max(1)
                 };
                 if hp == 0 {
                     break;

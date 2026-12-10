@@ -95,15 +95,12 @@ impl Simulation {
             .min(0.75);
             (expected_fraction, 0.0)
         } else {
-            let (firepower, retaliation) = self.combat_firepower(plane, defender);
             let win = (100.0
                 * combat_win_chance(
                     Self::attack_power(plane),
                     plane.hp,
-                    firepower,
                     self.defense_power_against(defender, x, y, plane.kind),
                     defender.hp,
-                    retaliation,
                 ))
             .floor()
                 / 100.0;

@@ -249,14 +249,11 @@ impl Simulation {
                 else {
                     continue;
                 };
-                let (attack_fp, defense_fp) = self.combat_firepower(&staged, defender);
                 let chance = combat_win_chance(
                     Self::attack_power(&staged),
                     staged.hp,
-                    attack_fp,
                     self.defense_power_against(defender, tx, ty, staged.kind),
                     defender.hp,
-                    defense_fp,
                 );
                 let threatened_hp: i32 = self
                     .combat_stack_losses(defender, &staged)

@@ -99,15 +99,12 @@ impl Simulation {
             let chance = defenders
                 .iter()
                 .map(|defender| {
-                    let (attack_fp, defense_fp) = self.combat_firepower(attacker, defender);
                     let attack = attacker.veteran_attack_power();
                     combat_win_chance(
                         attack,
                         attacker.hp,
-                        attack_fp,
                         self.defense_power_against(defender, city.x, city.y, attacker.kind),
                         defender.hp,
-                        defense_fp,
                     )
                 })
                 .fold(1.0_f64, f64::min);

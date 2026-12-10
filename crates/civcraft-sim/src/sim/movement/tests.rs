@@ -257,17 +257,17 @@ fn transported_defenders_follow_selected_tp_defense_and_deboard_rules() {
 }
 
 #[test]
-fn tired_attack_scales_power_by_selected_ruleset_setting() {
+fn attack_power_has_no_tired_attack_penalty() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
     let mut unit = game.unit_by_id(id).unwrap().clone();
     unit.moves_left = MOVE_FRAGMENTS - 1;
-    let expected = unit.kind.stats().attack * POWER_FACTOR * unit.moves_left / MOVE_FRAGMENTS;
+    let expected = unit.kind.stats().attack * POWER_FACTOR;
 
     assert_eq!(Simulation::attack_power(&unit), expected);
     assert_eq!(
         Simulation::attack_power(&game.unit_by_id(id).unwrap().clone()),
-        unit.kind.stats().attack * POWER_FACTOR
+        expected
     );
 }
 
@@ -803,8 +803,6 @@ fn combat_recalculates_movement_from_post_combat_hp() {
     let defending_unit = game.unit_by_id(defender).unwrap().clone();
     let attack_power = game.attack_power_against(&attacking_unit, nx, ny);
     let defense_power = game.defense_power_against(&defending_unit, nx, ny, attacking_unit.kind);
-    let (attack_firepower, defense_firepower) =
-        game.combat_firepower(&attacking_unit, &defending_unit);
 
     let winning_seed = (1..10_000)
         .find(|seed| {
@@ -815,9 +813,9 @@ fn combat_recalculates_movement_from_post_combat_hp() {
             let mut defender_hp = defending_unit.hp;
             while attacker_hp > 0 && defender_hp > 0 {
                 if probe.rand_below(attack_power + defense_power) >= defense_power {
-                    defender_hp -= attack_firepower;
+                    defender_hp -= 1;
                 } else {
-                    attacker_hp -= defense_firepower;
+                    attacker_hp -= 1;
                 }
             }
             attacker_hp > 0 && attacker_hp < attacking_unit.max_hit_points() && defender_hp <= 0
@@ -1190,8 +1188,8 @@ fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
     game.tile_mut(x, y).base = Some(Base::Fortress);
     assert_eq!(
         game.defense_power_against(&defender, x, y, UnitKind::Warrior),
-        base_power * 200 / 100,
-        "Fortress retains C2C3's underlying Fort defense effect"
+        base_power * 150 / 100,
+        "Fortress provides +50% defense bonus under Civ III rules"
     );
 
     game.tile_mut(x, y).base = Some(Base::Airbase);
@@ -1265,33 +1263,6 @@ fn combat_occupancy_uses_selected_chance_and_consumes_its_rng_draw() {
         (tx, ty)
     );
     assert_eq!(game.random.legacy, expected_rng);
-}
-
-/// Mirrors the civ2civ3 ruleset behavior.
-#[test]
-fn combat_firepower_uses_selected_ruleset_unit_flags() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.create_city(1, x, y);
-
-    let cruise = game.make_unit(0, HUMAN, UnitKind::CruiseMissile, x, y);
-    let warrior = game.make_unit(1, 1, UnitKind::Warrior, x, y);
-    assert_eq!(
-        game.combat_firepower(&cruise, &warrior),
-        (1, 1),
-        "Native missiles do not inherit the foreign CityBuster multiplier"
-    );
-
-    let bomber = game.make_unit(2, HUMAN, UnitKind::Bomber, x, y);
-    let caravel = game.make_unit(3, 1, UnitKind::Caravel, x, y);
-    assert_eq!(
-        game.combat_firepower(&bomber, &caravel),
-        (1, 1),
-        "Native ships do not inherit the foreign BadCityDefender flag"
-    );
 }
 
 #[test]
@@ -2000,4 +1971,111 @@ fn leader_cannot_be_captured_by_enemy_units() {
 
     assert!(!game.apply(Command::CaptureUnits(attacker, nx, ny)));
     assert_eq!(game.unit_by_id(leader).unwrap().owner, 1);
+}
+
+#[test]
+fn civ3_no_stack_death_preserves_other_units_in_non_city_stack() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (x, y) = (10, 24);
+    let (nx, ny) = game.map_wrap.offset(x, y, 1, 0).unwrap();
+    game.tile_mut(x, y).terrain = Terrain::Grassland;
+    game.tile_mut(nx, ny).terrain = Terrain::Grassland;
+    game.sign_pact(HUMAN, 1, Pact::War);
+
+    let attacker = game.spawn_unit(HUMAN, UnitKind::Tank, x, y);
+    let defender1 = game.spawn_unit(1, UnitKind::Warrior, nx, ny);
+    let defender2 = game.spawn_unit(1, UnitKind::Warrior, nx, ny);
+
+    assert!(!game.stack_vulnerable(nx, ny));
+    let loser = game.unit_by_id(defender1).unwrap().clone();
+    let winner = game.unit_by_id(attacker).unwrap().clone();
+    let losses: Vec<u32> = game
+        .combat_stack_losses(&loser, &winner)
+        .map(|u| u.id)
+        .collect();
+    assert_eq!(losses, vec![defender1]);
+    assert!(game.unit_by_id(defender2).is_some());
+}
+
+#[test]
+fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (x, y) = (10, 24);
+    game.tile_mut(x, y).terrain = Terrain::Grassland;
+    game.tile_mut(x, y).river = false;
+    game.tile_mut(x, y).base = None;
+
+    let mut defender = game.make_unit(1, 1, UnitKind::Warrior, x, y);
+    // Grassland (+10%) on base defense (1 * POWER_FACTOR = 10) => 11.
+    let open_power = game.defense_power_against(&defender, x, y, UnitKind::Warrior);
+    assert_eq!(open_power, 11);
+
+    // Fortified gives +25% (11 * 125 / 100 = 13).
+    defender.state = UnitState::Fortified;
+    assert_eq!(
+        game.defense_power_against(&defender, x, y, UnitKind::Warrior),
+        13
+    );
+    defender.state = UnitState::Idle;
+
+    game.create_city(1, x, y);
+    let city_idx = game.cities.len() - 1;
+
+    // Town (size <= 6): 0% base, +50% with City Walls.
+    game.cities[city_idx].size = 6;
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        0
+    );
+    // Unfortified unit in city gets no fortify bonus.
+    assert_eq!(
+        game.defense_power_against(&defender, x, y, UnitKind::Warrior),
+        11
+    );
+    game.cities[city_idx].buildings.push(Building::CITY_WALLS);
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        50
+    );
+
+    // City (size 7..=12): +50% base, City Walls give 0%.
+    game.cities[city_idx].size = 7;
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        50
+    );
+    game.cities[city_idx].buildings.clear();
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        50
+    );
+
+    // Metropolis (size >= 13): +100% base, City Walls give 0%.
+    game.cities[city_idx].size = 13;
+    game.cities[city_idx].buildings.push(Building::CITY_WALLS);
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        100
+    );
+
+    // Civil Defense adds +50%.
+    game.cities[city_idx]
+        .buildings
+        .push(Building::CIVIL_DEFENSE);
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        150
+    );
+
+    // City in resistance returns 0%.
+    game.cities[city_idx].foreign_citizens = vec![(0, 2)];
+    game.cities[city_idx].resisters = vec![(0, 2)];
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        0
+    );
 }

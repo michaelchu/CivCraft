@@ -76,7 +76,7 @@ impl CombatRulesetSettings {
     /// `killstack`, `killcitizen`, `unreachableprotects`, `savepalace` and
     /// `homecaughtunits` are the pinned Freeciv engine defaults.
     pub const CAMPAIGN: Self = Self {
-        tired_attack: true,
+        tired_attack: false,
         only_killing_makes_veteran: false,
         only_real_fight_makes_veteran: true,
         combat_odds_scaled_veterancy: true,
@@ -87,7 +87,7 @@ impl CombatRulesetSettings {
         low_firepower_nonnat_bombard: 1,
         nuke_pop_loss_pct: 49,
         nuke_defender_survival_chance_pct: 0,
-        killstack: true,
+        killstack: false,
         killcitizen: true,
         unreachable_protects: true,
         occupychance: 100,
@@ -232,7 +232,12 @@ mod tests {
     #[test]
     fn combat_and_civil_war_limits_match_the_pinned_defaults() {
         let combat = CombatRulesetSettings::CAMPAIGN;
-        assert!(combat.killstack && combat.killcitizen && combat.unreachable_protects);
+        assert!(
+            !combat.killstack
+                && !combat.tired_attack
+                && combat.killcitizen
+                && combat.unreachable_protects
+        );
         assert_eq!((combat.occupychance, combat.razechance), (100, 10));
         assert_eq!(combat.nuke_pop_loss_pct, 49);
         assert_eq!(

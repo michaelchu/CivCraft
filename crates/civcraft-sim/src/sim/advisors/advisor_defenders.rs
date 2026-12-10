@@ -43,12 +43,11 @@ impl Simulation {
             defender.veteran = self.trained_rank(city, kind);
             defender.hp = defender.max_hit_points();
             let defense = self.defense_power_against(&defender, city.x, city.y, attacker.kind);
-            let (attack_fp, defense_fp) = self.combat_firepower(attacker, &defender);
-            let denominator = Self::attack_power(attacker) * attack_fp;
+            let denominator = Self::attack_power(attacker);
             if denominator <= 0 || kind.stats().cost <= 0 {
                 continue;
             }
-            let loss = f64::from(defense * defender.hp * defense_fp) / f64::from(denominator);
+            let loss = f64::from(defense * defender.hp) / f64::from(denominator);
             let want =
                 (loss + (loss - f64::from(attacker.hp)).max(0.0)) / f64::from(kind.stats().cost);
             let tied = (want - best_want).abs() < 0.001 * (want.abs() + best_want.abs());

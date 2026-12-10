@@ -283,14 +283,11 @@ impl Simulation {
                         else {
                             continue;
                         };
-                        let (attack_fp, defense_fp) = self.combat_firepower(attacker, defender);
                         let chance = combat_win_chance(
                             Self::attack_power(attacker),
                             attacker.hp,
-                            attack_fp,
                             self.defense_power_against(defender, tx, ty, attacker.kind),
                             defender.hp,
-                            defense_fp,
                         );
                         let gain = chance * f64::from(defender.kind.stats().cost)
                             - (1.0 - chance) * f64::from(attacker.kind.stats().cost);
