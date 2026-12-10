@@ -34,13 +34,9 @@ pub struct Tile {
     pub oil_platform: bool,
     pub owner: Option<usize>,
     pub border_city: Option<u32>,
-    // Human-only view state (AD-8). Production code goes through
-    // environment/observed_map/human_view.rs; the fields stay here, in this
-    // order, because they are part of the saved Tile layout.
-    pub(in crate::sim) last_seen_owner: Option<usize>,
-    pub(in crate::sim) seen: bool,
-    pub(in crate::sim) visible: bool,
-    pub(in crate::sim) stealth_visible: bool,
+    /// Which players know this tile. The human's current sight and remembered
+    /// border owners are not tile facts: they live in `HumanView`
+    /// (environment/observed_map/human_view.rs, AD-8).
     pub known_by: crate::sim::KnownBy,
 }
 
@@ -53,21 +49,6 @@ pub(in crate::sim) struct TileYieldState {
 }
 
 impl Tile {
-    /// A per-player memory copy of this live tile: known, but not in sight.
-    /// Native `server/maphand.c` keeps a player's private tile the same way.
-    pub(in crate::sim) fn memory_snapshot(&self) -> Tile {
-        let mut snapshot = self.clone();
-        snapshot.seen = true;
-        snapshot.visible = false;
-        snapshot.stealth_visible = false;
-        snapshot
-    }
-
-    /// Whether this tile has the view flags that [`Tile::memory_snapshot`] sets.
-    pub(in crate::sim) fn is_memory_snapshot(&self) -> bool {
-        self.seen && !self.visible && !self.stealth_visible
-    }
-
     /// Applies a terrain change (cultivate/plant/transform) and clears any tile
     /// improvements or features that are no longer valid on `target`.
     pub(in crate::sim) fn apply_terrain_change(&mut self, target: Terrain) {
@@ -155,10 +136,6 @@ impl From<crate::world::GeneratedTile> for Tile {
             oil_platform: false,
             owner: None,
             border_city: None,
-            last_seen_owner: None,
-            seen: false,
-            visible: false,
-            stealth_visible: false,
             known_by: [false; PLAYER_SLOTS].into(),
         }
     }

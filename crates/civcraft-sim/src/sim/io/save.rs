@@ -364,12 +364,11 @@ impl Simulation {
             || self.climate.current().iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })
-            || self.tiles.iter().any(|tile| {
-                tile.owner.is_some_and(|owner| owner >= players)
-                    // Validation reads the saved field directly: save.rs owns
-                    // the serialized Tile layout, not the HumanView seam.
-                    || tile.last_seen_owner.is_some_and(|owner| owner >= players)
-            })
+            || self
+                .tiles
+                .iter()
+                .any(|tile| tile.owner.is_some_and(|owner| owner >= players))
+            || !self.human_view.is_valid(self.tiles.len(), players)
             || self.units.iter().any(|unit| {
                 unit.owner >= players
                     || unit.nationality >= players

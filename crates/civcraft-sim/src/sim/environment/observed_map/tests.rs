@@ -788,14 +788,13 @@ fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
     );
 }
 
-/// `seen` duplicates `known_by[HUMAN]`, and stealth sight is a subset of sight.
-/// AD-8 later derives `seen` from `known_by`, which is only exact while this holds.
+/// `seen` is `known_by[HUMAN]` (AD-8), so current sight must imply it, and
+/// stealth sight is a subset of sight.
 fn assert_human_view_invariants(sim: &Simulation, context: &str) {
     for (index, tile) in sim.tiles.iter().enumerate() {
-        assert_eq!(
-            sim.human_has_seen(index),
-            tile.known_by[HUMAN],
-            "{context}: tile {index} seen disagrees with known_by[HUMAN]"
+        assert!(
+            !sim.human_sees(index) || tile.known_by[HUMAN],
+            "{context}: tile {index} is in sight but not in known_by[HUMAN]"
         );
         assert!(
             !sim.human_detects_stealth(index) || sim.human_sees(index),
@@ -805,7 +804,7 @@ fn assert_human_view_invariants(sim: &Simulation, context: &str) {
 }
 
 #[test]
-fn human_seen_matches_known_by_through_a_campaign() {
+fn human_sight_implies_known_by_through_a_campaign() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     assert_human_view_invariants(&sim, "new game");
     sim.create_city(HUMAN, 10, 20);
@@ -820,7 +819,7 @@ fn human_seen_matches_known_by_through_a_campaign() {
 }
 
 #[test]
-fn human_seen_matches_known_by_with_a_vassal_sharing_vision() {
+fn human_sight_implies_known_by_with_a_vassal_sharing_vision() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.create_city(HUMAN, 10, 20);
     sim.create_city(1, 30, 20);
@@ -844,7 +843,7 @@ fn human_seen_matches_known_by_with_a_vassal_sharing_vision() {
 }
 
 #[test]
-fn human_seen_matches_known_by_after_a_recon_mission() {
+fn human_sight_implies_known_by_after_a_recon_mission() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.cities.clear();

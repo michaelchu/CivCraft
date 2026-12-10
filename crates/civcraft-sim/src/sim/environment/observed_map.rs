@@ -17,6 +17,7 @@ use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod human_view;
 mod refresh;
+pub(in crate::sim) use human_view::HumanView;
 pub(in crate::sim) use refresh::VisibilityRefresh;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum UnitVisionLayer {
@@ -676,12 +677,7 @@ impl Simulation {
         if observer == HUMAN && self.human_sees(index) {
             return Some(&self.tiles[index]);
         }
-        let known = if observer == HUMAN {
-            self.human_has_seen(index)
-        } else {
-            self.tiles[index].known_by[observer]
-        };
-        known
+        self.tiles[index].known_by[observer]
             .then(|| self.remembered_tile(observer, x, y))
             .flatten()
     }
@@ -884,7 +880,7 @@ impl Simulation {
                         .player_slots_mut(owner, self.tiles.len());
                     for &index in indices {
                         if visible[index] {
-                            slots[index] = Some((revision, self.tiles[index].memory_snapshot()));
+                            slots[index] = Some((revision, self.tiles[index].clone()));
                         }
                     }
                 }
@@ -895,7 +891,7 @@ impl Simulation {
                     .player_slots_mut(owner, self.tiles.len());
                 for (index, &is_visible) in visible.iter().enumerate() {
                     if is_visible {
-                        slots[index] = Some((revision, self.tiles[index].memory_snapshot()));
+                        slots[index] = Some((revision, self.tiles[index].clone()));
                     }
                 }
             }
@@ -1013,10 +1009,9 @@ impl Simulation {
                 if self.observed_map.tiles.contains_key(&(owner, index)) {
                     continue;
                 }
-                self.observed_map.tiles.insert(
-                    (owner, index),
-                    (self.observed_map.revision, tile.memory_snapshot()),
-                );
+                self.observed_map
+                    .tiles
+                    .insert((owner, index), (self.observed_map.revision, tile.clone()));
             }
         }
         // Sharing transfers historical knowledge as well as current sight.
@@ -1135,7 +1130,6 @@ impl Simulation {
                 owner < self.players.len()
                     && index < self.tiles.len()
                     && *revision <= self.observed_map.revision
-                    && tile.is_memory_snapshot()
                     && tile.owner.is_none_or(|owner| owner < self.players.len())
             })
             && self
