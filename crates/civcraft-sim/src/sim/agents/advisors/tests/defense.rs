@@ -178,10 +178,23 @@ fn quiet_empty_city_has_no_defense_bid_but_entertainer_can_request_police() {
     let (choice, martial) = game.native_city_defense_choice(&game.cities[0]);
     assert_eq!(martial, 35.0);
     assert_eq!(choice.unwrap().want, 35.0);
+    // Civ III martial law quells one citizen per unit under every
+    // government that has it; only the unit cap (BIQ GOVT
+    // `militaryPoliceLimit`) differs.
     game.players[1].government = Government::COMMUNISM;
-    assert_eq!(game.city_martial_law_want(&game.cities[0]), 70.0);
-    // Native unit_list_size counts civilians too for the maximum check.
-    for _ in 0..3 {
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 35.0);
+    game.players[1].government = Government::REPUBLIC;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
+    // Native unit_list_size counts civilians too for the maximum check:
+    // Despotism's limit is 2 and Communism's 4.
+    for _ in 0..2 {
+        game.spawn_unit(1, UnitKind::Worker, 10, 24);
+    }
+    game.players[1].government = Government::DESPOTISM;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
+    game.players[1].government = Government::COMMUNISM;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 35.0);
+    for _ in 0..2 {
         game.spawn_unit(1, UnitKind::Worker, 10, 24);
     }
     assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
