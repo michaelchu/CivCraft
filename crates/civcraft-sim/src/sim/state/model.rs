@@ -7,6 +7,7 @@
 //! so changing a field may also require a migration in `save::migrations`.
 
 mod entities;
+mod relations;
 mod terrain;
 mod tile_extras;
 mod visibility;
@@ -21,6 +22,7 @@ pub use entities::{
     City, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit, UnitOrder,
     UnitState, WorkKind, output_slot,
 };
+pub use relations::{Pact, TreatyMap};
 pub use terrain::Tile;
 pub(in crate::sim) use terrain::TileYieldState;
 pub use tile_extras::{Base, Contamination, PillageTarget};

@@ -45,7 +45,7 @@ mod client_api;
 #[cfg(any(test, feature = "desktop"))]
 mod client_views;
 mod commands;
-pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
+pub use diplomacy::{EspionageMission, EspionageRisk, TreatyOffer};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod headless;

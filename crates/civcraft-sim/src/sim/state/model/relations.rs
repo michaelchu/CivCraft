@@ -1,0 +1,53 @@
+//! Diplomatic vocabulary shared across the simulation: the pact between two
+//! civilizations and the kinds of map a treaty can trade.
+//!
+//! The diplomacy rules in `politics/diplomacy` act on these, but finance,
+//! military, movement and unit rules read them too, so they sit in `state`.
+//! `Pact`'s serde derive and variant order are part of the save format;
+//! `TreatyMap`'s saved bit encoding (`TreatyMap::flag`) stays in diplomacy
+//! beside `Concessions`.
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Pact {
+    #[default]
+    War,
+    Peace,
+}
+
+impl Pact {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::War => "War",
+            Self::Peace => "Peace",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreatyMap {
+    World,
+    Sea,
+    /// Only the tiles inside the giver's borders (Civ III's territory map).
+    Territory,
+}
+
+impl TreatyMap {
+    pub const ALL: [Self; 3] = [Self::World, Self::Sea, Self::Territory];
+
+    /// Whether `giver` can pass on what it knows of this tile in the map.
+    pub fn includes(self, tile: &super::terrain::Tile, giver: usize) -> bool {
+        match self {
+            Self::World => true,
+            Self::Sea => tile.terrain.is_water(),
+            Self::Territory => tile.owner == Some(giver),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::World => "World map",
+            Self::Sea => "Sea map",
+            Self::Territory => "Territory map",
+        }
+    }
+}

@@ -100,11 +100,6 @@ const GLOB_GROUPS: &[&str] = &[
 const BACK_EDGES: &[(&str, &str, &str)] = &[
     (
         "environment",
-        "TreatyMap",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "environment",
         "advisors",
         "ObservedCity keeps the AI city memo because the save layout carries it; needs its own save-format design (B5 follow-up 5)",
     ),
@@ -134,23 +129,8 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
-        "finance",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
         "military",
         "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "military",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "Pact",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
@@ -190,22 +170,12 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "unit",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
         "ferries",
         "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",
     ),
     (
         "urban",
         "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "urban",
-        "Pact",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (

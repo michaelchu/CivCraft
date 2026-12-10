@@ -1,6 +1,7 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
-use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Tile, Unit};
+use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
+use crate::sim::{Pact, TreatyMap};
 
 pub(in crate::sim) use deals::DealState;
 
@@ -41,55 +42,14 @@ pub(in crate::sim) use war_planning::war_planning_game;
 #[cfg(test)]
 mod contact_tests;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Pact {
-    #[default]
-    War,
-    Peace,
-}
-
-impl Pact {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::War => "War",
-            Self::Peace => "Peace",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TreatyMap {
-    World,
-    Sea,
-    /// Only the tiles inside the giver's borders (Civ III's territory map).
-    Territory,
-}
-
+// The bit values are packed into the saved `Concessions.access`, so they stay
+// beside it rather than with the shared `TreatyMap` type in state/model.
 impl TreatyMap {
-    pub const ALL: [Self; 3] = [Self::World, Self::Sea, Self::Territory];
-
     fn flag(self) -> u64 {
         match self {
             Self::World => 2,
             Self::Sea => 4,
             Self::Territory => 8,
-        }
-    }
-
-    /// Whether `giver` can pass on what it knows of this tile in the map.
-    pub fn includes(self, tile: &Tile, giver: usize) -> bool {
-        match self {
-            Self::World => true,
-            Self::Sea => tile.terrain.is_water(),
-            Self::Territory => tile.owner == Some(giver),
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::World => "World map",
-            Self::Sea => "Sea map",
-            Self::Territory => "Territory map",
         }
     }
 }
