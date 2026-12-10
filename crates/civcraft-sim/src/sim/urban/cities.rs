@@ -128,8 +128,8 @@ impl Simulation {
         let city = &mut self.cities[city_index];
         let name = city.name.clone();
         city.add_citizen_nationality(unit.nationality, 1);
-        if unit.owner == HUMAN {
-            if !self.players[HUMAN].ai {
+        if self.is_viewer(unit.owner) {
+            if self.is_interactive_viewer(unit.owner) {
                 self.found_governor(city_id);
             }
             self.add_event(format!(

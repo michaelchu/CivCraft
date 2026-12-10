@@ -901,7 +901,7 @@ impl Simulation {
             self.record_transport_change(unit_id, carrier);
         }
         // An AI-controlled HUMAN slot was already refreshed by enter_tile.
-        if unit.owner == HUMAN && !self.players[HUMAN].ai {
+        if self.is_interactive_viewer(unit.owner) {
             self.refresh_visibility();
         }
         MoveResult::Moved
@@ -911,7 +911,7 @@ impl Simulation {
     /// player needs the immediate full refresh. An AI-controlled HUMAN slot,
     /// as in headless runs, behaves like any other AI civilization.
     fn moves_use_scoped_visibility(&self, owner: usize) -> bool {
-        owner != HUMAN || self.players[HUMAN].ai
+        !self.is_interactive_viewer(owner)
     }
 
     pub(in crate::sim) fn enter_tile(

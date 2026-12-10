@@ -74,14 +74,15 @@ impl Simulation {
             .unhealthy_tiles(&self.cities[index])
             .next()
             .expect("a city at risk has an unhealthy tile");
+        let viewer = self.viewer();
         let city = &mut self.cities[index];
         city.size -= 1;
         city.remove_citizen_assignments(1, self.map_wrap);
         city.food = city.food.min(Self::growth_box(city.size));
-        if city.owner == HUMAN {
+        if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));
-            if !self.players[HUMAN].ai {
+            if self.is_human_controlled(self.viewer()) {
                 self.outbreaks.report(Outbreak { city_id, terrain });
             }
         }

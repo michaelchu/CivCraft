@@ -484,7 +484,7 @@ impl Simulation {
     pub(in crate::sim) fn take_governor_choice(&mut self, id: u32) -> Option<Production> {
         let orders = *self.governors.production.get(&id)?;
         let city = self.city_by_id(id)?;
-        if !orders.manage || city.owner != HUMAN || self.players[HUMAN].ai {
+        if !orders.manage || !self.is_interactive_viewer(city.owner) {
             return None;
         }
         let units: Vec<_> = self

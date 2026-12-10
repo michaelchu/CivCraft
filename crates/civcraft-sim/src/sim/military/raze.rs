@@ -78,7 +78,7 @@ impl Simulation {
         if !self.city_is_held_by(city_id, taker) || taker == BARBARIANS {
             return;
         }
-        if taker == HUMAN && !self.players[HUMAN].ai {
+        if self.is_interactive_viewer(taker) {
             self.conquests.waiting.push(CaptureDecision {
                 city_id,
                 loot,

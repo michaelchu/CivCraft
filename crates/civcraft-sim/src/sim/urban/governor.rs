@@ -160,7 +160,7 @@ impl Simulation {
 
     pub(in crate::sim) fn refresh_city_governors(&mut self) {
         if self.game_over.is_some()
-            || self.players[HUMAN].ai
+            || !self.is_human_controlled(self.viewer())
             || !self.governors.cities.values().any(|state| state.active)
         {
             return;

@@ -17,4 +17,5 @@ pub(in crate::sim) mod list_order;
 pub(in crate::sim) mod model;
 pub(in crate::sim) mod notifications;
 pub(in crate::sim) mod random_state;
+pub(in crate::sim) mod seats;
 pub mod topology;

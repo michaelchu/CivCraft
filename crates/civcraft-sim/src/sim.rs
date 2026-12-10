@@ -175,6 +175,7 @@ pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
 pub use crate::world::MAX_CIVILIZATIONS;
+/// Viewer seat; use `is_viewer` / `is_interactive_viewer` in sim code (AD-6).
 pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
