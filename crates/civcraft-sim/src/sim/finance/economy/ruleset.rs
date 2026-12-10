@@ -884,6 +884,78 @@ mod waste_tests {
         );
     }
 
+    /// A spread-out nation exercising every term of the provisional formula:
+    /// rank, distance, Courthouse, Police Station, Forbidden Palace and Secret
+    /// Police HQ.
+    fn waste_pin_nation() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        for (x, y) in [(10, 24), (14, 24), (22, 24), (30, 20), (40, 30), (6, 10)] {
+            game.create_city(1, x, y);
+        }
+        game.cities[2].buildings.push(Building::COURTHOUSE);
+        game.cities[3].buildings.push(Building::POLICE_STATION);
+        game.cities[4].buildings.push(Building::COURTHOUSE);
+        game.cities[4].buildings.push(Building::POLICE_STATION);
+        game.cities[5].buildings.push(Building::FORBIDDEN_PALACE);
+        game.cities[1].buildings.push(Building::SECRET_POLICE_HQ);
+        game
+    }
+
+    fn waste_pin_values(game: &Simulation) -> Vec<u64> {
+        let mut values = Vec::new();
+        for government in Government::all() {
+            for city in game.cities_owned_by(1) {
+                for output in ["Food", "Shield", "Trade"] {
+                    values.push(
+                        game.conquests_waste_fraction(city, output, government)
+                            .to_bits(),
+                    );
+                }
+            }
+        }
+        values
+    }
+
+    /// Pins the provisional corruption/waste fractions bit for bit, so moving
+    /// their parameters between crates cannot change them.
+    #[test]
+    fn conquests_waste_fractions_are_pinned() {
+        let game = waste_pin_nation();
+        let values = waste_pin_values(&game);
+        assert_eq!(values, PINNED_WASTE_FRACTIONS);
+    }
+
+    /// `f64::to_bits` of each fraction, by government (catalog order), city
+    /// and output (Food, Shield, Trade); recorded before the parameters moved
+    /// to `civcraft_rules::rules::native::waste`.
+    #[rustfmt::skip]
+    const PINNED_WASTE_FRACTIONS: &[u64] = &[
+        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
+        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
+        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
+        0, 0, 0, 0, 4595354783415003984, 4595354783415003984,
+        0, 4599091536352576906, 4599091536352576906, 0, 4601089886836583296, 4601089886836583296,
+        0, 4592794295315171407, 4592794295315171407, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4589566297808602203, 4589566297808602203,
+        0, 4587513636753950344, 4587513636753950344, 0, 4587513636753950344, 4587513636753950344,
+        0, 4585675432824411366, 4585675432824411366, 0, 4589566297808602203, 4589566297808602203,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4590175318908489864, 4590175318908489864,
+        0, 4594860882157168258, 4594860882157168258, 0, 4596713011874052230, 4596713011874052230,
+        0, 4588700113835743684, 4588700113835743684, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+    ];
+
     /// Feudalism and Monarchy share the conquests.biq GOVT `corruption` class
     /// Problematic (2), so they share the distance factor.
     #[test]
