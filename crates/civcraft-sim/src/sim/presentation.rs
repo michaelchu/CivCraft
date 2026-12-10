@@ -575,8 +575,7 @@ mod tests {
         let road_tile = (11, 20);
         for (x, y) in [base, alt_base, target, road_tile] {
             sim.tile_mut(x, y).terrain = Terrain::Grassland;
-            sim.tile_mut(x, y).visible = true;
-            sim.tile_mut(x, y).seen = true;
+            sim.set_human_view_at(x, y, true, true);
         }
         sim.tile_mut(road_tile.0, road_tile.1).road = true;
         sim.create_city(HUMAN, base.0, base.1);
@@ -704,7 +703,7 @@ mod tests {
         sim.units.retain(|u| u.id != mobile_sam);
         let cap_base = (15, 20);
         sim.tile_mut(cap_base.0, cap_base.1).terrain = Terrain::Grassland;
-        sim.tile_mut(cap_base.0, cap_base.1).visible = true;
+        sim.set_human_visible_at(cap_base.0, cap_base.1, true);
         sim.create_city(1, cap_base.0, cap_base.1);
         let cap_fighter = sim.spawn_unit(1, UnitKind::JetFighter, cap_base.0, cap_base.1);
         assert!(sim.start_air_superiority(cap_fighter));

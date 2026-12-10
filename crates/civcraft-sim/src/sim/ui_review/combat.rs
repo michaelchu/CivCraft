@@ -26,9 +26,8 @@ impl ReviewFixture<'_> {
             tile.fallout = false;
             tile.road = false;
             tile.railroad = false;
-            tile.visible = true;
-            tile.seen = true;
         }
+        sim.set_human_view_everywhere(true, true);
         let target = offset_native_by_map(20, 24, 1, 0);
         let id = sim.spawn_unit(
             HUMAN,
@@ -106,8 +105,7 @@ impl ReviewFixture<'_> {
                 if let Some((x, y)) = sim.map_wrap.offset(base.0, base.1, dx, dy) {
                     let tile = sim.tile_mut(x, y);
                     tile.terrain = Terrain::Grassland;
-                    tile.visible = true;
-                    tile.seen = true;
+                    sim.set_human_view_at(x, y, true, true);
                 }
             }
         }
@@ -168,8 +166,7 @@ impl ReviewFixture<'_> {
                     tile.terrain = Terrain::Grassland;
                     tile.fallout = false;
                     tile.pollution = false;
-                    tile.visible = true;
-                    tile.seen = true;
+                    sim.set_human_view_at(x, y, true, true);
                 }
             }
         }

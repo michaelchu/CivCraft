@@ -19,9 +19,11 @@ fn large_explored_campaign_saves_reloads_and_advances(dimension: i32) {
         let wrap = MapWrap::with_dimensions(dimension, dimension).unwrap();
         let mut game = Simulation::new(crate::mapgen::generate_with_wrap(42, wrap));
         for tile in &mut game.tiles {
-            tile.seen = true;
             tile.known_by.set(HUMAN, true);
             tile.known_by.set(PLAYER_SLOTS - 1, true);
+        }
+        for index in 0..game.tiles.len() {
+            game.set_human_seen(index, true);
         }
         game.remember_render_map(&[vec![true; wrap.tile_count()]]);
         let path = temporary_save("large-map");
@@ -30,11 +32,10 @@ fn large_explored_campaign_saves_reloads_and_advances(dimension: i32) {
         let mut loaded = Simulation::load_campaign(&path).unwrap();
         fs::remove_file(path).unwrap();
         assert_eq!(loaded.map_wrap, wrap);
-        assert!(
-            loaded.tiles.iter().all(|tile| {
-                tile.seen && tile.known_by[HUMAN] && tile.known_by[PLAYER_SLOTS - 1]
-            })
-        );
+        assert!((0..loaded.tiles.len()).all(|index| {
+            let tile = &loaded.tiles[index];
+            loaded.human_has_seen(index) && tile.known_by[HUMAN] && tile.known_by[PLAYER_SLOTS - 1]
+        }));
         assert!((0..wrap.tile_count()).all(|index| {
             let (x, y) = wrap.position(index);
             loaded.observed_route_tile(x, y).is_some()
@@ -825,6 +826,45 @@ fn corrupt_air_threat_memory_is_rejected_by_loader() {
     }
 }
 
+/// Loading does not recompute sight, so the human view is saved state: current
+/// sight, stealth detection and remembered border owners must come back as
+/// they were, and an owner that is not a player must be refused.
+#[test]
+fn human_view_survives_reload_and_corrupt_owners_are_rejected() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.refresh_visibility();
+    let fogged = game.map_wrap.index(30, 30);
+    game.set_human_visible(fogged, false);
+    game.set_human_last_seen_owner(fogged, Some(1));
+    let sighted = game.map_wrap.index(5, 5);
+    game.grant_human_sight(sighted, true);
+    let path = temporary_save("human-view");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    for index in 0..game.tiles.len() {
+        let (x, y) = game.map_wrap.position(index);
+        assert_eq!(loaded.human_sees(index), game.human_sees(index));
+        assert_eq!(loaded.human_has_seen(index), game.human_has_seen(index));
+        assert_eq!(
+            loaded.human_detects_stealth(index),
+            game.human_detects_stealth(index)
+        );
+        assert_eq!(
+            loaded.human_last_seen_owner_at(x, y),
+            game.human_last_seen_owner_at(x, y)
+        );
+    }
+    assert!(loaded.human_detects_stealth(sighted));
+    assert_eq!(loaded.human_last_seen_owner_at(30, 30), Some(1));
+
+    let players = game.players.len();
+    game.set_human_last_seen_owner(fogged, Some(players));
+    game.save_campaign(&path).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
+    fs::remove_file(path).unwrap();
+}
+
 /// FNV-1a 64-bit, inlined so the golden needs no hashing dependency.
 fn fnv1a64(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
@@ -853,8 +893,8 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-const GOLDEN_SAVE_LEN: usize = 178_432;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x2a0a_1d11_7204_dd8f;
+const GOLDEN_SAVE_LEN: usize = 176_002;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xc8bb_5845_c30f_8561;
 
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {

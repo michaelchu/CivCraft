@@ -15,10 +15,10 @@ impl ReviewFixture<'_> {
         sim.cities.clear();
         for tile in &mut sim.tiles {
             tile.owner = None;
-            tile.last_seen_owner = None;
             tile.river = false;
             tile.river_edges = 0;
         }
+        sim.clear_human_last_seen_owners();
         for dy in -7..=7 {
             for dx in -7..=7 {
                 let (x, y) = offset_native_by_map(20, 24, dx, dy);
@@ -38,9 +38,8 @@ impl ReviewFixture<'_> {
                 tile.pollution = false;
                 tile.fallout = false;
                 tile.base = None;
-                tile.seen = true;
-                tile.visible = true;
                 tile.known_by.fill(true);
+                sim.set_human_view_at(x, y, true, true);
             }
         }
         let mut rivers = vec![
@@ -69,11 +68,10 @@ impl ReviewFixture<'_> {
         if fogged {
             let (x, y) = offset_native_by_map(20, 24, -1, -1);
             let tile = sim.tile_mut(x, y);
-            tile.seen = false;
-            tile.visible = false;
             tile.known_by.set(HUMAN, false);
+            sim.set_human_view_at(x, y, false, false);
             let (x, y) = offset_native_by_map(20, 24, 3, -1);
-            sim.tile_mut(x, y).visible = false;
+            sim.set_human_visible_at(x, y, false);
         }
         sim.clear_notifications();
         sim.add_event(
@@ -108,10 +106,11 @@ impl ReviewFixture<'_> {
                 )
             });
         for tile in &mut sim.tiles {
-            tile.seen = true;
-            tile.visible = true;
             tile.known_by.set(HUMAN, true);
-            tile.last_seen_owner = tile.owner;
+        }
+        sim.set_human_view_everywhere(true, true);
+        for index in 0..sim.tiles.len() {
+            sim.remember_human_owner(index);
         }
         target
     }
@@ -139,11 +138,10 @@ impl ReviewFixture<'_> {
             tile.pollution = false;
             tile.fallout = false;
             tile.owner = None;
-            tile.last_seen_owner = None;
-            tile.seen = true;
-            tile.visible = true;
             tile.known_by.fill(true);
         }
+        sim.clear_human_last_seen_owners();
+        sim.set_human_view_everywhere(true, true);
         if layers {
             for dx in -4..=4 {
                 let (x, y) = offset_native_by_map(20, 24, dx, 0);
@@ -422,11 +420,10 @@ impl ReviewFixture<'_> {
             } else {
                 Terrain::Grassland
             };
-            tile.visible = true;
-            tile.seen = true;
             tile.owner = None;
-            tile.last_seen_owner = None;
         }
+        sim.clear_human_last_seen_owners();
+        sim.set_human_view_everywhere(true, true);
         ReviewFixture::new(sim).record_knowledge();
         sim.spawn_unit(HUMAN, UnitKind::Warrior, 12, 0)
     }

@@ -323,11 +323,10 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
     for tile in &mut sim.tiles {
         tile.terrain = Terrain::Grassland;
         tile.known_by.fill(false);
-        tile.seen = false;
-        tile.visible = false;
         tile.owner = None;
         tile.border_city = None;
     }
+    sim.set_human_view_everywhere(false, false);
     sim.create_city(HUMAN, 20, 24);
     sim.cities.last_mut().unwrap().history = 100;
     sim.rebuild_city_ownership();
@@ -350,7 +349,7 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
         sim.human_known_tile(x, y).unwrap().terrain,
         Terrain::Grassland
     );
-    assert_eq!(sim.tile(x, y).last_seen_owner, Some(HUMAN));
+    assert_eq!(sim.human_last_seen_owner_at(x, y), Some(HUMAN));
     assert!(!sim.render_tile_view(30, 24).seen);
 }
 

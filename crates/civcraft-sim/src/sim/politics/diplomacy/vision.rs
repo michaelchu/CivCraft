@@ -137,7 +137,9 @@ mod tests {
 
         for tile in &mut game.tiles {
             tile.known_by.fill(false);
-            tile.seen = false;
+        }
+        for index in 0..game.tiles.len() {
+            game.set_human_seen(index, false);
         }
         game.tile_mut(city.x, city.y).known_by.set(1, true);
         game.tile_mut(city.x, city.y).known_by.set(HUMAN, true);
