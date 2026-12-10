@@ -89,7 +89,7 @@ struct BorderClaim {
 }
 
 impl Simulation {
-    pub(super) fn city_work_radius_sq(&self, city: &City) -> i64 {
+    pub(in crate::sim) fn city_work_radius_sq(&self, city: &City) -> i64 {
         BorderRules::selected().city_work_radius_sq(self, city)
     }
 
@@ -116,17 +116,17 @@ impl Simulation {
         }
     }
 
-    pub(super) fn remember_visible_borders(&mut self) {
+    pub(in crate::sim) fn remember_visible_borders(&mut self) {
         for tile in self.tiles.iter_mut().filter(|tile| tile.visible) {
             tile.last_seen_owner = tile.owner;
         }
     }
 
-    pub(super) fn rebuild_city_ownership(&mut self) {
+    pub(in crate::sim) fn rebuild_city_ownership(&mut self) {
         self.rebuild_city_ownership_inner(None);
     }
 
-    pub(super) fn rebuild_city_ownership_for_city_event(&mut self, city_id: u32) {
+    pub(in crate::sim) fn rebuild_city_ownership_for_city_event(&mut self, city_id: u32) {
         self.rebuild_city_ownership_inner(Some(city_id));
     }
 

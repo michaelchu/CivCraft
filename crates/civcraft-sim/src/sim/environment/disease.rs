@@ -17,19 +17,19 @@ pub struct Outbreak {
 
 /// Outbreaks waiting to be read, oldest first.
 #[derive(Clone, Default)]
-pub(super) struct OutbreakReports {
+pub(in crate::sim) struct OutbreakReports {
     unread: Vec<Outbreak>,
 }
 
 impl OutbreakReports {
-    pub(super) fn restore(unread: Vec<Outbreak>) -> Self {
+    pub(in crate::sim) fn restore(unread: Vec<Outbreak>) -> Self {
         Self { unread }
     }
     /// Every unread report, for saving.
-    pub(super) fn unread(&self) -> &[Outbreak] {
+    pub(in crate::sim) fn unread(&self) -> &[Outbreak] {
         &self.unread
     }
-    pub(super) fn report(&mut self, outbreak: Outbreak) {
+    pub(in crate::sim) fn report(&mut self, outbreak: Outbreak) {
         self.unread.push(outbreak);
     }
     /// Drops the first report equal to `shown`.
@@ -64,7 +64,7 @@ impl Simulation {
         (self.unhealthy_tiles(city).count() as i32 * TILE_RISK).min(999)
     }
 
-    pub(super) fn check_city_disease(&mut self, index: usize) -> bool {
+    pub(in crate::sim) fn check_city_disease(&mut self, index: usize) -> bool {
         let risk = self.city_disease_risk(&self.cities[index]);
         // A healthy city draws no number.
         if risk == 0 || self.rand_below(1000) >= risk {
@@ -91,7 +91,7 @@ impl Simulation {
     }
 
     /// Military units fortified in the wild may die of disease.
-    pub(super) fn check_unit_disease(&mut self, owner: usize) {
+    pub(in crate::sim) fn check_unit_disease(&mut self, owner: usize) {
         if owner == BARBARIANS {
             return;
         }
@@ -142,7 +142,7 @@ impl Simulation {
             .find(|outbreak| self.city_index_by_id(outbreak.city_id).is_some())
     }
 
-    pub(super) fn dismiss_outbreak(&mut self) -> bool {
+    pub(in crate::sim) fn dismiss_outbreak(&mut self) -> bool {
         let Some(shown) = self.outbreak() else {
             return false;
         };

@@ -23,7 +23,7 @@ impl Contamination {
 // radius-5 city map under C2C3's ISO|HEX topology, then sorts by (distance,
 // dx, dy). The result is the full draw domain used by `cityturn.c::place_pollution`.
 // C2C3's game.ruleset sets `init_city_radius_sq = 5`.
-pub(super) const CITY_MAP_RADIUS_5: [(i32, i32); 19] = [
+pub(in crate::sim) const CITY_MAP_RADIUS_5: [(i32, i32); 19] = [
     (0, 0),
     (-1, -1),
     (-1, 0),
@@ -67,7 +67,7 @@ impl Tile {
 }
 
 impl Simulation {
-    pub(super) fn pollution_risk(&self, city: &City, shields: i32) -> i32 {
+    pub(in crate::sim) fn pollution_risk(&self, city: &City, shields: i32) -> i32 {
         let has = |building| city.has_building(building);
         let recycling = has(Building::RECYCLING_CENTER);
         let hydro = has(Building::HYDRO_PLANT);
@@ -97,7 +97,7 @@ impl Simulation {
             .max(0)
     }
 
-    pub(super) fn check_city_pollution(&mut self, city: &City, shields: i32) {
+    pub(in crate::sim) fn check_city_pollution(&mut self, city: &City, shields: i32) {
         let risk = self.pollution_risk(city, shields);
         if risk == 0 || self.rand_below(100) >= risk {
             return;
@@ -107,7 +107,11 @@ impl Simulation {
         }
     }
 
-    pub(super) fn place_contamination(&mut self, city: &City, target: Contamination) -> bool {
+    pub(in crate::sim) fn place_contamination(
+        &mut self,
+        city: &City,
+        target: Contamination,
+    ) -> bool {
         if target == Contamination::Craters {
             // Craters are a Civ III-only state, with no corresponding C2C3
             // extra or `place_pollution` cause. Preserve the existing local

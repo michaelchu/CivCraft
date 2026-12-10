@@ -7,7 +7,7 @@ use crate::rules::Genus;
 use crate::rules::engine_rules::{Disaster, DisasterEffect, campaign_disasters, requirements_met};
 
 impl Simulation {
-    pub(super) fn check_disasters(&mut self) {
+    pub(in crate::sim) fn check_disasters(&mut self) {
         let frequency = crate::rules::engine_rules::DISASTER_FREQUENCY;
         if frequency == 0 {
             return;

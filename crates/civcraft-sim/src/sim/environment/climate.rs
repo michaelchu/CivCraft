@@ -3,7 +3,7 @@
 use super::{Contamination, MAP_H, MAP_W, Simulation, Terrain};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-pub(super) struct ClimatePressure {
+pub(in crate::sim) struct ClimatePressure {
     accumulated: i32,
     level: i32,
 }
@@ -12,28 +12,28 @@ const MAP_AREA: i32 = MAP_W * MAP_H;
 
 /// Environmental upset state, indexed by pollution then fallout.
 #[derive(Clone, Default)]
-pub(super) struct ClimateState {
+pub(in crate::sim) struct ClimateState {
     pressure: [ClimatePressure; 2],
     /// Contaminated tiles counted by the last environmental update.
     current: [i32; 2],
 }
 
 impl ClimateState {
-    pub(super) fn new(area: usize) -> Self {
+    pub(in crate::sim) fn new(area: usize) -> Self {
         Self::restore([ClimatePressure::new(area); 2], [0; 2])
     }
     /// Rebuilds the state from the two parts the save format stores apart.
-    pub(super) fn restore(pressure: [ClimatePressure; 2], current: [i32; 2]) -> Self {
+    pub(in crate::sim) fn restore(pressure: [ClimatePressure; 2], current: [i32; 2]) -> Self {
         Self { pressure, current }
     }
-    pub(super) fn pressure(&self) -> &[ClimatePressure; 2] {
+    pub(in crate::sim) fn pressure(&self) -> &[ClimatePressure; 2] {
         &self.pressure
     }
-    pub(super) fn current(&self) -> [i32; 2] {
+    pub(in crate::sim) fn current(&self) -> [i32; 2] {
         self.current
     }
     #[cfg(test)]
-    pub(super) fn set_current(&mut self, current: [i32; 2]) {
+    pub(in crate::sim) fn set_current(&mut self, current: [i32; 2]) {
         self.current = current;
     }
 }
@@ -56,7 +56,7 @@ impl Default for ClimatePressure {
 }
 
 impl Simulation {
-    pub(super) fn worker_climate_urgency(&self, target: Contamination) -> i32 {
+    pub(in crate::sim) fn worker_climate_urgency(&self, target: Contamination) -> i32 {
         let index = usize::from(target == Contamination::Fallout);
         let pressure = self.climate.pressure[index];
         // autoworkers.c: cached heating/cooling from the last environmental
@@ -64,7 +64,7 @@ impl Simulation {
         50 * self.climate.current[index] / ((pressure.level + 1) / 2).max(1) + pressure.accumulated
     }
 
-    pub(super) fn update_climate(&mut self) {
+    pub(in crate::sim) fn update_climate(&mut self) {
         for (index, contamination) in [Contamination::Pollution, Contamination::Fallout]
             .into_iter()
             .enumerate()

@@ -8,10 +8,10 @@ use crate::rules::native::NativeVillageReward;
 
 // Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override
 // the engine setting, so both hut barbarians and uprisings start on turn 60.
-pub(super) const BARBARIAN_ONSET: i32 = 60;
+pub(in crate::sim) const BARBARIAN_ONSET: i32 = 60;
 
 impl Simulation {
-    pub(super) fn enter_village(&mut self, unit_id: u32, x: i32, y: i32) {
+    pub(in crate::sim) fn enter_village(&mut self, unit_id: u32, x: i32, y: i32) {
         if !self.tile(x, y).hut {
             return;
         }

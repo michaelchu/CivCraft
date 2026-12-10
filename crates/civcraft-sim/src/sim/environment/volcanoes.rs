@@ -17,29 +17,29 @@ const CITY_LOSS_DIVISOR: i32 = 3;
 
 /// Volcanoes giving warning, with the turns left before each erupts.
 #[derive(Clone, Default)]
-pub(super) struct VolcanoState {
+pub(in crate::sim) struct VolcanoState {
     smoking: BTreeMap<(i32, i32), i32>,
 }
 
 impl VolcanoState {
-    pub(super) fn restore(smoking: BTreeMap<(i32, i32), i32>) -> Self {
+    pub(in crate::sim) fn restore(smoking: BTreeMap<(i32, i32), i32>) -> Self {
         Self { smoking }
     }
     /// Every warning, for saving.
-    pub(super) fn warnings(&self) -> &BTreeMap<(i32, i32), i32> {
+    pub(in crate::sim) fn warnings(&self) -> &BTreeMap<(i32, i32), i32> {
         &self.smoking
     }
-    pub(super) fn is_smoking(&self, at: (i32, i32)) -> bool {
+    pub(in crate::sim) fn is_smoking(&self, at: (i32, i32)) -> bool {
         self.smoking.contains_key(&at)
     }
     #[cfg(test)]
-    pub(super) fn warn(&mut self, at: (i32, i32), turns: i32) {
+    pub(in crate::sim) fn warn(&mut self, at: (i32, i32), turns: i32) {
         self.smoking.insert(at, turns);
     }
 }
 
 impl Simulation {
-    pub(super) fn check_volcanoes(&mut self) {
+    pub(in crate::sim) fn check_volcanoes(&mut self) {
         let years = self.years_this_turn();
         for y in 0..self.map_wrap.height() {
             for x in 0..self.map_wrap.width() {

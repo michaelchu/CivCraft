@@ -16,7 +16,7 @@ use crate::rules::unit_capabilities::Capability;
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod refresh;
-pub(super) use refresh::VisibilityRefresh;
+pub(in crate::sim) use refresh::VisibilityRefresh;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum UnitVisionLayer {
     Main,
@@ -43,7 +43,7 @@ pub struct ObservedCity {
     pub remembered: bool,
 }
 
-pub(super) type PartialCitySites = BTreeMap<(usize, usize), usize>;
+pub(in crate::sim) type PartialCitySites = BTreeMap<(usize, usize), usize>;
 type PlayerTileSlots = Vec<Option<(u64, Tile)>>;
 
 const MAX_DENSE_OBSERVED_OWNERS: usize = 64;
@@ -55,14 +55,14 @@ const MAX_DENSE_OBSERVED_TILES: usize = 512 * 512;
 /// encoding for campaign saves. Out-of-range keys (e.g. corrupt saves or
 /// validation tests) fall back to `overflow` so they never panic or OOM.
 #[derive(Clone, Default)]
-pub(super) struct ObservedTileStore {
+pub(in crate::sim) struct ObservedTileStore {
     players: Vec<Arc<PlayerTileSlots>>,
     overflow: BTreeMap<(usize, usize), (u64, Tile)>,
 }
 
 impl ObservedTileStore {
     #[cfg(test)]
-    pub(super) fn is_empty(&self) -> bool {
+    pub(in crate::sim) fn is_empty(&self) -> bool {
         self.overflow.is_empty()
             && self
                 .players
@@ -70,7 +70,7 @@ impl ObservedTileStore {
                 .all(|slots| slots.iter().all(Option::is_none))
     }
 
-    pub(super) fn get(&self, &(owner, index): &(usize, usize)) -> Option<&(u64, Tile)> {
+    pub(in crate::sim) fn get(&self, &(owner, index): &(usize, usize)) -> Option<&(u64, Tile)> {
         if owner < MAX_DENSE_OBSERVED_OWNERS && index < MAX_DENSE_OBSERVED_TILES {
             self.players.get(owner)?.get(index)?.as_ref()
         } else {
@@ -78,11 +78,11 @@ impl ObservedTileStore {
         }
     }
 
-    pub(super) fn contains_key(&self, key: &(usize, usize)) -> bool {
+    pub(in crate::sim) fn contains_key(&self, key: &(usize, usize)) -> bool {
         self.get(key).is_some()
     }
 
-    pub(super) fn insert(&mut self, (owner, index): (usize, usize), value: (u64, Tile)) {
+    pub(in crate::sim) fn insert(&mut self, (owner, index): (usize, usize), value: (u64, Tile)) {
         if owner < MAX_DENSE_OBSERVED_OWNERS && index < MAX_DENSE_OBSERVED_TILES {
             let slots = self.player_slots_mut(owner, index + 1);
             slots[index] = Some(value);
@@ -91,7 +91,7 @@ impl ObservedTileStore {
         }
     }
 
-    pub(super) fn player_slots_mut(
+    pub(in crate::sim) fn player_slots_mut(
         &mut self,
         owner: usize,
         min_len: usize,
@@ -106,7 +106,10 @@ impl ObservedTileStore {
         slots
     }
 
-    pub(super) fn iter_player(&self, owner: usize) -> impl Iterator<Item = (usize, &(u64, Tile))> {
+    pub(in crate::sim) fn iter_player(
+        &self,
+        owner: usize,
+    ) -> impl Iterator<Item = (usize, &(u64, Tile))> {
         let dense = self.players.get(owner).into_iter().flat_map(|slots| {
             slots
                 .iter()
@@ -120,7 +123,7 @@ impl ObservedTileStore {
         dense.chain(overflow)
     }
 
-    pub(super) fn iter(&self) -> impl Iterator<Item = ((usize, usize), &(u64, Tile))> {
+    pub(in crate::sim) fn iter(&self) -> impl Iterator<Item = ((usize, usize), &(u64, Tile))> {
         let dense = self.players.iter().enumerate().flat_map(|(owner, slots)| {
             slots.iter().enumerate().filter_map(move |(index, entry)| {
                 entry.as_ref().map(|entry| ((owner, index), entry))
@@ -183,16 +186,16 @@ impl<'de> serde::Deserialize<'de> for ObservedTileStore {
 }
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct ObservedMap {
-    pub(super) revision: u64,
-    pub(super) tiles: ObservedTileStore,
-    pub(super) cities: BTreeMap<(usize, u32), (u64, ObservedCity)>,
+pub(in crate::sim) struct ObservedMap {
+    pub(in crate::sim) revision: u64,
+    pub(in crate::sim) tiles: ObservedTileStore,
+    pub(in crate::sim) cities: BTreeMap<(usize, u32), (u64, ObservedCity)>,
     #[serde(skip)]
-    pub(super) city_owners: BTreeMap<(usize, usize), usize>,
+    pub(in crate::sim) city_owners: BTreeMap<(usize, usize), usize>,
     // A legacy route can identify the owner at a city site without a city
     // record. Keep that observation until this observer sees the tile again.
     #[serde(skip)]
-    pub(super) partial_sites: PartialCitySites,
+    pub(in crate::sim) partial_sites: PartialCitySites,
 }
 
 impl Simulation {
@@ -549,7 +552,7 @@ impl Simulation {
         self.share_render_memory(render_scope.as_deref());
     }
 
-    pub(super) fn record_visibility_render_scope(
+    pub(in crate::sim) fn record_visibility_render_scope(
         &mut self,
         unit: &Unit,
         from: (i32, i32),
@@ -570,7 +573,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn flush_deferred_visibility(&mut self) {
+    pub(in crate::sim) fn flush_deferred_visibility(&mut self) {
         if !self.visibility_refresh.start_flush() {
             return;
         }
@@ -578,11 +581,11 @@ impl Simulation {
         self.visibility_refresh.finish_flush();
     }
 
-    pub(super) fn human_known_tile(&self, x: i32, y: i32) -> Option<&Tile> {
+    pub(in crate::sim) fn human_known_tile(&self, x: i32, y: i32) -> Option<&Tile> {
         self.known_tile_for(HUMAN, x, y)
     }
 
-    pub(super) fn known_tile_for(&self, observer: usize, x: i32, y: i32) -> Option<&Tile> {
+    pub(in crate::sim) fn known_tile_for(&self, observer: usize, x: i32, y: i32) -> Option<&Tile> {
         let tile = self.tile(x, y);
         if observer == HUMAN && tile.visible {
             return Some(tile);
@@ -603,7 +606,12 @@ impl Simulation {
             .unwrap_or_else(|| self.tile(x, y))
     }
 
-    pub(super) fn observed_city_owner(&self, observer: usize, x: i32, y: i32) -> Option<usize> {
+    pub(in crate::sim) fn observed_city_owner(
+        &self,
+        observer: usize,
+        x: i32,
+        y: i32,
+    ) -> Option<usize> {
         let index = self.map_wrap.index(x, y);
         if observer == HUMAN && self.tiles[index].visible {
             let (x, y) = self.map_wrap.position(index);
@@ -615,7 +623,7 @@ impl Simulation {
             .copied()
     }
 
-    pub(super) fn rebuild_observed_city_index(&mut self) {
+    pub(in crate::sim) fn rebuild_observed_city_index(&mut self) {
         self.observed_map
             .city_owners
             .clone_from(&self.observed_map.partial_sites);
@@ -633,7 +641,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn remember_visible_human_tiles(&mut self) {
+    pub(in crate::sim) fn remember_visible_human_tiles(&mut self) {
         let visible = self.tiles.iter().map(|tile| tile.visible).collect();
         self.remember_render_map(&[visible]);
     }
@@ -739,7 +747,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(super) fn remember_render_map(&mut self, visible: &[Vec<bool>]) {
+    pub(in crate::sim) fn remember_render_map(&mut self, visible: &[Vec<bool>]) {
         self.remember_render_positions(visible, None);
     }
 
@@ -912,7 +920,7 @@ impl Simulation {
 
     /// `scope` (sorted tile indices) limits sharing to tiles this refresh could
     /// have changed; `None` shares everything.
-    pub(super) fn share_render_memory(&mut self, scope: Option<&[usize]>) {
+    pub(in crate::sim) fn share_render_memory(&mut self, scope: Option<&[usize]>) {
         // Map-reveal effects can grant knowledge without direct sight. Capture
         // snapshots for direct reveals before moving any private knowledge.
         let revealers: Vec<_> = (0..self.players.len())
@@ -952,7 +960,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn transfer_map_observations(
+    pub(in crate::sim) fn transfer_map_observations(
         &mut self,
         giver: usize,
         receiver: usize,
@@ -1047,7 +1055,7 @@ impl Simulation {
         self.rebuild_observed_city_index();
     }
 
-    pub(super) fn valid_render_memory(&self) -> bool {
+    pub(in crate::sim) fn valid_render_memory(&self) -> bool {
         self.observed_map
             .tiles
             .iter()

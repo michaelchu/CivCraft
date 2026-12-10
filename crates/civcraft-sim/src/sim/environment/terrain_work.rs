@@ -5,7 +5,7 @@ use super::{ISOHEX_DIRS, offset_native_by_map};
 use super::{Simulation, Terrain, Unit, WorkKind, lifecycle};
 
 #[cfg(test)]
-pub(super) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
+pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
     ISOHEX_DIRS
         .into_iter()
         .map(move |(dx, dy)| offset_native_by_map(x, y, dx, dy))
@@ -37,7 +37,7 @@ impl Simulation {
             .then_some((target, time))
     }
 
-    pub(super) fn terrain_change_allowed(&self, x: i32, y: i32, target: Terrain) -> bool {
+    pub(in crate::sim) fn terrain_change_allowed(&self, x: i32, y: i32, target: Terrain) -> bool {
         if (target.is_water() || target == Terrain::Glacier)
             && self.cities.iter().any(|city| (city.x, city.y) == (x, y))
         {
@@ -59,7 +59,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn alter_terrain(&mut self, x: i32, y: i32, target: Terrain) {
+    pub(in crate::sim) fn alter_terrain(&mut self, x: i32, y: i32, target: Terrain) {
         let tile = self.tile_mut(x, y);
         let changed_class = tile.terrain.is_water() != target.is_water();
         tile.apply_terrain_change(target);
