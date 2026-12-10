@@ -184,7 +184,7 @@ impl Simulation {
         self.trace_diplomacy(a, b, "contact", "first_contact", None, None);
         // dai_diplomacy_first_contact initializes each AI's own attitude once.
         for owner in [a, b] {
-            if owner != BARBARIANS && self.players[owner].ai {
+            if owner != BARBARIANS && self.is_ai_controlled(owner) {
                 let adjustment = (2 - self.rand_below(5)) * 10;
                 self.diplomacy.relations.get_mut(&key).unwrap().trust
                     [usize::from(owner == key.1)] += adjustment;

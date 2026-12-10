@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn multicultural_fixture(&mut self) -> (u32, u32) {
+    pub fn multicultural_fixture(&mut self) -> (UnitId, CityId) {
         let home = self.cities_owned_by(HUMAN).next().unwrap();
         let (home_x, home_y) = (home.x, home.y);
         let (approach_x, approach_y, target_x, target_y) = (0..self.tiles.len())

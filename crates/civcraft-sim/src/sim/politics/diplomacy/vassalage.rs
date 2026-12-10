@@ -193,7 +193,7 @@ impl Simulation {
             return Err("Invalid participants.");
         }
         let vassal = if terms.master == a { b } else { a };
-        if !self.players[vassal].ai
+        if !self.is_ai_controlled(vassal)
             || !self.player_alive(a)
             || !self.player_alive(b)
             || self.player_has_no_diplomacy(a)
@@ -412,7 +412,7 @@ impl Simulation {
                 && v != a.master
                 && v != BARBARIANS
                 && a.master != BARBARIANS
-                && self.players[v].ai
+                && self.is_ai_controlled(v)
                 && self.vassal_master(a.master).is_none()
                 && (1..=self.turn).contains(&a.started)
                 && a.starting_land <= self.tiles.len()

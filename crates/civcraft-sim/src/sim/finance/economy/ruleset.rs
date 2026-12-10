@@ -4,6 +4,7 @@
 //! This adapter supplies rule names, settings, and active effects so those
 //! transitions share Freeciv's ruleset model without changing Civ III IDs.
 
+use crate::sim::CityId;
 use std::sync::OnceLock;
 
 use super::{Building, City, EffectKind, Government, Simulation, Tech};
@@ -694,7 +695,7 @@ impl Simulation {
         let rank_corruption = if class.rank_by_city_count {
             owner_cities.len() as f64 / (2.0 * n_opt)
         } else {
-            let mut ranked: Vec<(i32, u32)> = owner_cities
+            let mut ranked: Vec<(i32, CityId)> = owner_cities
                 .iter()
                 .map(|candidate| {
                     let dist = palace.map_or(0, |cap| {
@@ -960,13 +961,13 @@ mod waste_tests {
         };
         for difficulty in [Difficulty::Chieftain, Difficulty::Regent, Difficulty::Sid] {
             game.game_rules.difficulty = difficulty;
-            game.players[1].ai = true;
+            game.players[1].control = crate::sim::ControlMode::Ai;
             let ai = fraction(&game);
-            game.players[1].ai = false;
+            game.players[1].control = crate::sim::ControlMode::Inert;
             let human = fraction(&game);
             assert_eq!(ai, human, "{difficulty:?}");
         }
-        game.players[1].ai = true;
+        game.players[1].control = crate::sim::ControlMode::Ai;
         game.game_rules.difficulty = Difficulty::Chieftain;
         let chieftain = fraction(&game);
         game.game_rules.difficulty = Difficulty::Sid;

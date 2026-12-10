@@ -1,10 +1,12 @@
 //! City founding and settlement-site selection.
 
-use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
-use super::pathfinding::reconstruct_path_to_root;
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
+use crate::sim::pathfinding::reconstruct_path_to_root;
 pub(in crate::sim) mod observations;
 
-use super::{City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, trace};
+use crate::sim::{City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, trace};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct SettlementReservation {
@@ -57,7 +59,7 @@ impl Simulation {
         context: &CitySiteSearchContext<'_>,
     ) -> Option<CitySite> {
         let cacheable = self.ai.advisor_cache.active()
-            && matches!(founder.id, 0 | u32::MAX)
+            && matches!(founder.id, UnitId::VIRTUAL | UnitId::VIRTUAL_MAX)
             && self.unit_by_id(founder.id).is_none();
         if !cacheable {
             return self.city_site_result_impl(founder.owner, x, y, context);
@@ -120,7 +122,11 @@ impl Simulation {
         self.ai.advisor_cache.clear_founder_maps();
     }
 
-    pub(in crate::sim) fn settlement_citymap(&self, owner: usize, except: Option<u32>) -> Vec<i32> {
+    pub(in crate::sim) fn settlement_citymap(
+        &self,
+        owner: usize,
+        except: Option<UnitId>,
+    ) -> Vec<i32> {
         let cache = self.founder_phase || self.ai.advisor_cache.active();
         let cached = cache
             .then(|| self.ai.advisor_cache.memos().settlement_base())
@@ -494,7 +500,7 @@ impl Simulation {
             }
             (traveler.x, traveler.y) = (x, y);
             let remaining =
-                super::movement::remaining_moves_after(cost, founder.moves_left, allowance);
+                crate::sim::movement::remaining_moves_after(cost, founder.moves_left, allowance);
             traveler.moves_left = remaining;
             for (nx, ny, step, direction) in self.settler_land_steps(
                 &traveler,
@@ -638,7 +644,9 @@ impl Simulation {
 
             // The ruleset's citymindist defines how far to expand the
             // forbidden zone from each existing city center.
-            for _ in 1..super::economy::ruleset::CityEconomySettings::campaign().city_min_distance {
+            for _ in
+                1..crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance
+            {
                 next.clear();
                 for &index in &frontier {
                     let (x, y) = self.map_wrap.position(index);
@@ -696,7 +704,7 @@ impl Simulation {
         {
             return None;
         }
-        let city = City::new(u32::MAX, owner, x, y, String::new(), self.turn);
+        let city = City::new(CityId::VIRTUAL_MAX, owner, x, y, String::new(), self.turn);
         // Freeciv's advdata uses 1 when research is no longer useful, and
         // TRADE_WEIGHTING * 1.2 otherwise. Civ2Civ3 has no Tech_Parasite
         // effect, so Future Tech is the only false case in this campaign.

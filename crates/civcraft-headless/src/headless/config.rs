@@ -1,7 +1,10 @@
 use super::scenario::WorldProvenance;
 use crate::{
     mapgen::MapSize,
-    sim::trace::{Entity, ProfileSelection},
+    sim::{
+        CityId, UnitId,
+        trace::{Entity, ProfileSelection},
+    },
     world_setup::{self, WorldSetup},
 };
 use serde_json::json;
@@ -120,8 +123,8 @@ impl Config {
                     .parse::<u32>()
                     .map_err(|_| "entity ID must be a nonnegative integer")?;
                 entities.insert(match kind {
-                    "city" => Entity::City(id),
-                    "unit" => Entity::Unit(id),
+                    "city" => Entity::City(CityId::new(id)),
+                    "unit" => Entity::Unit(UnitId::new(id)),
                     "civilization" => Entity::Civilization(id as usize),
                     _ => return Err(format!("unknown entity kind {kind}")),
                 });
@@ -184,13 +187,22 @@ impl Config {
         {
             return Err("detailed profile filters require --profile-turns true".into());
         }
-        let turns =
-            u32::try_from(positive("--turns", "30")?).map_err(|_| "turn count is too large")?;
+        let scenario = values.get("--scenario").map(|value| (*value).to_owned());
+        // Without --turns, a scenario written for a specific window runs that long.
+        let turns = match scenario
+            .as_deref()
+            .and_then(crate::scenarios::find)
+            .and_then(|scenario| scenario.default_turns)
+        {
+            Some(turns) if !values.contains_key("--turns") => turns,
+            _ => {
+                u32::try_from(positive("--turns", "30")?).map_err(|_| "turn count is too large")?
+            }
+        };
         let growth_stall_turns = u32::try_from(positive("--growth-stall-turns", "2")?)
             .map_err(|_| "growth threshold is too large")?;
         let settlement_every = i32::try_from(positive("--settlement-check-every", "10")?)
             .map_err(|_| "settlement interval is too large")?;
-        let scenario = values.get("--scenario").map(|value| (*value).to_owned());
         let load_campaign = values
             .get("--load-campaign")
             .map(|value| PathBuf::from(*value));
@@ -277,6 +289,7 @@ minimap is selected via snapshot providers and exports one final PNG only\n\
 --profile-prefixes worker,city_manager (full profiling; exact names and dotted descendants)\n\
 --profile-start-turn N --profile-end-turn N (inclusive campaign turns; limits details only)\n\
 --scenario NAME | --load-campaign PATH; --save-campaign PATH; --list-scenarios\n\
+(a scenario with an intended length runs that many turns unless --turns is given)\n\
 World setup: --map-generator fractal|opensimplex (default fractal)\n\
 --ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5\n\
 --landform archipelago|continents|pangaea --temperature cool|temperate|warm";
@@ -309,6 +322,21 @@ mod tests {
         }
     }
     #[test]
+    fn a_scenario_runs_its_intended_length_unless_turns_are_given() {
+        let turns = |values: &[&str]| Config::parse(&args(values)).unwrap().turns;
+        assert_eq!(turns(&[]), 30);
+        assert_eq!(turns(&["--scenario", "generated-ai"]), 30);
+        assert_eq!(turns(&["--scenario", "harbor-trade-route"]), 1);
+        assert_eq!(turns(&["--scenario", "culture-wide-vs-tall"]), 40);
+        assert_eq!(
+            turns(&["--scenario", "harbor-trade-route", "--turns", "5"]),
+            5
+        );
+        assert!(
+            Config::parse(&args(&["--scenario", "harbor-trade-route", "--turns", "0"])).is_err()
+        );
+    }
+    #[test]
     fn filters_match_any_participant_and_do_not_select_other_domains() {
         let config = Config::parse(&args(&[
             "--trace-domains",
@@ -324,14 +352,14 @@ mod tests {
             source: "combat".into(),
             kind: "combat.resolved".into(),
             schema_version: 1,
-            entities: vec![Entity::Unit(1), Entity::Unit(7)],
+            entities: vec![Entity::Unit(UnitId::new(1)), Entity::Unit(UnitId::new(7))],
             cause: None,
             payload: json!({}),
         };
         assert!(config.retains(&event));
-        event.entities = vec![Entity::Unit(1)];
+        event.entities = vec![Entity::Unit(UnitId::new(1))];
         assert!(!config.retains(&event));
-        event.entities = vec![Entity::Unit(7)];
+        event.entities = vec![Entity::Unit(UnitId::new(7))];
         event.source = "cities".into();
         assert!(!config.retains(&event));
     }

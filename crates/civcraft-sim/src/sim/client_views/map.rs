@@ -230,7 +230,7 @@ impl Simulation {
         let nearest = self
             .cities
             .iter()
-            .filter(|city| city.owner == HUMAN)
+            .filter(|city| self.is_viewer(city.owner))
             .min_by_key(|city| self.map_distance(city.x, city.y, x, y));
         let (food, shields, gold) = if let Some(city) = nearest {
             let celebrating = self.base_city_celebrating(city);
@@ -357,7 +357,7 @@ impl Simulation {
             x: unit.x,
             y: unit.y,
             facing: unit.facing,
-            transport: unit.transport.map(UnitId::new),
+            transport: unit.transport,
             is_transporter: unit.kind.transport_capacity() > 0,
             work_kind: unit.work_kind,
             state: unit.state,
@@ -379,7 +379,7 @@ impl Simulation {
         observed: &ObservedCity,
     ) -> RenderedCityView {
         let city = &observed.city;
-        let (growth, production) = if city.owner == HUMAN {
+        let (growth, production) = if self.is_viewer(city.owner) {
             let forecast = self.city_forecast(city);
             let capacity = Self::growth_box(city.size);
             let surplus = forecast.food_surplus(city.size, forecast.support.food);
@@ -445,7 +445,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
-            celebrating: city.owner == HUMAN && self.city_records.is_celebrating(city.id),
+            celebrating: self.is_viewer(city.owner) && self.city_records.is_celebrating(city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
             harbor: city.buildings.contains(&Building::HARBOR),
             barracks: city.buildings.contains(&Building::BARRACKS),
@@ -537,10 +537,8 @@ mod tests {
         sim.create_city(1, x, y);
         assert_eq!(sim.tile(x, y).owner, Some(1));
 
-        let tile = sim.tile_mut(x, y);
-        tile.seen = true;
-        tile.visible = false;
-        tile.last_seen_owner = Some(1);
+        sim.set_human_view_at(x, y, true, false);
+        sim.set_human_last_seen_owner_at(x, y, Some(1));
 
         assert_eq!(sim.territory_border_owner_view(x, y), Some(1));
 
@@ -555,10 +553,8 @@ mod tests {
     fn territory_border_owner_hides_never_seen_tiles() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (20, 20);
-        let tile = sim.tile_mut(x, y);
-        tile.seen = false;
-        tile.visible = false;
-        tile.owner = Some(1);
+        sim.set_human_view_at(x, y, false, false);
+        sim.tile_mut(x, y).owner = Some(1);
 
         assert_eq!(sim.territory_border_owner_view(x, y), None);
     }

@@ -1,7 +1,7 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
-use super::super::super::{Government, Terrain};
 use super::*;
+use crate::sim::{Government, Terrain};
 
 #[test]
 fn happiness_effects_are_independent_stage_capped_and_range_aware() {

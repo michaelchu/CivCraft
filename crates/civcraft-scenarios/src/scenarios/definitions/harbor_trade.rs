@@ -1,5 +1,6 @@
 //! Ocean trade should connect coastal cities only when both have harbors.
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
 
 use crate::sim::fixtures::{CivPreset, TilePreset, WorldBuilder};
 use serde::Serialize;
@@ -20,7 +21,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup,
     },
-);
+)
+.turns(1);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = WorldBuilder::ocean_campaign(
@@ -76,8 +78,8 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct HarborTrade {
-    ports: [u32; 2],
-    control: u32,
+    ports: [CityId; 2],
+    control: CityId,
     initial: State,
     first_turn: Option<State>,
 }
@@ -92,7 +94,7 @@ struct State {
 }
 
 impl State {
-    fn capture(game: &Simulation, ports: [u32; 2], control: u32) -> Self {
+    fn capture(game: &Simulation, ports: [CityId; 2], control: CityId) -> Self {
         let [from, to] = ports;
         Self {
             harbors: [from, to, control].map(|id| {

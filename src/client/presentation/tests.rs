@@ -417,11 +417,11 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
         .unwrap()
         .clone();
     let defender = defender_unit.id;
-    let flak = 103;
+    let flak = UnitId::new(103);
     let mut flak_unit = defender_unit.clone();
     flak_unit.id = flak;
     flak_unit.kind = UnitKind::MobileSAM;
-    let artillery = 104;
+    let artillery = UnitId::new(104);
     let mut artillery_unit = bomber_unit.clone();
     artillery_unit.id = artillery;
     artillery_unit.kind = UnitKind::Artillery;
@@ -463,11 +463,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             .iter()
             .map(|r| (r.unit_id, r.action.as_str()))
             .collect::<Vec<_>>(),
-        vec![
-            (bomber, "RUN"),
-            (bomber, "VICTORY"),
-            (UnitId::new(defender), "DEATH")
-        ]
+        vec![(bomber, "RUN"), (bomber, "VICTORY"), (defender, "DEATH")]
     );
     assert!(sounds[1].delay_seconds > sounds[0].delay_seconds);
     assert!(sounds[2].delay_seconds > sounds[1].delay_seconds);
@@ -517,7 +513,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             .collect::<Vec<_>>(),
         vec![
             (bomber, UnitKind::Bomber, "RUN"),
-            (UnitId::new(flak), UnitKind::MobileSAM, "ATTACK1"),
+            (flak, UnitKind::MobileSAM, "ATTACK1"),
             (bomber, UnitKind::Bomber, "DEATH"),
         ]
     );
@@ -551,7 +547,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             trajectory: Some(crate::sim::Trajectory::Hit(2)),
             battle_ended: true,
         })),
-        Some(UnitId::new(artillery)),
+        Some(artillery),
     );
     assert_eq!(
         art_sounds
@@ -575,7 +571,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
                 trajectory: Some(trajectory),
                 battle_ended: true,
             })),
-            Some(UnitId::new(artillery)),
+            Some(artillery),
         );
         assert_eq!(sounds.last().map(|r| r.action.as_str()), Some(action));
     }
@@ -583,7 +579,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     // 6. ICBM detonation schedules RUN (trail) -> DEATH (mushroom cloud);
     //    SDI interception schedules RUN -> SDI_EFFECT (Laser) -> VICTORY (mid-air blast).
     let mut icbm_unit = bomber_unit.clone();
-    icbm_unit.id = 105;
+    icbm_unit.id = UnitId::new(105);
     icbm_unit.kind = UnitKind::ICBM;
     let nuke_det = sim.presentation_event_view_for_test(VisualEvent::AirMission(Box::new(
         civcraft_sim::review::AirMissionVisual {
@@ -641,7 +637,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
 
     // 7. Cruise Missile strike schedules RUN -> DEATH (impact explosion) -> defender DEATH.
     let mut cruise_unit = bomber_unit;
-    cruise_unit.id = 106;
+    cruise_unit.id = UnitId::new(106);
     cruise_unit.kind = UnitKind::CruiseMissile;
     let cruise_sounds = sound_requests_for(
         &sim,
@@ -664,7 +660,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
         vec![
             (UnitId::new(106), "RUN"),
             (UnitId::new(106), "DEATH"),
-            (UnitId::new(defender), "DEATH")
+            (defender, "DEATH")
         ]
     );
 }

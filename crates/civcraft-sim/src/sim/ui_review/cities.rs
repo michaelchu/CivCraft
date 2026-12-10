@@ -10,7 +10,7 @@ impl ReviewFixture<'_> {
         if !self.0.has_tech(HUMAN, Tech::MYSTICISM) {
             self.0.players[HUMAN].known.push(Tech::MYSTICISM);
         }
-        assert!(self.0.found_religion(HUMAN, city.get(), 1));
+        assert!(self.0.found_religion(HUMAN, city, 1));
     }
 
     /// Farmland, oil works and both airfields on open ground, with irrigation
@@ -47,7 +47,7 @@ impl ReviewFixture<'_> {
     /// A second city of ours two tiles east of `city`, working a tile the
     /// two cities share, so `city`'s screen shows Civ III's dark border on a
     /// tile another city is working. Returns that shared tile.
-    pub fn shared_city_tiles(&mut self, city: u32) -> (i32, i32) {
+    pub fn shared_city_tiles(&mut self, city: CityId) -> (i32, i32) {
         let sim = &mut *self.0;
         let (cx, cy) = sim.city_by_id(city).map(|c| (c.x, c.y)).unwrap();
         // Two native columns east: just outside the radius, which reaches
@@ -184,9 +184,8 @@ impl ReviewFixture<'_> {
             tile.hut = false;
             tile.base = None;
             tile.owner = None;
-            tile.seen = true;
-            tile.visible = true;
         }
+        sim.set_human_view_everywhere(true, true);
         let styles = [
             (0, "Roman"),
             (1, "European"),
@@ -209,10 +208,7 @@ impl ReviewFixture<'_> {
         }
         sim.reconcile_city_workers();
         sim.refresh_visibility();
-        for tile in &mut sim.tiles {
-            tile.seen = true;
-            tile.visible = true;
-        }
+        sim.set_human_view_everywhere(true, true);
     }
 
     pub fn city_appearance(&mut self) {
@@ -227,8 +223,7 @@ impl ReviewFixture<'_> {
                 tile.hut = false;
                 tile.base = None;
                 tile.owner = None;
-                tile.seen = true;
-                tile.visible = true;
+                sim.set_human_view_at(x, y, true, true);
             }
         }
         for (owner, x, y, size, name, tech, walls) in [
@@ -263,9 +258,6 @@ impl ReviewFixture<'_> {
         }
         sim.reconcile_city_workers();
         sim.refresh_visibility();
-        for tile in &mut sim.tiles {
-            tile.seen = true;
-            tile.visible = true;
-        }
+        sim.set_human_view_everywhere(true, true);
     }
 }

@@ -1,8 +1,9 @@
 //! Revolt risk and uprising resolution.
 
-use super::villages::BARBARIAN_ONSET;
-use super::{BARBARIANS, Simulation, Terrain, UnitKind};
 use crate::rules::game_rules::Barbarians;
+use crate::sim::UnitId;
+use crate::sim::villages::BARBARIAN_ONSET;
+use crate::sim::{BARBARIANS, Simulation, Terrain, UnitKind};
 
 #[derive(Clone, Copy)]
 struct BarbarianRoleUnit {
@@ -34,7 +35,7 @@ impl Simulation {
     /// only source for barbarian archetypes.
     fn barbarian_role_units(&self, role: &str) -> Vec<BarbarianRoleUnit> {
         UnitKind::all()
-            .filter(|&kind| super::native_unit_rules::has_role(kind, role))
+            .filter(|&kind| crate::sim::native_unit_rules::has_role(kind, role))
             .map(|runtime_kind| BarbarianRoleUnit { runtime_kind })
             .collect()
     }
@@ -69,8 +70,8 @@ impl Simulation {
         kind: UnitKind,
         x: i32,
         y: i32,
-        transport: Option<u32>,
-    ) -> u32 {
+        transport: Option<UnitId>,
+    ) -> UnitId {
         let id = self.spawn_unit(BARBARIANS, kind, x, y);
         if let Some(boat) = transport {
             self.units

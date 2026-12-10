@@ -60,6 +60,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
     use crate::sim::{Building, HUMAN, Terrain, UnitKind, UnitState};
 
     fn site_game() -> Simulation {
@@ -102,7 +103,13 @@ mod tests {
         let ordinary_city = (20, 20);
         game.create_city(HUMAN, ordinary_city.0, ordinary_city.1);
 
-        let fighter = Unit::new(1, HUMAN, UnitKind::Fighter, airport_city.0, airport_city.1);
+        let fighter = Unit::new(
+            UnitId::new(1),
+            HUMAN,
+            UnitKind::Fighter,
+            airport_city.0,
+            airport_city.1,
+        );
         let hp = fighter.max_hit_points();
         assert_eq!(
             game.stationary_unit_hp_recovery_at(&fighter, airport_city.0, airport_city.1),
@@ -113,7 +120,13 @@ mod tests {
             2
         );
 
-        let galley = Unit::new(2, HUMAN, UnitKind::Galley, harbor_city.0, harbor_city.1);
+        let galley = Unit::new(
+            UnitId::new(2),
+            HUMAN,
+            UnitKind::Galley,
+            harbor_city.0,
+            harbor_city.1,
+        );
         assert_eq!(
             game.stationary_unit_hp_recovery_at(&galley, harbor_city.0, harbor_city.1),
             galley.max_hit_points()
@@ -124,7 +137,7 @@ mod tests {
         );
 
         let warrior = Unit::new(
-            3,
+            UnitId::new(3),
             HUMAN,
             UnitKind::Warrior,
             barracks_city.0,
@@ -149,7 +162,7 @@ mod tests {
     fn civ3_field_healing_depends_on_moved_and_territory_ownership() {
         let mut game = site_game();
         let (x, y) = (10, 20);
-        let mut warrior = Unit::new(999, HUMAN, UnitKind::Warrior, x, y);
+        let mut warrior = Unit::new(UnitId::new(999), HUMAN, UnitKind::Warrior, x, y);
         warrior.set_experience_rank(3);
         warrior.hp = 1;
 

@@ -657,7 +657,10 @@ Use the narrowest test path that exercises the behavior being changed:
 - Simulation rules, turn processing, AI behavior, or deterministic gameplay
   scenarios: use the headless simulator. Prefer a registered scenario for a
   reusable regression and `--load-campaign` for an elaborate saved starting
-  state. See `docs/HEADLESS_ANALYTICS.md`.
+  state. See `docs/HEADLESS_ANALYTICS.md`. `scripts/run-scenarios.sh` runs
+  the whole registered suite at seed 42, each scenario for its own intended
+  length, and exits non-zero on any failure; use it after a gameplay or AI
+  change that may reach scenarios beyond the one under review.
 - Headless executable arguments, exit status, and report contracts: add an
   `assert_cmd` integration test under `tests/`. Do not duplicate engine-rule
   assertions at the CLI layer.

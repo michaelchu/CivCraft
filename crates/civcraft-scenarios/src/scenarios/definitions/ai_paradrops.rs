@@ -1,6 +1,8 @@
 //! Airborne reinforcement before an available conquest, through normal turns.
 use super::{Check, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -111,11 +113,11 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct Reinforcement {
     home: (i32, i32),
     front: (i32, i32),
-    front_city: u32,
-    enemy_city: u32,
-    hostile: u32,
-    guard: u32,
-    paratrooper: u32,
+    front_city: CityId,
+    enemy_city: CityId,
+    hostile: UnitId,
+    guard: UnitId,
+    paratrooper: UnitId,
     landed: Option<u32>,
     home_guarded: Option<u32>,
     defense_first: Option<u32>,

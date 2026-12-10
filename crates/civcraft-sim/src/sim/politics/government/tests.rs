@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Command, Pact, Terrain, UnitKind};
 use super::*;
+use crate::sim::{Command, HUMAN, Pact, Terrain, UnitKind};
 
 #[test]
 fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
@@ -39,7 +39,7 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
         let home = game.cities[0].id;
         let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
         unit.home_city = Some(home);
-        unit.home_order = id;
+        unit.home_order = id.get();
     }
     let support = game.city_unit_upkeep(&game.cities[0]);
     assert_eq!(support.shields, 0);
@@ -237,7 +237,7 @@ fn revolution_respects_unlocks_anarchy_and_rate_caps() {
 #[test]
 fn an_ai_government_change_is_committed_when_the_anarchy_ends() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].known.push(Tech::MONARCHY);
     game.players[1].rates = [20, 80, 0];
 
@@ -270,6 +270,28 @@ fn a_new_government_keeps_the_rates_because_none_caps_them() {
 
     assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
     assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
+}
+
+/// The rate cap follows control (Freeciv `is_human`), the announcement
+/// follows the viewer: an AI-controlled viewer seat still hears of it.
+#[test]
+fn an_ai_controlled_viewer_still_hears_of_its_new_government() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.enable_all_civilizations_as_ai();
+    game.players[HUMAN].government = Government::during_revolution();
+    game.players[HUMAN].revolution_target = Some(Government::DESPOTISM);
+    game.players[HUMAN].revolution_turn = Some(game.turn);
+    game.players[HUMAN].rates = [20, 80, 0];
+
+    game.finish_revolutions();
+
+    assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
+    assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
+    assert!(
+        game.events()
+            .iter()
+            .any(|event| event == "Despotism is now your government.")
+    );
 }
 
 #[test]
@@ -361,7 +383,7 @@ fn non_religious_civilization_anarchy_scales_between_three_and_nine_turns() {
 fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 20);
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].civilization_id = Some("india".to_owned());
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known.push(Tech::MONARCHY);
@@ -371,7 +393,7 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     assert_eq!(game.players[1].revolution_turn.unwrap() - game.turn, 2);
 
     game.create_city(2, 20, 20);
-    game.players[2].ai = true;
+    game.players[2].control = crate::sim::ControlMode::Ai;
     game.players[2].civilization_id = Some("rome".to_owned());
     game.players[2].government = Government::DESPOTISM;
     game.players[2].known.push(Tech::MONARCHY);
@@ -449,7 +471,7 @@ fn republic_content_turn_resets_disorder_revolution_counter() {
     assert_eq!(game.players[HUMAN].revolution_turn, None);
 }
 
-fn republic_disorder_scenario() -> (Simulation, u32) {
+fn republic_disorder_scenario() -> (Simulation, CityId) {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 12, 24);
     game.cities[0].size = 5;
@@ -525,7 +547,7 @@ fn retained_government_base_values_match_the_effects_used_by_gameplay() {
 
 #[test]
 fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
-    use super::super::{Terrain, UnitKind};
+    use crate::sim::{Terrain, UnitKind};
 
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -549,7 +571,7 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
         game.tile(ox, oy).clone()
     };
     let tile_yield =
-        |sim: &Simulation, xy: (i32, i32), tile: &super::super::Tile, gov: Government| {
+        |sim: &Simulation, xy: (i32, i32), tile: &crate::sim::Tile, gov: Government| {
             sim.ruleset_city_tile_yields(&city, xy, tile, false, false, None, gov)
         };
 
@@ -676,7 +698,7 @@ fn a_revolution_picks_its_government_after_the_anarchy() {
 fn a_computer_player_sits_out_the_anarchy_and_then_chooses() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(1, 10, 20);
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known.push(Tech::MONARCHY);
 

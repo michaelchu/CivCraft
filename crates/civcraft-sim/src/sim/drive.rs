@@ -6,12 +6,12 @@
 //! state-mutating internals belong here. Prefer `Command` or a normal turn when
 //! a scenario can use one.
 //!
-//! Unit and city ids are typed here (AD-5 pass 2) while the inherent methods
-//! behind them still take raw `u32`, so the impl converts with `::new` and
-//! `.get()`. The trait methods share names with those inherent methods: inside
-//! `civcraft-sim`, a plain `game.found_city(id)` still resolves to the raw
-//! inherent method, and only callers that go through the trait (the scenarios
-//! crate, or `Drive::found_city(..)`) see the typed signatures.
+//! Unit and city ids are typed on both the trait and the inherent methods
+//! behind it (AD-5 passes 2 and 3), so the impl forwards them unchanged. The
+//! trait methods share names with those inherent methods: inside
+//! `civcraft-sim`, a plain `game.found_city(id)` resolves to the inherent
+//! method, and only callers that go through the trait (the scenarios crate,
+//! or `Drive::found_city(..)`) use the trait.
 
 use super::advisors::AiBuildChoice;
 use super::{Pact, Simulation, TreatyOffer, lifecycle};
@@ -86,7 +86,7 @@ pub trait Drive {
 
 impl Drive for Simulation {
     fn found_religion(&mut self, owner: usize, city: CityId, faith: u32) -> bool {
-        Simulation::found_religion(self, owner, city.get(), faith)
+        Simulation::found_religion(self, owner, city, faith)
     }
     fn declare_faith(
         &mut self,
@@ -109,33 +109,32 @@ impl Drive for Simulation {
         Simulation::apply_research_upkeep(self, owner, income)
     }
     fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(UnitId, i32)]) {
-        let paid: Vec<(u32, i32)> = paid.iter().map(|&(id, cost)| (id.get(), cost)).collect();
-        Simulation::balance_unit_gold_upkeep(self, owner, &paid)
+        Simulation::balance_unit_gold_upkeep(self, owner, paid)
     }
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool {
         Simulation::cancel_pact(self, owner, other)
     }
     fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
-        Simulation::capture_city_if_needed(self, unit_id.get(), x, y)
+        Simulation::capture_city_if_needed(self, unit_id, x, y)
     }
     fn cached_settlement_choice(
         &mut self,
         city: &City,
         wonder_city: Option<CityId>,
     ) -> Option<AiBuildChoice> {
-        Simulation::cached_settlement_choice(self, city, wonder_city.map(CityId::get))
+        Simulation::cached_settlement_choice(self, city, wonder_city)
     }
     fn declare_ai_war_now(&mut self, owner: usize, target: usize) {
         Simulation::declare_ai_war_now(self, owner, target)
     }
     fn disband_unit(&mut self, id: UnitId, city_id: Option<CityId>) -> bool {
-        Simulation::disband_unit(self, id.get(), city_id.map(CityId::get))
+        Simulation::disband_unit(self, id, city_id)
     }
     fn execute_offer(&mut self, a: usize, b: usize, offer: &TreatyOffer) -> bool {
         Simulation::execute_offer(self, a, b, offer)
     }
     fn found_city(&mut self, unit_id: UnitId) -> bool {
-        Simulation::found_city(self, unit_id.get())
+        Simulation::found_city(self, unit_id)
     }
     fn make_diplomatic_contact(&mut self, a: usize, b: usize) {
         Simulation::make_diplomatic_contact(self, a, b)
@@ -147,12 +146,7 @@ impl Drive for Simulation {
         Simulation::manage_ai_taxes(self, owner)
     }
     fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(UnitId, i32)>) {
-        let (science, paid) = Simulation::process_player_cities(self, owner);
-        let paid = paid
-            .into_iter()
-            .map(|(id, cost)| (UnitId::new(id), cost))
-            .collect();
-        (science, paid)
+        Simulation::process_player_cities(self, owner)
     }
     fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
         Simulation::propose_treaty(self, other, offer)
@@ -169,14 +163,13 @@ impl Drive for Simulation {
         reason: lifecycle::CityRemoval,
         by_owner: Option<usize>,
     ) {
-        Simulation::remove_city_because(self, city_id.get(), reason, by_owner)
+        Simulation::remove_city_because(self, city_id, reason, by_owner)
     }
     fn remove_units_with_cargo_because(
         &mut self,
         losses: Vec<UnitId>,
         reason: lifecycle::UnitRemoval,
     ) {
-        let losses = losses.into_iter().map(UnitId::get).collect();
         Simulation::remove_units_with_cargo_because(self, losses, reason)
     }
     fn resolve_research_turn(&mut self, owner: usize, science: i32) {
@@ -199,15 +192,10 @@ impl Drive for Simulation {
         owner: usize,
         choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
     ) {
-        // CityId orders like its raw id, so the re-keyed map iterates the same.
-        let choices = choices
-            .iter()
-            .map(|(&city, &choice)| (city.get(), choice))
-            .collect();
-        Simulation::spend_ai_defense_gold_with_choices(self, owner, &choices)
+        Simulation::spend_ai_defense_gold_with_choices(self, owner, choices)
     }
     fn stage_city_culture(&mut self, city_id: CityId, history: i32) {
-        Simulation::stage_city_culture(self, city_id.get(), history)
+        Simulation::stage_city_culture(self, city_id, history)
     }
     fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {
         Simulation::transfer_traded_city(self, city_index, buyer)
@@ -217,7 +205,7 @@ impl Drive for Simulation {
     }
     /// Moves along Civ III's eight-direction grid.
     fn try_move_unit(&mut self, unit_id: UnitId, direction: usize) -> MoveResult {
-        Simulation::try_move_unit(self, unit_id.get(), direction)
+        Simulation::try_move_unit(self, unit_id, direction)
     }
 }
 

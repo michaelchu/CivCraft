@@ -1,9 +1,10 @@
 //! Worker production choices use the existing campaign worker planner.
 
-use super::super::super::{Government, Resource, Terrain};
 use super::*;
+use crate::sim::UnitId;
+use crate::sim::{Government, Resource, Terrain};
 
-fn worker_advisor_city(food_positive: bool) -> (Simulation, u32) {
+fn worker_advisor_city(food_positive: bool) -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -80,7 +81,7 @@ fn food_ineligible_city_does_not_choose_worker_production() {
 fn uncached_city_defenses(
     game: &mut Simulation,
     owner: usize,
-) -> std::collections::BTreeMap<u32, AiBuildChoice> {
+) -> std::collections::BTreeMap<CityId, AiBuildChoice> {
     let mut choices = std::collections::BTreeMap::new();
     let ids: Vec<_> = game
         .player_cities_ordered(owner)
@@ -122,7 +123,7 @@ fn city_production_shares_worker_values_with_exact_uncached_results() {
                 game.players[1].known.push(Tech::STEAM_POWER);
                 game.players[1].government = Government::REPUBLIC;
                 game.tile_mut(11, 24).road = true;
-                let worker = game.make_unit(900, 1, UnitKind::Worker, 19, 24);
+                let worker = game.make_unit(UnitId::new(900), 1, UnitKind::Worker, 19, 24);
                 game.units.push(worker);
                 game.reconcile_city_workers();
             }

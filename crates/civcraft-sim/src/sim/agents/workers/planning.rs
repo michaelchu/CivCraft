@@ -1,9 +1,11 @@
 //! Candidate scoring and plan construction for the parent automation system.
 
-use super::super::{
+use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::{
     ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
 };
-use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
 const ROAD_ACTIVITY_INDEX: usize = 10;
@@ -154,14 +156,14 @@ type WorkerDemographics = (
 #[derive(Default)]
 pub(in crate::sim) struct WorkMap {
     // This is native's calloc-per-phase workermap, not save-game state.
-    pub(super) reservations: BTreeMap<(i32, i32), (u32, i32)>,
-    pub(super) orders: BTreeMap<u32, ((i32, i32), WorkKind)>,
+    pub(super) reservations: BTreeMap<(i32, i32), (UnitId, i32)>,
+    pub(super) orders: BTreeMap<UnitId, ((i32, i32), WorkKind)>,
     // Freeciv's infrastructure cache computes city/tile improvement values
     // once for an auto-worker pass. Routing, arrival and reservations remain
     // worker-specific, while these yield projections are shared by every real
     // or virtual worker considered in the phase.
     pub(in crate::sim) worker_demographics: Option<WorkerDemographics>,
-    infrastructure: BTreeMap<u32, Vec<WorkerTileValueCache>>,
+    infrastructure: BTreeMap<CityId, Vec<WorkerTileValueCache>>,
     // Work action eligibility and terrain projection depend on player, unit
     // type, tile, and activity. This cache is phase-local and is invalidated
     // when a founder creates a city during the worker phase.
@@ -350,43 +352,43 @@ impl Simulation {
         let mut tile = self.tile(actor.x, actor.y).clone();
         let time = match activity {
             WorkKind::Road if !tile.road => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Railroad if !tile.railroad => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Irrigation if !tile.irrigation => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Mine if !tile.mine => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Farmland if !tile.farmland => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::OilWell if !tile.oil_well => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::OilPlatform if !tile.oil_platform => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
@@ -628,8 +630,8 @@ impl Simulation {
             return 0.0;
         }
         let tile = self.tile(position.0, position.1);
-        let rules = super::super::movement_rules::MovementRules::campaign();
-        let current = super::super::movement_rules::MovementTile::new(
+        let rules = crate::sim::movement_rules::MovementRules::campaign();
+        let current = crate::sim::movement_rules::MovementTile::new(
             tile.terrain,
             tile.road,
             tile.railroad,
@@ -642,7 +644,7 @@ impl Simulation {
         let old = rules.step_cost(
             current,
             current,
-            super::super::unit_catalog::UnitClass::Land,
+            crate::sim::unit_catalog::UnitClass::Land,
             true,
             false,
             false,
@@ -650,7 +652,7 @@ impl Simulation {
         let new = rules.step_cost(
             improved,
             improved,
-            super::super::unit_catalog::UnitClass::Land,
+            crate::sim::unit_catalog::UnitClass::Land,
             true,
             false,
             false,
@@ -719,7 +721,7 @@ impl Simulation {
             .collect();
         let mut worksite_candidates = Vec::new();
         let mut route_targets = std::collections::HashSet::new();
-        let land_continent_filter = if self.players[actor.owner].ai
+        let land_continent_filter = if self.is_ai_controlled(actor.owner)
             && !actor.kind.is_aircraft()
             && !actor.kind.is_naval()
         {

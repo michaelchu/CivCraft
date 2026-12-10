@@ -4,9 +4,9 @@
 //! not map units. Mission calculations are kept here so the UI never changes
 //! campaign state directly.
 
-use super::super::{Building, City, Government, lifecycle, research_observation};
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
 use crate::sim::CityId;
+use crate::sim::{Building, City, Government, lifecycle, research_observation};
 
 const STANDARD_ESPIONAGE_TECH_RATE: i64 = 240;
 
@@ -248,7 +248,7 @@ impl Simulation {
         city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
-        self.espionage_price(HUMAN, opponent, mission, city_id.map(CityId::get), risk)
+        self.espionage_price(HUMAN, opponent, mission, city_id, risk)
     }
 
     /// City missions are priced by their target, the rest by the capital.
@@ -257,7 +257,7 @@ impl Simulation {
         actor: usize,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
         let target = city_id.and_then(|id| self.cities.iter().find(|city| city.id == id));
@@ -279,7 +279,7 @@ impl Simulation {
 
     /// Our Intelligence Agency's city, or a rival capital we can act against.
     pub(in crate::sim) fn shows_espionage_shield(&self, city: &City) -> bool {
-        if city.owner == HUMAN {
+        if self.is_viewer(city.owner) {
             return city.has_building(Building::INTELLIGENCE_AGENCY);
         }
         let spy = self
@@ -299,7 +299,7 @@ impl Simulation {
     pub(in crate::sim) fn run_ai_espionage(&mut self, actor: usize) {
         if actor >= self.civilization_count
             || !self.player_alive(actor)
-            || !self.players[actor].ai
+            || !self.is_ai_controlled(actor)
             || !self.has_tech(actor, Tech::WRITING)
         {
             return;
@@ -451,7 +451,7 @@ impl Simulation {
         &mut self,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> bool {
         self.perform_espionage_for(HUMAN, opponent, mission, city_id, risk)
@@ -462,7 +462,7 @@ impl Simulation {
         actor: usize,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> bool {
         let fail = |game: &mut Self, message: &str| {
@@ -798,7 +798,7 @@ impl Simulation {
         &mut self,
         opponent: usize,
         actor: usize,
-        city_id: u32,
+        city_id: CityId,
         cost: i32,
         veteran: bool,
     ) -> bool {
@@ -1047,10 +1047,10 @@ fn espionage_test_game_with_map(map: crate::world::GeneratedMap) -> Simulation {
     game.players[1].known.extend([writing, Tech::ESPIONAGE]);
     game.players[HUMAN].gold = 20_000;
     game.players[1].gold = 20_000;
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.cities
         .iter_mut()
-        .filter(|city| city.owner == HUMAN || city.owner == 1)
+        .filter(|city| matches!(city.owner, HUMAN | 1))
         .for_each(|city| city.buildings.push(Building::INTELLIGENCE_AGENCY));
     game.make_diplomatic_contact(HUMAN, 1);
     game.diplomacy

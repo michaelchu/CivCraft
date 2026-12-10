@@ -7,7 +7,8 @@
 //! replaced did; the call order stays in `turn.rs`, where it is gameplay behavior.
 
 use super::advisors::AiBuildChoice;
-use super::{BARBARIANS, City, Simulation};
+use crate::sim::UnitId;
+use crate::sim::{BARBARIANS, City, Simulation};
 use std::collections::HashSet;
 
 /// Shares danger route maps across this turn's advisor passes and previews.
@@ -16,12 +17,12 @@ pub(in crate::sim) fn share_threat_routes(sim: &Simulation) -> bool {
 }
 
 /// Runs one automated human unit (auto-explore, auto-work) through the AI unit code.
-pub(in crate::sim) fn run_automated_unit(sim: &mut Simulation, unit_id: u32) {
+pub(in crate::sim) fn run_automated_unit(sim: &mut Simulation, unit_id: UnitId) {
     sim.run_automated_unit(unit_id);
 }
 
 /// Runs a nation's worker phase; the units it kept busy are returned.
-pub(in crate::sim) fn run_worker_phase(sim: &mut Simulation, owner: usize) -> HashSet<u32> {
+pub(in crate::sim) fn run_worker_phase(sim: &mut Simulation, owner: usize) -> HashSet<UnitId> {
     sim.run_ai_worker_phase(owner)
 }
 

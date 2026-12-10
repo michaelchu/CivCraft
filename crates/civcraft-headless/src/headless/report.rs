@@ -313,6 +313,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::trace::{Entity, Phase};
     fn directory() -> PathBuf {
         // The clock alone can give two tests running at once the same folder.
@@ -353,7 +354,7 @@ mod tests {
             source: "example".into(),
             kind: "example.observed".into(),
             schema_version: 1,
-            entities: vec![Entity::City(1)],
+            entities: vec![Entity::City(CityId::new(1))],
             cause: None,
             payload: json!({}),
         };

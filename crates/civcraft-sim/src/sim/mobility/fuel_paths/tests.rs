@@ -1,9 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
-    BARBARIANS, Base, Command, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map,
-};
 use super::*;
+use crate::sim::{BARBARIANS, Base, Command, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 
 fn actor(sim: &mut Simulation, kind: UnitKind, position: (i32, i32)) -> Unit {
     let id = sim.spawn_unit(HUMAN, kind, position.0, position.1);

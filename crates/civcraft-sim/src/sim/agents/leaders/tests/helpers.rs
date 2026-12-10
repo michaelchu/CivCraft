@@ -1,7 +1,7 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{BARBARIANS, Terrain};
 use super::*;
+use crate::sim::{BARBARIANS, Terrain};
 
 impl super::Simulation {
     pub fn ai_zero_attack_carrier_path_test(&mut self) {

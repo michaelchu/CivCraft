@@ -253,8 +253,10 @@ pub struct Simulation {
     tiles: Vec<Tile>,
     units: Vec<Unit>,
     cities: Vec<City>,
-    /// Reconstructible memoizations; private storage and key validation live in `caches`.
+    /// Reconstructible entity indexes; private storage and key validation live in `caches`.
     caches: caches::QueryCaches,
+    /// Reconstructible research era and path memos, owned by `science/research`.
+    research_cache: research::ResearchCache,
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
@@ -293,6 +295,8 @@ pub struct Simulation {
     outbreaks: OutbreakReports,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
+    /// The human seat's current sight and remembered border owners.
+    human_view: observed_map::HumanView,
     /// Founders and celebration history per city.
     city_records: city_records::CityRecords,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
@@ -356,17 +360,22 @@ impl Simulation {
         self.units.iter().filter(move |unit| unit.owner == owner)
     }
     /// Finds a live unit by its persistent identifier.
-    pub fn unit_by_id(&self, id: u32) -> Option<&Unit> {
+    pub fn unit_by_id(&self, id: UnitId) -> Option<&Unit> {
         self.unit_index_by_id(id).map(|index| &self.units[index])
     }
     /// Finds a live unit's position in the stable unit collection.
-    pub(crate) fn unit_index_by_id(&self, id: u32) -> Option<usize> {
+    pub(crate) fn unit_index_by_id(&self, id: UnitId) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
     }
-    /// Finds a live unit by its typed id. The typed entry point later AD-5
-    /// passes migrate `unit_by_id` callers to.
+    /// Discards the reconstructible query caches (entity indexes and research
+    /// memos) after restoration; authoritative state is untouched.
+    pub(in crate::sim) fn clear_query_caches(&mut self) {
+        self.caches.clear();
+        self.research_cache = Default::default();
+    }
+    /// Finds a live unit by its id; the same lookup as [`Self::unit_by_id`].
     pub fn unit(&self, id: UnitId) -> Option<&Unit> {
-        self.unit_by_id(id.get())
+        self.unit_by_id(id)
     }
     /// Returns all cities in their stable simulation order.
     pub fn cities(&self) -> &[City] {
@@ -377,7 +386,7 @@ impl Simulation {
         self.cities.iter().filter(move |city| city.owner == owner)
     }
     /// Finds a city by its persistent identifier.
-    pub fn city_by_id(&self, id: u32) -> Option<&City> {
+    pub fn city_by_id(&self, id: CityId) -> Option<&City> {
         self.city_index_by_id(id).map(|index| &self.cities[index])
     }
     /// Finds the city occupying the given map coordinate.
@@ -397,13 +406,12 @@ impl Simulation {
             .position(|city| (city.x, city.y) == (x, y))
     }
     /// Finds a city's index by its persistent identifier.
-    pub fn city_index_by_id(&self, id: u32) -> Option<usize> {
+    pub fn city_index_by_id(&self, id: CityId) -> Option<usize> {
         self.caches.city_index(&self.cities, id)
     }
-    /// Finds a city by its typed id. The typed entry point later AD-5 passes
-    /// migrate `city_by_id` callers to.
+    /// Finds a city by its id; the same lookup as [`Self::city_by_id`].
     pub fn city(&self, id: CityId) -> Option<&City> {
-        self.city_by_id(id.get())
+        self.city_by_id(id)
     }
     /// Returns players in their stable slot order.
     pub fn players(&self) -> &[Player] {
@@ -489,7 +497,11 @@ impl Simulation {
                 future_techs: 0,
                 research: 0,
                 last_science: 0,
-                ai: i != HUMAN,
+                control: if i == HUMAN {
+                    ControlMode::Human
+                } else {
+                    ControlMode::Ai
+                },
             });
         }
 
@@ -512,7 +524,7 @@ impl Simulation {
             future_techs: 0,
             research: 0,
             last_science: 0,
-            ai: true,
+            control: ControlMode::Ai,
         });
 
         let mut global_advances = Vec::new();
@@ -539,6 +551,7 @@ impl Simulation {
             units: Vec::new(),
             cities: Vec::new(),
             caches: Default::default(),
+            research_cache: Default::default(),
             trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
             built_units_for_human: Vec::new(),
@@ -570,6 +583,7 @@ impl Simulation {
             outbreaks: Default::default(),
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
+            human_view: Default::default(),
             city_records: Default::default(),
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),
@@ -636,7 +650,7 @@ impl Simulation {
 
     /// The difficulty settings that apply to a computer player.
     pub(super) fn ai_handicaps(&self, owner: usize) -> Option<Handicaps> {
-        (owner != BARBARIANS && self.players[owner].ai)
+        (owner != BARBARIANS && self.is_ai_controlled(owner))
             .then(|| self.game_rules.difficulty.handicaps())
     }
 

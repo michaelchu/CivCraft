@@ -1,7 +1,7 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
-use super::super::super::{HUMAN, Pact, Resource, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::{HUMAN, Pact, Resource, Terrain, offset_native_by_map};
 
 #[test]
 fn upkeep_uses_safe_city_production_without_cutting_science_or_replacing_a_garrison_build() {

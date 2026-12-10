@@ -1,5 +1,5 @@
-use super::super::super::{Terrain, UnitKind};
 use super::*;
+use crate::sim::{Terrain, UnitKind};
 
 pub(super) fn espionage_game() -> Simulation {
     super::espionage_test_game()

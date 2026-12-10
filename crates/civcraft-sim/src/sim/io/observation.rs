@@ -1,9 +1,12 @@
 //! Typed, read-only providers. Snapshot construction never advances gameplay.
-pub use super::diplomacy::observation::DiplomacySnapshot;
+use super::{lifecycle, research_observation, trace};
+use crate::sim::CityId;
+use crate::sim::UnitId;
+pub use crate::sim::diplomacy::observation::DiplomacySnapshot;
 #[doc(hidden)]
-pub use super::diplomacy::observation::WarPlanSnapshot;
-pub use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
-use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};
+pub use crate::sim::diplomacy::observation::WarPlanSnapshot;
+pub use crate::sim::government::observation::{GovernmentDecision, GovernmentSnapshot};
+use crate::sim::{BARBARIANS, Production, Simulation};
 use serde::Serialize;
 
 /// Providers return typed values; analyzers never parse JSON to inspect state.
@@ -96,7 +99,7 @@ pub struct TileYield {
 }
 #[derive(Clone, Serialize)]
 pub struct CitySnapshot {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub name: String,
     pub x: i32,
@@ -135,7 +138,7 @@ pub struct MinimapCivilization {
 }
 #[derive(Clone, Serialize)]
 pub struct MinimapCity {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub name: String,
     pub x: i32,
@@ -165,14 +168,14 @@ pub struct CivilizationSnapshot {
     pub culture: i64,
     /// Culture the civilization's cities add each turn.
     pub culture_per_turn: i64,
-    pub strategy: Option<super::ai_strategy::StrategicPriorities>,
+    pub strategy: Option<crate::sim::ai_strategy::StrategicPriorities>,
 }
 #[derive(Clone, Serialize)]
 pub struct UnitSnapshot {
-    pub id: u32,
+    pub id: UnitId,
     pub owner: usize,
     pub kind: String,
-    pub home_city: Option<u32>,
+    pub home_city: Option<CityId>,
     pub x: i32,
     pub y: i32,
     pub hp: i32,
@@ -266,8 +269,8 @@ impl Simulation {
                     support_food: forecast.support.food,
                     disorder: forecast.disorder,
                     specialists: Specialists {
-                        scientists: city.specialist(super::super::Specialist::Scientist),
-                        taxmen: city.specialist(super::super::Specialist::Taxman),
+                        scientists: city.specialist(crate::sim::Specialist::Scientist),
+                        taxmen: city.specialist(crate::sim::Specialist::Taxman),
                         entertainers: city.entertainers(),
                         policemen: city.policemen(),
                         civil_engineers: city.civil_engineers(),
@@ -322,7 +325,7 @@ impl Simulation {
                         .cities_owned_by(owner)
                         .map(|city| self.city_culture_per_turn(city))
                         .sum(),
-                    strategy: (player.ai && self.player_alive(owner))
+                    strategy: (self.is_ai_controlled(owner) && self.player_alive(owner))
                         .then(|| self.strategic_priorities(owner)),
                 }
             })
@@ -375,10 +378,10 @@ impl Simulation {
     }
 }
 
-impl super::Simulation {
+impl crate::sim::Simulation {
     /// Persistent routes, in their simulation order.
     #[cfg(any(test, feature = "scenarios"))]
-    pub fn trade_routes(&self) -> &[super::trade_routes::TradeRoute] {
+    pub fn trade_routes(&self) -> &[crate::sim::trade_routes::TradeRoute] {
         &self.trade_routes
     }
 

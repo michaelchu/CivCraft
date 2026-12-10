@@ -1,11 +1,11 @@
 //! Owner-authorized religion: bounded influence, automatic spread and public faith.
-#[cfg(any(test, feature = "desktop"))]
-use super::HUMAN;
-use super::notifications::{NotificationCategory, NotificationPriority};
-use super::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 pub use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
 use crate::sim::CityId;
+#[cfg(any(test, feature = "desktop"))]
+use crate::sim::HUMAN;
+use crate::sim::notifications::{NotificationCategory, NotificationPriority};
+use crate::sim::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -63,7 +63,7 @@ pub struct Religion {
     pub name: String,
     pub emblem: u8,
     pub founder: usize,
-    pub holy_city: u32,
+    pub holy_city: CityId,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(in crate::sim) struct CityFaith {
@@ -80,14 +80,14 @@ pub struct NationalFaith {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(in crate::sim) struct ReligionState {
     pub religions: Vec<Religion>,
-    pub(in crate::sim) cities: BTreeMap<u32, CityFaith>,
+    pub(in crate::sim) cities: BTreeMap<CityId, CityFaith>,
     nations: BTreeMap<usize, NationalFaith>,
 }
 #[derive(Serialize)]
 struct ReligionEvent {
     action: &'static str,
     owner: usize,
-    city: Option<u32>,
+    city: Option<CityId>,
     faith: Option<ReligionId>,
     policy: Option<FaithPolicy>,
 }
@@ -137,7 +137,7 @@ impl ReligionState {
                 .max(0)
         })
     }
-    pub(in crate::sim) fn faith_present(&self, city: u32, id: ReligionId) -> bool {
+    pub(in crate::sim) fn faith_present(&self, city: CityId, id: ReligionId) -> bool {
         self.cities.get(&city).is_some_and(|s| {
             s.influence.get(&id).copied().unwrap_or(0) * 100
                 >= rules().presence_percent
@@ -190,13 +190,13 @@ impl ReligionState {
             _ => 0,
         })
     }
-    pub(in crate::sim) fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
+    pub(in crate::sim) fn city_dominant_faith(&self, city: CityId) -> Option<ReligionId> {
         self.cities.get(&city).and_then(|s| s.dominant)
     }
     pub(in crate::sim) fn religion_catalog(&self) -> &[Religion] {
         &self.religions
     }
-    pub(in crate::sim) fn remove_city_religion(&mut self, city: u32) {
+    pub(in crate::sim) fn remove_city_religion(&mut self, city: CityId) {
         self.cities.remove(&city);
     }
 }
@@ -210,13 +210,13 @@ impl Simulation {
     pub fn religion_attitude(&self, owner: usize, other: usize) -> i32 {
         self.religion.religion_attitude(owner, other)
     }
-    pub fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
+    pub fn city_dominant_faith(&self, city: CityId) -> Option<ReligionId> {
         self.religion.city_dominant_faith(city)
     }
     pub fn religion_catalog(&self) -> &[Religion] {
         self.religion.religion_catalog()
     }
-    pub(crate) fn can_found_religion(&self, owner: usize, city: u32, id: u32) -> bool {
+    pub(crate) fn can_found_religion(&self, owner: usize, city: CityId, id: u32) -> bool {
         owner < self.civilization_count
             && owner != BARBARIANS
             && self.game_over.is_none()
@@ -228,7 +228,7 @@ impl Simulation {
                 .any(|f| f.founder == owner || f.id == id)
             && definition(id).is_some_and(|f| self.has_tech(owner, f.tech()))
     }
-    pub(in crate::sim) fn found_religion(&mut self, owner: usize, city: u32, id: u32) -> bool {
+    pub(in crate::sim) fn found_religion(&mut self, owner: usize, city: CityId, id: u32) -> bool {
         if !self.can_found_religion(owner, city, id) {
             return false;
         }
@@ -251,7 +251,7 @@ impl Simulation {
                 format!("You founded {name}. Choose a declared faith and policy in Religion."),
                 NotificationCategory::Religion,
                 NotificationPriority::Important,
-                Some(CityId::new(city)),
+                Some(city),
                 Some(owner),
             );
         }
@@ -322,7 +322,7 @@ impl Simulation {
         &mut self,
         action: &'static str,
         owner: usize,
-        city: Option<u32>,
+        city: Option<CityId>,
         faith: Option<ReligionId>,
         policy: Option<FaithPolicy>,
     ) {
@@ -344,7 +344,7 @@ impl Simulation {
     }
     #[cfg(feature = "desktop")]
     pub fn city_religion_summary(&self, city: CityId) -> String {
-        let Some(c) = self.city(city).filter(|c| c.owner == HUMAN) else {
+        let Some(c) = self.city(city).filter(|c| self.is_viewer(c.owner)) else {
             return "Religion: unavailable".into();
         };
         let Some(s) = self.religion.cities.get(&c.id) else {
@@ -438,10 +438,10 @@ pub struct ReligionManagementView {
 impl Simulation {
     /// Local influence shares, visible only for the human player's own cities.
     pub fn city_faith_shares(&self, city: CityId) -> Vec<CityFaithShare> {
-        if self.city(city).is_none_or(|c| c.owner != HUMAN) {
+        if self.city(city).is_none_or(|c| !self.is_viewer(c.owner)) {
             return Vec::new();
         }
-        let state = self.religion.cities.get(&city.get());
+        let state = self.religion.cities.get(&city);
         let total =
             rules().unaligned_weight + state.map_or(0, |s| s.influence.values().sum::<i32>());
         let mut shares = Vec::new();
@@ -472,7 +472,7 @@ impl Simulation {
             cities: self
                 .cities
                 .iter()
-                .filter(|c| c.owner == HUMAN)
+                .filter(|c| self.is_viewer(c.owner))
                 .map(|c| (c.city_id(), c.name.clone()))
                 .collect(),
             faiths: self
@@ -502,7 +502,7 @@ impl Simulation {
         }
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
-        if owner != HUMAN && self.contacted_pact(HUMAN, owner).is_none() {
+        if !self.is_viewer(owner) && self.contacted_pact(self.viewer(), owner).is_none() {
             return String::new();
         }
         let n = self.national_faith(owner);
@@ -525,7 +525,7 @@ pub struct ReligionSnapshot {
 }
 #[derive(Clone, Serialize)]
 struct ReligionCitySnapshot {
-    city: u32,
+    city: CityId,
     owner: usize,
     influence: BTreeMap<ReligionId, i32>,
     dominant: Option<ReligionId>,

@@ -1,20 +1,22 @@
 //! City production selection, progress, and completion rules.
 
-use super::super::{MapWrap, Production};
 use super::{
     BARBARIANS, Building, City, EffectKind, Genus, Simulation, UnitKind, lifecycle, percent_of,
     trace,
 };
 use crate::rules::engine_rules::UnitUpkeepOutput;
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::sim::economy::{
     CityForecast,
     ruleset::{CityEconomySettings, GoldUpkeepStyle},
 };
+use crate::sim::{MapWrap, Production};
 
 impl Simulation {
     fn resolve_city_shield_upkeep(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         forecast: &CityForecast,
     ) -> Option<(i32, bool)> {
         let _city_index = self.city_index_by_id(city_id)?;
@@ -102,7 +104,7 @@ impl Simulation {
         Some((surplus, mutated))
     }
 
-    fn first_food_upkeep_unit(&self, city_id: u32) -> Option<u32> {
+    fn first_food_upkeep_unit(&self, city_id: CityId) -> Option<UnitId> {
         let city = self.city_by_id(city_id)?;
         self.city_unit_upkeep(city)
             .per_unit
@@ -133,13 +135,17 @@ impl Simulation {
         ) > 0
     }
 
-    fn remove_city_after_upkeep_population_loss(&mut self, city_id: u32) {
+    fn remove_city_after_upkeep_population_loss(&mut self, city_id: CityId) {
         // One removal path, so religion, culture history and home cities are
         // cleaned up the same way as every other city loss (AD-7).
         self.remove_city_because(city_id, lifecycle::CityRemoval::Upkeep, None);
     }
 
-    pub(in crate::sim) fn change_production(&mut self, city_id: u32, target: Production) -> bool {
+    pub(in crate::sim) fn change_production(
+        &mut self,
+        city_id: CityId,
+        target: Production,
+    ) -> bool {
         let Some(index) = self.city_index_by_id(city_id) else {
             return false;
         };
@@ -153,11 +159,11 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(crate) fn choose_ai_production(&self, owner: usize, city_id: u32) -> Production {
+    pub(crate) fn choose_ai_production(&self, owner: usize, city_id: CityId) -> Production {
         let Some(city) = self.city_by_id(city_id) else {
             return Production::Unit(UnitKind::Warrior);
         };
-        if self.players[owner].ai {
+        if self.is_ai_controlled(owner) {
             if let Some(choice) = self.ai_build_choice(city) {
                 return choice.production;
             }
@@ -180,13 +186,13 @@ impl Simulation {
     pub(in crate::sim) fn choose_ai_production_mut(
         &mut self,
         owner: usize,
-        city_id: u32,
+        city_id: CityId,
     ) -> Production {
         let Some(city) = self.city_by_id(city_id).cloned() else {
             return Production::Unit(UnitKind::Warrior);
         };
-        if self.players[owner].ai {
-            if let Some(choice) = super::super::agents::turn::build_advice(self, &city) {
+        if self.is_ai_controlled(owner) {
+            if let Some(choice) = crate::sim::agents::turn::build_advice(self, &city) {
                 return choice.production;
             }
         } else {
@@ -231,8 +237,11 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(u32, i32)>) {
-        let mut city_ids: Vec<u32> = self
+    pub(in crate::sim) fn process_player_cities(
+        &mut self,
+        owner: usize,
+    ) -> (i32, Vec<(UnitId, i32)>) {
+        let mut city_ids: Vec<CityId> = self
             .player_cities_ordered(owner)
             .map(|city| city.id)
             .collect();
@@ -262,7 +271,7 @@ impl Simulation {
             // An AI city whose current item became impossible (for example a
             // unit its civilization cannot build) would otherwise bank shields
             // forever; re-choose, falling back to Coinage.
-            if self.players[owner].ai
+            if self.is_ai_controlled(owner)
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
                 let replacement = self.choose_ai_production_mut(owner, city_id);
@@ -329,7 +338,7 @@ impl Simulation {
                         shields_after: self.cities[index].shields,
                     },
                 );
-                let mut built_unit = 0;
+                let mut built_unit = UnitId::VIRTUAL;
                 match target {
                     Production::Unit(kind) => {
                         self.nation_scores[snapshot.owner].units_built += 1;
@@ -347,7 +356,7 @@ impl Simulation {
                         let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
                         unit.nationality = nationality;
                         unit.home_city = Some(city_id);
-                        unit.home_order = id;
+                        unit.home_order = id.get();
                         unit.set_experience_rank(rank);
                         unit.hp = unit.max_hit_points();
                         if kind.stats().pop_cost > 0 {
@@ -363,8 +372,8 @@ impl Simulation {
                     match target {
                         Production::Unit(_) => {
                             self.built_units_for_human.push(crate::sim::BuiltUnit {
-                                city: crate::sim::CityId::new(city_id),
-                                unit: crate::sim::UnitId::new(built_unit),
+                                city: city_id,
+                                unit: built_unit,
                             });
                         }
                         Production::Building(building)
@@ -374,7 +383,7 @@ impl Simulation {
                             ) =>
                         {
                             self.built_wonders_for_human.push(crate::sim::BuiltWonder {
-                                city: crate::sim::CityId::new(city_id),
+                                city: city_id,
                                 wonder: building.data().name,
                             });
                         }
@@ -386,10 +395,9 @@ impl Simulation {
                 if !self.advance_city_worklist(index) {
                     // The repeat preference keeps the finished unit in production; a
                     // governor would otherwise pick the next build.
-                    // TODO(AD-6): a control preference; kept on is_viewer so this
-                    // pass stays exact (headless runs leave the preference off).
+                    // The preference belongs to the person at the client.
                     let repeat = self.human_build_preferences.repeat_units
-                        && self.is_viewer(snapshot.owner)
+                        && self.is_interactive_viewer(snapshot.owner)
                         && matches!(target, Production::Unit(kind)
                             if self.cities[index].size > kind.stats().pop_cost)
                         && self.can_produce(&self.cities[index], target);
@@ -399,7 +407,7 @@ impl Simulation {
                     } else if let Some(next) = self.take_governor_choice(city_id) {
                         choice_due = false;
                         self.cities[index].production = next;
-                    } else if self.players[snapshot.owner].ai
+                    } else if self.is_ai_controlled(snapshot.owner)
                         || !self.can_produce(&self.cities[index], target)
                     {
                         self.cities[index].production =
@@ -414,7 +422,7 @@ impl Simulation {
                 {
                     self.built_improvements_for_human
                         .push(crate::sim::BuiltImprovement {
-                            city: crate::sim::CityId::new(city_id),
+                            city: city_id,
                             building: building.data().name,
                         });
                 }
@@ -558,7 +566,7 @@ impl Simulation {
     pub(in crate::sim) fn finish_player_national_activities(
         &mut self,
         owner: usize,
-        income: (i32, Vec<(u32, i32)>),
+        income: (i32, Vec<(UnitId, i32)>),
     ) {
         if owner != BARBARIANS {
             let style = CityEconomySettings::campaign().gold_upkeep_style;
@@ -665,10 +673,10 @@ impl City {
 
 #[cfg(test)]
 mod upkeep_tests {
-    use super::super::super::Terrain;
     use super::super::{Government, Tech};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::Terrain;
 
     fn flat_game() -> Simulation {
         let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -676,12 +684,12 @@ mod upkeep_tests {
         game
     }
 
-    fn add_supported_unit(game: &mut Simulation, city_id: u32, kind: UnitKind) -> u32 {
+    fn add_supported_unit(game: &mut Simulation, city_id: CityId, kind: UnitKind) -> UnitId {
         let city = game.city_by_id(city_id).unwrap();
         let id = game.spawn_unit(HUMAN, kind, city.x, city.y);
         let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
         unit.home_city = Some(city_id);
-        unit.home_order = id;
+        unit.home_order = id.get();
         id
     }
 
@@ -887,11 +895,11 @@ mod upkeep_tests {
             built,
             [
                 crate::sim::BuiltWonder {
-                    city: crate::sim::CityId::new(city_id),
+                    city: city_id,
                     wonder: Building::PYRAMIDS.data().name,
                 },
                 crate::sim::BuiltWonder {
-                    city: crate::sim::CityId::new(city_id),
+                    city: city_id,
                     wonder: Building::INTELLIGENCE_AGENCY.data().name,
                 },
             ]
@@ -916,7 +924,7 @@ mod upkeep_tests {
         assert_eq!(
             std::mem::take(&mut game.built_improvements_for_human),
             [crate::sim::BuiltImprovement {
-                city: crate::sim::CityId::new(city_id),
+                city: city_id,
                 building: Building::GRANARY.data().name,
             }]
         );

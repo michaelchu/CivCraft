@@ -1,6 +1,6 @@
 //! Proactive, trait-aware economic diplomacy. Treaty legality stays in offers.
-use super::super::{UnitKind, ai_strategy, ai_traits, trace};
 use super::{Simulation, Tech, TreatyOffer};
+use crate::sim::{UnitKind, ai_strategy, ai_traits, trace};
 
 use crate::rules::native::{DiplomacyCatalog, NegotiationPolicy, RelationshipPolicy};
 use serde::Serialize;
@@ -100,7 +100,7 @@ impl Simulation {
     }
 
     fn trade_spendable(&self, owner: usize) -> i64 {
-        let reserve = if self.players[owner].ai {
+        let reserve = if self.is_ai_controlled(owner) {
             self.diplomatic_trade_reserve(owner)
         } else {
             0
@@ -131,8 +131,7 @@ impl Simulation {
             tech,
             giving,
             self.diplomatic_trade_reserve(owner),
-            self.players[owner]
-                .ai
+            self.is_ai_controlled(owner)
                 .then(|| self.strategic_priorities(owner))
                 .as_ref(),
         )
@@ -147,7 +146,7 @@ impl Simulation {
         reserve: i32,
         strategy: Option<&ai_strategy::StrategicPriorities>,
     ) -> Result<i64, &'static str> {
-        if self.players[owner].ai && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_ai_controlled(owner) && self.ai_war_countdown(owner, other) >= 0 {
             return Err("planned_hostility");
         }
         let (seller, buyer) = if giving {
@@ -189,7 +188,7 @@ impl Simulation {
                 };
             // Liquidity pressure favors selling, but does not justify dumping
             // technology for nothing or exporting military advantages.
-            let percent = if self.players[owner].ai && self.players[owner].gold < reserve {
+            let percent = if self.is_ai_controlled(owner) && self.players[owner].gold < reserve {
                 percent
                     .saturating_sub(rules.liquidity_discount_percent)
                     .max(1)
@@ -202,10 +201,11 @@ impl Simulation {
         }
         let mut percent = self.strategic_technology_percent(owner, tech, strategy) as i64
             + i64::from(self.relationship_trade_adjustment(owner, other));
+        let ai = self.is_ai_controlled(owner);
         let player = &self.players[owner];
         // An AI evaluates its own priorities privately. Human willingness is
         // only estimated from the market and public traits, never their queue.
-        if player.ai
+        if ai
             && (self
                 .shared_research_path(owner, player.research_goal)
                 .contains(&tech)
@@ -214,14 +214,14 @@ impl Simulation {
             percent += rules.research_goal_bonus_percent;
         }
         let mut value = base * percent / 100;
-        if player.ai && player.researching == tech {
+        if ai && player.researching == tech {
             let cost = self.target_cost(owner, tech).max(1);
             let remaining = cost.saturating_sub(player.research.max(0)).max(0);
             value = value * i64::from(remaining) / i64::from(cost);
         }
         let researched = player.known.len() as i32 + player.future_techs + 1;
         let minimum = (self.technology_upkeep(owner) / researched).max(1);
-        if player.ai && player.last_science < minimum {
+        if ai && player.last_science < minimum {
             if player.research < 0 {
                 return Err("research_deficit");
             }
@@ -239,11 +239,11 @@ impl Simulation {
         let mut assets = Vec::new();
         let seller_reserve = self.diplomatic_trade_reserve(seller);
         let buyer_reserve = self.diplomatic_trade_reserve(buyer);
-        let seller_strategy = self.players[seller]
-            .ai
+        let seller_strategy = self
+            .is_ai_controlled(seller)
             .then(|| self.strategic_priorities(seller));
-        let buyer_strategy = self.players[buyer]
-            .ai
+        let buyer_strategy = self
+            .is_ai_controlled(buyer)
             .then(|| self.strategic_priorities(buyer));
         for tech in
             Tech::all().filter(|&tech| self.has_tech(seller, tech) && !self.has_tech(buyer, tech))
@@ -367,7 +367,7 @@ impl Simulation {
 
     pub(in crate::sim) fn advance_proactive_trades_for(&mut self, owner: usize) {
         if !self.is_campaign_civilization(owner)
-            || !self.players[owner].ai
+            || !self.is_ai_controlled(owner)
             || !self.player_alive(owner)
         {
             return;

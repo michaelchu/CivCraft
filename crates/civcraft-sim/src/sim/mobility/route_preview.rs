@@ -1,7 +1,8 @@
 //! Read-only goto presentation from the same observed-map search as GoTo.
 //! Native client/goto.c::goto_tile_state uses zero-based arrival turns and
 //! marks exhausted movement on intermediate path tiles and at the destination.
-use super::{HUMAN, Simulation};
+use crate::sim::Simulation;
+use crate::sim::UnitId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GotoPoint {
@@ -19,14 +20,14 @@ pub struct GotoPreview {
 }
 
 impl Simulation {
-    pub(crate) fn preview_goto(&self, unit_id: u32, tx: i32, ty: i32) -> Option<GotoPreview> {
+    pub(crate) fn preview_goto(&self, unit_id: UnitId, tx: i32, ty: i32) -> Option<GotoPreview> {
         if !(0..self.map_wrap.height()).contains(&ty) {
             return None;
         }
         let unit = self
             .units
             .iter()
-            .find(|unit| unit.id == unit_id && unit.owner == HUMAN)?;
+            .find(|unit| unit.id == unit_id && self.is_viewer(unit.owner))?;
         let (path, _) = self.search_grid_route(unit, tx, ty, true, i32::MAX)?;
         let allowance = self.unit_move_rate(unit).max(1);
         let profile = self.step_movement_profile(unit.kind);
@@ -75,11 +76,11 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Base, Command, MAP_H, Terrain, UnitKind, WorkKind, offset_native_by_map};
     use super::*;
-    use crate::sim::UnitId;
+    use crate::sim::{Base, Command, MAP_H, Terrain, UnitKind, WorkKind, offset_native_by_map};
+    use crate::sim::{HUMAN, UnitId};
 
-    fn fixture(kind: UnitKind) -> (Simulation, u32) {
+    fn fixture(kind: UnitKind) -> (Simulation, UnitId) {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
         sim.cities.clear();
@@ -90,10 +91,9 @@ mod tests {
             tile.railroad = false;
             tile.base = None;
             tile.owner = None;
-            tile.last_seen_owner = None;
-            tile.visible = true;
-            tile.seen = true;
         }
+        sim.set_human_view_everywhere(true, true);
+        sim.clear_human_last_seen_owners();
         let id = sim.spawn_unit(HUMAN, kind, 10, 24);
         sim.remember_visible_human_tiles();
         (sim, id)
@@ -150,10 +150,12 @@ mod tests {
         let rng = sim.random.legacy;
         let native = sim.random.native.clone();
         for tile in &mut sim.tiles {
-            tile.visible = false;
             tile.terrain = Terrain::Sea;
             tile.road = true;
             tile.railroad = true;
+        }
+        for index in 0..sim.tiles.len() {
+            sim.set_human_visible(index, false);
         }
         // The actor's tile is observed in actual games; preserve it here too.
         sim.tile_mut(10, 24).terrain = Terrain::Grassland;
@@ -178,19 +180,19 @@ mod tests {
         let (mut sim, id) = fixture(UnitKind::Worker);
         let (x, y) = offset_native_by_map(10, 24, 1, 0);
         sim.tile_mut(x, y).terrain = Terrain::Ocean;
-        assert!(sim.apply(Command::Work(UnitId::new(id), WorkKind::Road)));
+        assert!(sim.apply(Command::Work(id, WorkKind::Road)));
         let progress = sim.units[0].work_left;
         assert!(progress > 0);
         assert!(sim.preview_goto(id, x, y).is_none());
 
-        assert!(!sim.apply(Command::GoTo(UnitId::new(id), x, y)));
+        assert!(!sim.apply(Command::GoTo(id, x, y)));
         assert_eq!(sim.units[0].work_kind, Some(WorkKind::Road));
         assert_eq!(sim.units[0].work_left, progress);
         assert!(!sim.goto_orders.has(id));
 
         sim.tile_mut(x, y).terrain = Terrain::Grassland;
         sim.units[0].moves_left = 0;
-        assert!(sim.apply(Command::GoTo(UnitId::new(id), x, y)));
+        assert!(sim.apply(Command::GoTo(id, x, y)));
         assert_eq!(sim.goto_orders.get(id), Some((x, y)));
         assert_eq!(sim.units[0].work_kind, None);
     }
@@ -213,7 +215,7 @@ mod tests {
             let last = preview.points.last().unwrap();
             assert_eq!((last.turn, last.moves_left), (expected_turn, remaining));
             let turn0_end = preview.points.iter().rfind(|p| p.turn == 0).unwrap_or(last);
-            assert!(sim.apply(Command::GoTo(UnitId::new(id), target.0, target.1)));
+            assert!(sim.apply(Command::GoTo(id, target.0, target.1)));
             let unit = sim.unit_by_id(id).unwrap();
             assert_eq!(
                 (unit.x, unit.y, unit.moves_left),
@@ -236,7 +238,7 @@ mod tests {
         assert_eq!(preview.points.last().unwrap().turn, 2);
         let first = &preview.points[1];
         assert_eq!(first.moves_left, 0);
-        assert!(sim.apply(Command::GoTo(UnitId::new(id), target.0, target.1)));
+        assert!(sim.apply(Command::GoTo(id, target.0, target.1)));
         let unit = sim.unit_by_id(id).unwrap();
         assert_eq!(
             (unit.x, unit.y, unit.moves_left),
@@ -264,7 +266,7 @@ mod tests {
                 tile.base = base;
                 let preview = allowed.preview_goto(id, target.0, target.1).unwrap();
                 let last = preview.points.last().unwrap();
-                assert!(allowed.apply(Command::GoTo(UnitId::new(id), target.0, target.1)));
+                assert!(allowed.apply(Command::GoTo(id, target.0, target.1)));
                 let unit = allowed.unit_by_id(id).unwrap();
                 assert_eq!(
                     (unit.x, unit.y, unit.moves_left),
@@ -290,16 +292,18 @@ mod tests {
             sim.remember_render_map(&[vec![true; sim.tiles.len()]]);
             let before = sim.preview_goto(id, target.0, target.1).unwrap();
             for tile in &mut sim.tiles {
-                tile.visible = false;
                 tile.base = None;
                 tile.owner = Some(1);
                 tile.road = false;
                 tile.railroad = false;
             }
+            for index in 0..sim.tiles.len() {
+                sim.set_human_visible(index, false);
+            }
             // The actor remains visible: hidden mutations affect only the
             // upcoming path, not the actor's current movement allowance.
+            sim.set_human_visible_at(10, 24, true);
             let tile = sim.tile_mut(10, 24);
-            tile.visible = true;
             tile.base = Some(Base::Fortress);
             tile.owner = None;
             tile.road = true;
@@ -318,7 +322,7 @@ mod tests {
             let carrier = sim.spawn_unit(HUMAN, UnitKind::Transport, target.0, target.1);
             let preview = sim.preview_goto(id, target.0, target.1).unwrap();
             let last = preview.points.last().unwrap();
-            assert!(sim.apply(Command::GoTo(UnitId::new(id), target.0, target.1)));
+            assert!(sim.apply(Command::GoTo(id, target.0, target.1)));
             let unit = sim.unit_by_id(id).unwrap();
             assert_eq!(unit.transport, Some(carrier));
             assert_eq!(
@@ -338,8 +342,10 @@ mod tests {
             for tile in &mut sim.tiles {
                 tile.river = true;
                 tile.owner = Some(1);
-                tile.last_seen_owner = Some(1);
                 tile.base = Some(Base::Fortress);
+            }
+            for index in 0..sim.tiles.len() {
+                sim.set_human_last_seen_owner(index, Some(1));
             }
             sim.remembered_route_test();
         }

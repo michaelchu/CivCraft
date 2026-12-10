@@ -63,8 +63,8 @@ impl StaticStepCostTables {
     }
 }
 
-/// Zero-sized handle to process-wide static movement tables.
-/// Cloning `Simulation` copies nothing.
+/// Zero-sized handle to process-wide static movement tables. It holds no
+/// per-campaign state, so callers use the unit value `MovementCache` directly.
 #[derive(Clone, Copy, Default)]
 pub(in crate::sim) struct MovementCache;
 

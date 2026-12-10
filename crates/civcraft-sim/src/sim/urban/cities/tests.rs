@@ -1,12 +1,12 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
-    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
-    guards, offset_native_by_map,
-};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
+use crate::sim::{
+    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
+    guards, offset_native_by_map,
+};
 
 #[test]
 fn lost_worker_assignment_is_replaced_using_production_yields() {
@@ -250,7 +250,7 @@ fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_se
     assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
 }
 
-fn conquest_fixture() -> (Simulation, u32, u32, (i32, i32)) {
+fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -687,7 +687,7 @@ fn founding_consumes_the_unit_and_releases_its_guard_and_task_state() {
     assert!(game.assign_ai_guard(guard, guards::GuardTarget::Unit(founder)));
     game.goto_orders.set(founder, (10, 24));
     game.ai.memory.worker_tasks.insert(founder);
-    assert!(game.apply(Command::FoundCity(UnitId::new(founder))));
+    assert!(game.apply(Command::FoundCity(founder)));
     assert!(!game.goto_orders.has(founder));
     assert!(!game.ai.memory.worker_tasks.contains(&founder));
     assert!(!game.ai.memory.unit_guards.contains_key(&founder));
@@ -712,9 +712,9 @@ fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() 
         .known
         .extend([Tech::ELECTRICITY, Tech::SANITATION, Tech::STEAM_POWER]);
     let worker = game.spawn_unit(HUMAN, UnitKind::Worker, fx, fy);
-    assert!(!game.apply(Command::Work(UnitId::new(worker), WorkKind::Farmland)));
+    assert!(!game.apply(Command::Work(worker, WorkKind::Farmland)));
     game.tile_mut(fx, fy).river = true;
-    assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Farmland)));
+    assert!(game.apply(Command::Work(worker, WorkKind::Farmland)));
     for _ in 0..5 {
         game.update_activities_and_restore();
     }
@@ -728,7 +728,7 @@ fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() 
         center_food + farm_food + farm_food / 2
     );
 
-    assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Mine)));
+    assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
     for _ in 0..5 {
         game.update_activities_and_restore();
     }
@@ -746,7 +746,7 @@ fn production_uses_population_before_growth() {
     game.cities[0].size = 2;
     game.cities[0].food = Simulation::growth_box(2) + 20;
     game.cities[0].shields = target.cost();
-    assert!(game.apply(Command::Produce(CityId::new(id), target)));
+    assert!(game.apply(Command::Produce(id, target)));
     game.process_cities();
     assert_eq!(game.cities[0].size, 3);
     assert!(
@@ -785,7 +785,7 @@ fn completed_aqueduct_allows_growth_in_the_same_turn() {
     let target = Production::Building(Building::AQUEDUCT);
     game.cities[0].size = 6;
     game.cities[0].food = Simulation::growth_box(6) + 20;
-    assert!(game.apply(Command::Produce(CityId::new(id), target)));
+    assert!(game.apply(Command::Produce(id, target)));
     game.cities[0].shields = target.cost();
     game.process_cities();
     assert!(game.cities[0].has_building(Building::AQUEDUCT));
@@ -910,28 +910,28 @@ fn overlapping_cities_reserve_worked_tiles_and_release_them_on_reassignment() {
     let second = game.cities[1].id;
     for id in [first, second] {
         assert!(game.apply(Command::Specialist {
-            city_id: CityId::new(id),
+            city_id: id,
             index: 2,
             delta: 1,
         }));
     }
     assert!(game.apply(Command::WorkCityTile {
-        city_id: CityId::new(first),
+        city_id: first,
         x: shared.0,
         y: shared.1,
     }));
     assert!(!game.apply(Command::WorkCityTile {
-        city_id: CityId::new(second),
+        city_id: second,
         x: shared.0,
         y: shared.1,
     }));
     assert!(game.apply(Command::WorkCityTile {
-        city_id: CityId::new(first),
+        city_id: first,
         x: shared.0,
         y: shared.1,
     }));
     assert!(game.apply(Command::WorkCityTile {
-        city_id: CityId::new(second),
+        city_id: second,
         x: shared.0,
         y: shared.1,
     }));
@@ -959,7 +959,7 @@ fn ai_city_that_cannot_build_its_item_switches_to_something_buildable() {
     // build no units; with no technology few buildings are open either.
     game.players[1].name = "Atlantis".into();
     game.players[1].civilization_id = Some("atlantis".into());
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.create_city(1, 20, 24);
     let id = game.cities[0].id;
     assert!(!game.unit_available(1, UnitKind::Warrior));
@@ -985,7 +985,7 @@ fn ai_fallback_is_coinage_when_nothing_else_is_buildable() {
     game.cities.clear();
     game.players[1].name = "Atlantis".into();
     game.players[1].civilization_id = Some("atlantis".into());
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.create_city(1, 20, 24);
     let city = game.cities[0].clone();
     assert_eq!(
@@ -1037,7 +1037,7 @@ fn leader_is_not_capturable() {
     );
 }
 
-fn leader_test_game() -> (Simulation, u32) {
+fn leader_test_game() -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -1047,7 +1047,7 @@ fn leader_test_game() -> (Simulation, u32) {
     (game, id)
 }
 
-fn spawn_leader(game: &mut Simulation, scientific: bool, x: i32, y: i32) -> u32 {
+fn spawn_leader(game: &mut Simulation, scientific: bool, x: i32, y: i32) -> UnitId {
     let id = game.spawn_unit(HUMAN, UnitKind::Leader, x, y);
     game.units
         .iter_mut()

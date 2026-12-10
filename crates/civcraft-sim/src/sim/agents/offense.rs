@@ -2,17 +2,19 @@
 //! daimilitary.c:kill_something_with/process_attacker_want; target selection
 //! follows daiunit.c:find_something_to_kill (Normal's H_TARGETS policy).
 use super::advisors::AiBuildChoice;
+use crate::sim::CityId;
+use crate::sim::UnitId;
 
 mod targeting;
-use super::normal_paths::NormalPaths;
-use super::unit_catalog::{UnitAiStrategy, UnitFlag};
-use super::{City, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments};
+use crate::sim::normal_paths::NormalPaths;
+use crate::sim::unit_catalog::{UnitAiStrategy, UnitFlag};
+use crate::sim::{City, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments};
 
 #[derive(Clone)]
 pub(in crate::sim) struct OffensiveTarget {
     pub(in crate::sim) x: i32,
     pub(in crate::sim) y: i32,
-    pub(in crate::sim) city: Option<u32>,
+    pub(in crate::sim) city: Option<CityId>,
     pub(in crate::sim) path: Vec<(i32, i32)>,
     turns: i32,
     want: f32,
@@ -37,7 +39,7 @@ fn kill_desire(benefit: f32, attack: i32, loss: i32, vulnerability: i32, victims
 
 impl Simulation {
     fn offensive_attack_rating(unit: &Unit) -> i32 {
-        super::unit_rating(
+        crate::sim::unit_rating(
             Self::attack_power(unit),
             unit.hp,
             unit.kind.stats().firepower,
@@ -155,7 +157,7 @@ impl Simulation {
         } else {
             defender.hp
         };
-        let rating = super::unit_rating(
+        let rating = crate::sim::unit_rating(
             self.defense_power_against(defender, x, y, attacker),
             hp,
             defender.kind.stats().firepower,
@@ -166,10 +168,10 @@ impl Simulation {
     pub(in crate::sim) fn assigned_attack_strength(
         &self,
         unit: &Unit,
-    ) -> std::collections::HashMap<u32, (i32, i32)> {
+    ) -> std::collections::HashMap<CityId, (i32, i32)> {
         let mut totals = std::collections::HashMap::new();
         for (&id, &target) in &self.ai.memory.ground_targets {
-            if id == unit.id && unit.id != 0 {
+            if id == unit.id && unit.id != UnitId::VIRTUAL {
                 continue;
             }
             let Some(helper) = self.unit_by_id(id).filter(|u| u.owner == unit.owner) else {
@@ -189,7 +191,7 @@ impl Simulation {
         &self,
         unit: &Unit,
         city: &City,
-        assigned: &std::collections::HashMap<u32, (i32, i32)>,
+        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> (i32, i32) {
         let (mut attack, mut cost) = assigned.get(&city.id).copied().unwrap_or_default();
         let mut nearby_ids = std::collections::HashSet::new();
@@ -198,7 +200,7 @@ impl Simulation {
         // entire unit roster for every target city.
         for (x, y, _) in self.map_wrap.tiles_within_steps(city.x, city.y, 1) {
             for helper in self.tile_units_ordered(x, y) {
-                if helper.id == unit.id && unit.id != 0
+                if helper.id == unit.id && unit.id != UnitId::VIRTUAL
                     || unit.owner != helper.owner
                     || !nearby_ids.insert(helper.id)
                 {
@@ -305,7 +307,7 @@ impl Simulation {
     pub(in crate::sim) fn offensive_advice_for_wonder_city(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>) {
         let (prior, early, severe) =
             self.pre_offensive_military_advice_with_wonder_city(city, wonder_city);
@@ -366,7 +368,7 @@ impl Simulation {
             if seed_kind.fuel_capacity() > 0 {
                 continue;
             }
-            let mut seed = self.make_unit(0, city.owner, seed_kind, city.x, city.y);
+            let mut seed = self.make_unit(UnitId::VIRTUAL, city.owner, seed_kind, city.x, city.y);
             seed.home_city = Some(city.id);
             seed.set_experience_rank(if sea {
                 self.trained_rank(city, seed_kind)
@@ -406,7 +408,7 @@ impl Simulation {
             // Deduplicate candidate route searches across unit kinds that share
             // the exact same movement & target-attack profile from this city.
             type CandidateRouteKey = (
-                super::unit_catalog::UnitClass,
+                crate::sim::unit_catalog::UnitClass,
                 i32,
                 bool,
                 bool,
@@ -431,7 +433,8 @@ impl Simulation {
                 {
                     continue;
                 }
-                let mut candidate = self.make_unit(0, city.owner, kind, city.x, city.y);
+                let mut candidate =
+                    self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
                 candidate.set_experience_rank(self.trained_rank(city, kind));
                 candidate.hp = candidate.max_hit_points();
                 let tech = kind.required_tech();
@@ -501,7 +504,7 @@ impl Simulation {
                         .count_operation("offensive.candidate_route.pruned_by_upper_bound", 1);
                     continue;
                 }
-                let caps = super::native_unit_rules::get(kind);
+                let caps = crate::sim::native_unit_rules::get(kind);
                 let route_key: CandidateRouteKey = (
                     crate::sim::movement_rules::MovementRules::campaign_unit_class(kind),
                     self.unit_move_rate(&candidate),
@@ -511,7 +514,7 @@ impl Simulation {
                     kind.has_marine_attack(),
                     kind.is_naval(),
                     caps.one_attack,
-                    super::native_unit_rules::can_attack_non_native(kind),
+                    crate::sim::native_unit_rules::can_attack_non_native(kind),
                     kind.can_attack_aircraft(),
                 );
                 let threshold = if missing.is_empty() {

@@ -1,12 +1,14 @@
 //! Unit creation, loss, capture, and state cleanup.
 
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::sim::{City, Simulation, Unit, UnitKind, UnitState, ferries, lifecycle};
 
 /// Unit-record edits that computer players make. The step 5 boundary in
 /// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` from writing `units` directly. Each
 /// returns whether the unit exists; callers that required it assert that.
 impl Simulation {
-    pub(in crate::sim) fn set_unit_state(&mut self, id: u32, state: UnitState) -> bool {
+    pub(in crate::sim) fn set_unit_state(&mut self, id: UnitId, state: UnitState) -> bool {
         self.units
             .iter_mut()
             .find(|unit| unit.id == id)
@@ -15,7 +17,7 @@ impl Simulation {
     }
 
     /// Ends a unit's automation, so it becomes Ready for its owner.
-    pub(in crate::sim) fn end_unit_automation(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn end_unit_automation(&mut self, id: UnitId) -> bool {
         self.units
             .iter_mut()
             .find(|unit| unit.id == id)
@@ -23,7 +25,7 @@ impl Simulation {
             .is_some()
     }
 
-    pub(in crate::sim) fn clear_unit_work(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn clear_unit_work(&mut self, id: UnitId) -> bool {
         self.units
             .iter_mut()
             .find(|unit| unit.id == id)
@@ -32,7 +34,7 @@ impl Simulation {
     }
 
     /// Gives a unit with no home city `city` as its home.
-    pub(in crate::sim) fn adopt_unit_home_city(&mut self, id: u32, city: u32) -> bool {
+    pub(in crate::sim) fn adopt_unit_home_city(&mut self, id: UnitId, city: CityId) -> bool {
         self.units
             .iter_mut()
             .find(|unit| unit.id == id)
@@ -48,8 +50,8 @@ impl Simulation {
     /// than the Leader that formed it had left.
     pub(in crate::sim) fn settle_formed_army(
         &mut self,
-        army_id: u32,
-        city_id: u32,
+        army_id: UnitId,
+        city_id: CityId,
         leader_moves_left: i32,
     ) -> bool {
         self.units
@@ -57,7 +59,7 @@ impl Simulation {
             .find(|unit| unit.id == army_id)
             .map(|army| {
                 army.home_city = Some(city_id);
-                army.home_order = army_id;
+                army.home_order = army_id.get();
                 army.moves_left = army.moves_left.min(leader_moves_left);
             })
             .is_some()
@@ -87,7 +89,7 @@ impl Simulation {
         self.sync_list_order();
     }
 
-    pub(in crate::sim) fn discard_unit_ai(&mut self, id: u32) {
+    pub(in crate::sim) fn discard_unit_ai(&mut self, id: UnitId) {
         self.list_order.forget_unit(id);
         self.goto_orders.cancel(id);
         self.ai.memory.worker_tasks.remove(&id);
@@ -105,7 +107,7 @@ impl Simulation {
         kind: UnitKind,
         x: i32,
         y: i32,
-    ) -> u32 {
+    ) -> UnitId {
         self.spawn_unit_with_origin(owner, kind, x, y, lifecycle::UnitOrigin::Spawned)
     }
 
@@ -116,7 +118,7 @@ impl Simulation {
         x: i32,
         y: i32,
         origin: lifecycle::UnitOrigin,
-    ) -> u32 {
+    ) -> UnitId {
         let id = self.ids.next_unit_id();
         self.units.push(self.make_unit(id, owner, kind, x, y));
         self.list_order.unit(self.units.last().unwrap());
@@ -142,7 +144,7 @@ impl Simulation {
 
     pub(in crate::sim) fn make_unit(
         &self,
-        id: u32,
+        id: UnitId,
         owner: usize,
         kind: UnitKind,
         x: i32,
@@ -159,7 +161,7 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn disband_unit(&mut self, id: u32, city_id: Option<u32>) -> bool {
+    pub(in crate::sim) fn disband_unit(&mut self, id: UnitId, city_id: Option<CityId>) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };

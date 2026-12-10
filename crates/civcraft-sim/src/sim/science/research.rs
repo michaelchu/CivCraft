@@ -86,11 +86,7 @@ impl Simulation {
     /// preceding era. The result also gates access to later-era technologies.
     pub(crate) fn research_era(&self, owner: usize) -> TechEra {
         self.trace.count_operation("research_era.calls", 1);
-        if let Some(era) = self
-            .caches
-            .research()
-            .era(owner, &self.players[owner].known)
-        {
+        if let Some(era) = self.research_cache.era(owner, &self.players[owner].known) {
             self.trace.count_operation("research_era.cache_hit", 1);
             return era;
         }
@@ -111,8 +107,7 @@ impl Simulation {
                 break;
             }
         }
-        self.caches
-            .research()
+        self.research_cache
             .remember_era(owner, &self.players[owner].known, current);
         current
     }
@@ -129,8 +124,7 @@ impl Simulation {
     ) -> std::sync::Arc<[Tech]> {
         self.trace.count_operation("research_path.calls", 1);
         if let Some(path) = self
-            .caches
-            .research()
+            .research_cache
             .path(owner, &self.players[owner].known, goal)
         {
             self.trace.count_operation("research_path.cache_hit", 1);
@@ -186,8 +180,7 @@ impl Simulation {
         }
         visit(self, owner, goal, &mut path, era, &mut visited);
         let path: std::sync::Arc<[Tech]> = path.into();
-        self.caches
-            .research()
+        self.research_cache
             .remember_path(owner, &self.players[owner].known, goal, path.clone());
         path
     }
@@ -217,7 +210,7 @@ impl Simulation {
 
     fn research_goal_for_target(&self, owner: usize) -> Tech {
         let goal = self.players[owner].research_goal;
-        if self.players[owner].ai && goal != Tech::UNSET {
+        if self.is_ai_controlled(owner) && goal != Tech::UNSET {
             let ferry_want = self.ferry_tech_want(owner, Tech::MAP_MAKING);
             if ferry_want > 0 && ferry_want as f32 > self.advisor_tech_want(owner, goal) {
                 return Tech::MAP_MAKING;
@@ -246,7 +239,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn select_ai_research(&mut self, owner: usize) -> (Tech, i32, i32) {
-        if !self.players[owner].ai {
+        if !self.is_ai_controlled(owner) {
             return (self.research_target(owner), 0, 0);
         }
         // Score vectors are indexed by serialized tech ID, including gaps in
@@ -374,7 +367,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn manage_ai_research(&mut self, owner: usize) {
-        if !self.players[owner].ai || owner == BARBARIANS {
+        if !self.is_ai_controlled(owner) || owner == BARBARIANS {
             return;
         }
         let (choice, want, current_want) = self.select_ai_research(owner);
@@ -831,7 +824,7 @@ impl Simulation {
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
-        if self.players[owner].ai && was_researching {
+        if self.is_ai_controlled(owner) && was_researching {
             let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
             let next = self.post_discovery_ai_target(owner);
             self.choose_research_tech(owner, next, free);
@@ -982,7 +975,7 @@ impl Simulation {
                 research_observation::TechnologySource::FreeAdvance,
                 None,
             );
-            if was_researching && !self.players[owner].ai {
+            if was_researching && !self.is_ai_controlled(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);
                 self.choose_research_tech(owner, next, free);
@@ -1030,7 +1023,7 @@ impl Simulation {
                     );
                 }
             }
-            if !self.players[owner].ai {
+            if !self.is_ai_controlled(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);
                 self.choose_research_tech(owner, next, free);

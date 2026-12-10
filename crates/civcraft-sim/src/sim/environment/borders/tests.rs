@@ -1,5 +1,5 @@
-use super::super::Terrain;
 use super::*;
+use crate::sim::Terrain;
 
 /// AD-7 regression: the ownership rebuild drops religion state keyed by a
 /// city that no longer exists, like the governor and rapture tables.
@@ -8,7 +8,7 @@ fn ownership_rebuild_prunes_religion_state_of_missing_cities() {
     let mut game = flat_game(Terrain::Grassland);
     game.create_city(HUMAN, 12, 24);
     let live = game.cities.last().unwrap().id;
-    let gone = live + 1_000;
+    let gone = CityId::new(live.get() + 1_000);
     game.religion.cities.insert(live, Default::default());
     game.religion.cities.insert(gone, Default::default());
 
@@ -143,7 +143,7 @@ fn borders_claim_water_as_well_as_land() {
 
 /// Two cities `gap` steps apart along a map axis; returns their ids and the
 /// straight path between them. Both are given enough culture to reach it.
-fn contest(game: &mut Simulation, gap: usize, history: [i32; 2]) -> ([u32; 2], Vec<(i32, i32)>) {
+fn contest(game: &mut Simulation, gap: usize, history: [i32; 2]) -> ([CityId; 2], Vec<(i32, i32)>) {
     let route = straight_path(game, (20, 20), 3, gap);
     game.create_city(HUMAN, route[0].0, route[0].1);
     game.create_city(1, route[gap].0, route[gap].1);
@@ -323,11 +323,10 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
     for tile in &mut sim.tiles {
         tile.terrain = Terrain::Grassland;
         tile.known_by.fill(false);
-        tile.seen = false;
-        tile.visible = false;
         tile.owner = None;
         tile.border_city = None;
     }
+    sim.set_human_view_everywhere(false, false);
     sim.create_city(HUMAN, 20, 24);
     sim.cities.last_mut().unwrap().history = 100;
     sim.rebuild_city_ownership();
@@ -350,7 +349,7 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
         sim.human_known_tile(x, y).unwrap().terrain,
         Terrain::Grassland
     );
-    assert_eq!(sim.tile(x, y).last_seen_owner, Some(HUMAN));
+    assert_eq!(sim.human_last_seen_owner_at(x, y), Some(HUMAN));
     assert!(!sim.render_tile_view(30, 24).seen);
 }
 
@@ -371,7 +370,7 @@ fn border_source_bounded_scan_matches_border_shape_contains() {
         for (sx, sy) in samples {
             for radius in 0..=6 {
                 let source = BorderSource {
-                    city_id: 1,
+                    city_id: CityId::new(1),
                     owner: HUMAN,
                     tile_index: wrap.index(sx, sy),
                     x: sx,

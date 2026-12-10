@@ -1,7 +1,6 @@
 //! Actual movement-triggered combat across terrain and city defenses.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
-use crate::sim::UnitId;
 use crate::sim::drive::Drive;
 use crate::{
     sim::{HUMAN, MoveResult, Pact, Simulation, UnitKind, fixtures::WorldBuilder},
@@ -85,7 +84,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
             .eight_way_neighbors(x, y)
             .position(|position| position == (tx, ty))
             .unwrap();
-        let result = game.try_move_unit(UnitId::new(attacker_id), direction);
+        let result = game.try_move_unit(attacker_id, direction);
         let attacker = game.unit_by_id(attacker_id);
         let defender = game.unit_by_id(defender_id);
         let attacker_hp = attacker.map_or(0, |unit| unit.hp);

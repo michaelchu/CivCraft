@@ -56,8 +56,7 @@ impl<'a> ReviewState<'a> {
     }
 
     pub fn tile_visibility(self, x: i32, y: i32) -> (bool, bool) {
-        let tile = self.0.tile(x, y);
-        (tile.seen, tile.visible)
+        (self.0.human_has_seen_at(x, y), self.0.human_sees_at(x, y))
     }
 
     pub fn move_command(self, unit: UnitId, dx: i32, dy: i32) -> Command {

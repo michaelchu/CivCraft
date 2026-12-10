@@ -6,7 +6,7 @@
 //! launch as soon as the tenth part is built. There is no flight time or
 //! success roll.
 
-use super::{Building, Simulation};
+use crate::sim::{Building, Simulation};
 
 pub(in crate::sim) const SPACE_PART_PROJECTS: [(Building, usize); 10] = [
     (Building::SS_THRUSTERS, 1),
@@ -120,7 +120,7 @@ impl Simulation {
     /// Records a finished part. A computer player launches with its tenth.
     pub(in crate::sim) fn complete_space_part(&mut self, owner: usize, part: usize) {
         self.space_race.add_part(owner, part);
-        if self.players[owner].ai {
+        if self.is_ai_controlled(owner) {
             self.launch_spaceship(owner);
         }
     }
@@ -141,7 +141,7 @@ impl Simulation {
             && self.game_over.is_none();
         if launches {
             self.finish_game(
-                super::VictoryKind::Space,
+                crate::sim::VictoryKind::Space,
                 Some(owner),
                 format!(
                     "{} launched the spaceship and won the space race.",
@@ -155,8 +155,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Command;
     use super::*;
+    use crate::sim::Command;
     use crate::sim::HUMAN;
 
     #[test]
@@ -201,8 +201,8 @@ mod tests {
 
 #[cfg(test)]
 mod capture_tests {
-    use super::super::{HUMAN, Pact, UnitKind};
     use crate::sim::diplomacy::war_planning_game;
+    use crate::sim::{HUMAN, Pact, UnitKind};
 
     #[test]
     fn capturing_a_capital_destroys_the_ship_being_built() {
@@ -224,9 +224,9 @@ mod capture_tests {
 
 #[cfg(test)]
 mod view_tests {
-    use super::super::Production;
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::Production;
 
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());

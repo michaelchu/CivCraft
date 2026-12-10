@@ -1,7 +1,8 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
-use super::super::super::{HUMAN, Resource, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::UnitId;
+use crate::sim::{HUMAN, Resource, Terrain, offset_native_by_map};
 
 /// AI estimates and real combat share one attack power (review DRY-8). A
 /// Cruise Missile has PRTO attack 0 but strikes with its bombard strength, so
@@ -12,14 +13,14 @@ fn ai_attack_power_matches_combat_and_sees_cruise_missiles() {
     game.create_city(HUMAN, 10, 24);
     let city = game.cities[0].clone();
     for kind in UnitKind::all() {
-        let unit = game.make_unit(0, 1, kind, city.x, city.y);
+        let unit = game.make_unit(UnitId::VIRTUAL, 1, kind, city.x, city.y);
         assert_eq!(
             Simulation::attack_power(&unit),
             unit.veteran_attack_power(),
             "{kind:?}"
         );
     }
-    let missile = game.make_unit(0, 1, UnitKind::CruiseMissile, city.x, city.y);
+    let missile = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::CruiseMissile, city.x, city.y);
     assert_eq!(UnitKind::CruiseMissile.stats().attack, 0);
     assert_eq!(
         missile.veteran_attack_power(),
@@ -75,7 +76,7 @@ fn defender_forecast_preserves_stronger_veterans_and_production_heals_estimates(
     let city = game.cities[0].clone();
     let id = game.spawn_unit(HUMAN, UnitKind::Marine, city.x, city.y);
     game.units.last_mut().unwrap().set_experience_rank(3);
-    let attacker = game.make_unit(0, 1, UnitKind::Chariot, city.x, city.y);
+    let attacker = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Chariot, city.x, city.y);
     assert_eq!(
         game.anticipated_city_defender(&city, &attacker, 3, false)
             .unwrap()
@@ -113,8 +114,8 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
         tile.road = true;
     }
     let city = &game.cities[0];
-    let air = game.make_unit(0, 1, UnitKind::Fighter, city.x, city.y);
-    let land = game.make_unit(0, 1, UnitKind::Swordsman, city.x, city.y);
+    let air = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Fighter, city.x, city.y);
+    let land = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Swordsman, city.x, city.y);
     // Only anti-air units counter aircraft; no ground unit is ever the answer.
     assert_eq!(
         game.defender_versus(city, &air).unwrap().kind,
@@ -160,7 +161,7 @@ fn island_city_with_known(known: Vec<Tech>) -> Simulation {
 fn counter_defender_is_never_older_than_the_newest_dedicated_defender() {
     let game = island_city_with_known(vec![Tech::BRONZE_WORKING, Tech::GUNPOWDER]);
     let city = &game.cities[0];
-    let land = game.make_unit(0, 1, UnitKind::Swordsman, city.x, city.y);
+    let land = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Swordsman, city.x, city.y);
     // Without connected Iron a Warrior is still buildable and cheap, but a
     // Musketman (Middle Ages defender) must replace it as the counter.
     assert!(UnitKind::Musketman.era() > UnitKind::Warrior.era());
@@ -178,7 +179,7 @@ fn newer_offensive_units_do_not_remove_the_standing_defender() {
     // the Ancient Spearman remains a valid counter and a counter still exists.
     let game = island_city_with_known(vec![Tech::BRONZE_WORKING, Tech::INVENTION]);
     let city = &game.cities[0];
-    let land = game.make_unit(0, 1, UnitKind::Swordsman, city.x, city.y);
+    let land = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Swordsman, city.x, city.y);
     assert!(game.unit_buildable(city, UnitKind::Spearman));
     assert!(game.defender_versus(city, &land).is_some());
 }
@@ -187,7 +188,7 @@ fn newer_offensive_units_do_not_remove_the_standing_defender() {
 fn counter_defender_versus_aircraft_is_never_a_ground_unit() {
     let air = |game: &Simulation| {
         let city = &game.cities[0];
-        game.make_unit(0, 1, UnitKind::Fighter, city.x, city.y)
+        game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Fighter, city.x, city.y)
     };
     // Without any anti-air unit available there is no counter at all.
     let game = island_city_with_known(vec![Tech::BRONZE_WORKING, Tech::GUNPOWDER]);
@@ -260,9 +261,9 @@ fn city_threat_vulnerability_hoists_only_city_local_special_defenders() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
     let city = game.cities[0].clone();
-    let fighter = game.make_unit(0, 1, UnitKind::Fighter, city.x, city.y);
-    let submarine = game.make_unit(0, 1, UnitKind::Submarine, city.x, city.y);
-    let swordsman = game.make_unit(0, 1, UnitKind::Swordsman, city.x, city.y);
+    let fighter = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Fighter, city.x, city.y);
+    let submarine = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Submarine, city.x, city.y);
+    let swordsman = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Swordsman, city.x, city.y);
     let baseline = [
         game.advisor_threat_vulnerability(&city, &fighter),
         game.advisor_threat_vulnerability(&city, &submarine),
@@ -333,7 +334,7 @@ fn naval_threat_map_can_attack_a_coastal_city_but_cannot_route_through_it() {
         let (x, y) = offset_native_by_map(sea.0, sea.1, steps, 0);
         game.create_city(1, x, y);
     }
-    let ship = game.make_unit(0, HUMAN, UnitKind::Transport, sea.0, sea.1);
+    let ship = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Transport, sea.0, sea.1);
     let arrivals = || {
         game.cities
             .iter()
@@ -364,8 +365,20 @@ fn danger_route_bound_keeps_rail_routes_at_the_horizon_across_wrap() {
     }
     game.create_city(HUMAN, home.0, home.1);
     let city = &game.cities[0];
-    let inside = game.make_unit(0, HUMAN, UnitKind::Warrior, inside.0, inside.1);
-    let outside = game.make_unit(1, HUMAN, UnitKind::Warrior, outside.0, outside.1);
+    let inside = game.make_unit(
+        UnitId::VIRTUAL,
+        HUMAN,
+        UnitKind::Warrior,
+        inside.0,
+        inside.1,
+    );
+    let outside = game.make_unit(
+        UnitId::new(1),
+        HUMAN,
+        UnitKind::Warrior,
+        outside.0,
+        outside.1,
+    );
 
     assert_eq!(game.danger_route_turns(&inside, city), Some(0));
     assert_eq!(game.danger_route_turns(&outside, city), Some(0));
@@ -412,11 +425,23 @@ fn paradrop_estimate_uses_source_integer_range_and_full_movement_assumption() {
     let city = game.cities[0].clone();
     for (distance, expected) in [(9, 0), (10, 1), (20, 2)] {
         let point = offset_native_by_map(home.0, home.1, distance, 0);
-        let para = game.make_unit(0, HUMAN, UnitKind::Paratrooper, point.0, point.1);
+        let para = game.make_unit(
+            UnitId::VIRTUAL,
+            HUMAN,
+            UnitKind::Paratrooper,
+            point.0,
+            point.1,
+        );
         assert_eq!(game.city_danger_arrival(&para, &city), Some(expected));
     }
     let point = offset_native_by_map(home.0, home.1, 10, 0);
-    let mut para = game.make_unit(0, HUMAN, UnitKind::Paratrooper, point.0, point.1);
+    let mut para = game.make_unit(
+        UnitId::VIRTUAL,
+        HUMAN,
+        UnitKind::Paratrooper,
+        point.0,
+        point.1,
+    );
     for step in 0..=10 {
         let (x, y) = offset_native_by_map(home.0, home.1, step, 0);
         let tile = game.tile_mut(x, y);

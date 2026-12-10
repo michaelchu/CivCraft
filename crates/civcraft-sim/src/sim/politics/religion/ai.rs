@@ -1,15 +1,16 @@
 //! Religion uses shared strategic goals and only own or public information.
-use super::super::ai_strategy::StrategicPriorities;
-use super::super::{Building, Pact, ai_traits};
 use super::{
     BTreeMap, City, FaithDefinition, FaithPolicy, Simulation, Tech, definition, rules, trace,
 };
+use crate::sim::CityId;
+use crate::sim::ai_strategy::StrategicPriorities;
+use crate::sim::{Building, Pact, ai_traits};
 use serde::Serialize;
 
 struct GoalContext {
     shared: StrategicPriorities,
     culture: i32,
-    cities: Vec<u32>,
+    cities: Vec<CityId>,
 }
 #[derive(Clone, Copy, Default, Serialize)]
 struct PolicyScore {
@@ -345,7 +346,7 @@ impl Simulation {
         tech: Tech,
         shared: &StrategicPriorities,
     ) -> f32 {
-        if !self.players[owner].ai || self.religious_research_block(owner, shared) != "none" {
+        if !self.is_ai_controlled(owner) || self.religious_research_block(owner, shared) != "none" {
             return 0.0;
         }
         let Some(f) = rules().faiths.iter().find(|f| {
@@ -369,7 +370,7 @@ impl Simulation {
     }
     pub(super) fn run_religion_ai(&mut self) {
         for owner in 0..self.civilization_count {
-            if !self.players[owner].ai || !self.player_alive(owner) {
+            if !self.is_ai_controlled(owner) || !self.player_alive(owner) {
                 continue;
             }
             let shared = self.strategic_priorities(owner);
@@ -467,7 +468,7 @@ impl Simulation {
     }
 
     /// A tie preference for the actor-free trade adapter, using known sites only.
-    pub(in crate::sim) fn religious_trade_preference(&self, from: u32, to: u32) -> i32 {
+    pub(in crate::sim) fn religious_trade_preference(&self, from: CityId, to: CityId) -> i32 {
         let Some(source) = self.city_by_id(from) else {
             return 0;
         };
@@ -475,7 +476,7 @@ impl Simulation {
             return 0;
         };
         let n = self.national_faith(source.owner);
-        if !self.players[source.owner].ai
+        if !self.is_ai_controlled(source.owner)
             || n.policy != FaithPolicy::Missionary
             || n.declared.is_none()
             || n.declared != self.city_dominant_faith(from)
@@ -500,11 +501,11 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::{Government, UnitKind, trade_routes};
     use super::super::HUMAN;
     use super::*;
     use crate::sim::fixtures::WorldBuilder;
-    fn pair() -> (Simulation, u32, u32) {
+    use crate::sim::{Government, UnitKind, trade_routes};
+    fn pair() -> (Simulation, CityId, CityId) {
         let mut g = Simulation::new(crate::test_support::seeded_map());
         let mut w = WorldBuilder::new(&mut g);
         w.clear_units_and_cities();

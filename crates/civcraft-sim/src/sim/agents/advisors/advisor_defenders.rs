@@ -1,8 +1,9 @@
 //! Advisor evaluation of city defense needs and defender production.
 
-use super::super::{Unit, unit_catalog};
 use super::{City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag, UnitKind};
+use crate::sim::UnitId;
 use crate::sim::combat_rules::{AI_POWER_DIVIDER, unit_rating};
+use crate::sim::{Unit, unit_catalog};
 
 impl Simulation {
     pub(in crate::sim) fn defender_versus(&self, city: &City, attacker: &Unit) -> Option<Unit> {
@@ -36,7 +37,7 @@ impl Simulation {
             .into_iter()
             .filter(|kind| newest_defender_era.is_none_or(|floor| kind.era() >= floor))
         {
-            let mut defender = self.make_unit(0, city.owner, kind, city.x, city.y);
+            let mut defender = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
             defender.home_city = Some(city.id);
             defender.set_experience_rank(self.trained_rank(city, kind));
             defender.hp = defender.max_hit_points();
@@ -96,8 +97,8 @@ impl Simulation {
 
     pub(super) fn production_defender_types() -> impl Iterator<Item = UnitKind> {
         UnitKind::simple_military().into_iter().filter(|&kind| {
-            super::super::action_rules::unit_has_role(kind, "DefendGood")
-                || super::super::action_rules::unit_has_role(kind, "DefendOk")
+            crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+                || crate::sim::action_rules::unit_has_role(kind, "DefendOk")
         })
     }
 

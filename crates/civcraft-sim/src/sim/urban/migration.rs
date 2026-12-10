@@ -10,8 +10,9 @@
 //! `9ff184b6eb128ca636c7ad6269e27aa959600006`, with culture from
 //! `common/culture.c::city_culture`.
 
-use super::{City, EffectKind, Simulation, lifecycle, percent_of};
 use crate::rules::Genus;
+use crate::sim::CityId;
+use crate::sim::{City, EffectKind, Simulation, lifecycle, percent_of};
 use std::collections::HashMap;
 
 /// Freeciv server settings that control the city migration pass.
@@ -53,7 +54,7 @@ impl Default for MigrationSettings {
 
 #[derive(Clone, Copy, Debug)]
 struct MigrationCandidate {
-    city_id: u32,
+    city_id: CityId,
     score: f64,
 }
 
@@ -156,7 +157,7 @@ impl Simulation {
         &self,
         source: &City,
         settings: MigrationSettings,
-        migration_scores: &HashMap<u32, f64>,
+        migration_scores: &HashMap<CityId, f64>,
     ) -> MigrationCandidates {
         let source_score = migration_scores[&source.id] * 3.0;
         let max_distance = 5_i32.saturating_add(settings.distance.max(0));
@@ -321,8 +322,8 @@ impl Simulation {
 
     fn do_city_migration(
         &mut self,
-        source_id: u32,
-        destination_id: u32,
+        source_id: CityId,
+        destination_id: CityId,
         settings: MigrationSettings,
     ) -> bool {
         let (Some(source_index), Some(destination_index)) = (
@@ -527,9 +528,9 @@ pub const fn selected_citizen_nationality() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, UnitKind};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Building, UnitKind};
 
     fn base_inputs() -> MigrationScoreInputs {
         MigrationScoreInputs {

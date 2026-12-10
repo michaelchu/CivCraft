@@ -1,7 +1,7 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
-use super::super::super::{Resource, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::{Resource, Terrain, offset_native_by_map};
 
 #[test]
 fn military_training_scales_with_army_and_barracks_never_become_obsolete() {

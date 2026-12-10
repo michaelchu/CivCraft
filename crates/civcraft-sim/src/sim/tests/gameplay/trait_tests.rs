@@ -47,7 +47,7 @@ fn control_and_comparison_civilizations_have_the_expected_traits() {
 #[test]
 fn flagged_improvements_cost_half_for_a_discount_trait_only() {
     let mut game = Simulation::flat_world(Terrain::Plains);
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     let cost = |game: &Simulation, name: &str| {
         game.production_cost(HUMAN, Production::Building(building(name)))
     };
@@ -73,7 +73,7 @@ fn flagged_improvements_cost_half_for_a_discount_trait_only() {
 #[test]
 fn a_discounted_improvement_completes_at_its_discounted_cost() {
     let mut game = Simulation::flat_world(Terrain::Plains);
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     civ(&mut game, HUMAN, "rome");
     game.create_city(HUMAN, 10, 20);
     let barracks = building("Barracks");
@@ -99,7 +99,7 @@ const MONARCHY_TOWN: Centre = Centre {
 
 fn center_yields(id: &str, centre: Centre) -> (i32, i32, i32) {
     let mut game = Simulation::flat_world(centre.terrain);
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     game.players[HUMAN].government = centre.government;
     civ(&mut game, HUMAN, id);
     game.create_city(HUMAN, 10, 20);
@@ -197,7 +197,7 @@ fn despotism_takes_back_the_agricultural_centre_food() {
 fn agricultural_irrigated_desert_gives_one_more_food() {
     let worked = |id: &str, irrigated: bool| {
         let mut game = Simulation::flat_world(Terrain::Plains);
-        game.players[HUMAN].ai = false;
+        game.players[HUMAN].control = crate::sim::ControlMode::Human;
         civ(&mut game, HUMAN, id);
         game.create_city(HUMAN, 10, 20);
         let tile = game.tile_mut(11, 20);
@@ -218,7 +218,7 @@ fn agricultural_irrigated_desert_gives_one_more_food() {
 fn commercial_civilizations_lose_less_to_corruption() {
     let lost = |id: &str| {
         let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.players[HUMAN].ai = false;
+        game.players[HUMAN].control = crate::sim::ControlMode::Human;
         civ(&mut game, HUMAN, id);
         game.create_city(HUMAN, 10, 20);
         game.create_city(HUMAN, 35, 35);
@@ -246,7 +246,7 @@ fn commercial_counts_as_a_higher_percentage_of_optimal_cities() {
     // than the control's 100% at Chieftain, so its far city loses no more.
     let lost = |id: &str, difficulty: crate::rules::game_rules::Difficulty| {
         let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.players[HUMAN].ai = false;
+        game.players[HUMAN].control = crate::sim::ControlMode::Human;
         game.game_rules.difficulty = difficulty;
         civ(&mut game, HUMAN, id);
         game.create_city(HUMAN, 10, 20);
@@ -288,7 +288,7 @@ fn seafaring_ships_move_faster_and_land_units_do_not() {
 /// starts the Middle Ages.
 fn on_the_eve_of_the_middle_ages(id: &str) -> (Simulation, Tech) {
     let mut game = Simulation::flat_world(Terrain::Plains);
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     civ(&mut game, HUMAN, id);
     let required: Vec<_> = Tech::all()
         .filter(|tech| tech.era() == TechEra::Ancient && tech.is_required_for_era())
@@ -353,7 +353,11 @@ fn computer_anarchy_is_capped_by_difficulty() {
         for x in [10, 14, 18, 22, 26, 30, 34, 38] {
             game.create_city(1, x, 20);
         }
-        game.players[1].ai = ai;
+        game.players[1].control = if ai {
+            crate::sim::ControlMode::Ai
+        } else {
+            crate::sim::ControlMode::Inert
+        };
         civ(&mut game, 1, id);
         game.players[1].government = Government::DESPOTISM;
         game.players[1].known.push(Tech::MONARCHY);
@@ -373,7 +377,7 @@ fn computer_anarchy_is_capped_by_difficulty() {
 #[test]
 fn a_scientific_advance_within_an_era_earns_nothing_extra() {
     let mut game = Simulation::flat_world(Terrain::Plains);
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     civ(&mut game, HUMAN, "babylon");
     game.players[HUMAN].known.clear();
     let before = game.players[HUMAN].known.len();

@@ -1,7 +1,5 @@
 //! Advisor selection and valuation of research goals.
 
-use super::super::EffectKind;
-use super::super::action_rules::SimulationRequirementContext;
 use super::{
     Building, City, FOOD_WEIGHT, Genus, Requirement, SHIELD_WEIGHT, Simulation, TRADE_WEIGHT, Tech,
 };
@@ -10,10 +8,13 @@ use crate::rules::engine_rules::{
     EffectRecord, Requirement as EngineRequirement, RequirementContext, RequirementRange,
     RequirementValue, RulesetData,
 };
+use crate::sim::CityId;
+use crate::sim::EffectKind;
+use crate::sim::action_rules::SimulationRequirementContext;
 
 impl Simulation {
     pub(in crate::sim) fn advisor_tech_want(&self, owner: usize, tech: Tech) -> f32 {
-        if !self.players[owner].ai {
+        if !self.is_ai_controlled(owner) {
             return 0.0;
         }
         self.ai
@@ -113,7 +114,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn record_ai_first_activity_tech_wants(&mut self, owner: usize) {
-        if !self.players[owner].ai {
+        if !self.is_ai_controlled(owner) {
             return;
         }
         let cities: Vec<_> = self.player_cities_ordered(owner).cloned().collect();
@@ -131,7 +132,7 @@ impl Simulation {
     pub(super) fn record_ai_military_tech_wants_for_wonder_city(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("advisor.military_tech.counter_defenders");
@@ -432,7 +433,7 @@ impl Simulation {
         let classes = cached.unwrap_or_else(|| {
             let mut classes = std::collections::BTreeMap::new();
             for unit in self.units_owned_by(owner) {
-                let class = super::super::action_rules::unit_class_rule_name(unit.kind);
+                let class = crate::sim::action_rules::unit_class_rule_name(unit.kind);
                 *classes.entry(class).or_default() += 1;
             }
             let classes = std::sync::Arc::new(classes);

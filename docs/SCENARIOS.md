@@ -33,6 +33,9 @@ Every definition uses `Scenario::new(id, version, kind)`. `ScenarioKind` selects
 generated run, a deferred action script, or a prepared runtime, so actions and runtime
 setup cannot both be configured. `Control` and `RuntimeWorld` are explicit enum values.
 Report versions are independent per-scenario contracts, not constructor defaults.
+A definition whose checks need a fixed window chains `.turns(n)`, which sets
+`Scenario::default_turns`: the runner uses it when the caller gives no `--turns`,
+so a plain `--scenario NAME` run (and `scripts/run-scenarios.sh`) is the intended one.
 Scenario IDs, registration order, check names and versions are stable CLI and report
 contracts; change them deliberately.
 

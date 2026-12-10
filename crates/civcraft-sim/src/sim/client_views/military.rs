@@ -63,7 +63,7 @@ impl Simulation {
                 }
             } else {
                 ListedUnit {
-                    id: UnitId::new(0),
+                    id: UnitId::VIRTUAL,
                     x: 0,
                     y: 0,
                 }

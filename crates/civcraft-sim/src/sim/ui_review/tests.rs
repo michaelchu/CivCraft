@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::rules::Tech;
-use crate::sim::UnitId;
 
 #[test]
 fn baseline_clones_preserve_rng_and_normal_campaign_results() {
@@ -16,8 +15,8 @@ fn baseline_clones_preserve_rng_and_normal_campaign_results() {
         .find(|u| u.owner == HUMAN && u.kind == UnitKind::Settler)
         .unwrap()
         .id;
-    assert!(a.apply(Command::FoundCity(UnitId::new(founder))));
-    assert!(b.apply(Command::FoundCity(UnitId::new(founder))));
+    assert!(a.apply(Command::FoundCity(founder)));
+    assert!(b.apply(Command::FoundCity(founder)));
     assert!(a.apply(Command::EndTurn));
     assert!(b.apply(Command::EndTurn));
     assert_eq!(a.encode_campaign().unwrap(), b.encode_campaign().unwrap());

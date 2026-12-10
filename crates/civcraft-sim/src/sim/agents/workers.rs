@@ -1,10 +1,13 @@
 //! Worker automation, tile assignment, and terrain improvement planning.
 
-use super::movement::WorkerRouteZoneCache;
-use super::movement_rules::campaign_move_fragments;
-use super::pathfinding::reconstruct_path;
-use super::{
-    Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind, guards,
+use super::guards;
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::movement::WorkerRouteZoneCache;
+use crate::sim::movement_rules::campaign_move_fragments;
+use crate::sim::pathfinding::reconstruct_path;
+use crate::sim::{
+    Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind,
 };
 
 mod connections;
@@ -21,7 +24,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashSet};
 /// callers with a request producer can pass them to the same planner.
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::sim) struct WorkerRequest {
-    pub(in crate::sim) city: u32,
+    pub(in crate::sim) city: CityId,
     pub(in crate::sim) destination: (i32, i32),
     pub(in crate::sim) activity: WorkKind,
     pub(in crate::sim) want: i32,
@@ -87,7 +90,7 @@ impl Simulation {
             let moves = u.kind.stats().moves;
             let threat_range = if moves >= 2 { (moves + 1).min(4) } else { 2 };
             self.at_war(owner, u.owner)
-                && (self.players[owner].ai || self.unit_visible_to(owner, u))
+                && (self.is_ai_controlled(owner) || self.unit_visible_to(owner, u))
                 && u.kind.stats().attack > 0
                 && self.map_wrap.step_distance(x, y, u.x, u.y) <= threat_range
                 && (self.worker_enemy_native(u.kind, x, y)
@@ -119,7 +122,7 @@ impl Simulation {
         };
         result.costs[start] = 0;
         let movement_profile = self.worker_route_movement_profile(unit.kind);
-        let human_route = !self.players[unit.owner].ai;
+        let human_route = !self.is_ai_controlled(unit.owner);
         // Worker routing runs before the advisor spatial index is built.
         // Freeciv's PF queries tile-local unit lists; calling any_unit_at here
         // instead scans every unit for every neighbor examined. Build the
@@ -199,7 +202,7 @@ impl Simulation {
             }
             let from = self.map_wrap.position(index);
             let remaining =
-                super::movement::remaining_moves_after(spent, unit.moves_left, allowance);
+                crate::sim::movement::remaining_moves_after(spent, unit.moves_left, allowance);
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
                 let Some((x, y)) = self.map_wrap.eight_way_neighbor(from.0, from.1, direction)
                 else {
@@ -287,7 +290,7 @@ impl Simulation {
 
     fn run_worker(
         &mut self,
-        id: u32,
+        id: UnitId,
         state: &mut WorkMap,
         requests: &mut Vec<WorkerRequest>,
         depth: usize,
@@ -322,7 +325,7 @@ impl Simulation {
             assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         let Some(plan) = self.worker_plan(&actor, state, requests) else {
-            if self.players[actor.owner].ai && depth == 0 {
+            if self.is_ai_controlled(actor.owner) && depth == 0 {
                 // Default AI's settler_run differs from the generic Human /
                 // displaced FindWork callback: no seek-shelter here.
                 if actor.kind.stats().can_found {
@@ -393,12 +396,12 @@ impl Simulation {
         &mut self,
         owner: usize,
         requests: &mut Vec<WorkerRequest>,
-    ) -> HashSet<u32> {
+    ) -> HashSet<UnitId> {
         let workers: Vec<_> = self
             .player_units_ordered(owner)
             .filter(|u| {
                 u.moves_left > 0
-                    && if self.players[owner].ai {
+                    && if self.is_ai_controlled(owner) {
                         // Settlers are driven here too (settler_run), though
                         // they cannot do terrain work themselves.
                         u.kind.is_worker() || u.kind.stats().can_found
@@ -416,7 +419,7 @@ impl Simulation {
                 city_count = self.cities.len();
                 self.clear_founder_phase_maps();
             }
-            if self.players[owner].ai
+            if self.is_ai_controlled(owner)
                 && let Some(actor) = self
                     .units
                     .iter()
@@ -454,7 +457,7 @@ impl Simulation {
         workers.into_iter().collect()
     }
 
-    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<u32> {
+    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<UnitId> {
         let mut requests = self.space_resource_road_requests(owner);
         requests.extend(self.connection_road_requests(owner));
         self.run_worker_phase_with_requests(owner, &mut requests)
@@ -478,7 +481,7 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn run_auto_worker(&mut self, id: u32) {
+    pub(in crate::sim) fn run_auto_worker(&mut self, id: UnitId) {
         let mut requests = self
             .unit_by_id(id)
             .filter(|unit| unit.kind.is_worker())

@@ -1,10 +1,10 @@
 //! Simultaneous influence resolution from a frozen source snapshot.
-use super::super::Pact;
 use super::{
     BTreeMap, BTreeSet, FaithPolicy, NotificationCategory, NotificationPriority, ReligionId,
     Simulation, definition, dominant, rules,
 };
 use crate::sim::CityId;
+use crate::sim::Pact;
 impl Simulation {
     pub(in crate::sim) fn advance_religion(&mut self) {
         let r = rules();
@@ -15,11 +15,11 @@ impl Simulation {
         let snapshot = self.religion.cities.clone();
         let by_id: BTreeMap<_, _> = self.cities.iter().map(|c| (c.id, c)).collect();
         // Tile buckets bound domestic candidate searches to a small neighborhood.
-        let mut positions: BTreeMap<(i32, i32), Vec<u32>> = BTreeMap::new();
+        let mut positions: BTreeMap<(i32, i32), Vec<CityId>> = BTreeMap::new();
         for c in &self.cities {
             positions.entry((c.x, c.y)).or_default().push(c.id);
         }
-        let mut routes: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        let mut routes: BTreeMap<CityId, BTreeSet<CityId>> = BTreeMap::new();
         for (a, b) in self.active_trade_city_pairs() {
             if let (Some(x), Some(y)) = (by_id.get(&a), by_id.get(&b))
                 && (x.owner == y.owner
@@ -31,7 +31,7 @@ impl Simulation {
                 routes.entry(b).or_default().insert(a);
             }
         }
-        let mut incoming: BTreeMap<(u32, ReligionId), BTreeMap<u32, i32>> = BTreeMap::new();
+        let mut incoming: BTreeMap<(CityId, ReligionId), BTreeMap<CityId, i32>> = BTreeMap::new();
         for (&source, s) in &snapshot {
             let Some(faith) = s.dominant else { continue };
             let Some(c) = by_id.get(&source) else {
@@ -177,7 +177,7 @@ impl Simulation {
                         } else {
                             NotificationPriority::Routine
                         },
-                        Some(CityId::new(city)),
+                        Some(city),
                         Some(owner),
                     );
                 }

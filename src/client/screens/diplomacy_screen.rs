@@ -747,14 +747,14 @@ impl Game {
             rows.push((format!("Contact with {name}"), changed));
         }
         for &unit in terms.workers() {
-            let name = view_text::worker_name(&self.sim, crate::sim::UnitId::new(unit));
+            let name = view_text::worker_name(&self.sim, unit);
             let changed = without(&|o| o.terms[side] = terms.remove_worker(unit));
             rows.push((name, changed));
         }
         for &city in terms.cities() {
             let name = self
                 .sim
-                .city_name_view(crate::sim::CityId::new(city))
+                .city_name_view(city)
                 .unwrap_or_else(|| "Unavailable city".to_owned());
             let changed = without(&|o| o.terms[side] = terms.remove_city(city));
             rows.push((name, changed));

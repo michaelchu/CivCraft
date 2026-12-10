@@ -1,10 +1,6 @@
 //! Last observations are campaign state, not a second simulation.
 //! Native server/maphand.c copies the giver's private tile, while
 //! server/citytools.c::update_dumb_city retains public city graphics until seen again.
-use super::{
-    BARBARIANS, Base, Building, City, EffectKind, HUMAN, Simulation, Tech, Tile, TreatyMap, Unit,
-    UnitKind,
-};
 use crate::rules::TechEra;
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::campaign_effect;
@@ -13,10 +9,16 @@ use crate::rules::engine_rules::{
     RequirementValue, ResolvedRequirementValue,
 };
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::CityId;
+use crate::sim::{
+    BARBARIANS, Base, Building, City, EffectKind, HUMAN, Simulation, Tech, Tile, TreatyMap, Unit,
+    UnitKind,
+};
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod human_view;
 mod refresh;
+pub(in crate::sim) use human_view::HumanView;
 pub(in crate::sim) use refresh::VisibilityRefresh;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum UnitVisionLayer {
@@ -233,7 +235,7 @@ impl<'de> serde::Deserialize<'de> for ObservedTileStore {
 pub(in crate::sim) struct ObservedMap {
     pub(in crate::sim) revision: u64,
     pub(in crate::sim) tiles: ObservedTileStore,
-    pub(in crate::sim) cities: BTreeMap<(usize, u32), (u64, ObservedCity)>,
+    pub(in crate::sim) cities: BTreeMap<(usize, CityId), (u64, ObservedCity)>,
     #[serde(skip)]
     pub(in crate::sim) city_owners: BTreeMap<(usize, usize), usize>,
     // A legacy route can identify the owner at a city site without a city
@@ -676,12 +678,7 @@ impl Simulation {
         if observer == HUMAN && self.human_sees(index) {
             return Some(&self.tiles[index]);
         }
-        let known = if observer == HUMAN {
-            self.human_has_seen(index)
-        } else {
-            self.tiles[index].known_by[observer]
-        };
-        known
+        self.tiles[index].known_by[observer]
             .then(|| self.remembered_tile(observer, x, y))
             .flatten()
     }
@@ -789,7 +786,7 @@ impl Simulation {
 
     // Resolve live versus remembered cities once, without cloning city state or
     // computing appearance. Minimap markers only need these borrowed records.
-    fn render_city_sources(&self) -> BTreeMap<u32, (&City, Option<&ObservedCity>)> {
+    fn render_city_sources(&self) -> BTreeMap<CityId, (&City, Option<&ObservedCity>)> {
         let reveal = self.reveals_cities(HUMAN);
         let mut cities: BTreeMap<_, _> = self
             .observed_map
@@ -884,7 +881,7 @@ impl Simulation {
                         .player_slots_mut(owner, self.tiles.len());
                     for &index in indices {
                         if visible[index] {
-                            slots[index] = Some((revision, self.tiles[index].memory_snapshot()));
+                            slots[index] = Some((revision, self.tiles[index].clone()));
                         }
                     }
                 }
@@ -895,7 +892,7 @@ impl Simulation {
                     .player_slots_mut(owner, self.tiles.len());
                 for (index, &is_visible) in visible.iter().enumerate() {
                     if is_visible {
-                        slots[index] = Some((revision, self.tiles[index].memory_snapshot()));
+                        slots[index] = Some((revision, self.tiles[index].clone()));
                     }
                 }
             }
@@ -1013,10 +1010,9 @@ impl Simulation {
                 if self.observed_map.tiles.contains_key(&(owner, index)) {
                     continue;
                 }
-                self.observed_map.tiles.insert(
-                    (owner, index),
-                    (self.observed_map.revision, tile.memory_snapshot()),
-                );
+                self.observed_map
+                    .tiles
+                    .insert((owner, index), (self.observed_map.revision, tile.clone()));
             }
         }
         // Sharing transfers historical knowledge as well as current sight.
@@ -1135,7 +1131,6 @@ impl Simulation {
                 owner < self.players.len()
                     && index < self.tiles.len()
                     && *revision <= self.observed_map.revision
-                    && tile.is_memory_snapshot()
                     && tile.owner.is_none_or(|owner| owner < self.players.len())
             })
             && self
@@ -1147,7 +1142,7 @@ impl Simulation {
                     viewer < self.players.len()
                         && city.owner < self.players.len()
                         && id == city.id
-                        && id > 0
+                        && id > CityId::new(0)
                         && id < self.ids.city_bound()
                         && (0..self.map_wrap.width()).contains(&city.x)
                         && (0..self.map_wrap.height()).contains(&city.y)

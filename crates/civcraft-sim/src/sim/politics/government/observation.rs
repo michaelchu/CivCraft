@@ -1,6 +1,6 @@
 //! Passive government advice and adoption evidence. Never refresh the advisor here.
-use super::super::trace;
 use super::{Government, Simulation};
+use crate::sim::trace;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -58,7 +58,7 @@ impl Simulation {
         GovernmentSnapshot {
             owner,
             name: player.name.clone(),
-            ai: player.ai,
+            ai: self.is_ai_controlled(owner),
             alive: self.player_alive(owner),
             cities: self.cities.iter().filter(|c| c.owner == owner).count(),
             current: player.government,

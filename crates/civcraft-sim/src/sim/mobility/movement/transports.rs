@@ -1,8 +1,9 @@
 //! Implements transports behavior within the movement subsystem.
 
-use super::super::military_observation;
-use super::{City, HUMAN, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
+use super::{City, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
+use crate::sim::military_observation;
 
 /// Boarding or leaving a transport on the unit's own tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +33,7 @@ impl Simulation {
                 .any(|(x, y)| native(self.tile(x, y)))
     }
 
-    pub fn cargo_count(&self, carrier: u32) -> usize {
+    pub fn cargo_count(&self, carrier: UnitId) -> usize {
         if self.list_order.planning_active() {
             return self.list_order.cargo(carrier).map_or(0, Vec::len);
         }
@@ -42,7 +43,12 @@ impl Simulation {
             .count()
     }
 
-    pub(in crate::sim) fn boarding_target(&self, passenger: &Unit, x: i32, y: i32) -> Option<u32> {
+    pub(in crate::sim) fn boarding_target(
+        &self,
+        passenger: &Unit,
+        x: i32,
+        y: i32,
+    ) -> Option<UnitId> {
         self.units
             .iter()
             .find(|ship| (ship.x, ship.y) == (x, y) && self.can_board_ship(passenger, ship))
@@ -80,7 +86,7 @@ impl Simulation {
                     && self.cargo_count(ship.id) < self.unit_transport_capacity(ship)))
     }
 
-    pub(in crate::sim) fn board_specific_ship(&mut self, unit_id: u32, ship_id: u32) -> bool {
+    pub(in crate::sim) fn board_specific_ship(&mut self, unit_id: UnitId, ship_id: UnitId) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -103,7 +109,11 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn embark_adjacent_ship(&mut self, unit_id: u32, ship_id: u32) -> bool {
+    pub(in crate::sim) fn embark_adjacent_ship(
+        &mut self,
+        unit_id: UnitId,
+        ship_id: UnitId,
+    ) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -200,7 +210,7 @@ impl Simulation {
     }
 
     pub(crate) fn can_unload_all(&self, carrier: &Unit) -> bool {
-        carrier.owner == HUMAN
+        self.is_viewer(carrier.owner)
             && self
                 .ruleset_transport_capacity(carrier.kind)
                 .is_ok_and(|capacity| capacity > 0)
@@ -211,7 +221,7 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn unload_all(&mut self, carrier_id: u32) -> bool {
+    pub(in crate::sim) fn unload_all(&mut self, carrier_id: UnitId) -> bool {
         let Some(carrier) = self.unit_by_id(carrier_id) else {
             return false;
         };
@@ -238,7 +248,7 @@ impl Simulation {
         unloaded
     }
 
-    pub(in crate::sim) fn board_or_deboard(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn board_or_deboard(&mut self, unit_id: UnitId) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -255,7 +265,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn set_transport(&mut self, unit_index: usize, carrier: Option<u32>) {
+    pub(in crate::sim) fn set_transport(&mut self, unit_index: usize, carrier: Option<UnitId>) {
         let previous = self.units[unit_index].transport;
         self.record_transport_change(self.units[unit_index].id, carrier);
         self.units[unit_index].transport = carrier;
@@ -301,7 +311,7 @@ impl Simulation {
         self.reconcile_city_workers();
     }
 
-    pub(in crate::sim) fn move_cargo(&mut self, transport: u32, x: i32, y: i32) {
+    pub(in crate::sim) fn move_cargo(&mut self, transport: UnitId, x: i32, y: i32) {
         let mut transports = vec![transport];
         while let Some(transport) = transports.pop() {
             for passenger in self
@@ -318,13 +328,13 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn remove_units_with_cargo(&mut self, losses: Vec<u32>) {
+    pub(in crate::sim) fn remove_units_with_cargo(&mut self, losses: Vec<UnitId>) {
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::Destroyed);
     }
 
     pub(in crate::sim) fn remove_units_with_cargo_because(
         &mut self,
-        mut losses: Vec<u32>,
+        mut losses: Vec<UnitId>,
         reason: lifecycle::UnitRemoval,
     ) {
         let root_count = losses.len();
@@ -364,10 +374,10 @@ impl Simulation {
 
     fn rescue_transport_cargo(
         &mut self,
-        lost: u32,
+        lost: UnitId,
         passenger: &Unit,
         helpless: bool,
-        losses: &[u32],
+        losses: &[UnitId],
     ) -> bool {
         if self
             .unit_by_id(lost)

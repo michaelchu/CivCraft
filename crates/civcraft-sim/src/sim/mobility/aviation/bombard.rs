@@ -3,15 +3,16 @@
 //! resolution of a single bombard shot.
 
 use super::{
-    City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
-    UnitState, VisualEvent, lifecycle, military_observation, presentation,
+    City, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder, UnitState,
+    VisualEvent, lifecycle, military_observation, presentation,
 };
 use crate::rules::engine_rules::{ActionId, BombardDefense};
+use crate::sim::CityId;
 
 pub(super) enum CityBombardTarget {
     Unit(Unit),
-    Population(u32),
-    Building(u32, crate::rules::Building),
+    Population(CityId),
+    Building(CityId, crate::rules::Building),
 }
 
 pub(in crate::sim) fn bombardable_terrain_improvements(
@@ -240,17 +241,25 @@ impl Simulation {
         unit.moves_left >= 1 && self.bombard_target_available_for_order(unit, x, y)
     }
 
+    /// Whether `owner` can pick (x, y) as a bombard target. A person at the
+    /// client aims at what the viewer currently sees; the computer aims at
+    /// tiles its nation knows, whichever slot it holds (AD-6).
+    fn bombard_target_in_view(&self, owner: usize, x: i32, y: i32) -> bool {
+        if self.is_interactive_viewer(owner) {
+            self.human_sees_at(x, y)
+        } else {
+            self.tile(x, y).known_by[owner]
+        }
+    }
+
     pub(in crate::sim) fn repeated_bombard_target_remains(
         &self,
         unit: &Unit,
         x: i32,
         y: i32,
     ) -> bool {
-        (if unit.owner == HUMAN {
-            self.human_sees_at(x, y)
-        } else {
-            self.tile(x, y).known_by[unit.owner]
-        }) && self.bombard_target_available_for_order(unit, x, y)
+        self.bombard_target_in_view(unit.owner, x, y)
+            && self.bombard_target_available_for_order(unit, x, y)
     }
 
     pub(in crate::sim) fn repeated_precision_bombard_target_remains(
@@ -259,22 +268,14 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        (if unit.owner == HUMAN {
-            self.human_sees_at(x, y)
-        } else {
-            self.tile(x, y).known_by[unit.owner]
-        }) && self.can_precision_bomb_tile(unit, x, y)
+        self.bombard_target_in_view(unit.owner, x, y) && self.can_precision_bomb_tile(unit, x, y)
     }
 
     pub(crate) fn can_bombard_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if !self.can_begin_bombard(unit)
             || !(0..self.map_wrap.width()).contains(&x)
             || !(0..self.map_wrap.height()).contains(&y)
-            || !(if unit.owner == HUMAN {
-                self.human_sees_at(x, y)
-            } else {
-                self.tile(x, y).known_by[unit.owner]
-            })
+            || !self.bombard_target_in_view(unit.owner, x, y)
         {
             return false;
         }
@@ -295,7 +296,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(in crate::sim) fn start_repeated_bombard(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_repeated_bombard(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         if self.try_ranged_bombard(id, x, y) == MoveResult::Blocked {
             return false;
         }
@@ -308,7 +309,7 @@ impl Simulation {
 
     pub(in crate::sim) fn start_repeated_precision_bombard(
         &mut self,
-        id: u32,
+        id: UnitId,
         x: i32,
         y: i32,
     ) -> bool {
@@ -357,7 +358,12 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn try_precision_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_precision_bombard(
+        &mut self,
+        id: UnitId,
+        x: i32,
+        y: i32,
+    ) -> MoveResult {
         let Some(attacker) = self.unit_by_id(id).cloned() else {
             return MoveResult::Blocked;
         };
@@ -367,7 +373,7 @@ impl Simulation {
         self.try_bombard_mode(&attacker, x, y, true)
     }
 
-    pub(in crate::sim) fn try_ranged_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_ranged_bombard(&mut self, id: UnitId, x: i32, y: i32) -> MoveResult {
         let Some(attacker) = self.unit_by_id(id).cloned() else {
             return MoveResult::Blocked;
         };

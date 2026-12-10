@@ -1,14 +1,15 @@
 //! Player controlled citizen assignments, based on Freeciv's CMA.
 
-use super::{HUMAN, Simulation, trace};
+use crate::sim::CityId;
 use crate::sim::GovernorSettings;
+use crate::sim::{HUMAN, Simulation, trace};
 
 /// Every city governor and production order sheet in the campaign.
 #[derive(Clone, Default)]
 pub(in crate::sim) struct Governors {
-    pub(in crate::sim) cities: std::collections::BTreeMap<u32, CityGovernor>,
+    pub(in crate::sim) cities: std::collections::BTreeMap<CityId, CityGovernor>,
     pub(in crate::sim) production:
-        std::collections::BTreeMap<u32, super::governor_production::ProductionOrders>,
+        std::collections::BTreeMap<CityId, super::governor_production::ProductionOrders>,
     /// The order sheet cities founded from now on start with.
     pub(in crate::sim) default: Option<super::governor_production::GovernorSheet>,
 }
@@ -77,14 +78,14 @@ impl trace::Payload for GovernorReleased {
 }
 
 impl Simulation {
-    pub fn governor_controls(&self, id: u32) -> bool {
+    pub fn governor_controls(&self, id: CityId) -> bool {
         self.governors
             .cities
             .get(&id)
             .is_some_and(|state| state.active)
     }
 
-    pub(in crate::sim) fn set_city_governor(&mut self, id: u32, state: CityGovernor) -> bool {
+    pub(in crate::sim) fn set_city_governor(&mut self, id: CityId, state: CityGovernor) -> bool {
         if !state.settings.valid()
             || self
                 .city_by_id(id)
@@ -97,7 +98,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(in crate::sim) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
+    pub(in crate::sim) fn city_governor_preview(&self, id: CityId) -> Option<[i32; 6]> {
         let city = self
             .city_by_id(id)
             .filter(|city| self.is_viewer(city.owner))?;
@@ -161,9 +162,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Resource, Terrain, UnitKind};
     use super::*;
-    use crate::sim::{CityId, UnitId};
+    use crate::sim::CityId;
+    use crate::sim::{Command, Resource, Terrain, UnitKind};
 
     #[test]
     fn human_founding_enables_governor_and_allows_releasing_control() {
@@ -171,12 +172,12 @@ mod tests {
         game.units.clear();
         game.flatten_terrain(Terrain::Grassland);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         let city_id = game.cities[0].city_id();
         let governor = game.city_manager_view(city_id).unwrap().governor;
         assert!(governor.active);
         assert_eq!(governor.settings, GovernorSettings::FOUNDING);
-        assert!(game.city_governor_preview(city_id.get()).unwrap()[0] >= 0);
+        assert!(game.city_governor_preview(city_id).unwrap()[0] >= 0);
 
         let (x, y) = game.cities[0].worked_tiles[0];
         assert!(!game.apply(Command::WorkCityTile { city_id, x, y }));
@@ -239,7 +240,7 @@ mod tests {
         }
     }
 
-    fn fixture() -> (Simulation, u32, (i32, i32)) {
+    fn fixture() -> (Simulation, CityId, (i32, i32)) {
         let mut game = Simulation::flat_world(Terrain::Plains);
         game.create_city(HUMAN, 12, 24);
         let city = &game.cities[0];
@@ -268,20 +269,17 @@ mod tests {
             active: true,
             settings,
         };
-        assert!(game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(id),
-            state
-        }));
+        assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
         assert!(game.governor_controls(id));
         assert!(game.city_forecast(&game.cities[0]).science > initial);
         assert_eq!(game.cities[0].specialists, [1, 0, 0]);
         assert!(!game.apply(Command::WorkCityTile {
-            city_id: CityId::new(id),
+            city_id: id,
             x: tile.0,
             y: tile.1
         }));
         assert!(!game.apply(Command::Specialist {
-            city_id: CityId::new(id),
+            city_id: id,
             index: 0,
             delta: -1
         }));
@@ -291,15 +289,12 @@ mod tests {
             active: true,
             settings,
         };
-        assert!(game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(id),
-            state
-        }));
+        assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
         assert!(!game.governor_controls(id));
         assert_eq!(game.governors.cities[&id].settings, settings);
         assert_eq!(game.cities[0].specialists, [1, 0, 0]);
         assert!(game.apply(Command::WorkCityTile {
-            city_id: CityId::new(id),
+            city_id: id,
             x: tile.0,
             y: tile.1
         }));
@@ -321,10 +316,7 @@ mod tests {
             active: true,
             settings,
         };
-        assert!(game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(id),
-            state
-        }));
+        assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
         assert!(game.governor_controls(id));
         assert!(!game.cities[0].worked_tiles.contains(&shared));
         assert_eq!(game.cities[1].worked_tiles, [shared]);
@@ -343,7 +335,7 @@ mod tests {
     /// candidate evaluator rather than trusting it.
     fn governor_score(
         game: &Simulation,
-        city: &super::super::City,
+        city: &crate::sim::City,
         settings: &GovernorSettings,
     ) -> Option<i64> {
         let forecast = game.city_forecast(city);
@@ -365,13 +357,13 @@ mod tests {
     /// remaining citizens; the best score among the arrangements that pass.
     fn brute_force_best(
         game: &Simulation,
-        city: &super::super::City,
+        city: &crate::sim::City,
         tiles: &[(i32, i32)],
         settings: &GovernorSettings,
     ) -> Option<i64> {
         fn walk(
             game: &Simulation,
-            city: &mut super::super::City,
+            city: &mut crate::sim::City,
             tiles: &[(i32, i32)],
             from: usize,
             settings: &GovernorSettings,
@@ -442,11 +434,11 @@ mod tests {
                 _ => None,
             };
         }
-        game.players[HUMAN].government = super::super::Government::MONARCHY;
+        game.players[HUMAN].government = crate::sim::Government::MONARCHY;
         game.cities[0].size = size;
         game.cities[0].buildings.extend([
-            super::super::Building::TEMPLE,
-            super::super::Building::COLOSSEUM,
+            crate::sim::Building::TEMPLE,
+            crate::sim::Building::COLOSSEUM,
         ]);
         game.cities[0].worked_tiles.clear();
         game.cities[0].specialists = [0; 3];
@@ -458,7 +450,7 @@ mod tests {
     /// neighbors, so neither side may work them.
     fn assert_governor_is_optimal(
         game: &Simulation,
-        city: &super::super::City,
+        city: &crate::sim::City,
         occupied: &std::collections::HashSet<(i32, i32)>,
         governor: &GovernorSettings,
         oracle: &GovernorSettings,

@@ -1,17 +1,17 @@
-use super::super::super::{Terrain, UnitKind};
 use super::super::{Tech, TreatyMap};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::diplomacy::deals::Deal;
 use crate::sim::diplomacy::war_planning_game;
+use crate::sim::{Terrain, UnitKind};
 
 /// Players 0, 1 and 2 with cities; 0 and 1 at peace and 1 friendly to 0.
 fn game() -> Simulation {
     let mut game = war_planning_game();
     for player in &mut game.players {
-        player.ai = true;
+        player.control = crate::sim::ControlMode::Ai;
     }
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     game.players[HUMAN].gold = 1_000;
     game.players[1].gold = 1_000;
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [5_000; 2];
@@ -322,7 +322,9 @@ fn a_territory_map_carries_only_the_givers_borders() {
     game.observed_map = Default::default();
     for tile in &mut game.tiles {
         tile.known_by.fill(false);
-        tile.seen = false;
+    }
+    for index in 0..game.tiles.len() {
+        game.set_human_seen(index, false);
     }
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.create_city(1, 10, 24);
@@ -347,7 +349,7 @@ fn territory_maps_survive_the_offer_round_trip() {
         Concessions::default()
             .add_embargo(2)
             .add_contact(3)
-            .add_worker(7)
+            .add_worker(UnitId::new(7))
             .set_passage(true),
     );
     let text = serde_json::to_string(&table).unwrap();

@@ -1,20 +1,22 @@
 //! Implements targeting behavior within the offense subsystem.
 
-use super::super::UnitState;
 use super::{
     City, NormalPaths, OffensivePlan, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
     campaign_move_fragments, kill_desire,
 };
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::UnitState;
 
 /// Read-only inputs of one offensive target search.
 struct TargetSearchContext<'a> {
     seed: &'a Unit,
     output: i32,
-    assigned: &'a std::collections::HashMap<u32, (i32, i32)>,
+    assigned: &'a std::collections::HashMap<CityId, (i32, i32)>,
     virtual_unit: bool,
     rating: i32,
     connectivity: &'a crate::sim::ai::MovementConnectivity,
-    invasion_support: &'a std::collections::BTreeMap<u32, (i32, i32)>,
+    invasion_support: &'a std::collections::BTreeMap<CityId, (i32, i32)>,
 }
 
 /// What the search has found so far and the pathing state it reuses.
@@ -296,7 +298,7 @@ impl super::Simulation {
                         .eight_way_neighbors(seed.x, seed.y)
                         .any(|(x, y)| self.tile(x, y).terrain.is_water())
                 })
-                .map(|kind| self.make_unit(0, seed.owner, kind, seed.x, seed.y))
+                .map(|kind| self.make_unit(UnitId::VIRTUAL, seed.owner, kind, seed.x, seed.y))
         })
     }
 
@@ -312,7 +314,7 @@ impl super::Simulation {
         &self,
         output: i32,
         seed: &Unit,
-        assigned: &std::collections::HashMap<u32, (i32, i32)>,
+        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> Option<OffensiveTarget> {
         self.offensive_target_plan(output, seed, assigned)
             .map(|plan| plan.target)
@@ -322,12 +324,12 @@ impl super::Simulation {
         &self,
         output: i32,
         seed: &Unit,
-        assigned: &std::collections::HashMap<u32, (i32, i32)>,
+        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> Option<OffensivePlan> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("offense.target_search");
         self.trace.count_operation("offensive.target_searches", 1);
-        let virtual_unit = seed.id == 0;
+        let virtual_unit = seed.id == UnitId::VIRTUAL;
         let rating = Self::offensive_attack_rating(seed);
         let hostile = |owner| self.search_hostile(seed, virtual_unit, owner);
         if rating == 0 || !(0..self.players.len()).any(hostile) {
@@ -517,7 +519,7 @@ impl super::Simulation {
             let mut ferry_turns =
                 fmap.position_turn(self, x, y).unwrap() + i32::from((x, y) != beach);
             if let Some(boat) = state.ferry.as_ref()
-                && boat.id != 0
+                && boat.id != UnitId::VIRTUAL
                 && (boat.x, boat.y) != (seed.x, seed.y)
             {
                 let walk = if bounded {
@@ -641,7 +643,11 @@ impl super::Simulation {
             )
         };
         want -= (turns * 17) as f32;
-        let new_ferry = by_boat && state.ferry.as_ref().is_some_and(|f| f.id == 0);
+        let new_ferry = by_boat
+            && state
+                .ferry
+                .as_ref()
+                .is_some_and(|f| f.id == UnitId::VIRTUAL);
         let cost = Self::offensive_balanced_cost(seed.kind)
             + if new_ferry {
                 state.ferry.as_ref().unwrap().kind.stats().cost

@@ -1,9 +1,7 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{
-    Building, Government, Production, Terrain, UnitKind, offset_native_by_map,
-};
 use super::*;
+use crate::sim::{Building, Government, Production, Terrain, UnitKind, offset_native_by_map};
 
 impl Simulation {
     pub fn diplomacy_test_friendship(&mut self) {
@@ -229,7 +227,7 @@ impl Simulation {
         self.units.clear();
         // This fixture exercises server-side clause validation and transfer;
         // AI acceptance of city clauses has its own C2C3-specific checks.
-        self.players[1].ai = false;
+        self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, point) in [(HUMAN, (8, 24)), (1, (12, 24)), (1, (14, 24))] {
             self.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
             self.create_city(owner, point.0, point.1);
@@ -277,8 +275,7 @@ impl Simulation {
             tile.terrain = terrain;
             tile.known_by.set(1, known);
             tile.known_by.set(HUMAN, false);
-            tile.visible = false;
-            tile.seen = false;
+            self.set_human_view_at(point.0, point.1, false, false);
         }
         let mut observed = vec![vec![false; self.tiles.len()]; self.players.len()];
         for (x, y) in [land, sea] {
@@ -299,23 +296,23 @@ impl Simulation {
         sea_offer.terms[1] = sea_offer.terms[1].set_map(Some(TreatyMap::Sea));
         self.players[HUMAN].gold = price - 1;
         let refused = !self.execute_offer(HUMAN, 1, &sea_offer)
-            && !self.tile(sea.0, sea.1).seen
+            && !self.human_has_seen_at(sea.0, sea.1)
             && self.players[HUMAN].gold == price - 1;
         self.players[HUMAN].gold = price;
         let paid = self.execute_offer(HUMAN, 1, &sea_offer)
             && self.players[HUMAN].gold == 0
-            && self.tile(sea.0, sea.1).seen
-            && !self.tile(land.0, land.1).seen;
+            && self.human_has_seen_at(sea.0, sea.1)
+            && !self.human_has_seen_at(land.0, land.1);
 
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.ally_for_test(HUMAN, 1);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
         let world = self.execute_offer(HUMAN, 1, &world_offer)
-            && self.tile(land.0, land.1).seen
-            && !self.tile(unexplored.0, unexplored.1).seen
-            && !self.tile(sea.0, sea.1).visible
-            && !self.tile(land.0, land.1).visible
+            && self.human_has_seen_at(land.0, land.1)
+            && !self.human_has_seen_at(unexplored.0, unexplored.1)
+            && !self.human_sees_at(sea.0, sea.1)
+            && !self.human_sees_at(land.0, land.1)
             && self.diplomacy.vision_recipients(1) == [1];
         assert!(refused);
         assert!(paid);
@@ -326,7 +323,7 @@ impl Simulation {
         self.units.clear();
         // Keep this fixture focused on atomic server validation/transfer;
         // C2C3 AI refusal rules are tested separately.
-        self.players[1].ai = false;
+        self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (14, 24)), (HUMAN, (10, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
             self.create_city(owner, x, y);
@@ -341,7 +338,7 @@ impl Simulation {
         let tile = self.tile_mut(point.0, point.1);
         tile.known_by.set(1, true);
         tile.known_by.set(HUMAN, false);
-        tile.seen = false;
+        self.set_human_seen_at(point.0, point.1, false);
         let mut observed = vec![vec![false; self.tiles.len()]; self.players.len()];
         observed[1][self.map_wrap.index(point.0, point.1)] = true;
         self.remember_render_map(&observed);
@@ -364,7 +361,7 @@ impl Simulation {
         let rejected = !self.execute_offer(HUMAN, 1, &offer)
             && self.players[HUMAN].gold == 20_000
             && self.cities[2].owner == 1
-            && !self.tile(point.0, point.1).seen;
+            && !self.human_has_seen_at(point.0, point.1);
         self.cities[2]
             .buildings
             .retain(|building| *building != Building::PALACE);
@@ -372,6 +369,6 @@ impl Simulation {
         assert!(self.execute_offer(HUMAN, 1, &offer));
         assert_eq!(self.players[HUMAN].gold, 20_000 - total);
         assert_eq!(self.cities[2].owner, HUMAN);
-        assert!(self.tile(point.0, point.1).seen);
+        assert!(self.human_has_seen_at(point.0, point.1));
     }
 }

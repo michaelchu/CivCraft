@@ -1,9 +1,9 @@
-use super::super::{Pact, lifecycle, trade_routes};
 use super::*;
 use crate::sim::CityId;
 use crate::sim::fixtures::WorldBuilder;
+use crate::sim::{Pact, lifecycle, trade_routes};
 
-fn campaign() -> (Simulation, u32, u32) {
+fn campaign() -> (Simulation, CityId, CityId) {
     let mut g = Simulation::new(crate::test_support::seeded_map());
     let mut w = WorldBuilder::new(&mut g);
     w.clear_units_and_cities();
@@ -48,14 +48,14 @@ fn spread_is_gradual_and_resumes_identically_without_notification_replay() {
     assert_eq!(
         g.notifications
             .iter()
-            .filter(|n| n.related_city == Some(CityId::new(b)) && n.text.contains("has reached"))
+            .filter(|n| n.related_city == Some(b) && n.text.contains("has reached"))
             .count(),
         1
     );
     assert_eq!(
         g.notifications
             .iter()
-            .filter(|n| n.related_city == Some(CityId::new(b)) && n.text.contains("has adopted"))
+            .filter(|n| n.related_city == Some(b) && n.text.contains("has adopted"))
             .count(),
         1
     );
@@ -229,7 +229,7 @@ fn incoming_pressure_is_capped_and_foreign_source_names_stay_hidden() {
             to_city_id: b,
             goods_rule_name: "Goods".into(),
         });
-        g.tile_mut(position.0, position.1).visible = false;
+        g.set_human_visible_at(position.0, position.1, false);
     }
     g.sign_pact(HUMAN, 1, Pact::Peace);
     g.religion
@@ -243,7 +243,7 @@ fn incoming_pressure_is_capped_and_foreign_source_names_stay_hidden() {
     let notice = g
         .notifications
         .iter()
-        .find(|n| n.related_city == Some(CityId::new(b)) && n.text.contains("has reached"))
+        .find(|n| n.related_city == Some(b) && n.text.contains("has reached"))
         .unwrap();
     assert!(!notice.text.contains("with influence from"));
     assert_eq!(notice.priority, NotificationPriority::Routine);

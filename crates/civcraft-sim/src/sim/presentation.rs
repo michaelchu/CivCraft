@@ -1,7 +1,8 @@
 //! Optional, non-persistent render events. No RNG or gameplay decisions here.
 #[cfg(test)]
 use super::topology;
-use super::{City, HUMAN, Simulation, Unit, WorkKind};
+use super::{City, Simulation, Unit, WorkKind};
+use crate::sim::UnitId;
 use std::collections::VecDeque;
 
 #[cfg(any(test, feature = "desktop"))]
@@ -270,8 +271,8 @@ impl Simulation {
     /// fighter intercepts an incoming aircraft over a contested target tile).
     pub(super) fn relocate_last_combat_visual(
         &mut self,
-        attacker_id: u32,
-        defender_id: u32,
+        attacker_id: UnitId,
+        defender_id: UnitId,
         attacker_pos: (i32, i32),
         defender_pos: (i32, i32),
     ) {
@@ -297,38 +298,41 @@ impl Simulation {
                 let mut observed = unit.clone();
                 (observed.x, observed.y) = *to;
                 observed.transport = None;
-                unit.owner == HUMAN || self.unit_visible_to_human(&observed)
+                self.is_viewer(unit.owner) || self.unit_visible_to_human(&observed)
             }
             VisualEvent::Capture { unit } | VisualEvent::FoundCity { unit } => {
-                unit.owner == HUMAN || self.unit_visible_to_human(unit)
+                self.is_viewer(unit.owner) || self.unit_visible_to_human(unit)
             }
             VisualEvent::WorkStarted { unit, .. }
             | VisualEvent::Fortify { unit }
             | VisualEvent::EnterHut { unit } => {
-                unit.owner == HUMAN || self.unit_visible_to_human(unit)
+                self.is_viewer(unit.owner) || self.unit_visible_to_human(unit)
             }
             VisualEvent::Combat(combat) => {
                 let attacker = &combat.attacker;
                 let defender = &combat.defender;
-                attacker.owner == HUMAN
-                    || defender.owner == HUMAN
+                self.is_viewer(attacker.owner)
+                    || self.is_viewer(defender.owner)
                     || (self.unit_visible_to_human(attacker)
                         && self.unit_visible_to_human(defender))
             }
             VisualEvent::Shot(shot) => {
                 let (x, y) = shot.target;
-                shot.attacker.owner == HUMAN
-                    || shot.city.as_ref().is_some_and(|city| city.owner == HUMAN)
-                    || self.tile(x, y).owner == Some(HUMAN)
+                self.is_viewer(shot.attacker.owner)
+                    || shot
+                        .city
+                        .as_ref()
+                        .is_some_and(|city| self.is_viewer(city.owner))
+                    || self.tile(x, y).owner == Some(self.viewer())
                     || (self.human_sees_at(x, y) && self.unit_visible_to_human(&shot.attacker))
             }
             VisualEvent::AirMission(mission) => {
                 let target_visible = self.human_sees_at(mission.to.0, mission.to.1);
                 let origin_visible = self.human_sees_at(mission.from.0, mission.from.1);
-                let human_involved = mission.aircraft.owner == HUMAN
+                let human_involved = self.is_viewer(mission.aircraft.owner)
                     || self
                         .city_at(mission.to.0, mission.to.1)
-                        .is_some_and(|city| city.owner == HUMAN)
+                        .is_some_and(|city| self.is_viewer(city.owner))
                     || match &mission.kind {
                         AirMissionVisualKind::Bombard {
                             defender: Some((unit, _, _)),
@@ -337,9 +341,9 @@ impl Simulation {
                         | AirMissionVisualKind::CruiseMissileStrike {
                             defender: Some((unit, _, _)),
                             ..
-                        } => unit.owner == HUMAN,
+                        } => self.is_viewer(unit.owner),
                         AirMissionVisualKind::AaUnitIntercept { aa_unit, .. } => {
-                            aa_unit.owner == HUMAN
+                            self.is_viewer(aa_unit.owner)
                         }
                         _ => false,
                     };
@@ -358,7 +362,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Pact, Terrain, UnitKind};
+    use super::super::{Command, HUMAN, Pact, Terrain, UnitKind};
     use super::views::{CombatPresentationView, PresentationEventView};
     use super::*;
     use crate::sim::UnitId;
@@ -389,8 +393,20 @@ mod tests {
                 .map_wrap
                 .eight_way_neighbor(attacker_at.0, attacker_at.1, direction)
                 .expect("all directions are available away from map edges");
-            let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, attacker_at.0, attacker_at.1);
-            let mut defender = Unit::new(2, 1, UnitKind::Warrior, defender_at.0, defender_at.1);
+            let mut attacker = Unit::new(
+                UnitId::new(1),
+                HUMAN,
+                UnitKind::Warrior,
+                attacker_at.0,
+                attacker_at.1,
+            );
+            let mut defender = Unit::new(
+                UnitId::new(2),
+                1,
+                UnitKind::Warrior,
+                defender_at.0,
+                defender_at.1,
+            );
             attacker.facing = 7;
             defender.facing = 3;
 
@@ -404,8 +420,8 @@ mod tests {
     #[test]
     fn combat_presentation_preserves_facing_for_nonadjacent_units() {
         let sim = Simulation::new(crate::test_support::seeded_map());
-        let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, 10, 24);
-        let mut defender = Unit::new(2, 1, UnitKind::Warrior, 10, 30);
+        let mut attacker = Unit::new(UnitId::new(1), HUMAN, UnitKind::Warrior, 10, 24);
+        let mut defender = Unit::new(UnitId::new(2), 1, UnitKind::Warrior, 10, 30);
         attacker.facing = 7;
         defender.facing = 3;
 
@@ -562,8 +578,7 @@ mod tests {
         let road_tile = (11, 20);
         for (x, y) in [base, alt_base, target, road_tile] {
             sim.tile_mut(x, y).terrain = Terrain::Grassland;
-            sim.tile_mut(x, y).visible = true;
-            sim.tile_mut(x, y).seen = true;
+            sim.set_human_view_at(x, y, true, true);
         }
         sim.tile_mut(road_tile.0, road_tile.1).road = true;
         sim.create_city(HUMAN, base.0, base.1);
@@ -575,11 +590,7 @@ mod tests {
 
         // 1. Rebase emits AirMission::Rebase.
         let fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
-        assert!(sim.apply(Command::Rebase(
-            UnitId::new(fighter),
-            alt_base.0,
-            alt_base.1
-        )));
+        assert!(sim.apply(Command::Rebase(fighter, alt_base.0, alt_base.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -590,11 +601,7 @@ mod tests {
 
         // 2. Recon emits AirMission::Recon.
         let recon_fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
-        assert!(sim.apply(Command::Recon(
-            UnitId::new(recon_fighter),
-            target.0,
-            target.1
-        )));
+        assert!(sim.apply(Command::Recon(recon_fighter, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -605,11 +612,7 @@ mod tests {
 
         // 3. Bombard against terrain improvement (no defenders) emits AirMission::Bombard.
         let terrain_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(
-            UnitId::new(terrain_bomber),
-            road_tile.0,
-            road_tile.1
-        )));
+        assert!(sim.apply(Command::Bombard(terrain_bomber, road_tile.0, road_tile.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -624,11 +627,7 @@ mod tests {
 
         // 4. Bombard against empty enemy city (population/building) emits AirMission::Bombard.
         let city_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(
-            UnitId::new(city_bomber),
-            target.0,
-            target.1
-        )));
+        assert!(sim.apply(Command::Bombard(city_bomber, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -653,11 +652,7 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let sam_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(
-                UnitId::new(sam_bomber),
-                target.0,
-                target.1,
-            ));
+            let _ = sim.apply(Command::Bombard(sam_bomber, target.0, target.1));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -687,7 +682,7 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let aa_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(UnitId::new(aa_bomber), target.0, target.1));
+            let _ = sim.apply(Command::Bombard(aa_bomber, target.0, target.1));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -711,7 +706,7 @@ mod tests {
         sim.units.retain(|u| u.id != mobile_sam);
         let cap_base = (15, 20);
         sim.tile_mut(cap_base.0, cap_base.1).terrain = Terrain::Grassland;
-        sim.tile_mut(cap_base.0, cap_base.1).visible = true;
+        sim.set_human_visible_at(cap_base.0, cap_base.1, true);
         sim.create_city(1, cap_base.0, cap_base.1);
         let cap_fighter = sim.spawn_unit(1, UnitKind::JetFighter, cap_base.0, cap_base.1);
         assert!(sim.start_air_superiority(cap_fighter));
@@ -724,7 +719,7 @@ mod tests {
                 u.hp = u.max_hit_points();
             }
             let incoming = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(UnitId::new(incoming), target.0, target.1));
+            let _ = sim.apply(Command::Bombard(incoming, target.0, target.1));
             for event in sim.take_visual_events() {
                 if let VisualEvent::Combat(combat) = event
                     && combat.attacker.id == cap_fighter
@@ -757,7 +752,7 @@ mod tests {
         //    both for detonation and SDI Defense interception.
         let cruise = sim.spawn_unit(HUMAN, UnitKind::CruiseMissile, alt_base.0, alt_base.1);
         sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
-        assert!(sim.apply(Command::Bombard(UnitId::new(cruise), target.0, target.1)));
+        assert!(sim.apply(Command::Bombard(cruise, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -765,11 +760,7 @@ mod tests {
         ));
 
         let icbm = sim.spawn_unit(HUMAN, UnitKind::ICBM, base.0, base.1);
-        assert!(sim.apply(Command::NuclearStrike(
-            UnitId::new(icbm),
-            target.0,
-            target.1
-        )));
+        assert!(sim.apply(Command::NuclearStrike(icbm, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -792,11 +783,7 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let icbm_sdi = sim.spawn_unit(HUMAN, UnitKind::ICBM, base.0, base.1);
-            assert!(sim.apply(Command::NuclearStrike(
-                UnitId::new(icbm_sdi),
-                target.0,
-                target.1
-            )));
+            assert!(sim.apply(Command::NuclearStrike(icbm_sdi, target.0, target.1)));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,

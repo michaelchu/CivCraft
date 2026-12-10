@@ -1,8 +1,9 @@
 //! Technology exchange rules in diplomacy.
 
-use super::research::campaign_research_settings;
-use super::{BARBARIANS, Pact, Simulation, Tech, TreatyMap, diplomacy, research_observation};
+use super::diplomacy;
 use crate::rules::engine_rules::ResearchRulesetSettings;
+use crate::sim::research::campaign_research_settings;
+use crate::sim::{BARBARIANS, Pact, Simulation, Tech, TreatyMap, research_observation};
 
 impl Simulation {
     /// Runs Freeciv's receiver-side transfer-loss roll for a technology treaty.
@@ -349,7 +350,7 @@ impl Simulation {
             .into_iter()
             .enumerate()
             .all(|(side, (owner, other))| {
-                !self.players[owner].ai
+                !self.is_ai_controlled(owner)
                     || self
                         .ai_treaty_clause_balance(
                             owner,

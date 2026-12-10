@@ -16,11 +16,10 @@ impl Simulation {
             tile.river = false;
             tile.base = None;
             tile.owner = None;
-            tile.last_seen_owner = None;
-            tile.visible = true;
-            tile.seen = true;
             tile.known_by.set(HUMAN, true);
         }
+        self.set_human_view_everywhere(true, true);
+        self.clear_human_last_seen_owners();
         let start = (10, 24);
         let point = |dx, dy| offset_native_by_map(start.0, start.1, dx, dy);
         let middle = point(1, 0);
@@ -34,8 +33,8 @@ impl Simulation {
         self.remember_render_map(&[vec![true; self.tiles.len()]]);
         let route = self.plan_route(&warrior, goal.0, goal.1, true);
         let bridge = point(1, -1);
+        self.set_human_visible_at(bridge.0, bridge.1, false);
         let tile = self.tile_mut(bridge.0, bridge.1);
-        tile.visible = false;
         tile.terrain = Terrain::Sea;
         tile.road = false;
         let units = std::mem::take(&mut self.units);
@@ -43,7 +42,7 @@ impl Simulation {
         self.units = units;
         let remembered =
             route.len() == 2 && self.plan_route(&warrior, goal.0, goal.1, true) == route;
-        self.tile_mut(bridge.0, bridge.1).visible = true;
+        self.set_human_visible_at(bridge.0, bridge.1, true);
         let updated = self.plan_route(&warrior, goal.0, goal.1, true);
         assert!(remembered);
         assert_eq!(updated.len(), 2);
@@ -67,7 +66,7 @@ impl Simulation {
         let marine = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
         assert!(self.board_specific_ship(marine, transport));
         let rescued = self.apply(Command::Disband {
-            unit_id: UnitId::new(transport),
+            unit_id: transport,
             city_id: None,
         }) && self
             .units
@@ -349,9 +348,9 @@ impl Simulation {
         for p in [home, dest] {
             self.tile_mut(p.0, p.1).river = true;
         }
-        let warrior = self.make_unit(0, HUMAN, UnitKind::Warrior, home.0, home.1);
-        let chariot = self.make_unit(0, HUMAN, UnitKind::Chariot, home.0, home.1);
-        let boat = self.make_unit(0, HUMAN, UnitKind::Galley, home.0, home.1);
+        let warrior = self.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, home.0, home.1);
+        let chariot = self.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Chariot, home.0, home.1);
+        let boat = self.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Galley, home.0, home.1);
         let river = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(6)
             && self.movement_cost_for(&chariot, dest.0, dest.1) == Some(12)
             && self.movement_cost_for(&boat, dest.0, dest.1) == Some(6);
@@ -418,10 +417,9 @@ impl Simulation {
             tile.road = false;
             tile.railroad = false;
             tile.owner = None;
-            tile.visible = true;
-            tile.seen = true;
             tile.known_by.set(HUMAN, true);
         }
+        self.set_human_view_everywhere(true, true);
         self.create_city(1, 20, 40);
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.diplomacy_test_tick(16);
@@ -447,10 +445,7 @@ impl Simulation {
             self.tile_mut(goal.0, goal.1).owner = Some(1);
             // Peace permits defenseless civilians to pass, but does not grant
             // military units right of passage. Check planning and execution.
-            for tile in &mut self.tiles {
-                tile.visible = true;
-                tile.seen = true;
-            }
+            self.set_human_view_everywhere(true, true);
             let id = self.spawn_unit(HUMAN, kind, home.0, home.1);
             let unit = self.units.last().unwrap().clone();
             let planned = self.plan_route(&unit, goal.0, goal.1, true);

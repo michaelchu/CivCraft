@@ -1,8 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{HUMAN, Production, diplomacy};
 use super::super::{Building, Terrain, UnitKind};
 use super::*;
+use crate::sim::{HUMAN, Production, diplomacy};
 
 impl super::Simulation {
     pub fn ai_tax_manager_test(&mut self) {
@@ -40,7 +40,7 @@ impl super::Simulation {
             let id = self.spawn_unit(1, UnitKind::Warrior, 12, 24);
             let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
             unit.home_city = Some(home);
-            unit.home_order = id;
+            unit.home_order = id.get();
         }
         self.players[1].rates = [60, 40, 0];
         // Keep ordinary reserves funded; deficit protection is tested by

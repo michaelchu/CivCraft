@@ -118,10 +118,10 @@ mod tests {
 
         let ordinary_military = sim.spawn_unit(HUMAN, UnitKind::Warrior, 14, 20);
 
-        let selectable: Vec<u32> = sim
+        let selectable: Vec<UnitId> = sim
             .selectable_units_view()
             .into_iter()
-            .map(|unit| unit.id.get())
+            .map(|unit| unit.id)
             .collect();
 
         assert!(!selectable.contains(&automated));
@@ -150,7 +150,7 @@ mod tests {
         assert!(
             !sim.selectable_units_view()
                 .iter()
-                .any(|unit| unit.id == UnitId::new(unit_id))
+                .any(|unit| unit.id == unit_id)
         );
 
         sim.goto_orders.cancel(unit_id);
@@ -166,7 +166,7 @@ mod tests {
         assert!(
             !sim.selectable_units_view()
                 .iter()
-                .any(|unit| unit.id == UnitId::new(unit_id))
+                .any(|unit| unit.id == unit_id)
         );
     }
 
@@ -177,12 +177,14 @@ mod tests {
         sim.cities.clear();
         for tile in &mut sim.tiles {
             tile.terrain = Terrain::Grassland;
-            tile.visible = true;
+        }
+        for index in 0..sim.tiles.len() {
+            sim.set_human_visible(index, true);
         }
         let settler = sim.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
         let worker = sim.spawn_unit(HUMAN, UnitKind::Worker, 14, 24);
 
-        let view = sim.unit_action_view(UnitId::new(settler)).unwrap();
+        let view = sim.unit_action_view(settler).unwrap();
         assert!(view.found_city.is_some());
         assert!(
             view.automate && view.automate_explores,
@@ -193,7 +195,7 @@ mod tests {
         assert!(view.mine_action.is_none());
         assert!(view.terrain_work.is_empty());
 
-        let view = sim.unit_action_view(UnitId::new(worker)).unwrap();
+        let view = sim.unit_action_view(worker).unwrap();
         assert!(view.found_city.is_none());
         assert!(!view.automate_explores);
         assert!(view.road_action.is_some());
@@ -255,7 +257,7 @@ mod tests {
             .scientific = true;
         game.refresh_visibility();
         let offered = |game: &Simulation| {
-            game.unit_action_view(UnitId::new(leader))
+            game.unit_action_view(leader)
                 .unwrap()
                 .cities
                 .iter()
@@ -294,16 +296,16 @@ mod tests {
         assert!(!offered(&game), "units are never offered");
 
         game.cities[0].production = Production::Building(Building::PYRAMIDS);
-        game.tile_mut(20, 24).visible = false;
+        game.set_human_visible_at(20, 24, false);
         assert!(!offered(&game), "a city hidden by fog is not offered");
-        game.tile_mut(20, 24).visible = true;
+        game.set_human_visible_at(20, 24, true);
 
         assert!(game.apply(Command::CompleteProduction {
-            unit_id: UnitId::new(leader),
+            unit_id: leader,
             city_id: city,
         }));
         assert!(
-            game.unit_action_view(UnitId::new(leader)).is_none(),
+            game.unit_action_view(leader).is_none(),
             "the Leader is used up"
         );
     }
@@ -355,7 +357,7 @@ mod tests {
         let city_id = sim.cities.last().unwrap().city_id();
         sim.create_city(HUMAN, 22, 24);
         let neighbor_id = sim.cities.last().unwrap().id;
-        let city = sim.city_by_id(city_id.get()).unwrap();
+        let city = sim.city_by_id(city_id).unwrap();
         let neighbor = sim.city_by_id(neighbor_id).unwrap();
         let shared: Vec<_> = sim
             .map_city_radius(city)
@@ -374,8 +376,7 @@ mod tests {
             let tile = sim.tile_mut(x, y);
             tile.terrain = Terrain::Plains;
             tile.owner = Some(HUMAN);
-            tile.seen = true;
-            tile.visible = true;
+            sim.set_human_view_at(x, y, true, true);
         }
         for city in &mut sim.cities {
             city.worked_tiles.retain(|pos| !shared.contains(pos));
@@ -413,9 +414,8 @@ mod tests {
             .map(|(_, _, x, y)| (x, y))
             .collect();
         for (index, &(x, y)) in positions.iter().enumerate() {
+            sim.set_human_view_at(x, y, index != 3, index != 3);
             let tile = sim.tile_mut(x, y);
-            tile.seen = index != 3;
-            tile.visible = tile.seen;
             tile.terrain = if index == 0 {
                 Terrain::Coast
             } else {
@@ -468,29 +468,20 @@ mod tests {
         let id = game.spawn_unit(HUMAN, UnitKind::Worker, start.0, start.1);
         game.refresh_visibility();
 
-        assert!(!game.unit_action_view(UnitId::new(id)).unwrap().can_patrol);
-        assert!(!game.apply(Command::Patrol(UnitId::new(id), target.0, target.1)));
-        assert!(game.unit_action_view(UnitId::new(id)).unwrap().can_connect);
-        assert!(game.apply(Command::Work(UnitId::new(id), WorkKind::Road)));
-        assert!(!game.unit_action_view(UnitId::new(id)).unwrap().can_connect);
-        assert!(!game.apply(Command::Connect(UnitId::new(id), target.0, target.1)));
+        assert!(!game.unit_action_view(id).unwrap().can_patrol);
+        assert!(!game.apply(Command::Patrol(id, target.0, target.1)));
+        assert!(game.unit_action_view(id).unwrap().can_connect);
+        assert!(game.apply(Command::Work(id, WorkKind::Road)));
+        assert!(!game.unit_action_view(id).unwrap().can_connect);
+        assert!(!game.apply(Command::Connect(id, target.0, target.1)));
         assert_eq!(game.unit_by_id(id).unwrap().work_kind, Some(WorkKind::Road));
 
         game.units.clear();
         let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
         game.refresh_visibility();
-        assert!(
-            game.unit_action_view(UnitId::new(guard))
-                .unwrap()
-                .can_patrol
-        );
-        assert!(game.apply(Command::Patrol(UnitId::new(guard), target.0, target.1)));
-        assert!(
-            !game
-                .unit_action_view(UnitId::new(guard))
-                .unwrap()
-                .can_patrol
-        );
+        assert!(game.unit_action_view(guard).unwrap().can_patrol);
+        assert!(game.apply(Command::Patrol(guard, target.0, target.1)));
+        assert!(!game.unit_action_view(guard).unwrap().can_patrol);
     }
 
     #[test]
@@ -501,27 +492,18 @@ mod tests {
         let id = sim.spawn_unit(HUMAN, UnitKind::Settler, 20, 24);
         let moves = sim.units[0].moves_left;
         sim.units[0].moves_left = 0;
-        assert_eq!(
-            sim.unit_action_view(UnitId::new(id)).unwrap().found_city,
-            Some(false)
-        );
-        assert!(!sim.apply(Command::FoundCity(UnitId::new(id))));
+        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
+        assert!(!sim.apply(Command::FoundCity(id)));
 
         sim.units[0].moves_left = moves;
         sim.sign_pact(HUMAN, 1, Pact::Peace);
         sim.tile_mut(20, 24).owner = Some(1);
-        assert_eq!(
-            sim.unit_action_view(UnitId::new(id)).unwrap().found_city,
-            Some(false)
-        );
-        assert!(!sim.apply(Command::FoundCity(UnitId::new(id))));
+        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
+        assert!(!sim.apply(Command::FoundCity(id)));
 
         sim.tile_mut(20, 24).owner = None;
-        assert_eq!(
-            sim.unit_action_view(UnitId::new(id)).unwrap().found_city,
-            Some(true)
-        );
-        assert!(sim.apply(Command::FoundCity(UnitId::new(id))));
+        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(true));
+        assert!(sim.apply(Command::FoundCity(id)));
     }
 
     #[test]
@@ -537,8 +519,7 @@ mod tests {
         tile.terrain = Terrain::Grassland;
         tile.resource = None;
         tile.river = false;
-        tile.seen = false;
-        tile.visible = false;
+        sim.set_human_view_at(x, y, false, false);
         let city_tile = |sim: &Simulation| {
             sim.city_manager_view(id)
                 .unwrap()
@@ -549,21 +530,18 @@ mod tests {
         };
         assert!(!city_tile(&sim).seen);
         assert!(!sim.render_tile_view(x, y).seen);
-        let tile = sim.tile_mut(x, y);
-        tile.seen = true;
-        tile.visible = true;
+        sim.set_human_view_at(x, y, true, true);
         sim.remember_visible_human_tiles();
         let discovered = city_tile(&sim);
         assert!(discovered.seen);
         assert!(sim.render_tile_view(x, y).visible);
-        let tile = sim.tile_mut(x, y);
-        tile.visible = false;
-        tile.terrain = Terrain::Mountains;
+        sim.set_human_visible_at(x, y, false);
+        sim.tile_mut(x, y).terrain = Terrain::Mountains;
         assert_eq!(sim.render_tile_view(x, y).terrain, Terrain::Grassland);
         let remembered = city_tile(&sim);
         assert!(remembered.seen);
         assert_eq!(remembered.yields, discovered.yields);
-        sim.tile_mut(x, y).visible = true;
+        sim.set_human_visible_at(x, y, true);
         assert_eq!(sim.render_tile_view(x, y).terrain, Terrain::Mountains);
         assert_ne!(city_tile(&sim).yields, discovered.yields);
     }
@@ -576,8 +554,7 @@ mod tests {
         tile.terrain = Terrain::Plains;
         tile.resource = Some(Resource::Iron);
         tile.road = true;
-        tile.seen = true;
-        tile.visible = true;
+        sim.set_human_view_at(20, 20, true, true);
 
         let hidden = sim.render_tile_view(20, 20);
         assert_eq!(hidden.resource, None);
