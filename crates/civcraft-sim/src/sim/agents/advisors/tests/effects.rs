@@ -144,3 +144,42 @@ fn research_make_content_effects_use_stage_specific_unhappiness() {
     );
     assert_eq!(game.city_tech_effect_want(&city, Tech::ELECTRICITY), 61);
 }
+
+#[test]
+fn advisor_output_charges_civ3_pollution_by_improvements_not_by_shields() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.create_city(1, 10, 24);
+    let city = game.cities[0].clone();
+    let mut factory = city.clone();
+    factory.buildings.push(Building::FACTORY);
+    // BIQ BLDG Factory `pollution` 2: two points at the provisional ten
+    // percent per point.
+    assert_eq!(game.pollution_risk(&city), 0);
+    assert_eq!(game.pollution_risk(&factory), 20);
+    let mut forecast = game.city_forecast(&city);
+    for shields in [0, 5] {
+        forecast.shields = shields;
+        // The same forecast scored for a city that adds a polluting
+        // improvement loses the pollution penalty, even with no shields.
+        assert_eq!(
+            game.advisor_city_output_from_forecast(&city, &forecast)
+                - game.advisor_city_output_from_forecast(&factory, &forecast),
+            400.0,
+            "shields {shields}"
+        );
+    }
+    // Mass Transit caps population pollution at one point, so it earns
+    // credit in a large city.
+    let mut large = city.clone();
+    large.size = 16;
+    let mut transit = large.clone();
+    transit.buildings.push(Building::MASS_TRANSIT);
+    assert!(game.pollution_risk(&large) > game.pollution_risk(&transit));
+    assert_eq!(
+        game.advisor_city_output_from_forecast(&transit, &forecast)
+            - game.advisor_city_output_from_forecast(&large, &forecast),
+        f64::from((game.pollution_risk(&large) - game.pollution_risk(&transit)) * 20)
+    );
+}
