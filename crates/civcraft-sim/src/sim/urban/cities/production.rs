@@ -163,7 +163,7 @@ impl Simulation {
         let Some(city) = self.city_by_id(city_id) else {
             return Production::Unit(UnitKind::Warrior);
         };
-        if self.players[owner].ai {
+        if self.is_ai_controlled(owner) {
             if let Some(choice) = self.ai_build_choice(city) {
                 return choice.production;
             }
@@ -191,7 +191,7 @@ impl Simulation {
         let Some(city) = self.city_by_id(city_id).cloned() else {
             return Production::Unit(UnitKind::Warrior);
         };
-        if self.players[owner].ai {
+        if self.is_ai_controlled(owner) {
             if let Some(choice) = super::super::agents::turn::build_advice(self, &city) {
                 return choice.production;
             }
@@ -271,7 +271,7 @@ impl Simulation {
             // An AI city whose current item became impossible (for example a
             // unit its civilization cannot build) would otherwise bank shields
             // forever; re-choose, falling back to Coinage.
-            if self.players[owner].ai
+            if self.is_ai_controlled(owner)
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
                 let replacement = self.choose_ai_production_mut(owner, city_id);
@@ -393,10 +393,9 @@ impl Simulation {
                 if !self.advance_city_worklist(index) {
                     // The repeat preference keeps the finished unit in production; a
                     // governor would otherwise pick the next build.
-                    // TODO(AD-6): a control preference; kept on is_viewer so this
-                    // pass stays exact (headless runs leave the preference off).
+                    // The preference belongs to the person at the client.
                     let repeat = self.human_build_preferences.repeat_units
-                        && self.is_viewer(snapshot.owner)
+                        && self.is_interactive_viewer(snapshot.owner)
                         && matches!(target, Production::Unit(kind)
                             if self.cities[index].size > kind.stats().pop_cost)
                         && self.can_produce(&self.cities[index], target);
@@ -404,7 +403,7 @@ impl Simulation {
                         // Nothing to change: the same unit goes on.
                     } else if let Some(next) = self.take_governor_choice(city_id) {
                         self.cities[index].production = next;
-                    } else if self.players[snapshot.owner].ai
+                    } else if self.is_ai_controlled(snapshot.owner)
                         || !self.can_produce(&self.cities[index], target)
                     {
                         self.cities[index].production =

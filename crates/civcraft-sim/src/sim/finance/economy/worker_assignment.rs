@@ -3,7 +3,7 @@
 //! AI emergencies, assigning specialists, toggling worked tiles, and
 //! reconciling worker counts. The CM solver itself lives in `city_manager`.
 
-use super::{City, HUMAN, Simulation};
+use super::{City, Simulation};
 use crate::sim::CityId;
 use crate::sim::output_slot;
 use crate::sim::{MapWrap, city_radius_order_key};
@@ -193,10 +193,11 @@ impl Simulation {
         if self.governor_controls(city_id) {
             return false;
         }
+        let viewer = self.viewer();
         let Some(city) = self
             .cities
             .iter_mut()
-            .find(|city| city.id == city_id && city.owner == HUMAN)
+            .find(|city| city.id == city_id && city.owner == viewer)
         else {
             return false;
         };
@@ -241,7 +242,7 @@ impl Simulation {
         let Some(index) = self
             .cities
             .iter()
-            .position(|city| city.id == id && city.owner == HUMAN)
+            .position(|city| city.id == id && self.is_viewer(city.owner))
         else {
             return false;
         };

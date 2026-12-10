@@ -120,7 +120,7 @@ impl Simulation {
     /// Records a finished part. A computer player launches with its tenth.
     pub(in crate::sim) fn complete_space_part(&mut self, owner: usize, part: usize) {
         self.space_race.add_part(owner, part);
-        if self.players[owner].ai {
+        if self.is_ai_controlled(owner) {
             self.launch_spaceship(owner);
         }
     }

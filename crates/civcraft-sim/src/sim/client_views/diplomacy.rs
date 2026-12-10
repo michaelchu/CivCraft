@@ -132,7 +132,7 @@ impl Simulation {
         owner: usize,
         draft: Option<TreatyOffer>,
     ) -> Option<DiplomacyMeetingView> {
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             return None;
         }
         let leader = self.players.get(owner)?;
@@ -142,7 +142,7 @@ impl Simulation {
         let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
         let connected = self.capitals_connected(HUMAN, owner);
         let sides = [HUMAN, owner].map(|side| {
-            let other = if side == HUMAN { owner } else { HUMAN };
+            let other = if self.is_viewer(side) { owner } else { HUMAN };
             let spares = self
                 .capital_of(side)
                 .filter(|_| connected)

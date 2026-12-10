@@ -125,7 +125,7 @@ impl Simulation {
 
     pub(in crate::sim) fn ferry_tech_want(&self, owner: usize, tech: Tech) -> i32 {
         if owner == BARBARIANS
-            || !self.players[owner].ai
+            || !self.is_ai_controlled(owner)
             || tech != Tech::MAP_MAKING
             || self.has_tech(owner, tech)
             || Self::settlement_ferry_unit_kinds().any(|kind| self.unit_available(owner, kind))

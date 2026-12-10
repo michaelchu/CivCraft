@@ -1940,7 +1940,7 @@ mod tests {
         game.players[1].known.clear();
         game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
         game.spawn_unit(1, UnitKind::Warrior, 12, 20);
-        game.players[1].ai = false;
+        game.players[1].control = crate::sim::ControlMode::Inert;
         // C2C3 calls this advance "Superconductor"; the Civ III catalog
         // identity is singular, so resolution must go through the selected
         // Freeciv content record and its explicit source binding.

@@ -34,7 +34,7 @@ impl Simulation {
     /// counterpart when a new City clause is added and the counterpart is not
     /// currently seeing the city center.
     pub(in crate::sim) fn share_treaty_city_map(&mut self, other: usize, city_id: CityId) -> bool {
-        if other == HUMAN || other >= self.players.len() || !self.can_negotiate(other) {
+        if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
         }
         let receiver = other;

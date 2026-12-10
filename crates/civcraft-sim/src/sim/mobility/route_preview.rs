@@ -1,7 +1,7 @@
 //! Read-only goto presentation from the same observed-map search as GoTo.
 //! Native client/goto.c::goto_tile_state uses zero-based arrival turns and
 //! marks exhausted movement on intermediate path tiles and at the destination.
-use super::{HUMAN, Simulation};
+use super::Simulation;
 use crate::sim::UnitId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ impl Simulation {
         let unit = self
             .units
             .iter()
-            .find(|unit| unit.id == unit_id && unit.owner == HUMAN)?;
+            .find(|unit| unit.id == unit_id && self.is_viewer(unit.owner))?;
         let (path, _) = self.search_grid_route(unit, tx, ty, true, i32::MAX)?;
         let allowance = self.unit_move_rate(unit).max(1);
         let profile = self.step_movement_profile(unit.kind);
@@ -78,7 +78,7 @@ impl Simulation {
 mod tests {
     use super::super::{Base, Command, MAP_H, Terrain, UnitKind, WorkKind, offset_native_by_map};
     use super::*;
-    use crate::sim::UnitId;
+    use crate::sim::{HUMAN, UnitId};
 
     fn fixture(kind: UnitKind) -> (Simulation, UnitId) {
         let mut sim = Simulation::new(crate::test_support::seeded_map());

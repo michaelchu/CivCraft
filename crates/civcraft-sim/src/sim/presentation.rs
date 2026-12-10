@@ -1,7 +1,7 @@
 //! Optional, non-persistent render events. No RNG or gameplay decisions here.
 #[cfg(test)]
 use super::topology;
-use super::{City, HUMAN, Simulation, Unit, WorkKind};
+use super::{City, Simulation, Unit, WorkKind};
 use crate::sim::UnitId;
 use std::collections::VecDeque;
 
@@ -298,38 +298,41 @@ impl Simulation {
                 let mut observed = unit.clone();
                 (observed.x, observed.y) = *to;
                 observed.transport = None;
-                unit.owner == HUMAN || self.unit_visible_to_human(&observed)
+                self.is_viewer(unit.owner) || self.unit_visible_to_human(&observed)
             }
             VisualEvent::Capture { unit } | VisualEvent::FoundCity { unit } => {
-                unit.owner == HUMAN || self.unit_visible_to_human(unit)
+                self.is_viewer(unit.owner) || self.unit_visible_to_human(unit)
             }
             VisualEvent::WorkStarted { unit, .. }
             | VisualEvent::Fortify { unit }
             | VisualEvent::EnterHut { unit } => {
-                unit.owner == HUMAN || self.unit_visible_to_human(unit)
+                self.is_viewer(unit.owner) || self.unit_visible_to_human(unit)
             }
             VisualEvent::Combat(combat) => {
                 let attacker = &combat.attacker;
                 let defender = &combat.defender;
-                attacker.owner == HUMAN
-                    || defender.owner == HUMAN
+                self.is_viewer(attacker.owner)
+                    || self.is_viewer(defender.owner)
                     || (self.unit_visible_to_human(attacker)
                         && self.unit_visible_to_human(defender))
             }
             VisualEvent::Shot(shot) => {
                 let (x, y) = shot.target;
-                shot.attacker.owner == HUMAN
-                    || shot.city.as_ref().is_some_and(|city| city.owner == HUMAN)
-                    || self.tile(x, y).owner == Some(HUMAN)
+                self.is_viewer(shot.attacker.owner)
+                    || shot
+                        .city
+                        .as_ref()
+                        .is_some_and(|city| self.is_viewer(city.owner))
+                    || self.tile(x, y).owner == Some(self.viewer())
                     || (self.human_sees_at(x, y) && self.unit_visible_to_human(&shot.attacker))
             }
             VisualEvent::AirMission(mission) => {
                 let target_visible = self.human_sees_at(mission.to.0, mission.to.1);
                 let origin_visible = self.human_sees_at(mission.from.0, mission.from.1);
-                let human_involved = mission.aircraft.owner == HUMAN
+                let human_involved = self.is_viewer(mission.aircraft.owner)
                     || self
                         .city_at(mission.to.0, mission.to.1)
-                        .is_some_and(|city| city.owner == HUMAN)
+                        .is_some_and(|city| self.is_viewer(city.owner))
                     || match &mission.kind {
                         AirMissionVisualKind::Bombard {
                             defender: Some((unit, _, _)),
@@ -338,9 +341,9 @@ impl Simulation {
                         | AirMissionVisualKind::CruiseMissileStrike {
                             defender: Some((unit, _, _)),
                             ..
-                        } => unit.owner == HUMAN,
+                        } => self.is_viewer(unit.owner),
                         AirMissionVisualKind::AaUnitIntercept { aa_unit, .. } => {
-                            aa_unit.owner == HUMAN
+                            self.is_viewer(aa_unit.owner)
                         }
                         _ => false,
                     };
@@ -359,7 +362,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Pact, Terrain, UnitKind};
+    use super::super::{Command, HUMAN, Pact, Terrain, UnitKind};
     use super::views::{CombatPresentationView, PresentationEventView};
     use super::*;
     use crate::sim::UnitId;

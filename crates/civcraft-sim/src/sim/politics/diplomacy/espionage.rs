@@ -279,7 +279,7 @@ impl Simulation {
 
     /// Our Intelligence Agency's city, or a rival capital we can act against.
     pub(in crate::sim) fn shows_espionage_shield(&self, city: &City) -> bool {
-        if city.owner == HUMAN {
+        if self.is_viewer(city.owner) {
             return city.has_building(Building::INTELLIGENCE_AGENCY);
         }
         let spy = self
@@ -299,7 +299,7 @@ impl Simulation {
     pub(in crate::sim) fn run_ai_espionage(&mut self, actor: usize) {
         if actor >= self.civilization_count
             || !self.player_alive(actor)
-            || !self.players[actor].ai
+            || !self.is_ai_controlled(actor)
             || !self.has_tech(actor, Tech::WRITING)
         {
             return;
@@ -1047,10 +1047,10 @@ fn espionage_test_game_with_map(map: crate::world::GeneratedMap) -> Simulation {
     game.players[1].known.extend([writing, Tech::ESPIONAGE]);
     game.players[HUMAN].gold = 20_000;
     game.players[1].gold = 20_000;
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.cities
         .iter_mut()
-        .filter(|city| city.owner == HUMAN || city.owner == 1)
+        .filter(|city| matches!(city.owner, HUMAN | 1))
         .for_each(|city| city.buildings.push(Building::INTELLIGENCE_AGENCY));
     game.make_diplomatic_contact(HUMAN, 1);
     game.diplomacy

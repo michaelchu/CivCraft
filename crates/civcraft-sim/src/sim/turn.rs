@@ -76,7 +76,7 @@ impl Simulation {
             let _profile = profiler.scope("turn.ai_worker_phase");
             ai_turn::run_worker_phase(self, owner);
             drop(_profile);
-            if self.players[owner].ai {
+            if self.is_ai_controlled(owner) {
                 let _profile = profiler.scope("turn.ai_last_activities");
                 ai_turn::run_last_activities(self, owner);
                 drop(_profile);
@@ -201,7 +201,7 @@ impl Simulation {
     /// unit activities, movement-point refresh, and visibility have updated.
     fn run_civilization_begin_phase_ai(&mut self) {
         for owner in self.campaign_civilizations() {
-            if self.players[owner].ai && ai_turn::plan_player(self, owner) {
+            if self.is_ai_controlled(owner) && ai_turn::plan_player(self, owner) {
                 ai_turn::prune_player_units(self);
             }
         }
@@ -319,7 +319,7 @@ mod tests {
         let rebel = game.players.len();
         game.split_civil_war(1);
         assert!(game.player_alive(rebel));
-        assert!(game.players[rebel].ai);
+        assert!(game.is_ai_controlled(rebel));
         game.enable_all_civilizations_as_ai();
         game.trace = trace::Collector::enabled(["military.*".to_owned()].into(), 1_000);
 

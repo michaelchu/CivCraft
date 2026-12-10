@@ -628,7 +628,7 @@ fn a_chosen_civilization_plays_the_human_seat() {
         .map(|player| player.civilization_id.as_deref())
         .collect();
     assert_eq!(ids, [Some("japan"), Some("rome")]);
-    assert!(!game.players[HUMAN].ai);
+    assert!(!game.is_ai_controlled(HUMAN));
 }
 
 fn campaign_at(difficulty: crate::rules::game_rules::Difficulty) -> Simulation {

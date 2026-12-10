@@ -429,7 +429,7 @@ impl Simulation {
                 continue;
             }
             // The AI prices a deal over its term, so it renegotiates then.
-            if self.players[owner].ai
+            if self.is_ai_controlled(owner)
                 && deal.has_payments()
                 && self.turn - deal.started >= DEAL_TURNS
             {
@@ -721,8 +721,7 @@ pub enum DealVerdict {
 
 impl Simulation {
     fn would_accept(&self, other: usize, offer: &TreatyOffer) -> bool {
-        other != HUMAN
-            && other < self.players.len()
+        self.computer_answers_for(other)
             && self.can_negotiate(other)
             && match offer.vassalage {
                 Some(terms) => {
@@ -752,7 +751,7 @@ impl Simulation {
         if self.would_accept(other, &offer) {
             return Some(offer);
         }
-        if offer.vassalage.is_some() || other == HUMAN || other >= self.players.len() {
+        if offer.vassalage.is_some() || !self.computer_answers_for(other) {
             return None;
         }
         offer.terms[0].gold = self.players[HUMAN].gold.max(0);

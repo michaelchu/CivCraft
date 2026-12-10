@@ -1,7 +1,7 @@
 //! Implements transports behavior within the movement subsystem.
 
 use super::super::military_observation;
-use super::{City, HUMAN, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
+use super::{City, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
 
@@ -210,7 +210,7 @@ impl Simulation {
     }
 
     pub(crate) fn can_unload_all(&self, carrier: &Unit) -> bool {
-        carrier.owner == HUMAN
+        self.is_viewer(carrier.owner)
             && self
                 .ruleset_transport_capacity(carrier.kind)
                 .is_ok_and(|capacity| capacity > 0)

@@ -217,7 +217,7 @@ impl Simulation {
 
     fn research_goal_for_target(&self, owner: usize) -> Tech {
         let goal = self.players[owner].research_goal;
-        if self.players[owner].ai && goal != Tech::UNSET {
+        if self.is_ai_controlled(owner) && goal != Tech::UNSET {
             let ferry_want = self.ferry_tech_want(owner, Tech::MAP_MAKING);
             if ferry_want > 0 && ferry_want as f32 > self.advisor_tech_want(owner, goal) {
                 return Tech::MAP_MAKING;
@@ -246,7 +246,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn select_ai_research(&mut self, owner: usize) -> (Tech, i32, i32) {
-        if !self.players[owner].ai {
+        if !self.is_ai_controlled(owner) {
             return (self.research_target(owner), 0, 0);
         }
         // Score vectors are indexed by serialized tech ID, including gaps in
@@ -374,7 +374,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn manage_ai_research(&mut self, owner: usize) {
-        if !self.players[owner].ai || owner == BARBARIANS {
+        if !self.is_ai_controlled(owner) || owner == BARBARIANS {
             return;
         }
         let (choice, want, current_want) = self.select_ai_research(owner);
@@ -775,7 +775,7 @@ impl Simulation {
         self.invalidate_stable_city_advice_for_owner(owner);
         let era_before = self.research_era(owner);
         let was_researching = self.players[owner].researching == tech;
-        if self.players[owner].ai && was_researching {
+        if self.is_ai_controlled(owner) && was_researching {
             self.ai
                 .memory
                 .free_bulbs
@@ -829,7 +829,7 @@ impl Simulation {
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
-        if self.players[owner].ai && was_researching {
+        if self.is_ai_controlled(owner) && was_researching {
             let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
             let next = self.post_discovery_ai_target(owner);
             self.choose_research_tech(owner, next, free);
@@ -980,7 +980,7 @@ impl Simulation {
                 research_observation::TechnologySource::FreeAdvance,
                 None,
             );
-            if was_researching && !self.players[owner].ai {
+            if was_researching && !self.is_ai_controlled(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);
                 self.choose_research_tech(owner, next, free);
@@ -1028,7 +1028,7 @@ impl Simulation {
                     );
                 }
             }
-            if !self.players[owner].ai {
+            if !self.is_ai_controlled(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);
                 self.choose_research_tech(owner, next, free);

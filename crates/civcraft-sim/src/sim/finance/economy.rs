@@ -11,8 +11,10 @@
 //! production completion, or research even when displayed totals look close.
 
 use crate::sim::CityId;
+#[cfg(test)]
+use crate::sim::HUMAN;
 use crate::sim::{
-    Building, City, EffectKind, Government, HUMAN, Simulation, Specialist, Tech, TradeShare, trace,
+    Building, City, EffectKind, Government, Simulation, Specialist, Tech, TradeShare, trace,
 };
 mod observation;
 

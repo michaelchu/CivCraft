@@ -9,7 +9,7 @@ use crate::sim::HUMAN;
 #[test]
 fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::War;
     relation.trust = [10_000; 2];
@@ -40,7 +40,7 @@ fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
 #[test]
 fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.diplomacy
         .relations
         .get_mut(&(HUMAN, 1))

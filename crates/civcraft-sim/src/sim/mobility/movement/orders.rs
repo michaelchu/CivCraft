@@ -45,7 +45,10 @@ impl Simulation {
             if valid.contains(&id) {
                 continue;
             }
-            let Some(unit) = self.unit_by_id(id).filter(|unit| unit.owner == HUMAN) else {
+            let Some(unit) = self
+                .unit_by_id(id)
+                .filter(|unit| self.is_viewer(unit.owner))
+            else {
                 continue;
             };
             if unit.kind.is_fixed_wing_aircraft() {
@@ -196,7 +199,7 @@ impl Simulation {
         let orders: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| unit.owner == HUMAN && unit.order.is_some())
+            .filter(|unit| self.is_viewer(unit.owner) && unit.order.is_some())
             .map(|unit| (unit.id, unit.order.unwrap()))
             .collect();
         for (id, order) in orders {
@@ -341,7 +344,10 @@ impl Simulation {
     pub(in crate::sim) fn continue_player_gotos(&mut self) {
         let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<UnitId>> = BTreeMap::new();
         for (id, goal) in self.goto_orders.iter() {
-            let Some(unit) = self.unit_by_id(id).filter(|unit| unit.owner == HUMAN) else {
+            let Some(unit) = self
+                .unit_by_id(id)
+                .filter(|unit| self.is_viewer(unit.owner))
+            else {
                 continue;
             };
             let position = (unit.x, unit.y);

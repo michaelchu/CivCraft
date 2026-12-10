@@ -230,7 +230,7 @@ impl Simulation {
         let nearest = self
             .cities
             .iter()
-            .filter(|city| city.owner == HUMAN)
+            .filter(|city| self.is_viewer(city.owner))
             .min_by_key(|city| self.map_distance(city.x, city.y, x, y));
         let (food, shields, gold) = if let Some(city) = nearest {
             let celebrating = self.base_city_celebrating(city);
@@ -379,7 +379,7 @@ impl Simulation {
         observed: &ObservedCity,
     ) -> RenderedCityView {
         let city = &observed.city;
-        let (growth, production) = if city.owner == HUMAN {
+        let (growth, production) = if self.is_viewer(city.owner) {
             let forecast = self.city_forecast(city);
             let capacity = Self::growth_box(city.size);
             let surplus = forecast.food_surplus(city.size, forecast.support.food);
@@ -445,7 +445,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
-            celebrating: city.owner == HUMAN && self.city_records.is_celebrating(city.id),
+            celebrating: self.is_viewer(city.owner) && self.city_records.is_celebrating(city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
             harbor: city.buildings.contains(&Building::HARBOR),
             barracks: city.buildings.contains(&Building::BARRACKS),

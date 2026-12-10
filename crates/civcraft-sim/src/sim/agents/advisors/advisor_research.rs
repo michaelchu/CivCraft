@@ -14,7 +14,7 @@ use crate::sim::CityId;
 
 impl Simulation {
     pub(in crate::sim) fn advisor_tech_want(&self, owner: usize, tech: Tech) -> f32 {
-        if !self.players[owner].ai {
+        if !self.is_ai_controlled(owner) {
             return 0.0;
         }
         self.ai
@@ -114,7 +114,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn record_ai_first_activity_tech_wants(&mut self, owner: usize) {
-        if !self.players[owner].ai {
+        if !self.is_ai_controlled(owner) {
             return;
         }
         let cities: Vec<_> = self.player_cities_ordered(owner).cloned().collect();

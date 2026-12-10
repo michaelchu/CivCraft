@@ -280,7 +280,7 @@ impl ScenarioRun for Audit {
                 }
             }
         }
-        self.all_ai &= game.players().iter().take(4).all(|p| p.ai);
+        self.all_ai &= (0..4).all(|owner| game.is_ai_controlled(owner));
         if game.vassal_master(self.subject) == Some(self.master) {
             self.held_turns += 1;
             self.group_consistent &= !game.at_war(self.master, self.subject)

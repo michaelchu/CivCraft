@@ -223,7 +223,7 @@ impl Simulation {
                 continue;
             }
             for (owner, other) in [(a, b), (b, a)] {
-                if !self.players[owner].ai || owner == BARBARIANS || other == BARBARIANS {
+                if !self.is_ai_controlled(owner) || owner == BARBARIANS || other == BARBARIANS {
                     continue;
                 }
                 let side = usize::from(owner > other);

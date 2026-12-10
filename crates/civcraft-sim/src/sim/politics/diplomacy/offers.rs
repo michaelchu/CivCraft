@@ -29,6 +29,12 @@ impl Simulation {
         self.diplomatic_meeting_possible(HUMAN, other)
     }
 
+    /// Whether the computer answers the viewer's treaty dialog for `other`:
+    /// a seated player other than the viewer that no person controls.
+    pub(in crate::sim) fn computer_answers_for(&self, other: usize) -> bool {
+        !self.is_viewer(other) && other < self.players.len() && !self.is_human_controlled(other)
+    }
+
     pub(crate) fn treaty_trade_technologies(&self, seller: usize, buyer: usize) -> Vec<Tech> {
         Tech::all()
             .filter(|&tech| self.tech_sell_price(seller, buyer, tech).is_some())
@@ -43,7 +49,7 @@ impl Simulation {
             .iter()
             .filter(|city| {
                 city.owner == seller
-                    && (seller == HUMAN || self.tile(city.x, city.y).known_by[receiver])
+                    && (self.is_viewer(seller) || self.tile(city.x, city.y).known_by[receiver])
                     && !city.has_building(Building::PALACE)
                     && !city.has_building(Building::FORBIDDEN_PALACE)
             })
@@ -52,7 +58,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
-        if other == HUMAN || other >= self.players.len() || !self.can_negotiate(other) {
+        if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
         }
         if offer.terms[0].gold > self.players[HUMAN].gold {
@@ -100,8 +106,7 @@ impl Simulation {
     /// Takes what the offer asks of `other` whatever they think of the price,
     /// as long as the terms are valid. They resent being forced.
     pub(in crate::sim) fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
-        if other == HUMAN
-            || other >= self.players.len()
+        if !self.computer_answers_for(other)
             || !self.can_negotiate(other)
             || offer.pact.is_some()
             || offer.vassalage.is_some()
@@ -419,7 +424,7 @@ impl Simulation {
         }
         let mut gifts = Vec::new();
         for (side, (owner, other)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
-            if !self.players[owner].ai {
+            if !self.is_ai_controlled(owner) {
                 continue;
             }
             let (mut balance, mut gift) = self.ai_treaty_clause_balance(
@@ -534,7 +539,7 @@ impl Simulation {
         };
         let after = pact.unwrap_or_else(|| self.pact(a, b));
         if after == Pact::Peace {
-            let proposer = if a == HUMAN { b } else { a };
+            let proposer = if self.is_viewer(a) { b } else { a };
             let recipient = if proposer == a { b } else { a };
             offer.terms = self.technology_exchange_terms(proposer, recipient, after);
         }
@@ -574,7 +579,7 @@ impl Simulation {
 
     pub(in crate::sim) fn advance_diplomatic_offers_for(&mut self, owner: usize) {
         self.advance_vassal_negotiations_for(owner);
-        if owner == BARBARIANS || !self.players[owner].ai || !self.player_alive(owner) {
+        if owner == BARBARIANS || !self.is_ai_controlled(owner) || !self.player_alive(owner) {
             return;
         }
         let contacts: Vec<_> = (0..self.players.len())
@@ -624,6 +629,7 @@ impl Simulation {
                 .relations
                 .entry(Self::relation_key(owner, other))
                 .or_default();
+            let other_ai = self.is_ai_controlled(other);
             let memory = self
                 .ai
                 .memory
@@ -643,14 +649,14 @@ impl Simulation {
             {
                 continue;
             }
-            if !self.players[other].ai
+            if !other_ai
                 && self.diplomacy.relations[&Self::relation_key(owner, other)]
                     .offer
                     .is_some()
             {
                 continue;
             }
-            if memory.spam > 0 && self.players[other].ai {
+            if memory.spam > 0 && other_ai {
                 continue;
             }
             if memory.spam == 0 {
@@ -704,14 +710,14 @@ impl Simulation {
                 Pact::Peace => memory.asked_peace,
                 Pact::War => 0,
             };
-            if !self.players[other].ai && asked > 0 {
+            if !self.is_ai_controlled(other) && asked > 0 {
                 continue;
             }
             let offer = TreatyOffer {
                 pact: Some(pact),
                 ..TreatyOffer::default()
             };
-            if !self.players[other].ai {
+            if !self.is_ai_controlled(other) {
                 let memory = self
                     .ai
                     .memory
@@ -736,7 +742,7 @@ impl Simulation {
                 self.contacted_pact(owner, other),
                 Some(&offer),
             );
-            if !self.players[other].ai {
+            if !self.is_ai_controlled(other) {
                 self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer.clone());
                 let what = pact.name().to_lowercase();
                 self.add_event(format!("{} offers {what}.", self.players[owner].name));

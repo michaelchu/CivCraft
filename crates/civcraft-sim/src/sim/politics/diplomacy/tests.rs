@@ -207,7 +207,7 @@ fn friendly_ui_fixture_offers_peace_and_clears_it_once_accepted() {
 #[test]
 fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
@@ -250,7 +250,7 @@ fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
 #[test]
 fn human_controlled_slot_zero_still_receives_pending_offers() {
     let mut game = war_planning_game();
-    assert!(!game.players[HUMAN].ai);
+    assert!(!game.is_ai_controlled(HUMAN));
     game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
@@ -625,7 +625,7 @@ fn ruleset_ai_rejects_city_clauses_at_war_and_keeps_two_cities() {
 #[test]
 fn multiple_city_clauses_transfer_when_the_recipient_accepts() {
     let mut game = war_planning_game();
-    game.players[1].ai = false;
+    game.players[1].control = crate::sim::ControlMode::Inert;
     for (x, y) in [(14, 24), (16, 24)] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game.create_city(1, x, y);

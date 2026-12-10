@@ -279,7 +279,7 @@ impl ScenarioRun for CampaignAudit {
     }
 
     fn observe_turn(&mut self, game: &Simulation, completed_turns: u32) -> Value {
-        self.human_seat &= !game.players()[HUMAN].ai;
+        self.human_seat &= game.is_human_controlled(HUMAN);
         self.complete_trace &= game.trace().dropped() == 0;
         let cities: Vec<_> = game
             .cities_owned_by(HUMAN)

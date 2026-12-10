@@ -959,7 +959,7 @@ fn ai_city_that_cannot_build_its_item_switches_to_something_buildable() {
     // build no units; with no technology few buildings are open either.
     game.players[1].name = "Atlantis".into();
     game.players[1].civilization_id = Some("atlantis".into());
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.create_city(1, 20, 24);
     let id = game.cities[0].id;
     assert!(!game.unit_available(1, UnitKind::Warrior));
@@ -985,7 +985,7 @@ fn ai_fallback_is_coinage_when_nothing_else_is_buildable() {
     game.cities.clear();
     game.players[1].name = "Atlantis".into();
     game.players[1].civilization_id = Some("atlantis".into());
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.create_city(1, 20, 24);
     let city = game.cities[0].clone();
     assert_eq!(

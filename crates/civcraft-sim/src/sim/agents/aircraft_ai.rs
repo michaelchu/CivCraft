@@ -70,7 +70,7 @@ impl Simulation {
             (other < 64 && ((war_mask >> other) & 1) != 0)
                 || (other >= 64 && self.at_war(plane.owner, other))
         };
-        if !self.players[plane.owner].ai && !self.tile(x, y).known_by[plane.owner]
+        if !self.is_ai_controlled(plane.owner) && !self.tile(x, y).known_by[plane.owner]
             || self.any_unit_at(x, y, |u| !at_war_owner(u.owner))
             || self
                 .city_at_cached(x, y)
@@ -1252,7 +1252,7 @@ impl Simulation {
     }
 
     fn ai_assign_air_superiority(&mut self, aircraft: &Unit) -> bool {
-        if !self.players[aircraft.owner].ai || !self.can_set_air_superiority(aircraft) {
+        if !self.is_ai_controlled(aircraft.owner) || !self.can_set_air_superiority(aircraft) {
             return false;
         }
         if !self.ai_base_needs_cap(aircraft.owner, (aircraft.x, aircraft.y)) {
@@ -1296,9 +1296,7 @@ impl Simulation {
     /// adjacent C2C3 action range, so scan the unit's legal firing radius
     /// before its normal movement/guard task consumes the turn.
     pub(in crate::sim) fn run_ai_bombard(&mut self, unit: &Unit) -> bool {
-        if !self.players.get(unit.owner).is_some_and(|player| player.ai)
-            || !self.can_begin_bombard(unit)
-        {
+        if !self.is_ai_controlled(unit.owner) || !self.can_begin_bombard(unit) {
             return false;
         }
         let (_, war_mask, _) = self.pact_masks(unit.owner);
@@ -1373,7 +1371,7 @@ impl Simulation {
     /// this deliberately does not turn an aircraft into a ground-style
     /// artillery unit.
     pub(in crate::sim) fn run_ai_bombard_approach(&mut self, unit: &Unit) -> bool {
-        if !self.players.get(unit.owner).is_some_and(|player| player.ai)
+        if !self.is_ai_controlled(unit.owner)
             || unit.kind.fuel_capacity() > 0
             || !self.can_begin_bombard(unit)
             || !(0..self.players.len())

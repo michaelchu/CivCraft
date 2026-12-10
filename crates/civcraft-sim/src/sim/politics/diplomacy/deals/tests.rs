@@ -14,9 +14,7 @@ fn trading_game(copies: i32) -> Simulation {
         tile.road = false;
         tile.railroad = false;
     }
-    for player in &mut game.players {
-        player.ai = false;
-    }
+    game.inert_opponents();
     for (x, y) in route_between_capitals(&game) {
         road(&mut game, x, y, None);
     }
@@ -466,8 +464,8 @@ fn distrusted_side_cannot_pay_over_time_but_can_swap_once() {
 
 fn market(copies: i32) -> Simulation {
     let mut game = trading_game(copies);
-    game.players[HUMAN].ai = true;
-    game.players[1].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
@@ -502,7 +500,7 @@ fn ai_swaps_spare_luxuries() {
 #[test]
 fn ai_offers_the_human_per_turn_terms_to_accept() {
     let mut game = market(2);
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     // Nothing else to offer first.
     game.players[1].known = game.players[HUMAN].known.clone();
     game.advance_proactive_trades_for(1);
@@ -516,7 +514,7 @@ fn ai_offers_the_human_per_turn_terms_to_accept() {
 #[test]
 fn meeting_lists_spare_resources_only_between_connected_capitals() {
     let mut game = trading_game(2);
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
     let view = game.diplomacy_meeting_view(1, None).unwrap();
     assert_eq!(view.sides[0].luxuries, [Resource::Wine]);
@@ -553,7 +551,7 @@ fn meeting_lists_running_deals_with_turns_left() {
 /// We want 100 of their gold and hold less than that.
 fn asking_for_gold() -> (Simulation, TreatyOffer) {
     let mut game = trading_game(1);
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 40;
     game.players[1].gold = 500;
     game.diplomacy.deals.income.insert(HUMAN, 20);
@@ -623,7 +621,7 @@ fn ai_pays_nothing_up_front_for_a_resource() {
 #[test]
 fn ai_ends_a_deal_once_its_term_is_over() {
     let mut game = witnessed_deal();
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.turn += DEAL_TURNS - 1;
     game.advance_deals_for(1);
     assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
@@ -636,7 +634,7 @@ fn ai_ends_a_deal_once_its_term_is_over() {
 #[test]
 fn war_on_a_vassal_breaks_deals_with_its_master() {
     let mut game = witnessed_deal();
-    game.players[2].ai = true;
+    game.players[2].control = crate::sim::ControlMode::Ai;
     game.players[1].known.push(Tech::FEUDALISM);
     for _ in 0..6 {
         game.spawn_unit(1, UnitKind::ModernArmor, 12, 23);
@@ -666,7 +664,7 @@ fn paying_five_if_ended(game: &mut Simulation) {
 fn a_demand_takes_what_the_price_would_not() {
     let mut game = trading_game(1);
     game.players[HUMAN].gold = 100;
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     let mut offer = TreatyOffer::default();
     offer.terms[1] = Concessions::default().set_gold(40);
     let before = game.players[1].gold;

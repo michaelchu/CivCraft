@@ -104,10 +104,8 @@ fn selected_ruleset_hunter_role_dispatches_existing_hunter_management() {
     sim.cities.clear();
     sim.ai.hunter_targets.clear();
     sim.ai.previous_naval_positions.clear();
-    for player in &mut sim.players {
-        player.ai = false;
-    }
-    sim.players[1].ai = true;
+    sim.inert_opponents();
+    sim.players[1].control = crate::sim::ControlMode::Ai;
     sim.sign_pact(1, HUMAN, Pact::War);
     sim.flatten_terrain(Terrain::Grassland);
     let start = (20, 30);

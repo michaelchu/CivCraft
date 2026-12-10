@@ -986,6 +986,42 @@ fn ai_artillery_bombards_a_known_hostile_terrain_improvement() {
     assert!(!game.tile(tx, ty).mine);
 }
 
+/// AD-6: an AI-controlled slot 0 aims by what its nation knows, like every
+/// other AI (see the slot-1 case above), not by the viewer's live sight.
+#[test]
+fn ai_controlled_slot_zero_bombards_a_known_tile_like_other_ais() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.enable_all_civilizations_as_ai();
+    // A target the slot-0 nation knows but the viewer does not see now.
+    let (sx, sy, tx, ty) = (0..game.map_wrap.width())
+        .filter_map(|sx| {
+            let (tx, ty) = game.map_wrap.offset(sx, 20, 2, 0)?;
+            (!game.human_sees_at(tx, ty)).then_some((sx, 20, tx, ty))
+        })
+        .next()
+        .unwrap();
+    for (x, y) in [(sx, sy), (tx, ty)] {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).base = None;
+    }
+    game.tile_mut(tx, ty).owner = Some(1);
+    game.tile_mut(tx, ty).known_by.set(HUMAN, true);
+    game.tile_mut(tx, ty).road = true;
+    game.tile_mut(tx, ty).mine = true;
+    game.sign_pact(HUMAN, 1, Pact::War);
+    let artillery = game.spawn_unit(HUMAN, UnitKind::Artillery, sx, sy);
+    assert!(!game.human_sees_at(tx, ty));
+
+    let actor = game.unit_by_id(artillery).unwrap().clone();
+    assert!(game.can_bombard_tile(&actor, tx, ty));
+    game.random.native = None;
+    game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, tx, ty);
+    assert!(game.run_ai_bombard(&actor));
+    assert!(!game.tile(tx, ty).road);
+}
+
 fn city_bombard_setup() -> (Simulation, UnitId, i32, i32) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -1165,7 +1201,7 @@ fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.base = None;

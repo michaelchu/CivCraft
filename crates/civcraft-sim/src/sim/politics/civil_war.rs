@@ -1,8 +1,8 @@
 //! Civil war and civilization split resolution.
 
 use super::{
-    Building, City, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS, Player, Simulation, Tech,
-    TreatyMap, lifecycle, research_observation,
+    Building, City, ControlMode, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS, Player,
+    Simulation, Tech, TreatyMap, lifecycle, research_observation,
 };
 use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::RulesetData;
@@ -105,7 +105,7 @@ impl Simulation {
             future_techs: original.future_techs,
             research: 0,
             last_science: 0,
-            ai: true,
+            control: ControlMode::Ai,
         };
         self.players.push(rebel_player);
         for tech in self.players[rebel]

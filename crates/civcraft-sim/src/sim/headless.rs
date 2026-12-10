@@ -1,12 +1,12 @@
 //! Small control surface for deterministic, headless campaign runs.
 
-use super::Simulation;
+use super::{ControlMode, Simulation};
 
 impl Simulation {
     /// Treat every active civilization as computer controlled for simulation runs.
     pub fn enable_all_civilizations_as_ai(&mut self) {
         for owner in self.campaign_civilizations() {
-            self.players[owner].ai = true;
+            self.players[owner].control = ControlMode::Ai;
         }
     }
 

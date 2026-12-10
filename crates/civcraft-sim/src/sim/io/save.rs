@@ -123,7 +123,7 @@ impl Simulation {
                 || !game
                     .cities
                     .iter()
-                    .any(|city| city.id == id && city.owner == HUMAN)
+                    .any(|city| city.id == id && game.is_viewer(city.owner))
         }) {
             return Err(invalid("Invalid city governor settings"));
         }
