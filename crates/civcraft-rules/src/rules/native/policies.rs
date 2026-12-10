@@ -3,7 +3,7 @@
 use super::{OnceLock, technologies};
 
 pub use crate::rules::policies::{
-    DiplomacyCatalog, FaithDefinition, GovernmentSituationCatalog, NegotiationPolicy,
+    ClausePolicy, DiplomacyCatalog, FaithDefinition, GovernmentSituationCatalog, NegotiationPolicy,
     RelationshipPolicy, ReligionCatalog, StrategyCatalog, VassalageCatalog,
 };
 

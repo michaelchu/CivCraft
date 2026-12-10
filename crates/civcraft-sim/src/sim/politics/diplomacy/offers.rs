@@ -7,9 +7,6 @@ use super::{
     BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer,
 };
 
-/// Trust lost for a demand, granted or not.
-const DEMAND_RESENTMENT: i32 = 3000;
-
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
         self.relations
@@ -115,7 +112,11 @@ impl Simulation {
         let key = Self::relation_key(HUMAN, other);
         if let Some(relation) = self.diplomacy.relations.get_mut(&key) {
             let love = &mut relation.trust[usize::from(other > HUMAN)];
-            *love = love.saturating_sub(DEMAND_RESENTMENT);
+            *love = love.saturating_sub(
+                crate::rules::native::diplomacy()
+                    .negotiations
+                    .demand_resentment,
+            );
         }
         let name = self.players[other].name.clone();
         self.add_event(if yielded {

@@ -144,11 +144,14 @@ Civ III pollution model, gold rush at zero shields) are recorded in
 [`AGENTS.md`](../AGENTS.md) under "Recorded exceptions: Conquests mechanics
 without a definite number (2026-12-10)".
 
-Diplomacy policy parameters (AI negotiation valuations) live directly in
-`crates/civcraft-rules/src/rules/policies.rs`. Treaty-clause valuations and
-validation live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs`,
-as the AGENTS.md exception "Civ III treaty clauses and espionage unlock"
-records.
+Diplomacy policy parameters live directly in `default_diplomacy()` in
+`crates/civcraft-rules/src/rules/policies.rs`: the AI negotiation valuations
+(`NegotiationPolicy`, including the trust a demand costs) and the treaty-clause
+valuations (`ClausePolicy`: embargo, passage, alliance, protection, contact and
+worker prices). The clause logic that reads them (valuation, validation and
+execution) stays in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs`,
+and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
+"Civ III treaty clauses and espionage unlock" records.
 
 ## Supported states
 
