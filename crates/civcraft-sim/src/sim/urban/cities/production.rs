@@ -579,7 +579,7 @@ impl City {
             let previous_food = self.food;
             let overflow = (self.food - capacity).max(0);
             self.size += 1;
-            self.specialists[2] += 1; // Native default specialist before growth CM.
+            *self.entertainers_mut() += 1; // Native default specialist before growth CM.
             let new_capacity = Simulation::growth_box(self.size);
             self.food = if rapture_growth {
                 // city_increase_size() retains the old food stock on rapture,

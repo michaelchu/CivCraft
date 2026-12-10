@@ -81,7 +81,7 @@ impl Simulation {
             // The native AI counts unhappy and angry citizens by nationality,
             // then adds entertainers because it prefers a police unit to the
             // luxury specialist. CivCraft's city model has aggregate moods.
-            let martless_unhappy = unhappy + angry + city.specialists[2].max(0);
+            let martless_unhappy = unhappy + angry + city.entertainers().max(0);
             let candidates: Vec<_> = self
                 .tile_units_ordered(city.x, city.y)
                 .filter(|unit| {

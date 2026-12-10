@@ -5,7 +5,7 @@ use crate::sim::drive::Drive;
 use crate::{
     rules::Tech,
     sim::{
-        AiBuildChoice, Government, Pact, Production, Simulation, UnitKind,
+        AiBuildChoice, Government, Pact, Production, Simulation, TradeShare, UnitKind,
         fixtures::{WorldBuilder, funding_campaign_fixture},
     },
     world::topology::offset_native_by_map,
@@ -30,8 +30,8 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     peace.manage_ai_taxes(1);
     game.sign_pact(1, 2, Pact::War);
     game.manage_ai_taxes(1);
-    let funded_war =
-        game.players()[1].rates == peace.players()[1].rates && game.players()[1].rates[0] > 0;
+    let funded_war = game.players()[1].rates == peace.players()[1].rates
+        && game.players()[1].rates[TradeShare::Science] > 0;
     let mut preparation = original.clone();
     WorldBuilder::new(&mut preparation).production_stock(
         home,
@@ -54,7 +54,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let purchase_funded = quoted > 0
         && rich.rates == native
         && poor.required_income > 0
-        && poor.rates[1] >= rich.rates[1];
+        && poor.rates[TradeShare::Tax] >= rich.rates[TradeShare::Tax];
     let mut upkeep = original.clone();
     let home = upkeep.cities()[0].id;
     for _ in 0..7 {

@@ -9,6 +9,7 @@ use super::{
     HUMAN, Simulation,
 };
 use crate::sim::upkeep::UnitUpkeep;
+use crate::sim::{TradeShare, output_slot};
 
 // common/aicore/cm.c:estimate_fitness and compare_tile_type_by_fitness.
 pub(super) fn cm_estimated_fitness(
@@ -18,17 +19,18 @@ pub(super) fn cm_estimated_fitness(
     factors: [i32; 6],
 ) -> f64 {
     let mut outputs = raw.map(f64::from);
-    let trade = (outputs[2] * f64::from(bonuses[2]) / 100.0) as i32;
-    for (rate, index) in rates.into_iter().zip([5, 3, 4]) {
-        outputs[index] += f64::from(rate * trade) / 100.0;
+    let trade =
+        (outputs[output_slot::TRADE] * f64::from(bonuses[output_slot::TRADE]) / 100.0) as i32;
+    for share in TradeShare::ALL {
+        outputs[output_slot::of_trade_share(share)] += f64::from(rates[share] * trade) / 100.0;
     }
-    for index in 0..6 {
+    for index in 0..output_slot::COUNT {
         outputs[index] *= f64::from(bonuses[index]) / 100.0;
     }
-    (0..6)
+    (0..output_slot::COUNT)
         .map(|index| outputs[index] * f64::from(factors[index]))
         .sum::<f64>()
-        + outputs[4]
+        + outputs[output_slot::LUXURY]
 }
 
 pub(super) fn cm_compare_types(
@@ -186,9 +188,9 @@ impl CmTradeCache {
         super::CityManagerCandidateTrade {
             rates: self.rates,
             citizens: [
-                partial.production[5].wrapping_add(raw_offset),
-                partial.production[3].wrapping_add(raw_offset),
-                partial.production[4].wrapping_add(raw_offset),
+                partial.production[output_slot::SCIENCE].wrapping_add(raw_offset),
+                partial.production[output_slot::GOLD].wrapping_add(raw_offset),
+                partial.production[output_slot::LUXURY].wrapping_add(raw_offset),
             ],
             rules,
             religion_outputs: self.religion_outputs,
@@ -423,21 +425,21 @@ impl Simulation {
         });
         let by_stat = std::array::from_fn(|output| {
             let trade_bonus = match output {
-                5 => rates[0],
-                3 => rates[1],
-                4 => rates[2],
+                output_slot::SCIENCE => rates[TradeShare::Science],
+                output_slot::GOLD => rates[TradeShare::Tax],
+                output_slot::LUXURY => rates[TradeShare::Lux],
                 _ => 0,
             } as f64
-                * f64::from(bonuses[2])
+                * f64::from(bonuses[output_slot::TRADE])
                 / 100.0;
             let mut order: Vec<_> = (0..production.len())
                 .filter(|&index| depth[index] < citizens)
                 .collect();
             order.sort_by(|&a, &b| {
-                let value_a =
-                    f64::from(production[a][output]) + trade_bonus * f64::from(production[a][2]);
-                let value_b =
-                    f64::from(production[b][output]) + trade_bonus * f64::from(production[b][2]);
+                let value_a = f64::from(production[a][output])
+                    + trade_bonus * f64::from(production[a][output_slot::TRADE]);
+                let value_b = f64::from(production[b][output])
+                    + trade_bonus * f64::from(production[b][output_slot::TRADE]);
                 if value_a != value_b {
                     ((value_b - value_a) as i32).cmp(&0)
                 } else {
@@ -465,16 +467,16 @@ impl Simulation {
                 let center_surplus =
                     self.city_manager_center_yields(city).0 - city.size * Self::citizen_food_cost();
                 let needed = Self::growth_box(city.size) - city.food;
-                settings.minimum[0] = if center_surplus <= 0 {
+                settings.minimum[output_slot::FOOD] = if center_surplus <= 0 {
                     center_surplus
                 } else if needed <= 0 {
                     0
                 } else {
                     let mut workers = citizens;
                     let mut maximum = center_surplus;
-                    for &kind in &lattice.by_stat[0] {
+                    for &kind in &lattice.by_stat[output_slot::FOOD] {
                         let count = workers.min(lattice.capacity[kind] as usize);
-                        maximum += count as i32 * lattice.production[kind][0];
+                        maximum += count as i32 * lattice.production[kind][output_slot::FOOD];
                         workers -= count;
                         if workers == 0 {
                             break;
@@ -503,12 +505,12 @@ impl Simulation {
                 0 => [i32::from(!full), 1, 0, -CM_INFINITY, 0, 0],
                 1 => [0, 0, 0, -CM_INFINITY, 0, 0],
                 2 => [
-                    original[0].min(0),
-                    original[1].min(0),
-                    original[2].min(0),
+                    original[output_slot::FOOD].min(0),
+                    original[output_slot::SHIELD].min(0),
+                    original[output_slot::TRADE].min(0),
                     -CM_INFINITY,
-                    original[4].min(0),
-                    original[5].min(0),
+                    original[output_slot::LUXURY].min(0),
+                    original[output_slot::SCIENCE].min(0),
                 ],
                 _ => [-CM_INFINITY; 6],
             };
@@ -580,14 +582,22 @@ impl Simulation {
         // completions into a synthetic citizen_base, then set_city_production.
         let (food, shield, trade) = self.finalize_city_outputs_cached(
             city,
-            (raw[0] + center.0, raw[1] + center.1, raw[2] + center.2),
+            (
+                raw[output_slot::FOOD] + center.0,
+                raw[output_slot::SHIELD] + center.1,
+                raw[output_slot::TRADE] + center.2,
+            ),
             output_rules,
         );
         let [science, gold, luxury] = self.split_city_trade_from_citizens_cached(
             city,
             trade,
             self.players[city.owner].rates,
-            [raw[5], raw[3], raw[4]],
+            [
+                raw[output_slot::SCIENCE],
+                raw[output_slot::GOLD],
+                raw[output_slot::LUXURY],
+            ],
             &output_rules.trade,
             [
                 self.religion.religion_output(city, "Science"),
@@ -737,9 +747,9 @@ impl Simulation {
                 let output = self.city_manager_candidate_outputs(
                     &candidate,
                     (
-                        current.production[0].wrapping_add(raw_offset) + center.0,
-                        current.production[1].wrapping_add(raw_offset) + center.1,
-                        current.production[2].wrapping_add(raw_offset) + center.2,
+                        current.production[output_slot::FOOD].wrapping_add(raw_offset) + center.0,
+                        current.production[output_slot::SHIELD].wrapping_add(raw_offset) + center.1,
+                        current.production[output_slot::TRADE].wrapping_add(raw_offset) + center.2,
                     ),
                     route_income,
                     trade,
@@ -753,7 +763,7 @@ impl Simulation {
                     initial.building_upkeep,
                 );
                 if output.disorder {
-                    min_luxury = surplus[4]
+                    min_luxury = surplus[output_slot::LUXURY]
                         + happy_cost
                             * (candidate.specialists.iter().sum::<i32>() - max_content).max(0)
                         + 1;
@@ -829,8 +839,8 @@ impl Simulation {
                         factors[output] > 0 && production[output] > best.production[output]
                     });
                 let specialists = partial.counts[lattice.groups.len()..].iter().sum::<i32>();
-                let luxury =
-                    production[4] + happy_cost * (specialists + partial.idle - max_content).max(0);
+                let luxury = production[output_slot::LUXURY]
+                    + happy_cost * (specialists + partial.idle - max_content).max(0);
                 #[cfg(test)]
                 if luxury < min_luxury {
                     disorder_prunes.set(disorder_prunes.get() + 1);
@@ -953,7 +963,7 @@ impl Simulation {
             if missing > 0 {
                 displaced.push(city.id);
             }
-            self.cities[index].specialists[2] += missing as i32;
+            *self.cities[index].entertainers_mut() += missing as i32;
             self.cities[index].worked_tiles = tiles;
         }
         // citytools founding/transfer arranges the event city before thawing
@@ -995,9 +1005,9 @@ impl Simulation {
             let surplus = self.city_manager_surplus(&city, &forecast);
             // daicity.c:CITY_EMERGENCY or a full granary, not an arbitrary
             // low-food threshold or unconditional optimization every phase.
-            if surplus[1] >= 0
+            if surplus[output_slot::SHIELD] >= 0
                 && !forecast.disorder
-                && city.food + surplus[0] >= 0
+                && city.food + surplus[output_slot::FOOD] >= 0
                 && city.food != Self::growth_box(city.size)
             {
                 continue;
@@ -1034,7 +1044,7 @@ impl Simulation {
                     .position(|&worked| worked == tile)
                 {
                     self.cities[donor_index].worked_tiles.remove(worker);
-                    self.cities[donor_index].specialists[2] += 1;
+                    *self.cities[donor_index].entertainers_mut() += 1;
                     occupied.remove(&tile);
                 }
             }
@@ -1134,7 +1144,7 @@ impl Simulation {
         let city = &self.cities[index];
         if let Some(tile) = city.worked_tiles.iter().position(|&pos| pos == (x, y)) {
             self.cities[index].worked_tiles.remove(tile);
-            self.cities[index].specialists[2] += 1;
+            *self.cities[index].entertainers_mut() += 1;
         } else {
             let Some(specialist) = [2, 0, 1, 3, 4]
                 .into_iter()
@@ -1190,7 +1200,7 @@ impl Simulation {
                 city.worked_tiles.push(pos);
                 occupied.insert(pos);
             }
-            city.specialists[2] += city.tile_workers() - city.worked_tiles.len() as i32;
+            *city.entertainers_mut() += city.tile_workers() - city.worked_tiles.len() as i32;
         }
     }
 }

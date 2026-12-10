@@ -98,7 +98,7 @@ impl Simulation {
         }
         let (_, final_unhappy, _) = self.city_feelings(city, luxury);
         let max_converted = final_unhappy;
-        let entertainers = city.specialists[2];
+        let entertainers = city.entertainers();
         let supported = self
             .units
             .iter()

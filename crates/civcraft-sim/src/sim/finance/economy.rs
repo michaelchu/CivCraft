@@ -10,7 +10,9 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
-use super::{Building, City, EffectKind, Government, HUMAN, Simulation, Tech, trace};
+use super::{
+    Building, City, EffectKind, Government, HUMAN, Simulation, Specialist, Tech, TradeShare, trace,
+};
 mod observation;
 
 mod city_manager;
@@ -96,20 +98,13 @@ impl City {
         self.buildings.contains(&building)
     }
 
+    /// Citizens in governor specialist slot `index` (see [`Specialist::index`]).
     pub(crate) fn specialist_count(&self, index: usize) -> i32 {
-        match index {
-            0..=2 => self.specialists[index],
-            3..=4 => self.extra_specialists[index - 3],
-            _ => 0,
-        }
+        Specialist::from_index(index).map_or(0, |specialist| self.specialist(specialist))
     }
 
     pub(in crate::sim) fn specialist_count_mut(&mut self, index: usize) -> Option<&mut i32> {
-        match index {
-            0..=2 => Some(&mut self.specialists[index]),
-            3..=4 => Some(&mut self.extra_specialists[index - 3]),
-            _ => None,
-        }
+        Specialist::from_index(index).map(|specialist| self.specialist_mut(specialist))
     }
 
     pub(crate) fn total_specialists(&self) -> i32 {
@@ -117,11 +112,11 @@ impl City {
     }
 
     pub(crate) fn policemen(&self) -> i32 {
-        self.extra_specialists[0]
+        self.specialist(Specialist::Policeman)
     }
 
     pub(crate) fn civil_engineers(&self) -> i32 {
-        self.extra_specialists[1]
+        self.specialist(Specialist::CivilEngineer)
     }
 }
 
@@ -304,23 +299,23 @@ impl Simulation {
         rates: [i32; 3],
     ) -> [i32; 3] {
         let government = self.players[city.owner].government;
-        let specialist_output = |index, specialist, output_type| {
-            city.specialists[index]
+        let specialist_output = |specialist: Specialist, rule_name, output_type| {
+            city.specialist(specialist)
                 * self.city_rule_effect(
                     city,
                     EffectKind::SpecialistOutput,
                     None,
                     Some(output_type),
-                    Some(specialist),
+                    Some(rule_name),
                     false,
                     government,
                     None,
                 )
         };
         let citizens = [
-            specialist_output(0, "Scientist", "Science"),
-            specialist_output(1, "Taxman", "Gold"),
-            specialist_output(2, "Elvis", "Luxury"),
+            specialist_output(Specialist::Scientist, "Scientist", "Science"),
+            specialist_output(Specialist::Taxman, "Taxman", "Gold"),
+            specialist_output(Specialist::Entertainer, "Elvis", "Luxury"),
         ];
         self.split_city_trade_from_citizens(city, trade, rates, citizens)
     }
@@ -354,7 +349,7 @@ impl Simulation {
             None,
         ) > 0
         {
-            output[1] += self.city_rule_effect(
+            output[TradeShare::Tax] += self.city_rule_effect(
                 city,
                 EffectKind::MakeContent,
                 None,
@@ -383,8 +378,8 @@ impl Simulation {
             output[index] = (i64::from(output[index]) * i64::from(bonus) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         }
-        output[0] += self.religion.religion_output(city, "Science");
-        output[1] += self.religion.religion_output(city, "Gold");
+        output[TradeShare::Science] += self.religion.religion_output(city, "Science");
+        output[TradeShare::Tax] += self.religion.religion_output(city, "Gold");
         output
     }
 
@@ -405,14 +400,14 @@ impl Simulation {
         for (value, citizen_output) in output.iter_mut().zip(citizens) {
             *value += citizen_output;
         }
-        output[1] += cache.happiness_to_gold;
+        output[TradeShare::Tax] += cache.happiness_to_gold;
         for (index, value) in output.iter_mut().enumerate() {
             *value += cache.output_additions[index];
             *value = (i64::from(*value) * i64::from(cache.output_bonuses[index]) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         }
-        output[0] += religion_outputs[0];
-        output[1] += religion_outputs[1];
+        output[TradeShare::Science] += religion_outputs[0];
+        output[TradeShare::Tax] += religion_outputs[1];
         output
     }
 

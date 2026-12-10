@@ -17,7 +17,8 @@ mod units;
 pub use crate::world::TerrainBase;
 pub use crate::world::{Resource, Terrain};
 pub use entities::{
-    City, CultureBuildingAge, Player, Production, Unit, UnitOrder, UnitState, WorkKind,
+    City, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit, UnitOrder,
+    UnitState, WorkKind, output_slot,
 };
 pub use terrain::Tile;
 pub(in crate::sim) use terrain::TileYieldState;

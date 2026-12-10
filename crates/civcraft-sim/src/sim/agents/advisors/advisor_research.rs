@@ -225,7 +225,7 @@ impl Simulation {
         value += (luxury_weight * forecast.luxury) as f32;
         value += (science_weight * forecast.gross_science) as f32;
         let gold = forecast.gross_gold - forecast.building_upkeep;
-        let tax = self.players[city.owner].rates[1];
+        let tax = self.players[city.owner].rates[crate::sim::TradeShare::Tax];
         if tax > 50 {
             value = (f64::from(value) + f64::from(gold * TRADE_WEIGHT * (tax - 40)) / 14.0) as f32;
         } else {

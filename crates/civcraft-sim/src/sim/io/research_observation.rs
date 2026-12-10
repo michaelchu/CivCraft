@@ -310,7 +310,7 @@ impl Simulation {
                         goal_technology_id: valid(p.research_goal),
                         progress: p.research,
                         cost: valid(p.researching).map(|_| self.target_cost(owner, p.researching)),
-                        science_rate_percent: p.rates[0],
+                        science_rate_percent: p.rates[crate::sim::TradeShare::Science],
                         science_output: ledger.and_then(|l| l.output.get(&owner).cloned()),
                         totals: ledger.map(|l| l.totals.get(&owner).cloned().unwrap_or_default()),
                     }

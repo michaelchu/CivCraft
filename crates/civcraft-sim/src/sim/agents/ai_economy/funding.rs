@@ -1,6 +1,6 @@
 //! Bounded cash funding over native tax advice. War status alone is not a bill.
 use super::super::{Production, ai_strategy};
-use super::{Simulation, Tech, trace};
+use super::{Simulation, Tech, TradeShare, trace};
 use serde::Serialize;
 
 pub struct MilitaryNeed {
@@ -173,8 +173,10 @@ impl Simulation {
         };
         let denominator = (strategy.science + cash_priority).max(1) * 10;
         let refill_science_floor =
-            ((native_rates[0] * strategy.science + denominator - 1) / denominator * 10)
-                .min(native_rates[0]);
+            ((native_rates[TradeShare::Science] * strategy.science + denominator - 1)
+                / denominator
+                * 10)
+                .min(native_rates[TradeShare::Science]);
         let mut maximum_tax = native_rates;
         let available = maximum_tax[0].min(maxrate - maximum_tax[1]);
         maximum_tax[0] -= available;

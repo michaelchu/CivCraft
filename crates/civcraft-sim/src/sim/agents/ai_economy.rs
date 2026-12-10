@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use super::{Building, Terrain, UnitKind};
-use super::{Government, Simulation, Tech, trace};
+use super::{Government, Simulation, Tech, TradeShare, trace};
 mod funding;
 
 // dai/default/daihand.c:dai_manage_taxes, Normal/Civ2Civ3 configuration.
@@ -40,76 +40,77 @@ fn remaining(rates: [i32; 3]) -> i32 {
     (100 - rates.iter().sum::<i32>()).max(0)
 }
 
-fn allocate_remaining(rates: &mut [i32; 3], maxrate: i32, order: [usize; 3]) {
-    for index in order {
-        rates[index] = maxrate.min(rates[index] + remaining(*rates));
+fn allocate_remaining(rates: &mut [i32; 3], maxrate: i32, order: [TradeShare; 3]) {
+    for share in order {
+        rates[share] = maxrate.min(rates[share] + remaining(*rates));
     }
 }
 
 fn native_tax_decision(budget: TaxBudget) -> TaxDecision {
+    use TradeShare::{Lux, Science, Tax};
     let maxrate = budget.maxrate.clamp(34, 100);
     // Civ2Civ3 has no Rapture_Grow effect, so the CM celebration branch
     // never runs and adv->celebrate remains FALSE. The native prospective
     // celebration reserve still applies, even though that branch is skipped.
     let reserve_turns = RESERVE_TURNS + (RAPTURE_DELAY + 1) * 3;
     let mut result = Simulation::distribute_trade(budget.trade, budget.saved);
-    let delta_tax = result[1] - budget.expenses - budget.income;
+    let delta_tax = result[Tax] - budget.expenses - budget.income;
     let mut tax_minimum = None;
     let mut tax_balance = None;
     let mut rates = [maxrate, (100 - maxrate * 2).max(0), 0];
-    rates[2] = 100 - rates[0] - rates[1];
-    while rates[1] <= maxrate && rates[0] >= 0 && rates[2] >= 0 {
+    rates[Lux] = 100 - rates[Science] - rates[Tax];
+    while rates[Tax] <= maxrate && rates[Science] >= 0 && rates[Lux] >= 0 {
         result = Simulation::distribute_trade(budget.trade, rates);
-        let balance = result[1] - budget.expenses - delta_tax * DELTA_TAX_PERCENT / 100;
+        let balance = result[Tax] - budget.expenses - delta_tax * DELTA_TAX_PERCENT / 100;
         let minimum = -(budget.gold / reserve_turns);
         if tax_minimum.is_none() && balance > minimum {
-            tax_minimum = Some(rates[1]);
+            tax_minimum = Some(rates[Tax]);
         }
         if budget.expenses == 0 || balance > 0 {
-            if budget.gold < budget.gold_reserve && rates[1] < maxrate {
-                rates[1] += 10;
-                if rates[2] > 0 {
-                    rates[2] -= 10;
+            if budget.gold < budget.gold_reserve && rates[Tax] < maxrate {
+                rates[Tax] += 10;
+                if rates[Lux] > 0 {
+                    rates[Lux] -= 10;
                 } else {
-                    rates[0] -= 10;
+                    rates[Science] -= 10;
                 }
             }
-            tax_balance = Some(rates[1]);
+            tax_balance = Some(rates[Tax]);
             break;
         }
-        rates[1] += 10;
-        if rates[2] > 0 {
-            rates[2] -= 10;
+        rates[Tax] += 10;
+        if rates[Lux] > 0 {
+            rates[Lux] -= 10;
         } else {
-            rates[0] -= 10;
+            rates[Science] -= 10;
         }
     }
     let tax_minimum = tax_minimum.unwrap_or(maxrate);
 
     // Native code deliberately retains the FINAL TAX LOOP distribution
     // here, rather than recomputing it with the saved original rates.
-    let delta_science = result[0] - budget.science_upkeep - budget.last_science;
+    let delta_science = result[Science] - budget.science_upkeep - budget.last_science;
     let mut science_minimum = None;
     let mut science_balance = None;
     rates = [(100 - maxrate * 2).max(0), maxrate, 0];
-    rates[2] = 100 - rates[0] - rates[1];
-    while rates[0] <= maxrate && rates[1] >= 0 && rates[2] >= 0 {
+    rates[Lux] = 100 - rates[Science] - rates[Tax];
+    while rates[Science] <= maxrate && rates[Tax] >= 0 && rates[Lux] >= 0 {
         result = Simulation::distribute_trade(budget.trade, rates);
         let balance =
-            result[0] - budget.science_upkeep - delta_science * DELTA_SCIENCE_PERCENT / 100;
+            result[Science] - budget.science_upkeep - delta_science * DELTA_SCIENCE_PERCENT / 100;
         let minimum = -(budget.bulbs / reserve_turns);
         if science_minimum.is_none() && balance > minimum {
-            science_minimum = Some(rates[0]);
+            science_minimum = Some(rates[Science]);
         }
         if budget.science_upkeep == 0 || balance > 0 {
-            science_balance = Some(rates[0]);
+            science_balance = Some(rates[Science]);
             break;
         }
-        rates[0] += 10;
-        if rates[2] > 0 {
-            rates[2] -= 10;
+        rates[Science] += 10;
+        if rates[Lux] > 0 {
+            rates[Lux] -= 10;
         } else {
-            rates[1] -= 10;
+            rates[Tax] -= 10;
         }
     }
     let science_minimum = science_minimum.unwrap_or(maxrate);
@@ -117,32 +118,32 @@ fn native_tax_decision(budget: TaxBudget) -> TaxDecision {
     rates = [0; 3];
     match (tax_balance, science_balance) {
         (Some(tax), Some(science)) if tax + science <= 100 => {
-            rates[0] = science;
-            rates[1] = tax;
+            rates[Science] = science;
+            rates[Tax] = tax;
         }
         (_, Some(science)) => {
-            rates[0] = science;
-            rates[1] = maxrate.min(remaining(rates));
+            rates[Science] = science;
+            rates[Tax] = maxrate.min(remaining(rates));
         }
         (Some(tax), None) => {
-            rates[1] = tax;
-            rates[0] = maxrate.min(remaining(rates));
+            rates[Tax] = tax;
+            rates[Science] = maxrate.min(remaining(rates));
         }
         (None, None) if !budget.wants_science || budget.war_footing => {
-            rates[1] = maxrate;
-            rates[0] = maxrate.min(remaining(rates));
+            rates[Tax] = maxrate;
+            rates[Science] = maxrate.min(remaining(rates));
         }
         (None, None) => {
-            rates[0] = maxrate.max(science_minimum);
-            rates[1] = maxrate.min(remaining(rates));
+            rates[Science] = maxrate.max(science_minimum);
+            rates[Tax] = maxrate.min(remaining(rates));
         }
     }
     let order = if !budget.wants_science {
-        [1, 2, 0]
+        [Tax, Lux, Science]
     } else if budget.war_footing {
-        [1, 0, 2]
+        [Tax, Science, Lux]
     } else {
-        [0, 1, 2]
+        [Science, Tax, Lux]
     };
     allocate_remaining(&mut rates, maxrate, order);
     debug_assert_eq!(rates.iter().sum::<i32>(), 100);

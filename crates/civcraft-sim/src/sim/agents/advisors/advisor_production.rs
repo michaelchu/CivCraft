@@ -365,7 +365,7 @@ impl Simulation {
         // advisor. An entertainer also justifies a police unit even when the
         // present assignment has already removed the city's unhappiness.
         let (_, unhappy, _) = self.city_feelings(city, self.city_forecast(city).luxury);
-        f64::from(amount.min(unhappy + city.specialists[2]) * 35)
+        f64::from(amount.min(unhappy + city.entertainers()) * 35)
     }
 
     pub(super) fn native_city_defense_danger(assessment: GuardCityAssessment, surplus: i32) -> i32 {

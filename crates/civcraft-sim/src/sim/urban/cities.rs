@@ -205,7 +205,7 @@ impl Simulation {
         let city = &mut self.cities[index];
         city.size += population;
         city.add_citizen_nationality(unit.nationality, population);
-        city.specialists[2] += population;
+        *city.entertainers_mut() += population;
         city.food = city
             .food
             .max(percent_of(Self::growth_box(city.size), retained));
