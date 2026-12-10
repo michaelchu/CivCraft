@@ -17,15 +17,16 @@ pub(crate) use actions::UiAction;
 mod autosave;
 mod turn_processing;
 pub(crate) use autosave::AutosaveWriter;
+mod sound;
+pub(in crate::client) use sound::audio;
 #[cfg(feature = "desktop-audio")]
-mod amb;
+pub(in crate::client) use sound::audio_assets;
+// Only era_splash's tests decode through the client namespace.
+#[cfg(all(test, feature = "desktop-audio"))]
+pub(in crate::client) use sound::audio_codecs;
+pub(in crate::client) use sound::unit_sound;
 mod asset_error;
 mod assets;
-mod audio;
-#[cfg(feature = "desktop-audio")]
-mod audio_assets;
-#[cfg(feature = "desktop-audio")]
-mod audio_codecs;
 mod media;
 mod sprite_metadata;
 mod unit_media;
@@ -93,7 +94,6 @@ mod ui;
 mod ui_review;
 mod unit_actions;
 mod unit_animation_pacing;
-mod unit_sound;
 mod unit_text;
 mod view_text;
 use modes::{Overlay, TargetingMode};

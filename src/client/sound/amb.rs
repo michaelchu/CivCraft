@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 /// Reads the timed WAV cue names from Civ III's PRGM/KMAP/MIDI AMB container.
-pub(super) fn read_amb_cues(path: &Path) -> Result<Vec<(f64, String)>, String> {
+pub(in crate::client) fn read_amb_cues(path: &Path) -> Result<Vec<(f64, String)>, String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let mut offset = 0;
     let mut wav_names = Vec::new();

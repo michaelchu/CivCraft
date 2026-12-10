@@ -116,7 +116,7 @@ fn decode_mp3_to_wav(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(wav)
 }
 
-pub(super) fn decode_to_wav(path: &Path, bytes: &[u8]) -> AssetResult<Vec<u8>> {
+pub(in crate::client) fn decode_to_wav(path: &Path, bytes: &[u8]) -> AssetResult<Vec<u8>> {
     decode_format(path, bytes).map_err(|e| AssetError::decode(path, e))
 }
 fn decode_format(path: &Path, bytes: &[u8]) -> Result<Vec<u8>, String> {
@@ -226,7 +226,7 @@ fn pcm_wav(rate: u32, channels: u16, samples: &[i16]) -> Result<Vec<u8>, String>
     Ok(wav)
 }
 
-pub(super) fn concatenate_wav_clips(clips: &[Vec<u8>]) -> AssetResult<(Vec<u8>, f32)> {
+pub(in crate::client) fn concatenate_wav_clips(clips: &[Vec<u8>]) -> AssetResult<(Vec<u8>, f32)> {
     concatenate_wav_data(clips)
         .map_err(|e| AssetError::decode(Path::new("<Ancient intro clips>"), e))
 }
@@ -296,15 +296,15 @@ mod tests {
         for (name, bytes) in [
             (
                 "tone.mp3",
-                include_bytes!("../../tests/fixtures/audio/tone.mp3").as_slice(),
+                include_bytes!("../../../tests/fixtures/audio/tone.mp3").as_slice(),
             ),
             (
                 "tone.ogg",
-                include_bytes!("../../tests/fixtures/audio/tone.ogg").as_slice(),
+                include_bytes!("../../../tests/fixtures/audio/tone.ogg").as_slice(),
             ),
             (
                 "tone.oga",
-                include_bytes!("../../tests/fixtures/audio/tone.ogg").as_slice(),
+                include_bytes!("../../../tests/fixtures/audio/tone.ogg").as_slice(),
             ),
         ] {
             let wav = decode_to_wav(Path::new(name), bytes).unwrap();

@@ -191,7 +191,7 @@ mod tests {
         let path = root.join("tone.mp3");
         std::fs::write(
             &path,
-            include_bytes!("../../../tests/fixtures/audio/tone.mp3"),
+            include_bytes!("../../../../tests/fixtures/audio/tone.mp3"),
         )
         .unwrap();
         let media = MediaResolver::new(vec![root.clone()]);

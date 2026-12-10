@@ -12,7 +12,7 @@ use std::{
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum AudioBus {
+pub(in crate::client) enum AudioBus {
     Music,
     Sfx,
     Ui,
@@ -20,7 +20,7 @@ pub(super) enum AudioBus {
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct AudioCue {
+pub(in crate::client) struct AudioCue {
     pub path: String,
     pub bus: AudioBus,
     pub looped: bool,
@@ -117,7 +117,7 @@ struct Catalog {
     cues: HashMap<String, AudioCue>,
 }
 #[derive(Clone)]
-pub(super) struct AudioLibrary {
+pub(in crate::client) struct AudioLibrary {
     pub media: Arc<MediaResolver>,
     cues: HashMap<String, AudioCue>,
     defaults: HashMap<String, String>,
@@ -189,7 +189,7 @@ impl AudioLibrary {
     }
 }
 
-pub(super) struct AudioAssetLoader {
+pub(in crate::client) struct AudioAssetLoader {
     pub library: Arc<AudioLibrary>,
     decoded: HashMap<PathBuf, Sound>,
 }
