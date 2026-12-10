@@ -144,13 +144,16 @@ order differs by seed.
 1. **Done: root cleanup.** `sim.rs` holds only module wiring, the struct, its constructor
    and accessors; the combat-odds and start-shuffle RNG helpers moved to `combat_rules` and
    `random_state`.
-2. **Directory grouping, no visibility changes** (was step 3; now first because it is
-   purely mechanical and branches are few). Move the ~104 flat `sim/*.rs` files under
-   subsystem folders: `world/`, `rules/{movement,combat,cities,economy,research,diplomacy,
-   religion}`, `ai/{advisors,strategy,…}`, `presentation/`, `client/` (client_api +
-   client_views + ui_review + review), `io/` (save + trace + observation). Real moves, no
-   `#[path]`; one folder per commit; `git mv` so history follows. Do it with no other sim
-   branch open (a move conflicts with every edit to the moved file).
+2. **Done (2026-12-09): directory grouping.** 97 of the flat `sim/*.rs` files (with their
+   `foo/` folders) moved by `git mv` into eleven group folders, one commit each, every commit
+   compiling in all three configurations (workspace all-targets, headless, `-p civcraft-sim`
+   all-targets). Final layout in "Step 2 layout" below; commits: `4b0f879b` state/, `49ed9d1e` environment/, `12ed87c7` mobility/, `64cd1684` unit/, `b8950a45` military/, `44dd4a0c` urban/, `d3945ca0` finance/, `44a0c6af` politics/, `106fc3c1` science/, `dad5e72f` agents/, `dbd61bad` io/, plus a doc
+   commit for `sim.rs` (`4862134b`). No module was renamed, no visibility widened, no
+   `#[path]`. Verified: fmt, clippy (workspace and headless), `cargo test --workspace
+   --all-targets` and `--doc` (golden save bytes unchanged), and `split-baseline.sh compare`
+   against a release build of `6b437557` (seeds 42, 7, 99, army-combat, air-warfare,
+   nuclear-warfare all identical). `client`, `client_api`, `client_views`, `ui_review`,
+   `review` and `presentation` stayed at the root for step 3.
 3. **Extract the read/command client layer as `civcraft-sim-client`** (new first crate cut,
    was "optionally later"). `client_api` + `client` (1.0k lines) and `client_views/` (4.1k)
    are a leaf: core references them only from `sim.rs`, `raze.rs`, `presentation.rs` and a
@@ -223,7 +226,7 @@ order differs by seed.
 
 ## Step 2 layout
 
-Proposed 2026-12-09 from the real `use`/call picture of `crates/civcraft-sim/src/sim/`, not
+Implemented 2026-12-09 (commits in step 2 above), proposed from the real `use`/call picture of `crates/civcraft-sim/src/sim/`, not
 from the sketch in step 2 (which had `client/` and `rules/*` folders; the client layer waits
 for step 3, and `rules/*` would have been seven thin folders). Eleven groups, none with a
 single file. A `foo.rs` + `foo/` pair moves together, keeping its module name; **no module is
@@ -250,7 +253,8 @@ modules (`tests`, `research_phase_tests`, `roster_actions_tests`).
 
 Mechanics (no behavior change, no module renames):
 - Each group is a `sim/<group>.rs` file declaring its modules as `pub(in crate::sim) mod`
-  (`pub mod` where the module was `pub`) and starting with `use super::*;`. Moved files keep
+  (`pub mod` where the module was `pub`) and starting with `use super::*;`. (Visibility paths
+  that named a moved module, `pub(in crate::sim::diplomacy)`, gained the group segment.) Moved files keep
   their `use super::...` / `super::super::...` lines: the group re-imports the whole `sim`
   namespace, so those paths still resolve to the same items. No visibility is widened;
   `pub(super)` items of a moved file become `pub(in crate::sim)`, which is what they meant.

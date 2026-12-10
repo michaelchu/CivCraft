@@ -63,7 +63,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - **29 files ≥ 1,000 LOC** (25 production, 4 test), led by: [`sim/aviation/tests.rs`](../crates/civcraft-sim/src/sim/aviation/tests.rs) (3,044), [`sim/movement/tests.rs`](../crates/civcraft-sim/src/sim/movement/tests.rs) (2,001), [`sim/aviation.rs`](../crates/civcraft-sim/src/sim/aviation.rs) (1,994), [`sim/action_rules/requirements.rs`](../crates/civcraft-sim/src/sim/action_rules/requirements.rs) (1,979), [`src/client/presentation.rs`](../src/client/presentation.rs) (1,923), [`mapgen/tests.rs`](../crates/civcraft-mapgen/src/mapgen/tests.rs) (1,827), [`sim/movement_rules.rs`](../crates/civcraft-sim/src/sim/movement_rules.rs) (1,808), [`sim/movement.rs`](../crates/civcraft-sim/src/sim/movement.rs) (1,805), [`sim/movement/combat.rs`](../crates/civcraft-sim/src/sim/movement/combat.rs) (1,625), [`sim/economy/city_manager.rs`](../crates/civcraft-sim/src/sim/economy/city_manager.rs) (1,400), [`src/client.rs`](../src/client.rs) (1,390), [`sim/advisors/advisor_production.rs`](../crates/civcraft-sim/src/sim/advisors/advisor_production.rs) (1,331).
   - [`crates/civcraft-sim/src/sim/`](../crates/civcraft-sim/src/sim/) has **104 top-level `.rs` files + 36 subdirectories** (140 flat peers) mixing core engine, AI, pathfinding, and client projections; [`src/client/`](../src/client/) has **73 top-level `.rs` files + 8 subdirectories** mixing media decoders, map rendering, advisor screens, and popups.
 - **Impact:** Medium | **Effort:** Medium–Large
-- **Status (2026-12-09, Batch 3):** Planned, not started. Grouping the flat `sim/*.rs` files into subsystem folders is step 2 of the revised [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md) (step 3 of the first version), best done when few other branches are open.
+- **Status (2026-12-09):** Sim half done. The flat `sim/*.rs` files now live in eleven subsystem folders (`state`, `environment`, `mobility`, `unit`, `military`, `urban`, `finance`, `politics`, `science`, `agents`, `io`), step 2 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the client layer stays at the root until step 3. The 29-large-file part and `src/client/` sprawl are unchanged.
 
 #### A3. Mixed module layouts (`mod.rs` vs `foo.rs + foo/`), 5 test conventions, and stray test-only files
 - **Locations:**
@@ -367,7 +367,7 @@ Split plan step 0 is done (`34900e30`): a save byte-identity test with a golden,
 Still open after Batch 6:
 
 - **A1:** the plan's steps 4 (optional sub-states) and 5 (explicit AI boundary), and the `Game` decomposition.
-- **A2:** subsystem folders (plan step 2).
+- **A2:** `src/client/` flat layout and the large files; the sim folders are done (plan step 2).
 - **C1 and C2:** `client_views` moves in plan step 3, which also shrinks the crate-wide `allow(dead_code)`; `ui_review` stays in core, so a narrower `cfg_attr` remains.
 - **D9:** the `civcraft-ai` crate (plan step 6) is skipped on the step 0 measurements; the client leaf crate (plan step 3) is the compile-time win to do first.
 - **B2:** a generic pathfinder is deliberately not planned.
