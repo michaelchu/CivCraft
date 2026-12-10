@@ -1,7 +1,7 @@
 //! Requirement, enabler and effect evaluator tests.
 
 use super::{
-    ActionEnabler, EffectContext, EffectKind, EffectRecord, EffectSet, Requirement,
+    ActionEnabler, ActionId, EffectContext, EffectKind, EffectRecord, EffectSet, Requirement,
     RequirementContext, RequirementEvaluationError, RequirementKind, RequirementRange,
     RequirementValue, RuleSourceLocation, RulesetData, action_enabled, effect_value,
     requirements_met,
@@ -101,17 +101,11 @@ fn indexed_campaign_actions_preserve_linear_lookup_results() {
         present: vec![],
         multiplier: None,
     };
-    for action in super::identifiers::ACTION_NAMES
-        .iter()
-        .copied()
-        .chain(["not an action"])
-    {
-        for name in [action.to_owned(), action.to_ascii_uppercase()] {
-            assert_eq!(
-                rules.action_enabled(&name, &context, &context),
-                action_enabled(&rules.action_enablers, &name, &context, &context)
-            );
-        }
+    for &action in ActionId::ALL {
+        assert_eq!(
+            rules.action_enabled(action, &context, &context),
+            action_enabled(&rules.action_enablers, action, &context, &context)
+        );
     }
 }
 
@@ -120,13 +114,13 @@ fn action_enablers_are_alternatives_with_actor_and_target_conjunctions() {
     let enablers = vec![
         ActionEnabler {
             rule_name: "requires_iron".to_owned(),
-            action: "Found City".to_owned(),
+            action: ActionId::FoundCity,
             actor_requirements: vec![req("Tech", "Iron Working", true)],
             target_requirements: vec![],
         },
         ActionEnabler {
             rule_name: "requires_writing".to_owned(),
-            action: "Found City".to_owned(),
+            action: ActionId::FoundCity,
             actor_requirements: vec![req("Tech", "Writing", true)],
             target_requirements: vec![req("Terrain", "Ocean", false)],
         },
@@ -146,24 +140,24 @@ fn action_enablers_are_alternatives_with_actor_and_target_conjunctions() {
         present: vec![],
         multiplier: None,
     };
-    for action in ["found city", "Build Road", "Not an action"] {
+    for action in [ActionId::FoundCity, ActionId::BuildRoad] {
         assert_eq!(
             indexed.action_enabled(action, &actor, &target),
             action_enabled(&enablers, action, &actor, &target)
         );
     }
     assert_eq!(
-        action_enabled(&enablers, "found city", &actor, &target),
+        action_enabled(&enablers, ActionId::FoundCity, &actor, &target),
         Ok(true)
     );
     assert_eq!(
-        action_enabled(&enablers, "Build Road", &actor, &target),
+        action_enabled(&enablers, ActionId::BuildRoad, &actor, &target),
         Ok(false)
     );
-    assert!(matches!(
-        action_enabled(&enablers, "Not an action", &actor, &target),
-        Err(super::ActionEvaluationError::UnknownAction(_))
-    ));
+    // Action names resolve case-insensitively, and an unknown name has no
+    // identifier at all, so it cannot reach the evaluator.
+    assert_eq!(ActionId::parse("found city"), Some(ActionId::FoundCity));
+    assert_eq!(ActionId::parse("Not an action"), None);
 }
 
 #[test]
@@ -216,13 +210,11 @@ fn campaign_enablers_name_known_actions() {
     let enablers = &RulesetData::campaign_default().action_enablers;
     assert_eq!(enablers.len(), 89);
     for enabler in enablers {
-        assert!(
-            super::identifiers::ACTION_NAMES
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(&enabler.action)),
-            "enabler {} names unknown action {:?}",
-            enabler.rule_name,
-            enabler.action
+        assert_eq!(
+            ActionId::parse(enabler.action.name()),
+            Some(enabler.action),
+            "enabler {}",
+            enabler.rule_name
         );
     }
 }

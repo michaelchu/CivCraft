@@ -2,6 +2,7 @@
 
 use super::super::{ACTIVITY_FACTOR, Contamination};
 use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecycle};
+use crate::rules::engine_rules::ActionId;
 
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
@@ -99,7 +100,7 @@ impl Simulation {
             return false;
         };
         if unit.transport.is_some()
-            || !self.action_available_fail_closed(unit_id, "Fortify", (unit.x, unit.y))
+            || !self.action_available_fail_closed(unit_id, ActionId::Fortify, (unit.x, unit.y))
         {
             return false;
         }

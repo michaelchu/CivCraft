@@ -5,7 +5,7 @@
 //! alternatives. The table is in the order the evaluator visits them.
 
 use super::{ActionEnabler, Requirement, RequirementKind, RequirementRange, RequirementValue};
-use super::{ResolvedRequirementValue, RuleSourceLocation};
+use super::{ActionId, LoadError, ResolvedRequirementValue, RuleSourceLocation};
 use RequirementKind::{
     Activity, Building, BuildingGenus, CityTile, DiplRel, DiplRelTileOther, Extra, ExtraFlag,
     MaxUnitsOnTile, MinHitPoints, MinMoveFrags, MinSize, Nation, NationGroup, PlayerState, Tech,
@@ -1084,23 +1084,46 @@ pub(super) fn requirements(label: &str, key: &str, reqs: &[Req]) -> Vec<Requirem
     built
 }
 
-/// The campaign's action enablers, in evaluation order.
-pub(super) fn campaign_action_enablers() -> Vec<ActionEnabler> {
-    ENABLERS
+/// The campaign's action enablers, in evaluation order. Each action name
+/// resolves to its [`ActionId`] here; an unknown name is a load error.
+pub(super) fn campaign_action_enablers() -> Result<Vec<ActionEnabler>, LoadError> {
+    resolve_enablers(ENABLERS)
+}
+
+fn resolve_enablers(enablers: &[Enabler]) -> Result<Vec<ActionEnabler>, LoadError> {
+    enablers
         .iter()
-        .map(|enabler| ActionEnabler {
-            rule_name: enabler.rule_name.to_owned(),
-            action: enabler.action.to_owned(),
-            actor_requirements: requirements(
-                &format!("enabler_{}", enabler.rule_name),
-                "actor_reqs",
-                enabler.actor,
-            ),
-            target_requirements: requirements(
-                &format!("enabler_{}", enabler.rule_name),
-                "target_reqs",
-                enabler.target,
-            ),
+        .map(|enabler| {
+            let label = format!("enabler_{}", enabler.rule_name);
+            let action = ActionId::parse(enabler.action).ok_or_else(|| LoadError {
+                file: Some("action_enablers.rs".into()),
+                section: Some(label.clone()),
+                key: Some("action".to_owned()),
+                line: None,
+                message: format!("unknown action {:?}", enabler.action),
+            })?;
+            Ok(ActionEnabler {
+                rule_name: enabler.rule_name.to_owned(),
+                action,
+                actor_requirements: requirements(&label, "actor_reqs", enabler.actor),
+                target_requirements: requirements(&label, "target_reqs", enabler.target),
+            })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{enabler, resolve_enablers};
+
+    /// A misspelled action fails the load instead of leaving the action
+    /// silently unavailable.
+    #[test]
+    fn an_unknown_enabler_action_is_a_load_error() {
+        let error = resolve_enablers(&[enabler("typo", "Unit Moove", &[], &[])]).unwrap_err();
+        assert_eq!(error.section.as_deref(), Some("enabler_typo"));
+        assert!(error.message.contains("Unit Moove"), "{}", error.message);
+        let resolved = resolve_enablers(&[enabler("move", "unit move", &[], &[])]).unwrap();
+        assert_eq!(resolved[0].action, super::ActionId::UnitMove);
+    }
 }

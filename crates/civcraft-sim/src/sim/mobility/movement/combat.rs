@@ -8,6 +8,7 @@ use super::{
     EffectKind, HUMAN, MovementRules, Simulation, Unit, UnitKind, VisualEvent,
     campaign_move_fragments, lifecycle,
 };
+use crate::rules::engine_rules::ActionId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PhysicalAttackResult {
@@ -118,7 +119,7 @@ impl Simulation {
         y: i32,
         attack: i32,
     ) -> i32 {
-        self.attack_power_against_with_base_for_action(attacker, x, y, attack, "Attack")
+        self.attack_power_against_with_base_for_action(attacker, x, y, attack, ActionId::Attack)
     }
 
     pub(in crate::sim) fn attack_power_against_with_base_for_action(
@@ -127,7 +128,7 @@ impl Simulation {
         x: i32,
         y: i32,
         attack: i32,
-        action: &str,
+        action: ActionId,
     ) -> i32 {
         let base_power = Self::attack_power_with_base(attacker, attack);
         let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
@@ -509,13 +510,13 @@ impl Simulation {
         self.physical_attack_stack_allowed_for_kind(attacker.kind, x, y)
     }
 
-    pub(in crate::sim) fn combat_action_for_unit(&self, attacker: &Unit) -> &'static str {
+    pub(in crate::sim) fn combat_action_for_unit(&self, attacker: &Unit) -> ActionId {
         if super::super::native_unit_rules::get(attacker.kind)
             .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::Missile)
         {
-            "Suicide Attack"
+            ActionId::SuicideAttack
         } else {
-            "Attack"
+            ActionId::Attack
         }
     }
 
@@ -603,11 +604,11 @@ impl Simulation {
                 self.combat_unit_can_exist_at_tile(unit, unit.x, unit.y)
                     && (self.action_available_for_unit_fail_closed(
                         unit,
-                        "Transport Deboard",
+                        ActionId::TransportDeboard,
                         (carrier.x, carrier.y),
                     ) || self.action_available_for_unit_fail_closed(
                         carrier,
-                        "Transport Unload",
+                        ActionId::TransportUnload,
                         (unit.x, unit.y),
                     ))
             }
@@ -785,7 +786,7 @@ impl Simulation {
             attacker.x,
             attacker.y,
             shooter.kind.bombard_strength(),
-            "Bombard",
+            ActionId::Bombard,
         );
         let defense = self.defense_power_against(&attacker, attacker.x, attacker.y, shooter.kind);
         if attack + defense > 0

@@ -5,6 +5,7 @@ use super::super::{
     Production, Resource, Tech, offset_native_by_map,
 };
 use super::*;
+use crate::rules::engine_rules::ActionId;
 use crate::rules::unit_capabilities::Capability;
 
 fn prepare_zoc_test_map(game: &mut Simulation) {
@@ -372,7 +373,7 @@ fn ranged_bombarder_can_fire_a_defensive_shot() {
         attacker_unit.x,
         attacker_unit.y,
         UnitKind::Cannon.bombard_strength(),
-        "Bombard",
+        ActionId::Bombard,
     );
     let defense = game.defense_power_against(
         &attacker_unit,
@@ -490,7 +491,7 @@ fn native_settlers_are_capture_targets() {
     assert!(
         game.action_available_for_unit_against_unit(
             game.unit_by_id(attacker).unwrap(),
-            "Capture Units",
+            ActionId::CaptureUnits,
             game.unit_by_id(settler).unwrap()
         )
         .unwrap()
@@ -650,7 +651,7 @@ fn capture_success_move_cost_uses_selected_effect_in_movement_fragments() {
         .moves_left = 18;
     let actor = game.unit_by_id(actor_id).unwrap().clone();
 
-    let cost = game.spend_action_success_move_cost(&actor, "Capture Units");
+    let cost = game.spend_action_success_move_cost(&actor, ActionId::CaptureUnits);
 
     assert_eq!(
         cost, 6,
@@ -796,10 +797,13 @@ fn combat_uses_the_selected_attack_action_and_skips_native_enslavement_rng() {
         unit.veteran_level = u8::MAX as usize;
     }
     let attacker_unit = game.unit_by_id(attacker).unwrap().clone();
-    assert_eq!(game.combat_action_for_unit(&attacker_unit), "Attack");
+    assert_eq!(
+        game.combat_action_for_unit(&attacker_unit),
+        ActionId::Attack
+    );
     assert_eq!(
         game.combat_action_for_unit(&game.make_unit(0, HUMAN, UnitKind::CruiseMissile, x, y)),
-        "Suicide Attack"
+        ActionId::SuicideAttack
     );
     let attack = game.attack_power_against(&attacker_unit, nx, ny);
     let defense = game.defense_power_against(

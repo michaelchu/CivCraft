@@ -8,6 +8,7 @@ use super::{
     BARBARIANS, Building, City, EffectKind, Government, HUMAN, Simulation, Tech, Unit, UnitKind,
     VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
 };
+use crate::rules::engine_rules::ActionId;
 
 mod production;
 use crate::rules::Genus;
@@ -222,7 +223,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn apply_combat_population_loss(&mut self, attacker: &Unit, x: i32, y: i32) {
-        self.apply_civilian_casualties(attacker, x, y, "Attack");
+        self.apply_civilian_casualties(attacker, x, y, ActionId::Attack);
     }
 
     pub(in crate::sim) fn reduce_city_population_from_bombard(
@@ -244,7 +245,13 @@ impl Simulation {
         true
     }
 
-    fn apply_civilian_casualties(&mut self, attacker: &Unit, x: i32, y: i32, action: &str) {
+    fn apply_civilian_casualties(
+        &mut self,
+        attacker: &Unit,
+        x: i32,
+        y: i32,
+        action: crate::rules::engine_rules::ActionId,
+    ) {
         let class = crate::sim::movement_rules::MovementRules::campaign()
             .unit_class_movement_data_for_kind(attacker.kind)
             .expect("campaign C2C3 unit class mapping is complete");
@@ -459,11 +466,11 @@ impl Simulation {
         &self,
         unit: &Unit,
         city: &City,
-    ) -> Option<&'static str> {
-        ["Conquer City Shrink", "Conquer City Shrink 2"]
+    ) -> Option<ActionId> {
+        [ActionId::ConquerCityShrink, ActionId::ConquerCityShrink2]
             .into_iter()
             .find(
-                |action| match self.action_available_for_unit_against_city(unit, action, city) {
+                |&action| match self.action_available_for_unit_against_city(unit, action, city) {
                     Ok(available) => available,
                     Err(error) => {
                         debug_assert!(false, "could not evaluate C2C3 action {action}: {error:?}");

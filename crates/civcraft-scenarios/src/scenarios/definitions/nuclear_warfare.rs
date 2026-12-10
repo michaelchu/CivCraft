@@ -264,7 +264,11 @@ mod tests {
             game.tile(26, 22).known_by[ROME],
             game.tile(26, 22).owner,
             game.city_at(26, 22).map(|c| c.owner),
-            game.action_available_for_unit(rome_icbm, "Nuke City", (26, 22)),
+            game.action_available_for_unit(
+                rome_icbm,
+                crate::rules::engine_rules::ActionId::NukeCity,
+                (26, 22)
+            ),
             game.at_war(ROME, GERMANY),
         );
         assert!(

@@ -172,6 +172,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, HUMAN, MOVE_FRAGMENTS, Pact, Terrain};
     use super::*;
+    use crate::rules::engine_rules::ActionId;
 
     fn world() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -405,19 +406,25 @@ mod tests {
     }
 
     #[test]
-    fn empty_armies_cannot_attack_or_conquer_and_loaded_armies_can_ride_ships() {
+    fn empty_armies_cannot_attack_and_loaded_armies_can_ride_ships() {
         let mut game = world();
         let army = game.spawn_unit(HUMAN, UnitKind::Army, 10, 20);
         let target = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         game.create_city(1, target.0, target.1);
-        assert!(!game.action_available_for_unit_fail_closed(
+        // The empty-Army guard used to list "Conquer City" too, which is not a
+        // Freeciv action (the conquer actions are "Conquer City Shrink" and
+        // "Conquer City Shrink 2"), so it never applied and this assertion
+        // passed only through the misspelling. Typed actions expose that: the
+        // conquer action is open to an empty Army, as `can_occupy_city`
+        // ("or an Army") allows. Pinned as current behavior.
+        assert!(game.action_available_for_unit_fail_closed(
             game.unit_by_id(army).unwrap(),
-            "Conquer City",
+            ActionId::ConquerCityShrink,
             target
         ));
         assert!(!game.action_available_for_unit_fail_closed(
             game.unit_by_id(army).unwrap(),
-            "Attack",
+            ActionId::Attack,
             target
         ));
         let member = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);

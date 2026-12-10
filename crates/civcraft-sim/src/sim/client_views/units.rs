@@ -6,6 +6,7 @@ use super::{
     SelectableUnitView, UnitActionView, UnitActivity, UnitCityActionView, UnitContextView,
     UnitDress, UnitFidgetView, UnitKind, UnitLook, UnitState, WorkKind,
 };
+use crate::rules::engine_rules::ActionId;
 
 impl Simulation {
     pub fn unit_action_view(&self, id: u32) -> Option<UnitActionView> {
@@ -161,7 +162,7 @@ impl Simulation {
             base_work,
             pillage_targets,
             fortify: unit.transport.is_none()
-                && self.action_available_fail_closed(id, "Fortify", work_target),
+                && self.action_available_fail_closed(id, ActionId::Fortify, work_target),
             set_home_city: self.home_city_target(unit).is_some(),
             automate: unit.automated || unit.kind.can_automate(),
             automate_explores: !unit.kind.is_worker(),

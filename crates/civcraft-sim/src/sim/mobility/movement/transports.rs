@@ -2,6 +2,7 @@
 
 use super::super::military_observation;
 use super::{City, HUMAN, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
+use crate::rules::engine_rules::ActionId;
 
 /// Boarding or leaving a transport on the unit's own tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +91,11 @@ impl Simulation {
                     && (ship.x, ship.y) == (unit.x, unit.y)
                     && self.can_board_ship(unit, ship)
             })
-            || !self.action_available_fail_closed(unit_id, "Transport Board", (unit.x, unit.y))
+            || !self.action_available_fail_closed(
+                unit_id,
+                ActionId::TransportBoard,
+                (unit.x, unit.y),
+            )
         {
             return false;
         }
@@ -120,7 +125,7 @@ impl Simulation {
             || !self.can_board_ship(passenger, ship)
             || self.best_defender_id(passenger, x, y).is_some()
             || !self.ai_guard_allows_step(passenger, (x, y))
-            || !self.action_available_fail_closed(unit_id, "Transport Embark", (x, y))
+            || !self.action_available_fail_closed(unit_id, ActionId::TransportEmbark, (x, y))
         {
             return false;
         }
@@ -179,7 +184,7 @@ impl Simulation {
             (can_exit
                 && self.action_available_for_unit_fail_closed(
                     unit,
-                    "Transport Deboard",
+                    ActionId::TransportDeboard,
                     (unit.x, unit.y),
                 ))
             .then_some(TransportAction::Deboard)
@@ -187,7 +192,7 @@ impl Simulation {
             (self.boarding_target(unit, unit.x, unit.y).is_some()
                 && self.action_available_for_unit_fail_closed(
                     unit,
-                    "Transport Board",
+                    ActionId::TransportBoard,
                     (unit.x, unit.y),
                 ))
             .then_some(TransportAction::Board)

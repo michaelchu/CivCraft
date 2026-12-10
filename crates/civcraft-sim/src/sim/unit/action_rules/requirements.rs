@@ -4,9 +4,9 @@ use super::{
     native_unit_capabilities, unit_class_flag, unit_class_rule_name, unit_has_class_flag,
     unit_type_flag,
 };
-use crate::rules::engine_rules::RequirementKind;
 #[cfg(test)]
 use crate::rules::engine_rules::effect_value;
+use crate::rules::engine_rules::{ActionId, RequirementKind};
 use crate::rules::engine_rules::{
     EffectContext, EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
     RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
@@ -34,7 +34,7 @@ pub struct SimulationRequirementContext<'a> {
     relation_target: Option<usize>,
     output_type: Option<&'a str>,
     specialist: Option<&'a str>,
-    action: Option<&'a str>,
+    action: Option<ActionId>,
     government: Option<crate::sim::Government>,
     granted_tech: Option<Tech>,
     celebrating: Option<bool>,
@@ -261,7 +261,7 @@ impl<'a> SimulationRequirementContext<'a> {
         self
     }
 
-    pub(crate) fn with_action(mut self, action: &'a str) -> Self {
+    pub(crate) fn with_action(mut self, action: ActionId) -> Self {
         self.action = Some(action);
         self
     }
@@ -1016,7 +1016,7 @@ impl SimulationRequirementContext<'_> {
         &self,
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
-        Self::local_name_matches(requirement, self.action)
+        Self::local_name_matches(requirement, self.action.map(ActionId::name))
     }
 
     fn effective_government(&self) -> crate::sim::Government {
@@ -1279,7 +1279,7 @@ impl SimulationRequirementContext<'_> {
         let ignore_non_defending_air = self.action.is_some_and(|action| {
             matches!(
                 action,
-                "Conquer City Shrink" | "Conquer City Shrink 2" | "Unit Move"
+                ActionId::ConquerCityShrink | ActionId::ConquerCityShrink2 | ActionId::UnitMove
             )
         });
         let count = self
@@ -1453,7 +1453,6 @@ fn runtime_building_for_name(name: &str) -> Option<Building> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::engine_rules::ActionEvaluationError;
     use crate::rules::engine_rules::extra_by_any_name;
     use crate::world::Terrain;
 
@@ -1883,12 +1882,12 @@ mod tests {
         let target = game.unit_by_id(target_id).unwrap().clone();
 
         assert!(
-            game.action_available_for_unit_against_unit(&actor, "Bombard", &target)
+            game.action_available_for_unit_against_unit(&actor, ActionId::Bombard, &target)
                 .unwrap()
         );
         assert!(
             !game
-                .action_available_for_unit(&actor, "Bombard", target_xy)
+                .action_available_for_unit(&actor, ActionId::Bombard, target_xy)
                 .unwrap()
         );
     }
@@ -1907,11 +1906,11 @@ mod tests {
 
         assert!(
             !game
-                .action_available_for_unit(&actor, "Nuke City", target_xy)
+                .action_available_for_unit(&actor, ActionId::NukeCity, target_xy)
                 .unwrap()
         );
         assert!(
-            game.action_available_for_unit_against_city(&actor, "Nuke City", city)
+            game.action_available_for_unit_against_city(&actor, ActionId::NukeCity, city)
                 .unwrap()
         );
     }
@@ -2015,14 +2014,9 @@ mod tests {
             context.is_present(&requirement),
             Err(RequirementEvaluationError::Unsupported { .. })
         ));
-        assert!(
-            game.action_available(worker_id, "Not an action", (10, 20))
-                .is_err()
-        );
-        assert!(matches!(
-            game.action_available(worker_id, "Not an action", (10, 20)),
-            Err(ActionEvaluationError::UnknownAction(_))
-        ));
+        // An unknown action name has no ActionId, so it cannot be evaluated
+        // (and so cannot be silently "not available"); the loader rejects it.
+        assert_eq!(ActionId::parse("Not an action"), None);
     }
 
     #[test]
@@ -2030,8 +2024,8 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, 10, 20);
         let unit = game.unit_by_id(id).unwrap();
-        let context =
-            SimulationRequirementContext::for_unit(&game, unit).with_action("Disband Unit Recover");
+        let context = SimulationRequirementContext::for_unit(&game, unit)
+            .with_action(ActionId::DisbandUnitRecover);
         assert_eq!(
             crate::rules::engine_rules::effect_value(
                 &RulesetData::campaign_default().effects,

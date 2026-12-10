@@ -15,6 +15,7 @@ use super::{
     City, EIGHT_WAY_DIRS, EffectKind, HUMAN, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
+use crate::rules::engine_rules::ActionId;
 use std::collections::BTreeMap;
 
 type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
@@ -985,13 +986,13 @@ impl Simulation {
         }
         // Action_Success_Actor_Move_Cost is expressed in movement fragments
         // and selected C2C3 charges six fragments for Capture Units.
-        self.spend_action_success_move_cost(actor, "Capture Units");
+        self.spend_action_success_move_cost(actor, ActionId::CaptureUnits);
         self.refresh_visibility();
         self.check_game_over();
         true
     }
 
-    fn spend_action_success_move_cost(&mut self, actor: &Unit, action: &str) -> i32 {
+    fn spend_action_success_move_cost(&mut self, actor: &Unit, action: ActionId) -> i32 {
         let cost = super::action_rules::SimulationRequirementContext::for_unit(self, actor)
             .with_action(action)
             .effect(EffectKind::ActionSuccessActorMoveCost);
@@ -1125,7 +1126,7 @@ impl Simulation {
             .collect::<Vec<_>>();
         !targets.is_empty()
             && targets.iter().any(|target| {
-                self.action_available_for_unit_against_unit(actor, "Capture Units", target)
+                self.action_available_for_unit_against_unit(actor, ActionId::CaptureUnits, target)
                     .unwrap_or(false)
             })
     }
@@ -1197,7 +1198,7 @@ impl Simulation {
                 self.transport_disembark_action_for_unit_fail_closed(&unit, (nx, ny))
                     .is_some()
             } else {
-                self.action_available_for_unit(&unit, "Unit Move", (nx, ny))
+                self.action_available_for_unit(&unit, ActionId::UnitMove, (nx, ny))
                     .is_ok_and(|available| available)
             }
         };
@@ -1362,7 +1363,7 @@ impl Simulation {
         ny: i32,
         cost: i32,
         facing: Option<u8>,
-        conquest_action: Option<&'static str>,
+        conquest_action: Option<ActionId>,
     ) -> bool {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.execute.enter_tile.city_action");
