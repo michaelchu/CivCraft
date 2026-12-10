@@ -3,11 +3,11 @@
 //! Saves encode the durable part of [`Simulation`] with the current binary
 //! format (`CIVCRAFT\0\x3C`). Runtime caches are excluded and reconstructed on load.
 
-use super::{
+use crate::sim::UnitId;
+use crate::sim::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
     Production, Simulation, Tech, UnitKind,
 };
-use crate::sim::UnitId;
 use bincode::Options;
 use std::{
     fs::{self, OpenOptions},
@@ -45,7 +45,7 @@ impl Simulation {
                 .as_deref()
                 .and_then(crate::rules::civilizations::by_id)
                 .map_or_else(|| player.name.clone(), |civ| civ.noun.clone()),
-            date: super::year_label(self.year),
+            date: crate::sim::year_label(self.year),
         }
     }
 

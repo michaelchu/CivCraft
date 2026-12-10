@@ -1,5 +1,5 @@
-use super::super::{Production, Resource, Terrain};
 use super::*;
+use crate::sim::{Production, Resource, Terrain};
 
 fn game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());

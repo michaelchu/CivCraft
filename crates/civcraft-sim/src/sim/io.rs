@@ -1,13 +1,9 @@
 //! Persistence and passive reporting: saves, traces and observation providers.
 //!
-//! Moved here from the flat `sim/` root; module names and paths are unchanged
-//! (`sim.rs` re-exports each module).
-
-#[allow(
-    clippy::wildcard_imports,
-    reason = "moved modules keep their `super::` paths, which now reach the sim namespace through this group"
-)]
-use super::*;
+//! Moved here from the flat `sim/` root; `sim.rs` re-exports each module.
+//! This group does not glob the sim namespace: its modules name siblings as
+//! `super::sibling` and everything else as `crate::sim::NAME` (B5, see
+//! `layering_tests.rs`).
 
 pub mod lifecycle;
 pub mod military_observation;

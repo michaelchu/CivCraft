@@ -1,7 +1,8 @@
 //! Run-local, passive lifecycle accounting. Never serialized into campaigns.
-use super::{City, Simulation, Unit, UnitKind, trace};
+use super::trace;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{City, Simulation, Unit, UnitKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 

@@ -1,16 +1,16 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
-use super::super::{
+use crate::sim::{
     Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
     MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile,
     Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
     religion, settlement, trade_routes,
 };
-use super::super::{
+use crate::sim::{CityId, UnitId};
+use crate::sim::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
     random_state::RandomState,
 };
-use crate::sim::{CityId, UnitId};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -50,9 +50,9 @@ struct SavedCore<'a> {
     notifications: Cow<'a, [notifications::Notification]>,
     next_notification_id: u64,
     game_over: Cow<'a, Option<String>>,
-    game_result: Option<super::super::GameResult>,
-    conquests: Cow<'a, super::super::raze::Conquests>,
-    outbreaks: Cow<'a, [super::super::Outbreak]>,
+    game_result: Option<crate::sim::GameResult>,
+    conquests: Cow<'a, crate::sim::raze::Conquests>,
+    outbreaks: Cow<'a, [crate::sim::Outbreak]>,
     climate_pressure: Cow<'a, [ClimatePressure; 2]>,
 }
 
@@ -202,7 +202,7 @@ impl<'a> SavedCampaign<'a> {
             ai,
             world,
         } = self;
-        let mut city_advice = super::super::advisors::CityAdvice::default();
+        let mut city_advice = crate::sim::advisors::CityAdvice::default();
         let cities = std::mem::take(&mut core.cities)
             .into_iter()
             .map(|saved| {
@@ -260,12 +260,12 @@ impl<'a> SavedCampaign<'a> {
             game_over: core.game_over.into_owned(),
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
-            outbreaks: super::super::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
+            outbreaks: crate::sim::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
             climate: ClimateState::restore(
                 core.climate_pressure.into_owned(),
                 world.climate_current,
             ),
-            city_records: super::super::city_records::CityRecords::restore(
+            city_records: crate::sim::city_records::CityRecords::restore(
                 ai.city_founders.into_owned(),
                 world.city_rapture.into_owned(),
             ),
@@ -274,10 +274,10 @@ impl<'a> SavedCampaign<'a> {
                 production: world.production_governors.into_owned(),
                 default: world.governor_default,
             },
-            volcanoes: super::super::volcanoes::VolcanoState::restore(
+            volcanoes: crate::sim::volcanoes::VolcanoState::restore(
                 world.smoking_volcanoes.into_owned(),
             ),
-            goto_orders: super::super::goto_orders::GotoOrders::restore(
+            goto_orders: crate::sim::goto_orders::GotoOrders::restore(
                 world.unit_goto_tiles.into_owned(),
             ),
             list_order: {
@@ -288,7 +288,7 @@ impl<'a> SavedCampaign<'a> {
             observed_map: world.observed_map.into_owned(),
             human_view: world.human_view.into_owned(),
             ai: AiState {
-                memory: super::super::ai_memory::AiMemory {
+                memory: crate::sim::ai_memory::AiMemory {
                     purchase_reserve: ai.ai_purchase_reserve.into_owned(),
                     war_plans: ai.ai_war_plans.into_owned(),
                     space_warnings: ai.ai_space_warnings.into_owned(),

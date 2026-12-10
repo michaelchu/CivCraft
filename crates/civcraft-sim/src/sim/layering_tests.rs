@@ -86,7 +86,6 @@ const ROOT_MODULE_FOLDERS: &[&str] = &[
 const GLOB_GROUPS: &[&str] = &[
     "agents.rs",
     "environment.rs",
-    "io.rs",
     "mobility.rs",
     "politics.rs",
     "urban.rs",

@@ -3,11 +3,12 @@
 //! All emitters check `trace.wants::<T>()` before computing expensive fields so
 //! runs without military analytics or tracing pay only a branch check.
 
-use super::{City, Production, Simulation, Unit, UnitKind, trace};
+use super::trace;
 use crate::rules::Genus;
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{City, Production, Simulation, Unit, UnitKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -536,10 +537,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{BARBARIANS, HUMAN, MoveResult, Pact, Resource, Tech, Terrain};
     use super::*;
     use crate::sim::trace::Payload;
     use crate::sim::veterancy::selected_veteran_system;
+    use crate::sim::{BARBARIANS, HUMAN, MoveResult, Pact, Resource, Tech, Terrain};
     use std::collections::BTreeSet;
 
     fn traced_game() -> Simulation {

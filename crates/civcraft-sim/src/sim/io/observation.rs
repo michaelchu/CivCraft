@@ -1,11 +1,12 @@
 //! Typed, read-only providers. Snapshot construction never advances gameplay.
-pub use super::diplomacy::observation::DiplomacySnapshot;
-#[doc(hidden)]
-pub use super::diplomacy::observation::WarPlanSnapshot;
-pub use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
-use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};
+use super::{lifecycle, research_observation, trace};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+pub use crate::sim::diplomacy::observation::DiplomacySnapshot;
+#[doc(hidden)]
+pub use crate::sim::diplomacy::observation::WarPlanSnapshot;
+pub use crate::sim::government::observation::{GovernmentDecision, GovernmentSnapshot};
+use crate::sim::{BARBARIANS, Production, Simulation};
 use serde::Serialize;
 
 /// Providers return typed values; analyzers never parse JSON to inspect state.
@@ -167,7 +168,7 @@ pub struct CivilizationSnapshot {
     pub culture: i64,
     /// Culture the civilization's cities add each turn.
     pub culture_per_turn: i64,
-    pub strategy: Option<super::ai_strategy::StrategicPriorities>,
+    pub strategy: Option<crate::sim::ai_strategy::StrategicPriorities>,
 }
 #[derive(Clone, Serialize)]
 pub struct UnitSnapshot {
@@ -268,8 +269,8 @@ impl Simulation {
                     support_food: forecast.support.food,
                     disorder: forecast.disorder,
                     specialists: Specialists {
-                        scientists: city.specialist(super::super::Specialist::Scientist),
-                        taxmen: city.specialist(super::super::Specialist::Taxman),
+                        scientists: city.specialist(crate::sim::Specialist::Scientist),
+                        taxmen: city.specialist(crate::sim::Specialist::Taxman),
                         entertainers: city.entertainers(),
                         policemen: city.policemen(),
                         civil_engineers: city.civil_engineers(),
@@ -377,10 +378,10 @@ impl Simulation {
     }
 }
 
-impl super::Simulation {
+impl crate::sim::Simulation {
     /// Persistent routes, in their simulation order.
     #[cfg(any(test, feature = "scenarios"))]
-    pub fn trade_routes(&self) -> &[super::trade_routes::TradeRoute] {
+    pub fn trade_routes(&self) -> &[crate::sim::trade_routes::TradeRoute] {
         &self.trade_routes
     }
 

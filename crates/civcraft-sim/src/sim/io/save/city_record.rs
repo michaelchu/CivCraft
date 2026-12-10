@@ -7,8 +7,8 @@
 //! fields between `buildings` and `drafts`. Both conversions destructure every
 //! field, so adding one to `City` fails to compile until it is placed here.
 
-use super::super::{Building, City, CultureBuildingAge, Production, advisors::CityAdvisorMemo};
 use crate::sim::CityId;
+use crate::sim::{Building, City, CultureBuildingAge, Production, advisors::CityAdvisorMemo};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 

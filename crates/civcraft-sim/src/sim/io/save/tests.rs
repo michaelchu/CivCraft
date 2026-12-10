@@ -1,9 +1,9 @@
-use super::super::{
+use super::*;
+use crate::sim::CityId;
+use crate::sim::{
     CityGovernor, Government, GovernorSettings, Pact, TreatyMap, TreatyOffer, UnitOrder, diplomacy,
     fixtures, government, notifications, trade_routes,
 };
-use super::*;
-use crate::sim::CityId;
 
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
