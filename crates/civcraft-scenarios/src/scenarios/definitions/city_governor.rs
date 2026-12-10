@@ -41,7 +41,8 @@ pub(super) const FOOD_SHOCK: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| food_shock(map, true),
     },
-);
+)
+.turns(1);
 pub(super) const FOOD_SHOCK_CONTROL: Scenario = Scenario::new(
     "city-governor-food-shock-control",
     2,
@@ -50,7 +51,8 @@ pub(super) const FOOD_SHOCK_CONTROL: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| food_shock(map, false),
     },
-);
+)
+.turns(1);
 
 pub(super) const UNREST_SHOCK: Scenario = Scenario::new(
     "city-governor-unrest-shock",
@@ -60,7 +62,8 @@ pub(super) const UNREST_SHOCK: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| unrest_shock(map, true),
     },
-);
+)
+.turns(1);
 pub(super) const UNREST_SHOCK_CONTROL: Scenario = Scenario::new(
     "city-governor-unrest-shock-control",
     2,
@@ -69,7 +72,8 @@ pub(super) const UNREST_SHOCK_CONTROL: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| unrest_shock(map, false),
     },
-);
+)
+.turns(1);
 
 fn unrest_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = WorldBuilder::ocean_campaign(

@@ -33,6 +33,21 @@ loop. The runner attaches tracing before scripted actions and enables all
 civilizations as AI before advancing turns. They are
 mutually exclusive; omitting both retains generated-campaign behavior.
 
+Without `--turns`, a scenario whose checks are written for a fixed window
+runs that many turns (for example `harbor-trade-route` runs one turn and
+`culture-wide-vs-tall` forty); the others run the general default of 30. The
+definition sets this with `Scenario::new(...).turns(n)`, and an explicit
+`--turns` still overrides it. The report records the turn count actually
+requested under `run.configuration.requested_turns`.
+
+Run the whole registered suite with `scripts/run-scenarios.sh [OUT_DIR]`. It
+builds release `headless_sim` once (lean build with the `scenarios` feature),
+runs every scenario from `--list-scenarios` except the `generated-ai`
+generator at its intended length, prints a pass/fail table and exits non-zero
+if any scenario fails. `SEED` (default 42) and `JOBS` (default: CPU count)
+override the seed and the parallelism; reports and logs stay in `OUT_DIR`
+(default: a new temporary directory).
+
 Named scenarios are versioned Rust definitions. Their checks are written
 under `run.scenario` and failed checks make the process exit unsuccessfully
 after publishing the final report. Saved campaigns preserve elaborate starting

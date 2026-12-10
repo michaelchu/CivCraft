@@ -27,7 +27,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup,
     },
-);
+)
+.turns(25);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let techs: Vec<_> = Tech::all()

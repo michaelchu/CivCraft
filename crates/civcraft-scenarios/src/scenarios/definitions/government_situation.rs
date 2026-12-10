@@ -39,7 +39,8 @@ enum Case {
 pub(super) const WAR: Scenario = scenario("government-situation-war", war_setup);
 pub(super) const PEACE: Scenario = scenario("government-situation-peace", peace_setup);
 pub(super) const CYCLE: Scenario = scenario("government-situation-cycle", cycle_setup);
-pub(super) const DISORDER: Scenario = scenario("government-situation-disorder", disorder_setup);
+pub(super) const DISORDER: Scenario =
+    scenario("government-situation-disorder", disorder_setup).turns(4);
 pub(super) const LOCKED: Scenario = scenario("government-situation-locked", locked_setup);
 
 const fn scenario(id: &'static str, setup: crate::scenarios::ScenarioSetup) -> Scenario {

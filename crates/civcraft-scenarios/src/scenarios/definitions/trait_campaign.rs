@@ -31,7 +31,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup,
     },
-);
+)
+.turns(20);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let technologies = [Tech::ALPHABET, Tech::BRONZE_WORKING, Tech::WARRIOR_CODE];

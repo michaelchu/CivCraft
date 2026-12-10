@@ -59,7 +59,8 @@ pub(super) const SPREAD: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: spread,
     },
-);
+)
+.turns(5);
 
 fn research(map: GeneratedMap, case: ResearchCase) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = super::religion_strategy::base(map);
