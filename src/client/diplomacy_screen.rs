@@ -158,7 +158,7 @@ const FADED: Color = Color::new(0.55, 0.5, 0.42, 1.0);
 const BLUE: Color = Color::new(0.08, 0.1, 0.75, 1.0);
 const TEAL: Color = Color::new(0.02, 0.35, 0.35, 1.0);
 const RED: Color = Color::new(0.75, 0.06, 0.04, 1.0);
-const TEXT: u16 = 17;
+const TEXT: u16 = 15;
 const ROW: f32 = 21.0;
 /// The columns' parchment: theirs on the left, ours on the right.
 const COLUMNS: [f32; 2] = [791.0, 42.0];
@@ -238,9 +238,9 @@ impl Frame {
         // Long speeches are set smaller so that they are not cut off.
         let wrapped = wrap(text, TEXT, 410.0);
         let (size, step, lines) = if wrapped.len() > rows {
-            (14, 15.0, wrap(text, 14, 420.0))
+            (12, 13.0, wrap(text, 12, 420.0))
         } else {
-            (TEXT, 19.0, wrapped)
+            (TEXT, 17.0, wrapped)
         };
         for (row, line) in lines.iter().take(rows + 1).enumerate() {
             let at = self.at(516.0, y + row as f32 * step);
