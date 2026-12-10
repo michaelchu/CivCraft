@@ -230,7 +230,7 @@ fn campaign_enablers_name_known_actions() {
 #[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.len(), 406);
+    assert_eq!(effects.len(), 378);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -415,5 +415,20 @@ fn martial_law_limit_matches_the_conquests_biq() {
             record["military_police_limit"].as_i64().unwrap(),
             "{name}"
         );
+    }
+}
+
+/// Conquests corruption and waste come from the GOVT corruption class and the
+/// provisional `native::waste` terms; the Freeciv OutputWaste rows had no
+/// reader and are gone.
+#[test]
+fn corruption_and_waste_are_not_effect_rows() {
+    let effects = &RulesetData::campaign_default().effects;
+    for kind in [
+        EffectKind::OutputWaste,
+        EffectKind::OutputWasteByDistance,
+        EffectKind::OutputWastePct,
+    ] {
+        assert_eq!(effects.of_kind(kind).count(), 0, "{kind:?}");
     }
 }

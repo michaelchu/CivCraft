@@ -18,6 +18,7 @@ mod policies;
 mod settlements;
 mod technologies;
 mod units;
+mod waste;
 
 pub use buildings::*;
 pub use civilizations::*;
@@ -28,6 +29,7 @@ pub use policies::*;
 pub use settlements::*;
 pub use technologies::*;
 pub use units::*;
+pub use waste::*;
 
 fn validate_ids<'a>(ids: impl Iterator<Item = &'a str>, kind: &str) -> Result<(), String> {
     let mut seen = std::collections::HashSet::new();
