@@ -1304,6 +1304,26 @@ impl Simulation {
         }
     }
 
+    /// The bombard attack strength and shot count the AI expects `attacker`
+    /// to bring against (x, y).
+    fn ai_bombard_attack_and_rate(&self, attacker: &Unit, x: i32, y: i32) -> (i32, i32) {
+        let attack = self.attack_power_against_with_base_for_action(
+            attacker,
+            x,
+            y,
+            attacker.kind.bombard_strength(),
+            ActionId::Bombard,
+        );
+        let rate = if crate::sim::combat_rules::selected().damage_reduces_bombard_rate
+            && attacker.kind.bombard_rate() > 0
+        {
+            (attacker.kind.bombard_rate() * attacker.hp / attacker.max_hit_points()).max(1)
+        } else {
+            attacker.kind.bombard_rate()
+        };
+        (attack, rate)
+    }
+
     fn ai_bombard_tile_value(&self, attacker: &Unit, x: i32, y: i32) -> f64 {
         let hostile_city = self
             .city_at(x, y)
@@ -1347,23 +1367,8 @@ impl Simulation {
             if damage_cap == 0 || (!target.kind.is_naval() && !lethal && !supported_shore_fire()) {
                 continue;
             }
-            let (attack, rate) = *attack_and_rate.get_or_insert_with(|| {
-                let attack = self.attack_power_against_with_base_for_action(
-                    attacker,
-                    x,
-                    y,
-                    attacker.kind.bombard_strength(),
-                    ActionId::Bombard,
-                );
-                let rate = if crate::sim::combat_rules::selected().damage_reduces_bombard_rate
-                    && attacker.kind.bombard_rate() > 0
-                {
-                    (attacker.kind.bombard_rate() * attacker.hp / attacker.max_hit_points()).max(1)
-                } else {
-                    attacker.kind.bombard_rate()
-                };
-                (attack, rate)
-            });
+            let (attack, rate) = *attack_and_rate
+                .get_or_insert_with(|| self.ai_bombard_attack_and_rate(attacker, x, y));
             let defense = self.defense_power_against(target, x, y, attacker.kind);
             if attack + defense <= 0 {
                 continue;
@@ -1407,6 +1412,24 @@ impl Simulation {
                         .is_some_and(|unit| unit.owner == attacker.owner)
             }) {
                 value *= 1.45;
+            }
+            // Walls (non-naval fire, towns only) and Coastal Fortress (naval
+            // fire) are separate bombard targets that stand in front of
+            // everything else in the city (AGENTS.md "Bombardment
+            // defence"): while one stands, a volley can only knock it down.
+            // Value the city's ordinary targets as a deferred payoff,
+            // discounted by the chance this volley destroys the
+            // fortification (one hit in `rate` shots at B / (B + D)).
+            if let Some((_, defense)) = city_bombard_fortification(city, attacker.kind) {
+                let (attack, rate) = *attack_and_rate
+                    .get_or_insert_with(|| self.ai_bombard_attack_and_rate(attacker, x, y));
+                let breach = if attack > 0 && rate > 0 {
+                    let miss = f64::from(defense) / f64::from(attack + defense);
+                    1.0 - miss.powi(rate)
+                } else {
+                    0.0
+                };
+                value *= breach;
             }
         } else if unit_targets == 0
             && supported_shore_fire()
