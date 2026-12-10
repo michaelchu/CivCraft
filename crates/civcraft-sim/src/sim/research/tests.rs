@@ -151,9 +151,9 @@ fn switching_respects_investment_and_exempts_discovery_overflow() {
     game.ai_research_switching_test();
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
+/// Conquests research switching forfeits accumulated bulbs with no saved carryover.
 #[test]
-fn ruleset_tech_switch_suspends_one_project_and_restores_its_bulbs() {
+fn ruleset_tech_switch_forfeits_accumulated_bulbs_without_carryover() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].known.clear();
     game.players[HUMAN].researching = Tech::ALPHABET;
@@ -161,19 +161,20 @@ fn ruleset_tech_switch_suspends_one_project_and_restores_its_bulbs() {
 
     game.choose_research_tech(HUMAN, Tech::POTTERY, 0);
     assert_eq!(game.players[HUMAN].researching, Tech::POTTERY);
-    assert_eq!(game.players[HUMAN].researching_saved, Some(Tech::ALPHABET));
-    assert_eq!(game.players[HUMAN].research_saved, 40);
+    assert_eq!(game.players[HUMAN].researching_saved, None);
+    assert_eq!(game.players[HUMAN].research_saved, 0);
     assert_eq!(game.players[HUMAN].research, 0);
 
+    game.players[HUMAN].research = 15;
     game.choose_research_tech(HUMAN, Tech::ALPHABET, 0);
     assert_eq!(game.players[HUMAN].researching, Tech::ALPHABET);
     assert_eq!(game.players[HUMAN].researching_saved, None);
     assert_eq!(game.players[HUMAN].research_saved, 0);
-    assert_eq!(game.players[HUMAN].research, 40);
+    assert_eq!(game.players[HUMAN].research, 0);
 }
 
 #[test]
-fn suspended_research_accumulates_city_science_before_technology_upkeep() {
+fn research_upkeep_applies_net_science_without_saved_project_carryover() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.players[HUMAN].known = Tech::all().collect();
@@ -185,9 +186,9 @@ fn suspended_research_accumulates_city_science_before_technology_upkeep() {
 
     game.apply_research_upkeep(HUMAN, 20);
 
-    assert_eq!(game.players[HUMAN].research_saved, 60);
+    assert_eq!(game.players[HUMAN].research_saved, 0);
     assert_eq!(game.players[HUMAN].research, 120 - upkeep);
-    assert_eq!(game.players[HUMAN].researching_saved, Some(Tech::ALPHABET));
+    assert_eq!(game.players[HUMAN].researching_saved, None);
 }
 
 #[test]
@@ -212,9 +213,96 @@ fn switching_keeps_free_discovery_bulbs_out_of_the_penalty() {
     game.players[HUMAN].research = 17;
 
     game.choose_research_tech(HUMAN, Tech::POTTERY, 12);
-    assert_eq!(game.players[HUMAN].researching_saved, Some(Tech::ALPHABET));
-    assert_eq!(game.players[HUMAN].research_saved, 17);
+    assert_eq!(game.players[HUMAN].researching_saved, None);
+    assert_eq!(game.players[HUMAN].research_saved, 0);
     assert_eq!(game.players[HUMAN].research, 12);
+}
+
+#[test]
+fn conquests_tech_cost_scales_with_map_rate_contacted_civs_and_difficulty() {
+    use crate::mapgen::{MapSize, generate_for_map_size};
+    use crate::rules::game_rules::{Difficulty, GameRules};
+
+    let mut tiny = Simulation::new(generate_for_map_size(11, MapSize::Tiny));
+    tiny.diplomacy.relations.clear();
+    for owner in 0..tiny.civilization_count {
+        tiny.players[owner].known.clear();
+    }
+    // Tiny Tech Rate = 160, Pottery cost = 2 => 160 * 2 / 10 = 32.
+    assert_eq!(tiny.target_cost(HUMAN, Tech::POTTERY), 32);
+
+    // Standard Tech Rate = 240, Alphabet cost = 5 => 240 * 5 / 10 = 120.
+    let mut standard = Simulation::new(generate_for_map_size(11, MapSize::Standard));
+    standard.diplomacy.relations.clear();
+    for owner in 0..standard.civilization_count {
+        standard.players[owner].known.clear();
+    }
+    assert_eq!(standard.target_cost(HUMAN, Tech::ALPHABET), 120);
+
+    // Uncontacted civs knowing Pottery do not discount it.
+    tiny.players[1].known.push(Tech::POTTERY);
+    assert_eq!(tiny.target_cost(HUMAN, Tech::POTTERY), 32);
+
+    // Contacting 1 of 4 alive civs knowing Pottery: 32 * (1 - 1 / (4 * 1.75)) = 27.42 -> 27.
+    tiny.make_diplomatic_contact(HUMAN, 1);
+    assert_eq!(tiny.target_cost(HUMAN, Tech::POTTERY), 27);
+
+    // Difficulty AI cost factor: Sid = 40% for AI, 100% for human.
+    let mut sid = Simulation::new_chosen(
+        generate_for_map_size(11, MapSize::Tiny),
+        &Default::default(),
+        GameRules {
+            difficulty: Difficulty::Sid,
+            ..Default::default()
+        },
+    );
+    sid.diplomacy.relations.clear();
+    for owner in 0..sid.civilization_count {
+        sid.players[owner].known.clear();
+    }
+    assert_eq!(sid.target_cost(HUMAN, Tech::ALPHABET), 80);
+    assert_eq!(sid.target_cost(1, Tech::ALPHABET), 32);
+}
+
+#[test]
+fn great_library_grants_advances_known_by_two_contacted_civs_until_education() {
+    use super::super::Building;
+
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.diplomacy.relations.clear();
+    for owner in 0..game.civilization_count {
+        game.players[owner].known.clear();
+    }
+    game.create_city(HUMAN, 10, 10);
+    let city_id = game.cities[0].id;
+
+    // Only 1 contacted civ knows Pottery; civ 2 knows Pottery & Bronze Working but is uncontacted.
+    game.make_diplomatic_contact(HUMAN, 1);
+    game.players[1].known.push(Tech::POTTERY);
+    game.players[2]
+        .known
+        .extend([Tech::POTTERY, Tech::BRONZE_WORKING]);
+    game.players[3].known.push(Tech::MASONRY);
+    game.make_diplomatic_contact(HUMAN, 3);
+
+    // Completing Great Library does NOT grant a cheapest advance; it checks 2+ contacted civs.
+    game.finish_building(city_id, HUMAN, Building::GREAT_LIBRARY, 300);
+    assert!(!game.has_tech(HUMAN, Tech::POTTERY));
+    assert!(!game.has_tech(HUMAN, Tech::BRONZE_WORKING));
+    assert!(!game.has_tech(HUMAN, Tech::MASONRY));
+
+    // Once civ 2 is contacted, 2 contacted civs (1 and 2) know Pottery -> granted on turn!
+    game.make_diplomatic_contact(HUMAN, 2);
+    game.resolve_research_turn(HUMAN, 0);
+    assert!(game.has_tech(HUMAN, Tech::POTTERY));
+    assert!(!game.has_tech(HUMAN, Tech::BRONZE_WORKING));
+    assert!(!game.has_tech(HUMAN, Tech::MASONRY));
+
+    // Education obsoletes Great Library so future 2-civ techs are not granted.
+    game.players[HUMAN].known.push(Tech::EDUCATION);
+    game.players[1].known.push(Tech::MASONRY);
+    game.resolve_research_turn(HUMAN, 0);
+    assert!(!game.has_tech(HUMAN, Tech::MASONRY));
 }
 
 #[test]

@@ -94,6 +94,7 @@ pub struct CalendarSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResearchCostStyle {
     Linear,
+    Conquests,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

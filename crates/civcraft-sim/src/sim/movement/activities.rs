@@ -7,14 +7,11 @@ impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
         let mut rate = unit.activity_rate();
         if unit.kind == UnitKind::Worker && unit.nationality != unit.owner {
-            // Civ III special data retains captive-worker strength while the
-            // activity rate itself comes from the Freeciv unit move rate and
-            // veteran power. Government and technology do not multiply the
-            // selected C2C3 work rate.
             let strength = unit.kind.conquests_rule().worker_strength;
             rate = ((rate as f32 * strength / 2.0).round() as i32).max(1);
         }
-        rate
+        let gov_percent = self.players[unit.owner].government.worker_speed_percent();
+        (rate * gov_percent / 100).max(1)
     }
 
     fn work_turns_left(&self, unit: &Unit) -> i32 {

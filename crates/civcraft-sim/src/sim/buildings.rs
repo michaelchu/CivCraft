@@ -601,9 +601,12 @@ impl Simulation {
         city.buildings.push(building);
         city.record_culture_building(building, owner, self.year);
         self.ai.advisor_cache.memos().clear_connected_resources();
+        if building == Building::GREAT_LIBRARY {
+            self.apply_great_library(owner);
+        }
         if matches!(
             building,
-            Building::GREAT_LIBRARY | Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
+            Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
         ) {
             self.grant_cheapest_advance(owner);
         }

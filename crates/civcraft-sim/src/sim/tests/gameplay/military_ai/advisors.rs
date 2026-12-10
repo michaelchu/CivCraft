@@ -57,6 +57,7 @@ impl Simulation {
         game.units.clear();
         game.cities.clear();
         game.diplomacy.relations.clear();
+        game.players[HUMAN].known.clear();
         game.players[1].known.clear();
         game.flatten_terrain(Terrain::Grassland);
         game.create_city(1, 10, 24);

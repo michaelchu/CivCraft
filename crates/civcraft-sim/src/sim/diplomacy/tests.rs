@@ -711,6 +711,7 @@ fn technology_price_discounts_allies_before_adding_leakage() {
 fn low_science_reduces_trade_value_and_negative_research_rejects() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.diplomacy_test_technologies(true);
+    game.players[1].known = vec![Tech::ALPHABET, Tech::CEREMONIAL_BURIAL];
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
     let offer = game.build_offer(HUMAN, 1, None);

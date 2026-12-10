@@ -535,13 +535,18 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     assert_eq!(game.project_turns_left(&native_unit), 9);
     assert_eq!(game.project_turns_left(&foreign_unit), 19);
 
-    // Freeciv activity rate is independent of Civ III government and
-    // Replaceable Parts modifiers; the retained source WorkerStrength ratio
-    // still applies to captive Workers.
+    // Conquests government worker speed modifiers: Anarchy 50%, standard 100%,
+    // Democracy 150%, Fascism 200%, while captive Workers retain half strength.
     game.players[HUMAN].government = Government::DEMOCRACY;
     game.players[HUMAN].known.push(Tech::REPLACEABLE_PARTS);
-    assert_eq!(game.activity_rate(&native_unit), 10);
-    assert_eq!(game.activity_rate(&foreign_unit), 5);
+    assert_eq!(game.activity_rate(&native_unit), 15);
+    assert_eq!(game.activity_rate(&foreign_unit), 7);
+    game.players[HUMAN].government = Government::FASCISM;
+    assert_eq!(game.activity_rate(&native_unit), 20);
+    assert_eq!(game.activity_rate(&foreign_unit), 10);
+    game.players[HUMAN].government = Government::ANARCHY;
+    assert_eq!(game.activity_rate(&native_unit), 5);
+    assert_eq!(game.activity_rate(&foreign_unit), 2);
 }
 
 #[test]

@@ -46,7 +46,7 @@ impl ResearchRulesetSettings {
     /// Freeciv engine defaults (`sciencebox`, `techpenalty`, `techleak`,
     /// `techlost_*`, `diplbulbcost`, `revolen`) are recorded explicitly.
     pub const CAMPAIGN: Self = Self {
-        cost_style: ResearchCostStyle::Linear,
+        cost_style: ResearchCostStyle::Conquests,
         base_tech_cost: 10,
         min_tech_cost: 10,
         leakage_style: TechnologyLeakageStyle::Embassies,
@@ -205,7 +205,8 @@ mod tests {
     #[test]
     fn research_settings_match_the_pinned_ruleset() {
         let settings = ResearchRulesetSettings::CAMPAIGN;
-        assert_eq!(settings.cost_style, ResearchCostStyle::Linear);
+        assert_eq!(settings.cost_style, ResearchCostStyle::Conquests);
+        assert_eq!(settings.tech_penalty_percent, 100);
         assert_eq!((settings.base_tech_cost, settings.min_tech_cost), (10, 10));
         assert_eq!(settings.upkeep_divider, 6000);
         assert_eq!(settings.tech_loss_restore_percent, 50);
