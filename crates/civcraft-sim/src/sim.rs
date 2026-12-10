@@ -600,10 +600,30 @@ impl Simulation {
 
     /// Shields `owner` needs to finish `production`.
     pub fn production_cost(&self, owner: usize, production: Production) -> i32 {
-        let cost = production.cost();
+        let cost = self.trait_production_cost(owner, production);
         match self.ai_handicaps(owner) {
             Some(handicaps) if cost > 0 => (cost * handicaps.ai_cost_percent / 100).max(1),
             _ => cost,
+        }
+    }
+
+    /// Shields `owner` pays for `production` before the difficulty handicap.
+    /// Civ III: a trait's flagged regular improvements are easier to build
+    /// (Civilopedia `GCON_Strengths`; flags from the `BLDG` records).
+    pub(crate) fn trait_production_cost(&self, owner: usize, production: Production) -> i32 {
+        let cost = production.cost();
+        let Production::Building(building) = production else {
+            return cost;
+        };
+        let data = building.data();
+        if data.genus == crate::rules::Genus::Improvement
+            && self
+                .ai_civilization(owner)
+                .is_some_and(|civ| civ.builds_cheaply(data.traits))
+        {
+            (cost * crate::rules::native::TRAIT_ADVANTAGES.building_cost_percent / 100).max(1)
+        } else {
+            cost
         }
     }
 

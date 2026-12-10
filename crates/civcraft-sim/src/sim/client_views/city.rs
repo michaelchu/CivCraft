@@ -52,6 +52,7 @@ impl Simulation {
                 BuildingProductionView {
                     building,
                     name: data.name,
+                    cost: self.production_cost(city.owner, production),
                     built: city.buildings.contains(&building),
                     can_change: blocker.is_none() && self.can_change_production(city, production),
                     can_queue: city.worklist.len() < WORKLIST_LIMIT

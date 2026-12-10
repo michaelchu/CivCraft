@@ -442,7 +442,6 @@ static EFFECTS: &[Effect] = &[
     effect("city_image_2", CityImage, 1, None, &[is(MinSize, "9", City)]),
     effect("city_image_3", CityImage, 1, None, &[is(MinSize, "13", City)]),
     effect("city_image_4", CityImage, 1, None, &[is(MinSize, "17", City)]),
-    effect("city_shield", OutputAddTile, 1, None, &[is(CityTile, "Center", Tile), is(OutputType, "Shield", Local)]),
     effect("mine", MiningPct, 100, None, &[is(Extra, "Mine", Tile)]),
     effect("oil_well", MiningPct, 100, None, &[is(Extra, "Oil Well", Tile)]),
     effect("irrigation", IrrigationPct, 100, None, &[is(Extra, "Irrigation", Tile)]),

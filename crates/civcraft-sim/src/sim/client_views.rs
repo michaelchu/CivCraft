@@ -764,6 +764,8 @@ pub struct CityWorklistItemView {
 pub struct BuildingProductionView {
     pub building: Building,
     pub name: &'static str,
+    /// Shields this city's owner pays, after trait and difficulty discounts.
+    pub cost: i32,
     pub blocker: Option<String>,
     pub built: bool,
     pub can_change: bool,

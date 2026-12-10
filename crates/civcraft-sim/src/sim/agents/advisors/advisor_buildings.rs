@@ -335,7 +335,8 @@ impl Simulation {
         surplus: i32,
     ) -> f64 {
         let surplus = surplus.max(0);
-        want -= f64::from(building.data().cost / (surplus * 10 + 1));
+        let cost = self.trait_production_cost(city.owner, Production::Building(building));
+        want -= f64::from(cost / (surplus * 10 + 1));
         if city.production.class() != Production::Building(building).class() {
             want -= f64::from(city.shields * SHIELD_WEIGHT) / 15.0;
         }

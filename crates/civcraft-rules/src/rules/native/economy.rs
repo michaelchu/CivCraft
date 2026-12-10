@@ -59,7 +59,10 @@ pub fn economy() -> &'static EconomyCatalog {
                 granary_food_increment: 0,
                 foodbox_percent: 100,
                 output_granularity: 1,
-                city_center_minimum: [0, 0, 0],
+                // Civ III: a city square yields at least one shield, in place
+                // of C2C3's additive `city_shield` effect (owner decision
+                // 2026-12-10, from community testing).
+                city_center_minimum: [0, 1, 0],
                 no_trade_size: 0,
                 full_trade_size: 1,
                 gold_upkeep_style: NativeGoldUpkeepStyle::Mixed,

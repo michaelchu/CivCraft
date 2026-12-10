@@ -49,6 +49,11 @@ pub struct NativeBuildingRule {
     pub flags: Vec<String>,
     #[serde(default)]
     pub selected_obsolescence: bool,
+    /// Trait flags of the Conquests `BLDG` record ("other characteristics",
+    /// `conquests.biq`). A civilization with one of these traits builds a
+    /// regular improvement for less (Civilopedia `GCON_Strengths`).
+    #[serde(default)]
+    pub traits: Vec<super::CivTrait>,
 }
 
 /// Requirement vocabulary accepted in `buildings.toml`; an unknown name is a

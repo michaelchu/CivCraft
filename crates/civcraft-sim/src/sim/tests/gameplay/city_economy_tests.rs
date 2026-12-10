@@ -123,10 +123,12 @@ impl Simulation {
         }
         self.create_city(1, 12, 24);
         let mut city = self.cities[0].clone();
-        let center = self.city_tile_yields(&city, 12, 24, true, None) == (2, 2, 1);
+        // Civ III city squares get no flat extra shield, only a one-shield
+        // minimum, so Plains keeps its own shield.
+        let center = self.city_tile_yields(&city, 12, 24, true, None) == (2, 1, 1);
         self.tile_mut(12, 24).terrain = Terrain::Forest;
         // The center's road adds a commerce on Conquests Forest.
-        let minimum = self.city_tile_yields(&city, 12, 24, true, None) == (1, 3, 1);
+        let minimum = self.city_tile_yields(&city, 12, 24, true, None) == (1, 2, 1);
         self.tile_mut(12, 24).terrain = Terrain::Plains;
         let neighbor = offset_native_by_map(12, 24, 1, 0);
         self.tile_mut(neighbor.0, neighbor.1).terrain = Terrain::Sea;
@@ -136,7 +138,7 @@ impl Simulation {
             .0
             == 2;
         city.buildings.push(Building::PYRAMIDS);
-        let pyramids = self.city_tile_yields(&city, 12, 24, true, None).1 == 3;
+        let pyramids = self.city_tile_yields(&city, 12, 24, true, None).1 == 2;
         city.buildings.extend([
             Building::MARKETPLACE,
             Building::BANK,
@@ -177,6 +179,7 @@ impl Simulation {
         self.units.clear();
         self.cities.clear();
         let home = (10, 24);
+        self.use_output_neutral_civilization(HUMAN);
         self.players[HUMAN].government = Government::COMMUNISM;
         for tile in &mut self.tiles {
             tile.terrain = Terrain::Hills;

@@ -94,6 +94,7 @@ mod city_output_tests {
         game.units.clear();
         game.cities.clear();
         game.city_records.clear_rapture();
+        game.use_output_neutral_civilization(1);
         game.players[1].government = Government::COMMUNISM;
         game.players[1].known.clear();
         game.players[1].gold = 100_000;
@@ -207,29 +208,37 @@ mod city_output_tests {
                 .1,
             0
         );
+        // A 0-shield centre gets no Pyramids shield, only the Civ III
+        // one-shield minimum.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).1,
-            2
+            1
         );
         game.tile_mut(city.x, city.y).terrain = Terrain::Forest;
         game.tile_mut(city.x, city.y).railroad = true;
-        //2terrain +1railroad +1center +1Pyramids =5; Railroad doesn't
-        // multiply either additive building effect.
+        // 2 terrain +1 railroad +1 Pyramids = 4; Railroad doesn't multiply
+        // the additive building effect.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).1,
-            5
+            4
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset and Civ III behavior.
+    /// Civ III: a city square makes at least one shield, with no flat extra
+    /// shield, and no minimum food or commerce.
     #[test]
-    fn center_uses_ruleset_additive_shield_and_zero_minimum_outputs() {
+    fn center_has_a_one_shield_minimum_and_zero_food_and_commerce_minimums() {
         let mut game = fixture();
         let city = game.cities[0].clone();
         game.tile_mut(city.x, city.y).terrain = Terrain::Forest;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None),
-            (1, 3, 0)
+            (1, 2, 0)
+        );
+        game.tile_mut(city.x, city.y).terrain = Terrain::Grassland;
+        assert_eq!(
+            game.city_tile_yields(&city, city.x, city.y, true, None).1,
+            1
         );
         game.tile_mut(city.x, city.y).terrain = Terrain::Desert;
         game.tile_mut(city.x, city.y).mine = true;

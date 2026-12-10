@@ -308,6 +308,7 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         required_resources: Vec<String>,
         obsolete_by_technology: String,
         upkeep: i32,
+        traits: Vec<super::CivTrait>,
     }
     let records: Vec<BiqBuilding> = serde_json::from_str(include_str!(
         "../../../../../tests/fixtures/civ3_building_records.json"
@@ -397,6 +398,7 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                     "{name} obsolescence"
                 );
                 assert_eq!(rule.upkeep, record.upkeep, "{name} upkeep");
+                assert_eq!(rule.traits, record.traits, "{name} traits");
             }
             None => without_rule.push(record.name.as_str()),
         }

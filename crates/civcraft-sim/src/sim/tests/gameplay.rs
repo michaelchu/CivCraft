@@ -18,6 +18,7 @@ mod movement_tests;
 mod naval_trade_tests;
 mod research_tests;
 mod settlement_tests;
+mod trait_tests;
 mod turn_tests;
 mod unit_action_tests;
 mod unit_catalog_tests;
