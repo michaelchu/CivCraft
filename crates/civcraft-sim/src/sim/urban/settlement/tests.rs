@@ -1,9 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
+use super::*;
+use crate::sim::{
     Contamination, HUMAN, Resource, Terrain, UnitKind, WorkKind, offset_native_by_map,
 };
-use super::*;
 
 #[test]
 fn equal_yield_future_city_workers_and_reservations_follow_native_city_indices() {
@@ -301,7 +301,7 @@ fn rough_edges_use_remaining_movement_when_amortizing_a_city_site() {
     let home = (10, 24);
     let target = offset_native_by_map(home.0, home.1, 2, 0);
     game.tile_mut(target.0, target.1).terrain = Terrain::Grassland;
-    let founder = game.make_unit(0, 1, UnitKind::Settler, home.0, home.1);
+    let founder = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Settler, home.0, home.1);
     let (site, path, score) = game.best_city_site(&founder).unwrap();
     assert_eq!(site, target);
     assert_eq!(path.len(), 2);

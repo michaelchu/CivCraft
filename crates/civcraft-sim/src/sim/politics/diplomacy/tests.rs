@@ -1,9 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
+use super::*;
+use crate::sim::{
     Base, Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map, trace,
 };
-use super::*;
 
 mod helpers;
 
@@ -113,13 +113,13 @@ fn defense_building_baseline_respects_native_peace_love_and_war_danger() {
 #[test]
 fn treaty_concessions_round_trip_multiple_cities_and_maps() {
     let clauses = Concessions::default()
-        .set_city(Some(17))
-        .set_city(Some(29))
-        .set_city(Some(17))
+        .set_city(Some(CityId::new(17)))
+        .set_city(Some(CityId::new(29)))
+        .set_city(Some(CityId::new(17)))
         .set_map(Some(TreatyMap::World))
         .set_map(Some(TreatyMap::Sea));
 
-    assert_eq!(clauses.cities(), [17, 29]);
+    assert_eq!(clauses.cities(), [CityId::new(17), CityId::new(29)]);
     assert_eq!(
         clauses.maps().collect::<Vec<_>>(),
         [TreatyMap::World, TreatyMap::Sea]
@@ -130,8 +130,10 @@ fn treaty_concessions_round_trip_multiple_cities_and_maps() {
         clauses
     );
 
-    let removed = clauses.remove_city(17).remove_map(TreatyMap::Sea);
-    assert_eq!(removed.cities(), [29]);
+    let removed = clauses
+        .remove_city(CityId::new(17))
+        .remove_map(TreatyMap::Sea);
+    assert_eq!(removed.cities(), [CityId::new(29)]);
     assert_eq!(removed.maps().collect::<Vec<_>>(), [TreatyMap::World]);
     assert!(removed.set_city(None).cities().is_empty());
     for access in [1u64, 1 << 35, u64::MAX] {
@@ -205,7 +207,7 @@ fn friendly_ui_fixture_offers_peace_and_clears_it_once_accepted() {
 #[test]
 fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
@@ -248,7 +250,7 @@ fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
 #[test]
 fn human_controlled_slot_zero_still_receives_pending_offers() {
     let mut game = war_planning_game();
-    assert!(!game.players[HUMAN].ai);
+    assert!(!game.is_ai_controlled(HUMAN));
     game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);
@@ -623,7 +625,7 @@ fn ruleset_ai_rejects_city_clauses_at_war_and_keeps_two_cities() {
 #[test]
 fn multiple_city_clauses_transfer_when_the_recipient_accepts() {
     let mut game = war_planning_game();
-    game.players[1].ai = false;
+    game.players[1].control = crate::sim::ControlMode::Inert;
     for (x, y) in [(14, 24), (16, 24)] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game.create_city(1, x, y);

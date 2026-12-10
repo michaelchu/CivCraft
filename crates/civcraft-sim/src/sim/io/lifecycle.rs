@@ -1,16 +1,19 @@
 //! Run-local, passive lifecycle accounting. Never serialized into campaigns.
-use super::{City, Simulation, Unit, UnitKind, trace};
+use super::trace;
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::{City, Simulation, Unit, UnitKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitRecord {
-    pub id: u32,
+    pub id: UnitId,
     pub owner: usize,
     pub kind: String,
     pub x: i32,
     pub y: i32,
-    pub home_city: Option<u32>,
+    pub home_city: Option<CityId>,
 }
 impl From<&Unit> for UnitRecord {
     fn from(unit: &Unit) -> Self {
@@ -26,7 +29,7 @@ impl From<&Unit> for UnitRecord {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CityRecord {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub name: String,
     pub x: i32,
@@ -49,20 +52,20 @@ impl From<&City> for CityRecord {
 #[serde(tag = "source", rename_all = "snake_case")]
 pub enum UnitOrigin {
     ArmyFormed {
-        leader_id: u32,
-        city_id: u32,
+        leader_id: UnitId,
+        city_id: CityId,
     },
     Spawned,
     Built {
-        city_id: u32,
+        city_id: CityId,
     },
     Transferred {
         previous_owner: usize,
-        previous_unit_id: u32,
+        previous_unit_id: UnitId,
     },
     /// Created by an elite unit's victory; see `great_leader`.
     GreatLeader {
-        winner_id: u32,
+        winner_id: UnitId,
     },
     /// Created by researching a technology first; see `great_leader`.
     ScientificLeader {
@@ -267,8 +270,8 @@ pub struct LifecycleSnapshot {
 pub(in crate::sim) struct Ledger {
     since_turn: i32,
     unobserved: u64,
-    units: BTreeMap<u32, UnitRecord>,
-    cities: BTreeMap<u32, CityRecord>,
+    units: BTreeMap<UnitId, UnitRecord>,
+    cities: BTreeMap<CityId, CityRecord>,
     unit_totals: BTreeMap<(usize, String), UnitTotals>,
     city_totals: BTreeMap<usize, CityTotals>,
     changes: Vec<TimedChange>,

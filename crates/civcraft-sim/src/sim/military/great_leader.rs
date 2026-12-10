@@ -3,6 +3,8 @@
 
 use crate::rules::Genus;
 use crate::rules::engine_rules::GreatLeaderSettings;
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::sim::{
     BARBARIANS, Building, City, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
     military_observation, veterancy,
@@ -120,10 +122,10 @@ impl Simulation {
     #[cfg(test)]
     pub(in crate::sim) fn roll_great_leader(
         &mut self,
-        winner_id: u32,
+        winner_id: UnitId,
         loser: &Unit,
         winner_attacked: bool,
-    ) -> Option<u32> {
+    ) -> Option<UnitId> {
         let winner = self.unit_by_id(winner_id)?.clone();
         if !self.great_leader_eligible(&winner, loser) {
             return None;
@@ -136,9 +138,9 @@ impl Simulation {
     /// promotion earned in the same fight does not count.
     pub(in crate::sim) fn draw_great_leader(
         &mut self,
-        winner_id: u32,
+        winner_id: UnitId,
         winner_attacked: bool,
-    ) -> Option<u32> {
+    ) -> Option<UnitId> {
         let winner = self.unit_by_id(winner_id)?.clone();
         let heroic_epic = self
             .cities
@@ -213,7 +215,7 @@ impl Simulation {
         &mut self,
         owner: usize,
         tech: Tech,
-    ) -> Option<u32> {
+    ) -> Option<UnitId> {
         if owner == BARBARIANS
             || self
                 .units
@@ -263,7 +265,7 @@ impl Simulation {
 
     /// Ids and owners of an owner's Leaders, taken before an operation that
     /// may reassign units.
-    pub(in crate::sim) fn leaders_of(&self, owner: usize) -> Vec<(u32, usize)> {
+    pub(in crate::sim) fn leaders_of(&self, owner: usize) -> Vec<(UnitId, usize)> {
         self.units
             .iter()
             .filter(|unit| unit.owner == owner && unit.kind == UnitKind::Leader)
@@ -273,8 +275,8 @@ impl Simulation {
 
     /// A Leader never changes owner. When a city trade, incitement or civil
     /// war reassigns one, it is lost instead.
-    pub(in crate::sim) fn remove_leaders_that_changed_owner(&mut self, before: &[(u32, usize)]) {
-        let lost: Vec<u32> = before
+    pub(in crate::sim) fn remove_leaders_that_changed_owner(&mut self, before: &[(UnitId, usize)]) {
+        let lost: Vec<UnitId> = before
             .iter()
             .filter(|&&(id, owner)| self.unit_by_id(id).is_some_and(|unit| unit.owner != owner))
             .map(|&(id, _)| id)
@@ -312,7 +314,7 @@ impl Simulation {
                     .count()
     }
 
-    pub(in crate::sim) fn form_army(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn form_army(&mut self, unit_id: UnitId) -> bool {
         let Some(leader) = self
             .unit_by_id(unit_id)
             .filter(|unit| self.can_form_army(unit))
@@ -400,7 +402,7 @@ impl Simulation {
     /// Sets the city's stock to the item's cost and consumes the Leader. The
     /// production is then locked for the turn exactly as a purchase locks it,
     /// so the stock cannot be moved to a different item.
-    pub(in crate::sim) fn complete_production(&mut self, unit_id: u32, city_id: u32) -> bool {
+    pub(in crate::sim) fn complete_production(&mut self, unit_id: UnitId, city_id: CityId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -467,7 +469,7 @@ mod tests {
         game
     }
 
-    fn spawn_elite(game: &mut Simulation, owner: usize, kind: UnitKind, x: i32, y: i32) -> u32 {
+    fn spawn_elite(game: &mut Simulation, owner: usize, kind: UnitKind, x: i32, y: i32) -> UnitId {
         let id = game.spawn_unit(owner, kind, x, y);
         let level = elite_level(kind);
         game.units
@@ -478,7 +480,7 @@ mod tests {
         id
     }
 
-    fn unit(game: &Simulation, id: u32) -> Unit {
+    fn unit(game: &Simulation, id: UnitId) -> Unit {
         game.unit_by_id(id).unwrap().clone()
     }
 
@@ -853,7 +855,7 @@ mod tests {
                 .set_experience_rank(top - 1);
             game.spawn_unit(1, UnitKind::Pikeman, nx, ny);
             let direction = game.direction_for_unit_offset(attacker, 1, 0).unwrap();
-            game.apply(Command::MoveByDirection(UnitId::new(attacker), direction));
+            game.apply(Command::MoveByDirection(attacker, direction));
             let promoted = game
                 .unit_by_id(attacker)
                 .is_some_and(|unit| unit.veteran_level == top);
@@ -886,7 +888,7 @@ mod tests {
                 game.spawn_unit(HUMAN, UnitKind::Horseman, 10, 24)
             };
             let direction = game.direction_for_unit_offset(attacker, 1, 0).unwrap();
-            game.apply(Command::MoveByDirection(UnitId::new(attacker), direction));
+            game.apply(Command::MoveByDirection(attacker, direction));
             if game.units.iter().any(|u| u.kind == UnitKind::Leader) {
                 return true;
             }

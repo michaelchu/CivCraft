@@ -1,11 +1,9 @@
-use super::super::{Building, Terrain, UnitKind, trace};
 use super::*;
+use crate::sim::{Building, Terrain, UnitKind, trace};
 
 fn peaceful_fixture() -> Simulation {
     let mut game = war_planning_game();
-    for player in &mut game.players {
-        player.ai = false;
-    }
+    game.inert_opponents();
     game
 }
 
@@ -236,9 +234,9 @@ fn treaty_expiry_and_ai_diplomacy_run_at_separate_boundaries() {
 #[test]
 fn each_ai_negotiates_before_the_next_ai_declares_war() {
     let mut game = peaceful_fixture();
-    game.players[2].ai = true;
-    game.players[HUMAN].ai = true;
-    game.players[1].ai = true;
+    game.players[2].control = crate::sim::ControlMode::Ai;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
     game.sign_pact(HUMAN, 2, Pact::Peace);

@@ -12,11 +12,11 @@ impl Simulation {
         self.units.clear();
         self.tile_mut(x, y).terrain = Terrain::Ocean;
         self.refresh_visibility();
-        self.tile_mut(x, y).seen = false;
+        self.set_human_seen_at(x, y, false);
         self.tile_mut(x, y).known_by.set(HUMAN, false);
         self.transfer_treaty_map(1, HUMAN, TreatyMap::Sea);
-        assert!(self.tile(x, y).seen);
-        assert!(!self.tile(x, y).visible);
+        assert!(self.human_has_seen_at(x, y));
+        assert!(!self.human_sees_at(x, y));
         assert!(
             self.observed_route_tile(x, y)
                 .is_some_and(|tile| tile.terrain == Terrain::Sea)
@@ -69,7 +69,7 @@ impl Simulation {
         self.diplomacy_test_tick(13);
     }
 
-    pub fn diplomacy_test_unit(&mut self, rival: usize) -> Option<(u32, i32, i32, usize)> {
+    pub fn diplomacy_test_unit(&mut self, rival: usize) -> Option<(UnitId, i32, i32, usize)> {
         let city = self.cities_owned_by(rival).next()?;
         let (x, y) = (city.x, city.y);
         let (start_x, start_y, direction) =
@@ -96,7 +96,7 @@ impl Simulation {
     }
 
     /// Set up late-game civil-war conditions for the scenario test.
-    pub fn civil_war_test(&mut self) -> Option<(u32, usize)> {
+    pub fn civil_war_test(&mut self) -> Option<(UnitId, usize)> {
         let city = self.cities_owned_by(HUMAN).next()?;
         let (x, y) = (city.x, city.y);
         let (direction, (capital_x, capital_y)) =

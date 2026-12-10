@@ -1,7 +1,7 @@
 //! Road jobs that tie an empire together, as Civ III workers do.
 
-use super::super::BARBARIANS;
 use super::{Simulation, Unit, WorkKind, WorkerRequest};
+use crate::sim::BARBARIANS;
 use std::collections::VecDeque;
 
 /// One job in flight for every this many workers, so tile work goes on.
@@ -21,7 +21,7 @@ impl Simulation {
         if owner == BARBARIANS {
             return Vec::new();
         }
-        let ai = self.players[owner].ai;
+        let ai = self.is_ai_controlled(owner);
         let workers: Vec<&Unit> = self
             .player_units_ordered(owner)
             .filter(|unit| {
@@ -224,9 +224,10 @@ fn network_tiles(network: &[bool]) -> impl Iterator<Item = usize> + '_ {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::{Pact, Resource, Tech};
     use super::super::{Terrain, UnitKind};
     use super::*;
+    use crate::sim::UnitId;
+    use crate::sim::{Pact, Resource, Tech};
 
     /// Player 1 owns a flat, roadless strip with its capital at (8, 20) and
     /// another city at (13, 20).
@@ -408,7 +409,7 @@ mod tests {
             .iter_mut()
             .find(|unit| unit.id == first)
             .unwrap()
-            .transport = Some(9999);
+            .transport = Some(UnitId::new(9999));
         assert!(!game.connection_road_requests(1).is_empty());
     }
 
@@ -432,7 +433,7 @@ mod tests {
     #[test]
     fn an_automated_worker_of_the_player_takes_the_job() {
         let mut game = empire();
-        game.players[1].ai = false;
+        game.players[1].control = crate::sim::ControlMode::Inert;
         let id = game.spawn_unit(1, UnitKind::Worker, 8, 20);
         game.units
             .iter_mut()

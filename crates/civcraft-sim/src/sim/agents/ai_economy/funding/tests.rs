@@ -1,6 +1,6 @@
-use super::super::super::{Pact, offset_native_by_map};
 use super::super::{Building, UnitKind};
 use super::*;
+use crate::sim::{Pact, offset_native_by_map};
 
 #[test]
 fn forced_upkeep_losses_are_visible_without_changing_accounting() {

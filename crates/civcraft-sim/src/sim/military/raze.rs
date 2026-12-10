@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 /// A city we have just taken and not yet decided about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureDecision {
-    pub city_id: u32,
+    pub city_id: CityId,
     pub loot: i32,
     /// Whom we took it from.
     pub former: usize,
@@ -64,7 +64,7 @@ impl Simulation {
         Some((city.name.clone(), wonder))
     }
 
-    fn city_is_held_by(&self, city_id: u32, owner: usize) -> bool {
+    fn city_is_held_by(&self, city_id: CityId, owner: usize) -> bool {
         self.city_index_by_id(city_id)
             .is_some_and(|index| self.cities[index].owner == owner)
     }
@@ -72,7 +72,7 @@ impl Simulation {
     /// Settles what becomes of a city that has just fallen to `taker`.
     pub(in crate::sim) fn dispose_of_captured_city(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         taker: usize,
         former: usize,
         loot: i32,
@@ -120,7 +120,7 @@ impl Simulation {
 
     /// Burns a city its holder has taken: its people are marched off as
     /// Workers, and everyone who knows the razer thinks the worse of them.
-    fn raze_city(&mut self, city_id: u32, razer: usize, former: usize) {
+    fn raze_city(&mut self, city_id: CityId, razer: usize, former: usize) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };
@@ -163,7 +163,7 @@ mod tests {
     use crate::sim::{Command, Pact};
 
     /// A size-`size` rival city just captured by us.
-    fn captured(size: i32) -> (Simulation, u32) {
+    fn captured(size: i32) -> (Simulation, CityId) {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();

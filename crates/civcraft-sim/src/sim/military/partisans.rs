@@ -80,6 +80,8 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::CityId;
+    use crate::sim::UnitId;
     use crate::sim::{BARBARIANS, Base, Government, Tech, Terrain};
 
     fn captured_city_fixture() -> (Simulation, usize) {
@@ -103,7 +105,7 @@ mod tests {
                 partisans_pct: 75
             }
         );
-        let mut city = City::new(7, HUMAN, 10, 10, "Test City".to_owned(), 0);
+        let mut city = City::new(CityId::new(7), HUMAN, 10, 10, "Test City".to_owned(), 0);
         city.size = 4;
         city.foreign_citizens = vec![(1, 2)];
         assert!(!city_has_partisan_local_support(&city, Some(1), 1, rules));
@@ -165,7 +167,7 @@ mod tests {
         let tile = game.map_wrap.index(x, y);
         game.tiles[tile].base = Some(Base::Airbase);
         let virtual_score = game.virtual_defense_power(1, kind, x, y);
-        let attacker = game.make_unit(0, 1, kind, x, y);
+        let attacker = game.make_unit(UnitId::VIRTUAL, 1, kind, x, y);
         let combat_score = game.defense_power_against(&attacker, x, y, kind);
 
         assert_eq!(virtual_score, base_score);

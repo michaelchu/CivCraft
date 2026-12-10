@@ -7,10 +7,8 @@ use super::{
 
 impl ReviewFixture<'_> {
     pub fn warrior(&mut self, x: i32, y: i32) -> UnitId {
-        UnitId::new(
-            self.0
-                .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y),
-        )
+        self.0
+            .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)
     }
 
     pub fn leader_army(&mut self) -> UnitId {
@@ -31,7 +29,7 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         sim.refresh_score_snapshot();
         ReviewFixture::new(sim).record_knowledge();
-        UnitId::new(leader)
+        leader
     }
 
     pub fn loaded_army(&mut self) -> UnitId {
@@ -53,7 +51,7 @@ impl ReviewFixture<'_> {
             assert!(sim.board_specific_ship(member, army));
         }
         ReviewFixture::new(sim).record_knowledge();
-        UnitId::new(army)
+        army
     }
 
     pub fn ai_city_garrisons(&mut self) {
@@ -75,10 +73,8 @@ impl ReviewFixture<'_> {
         for y in 0..sim.map_wrap.height() {
             for x in 0..sim.map_wrap.width() {
                 let known = sim.map_wrap.step_distance(x, y, 21, 25) <= 7;
-                let tile = sim.tile_mut(x, y);
-                tile.seen = known;
-                tile.visible = known && y <= 26;
-                tile.known_by.set(HUMAN, known);
+                sim.tile_mut(x, y).known_by.set(HUMAN, known);
+                sim.set_human_view_at(x, y, known, known && y <= 26);
             }
         }
         ReviewFixture::new(sim).record_knowledge();
@@ -162,8 +158,7 @@ impl ReviewFixture<'_> {
                 tile.hut = false;
                 tile.base = None;
                 tile.owner = None;
-                tile.seen = true;
-                tile.visible = true;
+                sim.set_human_view_at(x, y, true, true);
             }
         }
         for (i, (hp, veteran, state, work)) in [

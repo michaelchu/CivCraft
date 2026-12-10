@@ -1,14 +1,14 @@
 //! Rule-level invariants; scenarios cover the actual command and turn paths.
-use super::super::super::{Terrain, UnitKind, trace};
 use super::super::war_planning_game;
 use super::*;
 use crate::sim::commands::Command;
+use crate::sim::{Terrain, UnitKind, trace};
 
 fn fixture() -> Simulation {
     let mut game = war_planning_game();
     game.players[HUMAN].known.push(Tech::FEUDALISM);
     game.players[HUMAN].gold = 1000;
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     for (a, b) in [(0, 1), (0, 2), (1, 2)] {
         game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [6000, 6000]);
         game.make_diplomatic_contact(a, b);
@@ -60,7 +60,7 @@ fn attacks_and_peace_expand_to_both_groups() {
     game.tile_mut(24, 24).terrain = Terrain::Grassland;
     game.create_city(3, 24, 24);
     game.players[2].known.push(Tech::FEUDALISM);
-    game.players[3].ai = true;
+    game.players[3].control = crate::sim::ControlMode::Ai;
     game.set_scenario_diplomacy(2, 3, Pact::Peace, 1, [6000, 6000]);
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     bind(&mut game, 2, 3, VassalKind::Voluntary);
@@ -289,7 +289,7 @@ fn protected_city_garrisons_are_visible_and_accessible() {
 #[test]
 fn independent_ai_master_can_accept_the_same_capitulation_terms() {
     let mut game = fixture();
-    game.players[0].ai = true;
+    game.players[0].control = crate::sim::ControlMode::Ai;
     game.sign_pact(0, 1, Pact::War);
     game.advance_vassal_offers_for(1);
     assert_eq!(game.vassal_master(1), Some(0));
@@ -302,7 +302,7 @@ fn independence_gives_every_former_group_member_the_same_withdrawal_period() {
     let mut game = fixture();
     game.tile_mut(24, 24).terrain = Terrain::Grassland;
     game.create_city(3, 24, 24);
-    game.players[3].ai = true;
+    game.players[3].control = crate::sim::ControlMode::Ai;
     game.set_scenario_diplomacy(0, 3, Pact::Peace, 1, [6000, 6000]);
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     bind(&mut game, 0, 3, VassalKind::Voluntary);
@@ -316,7 +316,7 @@ fn independence_gives_every_former_group_member_the_same_withdrawal_period() {
 #[test]
 fn ai_protector_refuses_a_voluntary_offer_with_overwhelming_inherited_pressure() {
     let mut game = fixture();
-    game.players[0].ai = true;
+    game.players[0].control = crate::sim::ControlMode::Ai;
     game.sign_pact(1, 2, Pact::War);
     game.tile_mut(13, 24).terrain = Terrain::Grassland;
     for _ in 0..20 {
@@ -359,7 +359,7 @@ fn peace_with_a_master_also_sends_subject_garrisons_home() {
 #[test]
 fn ai_conqueror_requests_capitulation_before_a_routine_ceasefire() {
     let mut game = fixture();
-    game.players[0].ai = true;
+    game.players[0].control = crate::sim::ControlMode::Ai;
     game.sign_pact(0, 1, Pact::War);
     game.ai
         .memory

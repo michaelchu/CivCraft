@@ -1,8 +1,9 @@
 //! Territory ownership and border interaction rules.
 
-use super::action_rules::SimulationRequirementContext;
-use super::{City, EffectKind, HUMAN, MapWrap, Simulation};
+use crate::sim::CityId;
+use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::culture::city_culture_border_radius;
+use crate::sim::{City, EffectKind, HUMAN, MapWrap, Simulation};
 
 #[cfg(test)]
 mod tests;
@@ -35,7 +36,7 @@ impl BorderRules {
 
 #[derive(Clone, Debug)]
 struct BorderSource {
-    city_id: u32,
+    city_id: CityId,
     owner: usize,
     tile_index: usize,
     x: i32,
@@ -81,11 +82,11 @@ impl BorderSource {
 
 #[derive(Clone, Copy, Debug)]
 struct BorderClaim {
-    city_id: u32,
+    city_id: CityId,
     owner: usize,
     /// Contest key; the smallest wins: culture distance, then higher culture,
     /// then the older (lower id) city.
-    key: (i32, i64, u32),
+    key: (i32, i64, CityId),
 }
 
 impl Simulation {
@@ -94,7 +95,7 @@ impl Simulation {
     }
 
     /// Culture border radius and the number of tiles the city currently holds.
-    pub fn city_border_extent(&self, city_id: u32) -> Option<(i32, usize)> {
+    pub fn city_border_extent(&self, city_id: CityId) -> Option<(i32, usize)> {
         let city = self.city_by_id(city_id)?;
         let radius = city_culture_border_radius(self.city_culture_score(city));
         let tiles = self
@@ -127,23 +128,26 @@ impl Simulation {
         self.rebuild_city_ownership_inner(None);
     }
 
-    pub(in crate::sim) fn rebuild_city_ownership_for_city_event(&mut self, city_id: u32) {
+    pub(in crate::sim) fn rebuild_city_ownership_for_city_event(&mut self, city_id: CityId) {
         self.rebuild_city_ownership_inner(Some(city_id));
     }
 
-    fn rebuild_city_ownership_inner(&mut self, city_event: Option<u32>) {
+    fn rebuild_city_ownership_inner(&mut self, city_event: Option<CityId>) {
         self.refresh_ai_ferries();
         self.refresh_ai_guards();
-        self.governors.cities.retain(|id, _| {
-            self.cities
-                .iter()
-                .any(|city| city.id == *id && city.owner == HUMAN)
-        });
-        self.governors.production.retain(|id, _| {
-            self.cities
-                .iter()
-                .any(|city| city.id == *id && city.owner == HUMAN)
-        });
+        // City governors are kept for the viewer's cities whoever controls
+        // the seat: they only act for the interactive viewer, and dropping
+        // them when the seat turns AI would lose the person's settings.
+        let governed: Vec<CityId> = self
+            .cities
+            .iter()
+            .filter(|city| self.is_viewer(city.owner))
+            .map(|city| city.id)
+            .collect();
+        self.governors.cities.retain(|id, _| governed.contains(id));
+        self.governors
+            .production
+            .retain(|id, _| governed.contains(id));
         let cities = &self.cities;
         self.city_records
             .retain_rapture(|id| cities.iter().any(|city| city.id == id));

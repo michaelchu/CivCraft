@@ -729,13 +729,17 @@ impl<'a> WorldPainter<'a> {
         fog_batch.flush();
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
-        if game
-            .shell
-            .preferences
-            .is_on(crate::client::preferences_screen::Toggle::TeamDisc)
-        {
+        let preferences = game.shell.preferences;
+        // With Show Units over Cities off, a city hides the units in it
+        // unless one of them is selected.
+        let hidden_in_city = |x: i32, y: i32| {
+            !preferences.is_on(crate::client::preferences_screen::Toggle::UnitsOverCities)
+                && cities.contains_key(&(x, y))
+        };
+        if preferences.is_on(crate::client::preferences_screen::Toggle::TeamDisc) {
             for &(x, y, center) in &order {
                 if let Some((unit, _)) = stacks.get(&(x, y))
+                    && !hidden_in_city(x, y)
                     && Some(unit.id) != game.play.selection.unit
                     && !game.play.selection.units.contains(&unit.id)
                     && !game.presentation.playback.is_active(unit.id)
@@ -760,7 +764,7 @@ impl<'a> WorldPainter<'a> {
                     if !game.presentation.playback.is_active(unit.id) {
                         selected_draw = Some((unit, center, *count));
                     }
-                } else if !game.presentation.playback.is_active(unit.id) {
+                } else if !game.presentation.playback.is_active(unit.id) && !hidden_in_city(x, y) {
                     let action = unit_animation_action(unit);
                     let (action, progress, duration) = unit_animation_progress(
                         action,

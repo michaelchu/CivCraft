@@ -11,8 +11,8 @@ impl Simulation {
             tile.known_by = [false; PLAYER_SLOTS].into();
             tile.owner = None;
             tile.border_city = None;
-            tile.last_seen_owner = None;
         }
+        self.clear_human_last_seen_owners();
         let (x, y) = (10, 24);
         let wrap = self.map_wrap;
         // Build and sample the geometry in the same map-coordinate space.
@@ -59,8 +59,8 @@ impl Simulation {
             tile.known_by = [false; PLAYER_SLOTS].into();
             tile.owner = None;
             tile.border_city = None;
-            tile.last_seen_owner = None;
         }
+        self.clear_human_last_seen_owners();
         // Keep this culture-claim scenario independent of the unresolved rule
         // for claiming terrain a civilization has not discovered.
         for tile in &mut self.tiles {

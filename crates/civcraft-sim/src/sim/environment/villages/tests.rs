@@ -1,9 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Command, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::UnitId;
+use crate::sim::{Command, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 
 fn set_non_expansionist(game: &mut Simulation, owner: usize) {
     let civ_id = crate::rules::native::civilizations()
@@ -48,7 +48,7 @@ fn setup_all_eligible_hut(game: &mut Simulation, hut_x: i32, hut_y: i32) {
     }
 }
 
-fn approach(roll: i32) -> (Simulation, u32, (i32, i32)) {
+fn approach(roll: i32) -> (Simulation, UnitId, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     // Explorer is not a starting unit; turn a guaranteed founder into an
     // explicit scenario Explorer so these tests keep probing hut exploration.
@@ -90,7 +90,7 @@ fn entering_a_village_resolves_every_reference_roll_once() {
         let before = game.units.len();
         let known = game.players[HUMAN].known.len();
         game.players[HUMAN].research = 7;
-        assert!(game.apply(Command::move_by_offset(&game, UnitId::new(id), 0, -1)));
+        assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
         assert!(!game.tile(x, y).hut);
         assert!(
             game.take_visual_events()
@@ -117,8 +117,11 @@ fn entering_a_village_resolves_every_reference_roll_once() {
             }
             _ => {
                 let (nx, ny) = offset_native_by_map(x, y, 5, 0);
-                let tile = game.tile(nx, ny);
-                assert!(tile.seen && tile.known_by[HUMAN] && !tile.visible);
+                assert!(
+                    game.human_has_seen_at(nx, ny)
+                        && game.tile(nx, ny).known_by[HUMAN]
+                        && !game.human_sees_at(nx, ny)
+                );
                 let rendered = game.render_tile_view(nx, ny);
                 assert!(rendered.seen && !rendered.visible);
                 assert_eq!(
@@ -176,7 +179,7 @@ fn villages_offer_nomads_when_city_is_adjacent_and_exclude_barbarians() {
         })
         .unwrap();
     game.set_random_seed(seed);
-    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(explorer), 0, -1)));
+    assert!(game.apply(Command::move_by_offset(&game, explorer, 0, -1)));
     assert_eq!(game.cities.len(), before_cities);
     assert_eq!(game.units.len(), before_units + 1);
     assert_eq!(game.units.last().unwrap().kind, UnitKind::Settler);
@@ -190,7 +193,7 @@ fn late_hostile_village_spawns_land_raiders() {
     for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
         game.tile_mut(nx, ny).terrain = Terrain::Plains;
     }
-    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(id), 0, -1)));
+    assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
     let raiders = game.units.iter().filter(|unit| unit.owner == BARBARIANS);
     assert!(
         raiders
@@ -228,7 +231,7 @@ fn advanced_raiders_require_three_civilizations_with_the_technology() {
         for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
             game.tile_mut(nx, ny).terrain = Terrain::Plains;
         }
-        assert!(game.apply(Command::move_by_offset(&game, UnitId::new(id), 0, -1)));
+        assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
         let expected = if civilizations == 3 {
             UnitKind::Cannon
         } else {
@@ -263,7 +266,7 @@ fn island_transport_loads_cargo_and_carries_it_to_a_landing() {
             Terrain::Sea
         };
     }
-    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(id), 0, -1)));
+    assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
     let boat = game
         .units
         .iter()
@@ -393,15 +396,15 @@ fn gold_is_ineligible_on_tiles_with_bonus_or_luxury_resources() {
     assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 
     // Bonus resource (Wheat on Plains) blocks Gold.
-    game.tile_mut(x, y).resource = Some(super::super::Resource::Wheat);
+    game.tile_mut(x, y).resource = Some(crate::sim::Resource::Wheat);
     assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 
     // Luxury resource (Ivory on Plains) blocks Gold.
-    game.tile_mut(x, y).resource = Some(super::super::Resource::Ivory);
+    game.tile_mut(x, y).resource = Some(crate::sim::Resource::Ivory);
     assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 
     // Strategic resource (Horses on Plains) still allows Gold.
-    game.tile_mut(x, y).resource = Some(super::super::Resource::Horses);
+    game.tile_mut(x, y).resource = Some(crate::sim::Resource::Horses);
     assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 }
 

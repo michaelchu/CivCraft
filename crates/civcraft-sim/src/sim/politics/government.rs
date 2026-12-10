@@ -1,9 +1,10 @@
 //! Government selection and government-dependent rules.
+use crate::sim::CityId;
 pub mod observation;
 
-use super::{BARBARIANS, Building, City, EffectKind, HUMAN, Simulation, Tech};
 use crate::sim::Government;
 use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{BARBARIANS, Building, City, EffectKind, Simulation, Tech};
 
 mod advisor;
 
@@ -273,7 +274,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn update_city_disorder_revolution(&mut self, city_id: u32) {
+    pub(in crate::sim) fn update_city_disorder_revolution(&mut self, city_id: CityId) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };
@@ -352,6 +353,9 @@ impl Simulation {
                 continue;
             }
             let previous = self.players[owner].government;
+            // Freeciv's government_change() caps the rates of human players
+            // only (`is_human`); the AI sets its own.
+            let human_rates = self.is_human_controlled(owner);
             {
                 let player = &mut self.players[owner];
                 if player.revolution_turn.is_some_and(|turn| turn <= self.turn)
@@ -362,11 +366,11 @@ impl Simulation {
                 {
                     player.government = target;
                     self.government_adoptions[target.index()] += 1;
-                    // TODO(AD-6): the rate reset is a control decision; it stays
-                    // keyed on the HUMAN slot until seats have a control mode.
-                    if owner == HUMAN {
+                    if human_rates {
                         player.rates =
                             rates_after_government_change(player.rates, target.max_rate());
+                    }
+                    if owner == viewer {
                         self.add_event(format!("{} is now your government.", target.name()));
                     }
                 } else if owner == viewer

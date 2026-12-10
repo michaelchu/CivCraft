@@ -1,8 +1,10 @@
 //! Paratrooper launch and landing rules.
 
-use super::super::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
 use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
     crate::sim::action_rules::unit_paratroopers_range(kind)
@@ -83,7 +85,7 @@ impl Simulation {
                 .is_some_and(|source| source.id != destination.id)
     }
 
-    pub(in crate::sim) fn airlift(&mut self, id: u32, destination: u32) -> bool {
+    pub(in crate::sim) fn airlift(&mut self, id: UnitId, destination: CityId) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -281,7 +283,7 @@ impl Simulation {
         false
     }
 
-    fn ai_paradrop_and_rampage(&mut self, id: u32, x: i32, y: i32) -> bool {
+    fn ai_paradrop_and_rampage(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         if self.paradrop(id, x, y) {
             if self.unit_by_id(id).is_some() {
                 self.ai_military_rampage(id, 1, 1);
@@ -292,7 +294,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn paradrop(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn paradrop(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };

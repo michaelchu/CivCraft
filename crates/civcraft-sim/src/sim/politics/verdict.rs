@@ -1,7 +1,7 @@
 //! How a game ended, and who the closing picture shows.
 
-use super::{HUMAN, Simulation};
 use crate::sim::VictoryKind;
+use crate::sim::{HUMAN, Simulation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,7 +49,7 @@ impl Simulation {
         let won = winner == Some(HUMAN);
         let mut rivals: Vec<VerdictRival> = self
             .campaign_civilizations()
-            .filter(|&owner| owner != HUMAN)
+            .filter(|&owner| !self.is_viewer(owner))
             .map(|owner| VerdictRival {
                 owner,
                 civilization_id: self.players[owner].civilization_id.clone(),
@@ -95,10 +95,10 @@ mod tests {
     #[test]
     fn retiring_ends_the_game_as_a_loss() {
         let mut game = game();
-        assert!(game.apply(super::super::Command::Retire));
+        assert!(game.apply(crate::sim::Command::Retire));
         let verdict = game.verdict_view().unwrap();
         assert_eq!((verdict.kind, verdict.won), (VictoryKind::Retired, false));
-        assert!(!game.apply(super::super::Command::Retire));
+        assert!(!game.apply(crate::sim::Command::Retire));
     }
 
     #[test]

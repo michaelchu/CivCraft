@@ -1,7 +1,7 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
-use super::super::super::{Government, Resource, Terrain};
 use super::*;
+use crate::sim::{Government, Resource, Terrain};
 
 #[test]
 fn small_wonder_projects_government_center_effects_across_empire() {

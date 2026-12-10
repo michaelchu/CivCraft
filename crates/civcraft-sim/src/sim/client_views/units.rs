@@ -1,6 +1,6 @@
 //! Unit action, selection, and context projections.
 
-use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitId, UnitOrder};
+use super::super::{City, CityId, Simulation, Unit, UnitId, UnitOrder};
 use super::{
     Base, Contamination, PillageTarget, RenderedUnitView, TransportAction, UnitKind, UnitState,
     WorkKind,
@@ -331,7 +331,7 @@ impl Simulation {
     pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<CityId> {
         self.cities
             .iter()
-            .find(|city| city.owner == HUMAN && (city.x, city.y) == (x, y))
+            .find(|city| self.is_viewer(city.owner) && (city.x, city.y) == (x, y))
             .map(City::city_id)
     }
 
@@ -340,7 +340,7 @@ impl Simulation {
             .units
             .iter()
             .rev()
-            .filter(|unit| unit.owner == HUMAN && (unit.x, unit.y) == (x, y))
+            .filter(|unit| self.is_viewer(unit.owner) && (unit.x, unit.y) == (x, y))
             .map(|unit| SelectableUnitView {
                 id: unit.unit_id(),
                 transported: unit.transport.is_some(),
@@ -352,7 +352,7 @@ impl Simulation {
 
     fn selectable_units(&self) -> impl Iterator<Item = &Unit> {
         self.units.iter().filter(|unit| {
-            unit.owner == HUMAN
+            self.is_viewer(unit.owner)
                 && !self.is_army_member(unit)
                 && unit.moves_left > 0
                 && unit.work_left == 0

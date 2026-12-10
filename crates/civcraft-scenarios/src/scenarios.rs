@@ -105,12 +105,33 @@ pub enum ScenarioKind {
 pub struct Scenario {
     pub id: &'static str,
     pub version: u16,
+    /// Turns a run lasts when the caller gives no turn count; `None` uses the
+    /// runner's general default. Set it when the checks are written for a
+    /// specific window, so a plain `--scenario NAME` run is the intended one.
+    pub default_turns: Option<u32>,
     kind: ScenarioKind,
 }
 
 impl Scenario {
     pub const fn new(id: &'static str, version: u16, kind: ScenarioKind) -> Self {
-        Self { id, version, kind }
+        Self {
+            id,
+            version,
+            default_turns: None,
+            kind,
+        }
+    }
+
+    /// The scenario's intended run length (see [`Scenario::default_turns`]).
+    pub const fn turns(self, turns: u32) -> Self {
+        assert!(
+            turns > 0,
+            "a scenario's default run must last at least one turn"
+        );
+        Self {
+            default_turns: Some(turns),
+            ..self
+        }
     }
 
     pub fn accepts_world_options(&self) -> bool {

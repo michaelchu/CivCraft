@@ -1,7 +1,7 @@
 //! Climate pressure and its effects on the game world.
 
-use super::{Contamination, MAP_H, MAP_W, Simulation, Terrain};
 use crate::rules::terrain_catalog::{EngineTerrain, TerrainFlag};
+use crate::sim::{Contamination, MAP_H, MAP_W, Simulation, Terrain};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct ClimatePressure {
@@ -184,7 +184,7 @@ impl Simulation {
         let adjacent: Vec<_> = self.map_wrap.eight_way_neighbors(x, y).collect();
         // CivCraft uses eight directional slots. can_reclaim_ocean() counts
         // absent/off-map slots as non-ocean, so the denominator includes bounded-Y slots too.
-        const DIRECTION_SLOTS: i32 = super::topology::EIGHT_WAY_DIRS.len() as i32;
+        const DIRECTION_SLOTS: i32 = crate::sim::topology::EIGHT_WAY_DIRS.len() as i32;
         let adjacent_ocean = adjacent
             .iter()
             .filter(|&&(nx, ny)| {

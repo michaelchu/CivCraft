@@ -1,12 +1,12 @@
 use crate::analytics::{AnalysisOutput, Analyzer, Descriptor};
-use crate::sim::{observation::Snapshot, trace::Entity};
+use crate::sim::{CityId, observation::Snapshot, trace::Entity};
 use serde_json::json;
 use std::collections::BTreeMap;
 
 pub struct Growth {
     threshold: u32,
-    previous: BTreeMap<u32, (i32, i32)>,
-    stalled: BTreeMap<u32, u32>,
+    previous: BTreeMap<CityId, (i32, i32)>,
+    stalled: BTreeMap<CityId, u32>,
 }
 impl Growth {
     pub fn new(threshold: u32) -> Self {
@@ -83,7 +83,7 @@ mod tests {
         snapshot.insert(
             "cities",
             vec![CitySnapshot {
-                id: 1,
+                id: CityId::new(1),
                 owner: 0,
                 name: "Test".into(),
                 x: 0,

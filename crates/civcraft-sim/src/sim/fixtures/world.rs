@@ -3,7 +3,7 @@
 use super::{CivPreset, WorldBuilder};
 use crate::{
     rules::{Tech, civilizations},
-    sim::{Base, MAX_CIVILIZATIONS, Simulation},
+    sim::{Base, ControlMode, MAX_CIVILIZATIONS, Simulation},
     world::{GeneratedMap, GeneratedTile, Resource, Terrain, TerrainBase},
 };
 
@@ -196,9 +196,7 @@ impl WorldBuilder<'_> {
         self.game.diplomacy.relations.clear();
         self.game.diplomacy.vassalage = Default::default();
         self.game.ai.memory.war_plans.clear();
-        for player in &mut self.game.players {
-            player.ai = false;
-        }
+        self.game.inert_opponents();
     }
 
     /// Empty grassland for isolated unit and city actions; retain the RNG and roster.
@@ -280,6 +278,21 @@ pub fn capture_known_tiles(sim: &mut Simulation, owner: usize) {
         observed[owner][index] = tile.known_by[owner];
     }
     sim.remember_render_map(&observed);
+}
+
+impl Simulation {
+    /// Leaves the viewer seat human-controlled and makes every other seat
+    /// (barbarians included) inert, so no opponent acts on its own.
+    pub(in crate::sim) fn inert_opponents(&mut self) {
+        let viewer = self.viewer();
+        for (owner, player) in self.players.iter_mut().enumerate() {
+            player.control = if owner == viewer {
+                ControlMode::Human
+            } else {
+                ControlMode::Inert
+            };
+        }
+    }
 }
 
 #[cfg(test)]

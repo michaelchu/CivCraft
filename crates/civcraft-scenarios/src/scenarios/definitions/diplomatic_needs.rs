@@ -140,7 +140,7 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
 
 struct Audit {
     reason: &'static str,
-    cities: Vec<u32>,
+    cities: Vec<CityId>,
     executed: usize,
     proposed: usize,
     dropped: bool,

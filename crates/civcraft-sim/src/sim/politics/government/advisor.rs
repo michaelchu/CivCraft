@@ -1,15 +1,16 @@
 //! Implements advisor behavior within the government subsystem.
 
-use super::super::{Pact, trace};
-#[cfg(test)]
-use super::super::{Resource, Terrain};
 use super::{
     BARBARIANS, Building, City, EffectKind, Government, GovernmentAdvisorCache, Simulation,
     SimulationRequirementContext, Tech, observation, rates_after_government_change,
 };
+use crate::sim::CityId;
+use crate::sim::{Pact, trace};
+#[cfg(test)]
+use crate::sim::{Resource, Terrain};
 
 struct GovernmentEvaluationFacts {
-    supported_by_city: std::collections::HashMap<u32, i32>,
+    supported_by_city: std::collections::HashMap<CityId, i32>,
     land_units: i32,
     total_units: i32,
     womens_suffrage: bool,
@@ -181,7 +182,7 @@ impl super::Simulation {
                 scores[government.index()] = 0.0;
                 continue;
             }
-            let trial_rates = if self.players[owner].ai {
+            let trial_rates = if self.is_ai_controlled(owner) {
                 rates
             } else {
                 rates_after_government_change(rates, government.max_rate())
@@ -438,7 +439,7 @@ impl super::Simulation {
 
     pub(in crate::sim) fn government_research_want(&mut self, owner: usize) -> Option<(Tech, i32)> {
         if owner == BARBARIANS
-            || !self.players[owner].ai
+            || !self.is_ai_controlled(owner)
             || !self.cities.iter().any(|city| city.owner == owner)
         {
             return None;

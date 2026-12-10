@@ -25,11 +25,10 @@
 //! mean a folder uses nothing above it; see `docs/SIM_SPLIT_PLAN.md`
 //! (step 5) for that work.
 //!
-//! The group modules (`agents.rs`, ...) still glob the sim namespace with
-//! `use super::*;`, which is what lets a leaf write `super::NAME` for any
-//! sim-wide name. `GLOB_GROUPS` lists the groups that still do; a group
-//! without the glob gets compiler-enforced explicit paths, and leaves never
-//! glob.
+//! No group module (`agents.rs`, ...) globs the sim namespace any more, so
+//! the compiler makes a leaf name a sibling as `super::sibling` and every
+//! other sim-wide name as `crate::sim::NAME`. `GLOB_GROUPS` lists any group
+//! that still does `use super::*;` (none today), and leaves never glob.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -82,15 +81,9 @@ const ROOT_MODULE_FOLDERS: &[&str] = &[
     "ui_review",
 ];
 
-/// Group files (under `src/sim`) that still glob the sim namespace.
-const GLOB_GROUPS: &[&str] = &[
-    "agents.rs",
-    "environment.rs",
-    "io.rs",
-    "mobility.rs",
-    "politics.rs",
-    "urban.rs",
-];
+/// Group files (under `src/sim`) that still glob the sim namespace. Keep it
+/// empty: a new glob would hide upward names from the compiler.
+const GLOB_GROUPS: &[&str] = &[];
 
 /// Known back edges: (from node, name as resolved, why it stays). The name is
 /// the sim-wide name (`Government`, `ferries`) or a folder-qualified path
@@ -130,16 +123,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "science",
         "ai_strategy",
         "research reads AI strategy weights; deferred (B5 follow-up 5)",
-    ),
-    (
-        "state",
-        "pf_actions",
-        "caches holds the movement cache; deferred: invert the caches (B5 follow-up 4)",
-    ),
-    (
-        "state",
-        "research",
-        "caches holds the research cache; deferred: invert the caches (B5 follow-up 4)",
     ),
     (
         "unit",

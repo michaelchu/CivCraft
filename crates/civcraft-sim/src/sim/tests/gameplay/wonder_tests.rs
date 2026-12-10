@@ -6,7 +6,7 @@ impl Simulation {
     pub fn obsolete_wonders_test(&mut self) -> (bool, bool, bool) {
         let naval_speed = |game: &Self| {
             let city = &game.cities[0];
-            let ship = game.make_unit(0, HUMAN, UnitKind::Destroyer, city.x, city.y);
+            let ship = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Destroyer, city.x, city.y);
             game.unit_move_rate(&ship)
         };
         let science = |game: &Self| game.split_city_trade(&game.cities[0], 0, [100, 0, 0])[0];

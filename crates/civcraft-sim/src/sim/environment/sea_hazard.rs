@@ -13,8 +13,8 @@
 //! difficulty (CivFanatics, "Sinking chances of Seafaring and non-Seafaring
 //! civilizations", Conquests 1.22).
 
-use super::{BARBARIANS, Building, Simulation, Tech, Terrain, UnitKind, lifecycle};
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::{BARBARIANS, Building, Simulation, Tech, Terrain, UnitKind, lifecycle};
 
 /// Percent chance an unsafe ship sinks at turn end.
 const SINK_PERCENT: i32 = 50;
@@ -147,7 +147,7 @@ mod tests {
     fn early_ships_may_enter_ocean() {
         let (game, at) = game_with_water(Terrain::Ocean);
         let class =
-            super::super::movement_rules::MovementRules::campaign_unit_class(UnitKind::Galley);
+            crate::sim::movement_rules::MovementRules::campaign_unit_class(UnitKind::Galley);
         assert!(game.pf_movement_native_to_class(class, at.0, at.1));
     }
 

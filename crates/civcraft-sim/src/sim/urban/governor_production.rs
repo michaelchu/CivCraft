@@ -1,7 +1,8 @@
 //! The City Governor's orders and what it builds, as Civ III defines them.
 
-use super::{Building, CityGovernor, GovernorOrders, Production, Simulation, UnitKind};
 use crate::rules::Genus;
+use crate::sim::CityId;
+use crate::sim::{Building, CityGovernor, GovernorOrders, Production, Simulation, UnitKind};
 
 /// An order on the governor's General page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,7 +350,7 @@ fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
 }
 
 impl Simulation {
-    pub(crate) fn governor_sheet(&self, id: u32) -> GovernorSheet {
+    pub(crate) fn governor_sheet(&self, id: CityId) -> GovernorSheet {
         let citizens = self
             .governors
             .cities
@@ -389,7 +390,7 @@ impl Simulation {
         sheet
     }
 
-    fn set_governor_sheet(&mut self, id: u32, sheet: GovernorSheet) {
+    fn set_governor_sheet(&mut self, id: CityId, sheet: GovernorSheet) {
         let citizens = GovernorOrders {
             moods: sheet.order(GeneralOrder::ManageMoods),
             food: sheet.order(GeneralOrder::EmphasizeFood),
@@ -419,7 +420,7 @@ impl Simulation {
     /// goes to the other cities in its scope.
     pub(in crate::sim) fn order_governor(
         &mut self,
-        id: u32,
+        id: CityId,
         values: GovernorSheet,
         scopes: GovernorScopes,
         default_for_new: bool,
@@ -462,7 +463,7 @@ impl Simulation {
     }
 
     /// A newly founded city's orders: the default, or moods managed.
-    pub(in crate::sim) fn found_governor(&mut self, id: u32) {
+    pub(in crate::sim) fn found_governor(&mut self, id: CityId) {
         let owner = self.city_by_id(id).map(|city| city.owner);
         // With the preference on, the capital's orders are the default for a new city.
         let capital = owner
@@ -484,7 +485,7 @@ impl Simulation {
 
     /// What a managed city builds next, if its governor has anything to offer.
     /// The kind furthest behind its share goes first; Often has two shares.
-    pub(in crate::sim) fn take_governor_choice(&mut self, id: u32) -> Option<Production> {
+    pub(in crate::sim) fn take_governor_choice(&mut self, id: CityId) -> Option<Production> {
         let orders = *self.governors.production.get(&id)?;
         let city = self.city_by_id(id)?;
         if !orders.manage || !self.is_interactive_viewer(city.owner) {
@@ -542,16 +543,16 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Terrain};
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::HUMAN;
-    use crate::sim::{CityId, UnitId};
+    use crate::sim::{Command, Terrain};
     use GeneralOrder as G;
     use GovernorSetting::{General, Produce};
     use ProductionKind as K;
 
     /// A grassland world with one human city and no units.
-    fn world() -> (Simulation, u32) {
+    fn world() -> (Simulation, CityId) {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         let id = game.cities[0].id;
@@ -569,7 +570,7 @@ mod tests {
 
     fn order(
         game: &mut Simulation,
-        id: u32,
+        id: CityId,
         changes: &[(GovernorSetting, u8)],
         scope: Scope,
         keep: bool,
@@ -581,7 +582,7 @@ mod tests {
             scopes[setting] = scope;
         }
         assert!(game.apply(Command::OrderGovernor {
-            city_id: CityId::new(id),
+            city_id: id,
             values,
             scopes,
             default_for_new: keep,
@@ -656,7 +657,7 @@ mod tests {
         changes.push((General(G::EmphasizeCommerce), 1));
         order(&mut game, id, &changes, Scope::City, true);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         let new = game.cities[1].id;
         assert_eq!(game.governor_sheet(new), game.governor_sheet(id));
     }
@@ -670,7 +671,7 @@ mod tests {
         order(&mut game, id, &changes, Scope::City, false);
         game.human_build_preferences.capital_governor_default = true;
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 18, 24);
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
         let new = game.cities[1].id;
         assert_eq!(game.governor_sheet(new), game.governor_sheet(id));
     }
@@ -696,7 +697,7 @@ mod tests {
             assert!(game.apply(Command::EndTurn));
             let production = game.cities.iter().find(|c| c.id == id).unwrap().production;
             assert_eq!(game.built_units_for_human.len(), 1);
-            assert_eq!(game.built_units_for_human[0].city.get(), id);
+            assert_eq!(game.built_units_for_human[0].city, id);
             outcomes.push(production);
         }
         assert_ne!(outcomes[0], Production::Unit(UnitKind::Warrior));

@@ -15,8 +15,10 @@ impl ReviewFixture<'_> {
         sim.players[HUMAN].researching = Tech::FISSION;
         sim.players[HUMAN].research_goal = Tech::SUPERCONDUCTOR;
         for tile in &mut sim.tiles {
-            tile.seen = true;
             tile.known_by.fill(true);
+        }
+        for index in 0..sim.tiles.len() {
+            sim.set_human_seen(index, true);
         }
         sim.tile_mut(20, 24).terrain = Terrain::Grassland;
         sim.create_city(HUMAN, 20, 24);
@@ -71,6 +73,6 @@ impl ReviewFixture<'_> {
             tile.known_by.set(HUMAN, true);
         }
         ReviewFixture::new(sim).contacts();
-        (CityId::new(city), CityId::new(rival))
+        (city, rival)
     }
 }

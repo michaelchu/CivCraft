@@ -8,7 +8,7 @@ fn writing() -> Tech {
 fn fixture() -> Simulation {
     let mut game = war_planning_game();
     for owner in [HUMAN, 1] {
-        game.players[owner].ai = true;
+        game.players[owner].control = crate::sim::ControlMode::Ai;
         game.players[owner].known = vec![Tech::ALPHABET];
         game.players[owner].researching = Tech::POTTERY;
         game.players[owner].research_goal = Tech::UNSET;
@@ -91,7 +91,7 @@ fn military_exports_and_committed_hostility_are_rejected() {
 #[test]
 fn pending_human_offers_and_player_treasury_are_not_overwritten() {
     let mut game = fixture();
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     let offer = TreatyOffer {
         pact: Some(Pact::Peace),
         ..Default::default()
@@ -138,7 +138,7 @@ fn incoming_technology_offers_cannot_drain_ai_reserves_or_partially_execute() {
 #[test]
 fn proactive_human_trade_waits_for_explicit_acceptance() {
     let mut game = fixture();
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     let gold = game.players[HUMAN].gold;
     game.advance_proactive_trades_for(1);
     assert!(!game.has_tech(HUMAN, writing()));
@@ -152,7 +152,7 @@ fn proactive_human_trade_waits_for_explicit_acceptance() {
 #[test]
 fn human_private_research_does_not_change_ai_trade_proposals() {
     let mut game = fixture();
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     let before = serde_json::to_value(game.choose_technology_trade(1, HUMAN)).unwrap();
     game.players[HUMAN].research_goal = writing();
     game.players[HUMAN].researching = writing();

@@ -179,7 +179,7 @@ impl Simulation {
         let known = self
             .espionage_rivals_view()
             .into_iter()
-            .filter(|rival| owner == HUMAN && (rival.embassy || rival.spy))
+            .filter(|rival| self.is_viewer(owner) && (rival.embassy || rival.spy))
             .map(|rival| rival.owner);
         let race = std::iter::once(owner)
             .chain(known)

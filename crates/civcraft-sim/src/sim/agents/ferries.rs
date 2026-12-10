@@ -1,18 +1,19 @@
 //! Transport automation for moving land units over water.
 
-use super::{Simulation, Unit, UnitKind};
+use crate::sim::UnitId;
+use crate::sim::{Simulation, Unit, UnitKind};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) enum FerryState {
     Available,
-    Assigned(u32),
+    Assigned(UnitId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) enum FerryRequest {
     Wanted,
-    Assigned(u32),
+    Assigned(UnitId),
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
@@ -29,12 +30,12 @@ pub(in crate::sim) struct PassengerRecord {
 
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct FerryRegistry {
-    pub(in crate::sim) boats: BTreeMap<u32, BoatRecord>,
-    pub(in crate::sim) passengers: BTreeMap<u32, PassengerRecord>,
+    pub(in crate::sim) boats: BTreeMap<UnitId, BoatRecord>,
+    pub(in crate::sim) passengers: BTreeMap<UnitId, PassengerRecord>,
 }
 
 impl FerryRegistry {
-    pub(in crate::sim) fn forget(&mut self, id: u32) {
+    pub(in crate::sim) fn forget(&mut self, id: UnitId) {
         self.boats.remove(&id);
         self.release(id);
         for passenger in self.passengers.values_mut() {
@@ -44,7 +45,7 @@ impl FerryRegistry {
         }
     }
 
-    fn release(&mut self, id: u32) {
+    fn release(&mut self, id: UnitId) {
         if let Some(record) = self.passengers.remove(&id)
             && let FerryRequest::Assigned(boat) = record.request
             && let Some(ferry) = self.boats.get_mut(&boat)
@@ -170,7 +171,7 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn ferry_can_take(&self, boat: u32, passenger: u32) -> bool {
+    pub(in crate::sim) fn ferry_can_take(&self, boat: UnitId, passenger: UnitId) -> bool {
         let Some(ship) = self.unit_by_id(boat) else {
             return false;
         };
@@ -180,7 +181,7 @@ impl Simulation {
         self.ferry_can_take_unit(ship, unit)
     }
 
-    pub(in crate::sim) fn ferry_boss(&self, boat: u32) -> Option<u32> {
+    pub(in crate::sim) fn ferry_boss(&self, boat: UnitId) -> Option<UnitId> {
         self.ai
             .memory
             .ferries
@@ -192,7 +193,7 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn request_ai_ferry(&mut self, id: u32) {
+    pub(in crate::sim) fn request_ai_ferry(&mut self, id: UnitId) {
         if let Some(owner) = self.unit_by_id(id).map(|unit| unit.owner) {
             self.ai
                 .memory
@@ -206,7 +207,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn assign_ai_ferry(&mut self, boat: u32, passenger: u32) -> bool {
+    pub(in crate::sim) fn assign_ai_ferry(&mut self, boat: UnitId, passenger: UnitId) -> bool {
         if !self.ferry_can_take(boat, passenger) {
             return false;
         }
@@ -234,11 +235,11 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn release_ai_ferry(&mut self, passenger: u32) {
+    pub(in crate::sim) fn release_ai_ferry(&mut self, passenger: UnitId) {
         self.ai.memory.ferries.release(passenger);
     }
 
-    pub(in crate::sim) fn refresh_ferry_boss(&mut self, boat: u32) {
+    pub(in crate::sim) fn refresh_ferry_boss(&mut self, boat: UnitId) {
         let Some(ship) = self
             .units
             .iter()

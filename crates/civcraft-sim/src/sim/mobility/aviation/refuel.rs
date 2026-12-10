@@ -13,8 +13,8 @@
 //! rebasing, PF fuel bases, AI airfield search, survival) goes through these
 //! predicates.
 
-use super::super::movement_rules::MovementRules;
 use super::{Base, Simulation, Unit, UnitKind};
+use crate::sim::movement_rules::MovementRules;
 
 impl Simulation {
     /// Freeciv `tile_has_refuel_extra` over a base value: the base's extra has
@@ -71,9 +71,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::unit_catalog::UnitClass;
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::unit_catalog::UnitClass;
     use crate::world::Terrain;
 
     /// The refuel set is the ruleset's: every base whose extra has `Refuel`

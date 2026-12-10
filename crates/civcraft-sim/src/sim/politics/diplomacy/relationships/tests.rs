@@ -49,7 +49,7 @@ fn relationship_credit_is_bounded_directional_and_decays_without_resetting_clock
 #[test]
 fn remembered_betrayal_changes_policy_but_preserves_human_choice() {
     let mut game = war_planning_game();
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.remember_relationship(1, HUMAN, "pact_breached");
     assert!(game.relationship_caution(1, HUMAN));
     assert!(game.relationship_attitude_bonus(1, HUMAN) < 0);
@@ -65,7 +65,7 @@ fn remembered_betrayal_changes_policy_but_preserves_human_choice() {
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")
     );
-    game.players[1].ai = false;
+    game.players[1].control = crate::sim::ControlMode::Inert;
     assert!(!game.relationship_caution(1, HUMAN));
     assert_eq!(game.relationship_trade_adjustment(1, HUMAN), 0);
 }
@@ -97,7 +97,7 @@ fn offers_and_gifts_do_not_create_completed_exchange_memory() {
 #[test]
 fn reliable_partner_receives_better_terms_and_optional_war_protection() {
     let mut game = war_planning_game();
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     let writing = Tech::all().find(|tech| tech.name() == "Writing").unwrap();
     game.players[1].known.extend([Tech::ALPHABET, writing]);
     game.players[HUMAN].known = vec![Tech::ALPHABET];

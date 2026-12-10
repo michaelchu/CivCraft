@@ -1,19 +1,20 @@
 //! Regression tests for ai behavior, including edge cases and interactions with the simulation.
 
-use super::super::{
-    Command, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, ferries, offset_native_by_map,
-};
+use super::super::ferries;
 use super::*;
+use crate::sim::{
+    Command, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
+};
 
 #[test]
 fn native_hunter_roles_and_combat_values_match_imported_conquests_rules() {
     use crate::sim::unit_catalog::UnitAiStrategy;
 
-    assert!(super::super::action_rules::unit_has_role(
+    assert!(crate::sim::action_rules::unit_has_role(
         UnitKind::Horseman,
         "Hunter"
     ));
-    assert!(!super::super::action_rules::unit_has_role(
+    assert!(!crate::sim::action_rules::unit_has_role(
         UnitKind::Warrior,
         "Hunter"
     ));
@@ -104,10 +105,8 @@ fn selected_ruleset_hunter_role_dispatches_existing_hunter_management() {
     sim.cities.clear();
     sim.ai.hunter_targets.clear();
     sim.ai.previous_naval_positions.clear();
-    for player in &mut sim.players {
-        player.ai = false;
-    }
-    sim.players[1].ai = true;
+    sim.inert_opponents();
+    sim.players[1].control = crate::sim::ControlMode::Ai;
     sim.sign_pact(1, HUMAN, Pact::War);
     sim.flatten_terrain(Terrain::Grassland);
     let start = (20, 30);
@@ -254,13 +253,13 @@ fn local_occupation_marks_only_undefended_cities_and_obeys_actual_movement_radiu
     let adjacent = offset_native_by_map(target.x, target.y, -1, 0);
     let unit = game.units.iter_mut().find(|u| u.id == infantry).unwrap();
     (unit.x, unit.y) = adjacent;
-    assert_eq!(game.invasion_support(1, &target, 0).1, 0);
+    assert_eq!(game.invasion_support(1, &target, UnitId::new(0)).1, 0);
     game.units.retain(|u| u.owner != HUMAN);
-    assert!(game.invasion_support(1, &target, 0).1 > 0);
+    assert!(game.invasion_support(1, &target, UnitId::new(0)).1 > 0);
     let outside = offset_native_by_map(target.x, target.y, -2, 0);
     let unit = game.units.iter_mut().find(|u| u.id == infantry).unwrap();
     (unit.x, unit.y) = outside;
-    assert_eq!(game.invasion_support(1, &target, 0).1, 0);
+    assert_eq!(game.invasion_support(1, &target, UnitId::new(0)).1, 0);
 }
 
 #[test]
@@ -281,13 +280,13 @@ fn indexed_invasion_markers_keep_allied_cargo_and_exclude_the_live_attacker() {
     let support = |game: &Simulation, except| {
         game.invasion_support(1, game.city_by_id(city).unwrap(), except)
     };
-    let expected = support(&game, 0);
+    let expected = support(&game, UnitId::new(0));
     let excluding_boat = support(&game, boat);
     assert!(expected.1 > excluding_boat.1);
     game.sync_list_order();
     game.list_order
         .begin_planning(&game.units, &game.cities, game.map_wrap);
-    assert_eq!(support(&game, 0), expected);
+    assert_eq!(support(&game, UnitId::new(0)), expected);
     assert_eq!(support(&game, boat), excluding_boat);
 
     game.begin_ai_advisor_cache();
@@ -315,7 +314,7 @@ fn peace_and_defensive_reservations_cancel_ground_missions() {
     game.refresh_ground_invasions(1, &Default::default());
     assert!(!game.ai.memory.ground_targets.contains_key(&infantry));
     let target = game.city_by_id(city).unwrap();
-    assert_eq!(game.invasion_support(1, target, 0), (0, 0));
+    assert_eq!(game.invasion_support(1, target, UnitId::new(0)), (0, 0));
 }
 #[test]
 fn defended_overseas_force_keeps_its_invasion_until_capture() {

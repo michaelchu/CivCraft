@@ -238,6 +238,15 @@ impl Game {
         }
 
         // Civ III leads with the orders most units share, in its sheet's order.
+        // Show Advanced Unit Action Buttons: with it off, the standing orders
+        // leave the strip; their keys still give them.
+        if !self
+            .shell
+            .preferences
+            .is_on(crate::client::preferences_screen::Toggle::AdvancedUnitButtons)
+        {
+            entries.retain(|(_, action, _)| !advanced_action(action));
+        }
         entries.sort_by_key(|(_, action, _)| {
             order_cell(action, automate_explores)
                 .filter(|cell| *cell <= 6)
@@ -348,6 +357,18 @@ fn order_cell(action: &UiAction, explores: bool) -> Option<u32> {
         UiAction::JoinCity(_) => 57,
         _ => return None,
     })
+}
+
+/// The orders Civ III keeps for its advanced buttons: standing orders a
+/// unit carries out over many turns.
+fn advanced_action(action: &UiAction) -> bool {
+    matches!(
+        action,
+        UiAction::BeginConnect
+            | UiAction::BeginPatrol
+            | UiAction::BeginAutoBombard
+            | UiAction::BeginAutoPrecisionBombard
+    )
 }
 
 pub(super) fn unit_action_icon(action: UiAction) -> HudIcon {

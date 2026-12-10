@@ -28,7 +28,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup,
     },
-);
+)
+.turns(DEADLINE);
 
 pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
     "space-industrial-loss",
@@ -38,7 +39,8 @@ pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: setup_industrial_loss,
     },
-);
+)
+.turns(RECOVERY_DEADLINE);
 
 pub fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (game, audit) = campaign(map);
@@ -52,15 +54,19 @@ fn campaign(map: GeneratedMap) -> (Simulation, SpaceVictory) {
         SpaceVictory {
             capital,
             frontier,
-            ..Default::default()
+            planned: Default::default(),
+            first_part: Default::default(),
+            completed: Default::default(),
+            victory: Default::default(),
+            at_war_at_victory: Default::default(),
+            held_frontier: Default::default(),
         },
     )
 }
 
-#[derive(Default)]
 struct SpaceVictory {
-    capital: u32,
-    frontier: u32,
+    capital: CityId,
+    frontier: CityId,
     planned: Option<u32>,
     first_part: Option<u32>,
     completed: Option<u32>,
@@ -186,19 +192,25 @@ fn setup_industrial_loss(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>
         game,
         Box::new(IndustrialLoss {
             frontier: baseline.frontier,
-            ..Default::default()
+            loss: Default::default(),
+            parts_before: Default::default(),
+            original_part_sites: Default::default(),
+            completed_part_sites: Default::default(),
+            replacement: Default::default(),
+            victory: Default::default(),
+            defended_at_victory: Default::default(),
+            at_war_at_victory: Default::default(),
         }),
     )
 }
 
-#[derive(Default)]
 struct IndustrialLoss {
-    frontier: u32,
-    loss: Option<(u32, u32, Building)>,
+    frontier: CityId,
+    loss: Option<(u32, CityId, Building)>,
     parts_before: [usize; 10],
-    original_part_sites: Vec<u32>,
-    completed_part_sites: Vec<u32>,
-    replacement: Option<(u32, u32)>,
+    original_part_sites: Vec<CityId>,
+    completed_part_sites: Vec<CityId>,
+    replacement: Option<(u32, CityId)>,
     victory: Option<u32>,
     defended_at_victory: bool,
     at_war_at_victory: bool,
@@ -232,7 +244,7 @@ impl ScenarioRun for IndustrialLoss {
                 .filter(|city| city.production == crate::sim::Production::Building(part))
                 .map(|city| city.id)
                 .collect();
-            game.remove_city_because(CityId::new(city), CityRemoval::Disaster, None);
+            game.remove_city_because(city, CityRemoval::Disaster, None);
         }
     }
 

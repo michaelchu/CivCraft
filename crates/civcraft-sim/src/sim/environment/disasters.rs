@@ -4,7 +4,7 @@
 //! rules; Civ III uses volcanic eruptions (`volcanoes.rs`) and Global Warming
 //! (`climate.rs`) instead.
 
-use super::Simulation;
+use crate::sim::Simulation;
 
 impl Simulation {
     #[cfg(test)]
@@ -16,8 +16,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Contamination, HUMAN, Terrain};
     use super::*;
+    use crate::sim::{Building, Contamination, HUMAN, Terrain};
 
     #[test]
     fn freeciv_city_disasters_are_disabled() {

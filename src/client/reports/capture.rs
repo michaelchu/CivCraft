@@ -2,7 +2,6 @@
 
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
 use super::{Assets, Game, Rect, UiAction};
-use crate::sim::CityId;
 
 /// Our words, used if `script.txt` lacks Civ III's.
 const OURS: &str = "$RULER_TITLE0, once again our magnificent armies are victorious! \
@@ -16,8 +15,7 @@ impl Game {
         let Some(decision) = self.sim.capture_decision() else {
             return vec![];
         };
-        let Some((city, wonder)) = self.sim.captured_city_view(CityId::new(decision.city_id))
-        else {
+        let Some((city, wonder)) = self.sim.captured_city_view(decision.city_id) else {
             return vec![];
         };
         let (tag, ours) = if wonder.is_some() {

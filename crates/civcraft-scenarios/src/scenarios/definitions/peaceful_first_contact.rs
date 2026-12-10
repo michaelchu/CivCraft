@@ -1,7 +1,6 @@
 //! Peaceful contact, cautious trust, explicit war and barbarian hostility.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
-use crate::sim::UnitId;
 use crate::sim::drive::Drive;
 use crate::{
     sim::{
@@ -43,7 +42,7 @@ fn execute(sim: &mut Simulation, checks: &mut Checks) {
     let direction = sim
         .direction_for_unit_offset(actor, 1, 0)
         .expect("the defender is adjacent to the attacker");
-    let attack_blocked = sim.try_move_unit(UnitId::new(actor), direction) == MoveResult::Blocked;
+    let attack_blocked = sim.try_move_unit(actor, direction) == MoveResult::Blocked;
 
     WorldBuilder::new(sim).treasury(HUMAN, 100);
     let mut offer = TreatyOffer::default();
@@ -59,7 +58,7 @@ fn execute(sim: &mut Simulation, checks: &mut Checks) {
         && sim.pact(HUMAN, 1) == Pact::Peace;
     let declared = sim.cancel_pact(HUMAN, 1)
         && sim.at_war(HUMAN, 1)
-        && sim.try_move_unit(UnitId::new(actor), direction) == MoveResult::Fought;
+        && sim.try_move_unit(actor, direction) == MoveResult::Fought;
     sim.make_diplomatic_contact(1, HUMAN);
     let war_preserved = sim.at_war(HUMAN, 1);
 

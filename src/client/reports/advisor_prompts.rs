@@ -2,13 +2,14 @@
 //! asks them: the Science Advisor's "Shall we look into the secrets of…?"
 //! (`TECH_FIRST`, `TECH_ADVANCED`) and the Domestic Advisor's "…has produced…
 //! Shall we begin work on…?" (`IMPROVEMENT_COMPLETE`), each with a pull-down of
-//! what can come next. The Foreign Advisor's "The … have requested an
-//! audience. Will you see them?" (`CONFIRMDIPLOMACY`) comes first when an AI
-//! leader brings a proposal.
+//! what can come next, and the Domestic Advisor's question when a city's size
+//! cap stops it growing (`POPULATION_LIMIT`). The Foreign Advisor's "The …
+//! have requested an audience. Will you see them?" (`CONFIRMDIPLOMACY`) comes
+//! first when an AI leader brings a proposal.
 
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
-use crate::rules::Tech;
+use crate::rules::{Building, Tech};
 use crate::sim::{CityId, Command, Production};
 
 /// A question waiting to be asked.
@@ -21,6 +22,8 @@ pub(in crate::client) enum Prompt {
     Production { city: CityId, built: &'static str },
     /// `leader` waits with a proposal: see them, or turn them away.
     Audience { leader: usize },
+    /// `city` is held at its size cap until it builds `building`.
+    PopulationLimit { city: CityId, building: Building },
 }
 
 /// One entry of the pull-down.
@@ -46,6 +49,8 @@ pub(in crate::client) struct PromptState {
     pub(in crate::client) wise_men: usize,
     /// The plural name of the nation asking for an audience.
     pub(in crate::client) nation: String,
+    /// How many round buttons the question has.
+    pub(in crate::client) choices: usize,
 }
 
 /// What each era calls its researchers: `conquests.biq`, ERAS records, the
@@ -93,12 +98,26 @@ const CONFIRM_DIPLOMACY: (&str, &str, [&str; 2]) = (
     ["Sure, we'll listen.", "No, not now!"],
 );
 
+const POPULATION_LIMIT: (&str, &str, [&str; 4]) = (
+    "POPULATION_LIMIT",
+    "$RULER_TITLE0, the city of $CITY1 does not have the sanitation it needs to support a larger \
+     population. It needs the [$IMPROVEMENT2] improvement. $CITY1 is currently working on \
+     [$IMPROVEMENT_WONDER_OR_UNIT3]; shall we switch to [$IMPROVEMENT2]?",
+    [
+        "Yes, switch immediately.",
+        "Let $CITY1 complete its [$IMPROVEMENT_WONDER_OR_UNIT3] then start the [$IMPROVEMENT2.]",
+        "No, $CITY1 is doing just fine.",
+        "No, and don't ask me again!",
+    ],
+);
+
 /// The `script.txt` tags of these questions, for the art that loads them.
-pub(in crate::client) const PROMPT_TAGS: [&str; 4] = [
+pub(in crate::client) const PROMPT_TAGS: [&str; 5] = [
     TECH_FIRST.0,
     TECH_ADVANCED.0,
     IMPROVEMENT_COMPLETE.0,
     CONFIRM_DIPLOMACY.0,
+    POPULATION_LIMIT.0,
 ];
 
 /// "Pottery (4 turns)": what is left of `cost` at `rate` a turn.
@@ -137,10 +156,11 @@ impl Game {
     pub(in crate::client) fn queue_prompt(&mut self, prompt: Prompt) {
         let prompts = &mut self.presentation.ceremonies.prompts;
         let asked = |queued: &Prompt| {
-            matches!(
-                (queued, &prompt),
-                (Prompt::Research { .. }, Prompt::Research { .. })
-            )
+            *queued == prompt
+                || matches!(
+                    (queued, &prompt),
+                    (Prompt::Research { .. }, Prompt::Research { .. })
+                )
         };
         if !prompts.iter().any(asked) {
             prompts.push_back(prompt);
@@ -156,6 +176,8 @@ impl Game {
                 built: built.building,
             });
         }
+        let limits = self.sim.take_population_limits();
+        self.queue_population_limits(limits);
         let Some(learned) = researching_before else {
             return;
         };
@@ -173,6 +195,53 @@ impl Game {
                 learned: Some(learned),
             });
         }
+    }
+
+    /// Asks once about each city held at its size cap, unless the Preferences
+    /// turn the warnings off or the city was told not to ask again.
+    fn queue_population_limits(&mut self, limits: Vec<crate::sim::PopulationLimit>) {
+        let warnings_off = self
+            .shell
+            .preferences
+            .is_on(crate::client::preferences_screen::Toggle::NoPopulationWarnings);
+        if warnings_off {
+            return;
+        }
+        for limit in limits {
+            let ceremonies = &mut self.presentation.ceremonies;
+            if ceremonies.population_quiet.contains(&limit.city)
+                || !ceremonies
+                    .population_asked
+                    .insert((limit.city, limit.building.data().name))
+            {
+                continue;
+            }
+            self.queue_prompt(Prompt::PopulationLimit {
+                city: limit.city,
+                building: limit.building,
+            });
+        }
+    }
+
+    /// Whether `city` can start `building` now and is not already on it, so
+    /// the size cap question is worth asking.
+    fn needs_cap_building(&self, city: CityId, building: Building) -> bool {
+        let Some(view) = self.sim.city_manager_view(city) else {
+            return false;
+        };
+        let queued = view
+            .worklist
+            .iter()
+            .any(|item| item.production == Production::Building(building));
+        let on_it = view.production_name == building.data().name;
+        !queued
+            && !on_it
+            && view.buildings.iter().any(|item| {
+                item.building == building
+                    && !item.built
+                    && item.blocker.is_none()
+                    && item.can_change
+            })
     }
 
     /// Brings up the next question once nothing else holds the screen.
@@ -204,6 +273,23 @@ impl Game {
                 self.screens.overlay = Overlay::AdvisorPrompt;
                 return;
             }
+            if let Prompt::PopulationLimit { city, building } = prompt {
+                if !self.needs_cap_building(city, building) {
+                    self.presentation.ceremonies.prompts.pop_front();
+                    continue;
+                }
+                self.presentation.ceremonies.prompt = PromptState {
+                    choices: POPULATION_LIMIT.2.len(),
+                    ..PromptState::default()
+                };
+                // `#map_center 1`: the map goes to the city.
+                if let Some(view) = self.sim.city_manager_view(city) {
+                    self.focus_camera_on(view.x, view.y);
+                }
+                self.roll_ruler_title();
+                self.screens.overlay = Overlay::AdvisorPrompt;
+                return;
+            }
             let (options, current) = self.prompt_options(&prompt);
             if options.is_empty() {
                 // Nothing left to choose between, or the city is gone.
@@ -223,6 +309,7 @@ impl Game {
                 first: option.saturating_sub(PULLDOWN_ROWS / 2),
                 wise_men: crate::client::popups::random_roll() as usize,
                 nation: String::new(),
+                choices: 2,
             };
             self.roll_ruler_title();
             self.screens.overlay = Overlay::AdvisorPrompt;
@@ -256,6 +343,7 @@ impl Game {
                 (options, Some(PromptOption::Research(progress.researching)))
             }
             Prompt::Audience { .. } => (Vec::new(), None),
+            Prompt::PopulationLimit { .. } => (Vec::new(), None),
             Prompt::Production { city, .. } => {
                 let Some(view) = self.sim.city_manager_view(*city) else {
                     return (Vec::new(), None);
@@ -316,6 +404,25 @@ impl Game {
                 self.screens.diplomacy = self.meeting_with(Some(leader));
             } else {
                 self.sim.apply(Command::RefuseAudience(leader));
+            }
+            return;
+        }
+        if let Prompt::PopulationLimit { city, building } = prompt {
+            let target = Production::Building(building);
+            match state.choice {
+                0 => {
+                    self.sim.apply(Command::Produce(city, target));
+                }
+                1 => {
+                    self.sim.apply(Command::EditWorklist {
+                        city_id: city,
+                        edit: crate::sim::WorklistEdit::Next(target),
+                    });
+                }
+                3 => {
+                    self.presentation.ceremonies.population_quiet.insert(city);
+                }
+                _ => {}
             }
             return;
         }
@@ -391,7 +498,8 @@ impl Game {
                     state.first = state.option + 1 - PULLDOWN_ROWS;
                 }
             } else {
-                state.choice = state.choice.saturating_add_signed(step as isize).min(1);
+                let last = state.choices.saturating_sub(1);
+                state.choice = state.choice.saturating_add_signed(step as isize).min(last);
             }
         }
         if state.open && wheel != 0.0 {
@@ -409,20 +517,63 @@ impl Game {
         let era = self.human_era().index();
         let ruler = self.ruler_title();
         let researchers = wise_men(era, state.wise_men);
-        let (question, fallback, link, city) = match prompt {
-            Prompt::Audience { .. } => (CONFIRM_DIPLOMACY, Advisor::Foreign, "", String::new()),
-            Prompt::Research { learned: None } => (TECH_FIRST, Advisor::Science, "", String::new()),
+        let city_name = |city: &CityId| self.sim.city_name_view(*city).unwrap_or_default();
+        let (tag, ours, our_items, fallback, link, city): (_, _, &[&str], _, _, _) = match prompt {
+            Prompt::Research { learned: None } => (
+                TECH_FIRST.0,
+                TECH_FIRST.1,
+                &TECH_FIRST.2,
+                Advisor::Science,
+                "",
+                String::new(),
+            ),
+            Prompt::Audience { .. } => (
+                CONFIRM_DIPLOMACY.0,
+                CONFIRM_DIPLOMACY.1,
+                &CONFIRM_DIPLOMACY.2,
+                Advisor::Foreign,
+                "",
+                String::new(),
+            ),
             Prompt::Research {
                 learned: Some(tech),
-            } => (TECH_ADVANCED, Advisor::Science, tech.name(), String::new()),
+            } => (
+                TECH_ADVANCED.0,
+                TECH_ADVANCED.1,
+                &TECH_ADVANCED.2,
+                Advisor::Science,
+                tech.name(),
+                String::new(),
+            ),
             Prompt::Production { city, built } => (
-                IMPROVEMENT_COMPLETE,
+                IMPROVEMENT_COMPLETE.0,
+                IMPROVEMENT_COMPLETE.1,
+                &IMPROVEMENT_COMPLETE.2,
                 Advisor::Domestic,
                 *built,
-                self.sim.city_name_view(*city).unwrap_or_default(),
+                city_name(city),
+            ),
+            Prompt::PopulationLimit { city, .. } => (
+                POPULATION_LIMIT.0,
+                POPULATION_LIMIT.1,
+                &POPULATION_LIMIT.2,
+                Advisor::Domestic,
+                "",
+                city_name(city),
             ),
         };
-        let (tag, ours, our_items) = question;
+        // The size cap question names the building it needs and what the
+        // city is on now.
+        let (needed, current) = match prompt {
+            Prompt::PopulationLimit { city, building } => (
+                building.data().name,
+                self.sim
+                    .city_manager_view(*city)
+                    .map(|view| view.production_name.clone())
+                    .unwrap_or_default(),
+            ),
+            _ => ("", String::new()),
+        };
         let popup = assets
             .standings()
             .popup(tag)
@@ -434,14 +585,20 @@ impl Game {
             ("$WISEMEN1", researchers),
             ("$CITY1", city.as_str()),
             ("$CIVNOUN0", state.nation.as_str()),
+            ("$IMPROVEMENT_WONDER_OR_UNIT3", current.as_str()),
+            ("$IMPROVEMENT2", needed),
         ];
         let rows = rows(words, &values, link);
-        let items: Vec<String> = (0..2)
+        let items: Vec<String> = (0..our_items.len())
             .map(|index| {
                 let item = popup
                     .and_then(|popup| popup.items.get(index))
                     .map_or(our_items[index], String::as_str);
-                item.replace(['[', ']'], "").replace("$CITY1", &city)
+                values
+                    .iter()
+                    .fold(item.replace(['[', ']'], ""), |item, (key, value)| {
+                        item.replace(key, value)
+                    })
             })
             .collect();
         let labels: Vec<&str> = items.iter().map(String::as_str).collect();
@@ -450,17 +607,22 @@ impl Game {
             .iter()
             .map(|(_, label)| label.clone())
             .collect();
+        let pulldown = (!matches!(
+            prompt,
+            Prompt::PopulationLimit { .. } | Prompt::Audience { .. }
+        ))
+        .then(|| Pulldown {
+            options: &options,
+            picked: state.option,
+            open: state.open,
+            first: state.first,
+        });
         AdvisorPopup {
             advisor,
             mood,
             era,
             rows: &rows,
-            pulldown: (!matches!(prompt, Prompt::Audience { .. })).then_some(Pulldown {
-                options: &options,
-                picked: state.option,
-                open: state.open,
-                first: state.first,
-            }),
+            pulldown,
             labels: &labels,
             picked: state.choice,
         }
@@ -570,5 +732,71 @@ mod tests {
         assert_eq!(game.screens.overlay, Overlay::AdvisorPrompt);
         game.prompt_keys(false, true, 0, 0.0);
         assert_eq!(game.screens.overlay, Overlay::None);
+    }
+
+    fn limit(city: u32) -> crate::sim::PopulationLimit {
+        crate::sim::PopulationLimit {
+            city: CityId::new(city),
+            building: Building::AQUEDUCT,
+        }
+    }
+
+    #[test]
+    fn each_size_cap_is_asked_about_once_and_never_for_a_quiet_city() {
+        let mut game = game();
+        game.queue_population_limits(vec![limit(1), limit(1), limit(2)]);
+        game.queue_population_limits(vec![limit(1)]);
+        let queued = |game: &Game| game.presentation.ceremonies.prompts.len();
+        assert_eq!(queued(&game), 2);
+        game.presentation.ceremonies.prompts.clear();
+        game.presentation.ceremonies.population_asked.clear();
+        game.presentation
+            .ceremonies
+            .population_quiet
+            .insert(CityId::new(1));
+        game.queue_population_limits(vec![limit(1), limit(2)]);
+        assert_eq!(
+            game.presentation.ceremonies.prompts,
+            [Prompt::PopulationLimit {
+                city: CityId::new(2),
+                building: Building::AQUEDUCT,
+            }]
+        );
+    }
+
+    #[test]
+    fn the_preferences_can_silence_the_size_cap_question() {
+        let mut game = game();
+        game.shell
+            .preferences
+            .apply(crate::client::preferences_screen::Change::Toggle(
+                crate::client::preferences_screen::Toggle::NoPopulationWarnings,
+            ));
+        game.queue_population_limits(vec![limit(1)]);
+        assert!(game.presentation.ceremonies.prompts.is_empty());
+    }
+
+    #[test]
+    fn a_size_cap_question_for_a_lost_city_is_dropped() {
+        let mut game = game();
+        game.queue_population_limits(vec![limit(99)]);
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(game.presentation.ceremonies.prompts.is_empty());
+    }
+
+    #[test]
+    fn dont_ask_me_again_quiets_the_city() {
+        let mut game = game();
+        game.queue_population_limits(vec![limit(1)]);
+        game.presentation.ceremonies.prompt.choices = 4;
+        game.perform_action(UiAction::PromptChoice(3));
+        game.perform_action(UiAction::AnswerPrompt);
+        assert!(
+            game.presentation
+                .ceremonies
+                .population_quiet
+                .contains(&CityId::new(1))
+        );
     }
 }

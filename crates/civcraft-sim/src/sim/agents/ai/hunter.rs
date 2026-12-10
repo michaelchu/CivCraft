@@ -1,8 +1,9 @@
 //! Implements hunter behavior within the ai subsystem.
 
-#[cfg(test)]
-use super::super::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
 use super::{City, Simulation, Unit, UnitKind, combat_win_chance};
+use crate::sim::UnitId;
+#[cfg(test)]
+use crate::sim::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
 
 impl Simulation {
     pub(super) fn hunter_juiciness(&self, target: &Unit) -> (i32, i32) {
@@ -91,7 +92,13 @@ impl Simulation {
         let mut game = self.clone();
         let (port, target) = game.hunter_production_fixture();
         let city = game.city_by_id(port).unwrap().clone();
-        let mut hunter = game.make_unit(0, city.owner, UnitKind::Submarine, city.x, city.y);
+        let mut hunter = game.make_unit(
+            UnitId::VIRTUAL,
+            city.owner,
+            UnitKind::Submarine,
+            city.x,
+            city.y,
+        );
         hunter.home_city = Some(port);
         let target = game.unit_by_id(target).unwrap().clone();
         let worthwhile = game.hunt_value(&hunter, &target).is_some();
@@ -210,8 +217,8 @@ impl Simulation {
     pub(super) fn hunter_target(
         &self,
         hunter: &Unit,
-        claimed: &std::collections::HashSet<u32>,
-    ) -> Option<(u32, i32, i32)> {
+        claimed: &std::collections::HashSet<UnitId>,
+    ) -> Option<(UnitId, i32, i32)> {
         use crate::sim::unit_catalog::UnitFlag;
         let original = self
             .ai
@@ -258,7 +265,7 @@ impl Simulation {
     pub(super) fn manage_hunter(
         &mut self,
         hunter: &Unit,
-        claimed: &mut std::collections::HashSet<u32>,
+        claimed: &mut std::collections::HashSet<UnitId>,
     ) -> i32 {
         let Some((target, x, y)) = self.hunter_target(hunter, claimed) else {
             if self.ai.hunter_targets.remove(&hunter.id).is_some() {
@@ -310,7 +317,7 @@ impl Simulation {
     pub(super) fn run_existing_hunter(
         &mut self,
         hunter: &Unit,
-        claimed: &mut std::collections::HashSet<u32>,
+        claimed: &mut std::collections::HashSet<UnitId>,
     ) -> bool {
         let result = self.manage_hunter(hunter, claimed);
         if result == -1
@@ -321,7 +328,7 @@ impl Simulation {
         result != 0 || !self.units.iter().any(|unit| unit.id == hunter.id)
     }
 
-    fn launch_hunter_missiles(&mut self, hunter_id: u32, primary: u32) {
+    fn launch_hunter_missiles(&mut self, hunter_id: UnitId, primary: UnitId) {
         self.source_hunter_launch(hunter_id, primary);
     }
 }

@@ -1,15 +1,16 @@
 //! City lifecycle and turn processing, including production and population changes.
 
+use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
+use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 #[cfg(test)]
-use super::MapWrap;
-use super::{
+use crate::sim::MapWrap;
+use crate::sim::{
     BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
     VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
 };
-use crate::rules::engine_rules::ActionId;
-use crate::sim::CityId;
 
 mod production;
 use crate::rules::Genus;
@@ -49,7 +50,7 @@ impl Simulation {
         }
         self.cities.iter().all(|c| {
             self.map_distance(x, y, c.x, c.y)
-                >= super::economy::ruleset::CityEconomySettings::campaign().city_min_distance
+                >= crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance
         })
     }
 
@@ -100,7 +101,7 @@ impl Simulation {
         None
     }
 
-    pub(in crate::sim) fn found_city(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn found_city(&mut self, unit_id: UnitId) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -159,7 +160,7 @@ impl Simulation {
     }
 
     /// Founds a city row for `owner` at `(x, y)` and returns its new id.
-    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> u32 {
+    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> CityId {
         let name = self.city_name(owner);
         let id = self.ids.next_city_id();
         self.city_records.record_founder(id, owner);
@@ -191,7 +192,7 @@ impl Simulation {
             && city.size + unit.kind.stats().pop_cost <= self.city_size_limit(city)
     }
 
-    pub(in crate::sim) fn join_city(&mut self, unit_id: u32, city_id: u32) -> bool {
+    pub(in crate::sim) fn join_city(&mut self, unit_id: UnitId, city_id: CityId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -232,7 +233,7 @@ impl Simulation {
 
     pub(in crate::sim) fn reduce_city_population_from_bombard(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         attacker_owner: usize,
     ) -> bool {
         let Some(index) = self.city_index_by_id(city_id) else {
@@ -270,7 +271,7 @@ impl Simulation {
             return;
         };
         let city = self.cities[index].clone();
-        let context = super::action_rules::SimulationRequirementContext::for_city_at(
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
             self,
             &city,
             Some((x, y)),
@@ -299,7 +300,7 @@ impl Simulation {
 
     pub(in crate::sim) fn remove_city_because(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         reason: lifecycle::CityRemoval,
         by_owner: Option<usize>,
     ) {
@@ -421,7 +422,7 @@ impl Simulation {
         self.refresh_visibility();
     }
 
-    fn bounce_traded_city_unit(&mut self, id: u32) {
+    fn bounce_traded_city_unit(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -484,7 +485,7 @@ impl Simulation {
             )
     }
 
-    pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: u32, x: i32, y: i32) {
+    pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };
@@ -524,7 +525,7 @@ impl Simulation {
                     format!("{} destroyed {city_name}.", self.players[unit.owner].name),
                     notifications::NotificationCategory::City,
                     notifications::NotificationPriority::Important,
-                    Some(CityId::new(city_id)),
+                    Some(city_id),
                     None,
                 );
             }
@@ -541,13 +542,14 @@ impl Simulation {
         // citytools.c tries the conquest technology effect after loot and
         // before transferring the city. The selected C2C3 effect is 100%.
         let city_for_effect = self.cities[city_index].clone();
-        let conquest_tech_pct = super::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            &city_for_effect,
-            Some((x, y)),
-        )
-        .with_unit_preserving_owner(&unit)
-        .effect(EffectKind::ConquestTechPct);
+        let conquest_tech_pct =
+            crate::sim::action_rules::SimulationRequirementContext::for_city_at(
+                self,
+                &city_for_effect,
+                Some((x, y)),
+            )
+            .with_unit_preserving_owner(&unit)
+            .effect(EffectKind::ConquestTechPct);
         if i64::from(self.rand_below(100)) < conquest_tech_pct {
             self.steal_conquest_technology(unit.owner, old_owner);
         }
@@ -645,7 +647,7 @@ impl Simulation {
                 ),
                 notifications::NotificationCategory::City,
                 notifications::NotificationPriority::Important,
-                Some(CityId::new(city_id)),
+                Some(city_id),
                 None,
             );
         }
@@ -654,7 +656,7 @@ impl Simulation {
 
     fn transfer_conquered_city_units(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         old_owner: usize,
         new_owner: usize,
         center: (i32, i32),
@@ -753,10 +755,10 @@ impl Simulation {
         &mut self,
         unit: &Unit,
         new_owner: usize,
-        city_id: u32,
+        city_id: CityId,
         rehome: bool,
     ) {
-        let caps = super::native_unit_rules::get(unit.kind);
+        let caps = crate::sim::native_unit_rules::get(unit.kind);
         let unique_conflict = caps.unique
             && self.units.iter().any(|other| {
                 other.id != unit.id && other.owner == new_owner && other.kind == unit.kind
@@ -901,7 +903,7 @@ impl Simulation {
     }
 
     fn steal_conquest_technology(&mut self, taker: usize, victim: usize) {
-        let settings = *super::research::campaign_research_settings();
+        let settings = *crate::sim::research::campaign_research_settings();
         let eligible = Tech::all()
             .filter(|&tech| {
                 tech.is_researchable_advance()

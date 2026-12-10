@@ -1,15 +1,16 @@
 //! AI use of Great Leaders: walk to a city whose building production a Leader
 //! can complete, then complete it. See the Great Leader design spec.
 
-use super::super::Production;
 use super::{City, GotoTask, Simulation, Unit, military_observation};
 use crate::rules::Genus;
+use crate::sim::CityId;
+use crate::sim::Production;
 
 impl Simulation {
     /// The owner's city whose current building a Leader should complete: the
     /// wonder city when it is building a wonder, otherwise the city with the
     /// most shields still to go, ties to the nearest city, then the lowest id.
-    pub(in crate::sim) fn great_leader_target(&self, unit: &Unit) -> Option<u32> {
+    pub(in crate::sim) fn great_leader_target(&self, unit: &Unit) -> Option<CityId> {
         let candidates: Vec<&City> = self
             .cities
             .iter()
@@ -118,21 +119,21 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::{Building, Tech, Terrain};
     use super::super::UnitKind;
     use super::*;
+    use crate::sim::{Building, Tech, Terrain};
 
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
-        game.players[1].ai = true;
+        game.players[1].control = crate::sim::ControlMode::Ai;
         game.players[1].known = Tech::all().collect();
         game.flatten_terrain(Terrain::Forest);
         game
     }
 
-    fn city_with(game: &mut Simulation, x: i32, y: i32, production: Production) -> u32 {
+    fn city_with(game: &mut Simulation, x: i32, y: i32, production: Production) -> CityId {
         game.create_city(1, x, y);
         let index = game.cities.len() - 1;
         game.cities[index].production = production;

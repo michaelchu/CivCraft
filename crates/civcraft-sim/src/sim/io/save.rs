@@ -3,7 +3,8 @@
 //! Saves encode the durable part of [`Simulation`] with the current binary
 //! format (`CIVCRAFT\0\x3C`). Runtime caches are excluded and reconstructed on load.
 
-use super::{
+use crate::sim::UnitId;
+use crate::sim::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
     Production, Simulation, Tech, UnitKind,
 };
@@ -44,7 +45,7 @@ impl Simulation {
                 .as_deref()
                 .and_then(crate::rules::civilizations::by_id)
                 .map_or_else(|| player.name.clone(), |civ| civ.noun.clone()),
-            date: super::year_label(self.year),
+            date: crate::sim::year_label(self.year),
         }
     }
 
@@ -122,7 +123,7 @@ impl Simulation {
                 || !game
                     .cities
                     .iter()
-                    .any(|city| city.id == id && city.owner == HUMAN)
+                    .any(|city| city.id == id && game.is_viewer(city.owner))
         }) {
             return Err(invalid("Invalid city governor settings"));
         }
@@ -262,7 +263,9 @@ impl Simulation {
                 .city_bombed_turn
                 .iter()
                 .any(|(&city, &turn)| {
-                    city == 0 || city >= game.ids.city_bound() || !(0..=game.turn).contains(&turn)
+                    city.get() == 0
+                        || city >= game.ids.city_bound()
+                        || !(0..=game.turn).contains(&turn)
                 })
         {
             return Err(invalid("Invalid AI air threat memory"));
@@ -302,7 +305,7 @@ impl Simulation {
         // Older village losses left destinations for dead units. These routes
         // are cleared on load, so accept them for previously issued unit IDs.
         if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
-            id == 0
+            id == UnitId::VIRTUAL
                 || id >= game.ids.unit_bound()
                 || !(0..game.map_wrap.width()).contains(&x)
                 || !(0..game.map_wrap.height()).contains(&y)
@@ -316,7 +319,7 @@ impl Simulation {
         game.rebuild_city_ownership();
         game.rebuild_observed_city_index();
         game.refresh_diplomatic_intelligence();
-        game.caches.clear();
+        game.clear_query_caches();
         Ok(game)
     }
 
@@ -364,12 +367,11 @@ impl Simulation {
             || self.climate.current().iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })
-            || self.tiles.iter().any(|tile| {
-                tile.owner.is_some_and(|owner| owner >= players)
-                    // Validation reads the saved field directly: save.rs owns
-                    // the serialized Tile layout, not the HumanView seam.
-                    || tile.last_seen_owner.is_some_and(|owner| owner >= players)
-            })
+            || self
+                .tiles
+                .iter()
+                .any(|tile| tile.owner.is_some_and(|owner| owner >= players))
+            || !self.human_view.is_valid(self.tiles.len(), players)
             || self.units.iter().any(|unit| {
                 unit.owner >= players
                     || unit.nationality >= players

@@ -2,7 +2,7 @@
 //! A volcano usually smokes for a few turns, then erupts: lava strikes some of
 //! the adjacent land tiles, leaving pollution.
 
-use super::{Simulation, Terrain, VisualEvent, lifecycle};
+use crate::sim::{Simulation, Terrain, VisualEvent, lifecycle};
 use std::collections::BTreeMap;
 
 /// A volcano erupts about once in this many game years.

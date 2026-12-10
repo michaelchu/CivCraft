@@ -31,8 +31,14 @@ impl WorldBuilder<'_> {
         self.game.players[owner].known = technologies.to_vec();
     }
 
+    /// Hands `owner` to the computer player, or makes it inert (no turns of
+    /// its own) when `enabled` is false.
     pub fn ai_control(&mut self, owner: usize, enabled: bool) {
-        self.game.players[owner].ai = enabled;
+        self.game.players[owner].control = if enabled {
+            crate::sim::ControlMode::Ai
+        } else {
+            crate::sim::ControlMode::Inert
+        };
     }
 
     pub fn research_project(&mut self, owner: usize, target: Tech, progress: i32) {

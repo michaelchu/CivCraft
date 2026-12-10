@@ -23,7 +23,7 @@ impl Simulation {
             } else {
                 pair.0
             };
-            if !self.players[subject].ai || [pair.0, pair.1].contains(&BARBARIANS) {
+            if !self.is_ai_controlled(subject) || [pair.0, pair.1].contains(&BARBARIANS) {
                 return Err("Invalid saved vassal offer subject");
             }
             if offer.pact.is_some()

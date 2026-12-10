@@ -1,7 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{Terrain, guards, offset_native_by_map};
+use super::super::super::guards;
 use super::*;
+use crate::sim::{Terrain, offset_native_by_map};
 
 impl super::Simulation {
     pub fn ai_guard_ferry_capacity_test(&mut self) -> (bool, bool, bool) {

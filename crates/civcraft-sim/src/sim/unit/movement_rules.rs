@@ -990,6 +990,7 @@ fn invalid_field(record: &str, key: &str, reason: impl Into<String>) -> Movement
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
 
     const TERRAIN_ADAPTER: [(Terrain, Option<&str>); 17] = [
         (Terrain::Sea, Some("Ocean")),
@@ -1598,7 +1599,7 @@ mod tests {
                 .unwrap(),
             scale * rules.terrain_movement_cost(Terrain::Hills).unwrap()
         );
-        let mut unit = Unit::new(1, HUMAN, kind, 0, 0);
+        let mut unit = Unit::new(UnitId::new(1), HUMAN, kind, 0, 0);
         unit.moves_left = scale;
         let full_power = Simulation::attack_power(&unit);
         unit.moves_left = scale - 1;

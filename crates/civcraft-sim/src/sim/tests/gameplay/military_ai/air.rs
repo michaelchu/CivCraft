@@ -45,7 +45,7 @@ impl Simulation {
         (declined, struck)
     }
 
-    pub fn paradrop_fixture(&mut self) -> (u32, (i32, i32), bool) {
+    pub fn paradrop_fixture(&mut self) -> (UnitId, (i32, i32), bool) {
         self.units.clear();
         self.sign_pact(HUMAN, 1, Pact::War);
         let home = (10, 24);
@@ -55,8 +55,8 @@ impl Simulation {
             let tile = self.tile_mut(x, y);
             tile.terrain = Terrain::Grassland;
             tile.known_by.set(HUMAN, true);
-            tile.seen = true;
             tile.hut = false;
+            self.set_human_seen_at(x, y, true);
         }
         let oil = offset_native_by_map(home.0, home.1, 1, 0);
         let rubber = offset_native_by_map(home.0, home.1, -1, 0);
@@ -89,7 +89,7 @@ impl Simulation {
             remembered[HUMAN][self.map_wrap.index(x, y)] = true;
         }
         self.remember_render_map(&remembered);
-        let out_of_range = !self.apply(Command::Paradrop(UnitId::new(actor), outside.0, outside.1));
+        let out_of_range = !self.apply(Command::Paradrop(actor, outside.0, outside.1));
         (actor, target, locked && unlocked && out_of_range)
     }
 
@@ -103,7 +103,9 @@ impl Simulation {
             tile.hut = false;
             tile.known_by.set(1, true);
             tile.known_by.set(HUMAN, true);
-            tile.visible = true;
+        }
+        for index in 0..self.tiles.len() {
+            self.set_human_visible(index, true);
         }
         let home = (10, 24);
         let enemy_base = offset_native_by_map(home.0, home.1, 4, 0);
@@ -115,8 +117,8 @@ impl Simulation {
         self.refresh_visibility();
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
-        self.tile_mut(home.0, home.1).visible = true;
-        self.apply(Command::Bombard(UnitId::new(enemy_bomber), home.0, home.1));
+        self.set_human_visible_at(home.0, home.1, true);
+        self.apply(Command::Bombard(enemy_bomber, home.0, home.1));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened
         // city against an enemy with fixed-wing aircraft enters Air Superiority

@@ -41,7 +41,8 @@ pub(super) const FOOD_SHOCK: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| food_shock(map, true),
     },
-);
+)
+.turns(1);
 pub(super) const FOOD_SHOCK_CONTROL: Scenario = Scenario::new(
     "city-governor-food-shock-control",
     2,
@@ -50,7 +51,8 @@ pub(super) const FOOD_SHOCK_CONTROL: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| food_shock(map, false),
     },
-);
+)
+.turns(1);
 
 pub(super) const UNREST_SHOCK: Scenario = Scenario::new(
     "city-governor-unrest-shock",
@@ -60,7 +62,8 @@ pub(super) const UNREST_SHOCK: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| unrest_shock(map, true),
     },
-);
+)
+.turns(1);
 pub(super) const UNREST_SHOCK_CONTROL: Scenario = Scenario::new(
     "city-governor-unrest-shock-control",
     2,
@@ -69,7 +72,8 @@ pub(super) const UNREST_SHOCK_CONTROL: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| unrest_shock(map, false),
     },
-);
+)
+.turns(1);
 
 fn unrest_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = WorldBuilder::ocean_campaign(
@@ -129,7 +133,7 @@ fn food_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn Scenari
     world.finish();
     for id in [city, neighbor] {
         game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(id),
+            city_id: id,
             state: CityGovernor {
                 active: true,
                 settings: GovernorSettings::PRESETS[0].1,
@@ -157,7 +161,7 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
         .find(|unit| unit.kind == UnitKind::Settler)
         .map(|unit| (unit.id, unit.x, unit.y));
     if let Some((id, x, y)) = capital
-        && game.apply(Command::FoundCity(UnitId::new(id)))
+        && game.apply(Command::FoundCity(id))
     {
         // Prefer a legal nearby site to exercise overlapping work radii.
         let mut sites = Vec::new();
@@ -176,7 +180,7 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
         sites.sort_unstable();
         if let Some(&(_, sy, sx)) = sites.first() {
             let settler = WorldBuilder::new(&mut game).unit(HUMAN, UnitKind::Settler, (sx, sy));
-            game.apply(Command::FoundCity(UnitId::new(settler)));
+            game.apply(Command::FoundCity(settler));
         }
     }
 
@@ -186,8 +190,8 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
 fn audit(
     mut game: Simulation,
     governed: bool,
-    food_shock: Option<u32>,
-    unrest_shock: Option<u32>,
+    food_shock: Option<CityId>,
+    unrest_shock: Option<CityId>,
 ) -> (Simulation, Box<dyn ScenarioRun>) {
     if unrest_shock.is_some() {
         WorldBuilder::new(&mut game).governors_active(false);
@@ -221,7 +225,7 @@ fn audit(
 
 #[derive(Serialize)]
 struct CitySample {
-    id: u32,
+    id: CityId,
     population: i32,
     governor_active: bool,
     worked_tiles: Vec<(i32, i32)>,
@@ -259,12 +263,12 @@ struct Totals {
 
 struct CampaignAudit {
     governed: bool,
-    food_shock: Option<u32>,
-    unrest_shock: Option<u32>,
+    food_shock: Option<CityId>,
+    unrest_shock: Option<CityId>,
     first_shock_food: Option<i64>,
     initial: Vec<CitySample>,
     totals: Totals,
-    last: BTreeSet<u32>,
+    last: BTreeSet<CityId>,
     human_seat: bool,
     complete_trace: bool,
 }
@@ -275,7 +279,7 @@ impl ScenarioRun for CampaignAudit {
     }
 
     fn observe_turn(&mut self, game: &Simulation, completed_turns: u32) -> Value {
-        self.human_seat &= !game.players()[HUMAN].ai;
+        self.human_seat &= game.is_human_controlled(HUMAN);
         self.complete_trace &= game.trace().dropped() == 0;
         let cities: Vec<_> = game
             .cities_owned_by(HUMAN)

@@ -1,8 +1,8 @@
 //! Implements terrain work behavior within the sim subsystem.
 
 #[cfg(test)]
-use super::{ISOHEX_DIRS, offset_native_by_map};
-use super::{Simulation, Terrain, Unit, WorkKind, lifecycle};
+use crate::sim::{ISOHEX_DIRS, offset_native_by_map};
+use crate::sim::{Simulation, Terrain, Unit, WorkKind, lifecycle};
 
 #[cfg(test)]
 pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
@@ -29,7 +29,7 @@ impl Simulation {
 
     pub fn terrain_work(&self, unit: &Unit, kind: WorkKind) -> Option<(Terrain, i32)> {
         let tile = self.tile(unit.x, unit.y);
-        let rules = super::movement_rules::MovementRules::campaign();
+        let rules = crate::sim::movement_rules::MovementRules::campaign();
         let terrain = rules.terrain_data(tile.terrain).ok()?;
         let result = match kind {
             WorkKind::Cultivate => terrain.cultivate_result,
@@ -141,9 +141,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
     use super::*;
-    use crate::sim::UnitId;
+    use crate::sim::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
 
     /// City tile output reads each terrain's own Conquests record, so Civ III
     /// identities no longer fall back to the C2C3 record they borrow.
@@ -166,7 +165,7 @@ mod tests {
                 false,
                 false,
                 None,
-                super::super::Government::MONARCHY,
+                crate::sim::Government::MONARCHY,
             )
         };
         assert_eq!(yields(&game, Terrain::FloodPlains, false, false), (3, 0, 0));
@@ -191,24 +190,21 @@ mod tests {
         let tile = game.tile_mut(x, y);
         (tile.terrain, tile.resource, tile.river) = (Terrain::Grassland, None, false);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-        assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Mine)));
+        assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
 
         let hills = offset_native_by_map(x, y, 2, 0);
         let tile = game.tile_mut(hills.0, hills.1);
         (tile.terrain, tile.resource, tile.river) = (Terrain::Hills, None, true);
         let hill_worker = game.spawn_unit(HUMAN, UnitKind::Worker, hills.0, hills.1);
-        assert!(!game.apply(Command::Work(
-            UnitId::new(hill_worker),
-            WorkKind::Irrigation
-        )));
+        assert!(!game.apply(Command::Work(hill_worker, WorkKind::Irrigation)));
 
         let marsh = offset_native_by_map(x, y, 0, 4);
         let tile = game.tile_mut(marsh.0, marsh.1);
         (tile.terrain, tile.resource) = (Terrain::Marsh, None);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, marsh.0, marsh.1);
-        assert!(!game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(!game.apply(Command::FoundCity(settler)));
         game.tile_mut(marsh.0, marsh.1).terrain = Terrain::Plains;
-        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
+        assert!(game.apply(Command::FoundCity(settler)));
     }
 
     /// Mirrors the civ2civ3 ruleset behavior.
@@ -267,13 +263,13 @@ mod tests {
         game.create_city(HUMAN, x, y);
         let ship = game.spawn_unit(HUMAN, UnitKind::Transport, sx, sy);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, sx, sy);
-        assert!(game.apply(Command::BoardOrDeboard(UnitId::new(worker))));
-        assert!(!game.apply(Command::Work(UnitId::new(ship), WorkKind::OilPlatform)));
+        assert!(game.apply(Command::BoardOrDeboard(worker)));
+        assert!(!game.apply(Command::Work(ship, WorkKind::OilPlatform)));
         game.players[HUMAN].known.push(Tech::MINIATURIZATION);
         game.cities[0].worked_tiles = vec![(sx, sy)];
         game.cities[0].buildings.push(Building::OFFSHORE_PLATFORM);
         let before = game.city_yields(&game.cities[0]).1;
-        assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::OilPlatform)));
+        assert!(game.apply(Command::Work(worker, WorkKind::OilPlatform)));
         for _ in 0..10 {
             game.update_activities_and_restore();
         }
@@ -292,11 +288,11 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::FloodPlains;
         game.tile_mut(x, y).resource = None;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-        assert!(!game.apply(Command::Work(UnitId::new(worker), WorkKind::Mine)));
+        assert!(!game.apply(Command::Work(worker, WorkKind::Mine)));
         assert!(!game.tile(x, y).mine);
 
         game.tile_mut(x, y).terrain = Terrain::Desert;
-        assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Mine)));
+        assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
     }
 
     #[test]
@@ -311,9 +307,9 @@ mod tests {
         let before = game.tile(x, y).yields().1;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
 
-        assert!(!game.apply(Command::Work(UnitId::new(worker), WorkKind::OilWell)));
+        assert!(!game.apply(Command::Work(worker, WorkKind::OilWell)));
         game.players[HUMAN].known.push(Tech::REFINING);
-        assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::OilWell)));
+        assert!(game.apply(Command::Work(worker, WorkKind::OilWell)));
         for _ in 0..5 {
             game.update_activities_and_restore();
         }
@@ -328,7 +324,7 @@ mod tests {
         game.tile_mut(glacier.0, glacier.1).mine = true;
         game.tile_mut(glacier.0, glacier.1).resource = Some(Resource::Oil);
         let second_worker = game.spawn_unit(HUMAN, UnitKind::Worker, glacier.0, glacier.1);
-        assert!(game.apply(Command::Work(UnitId::new(second_worker), WorkKind::OilWell)));
+        assert!(game.apply(Command::Work(second_worker, WorkKind::OilWell)));
     }
 
     #[test]
@@ -338,7 +334,7 @@ mod tests {
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Forest;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-        assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Cultivate)));
+        assert!(game.apply(Command::Work(worker, WorkKind::Cultivate)));
         for _ in 0..10 {
             game.update_activities_and_restore();
         }

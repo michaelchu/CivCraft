@@ -39,9 +39,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::{Terrain, UnitKind};
     use super::super::{HUMAN, Pact};
     use super::*;
+    use crate::sim::{Terrain, UnitKind};
 
     fn observers() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());

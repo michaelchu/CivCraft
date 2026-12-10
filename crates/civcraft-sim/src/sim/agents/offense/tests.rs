@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Base, Government, HUMAN, Pact, Terrain, UnitState, offset_native_by_map};
 use super::*;
+use crate::sim::{Base, Government, HUMAN, Pact, Terrain, UnitState, offset_native_by_map};
 fn island_fixture() -> (Simulation, City, Unit, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -30,7 +30,7 @@ fn island_fixture() -> (Simulation, City, Unit, (i32, i32)) {
     game.sign_pact(1, HUMAN, Pact::War);
     let city = game.cities[0].clone();
     game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-    let mut seed = game.make_unit(0, 1, UnitKind::Archer, home.0, home.1);
+    let mut seed = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Archer, home.0, home.1);
     seed.home_city = Some(city.id);
     seed.set_experience_rank(1);
     (game, city, seed, enemy)

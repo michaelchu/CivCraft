@@ -1,16 +1,17 @@
 //! AI planning for aircraft missions and refueling.
 
-use super::normal_paths::{GotoTask, NormalPaths};
-use super::{
-    City, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Unit, UnitKind, UnitOrder,
-    combat_win_chance, military_observation,
-};
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 use crate::sim::mobility::aviation::{
     BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
     is_air_superiority_unit,
 };
 use crate::sim::mobility::fuel_paths::FuelPaths;
+use crate::sim::normal_paths::{GotoTask, NormalPaths};
+use crate::sim::{
+    City, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Unit, UnitKind, UnitOrder,
+    combat_win_chance, military_observation,
+};
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
 type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
@@ -69,7 +70,7 @@ impl Simulation {
             (other < 64 && ((war_mask >> other) & 1) != 0)
                 || (other >= 64 && self.at_war(plane.owner, other))
         };
-        if !self.players[plane.owner].ai && !self.tile(x, y).known_by[plane.owner]
+        if !self.is_ai_controlled(plane.owner) && !self.tile(x, y).known_by[plane.owner]
             || self.any_unit_at(x, y, |u| !at_war_owner(u.owner))
             || self
                 .city_at_cached(x, y)
@@ -77,7 +78,7 @@ impl Simulation {
         {
             return 0.0;
         }
-        if plane.id != 0
+        if plane.id != UnitId::VIRTUAL
             && self
                 .city_at_cached(x, y)
                 .is_some_and(|city| self.invasion_support(plane.owner, city, plane.id).1 == 0)
@@ -320,7 +321,7 @@ impl Simulation {
             if !self.unit_buildable(city, kind) {
                 continue;
             }
-            let mut plane = self.make_unit(0, city.owner, kind, city.x, city.y);
+            let mut plane = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
             plane.home_city = Some(city.id);
             plane.set_experience_rank(self.trained_rank(city, kind));
             plane.hp = plane.max_hit_points();
@@ -455,7 +456,7 @@ impl Simulation {
     fn best_bombard_value_from(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
         // Production advice scores the same hypothetical plane from the same
         // forward bases for many cities in one advisor pass.
-        if plane.id != 0 || !self.ai.advisor_cache.active() {
+        if plane.id != UnitId::VIRTUAL || !self.ai.advisor_cache.active() {
             return self.best_bombard_value_from_uncached(plane, bx, by);
         }
         let key = (
@@ -572,13 +573,13 @@ impl Simulation {
         let cost = if let Some(mut map) = FuelPaths::new(self, attacker, true) {
             map.movement_cost(self, defender.x, defender.y)
         } else {
-            super::normal_paths::NormalPaths::enemy_map(self, attacker)
+            crate::sim::normal_paths::NormalPaths::enemy_map(self, attacker)
                 .movement_cost(self, defender.x, defender.y)
         };
         cost.is_some_and(|cost| cost <= attacker.moves_left)
     }
 
-    pub(in crate::sim) fn source_hunter_launch(&mut self, hunter_id: u32, primary: u32) {
+    pub(in crate::sim) fn source_hunter_launch(&mut self, hunter_id: UnitId, primary: UnitId) {
         let Some(hunter) = self.unit_by_id(hunter_id).cloned() else {
             return;
         };
@@ -596,7 +597,7 @@ impl Simulation {
             };
             // Literal daihunter.c: the map describes the HUNTER and its raw
             // move cost is compared with missile MP divided by SINGLE_MOVE.
-            let mut map = super::normal_paths::NormalPaths::enemy_map(self, &hunter);
+            let mut map = crate::sim::normal_paths::NormalPaths::enemy_map(self, &hunter);
             let mut target = None;
             // NormalPaths stores costs in movement fragments. Freeciv's
             // `missile->moves_left / SINGLE_MOVE` is therefore already the
@@ -634,7 +635,8 @@ impl Simulation {
                 // itself. It is illegal for the supported naval hunters and
                 // does not unload the missile; normal GOTO performs departure.
                 self.set_goto_order(id, target);
-                let result = self.ai_goto_unit(id, target, super::normal_paths::GotoTask::None);
+                let result =
+                    self.ai_goto_unit(id, target, crate::sim::normal_paths::GotoTask::None);
                 if result.alive {
                     let live = self
                         .units
@@ -801,7 +803,7 @@ impl Simulation {
             return None;
         }
         let mut virtual_plane = plane.clone();
-        virtual_plane.id = 0;
+        virtual_plane.id = UnitId::VIRTUAL;
         virtual_plane.moves_left = self.unit_move_rate(plane);
         let mut worth = if defend {
             0.0
@@ -1251,7 +1253,7 @@ impl Simulation {
     }
 
     fn ai_assign_air_superiority(&mut self, aircraft: &Unit) -> bool {
-        if !self.players[aircraft.owner].ai || !self.can_set_air_superiority(aircraft) {
+        if !self.is_ai_controlled(aircraft.owner) || !self.can_set_air_superiority(aircraft) {
             return false;
         }
         if !self.ai_base_needs_cap(aircraft.owner, (aircraft.x, aircraft.y)) {
@@ -1295,9 +1297,7 @@ impl Simulation {
     /// adjacent C2C3 action range, so scan the unit's legal firing radius
     /// before its normal movement/guard task consumes the turn.
     pub(in crate::sim) fn run_ai_bombard(&mut self, unit: &Unit) -> bool {
-        if !self.players.get(unit.owner).is_some_and(|player| player.ai)
-            || !self.can_begin_bombard(unit)
-        {
+        if !self.is_ai_controlled(unit.owner) || !self.can_begin_bombard(unit) {
             return false;
         }
         let (_, war_mask, _) = self.pact_masks(unit.owner);
@@ -1372,7 +1372,7 @@ impl Simulation {
     /// this deliberately does not turn an aircraft into a ground-style
     /// artillery unit.
     pub(in crate::sim) fn run_ai_bombard_approach(&mut self, unit: &Unit) -> bool {
-        if !self.players.get(unit.owner).is_some_and(|player| player.ai)
+        if !self.is_ai_controlled(unit.owner)
             || unit.kind.fuel_capacity() > 0
             || !self.can_begin_bombard(unit)
             || !(0..self.players.len())
@@ -1760,7 +1760,7 @@ impl Simulation {
         value
     }
 
-    pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<u32>) {
+    pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<UnitId>) {
         let mut done = Vec::new();
         if carrier.moves_left <= 0 {
             return (true, done);

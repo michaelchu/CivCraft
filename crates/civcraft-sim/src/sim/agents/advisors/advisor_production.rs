@@ -1,11 +1,13 @@
 //! Advisor scoring of city production choices.
 
 use super::super::workers::WorkMap;
-use super::super::{EffectKind, Unit, buildings, combat_win_chance, military_observation};
 use super::{
     AiBuildChoice, BARBARIANS, Building, City, DOMESTIC_WANT_MAX, FOOD_WEIGHT, Genus,
     GuardCityAssessment, MILITARY_EMERGENCY_WANT, Production, Simulation, UnitKind,
 };
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::{EffectKind, Unit, buildings, combat_win_chance, military_observation};
 
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
@@ -16,10 +18,10 @@ impl Simulation {
         1.0
     }
 
-    pub(super) fn stable_advice_interval(&self, city_id: u32, salt: u64) -> i32 {
+    pub(super) fn stable_advice_interval(&self, city_id: CityId, salt: u64) -> i32 {
         // Freeciv uses fc_rand(5) + 5. Use a separate deterministic mix so
         // scheduling does not perturb CivCraft's gameplay RNG stream.
-        let mut value = self.world_seed ^ u64::from(city_id) ^ salt;
+        let mut value = self.world_seed ^ u64::from(city_id.get()) ^ salt;
         value ^= value >> 30;
         value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
         value ^= value >> 27;
@@ -53,7 +55,7 @@ impl Simulation {
     pub(in crate::sim) fn cached_settlement_choice(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> Option<AiBuildChoice> {
         let cached = self.city_advice(city.id).and_then(|memo| {
             (self.turn < memo.settlement_next)
@@ -171,7 +173,7 @@ impl Simulation {
     fn cached_building_choice(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
         coordinated_space_race: bool,
     ) -> Option<AiBuildChoice> {
         let available_to_domestic_advisor = |production| {
@@ -258,7 +260,7 @@ impl Simulation {
         // path delay, and the worker-factor normalization used by the native
         // autoworker advisor. A virtual unit starts at this city, like the
         // unit created by contemplate_terrain_improvements.
-        let worker = self.make_unit(0, city.owner, kind, city.x, city.y);
+        let worker = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
         let raw_want = self.worker_improvement_want_with_cache(&worker, worker_cache) as i32;
         if raw_want <= 0 {
             return None;
@@ -309,7 +311,7 @@ impl Simulation {
     /// CivCraft's shared unit-economics evaluator with a temporary home-city
     /// binding and read its pre-free-upkeep cost.
     fn worker_food_upkeep(&self, city: &City, kind: UnitKind) -> Option<i32> {
-        let mut worker = self.make_unit(u32::MAX, city.owner, kind, city.x, city.y);
+        let mut worker = self.make_unit(UnitId::VIRTUAL_MAX, city.owner, kind, city.x, city.y);
         worker.home_city = Some(city.id);
         self.virtual_unit_raw_food_upkeep(city, &worker)
     }
@@ -581,7 +583,7 @@ impl Simulation {
         sea: bool,
     ) -> Option<(UnitKind, f64)> {
         let kind = self.preferred_bodyguard_type(city, sea)?;
-        let mut virtual_unit = self.make_unit(0, city.owner, kind, city.x, city.y);
+        let mut virtual_unit = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
         virtual_unit.set_experience_rank(self.trained_rank(city, kind));
         virtual_unit.hp = virtual_unit.max_hit_points();
         virtual_unit.home_city = Some(city.id);
@@ -662,7 +664,7 @@ impl Simulation {
     fn routine_military_advice_allowed_with_wonder_city(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> bool {
         let forecast = self.city_forecast(city);
         let (_, final_unhappy, _) = self.city_feelings(city, forecast.luxury);
@@ -675,7 +677,7 @@ impl Simulation {
     fn pre_offensive_military_advice_with_stage(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> (Option<AiBuildChoice>, Option<&'static str>, bool, bool) {
         let (mut military, martial) = self.native_city_defense_choice(city);
         let mut stage = military.map(|_| "defense");
@@ -733,7 +735,7 @@ impl Simulation {
     pub(in crate::sim) fn pre_offensive_military_advice_with_wonder_city(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> (Option<AiBuildChoice>, bool, bool) {
         let (military, _, early, severe) =
             self.pre_offensive_military_advice_with_stage(city, wonder_city);
@@ -753,7 +755,7 @@ impl Simulation {
     fn military_build_advice_with_wonder_city(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> (
         Option<AiBuildChoice>,
         Option<AiBuildChoice>,
@@ -815,7 +817,7 @@ impl Simulation {
                         0,
                         self.advisor_guard_city_assessment(city),
                     )
-                } else if objective.kind == super::super::diplomacy::WarObjectiveKind::Naval {
+                } else if objective.kind == crate::sim::diplomacy::WarObjectiveKind::Naval {
                     let transport_kind = self.buildable_naval_transport_kind(city);
                     let total_capacity: usize = self
                         .units_owned_by(city.owner)
@@ -975,7 +977,7 @@ impl Simulation {
     pub(super) fn ai_build_choice_in_place(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> Option<AiBuildChoice> {
         let space_plan = self.space_production_plan(city.owner);
         let upkeep_constrained = self.ai_unit_upkeep_constrained(city.owner);
@@ -1025,9 +1027,9 @@ impl Simulation {
     fn ai_build_choice_with_worker_cache(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
         worker_cache: &mut WorkMap,
-        space_plan: Option<&std::collections::BTreeMap<u32, Building>>,
+        space_plan: Option<&std::collections::BTreeMap<CityId, Building>>,
         upkeep_constrained: bool,
     ) -> Option<AiBuildChoice> {
         let want_trace = self
@@ -1283,7 +1285,7 @@ impl Simulation {
     pub(in crate::sim) fn prepare_ai_city_defenses(
         &mut self,
         owner: usize,
-    ) -> std::collections::BTreeMap<u32, AiBuildChoice> {
+    ) -> std::collections::BTreeMap<CityId, AiBuildChoice> {
         let profiler = self.trace.profiler();
         let mut choices = std::collections::BTreeMap::new();
         let ids: Vec<_> = self

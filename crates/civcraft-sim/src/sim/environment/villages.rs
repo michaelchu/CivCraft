@@ -1,18 +1,19 @@
 //! Village discovery outcomes and rewards.
 
-use super::{
+use crate::rules::TechEra;
+use crate::rules::native::{CivTrait, NativeVillageReward};
+use crate::sim::UnitId;
+use crate::sim::{
     BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Tech, UnitKind, VisualEvent,
     lifecycle, research_observation,
 };
-use crate::rules::TechEra;
-use crate::rules::native::{CivTrait, NativeVillageReward};
 
 // Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override
 // the engine setting, so both hut barbarians and uprisings start on turn 60.
 pub(in crate::sim) const BARBARIAN_ONSET: i32 = 60;
 
 impl Simulation {
-    pub(in crate::sim) fn enter_village(&mut self, unit_id: u32, x: i32, y: i32) {
+    pub(in crate::sim) fn enter_village(&mut self, unit_id: UnitId, x: i32, y: i32) {
         if !self.tile(x, y).hut {
             return;
         }
@@ -175,7 +176,7 @@ impl Simulation {
             research_observation::TechnologySource::Village,
             None,
         );
-        if was_researching && !self.players[owner].ai {
+        if was_researching && !self.is_ai_controlled(owner) {
             let free = self.players[owner].research;
             let next = self.choose_research_target(owner);
             self.choose_research_tech(owner, next, free);

@@ -81,7 +81,7 @@ impl Attitude {
 /// A worker one side could hand over in a treaty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreatyWorker {
-    pub id: u32,
+    pub id: UnitId,
     pub kind: UnitKind,
     pub x: i32,
     pub y: i32,
@@ -111,7 +111,7 @@ pub struct DealView {
 pub struct TreatySideView {
     pub gold: i32,
     pub technologies: Vec<(Tech, String)>,
-    pub cities: Vec<(u32, String)>,
+    pub cities: Vec<(CityId, String)>,
     /// Gold per turn this side can still promise.
     pub spare_income: i32,
     /// Spare copies it could send; empty unless the capitals are connected.
@@ -132,7 +132,7 @@ impl Simulation {
         owner: usize,
         draft: Option<TreatyOffer>,
     ) -> Option<DiplomacyMeetingView> {
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             return None;
         }
         let leader = self.players.get(owner)?;
@@ -142,7 +142,7 @@ impl Simulation {
         let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
         let connected = self.capitals_connected(HUMAN, owner);
         let sides = [HUMAN, owner].map(|side| {
-            let other = if side == HUMAN { owner } else { HUMAN };
+            let other = if self.is_viewer(side) { owner } else { HUMAN };
             let spares = self
                 .capital_of(side)
                 .filter(|_| connected)

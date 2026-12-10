@@ -3,9 +3,12 @@
 //! All emitters check `trace.wants::<T>()` before computing expensive fields so
 //! runs without military analytics or tracing pay only a branch check.
 
-use super::{City, Production, Simulation, Unit, UnitKind, trace};
+use super::trace;
 use crate::rules::Genus;
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::{City, Production, Simulation, Unit, UnitKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -76,7 +79,7 @@ pub(crate) fn production_role(production: Production) -> &'static str {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CombatEvent {
-    pub attacker_id: u32,
+    pub attacker_id: UnitId,
     pub attacker_owner: usize,
     pub attacker_kind: &'static str,
     pub attacker_role: &'static str,
@@ -86,7 +89,7 @@ pub struct CombatEvent {
     pub attacker_hp_before: i32,
     pub attacker_hp_after: i32,
     pub attacker_cost: i32,
-    pub defender_id: u32,
+    pub defender_id: UnitId,
     pub defender_owner: usize,
     pub defender_kind: &'static str,
     pub defender_role: &'static str,
@@ -97,7 +100,7 @@ pub struct CombatEvent {
     pub defender_hp_after: i32,
     pub defender_cost: i32,
     pub tile: (i32, i32),
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     pub city_owner: Option<usize>,
     pub attack_power: i32,
     pub defense_power: i32,
@@ -114,7 +117,7 @@ pub struct CombatEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader_roll_denominator: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub leader_created_id: Option<u32>,
+    pub leader_created_id: Option<UnitId>,
 }
 
 impl trace::Payload for CombatEvent {
@@ -126,13 +129,13 @@ pub struct LeaderEvent {
     pub owner: usize,
     pub action: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub unit_id: Option<u32>,
+    pub unit_id: Option<UnitId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub leader_id: Option<u32>,
+    pub leader_id: Option<UnitId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub army_id: Option<u32>,
+    pub army_id: Option<UnitId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -159,13 +162,13 @@ impl trace::Payload for LeaderEvent {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct BombardEvent {
-    pub attacker_id: u32,
+    pub attacker_id: UnitId,
     pub attacker_owner: usize,
     pub attacker_kind: &'static str,
     pub attacker_role: &'static str,
     pub precision: bool,
     pub tile: (i32, i32),
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     pub target_owner: Option<usize>,
     pub target_kind: &'static str,
     pub intercepted: bool,
@@ -217,7 +220,7 @@ impl trace::Payload for BombardEvent {
 #[derive(Clone, Debug, Serialize)]
 pub struct AirMissionEvent {
     pub owner: usize,
-    pub unit_id: u32,
+    pub unit_id: UnitId,
     pub kind: &'static str,
     pub role: &'static str,
     pub mission: &'static str,
@@ -239,7 +242,7 @@ impl AirMissionEvent {
     /// As `new`, for callers that hold the unit's identity rather than the unit.
     pub(in crate::sim) fn from_parts(
         owner: usize,
-        unit_id: u32,
+        unit_id: UnitId,
         kind: UnitKind,
         mission: &'static str,
         from: (i32, i32),
@@ -265,11 +268,11 @@ impl trace::Payload for AirMissionEvent {
 #[derive(Clone, Debug, Serialize)]
 pub struct NuclearStrikeEvent {
     pub owner: usize,
-    pub weapon_id: u32,
+    pub weapon_id: UnitId,
     pub kind: &'static str,
     pub action: &'static str,
     pub tile: (i32, i32),
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     pub target_owner: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub intercepted_by_sdi: Option<usize>,
@@ -310,7 +313,7 @@ impl trace::Payload for NuclearStrikeEvent {
 #[derive(Clone, Debug, Serialize)]
 pub struct MilitaryProductionDecisionEvent {
     pub owner: usize,
-    pub city_id: u32,
+    pub city_id: CityId,
     pub at_war: bool,
     pub on_war_footing: bool,
     pub upkeep_constrained: bool,
@@ -337,7 +340,7 @@ impl trace::Payload for MilitaryProductionDecisionEvent {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CoordinatedObjectiveStatus {
-    pub city_id: u32,
+    pub city_id: CityId,
     pub target_owner: usize,
     pub at_war_with_target: bool,
     pub staging_troops: usize,
@@ -346,7 +349,7 @@ pub struct CoordinatedObjectiveStatus {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ArmyTurnStatus {
-    pub id: u32,
+    pub id: UnitId,
     pub members: usize,
     pub capacity: usize,
     pub hp: i32,
@@ -534,10 +537,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{BARBARIANS, HUMAN, MoveResult, Pact, Resource, Tech, Terrain};
     use super::*;
     use crate::sim::trace::Payload;
     use crate::sim::veterancy::selected_veteran_system;
+    use crate::sim::{BARBARIANS, HUMAN, MoveResult, Pact, Resource, Tech, Terrain};
     use std::collections::BTreeSet;
 
     fn traced_game() -> Simulation {
@@ -558,7 +561,7 @@ mod tests {
         game
     }
 
-    fn make_elite(game: &mut Simulation, id: u32) {
+    fn make_elite(game: &mut Simulation, id: UnitId) {
         let kind = game.unit_by_id(id).unwrap().kind;
         let top = selected_veteran_system(kind).levels.len() - 1;
         game.units
@@ -669,12 +672,12 @@ mod tests {
         assert!(events.iter().any(|e| {
             e.kind == LeaderEvent::KIND
                 && e.payload["action"] == "formed_army"
-                && e.payload["army_id"] == army
+                && e.payload["army_id"] == army.get()
         }));
         assert!(events.iter().any(|e| {
             e.kind == LeaderEvent::KIND
                 && e.payload["action"] == "army_member_loaded"
-                && e.payload["army_id"] == army
+                && e.payload["army_id"] == army.get()
                 && e.payload["members_now"] == 1
         }));
         let combat = events
@@ -726,7 +729,7 @@ mod tests {
     #[test]
     fn ai_turn_emits_military_turn_summary_with_army_and_unlocked_roles() {
         let mut game = traced_game();
-        game.players[1].ai = true;
+        game.players[1].control = crate::sim::ControlMode::Ai;
         game.players[1].known = Tech::all().collect();
         game.sign_pact(1, HUMAN, Pact::War);
         for i in 0..4 {
@@ -755,7 +758,7 @@ mod tests {
         assert_eq!(summary.payload["owner"], 1);
         assert_eq!(summary.payload["at_war"], true);
         assert_eq!(summary.payload["armies_owned"], 1);
-        assert_eq!(summary.payload["armies"][0]["id"], army);
+        assert_eq!(summary.payload["armies"][0]["id"], army.get());
         assert_eq!(summary.payload["armies"][0]["members"], 1);
         let unlocked = summary.payload["unlocked_roles"].as_array().unwrap();
         assert!(unlocked.iter().any(|r| r == "bombard"));

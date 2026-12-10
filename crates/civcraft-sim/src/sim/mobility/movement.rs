@@ -13,16 +13,19 @@
 //! and UI previews. Turn phase ordering can restore or consume movement at
 //! different points, so avoid treating `moves_left` as a simple per-frame cap.
 
-use super::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
-use super::{
+use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
+use crate::sim::{
     City, EIGHT_WAY_DIRS, EffectKind, HUMAN, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
-use crate::rules::engine_rules::ActionId;
 use std::collections::BTreeMap;
 
 mod activities;
 mod capture;
+mod interrupts;
 mod orders;
 mod routes;
 mod sentry;
@@ -57,7 +60,7 @@ struct RouteStacks {
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct StepMovementProfile {
-    class: super::unit_catalog::UnitClass,
+    class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
     coast_strict: bool,
     can_occupy_city: bool,
@@ -74,8 +77,12 @@ pub(in crate::sim) fn remaining_moves_after(spent: i32, moves_left: i32, allowan
 }
 
 impl StepMovementProfile {
-    fn new(kind: UnitKind, class: super::unit_catalog::UnitClass, can_occupy_city: bool) -> Self {
-        let caps = super::native_unit_rules::get(kind);
+    fn new(
+        kind: UnitKind,
+        class: crate::sim::unit_catalog::UnitClass,
+        can_occupy_city: bool,
+    ) -> Self {
+        let caps = crate::sim::native_unit_rules::get(kind);
         Self {
             class,
             ignores_terrain: caps.ignores_terrain,
@@ -224,8 +231,8 @@ impl Simulation {
         &mut self,
         victim: &Unit,
         owner: usize,
-        home: Option<u32>,
-    ) -> u32 {
+        home: Option<CityId>,
+    ) -> UnitId {
         self.refresh_diplomatic_contact_at(owner, victim.x, victim.y);
         self.units.retain(|unit| unit.id != victim.id);
         self.trace
@@ -249,7 +256,7 @@ impl Simulation {
         gained.paradropped = victim.paradropped;
         gained.moves_left = victim.moves_left;
         gained.home_city = home;
-        gained.home_order = gained.id;
+        gained.home_order = gained.id.get();
         gained.id
     }
 
@@ -276,7 +283,7 @@ impl Simulation {
         } else {
             base
         };
-        let context = super::action_rules::SimulationRequirementContext::for_unit(self, unit);
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, unit);
         let effect_bonus = context.move_bonus(unit.kind);
         rate += i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32")
             * fragments;
@@ -395,7 +402,7 @@ impl Simulation {
                     .owner
                     .is_some_and(|owner| self.at_war(unit.owner, owner))
         });
-        let mut cost = self.caches.movement().step_cost(
+        let mut cost = super::pf_actions::MovementCache.step_cost(
             from,
             to,
             class,
@@ -431,7 +438,7 @@ impl Simulation {
             self.tile(from.0, from.1),
             self.tile(to.0, to.1),
             || {
-                (0..super::topology::EIGHT_WAY_DIRS.len())
+                (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
                     .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
             },
             restricted,
@@ -475,7 +482,7 @@ impl Simulation {
         let connected_by_road = (source.road || source.railroad) && (dest.road || dest.railroad);
         let has_engineering = self.players[unit.owner]
             .known
-            .contains(&super::Tech::ENGINEERING);
+            .contains(&crate::sim::Tech::ENGINEERING);
         !(!restricted && connected_by_road && has_engineering)
     }
 
@@ -549,7 +556,7 @@ impl Simulation {
             .into_iter()
             .flatten()
             .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
-        let mut cost = self.caches.movement().step_cost(
+        let mut cost = super::pf_actions::MovementCache.step_cost(
             MovementTile::from(source),
             MovementTile::from(destination),
             profile.step.class,
@@ -585,7 +592,7 @@ impl Simulation {
             |profile| profile.class,
         );
         let ignores_terrain = profile.map_or_else(
-            || super::native_unit_rules::get(unit.kind).ignores_terrain,
+            || crate::sim::native_unit_rules::get(unit.kind).ignores_terrain,
             |profile| profile.ignores_terrain,
         );
         self.movement_destination_accessible(unit, nx, ny, class, None, profile)
@@ -597,12 +604,12 @@ impl Simulation {
         unit: &Unit,
         nx: i32,
         ny: i32,
-        class: super::unit_catalog::UnitClass,
+        class: crate::sim::unit_catalog::UnitClass,
         city_cache: Option<&WorkerRouteZoneCache>,
         profile: Option<&StepMovementProfile>,
     ) -> bool {
         let coast_strict = profile.map_or_else(
-            || super::native_unit_rules::get(unit.kind).coast_strict,
+            || crate::sim::native_unit_rules::get(unit.kind).coast_strict,
             |profile| profile.coast_strict,
         );
         let dest = self.tile(nx, ny);
@@ -610,7 +617,7 @@ impl Simulation {
         // at sea (see sea_hazard); a player's own orders may still take the
         // risk, as in Civ III.
         if unit.kind.is_naval()
-            && (self.players[unit.owner].ai || unit.automated)
+            && (self.is_ai_controlled(unit.owner) || unit.automated)
             && self.water_unsafe_for(unit.owner, unit.kind, dest.terrain)
         {
             return false;
@@ -663,7 +670,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn movement_is_cardinal(&self, from: (i32, i32), to: (i32, i32)) -> bool {
-        super::topology::EIGHT_WAY_DIRS
+        crate::sim::topology::EIGHT_WAY_DIRS
             .iter()
             .enumerate()
             .any(|(direction, _)| {
@@ -675,7 +682,7 @@ impl Simulation {
     /// Freeciv `common/map.c::is_cardinal_dir`: "Cardinal directions are
     /// those in which adjacent tiles share an edge not just a vertex." On
     /// CivCraft's staggered Civ III square grid those are the four diagonal
-    /// steps of [`EIGHT_WAY_DIRS`](super::topology::EIGHT_WAY_DIRS) (NE, SE,
+    /// steps of [`EIGHT_WAY_DIRS`](crate::sim::topology::EIGHT_WAY_DIRS) (NE, SE,
     /// SW, NW: 1, 3, 5, 7), the same edges mapgen's river tracer uses for
     /// Freeciv's square-grid cardinals. The two-straight-step directions share
     /// only a corner. The earlier six-way rule (all but 2 and 6) came from
@@ -701,10 +708,12 @@ impl Simulation {
             tile.is_some_and(|tile| {
                 match rules.terrain_has_flag(
                     tile.terrain,
-                    super::movement_rules::TerrainFlag::UnsafeCoast,
+                    crate::sim::movement_rules::TerrainFlag::UnsafeCoast,
                 ) {
                     Ok(unsafe_coast) => !unsafe_coast,
-                    Err(super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
+                    Err(crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => {
+                        false
+                    }
                     Err(error) => panic!("invalid selected C2C3 coast data: {error:?}"),
                 }
             })
@@ -718,10 +727,10 @@ impl Simulation {
     }
 
     /// Civ III eight-direction grid.
-    pub fn direction_for_unit_offset(&self, unit_id: u32, dx: i32, dy: i32) -> Option<usize> {
+    pub fn direction_for_unit_offset(&self, unit_id: UnitId, dx: i32, dy: i32) -> Option<usize> {
         let unit = self.unit_by_id(unit_id)?;
         let destination = self.map_wrap.offset(unit.x, unit.y, dx, dy)?;
-        (0..super::topology::EIGHT_WAY_DIRS.len()).find(|&direction| {
+        (0..crate::sim::topology::EIGHT_WAY_DIRS.len()).find(|&direction| {
             self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) == Some(destination)
         })
     }
@@ -730,7 +739,7 @@ impl Simulation {
     #[cfg(test)]
     pub(in crate::sim) fn try_move_unit_by_offset(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         dx: i32,
         dy: i32,
     ) -> MoveResult {
@@ -741,7 +750,11 @@ impl Simulation {
     }
 
     /// Moves along Civ III's eight-direction grid.
-    pub(in crate::sim) fn try_move_unit(&mut self, unit_id: u32, direction: usize) -> MoveResult {
+    pub(in crate::sim) fn try_move_unit(
+        &mut self,
+        unit_id: UnitId,
+        direction: usize,
+    ) -> MoveResult {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return MoveResult::Blocked;
         };
@@ -756,7 +769,7 @@ impl Simulation {
 
     fn try_move_unit_to(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         nx: i32,
         ny: i32,
         facing: Option<u8>,
@@ -818,7 +831,7 @@ impl Simulation {
             }
             // Units that may attack non-native tiles (Sea-class warships;
             // `can_attack_non_native`) attack without entering the tile.
-            None if super::native_unit_rules::can_attack_non_native(unit.kind)
+            None if crate::sim::native_unit_rules::can_attack_non_native(unit.kind)
                 && self.best_defender_id(&unit, nx, ny).is_some() =>
             {
                 MovementRules::campaign().move_fragments()
@@ -876,7 +889,7 @@ impl Simulation {
         if !self.ai_guard_allows_step(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
-        if self.players[unit.owner].ai
+        if self.is_ai_controlled(unit.owner)
             && Self::is_ai_ferry(unit.kind)
             && let Some(boss) = self.ferry_boss(unit_id)
             && self
@@ -924,7 +937,7 @@ impl Simulation {
 
     pub(in crate::sim) fn enter_tile(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         nx: i32,
         ny: i32,
         cost: i32,
@@ -935,7 +948,7 @@ impl Simulation {
 
     pub(in crate::sim) fn enter_tile_with_conquest_action(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         nx: i32,
         ny: i32,
         cost: i32,

@@ -125,11 +125,7 @@ impl ClientSimulation {
         self.simulation.city_faith_shares(city)
     }
     pub fn city_police(&self, city: CityId) -> Vec<UnitId> {
-        self.simulation
-            .city_police(city.get())
-            .into_iter()
-            .map(UnitId::new)
-            .collect()
+        self.simulation.city_police(city)
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
         self.simulation.public_faith_summary(owner)
@@ -265,6 +261,11 @@ impl ClientSimulation {
     /// their next build chosen, in the order they finished.
     pub fn take_built_improvements(&mut self) -> Vec<super::BuiltImprovement> {
         std::mem::take(&mut self.simulation.built_improvements_for_human)
+    }
+
+    /// Our cities whose growth their size cap stopped this turn.
+    pub fn take_population_limits(&mut self) -> Vec<super::PopulationLimit> {
+        std::mem::take(&mut self.simulation.population_limits_for_human)
     }
 
     pub fn apply(&mut self, command: Command) -> bool {
@@ -685,6 +686,12 @@ impl ClientSimulation {
         self.simulation.pact(first, second)
     }
 
+    /// Whether two owners have a running Military Alliance: Civ III's
+    /// "friends", whose moves the Preferences screen treats apart.
+    pub fn allied(&self, first: usize, second: usize) -> bool {
+        self.simulation.allied(first, second)
+    }
+
     #[cfg(any(test, feature = "desktop"))]
     #[doc(hidden)]
     pub fn fork_for_review(&self) -> Self {
@@ -782,11 +789,8 @@ mod cache_tests {
     fn cached_render_tiles_follow_every_change_to_the_campaign() {
         let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         assert_render_tiles_match(&client);
-        let hidden = client
-            .simulation
-            .tiles
-            .iter()
-            .filter(|tile| !tile.seen)
+        let hidden = (0..client.simulation.tiles.len())
+            .filter(|&index| !client.simulation.human_has_seen(index))
             .count();
         assert!(hidden > 0);
         client.review_fixture().reveal_all_tiles();
@@ -906,17 +910,12 @@ mod cache_tests {
         simulation.units.clear();
         for tile in &mut simulation.tiles {
             tile.terrain = super::super::Terrain::Grassland;
-            tile.visible = true;
-            tile.seen = true;
             tile.road = false;
             tile.railroad = false;
         }
-        let id = UnitId::new(simulation.spawn_unit(
-            super::super::HUMAN,
-            super::super::UnitKind::Warrior,
-            10,
-            24,
-        ));
+        simulation.set_human_view_everywhere(true, true);
+        let id =
+            simulation.spawn_unit(super::super::HUMAN, super::super::UnitKind::Warrior, 10, 24);
         simulation.remember_visible_human_tiles();
         let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.goto_preview_view(id, 12, 24).unwrap();

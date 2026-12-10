@@ -1457,6 +1457,7 @@ fn runtime_building_for_name(name: &str) -> Option<Building> {
 mod tests {
     use super::*;
     use crate::rules::engine_rules::extra_by_any_name;
+    use crate::sim::CityId;
     use crate::world::Terrain;
 
     #[test]
@@ -1610,7 +1611,14 @@ mod tests {
     fn player_building_and_nuclear_unit_requirements_resolve_from_runtime_identity() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
-        let mut city = crate::sim::City::new(1, crate::sim::HUMAN, x, y, "Test".to_owned(), 0);
+        let mut city = crate::sim::City::new(
+            CityId::new(1),
+            crate::sim::HUMAN,
+            x,
+            y,
+            "Test".to_owned(),
+            0,
+        );
         city.buildings.push(Building::LIGHTHOUSE);
         game.cities.push(city);
         let icbm = game.spawn_unit(crate::sim::HUMAN, UnitKind::ICBM, x, y);
@@ -1704,7 +1712,14 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         game.players[crate::sim::HUMAN].known.push(Tech::FISSION);
-        let mut city = crate::sim::City::new(1, crate::sim::HUMAN, x, y, "Test".to_owned(), 0);
+        let mut city = crate::sim::City::new(
+            CityId::new(1),
+            crate::sim::HUMAN,
+            x,
+            y,
+            "Test".to_owned(),
+            0,
+        );
         city.buildings.extend([Building::UNITED_NATIONS]);
         game.cities.push(city);
         game.completed_wonders.push(Building::MANHATTAN_PROJECT);
@@ -1832,7 +1847,7 @@ mod tests {
     fn shared_effect_evaluator_resolves_sdi_nuke_proof_target_and_actor_contexts() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
-        let mut city = crate::sim::City::new(1, 1, x, y, "SDI City".to_owned(), 0);
+        let mut city = crate::sim::City::new(CityId::new(1), 1, x, y, "SDI City".to_owned(), 0);
         city.buildings.push(Building::SDI_DEFENSE);
         game.cities.push(city);
         let rules = RulesetData::campaign_default();
@@ -1925,7 +1940,7 @@ mod tests {
         game.players[1].known.clear();
         game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
         game.spawn_unit(1, UnitKind::Warrior, 12, 20);
-        game.players[1].ai = false;
+        game.players[1].control = crate::sim::ControlMode::Inert;
         // C2C3 calls this advance "Superconductor"; the Civ III catalog
         // identity is singular, so resolution must go through the selected
         // Freeciv content record and its explicit source binding.

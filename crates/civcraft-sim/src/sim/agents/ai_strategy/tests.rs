@@ -1,5 +1,5 @@
-use super::super::diplomacy;
 use super::*;
+use crate::sim::diplomacy;
 
 #[test]
 fn industrial_contender_commits_to_space_research_before_launch_infrastructure() {
@@ -61,7 +61,7 @@ fn active_space_program_prioritizes_science_without_blocking_defense() {
 fn human_private_state_does_not_change_public_technology_estimates() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     crate::sim::fixtures::strategy_pair_fixture(&mut game);
-    game.players[1].ai = false;
+    game.players[1].control = crate::sim::ControlMode::Inert;
     let before = game.diplomatic_technology_value(1, 2, Tech::POTTERY, false);
     game.players[1].research_goal = Tech::POTTERY;
     game.players[1].researching = Tech::POTTERY;

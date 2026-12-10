@@ -1,8 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Contamination, MOVE_FRAGMENTS, Pact, Resource, Tech, offset_native_by_map};
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::{Contamination, MOVE_FRAGMENTS, Pact, Resource, Tech, offset_native_by_map};
 
 mod helpers;
 
@@ -113,7 +113,7 @@ fn road_bonus_cache_tracks_new_work_and_founder_terrain_changes() {
 fn non_worker_units_skip_worker_routes_and_scoring() {
     let mut game = game();
     game.create_city(1, 10, 20);
-    let scout = game.make_unit(999, 1, UnitKind::Scout, 10, 20);
+    let scout = game.make_unit(UnitId::new(999), 1, UnitKind::Scout, 10, 20);
     assert!(!scout.kind.is_worker());
     game.trace.enable_profiling();
     game.trace
@@ -685,7 +685,7 @@ fn virtual_worker_scores_match_independent_plans_without_reconstructing_walks() 
     for (x, y) in sites {
         game.create_city(1, x, y);
     }
-    let actors = sites.map(|(x, y)| game.make_unit(0, 1, UnitKind::Worker, x, y));
+    let actors = sites.map(|(x, y)| game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Worker, x, y));
     let expected = actors.each_ref().map(|actor| {
         let plan = game
             .worker_plan(actor, &mut WorkMap::default(), &[])
@@ -758,10 +758,10 @@ fn grassland_mine_and_irrigation_values(game: &mut Simulation) -> (f32, f32) {
 fn despots_mine_grassland_until_a_better_government_is_in_sight() {
     let mut game = game();
     game.create_city(1, 10, 20);
-    let monarchy = super::super::Government::MONARCHY.requirement().unwrap();
+    let monarchy = crate::sim::Government::MONARCHY.requirement().unwrap();
     assert_eq!(
         game.players[1].government,
-        super::super::Government::DESPOTISM
+        crate::sim::Government::DESPOTISM
     );
     assert!(!game.has_tech(1, monarchy));
     game.players[1].researching = Tech::BRONZE_WORKING;
@@ -771,7 +771,7 @@ fn despots_mine_grassland_until_a_better_government_is_in_sight() {
     // wins: Civ III's "mine green, irrigate brown".
     assert_eq!(
         game.worker_valuation_government(1),
-        super::super::Government::DESPOTISM
+        crate::sim::Government::DESPOTISM
     );
     let (mined, irrigated) = grassland_mine_and_irrigation_values(&mut game);
     assert!(mined > irrigated, "{mined} > {irrigated}");
@@ -781,15 +781,15 @@ fn despots_mine_grassland_until_a_better_government_is_in_sight() {
     game.players[1].research_goal = monarchy;
     assert_eq!(
         game.worker_valuation_government(1),
-        super::super::Government::MONARCHY
+        crate::sim::Government::MONARCHY
     );
     let (mined, irrigated) = grassland_mine_and_irrigation_values(&mut game);
     assert!(irrigated > mined, "{irrigated} > {mined}");
 
     // Other governments value improvements under themselves.
-    game.players[1].government = super::super::Government::REPUBLIC;
+    game.players[1].government = crate::sim::Government::REPUBLIC;
     assert_eq!(
         game.worker_valuation_government(1),
-        super::super::Government::REPUBLIC
+        crate::sim::Government::REPUBLIC
     );
 }

@@ -1,8 +1,9 @@
 //! Ferry planning that moves settlers to viable founding sites.
 
-use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
-use super::normal_paths::GotoTask;
-use super::{
+use crate::sim::UnitId;
+use crate::sim::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
+use crate::sim::normal_paths::GotoTask;
+use crate::sim::{
     BARBARIANS, City, EIGHT_WAY_DIRS, Government, MoveResult, Simulation, Tech, Unit, UnitKind,
     campaign_move_fragments,
 };
@@ -103,7 +104,7 @@ impl RendezvousSearch {
 }
 
 pub(in crate::sim) struct SettlementFerry {
-    pub(in crate::sim) founder: u32,
+    pub(in crate::sim) founder: UnitId,
     pickup: (i32, i32),
     pickup_walk: Vec<(i32, i32)>,
     approach: (i32, i32),
@@ -119,12 +120,12 @@ impl Simulation {
         // ordinary settlement trips. BarbarianBoat is a separate creation
         // role and must not qualify a unit for this production choice.
         UnitKind::all()
-            .filter(|&kind| super::action_rules::unit_has_role(kind, SETTLEMENT_FERRY_ROLE))
+            .filter(|&kind| crate::sim::action_rules::unit_has_role(kind, SETTLEMENT_FERRY_ROLE))
     }
 
     pub(in crate::sim) fn ferry_tech_want(&self, owner: usize, tech: Tech) -> i32 {
         if owner == BARBARIANS
-            || !self.players[owner].ai
+            || !self.is_ai_controlled(owner)
             || tech != Tech::MAP_MAKING
             || self.has_tech(owner, tech)
             || Self::settlement_ferry_unit_kinds().any(|kind| self.unit_available(owner, kind))
@@ -161,7 +162,13 @@ impl Simulation {
     fn local_settlement_site_is_sufficient(&self, owner: usize, city: &City) -> bool {
         // daisettler.c::find_best_city_placement stops before the ferry search
         // when the local search clears the ruleset's Freeciv advisor threshold.
-        let virtual_settler = self.make_unit(u32::MAX, owner, UnitKind::Settler, city.x, city.y);
+        let virtual_settler = self.make_unit(
+            UnitId::VIRTUAL_MAX,
+            owner,
+            UnitKind::Settler,
+            city.x,
+            city.y,
+        );
         self.best_city_site(&virtual_settler)
             .is_some_and(|(_, _, score)| {
                 score
@@ -183,7 +190,13 @@ impl Simulation {
         // city each planning pass; it does not suppress the want because a
         // Settler is waiting in the city or because current population delays
         // production completion.
-        let virtual_founder = self.make_unit(0, city.owner, UnitKind::Settler, city.x, city.y);
+        let virtual_founder = self.make_unit(
+            UnitId::VIRTUAL,
+            city.owner,
+            UnitKind::Settler,
+            city.x,
+            city.y,
+        );
         // Freeciv's default AI only considers founder production when the
         // city's food surplus can cover the Settler's raw food upkeep. This
         // is an advisor heuristic (not a Settler upkeep rule documented by
@@ -232,7 +245,7 @@ impl Simulation {
             let new_ferry = Self::settlement_ferry_unit_kinds()
                 .filter(|&kind| self.unit_buildable(city, kind))
                 .filter_map(|kind| {
-                    let ship = self.make_unit(0, city.owner, kind, city.x, city.y);
+                    let ship = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
                     let shared = shared_route_state
                         .get_or_insert_with(|| FerryRouteShared::new(self, founder));
                     // daisettler.c creates a virtual Ferryboat at the coastal
@@ -299,7 +312,7 @@ impl Simulation {
                 land_speed - (cost - land_initial - 1) % land_speed - 1
             };
             let step_remaining =
-                super::movement::remaining_moves_after(cost, land_initial, land_speed);
+                crate::sim::movement::remaining_moves_after(cost, land_initial, land_speed);
             let (x, y) = self.map_wrap.position(index);
             (traveler.x, traveler.y) = (x, y);
             traveler.moves_left = step_remaining;
@@ -429,17 +442,17 @@ impl Simulation {
     fn best_settlement_ferry(
         &self,
         founder: &Unit,
-        unavailable: impl Fn(u32) -> bool,
-    ) -> Option<(u32, SettlementFerry)> {
+        unavailable: impl Fn(UnitId) -> bool,
+    ) -> Option<(UnitId, SettlementFerry)> {
         self.best_settlement_ferry_with_capacity(founder, unavailable, 1)
     }
 
     fn best_settlement_ferry_with_capacity(
         &self,
         founder: &Unit,
-        unavailable: impl Fn(u32) -> bool,
+        unavailable: impl Fn(UnitId) -> bool,
         capacity: usize,
-    ) -> Option<(u32, SettlementFerry)> {
+    ) -> Option<(UnitId, SettlementFerry)> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.best_plan");
         self.trace
@@ -454,7 +467,7 @@ impl Simulation {
             } else {
                 labels[self.map_wrap.index(founder.x, founder.y)]
             };
-        let mut best: Option<(u32, SettlementFerry)> = None;
+        let mut best: Option<(UnitId, SettlementFerry)> = None;
         let mut eligible_ships = 0_u64;
         let mut land_search: Option<FounderLandSearch> = None;
         let mut shared_route_state: Option<FerryRouteShared> = None;
@@ -505,7 +518,7 @@ impl Simulation {
         let _profile = profiler.scope("settlement.ferry.route");
         self.trace
             .count_operation("settlement.ferry.route_searches", 1);
-        let site_context = super::settlement::CitySiteSearchContext {
+        let site_context = crate::sim::settlement::CitySiteSearchContext {
             government: shared.government,
             reservations: &shared.reservations,
             hostile_military: Some(&shared.hostile_military),
@@ -638,14 +651,18 @@ impl Simulation {
         );
         let destination = best?;
         let (cursor, inland_path) =
-            super::pathfinding::reconstruct_path_to_root(previous, destination)?;
+            crate::sim::pathfinding::reconstruct_path_to_root(previous, destination)?;
         let (approach, meeting) = beaches[cursor]?;
         Some(SettlementFerry {
             founder: founder.id,
             pickup: rendezvous.points[meeting].tile,
             pickup_walk: match rendezvous.points[meeting].land_endpoint {
                 Some(endpoint) => {
-                    super::pathfinding::reconstruct_path_to_root(&rendezvous.previous, endpoint)?.1
+                    crate::sim::pathfinding::reconstruct_path_to_root(
+                        &rendezvous.previous,
+                        endpoint,
+                    )?
+                    .1
                 }
                 None => Vec::new(),
             },
@@ -660,8 +677,8 @@ impl Simulation {
     pub(in crate::sim) fn dispatch_settlement_ferries(
         &mut self,
         owner: usize,
-        reserved_defenders: &std::collections::HashSet<u32>,
-    ) -> BTreeMap<u32, SettlementFerry> {
+        reserved_defenders: &std::collections::HashSet<UnitId>,
+    ) -> BTreeMap<UnitId, SettlementFerry> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.dispatch");
         self.trace
@@ -750,7 +767,7 @@ impl Simulation {
         dispatch
     }
 
-    pub(in crate::sim) fn run_settlement_ferry(&mut self, ship: u32, plan: &SettlementFerry) {
+    pub(in crate::sim) fn run_settlement_ferry(&mut self, ship: UnitId, plan: &SettlementFerry) {
         let Some(founder) = self
             .units
             .iter()

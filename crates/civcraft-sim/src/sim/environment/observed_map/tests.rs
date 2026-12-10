@@ -1,9 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 use super::*;
 use crate::rules::unit_capabilities::Capability;
-use crate::sim::UnitId;
+use crate::sim::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 
 #[test]
 fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
@@ -43,7 +42,9 @@ fn sea_map_uses_live_ocean_for_eligibility_and_the_sellers_last_snapshot_for_con
     sim.observed_map = Default::default();
     for tile in &mut sim.tiles {
         tile.known_by.fill(false);
-        tile.seen = false;
+    }
+    for index in 0..sim.tiles.len() {
+        sim.set_human_seen(index, false);
     }
     let (x, y) = (40, 32);
     sim.tile_mut(10, 24).terrain = Terrain::Grassland;
@@ -170,7 +171,7 @@ fn fog_preserves_terrain_extras_and_native_city_appearance_until_reobserved() {
     );
     assert!(remembered.city.buildings.contains(&Building::CITY_WALLS));
     assert_eq!(game.render_tile(19, 23).terrain, Terrain::Forest);
-    assert!(!game.render_tile(20, 24).visible);
+    assert!(!game.human_sees_at(20, 24));
     let observed_random = game.random_snapshot();
     crate::sim::ui_review::ReviewFixture::new(&mut game).reobserve_map();
     assert!(crate::sim::ui_review::ReviewState(&game).observed_map_valid(true));
@@ -254,8 +255,10 @@ fn an_older_trade_map_does_not_replace_a_newer_observation() {
     game.cities.clear();
     game.observed_map = Default::default();
     for tile in &mut game.tiles {
-        tile.seen = false;
         tile.known_by.fill(false);
+    }
+    for index in 0..game.tiles.len() {
+        game.set_human_seen(index, false);
     }
     game.tile_mut(23, 36).terrain = Terrain::Sea;
     game.spawn_unit(1, UnitKind::Galley, 23, 36);
@@ -277,8 +280,10 @@ fn newer_trade_maps_update_existing_visual_and_movement_knowledge_together() {
     game.cities.clear();
     game.observed_map = Default::default();
     for tile in &mut game.tiles {
-        tile.seen = false;
         tile.known_by.fill(false);
+    }
+    for index in 0..game.tiles.len() {
+        game.set_human_seen(index, false);
     }
     let (x, y) = (23, 36);
     let tile = game.tile_mut(x, y);
@@ -307,7 +312,7 @@ fn newer_trade_maps_update_existing_visual_and_movement_knowledge_together() {
     tile.railroad = false;
     tile.owner = None;
     game.refresh_visibility();
-    assert!(game.tile(x, y).seen && !game.tile(x, y).visible);
+    assert!(game.human_has_seen_at(x, y) && !game.human_sees_at(x, y));
     assert!(!game.observed_route_tile(x, y).unwrap().road);
     let random = game.random_snapshot();
     game.transfer_treaty_map(1, HUMAN, TreatyMap::World);
@@ -397,10 +402,11 @@ fn submarines_are_invisible_except_to_detectors_and_collision() {
             tile.base = None;
             tile.owner = None;
             tile.border_city = None;
-            tile.seen = false;
-            tile.visible = false;
-            tile.stealth_visible = false;
             tile.known_by.fill(false);
+        }
+        game.set_human_view_everywhere(false, false);
+        for index in 0..game.tiles.len() {
+            game.set_human_stealth_visible(index, false);
         }
 
         // Non-detecting units (even adjacent) and cities cannot spot a Submarine.
@@ -409,7 +415,7 @@ fn submarines_are_invisible_except_to_detectors_and_collision() {
         let target_id = game.spawn_unit(1, hidden_kind, 12, 20);
         game.refresh_visibility();
         assert!(
-            game.tile(12, 20).visible,
+            game.human_sees_at(12, 20),
             "{hidden_kind:?} tile is in main sight"
         );
         assert!(
@@ -461,8 +467,10 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.base = None;
-        tile.seen = false;
         tile.known_by.fill(false);
+    }
+    for index in 0..game.tiles.len() {
+        game.set_human_seen(index, false);
     }
 
     let worker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
@@ -518,14 +526,14 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     assert!(game.reveals_map(HUMAN));
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
-    assert!(game.tiles.iter().all(|tile| tile.seen));
+    assert!((0..game.tiles.len()).all(|index| game.human_has_seen(index)));
 
     // Refresh only rebuilds current visibility. A former global reveal stays
     // in the player's map memory after its source wonder is lost.
     game.cities[city].buildings.clear();
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
-    assert!(game.tiles.iter().all(|tile| tile.seen));
+    assert!((0..game.tiles.len()).all(|index| game.human_has_seen(index)));
 
     game.cities[city].buildings.push(Building::INTERNET);
     assert!(game.reveals_cities(HUMAN));
@@ -533,7 +541,9 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     game.cities.clear();
     for tile in &mut game.tiles {
         tile.known_by.fill(false);
-        tile.seen = false;
+    }
+    for index in 0..game.tiles.len() {
+        game.set_human_seen(index, false);
     }
     game.create_city(HUMAN, 5, 5);
     game.cities[0].buildings.push(Building::INTERNET);
@@ -541,7 +551,7 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     game.refresh_visibility();
     let distant_city_tile = game.map_wrap.index(30, 30);
     assert!(game.tiles[distant_city_tile].known_by[HUMAN]);
-    assert!(game.tiles[distant_city_tile].seen);
+    assert!(game.human_has_seen(distant_city_tile));
 }
 
 #[test]
@@ -552,10 +562,9 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.base = None;
-        tile.visible = false;
-        tile.seen = false;
         tile.known_by.fill(false);
     }
+    game.set_human_view_everywhere(false, false);
 
     let center = (10, 20);
     game.tile_mut(center.0, center.1).base = Some(Base::Airbase);
@@ -583,10 +592,10 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
 
     game.show_map_circle_to_player(HUMAN, center.0, center.1, UnitKind::Fighter);
 
-    assert!(game.tile(hidden_unit_tile.0, hidden_unit_tile.1).seen);
-    assert!(!game.tile(hidden_unit_tile.0, hidden_unit_tile.1).visible);
+    assert!(game.human_has_seen_at(hidden_unit_tile.0, hidden_unit_tile.1));
+    assert!(!game.human_sees_at(hidden_unit_tile.0, hidden_unit_tile.1));
     assert!(!game.unit_visible_to_human(game.unit_by_id(hidden_unit).unwrap()));
-    assert!(!game.tile(outside_base_circle.0, outside_base_circle.1).seen);
+    assert!(!game.human_has_seen_at(outside_base_circle.0, outside_base_circle.1));
     assert!(
         !game
             .tile(outside_base_circle.0, outside_base_circle.1)
@@ -638,10 +647,11 @@ fn empty_observation_game() -> Simulation {
     game.observed_map = ObservedMap::default();
     for tile in &mut game.tiles {
         tile.known_by.fill(false);
-        tile.seen = false;
-        tile.visible = false;
-        tile.stealth_visible = false;
         tile.terrain = Terrain::Grassland;
+    }
+    game.set_human_view_everywhere(false, false);
+    for index in 0..game.tiles.len() {
+        game.set_human_stealth_visible(index, false);
     }
     game
 }
@@ -710,7 +720,9 @@ fn exhausted_units_keep_their_surrounding_tiles_visible() {
     let mut sim = Simulation::flat_world(Terrain::Grassland);
     let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
     sim.refresh_visibility();
-    let before: Vec<_> = sim.tiles.iter().map(|tile| tile.visible).collect();
+    let before: Vec<_> = (0..sim.tiles.len())
+        .map(|index| sim.human_sees(index))
+        .collect();
     assert!(before.iter().filter(|&&visible| visible).count() > 1);
     sim.units
         .iter_mut()
@@ -720,9 +732,8 @@ fn exhausted_units_keep_their_surrounding_tiles_visible() {
     sim.refresh_visibility();
     assert_eq!(
         before,
-        sim.tiles
-            .iter()
-            .map(|tile| tile.visible)
+        (0..sim.tiles.len())
+            .map(|index| sim.human_sees(index))
             .collect::<Vec<_>>()
     );
     for (index, &visible) in before.iter().enumerate() {
@@ -754,11 +765,7 @@ fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
             .unwrap()
             .state = state;
         sim.refresh_visibility();
-        assert!(
-            sim.rendered_unit_views()
-                .iter()
-                .any(|u| u.id == UnitId::new(defender))
-        );
+        assert!(sim.rendered_unit_views().iter().any(|u| u.id == defender));
     }
     let scout = sim.units.iter_mut().find(|u| u.id == scout).unwrap();
     scout.x = 4;
@@ -769,30 +776,26 @@ fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
             .iter()
             .any(|c| c.x == 20 && c.y == 24)
     );
-    assert!(
-        !sim.rendered_unit_views()
-            .iter()
-            .any(|u| u.id == UnitId::new(defender))
-    );
+    assert!(!sim.rendered_unit_views().iter().any(|u| u.id == defender));
 }
 
-/// `seen` duplicates `known_by[HUMAN]`, and stealth sight is a subset of sight.
-/// AD-8 later derives `seen` from `known_by`, which is only exact while this holds.
+/// `seen` is `known_by[HUMAN]` (AD-8), so current sight must imply it, and
+/// stealth sight is a subset of sight.
 fn assert_human_view_invariants(sim: &Simulation, context: &str) {
     for (index, tile) in sim.tiles.iter().enumerate() {
-        assert_eq!(
-            tile.seen, tile.known_by[HUMAN],
-            "{context}: tile {index} seen disagrees with known_by[HUMAN]"
+        assert!(
+            !sim.human_sees(index) || tile.known_by[HUMAN],
+            "{context}: tile {index} is in sight but not in known_by[HUMAN]"
         );
         assert!(
-            !tile.stealth_visible || tile.visible,
+            !sim.human_detects_stealth(index) || sim.human_sees(index),
             "{context}: tile {index} has stealth sight without sight"
         );
     }
 }
 
 #[test]
-fn human_seen_matches_known_by_through_a_campaign() {
+fn human_sight_implies_known_by_through_a_campaign() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     assert_human_view_invariants(&sim, "new game");
     sim.create_city(HUMAN, 10, 20);
@@ -807,7 +810,7 @@ fn human_seen_matches_known_by_through_a_campaign() {
 }
 
 #[test]
-fn human_seen_matches_known_by_with_a_vassal_sharing_vision() {
+fn human_sight_implies_known_by_with_a_vassal_sharing_vision() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.create_city(HUMAN, 10, 20);
     sim.create_city(1, 30, 20);
@@ -831,7 +834,7 @@ fn human_seen_matches_known_by_with_a_vassal_sharing_vision() {
 }
 
 #[test]
-fn human_seen_matches_known_by_after_a_recon_mission() {
+fn human_sight_implies_known_by_after_a_recon_mission() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.cities.clear();
@@ -841,21 +844,16 @@ fn human_seen_matches_known_by_after_a_recon_mission() {
         tile.hut = false;
         tile.owner = None;
         tile.known_by.set(HUMAN, false);
-        tile.seen = false;
-        tile.visible = false;
     }
+    sim.set_human_view_everywhere(false, false);
     let home = (10, 20);
     let target = (15, 20);
     sim.create_city(HUMAN, home.0, home.1);
     let fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
     sim.refresh_visibility();
     assert_human_view_invariants(&sim, "before recon");
-    assert!(sim.apply(crate::sim::Command::Recon(
-        UnitId::new(fighter),
-        target.0,
-        target.1
-    )));
-    assert!(sim.tile(target.0, target.1).visible);
+    assert!(sim.apply(crate::sim::Command::Recon(fighter, target.0, target.1)));
+    assert!(sim.human_sees_at(target.0, target.1));
     assert_human_view_invariants(&sim, "after recon");
     sim.refresh_visibility();
     assert_human_view_invariants(&sim, "recon refresh");

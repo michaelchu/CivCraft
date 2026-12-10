@@ -59,7 +59,8 @@ pub(super) const SPREAD: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: spread,
     },
-);
+)
+.turns(5);
 
 fn research(map: GeneratedMap, case: ResearchCase) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = super::religion_strategy::base(map);
@@ -102,8 +103,8 @@ fn research(map: GeneratedMap, case: ResearchCase) -> (Simulation, Box<dyn Scena
 }
 struct Research {
     case: ResearchCase,
-    capital: u32,
-    rival_city: u32,
+    capital: CityId,
+    rival_city: CityId,
     initial: Option<Tech>,
     chosen: Option<Tech>,
     initial_goal: Option<usize>,
@@ -146,7 +147,7 @@ impl ScenarioRun for Research {
         match self.case {
             ResearchCase::Race => {}
             ResearchCase::Claimed => {
-                if !g.found_religion(HUMAN, CityId::new(self.rival_city), index as u32 + 1) {
+                if !g.found_religion(HUMAN, self.rival_city, index as u32 + 1) {
                     return;
                 }
                 self.changed_interest =
@@ -291,7 +292,7 @@ fn spread(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let a = w.founding_city(1, (14, 24));
     let b = w.founding_city(1, (16, 24));
     w.finish();
-    assert!(g.found_religion(1, CityId::new(ids[1]), 2));
+    assert!(g.found_religion(1, ids[1], 2));
     let mut w = WorldBuilder::new(&mut g);
     w.city_religion(a, &[(2, 90)], None);
     w.city_religion(b, &[(2, 90)], None);
@@ -314,7 +315,7 @@ fn spread(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 struct Spread {
     control: Simulation,
-    targets: [u32; 2],
+    targets: [CityId; 2],
     missionary: bool,
     converted: bool,
     control_unconverted: bool,
@@ -350,7 +351,7 @@ impl ScenarioRun for Spread {
                 && event.payload["faith"] == 2
                 && event.payload["city"]
                     .as_u64()
-                    .is_some_and(|id| self.targets.contains(&(id as u32)))
+                    .is_some_and(|id| self.targets.contains(&CityId::new(id as u32)))
             {
                 self.conversion_events += 1;
             }

@@ -3,7 +3,6 @@
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
 use super::advisor_prompts::wise_men;
 use super::{Assets, Game, Rect, UiAction};
-use crate::sim::CityId;
 
 const OURS: &str = "$RULER_TITLE1, the people of $CITY0 are dying of disease. \
                     The surrounding $TERRAIN3 may be unhealthy.";
@@ -13,7 +12,7 @@ impl Game {
         let Some(outbreak) = self.sim.outbreak() else {
             return vec![];
         };
-        let Some((city, _)) = self.sim.captured_city_view(CityId::new(outbreak.city_id)) else {
+        let Some((city, _)) = self.sim.captured_city_view(outbreak.city_id) else {
             return vec![];
         };
         let popup = assets

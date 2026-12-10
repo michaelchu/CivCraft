@@ -1,15 +1,17 @@
 //! AI planning for declaring, preparing, and conducting wars.
 
-#[cfg(test)]
-use super::super::Terrain;
-use super::super::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use super::{
     BARBARIANS, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
     aggression_war_threshold,
 };
+use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
+#[cfg(test)]
+use crate::sim::Terrain;
+use crate::sim::UnitId;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
+use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use std::collections::{HashMap, HashSet};
 
 const BEHAVIOR_READINESS_TIMEOUT: u16 = 4;
@@ -168,7 +170,7 @@ impl Simulation {
             }
         }
         candidates.sort_unstable_by_key(|&(key, _)| key);
-        let mut exhausted: HashMap<u32, Vec<bool>> = HashMap::new();
+        let mut exhausted: HashMap<CityId, Vec<bool>> = HashMap::new();
         let mut rejected_goals = HashSet::new();
         candidates
             .into_iter()
@@ -183,7 +185,8 @@ impl Simulation {
                     return None;
                 }
                 let home = self.city_by_id(home)?;
-                let probe = self.make_unit(0, owner, UnitKind::Warrior, home.x, home.y);
+                let probe =
+                    self.make_unit(UnitId::VIRTUAL, owner, UnitKind::Warrior, home.x, home.y);
                 self.trace.count_operation("war_objective.land.searches", 1);
                 let (reached, reachable) =
                     NormalPaths::probe_goto_reachability(self, &probe, (x, y));
@@ -203,14 +206,14 @@ impl Simulation {
         continents: &[usize],
     ) -> Option<WarObjective> {
         let _profile = self.trace.profiler().scope("war_objective.naval");
-        type NavalObjectiveKey = (u8, i32, i32, u32, u32, i32, i32);
+        type NavalObjectiveKey = (u8, i32, i32, CityId, CityId, i32, i32);
         let mut best: Option<(NavalObjectiveKey, WarObjective)> = None;
         for home in self.cities_owned_by(owner) {
             let Some(transport_kind) = self.available_naval_transport_kind(owner, home) else {
                 continue;
             };
             let home_continent = continents[self.map_wrap.index(home.x, home.y)];
-            let probe = self.make_unit(0, owner, transport_kind, home.x, home.y);
+            let probe = self.make_unit(UnitId::VIRTUAL, owner, transport_kind, home.x, home.y);
             let mut peace_routes = None;
             let mut attack_routes = None;
 
@@ -362,7 +365,7 @@ impl Simulation {
         self.war_muster_garrison(city).is_some()
     }
 
-    pub(in crate::sim) fn war_muster_garrison(&self, city: &City) -> Option<u32> {
+    pub(in crate::sim) fn war_muster_garrison(&self, city: &City) -> Option<UnitId> {
         self.tile_units_ordered(city.x, city.y)
             .filter(|unit| {
                 unit.owner == city.owner
@@ -492,7 +495,13 @@ impl Simulation {
         }
         // Cities conceal their garrison. Estimate that garrison separately
         // from troops that can visibly reinforce it from surrounding tiles.
-        let mut expected = self.make_unit(0, city.owner, UnitKind::Spearman, city.x, city.y);
+        let mut expected = self.make_unit(
+            UnitId::VIRTUAL,
+            city.owner,
+            UnitKind::Spearman,
+            city.x,
+            city.y,
+        );
         expected.state = UnitState::Fortified;
         let bombarders = self.staged_bombard_units(owner, objective);
         let bombard_softening = bombarders
@@ -552,7 +561,7 @@ impl Simulation {
         // advdata.c:adv_is_player_dangerous and the default-AI override.
         // Do not substitute the stricter military target predicate or the
         // alive/contact-filtered default-AI diplomatic intelligence cache.
-        if self.players[owner].ai && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_ai_controlled(owner) && self.ai_war_countdown(owner, other) >= 0 {
             return true;
         }
         if owner == other {
@@ -653,7 +662,7 @@ impl Simulation {
         let map_size = self.map_size_factor();
         let space_leader = self.ai_space_race_leader();
         let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
-        if owner == BARBARIANS || !self.players[owner].ai || !self.player_alive(owner) {
+        if owner == BARBARIANS || !self.is_ai_controlled(owner) || !self.player_alive(owner) {
             return;
         }
         let contacts: Vec<_> = pairs
@@ -787,7 +796,10 @@ impl Simulation {
             .map(|(&pair, &plan)| (pair, plan))
             .collect();
         for ((owner, target), plan) in plans {
-            if !self.player_alive(owner) || !self.player_alive(target) || !self.players[owner].ai {
+            if !self.player_alive(owner)
+                || !self.player_alive(target)
+                || !self.is_ai_controlled(owner)
+            {
                 self.ai.memory.war_plans.remove(&(owner, target));
                 continue;
             }
@@ -956,8 +968,8 @@ impl Simulation {
         if self.is_viewer(target) {
             self.add_contextual_notification(
                 format!("{} declared war on you.", self.players[owner].name),
-                super::super::notifications::NotificationCategory::Diplomacy,
-                super::super::notifications::NotificationPriority::Important,
+                crate::sim::notifications::NotificationCategory::Diplomacy,
+                crate::sim::notifications::NotificationPriority::Important,
                 None,
                 Some(owner),
             );

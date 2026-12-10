@@ -1,5 +1,7 @@
 //! A campaign already producing, researching, and carrying aircraft.
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 
 use crate::sim::fixtures::{CivPreset, UnitReadiness, WorldBuilder};
 use serde::Serialize;
@@ -109,10 +111,10 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 
 #[derive(Serialize)]
 struct FixtureIds {
-    city: u32,
-    ship: u32,
-    aircraft: u32,
-    guard: u32,
+    city: CityId,
+    ship: UnitId,
+    aircraft: UnitId,
+    guard: UnitId,
 }
 
 struct Readiness {

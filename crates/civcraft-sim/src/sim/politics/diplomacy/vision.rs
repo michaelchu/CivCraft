@@ -1,6 +1,7 @@
 //! Vassal sight and diplomatic map knowledge.
 
 use super::{HUMAN, Simulation, TreatyMap, Unit};
+use crate::sim::CityId;
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub(in crate::sim) fn vision_recipients(&self, giver: usize) -> Vec<usize> {
@@ -32,8 +33,8 @@ impl Simulation {
     /// Freeciv's server/diplhand.c shares the requester's map with the
     /// counterpart when a new City clause is added and the counterpart is not
     /// currently seeing the city center.
-    pub(in crate::sim) fn share_treaty_city_map(&mut self, other: usize, city_id: u32) -> bool {
-        if other == HUMAN || other >= self.players.len() || !self.can_negotiate(other) {
+    pub(in crate::sim) fn share_treaty_city_map(&mut self, other: usize, city_id: CityId) -> bool {
+        if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
         }
         let receiver = other;
@@ -136,7 +137,9 @@ mod tests {
 
         for tile in &mut game.tiles {
             tile.known_by.fill(false);
-            tile.seen = false;
+        }
+        for index in 0..game.tiles.len() {
+            game.set_human_seen(index, false);
         }
         game.tile_mut(city.x, city.y).known_by.set(1, true);
         game.tile_mut(city.x, city.y).known_by.set(HUMAN, true);

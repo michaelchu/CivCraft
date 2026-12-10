@@ -1,7 +1,8 @@
 //! Diplomatic attitude calculation between civilizations.
 
-use super::super::Production;
 use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
+use crate::sim::CityId;
+use crate::sim::Production;
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
@@ -64,7 +65,7 @@ impl Simulation {
         &self,
         owner: usize,
         target: usize,
-        outputs: &mut std::collections::HashMap<u32, i32>,
+        outputs: &mut std::collections::HashMap<CityId, i32>,
     ) -> i32 {
         // daidiplomacy.c:dai_war_desire. This intentionally uses type power,
         // not current HP, veteran level or battle odds.
@@ -77,7 +78,7 @@ impl Simulation {
             });
             // daidiplomacy.c uses get_city_bonus(EFT_DEFEND_BONUS) without a
             // unit context, matching Freeciv's certain-only effect query.
-            fear += super::super::action_rules::SimulationRequirementContext::for_city_at(
+            fear += crate::sim::action_rules::SimulationRequirementContext::for_city_at(
                 self,
                 city,
                 Some((city.x, city.y)),
@@ -222,7 +223,7 @@ impl Simulation {
                 continue;
             }
             for (owner, other) in [(a, b), (b, a)] {
-                if !self.players[owner].ai || owner == BARBARIANS || other == BARBARIANS {
+                if !self.is_ai_controlled(owner) || owner == BARBARIANS || other == BARBARIANS {
                     continue;
                 }
                 let side = usize::from(owner > other);
@@ -280,11 +281,10 @@ impl Simulation {
                     // daidiplomacy.c:get_player_bonus(EFT_GAIN_AI_LOVE) lets
                     // C2C3's selected effects decide which wonders apply and
                     // when (including the Apollo Program requirement).
-                    love +=
-                        super::super::action_rules::SimulationRequirementContext::for_player_at(
-                            self, other, None,
-                        )
-                        .effect_i32(EffectKind::GainAiLove);
+                    love += crate::sim::action_rules::SimulationRequirementContext::for_player_at(
+                        self, other, None,
+                    )
+                    .effect_i32(EffectKind::GainAiLove);
                 }
                 if let Some((target, desire)) = desires[&owner]
                     && target == other

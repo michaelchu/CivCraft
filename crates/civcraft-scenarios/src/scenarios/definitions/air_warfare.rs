@@ -12,6 +12,8 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Checks, Scenario, ScenarioRun};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -264,8 +266,8 @@ fn setup_counter_defense(
         world.finish();
     }
 
-    let initial_rome_units: BTreeSet<u32> = game.units_owned_by(ROME).map(|u| u.id).collect();
-    let rome_city_ids: Vec<u32> = game.cities_owned_by(ROME).map(|c| c.id).collect();
+    let initial_rome_units: BTreeSet<UnitId> = game.units_owned_by(ROME).map(|u| u.id).collect();
+    let rome_city_ids: Vec<CityId> = game.cities_owned_by(ROME).map(|c| c.id).collect();
     (
         game,
         Box::new(CounterDefenseRun {
@@ -284,13 +286,13 @@ fn setup_counter_defense(
 
 struct CounterDefenseRun {
     enemy_has_air: bool,
-    rome_city_ids: Vec<u32>,
-    initial_rome_units: BTreeSet<u32>,
+    rome_city_ids: Vec<CityId>,
+    initial_rome_units: BTreeSet<UnitId>,
     enemy_air_raids_observed: bool,
     sam_queued_or_built: bool,
     aa_or_cap_queued_or_built: bool,
     off_base_aircraft_seen: bool,
-    sam_cities: BTreeSet<u32>,
+    sam_cities: BTreeSet<CityId>,
     counter_air_productions: BTreeSet<String>,
 }
 
@@ -548,10 +550,10 @@ fn setup_air_warfare(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct AirWarfareRun {
-    initial_aircraft_ids: BTreeSet<u32>,
-    initial_aircraft_pos: BTreeMap<u32, (i32, i32)>,
+    initial_aircraft_ids: BTreeSet<UnitId>,
+    initial_aircraft_pos: BTreeMap<UnitId, (i32, i32)>,
     initial_improvements: usize,
-    initial_city_ids: Vec<u32>,
+    initial_city_ids: Vec<CityId>,
     off_base_aircraft_seen: bool,
     cap_observed: bool,
     rebase_observed: bool,

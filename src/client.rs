@@ -16,10 +16,11 @@
 //! view, layers, fog and projection), `advisors` (advisor tabs and lists),
 //! `reports` (event popups), `menus` (title, main menu, new game,
 //! preferences, saves), `screens` (city, diplomacy, espionage, government,
-//! research, spaceship and score screens), `resources` (asset cache, media,
-//! tileset, FLC, font, script text and leader clips) and `sound`. Each group
-//! file re-globs this module, and this file re-exports each grouped module,
-//! so `super::x` and `crate::client::x` paths are unchanged. Still flat here
+//! research, spaceship and score screens, and the era and wonder splashes),
+//! `resources` (asset cache, media, tileset, FLC, font, script text and
+//! leader clips) and `sound`. Each group file re-globs this module, and this
+//! file re-exports each grouped module, so `super::x` and `crate::client::x`
+//! paths are unchanged. Still flat here
 //! are the game controller (`actions`, `autosave`, `turn_processing`,
 //! `game_state`, `input`, `modes`, `popups`, `unit_actions`, `unit_text`,
 //! `view_text`) and `hud`, `presentation`, `ui` and `ui_review`.
@@ -79,7 +80,6 @@ pub(in crate::client) use reports::advisor_prompts;
 pub(in crate::client) use reports::celebration;
 mod game_state;
 mod menus;
-mod wonder_splash;
 pub(in crate::client) use menus::main_menu;
 pub(in crate::client) use menus::new_game;
 pub(in crate::client) use menus::new_game_art;
@@ -103,6 +103,7 @@ pub(in crate::client) use screens::research_view;
 pub(in crate::client) use screens::spaceship_view;
 pub(in crate::client) use screens::standings;
 pub(in crate::client) use screens::verdict;
+pub(in crate::client) use screens::wonder_splash;
 use standings::StandingsPage;
 mod hud;
 mod input;
@@ -191,9 +192,19 @@ impl TileGeometry {
 
 /// Preserve ascending-ID cycling without allocating and sorting candidate lists.
 /// Whether Preferences leaves this event to be played.
-fn animated(preferences: Preferences, event: &PresentationEventView, automatic: bool) -> bool {
+/// Whether the Preferences let `event` play out. Allies are Civ III's
+/// "friends"; every other foreign owner counts as an enemy.
+fn animated(
+    preferences: Preferences,
+    event: &PresentationEventView,
+    automatic: bool,
+    allied: impl Fn(usize) -> bool,
+) -> bool {
     let toggle = match event {
         PresentationEventView::Combat(_) | PresentationEventView::Shot(_) => Toggle::AnimateBattles,
+        PresentationEventView::Move { unit, .. } if unit.owner != HUMAN && allied(unit.owner) => {
+            Toggle::AnimateFriendMoves
+        }
         PresentationEventView::Move { unit, .. } if unit.owner != HUMAN => {
             Toggle::AnimateEnemyMoves
         }
@@ -356,7 +367,8 @@ impl Game {
             return false;
         }
         if let Some((x, y)) = self.sim.unit_position_view(id) {
-            if Some((x, y)) != previous {
+            // Show our Manual Moves keeps the map on the unit as it goes.
+            if Some((x, y)) != previous && self.shell.preferences.is_on(Toggle::ShowManualMoves) {
                 self.focus_camera_on(x, y);
             }
         } else if self.play.selection.unit == Some(id) {
@@ -416,6 +428,8 @@ impl Game {
                     .preferences
                     .is_on(Toggle::CapitalGovernorDefault),
                 repeat_units: self.shell.preferences.is_on(Toggle::RepeatUnits),
+                cancel_for_enemy: self.shell.preferences.is_on(Toggle::CancelForEnemy),
+                cancel_for_friendly: self.shell.preferences.is_on(Toggle::CancelForFriendly),
             });
     }
 
@@ -492,7 +506,7 @@ impl Game {
     }
 
     fn select_next_unit(&mut self) {
-        let current = self.play.selection.unit.unwrap_or(UnitId::new(0));
+        let current = self.play.selection.unit.unwrap_or(UnitId::VIRTUAL);
         let (next, reset_waiting) = next_unit_id(
             self.sim
                 .selectable_unit_ids_view()
@@ -676,11 +690,15 @@ impl Game {
         // What the turn prepared moved by itself; the rest the player ordered.
         let mut events = std::mem::take(&mut self.presentation.turn_flow.prepared_events);
         let preferences = self.shell.preferences;
-        events.retain(|event| animated(preferences, event, true));
+        let sim = &self.sim;
+        events.retain(|event| animated(preferences, event, true, |owner| sim.allied(HUMAN, owner)));
         if !self.turn_busy() {
             let mut incoming = self.sim.take_presentation_event_views();
             presentation::configure_combat_timing(&mut incoming, &assets.art_tileset);
-            incoming.retain(|event| animated(preferences, event, false));
+            let sim = &self.sim;
+            incoming.retain(|event| {
+                animated(preferences, event, false, |owner| sim.allied(HUMAN, owner))
+            });
             events.extend(incoming);
         }
         self.queue_celebrations(&events);

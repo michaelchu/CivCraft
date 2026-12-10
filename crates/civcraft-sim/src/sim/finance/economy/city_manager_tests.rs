@@ -4,7 +4,7 @@ use super::*;
 use crate::sim::{Base, Terrain, UnitKind, city_radius_order_key, offset_native_by_map};
 use std::collections::HashSet;
 
-fn emergency_tile_reclaim_fixture(donor_tile: (i32, i32)) -> (Simulation, u32, u32) {
+fn emergency_tile_reclaim_fixture(donor_tile: (i32, i32)) -> (Simulation, CityId, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -262,7 +262,7 @@ fn unit_unrest_still_changes_city_feelings_without_martial_law() {
             let id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, 24);
             let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
             unit.home_city = Some(city_id);
-            unit.home_order = id;
+            unit.home_order = id.get();
         }
 
         assert_eq!(game.city_unit_happiness(&city), 0);

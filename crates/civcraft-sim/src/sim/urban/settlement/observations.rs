@@ -1,3 +1,4 @@
+use crate::sim::CityId;
 use crate::sim::trace::Payload;
 use serde::Serialize;
 #[derive(Serialize)]
@@ -5,7 +6,7 @@ pub struct CityFounded {
     pub x: i32,
     pub y: i32,
     pub name: String,
-    pub nearest_city_id: Option<u32>,
+    pub nearest_city_id: Option<CityId>,
     pub nearest_city_distance: Option<i32>,
 }
 impl Payload for CityFounded {
@@ -16,7 +17,7 @@ pub struct SiteSelected {
     pub destination: (i32, i32),
     pub score: f64,
     pub travel_distance: i32,
-    pub nearest_city_id: Option<u32>,
+    pub nearest_city_id: Option<CityId>,
     pub nearest_city_distance: Option<i32>,
     /// Shared potential-work tiles with all current city radii, counted per city.
     pub city_radius_overlap_tiles: usize,

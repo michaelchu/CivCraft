@@ -1,6 +1,8 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
-use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
+use crate::sim::CityId;
+use crate::sim::UnitId;
+use crate::sim::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
 use crate::sim::{Pact, TreatyMap};
 
 pub(in crate::sim) use deals::DealState;
@@ -63,7 +65,7 @@ pub struct Concessions {
     // Map flags remain packed; city clauses are a list because Freeciv permits
     // several distinct cities in one treaty.
     access: u64,
-    cities: Vec<u32>,
+    cities: Vec<CityId>,
     /// Per-turn items: these start a deal instead of changing hands once.
     pub gold_per_turn: i32,
     resources: Vec<Resource>,
@@ -87,7 +89,7 @@ pub struct Concessions {
     contacts: Vec<usize>,
     /// Worker units the giver hands over.
     #[serde(default)]
-    workers: Vec<u32>,
+    workers: Vec<UnitId>,
 }
 
 /// Adds `item` to a concession list unless it is already there.
@@ -174,18 +176,18 @@ impl Concessions {
         self.edited(|c| c.access &= !map.flag())
     }
 
-    pub fn set_city(&self, city: Option<u32>) -> Self {
+    pub fn set_city(&self, city: Option<CityId>) -> Self {
         self.edited(|c| match city {
             Some(id) => insert_once(&mut c.cities, id),
             None => c.cities.clear(),
         })
     }
 
-    pub fn remove_city(&self, city: u32) -> Self {
+    pub fn remove_city(&self, city: CityId) -> Self {
         self.edited(|c| remove_every(&mut c.cities, &city))
     }
 
-    pub fn cities(&self) -> &[u32] {
+    pub fn cities(&self) -> &[CityId] {
         &self.cities
     }
 
@@ -195,7 +197,7 @@ impl Concessions {
     }
 
     #[cfg(test)]
-    fn with_city(&self, id: u32) -> Self {
+    fn with_city(&self, id: CityId) -> Self {
         self.set_city(Some(id))
     }
 
@@ -261,15 +263,15 @@ impl Concessions {
         self.edited(|c| remove_every(&mut c.contacts, &other))
     }
 
-    pub fn workers(&self) -> &[u32] {
+    pub fn workers(&self) -> &[UnitId] {
         &self.workers
     }
 
-    pub fn add_worker(&self, unit: u32) -> Self {
+    pub fn add_worker(&self, unit: UnitId) -> Self {
         self.edited(|c| insert_once(&mut c.workers, unit))
     }
 
-    pub fn remove_worker(&self, unit: u32) -> Self {
+    pub fn remove_worker(&self, unit: UnitId) -> Self {
         self.edited(|c| remove_every(&mut c.workers, &unit))
     }
 
@@ -364,8 +366,8 @@ pub enum WarObjectiveKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WarObjective {
-    pub city: u32,
-    pub muster_city: u32,
+    pub city: CityId,
+    pub muster_city: CityId,
     pub staging: (i32, i32),
     #[serde(default)]
     pub kind: WarObjectiveKind,
@@ -548,7 +550,7 @@ impl Simulation {
         for receiver in 0..self.players.len() {
             if receiver == violator
                 || receiver == BARBARIANS
-                || !self.players[receiver].ai
+                || !self.is_ai_controlled(receiver)
                 || (!international && victim != Some(receiver))
             {
                 continue;
@@ -588,7 +590,7 @@ impl Simulation {
     fn record_war_incident(&mut self, violator: usize, victim: usize, prior: Pact) {
         // call_incident(VICTIM_ONLY) dispatches through the victim's callback;
         // dai_incident returns immediately when that victim is human.
-        if !self.players[victim].ai {
+        if !self.is_ai_controlled(victim) {
             return;
         }
         let strongest = [(violator, victim), (victim, violator)]
@@ -606,7 +608,7 @@ impl Simulation {
         for receiver in 0..self.players.len() {
             if receiver == violator
                 || receiver == BARBARIANS
-                || !self.players[receiver].ai
+                || !self.is_ai_controlled(receiver)
                 || self.benefits_from_ally_support(receiver, violator, victim)
             {
                 continue;
@@ -673,10 +675,11 @@ impl Simulation {
         victim: Option<usize>,
         target: (i32, i32),
     ) {
-        let context =
-            super::action_rules::SimulationRequirementContext::for_unit_at(self, actor, target)
-                .with_action(action)
-                .with_relation_target(victim);
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
+            self, actor, target,
+        )
+        .with_action(action)
+        .with_relation_target(victim);
         let value = context.effect(EffectKind::CasusBelliSuccess);
         if value > 0
             && let Some(victim) = victim
@@ -692,10 +695,11 @@ impl Simulation {
         victim: Option<usize>,
         target: (i32, i32),
     ) {
-        let context =
-            super::action_rules::SimulationRequirementContext::for_unit_at(self, actor, target)
-                .with_action(action)
-                .with_relation_target(victim);
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
+            self, actor, target,
+        )
+        .with_action(action)
+        .with_relation_target(victim);
         let value = context.effect(EffectKind::CasusBelliCaught);
         if value > 0
             && let Some(victim) = victim
