@@ -18,7 +18,7 @@ that goal:
 | 2. Directory grouping | **Done.** Eleven group folders; the `sim/` root went from 110 files to 26 (see "Step 2 layout"). |
 | 3. `civcraft-sim-client` crate | **Not done, not planned.** The client views are 97 inherent `impl Simulation` methods and need about 145 items from core, with back edges from core; moving them is a refactor, not a move, for a measured saving of about 0.5 s per client edit (see "Step 3 surface"). They stay in core, grouped with the rest. |
 | 4. Owned sub-states | **Skipped.** Cosmetic: the eight fields that couple everything stay where they are. |
-| 5. Explicit AI boundary inside the crate | **Open, optional.** Maintainability only (about 35 direct AI writes behind rule methods, one turn-to-AI entry point, a decision on the six whole-world clones). Worth doing before heavy AI work, not required. |
+| 5. Explicit AI boundary inside the crate | **Done (2026-12-09), with a documented remainder.** 82 direct world writes measured (not about 35); 70 now go through named rule methods, `agents::turn` is the one turn-to-AI entry point, the six "clones" turned out to be test fixtures (documented), and `agents/boundary_tests.rs` enforces it. Left in place: the AI's own advice slots on `City`, the back edges from core into `self.ai.*`, the governor's own state. See "Step 5 results". |
 | 6. `civcraft-ai` crate | **Skipped** on the step 0 timings (see "Step 0 results"). |
 
 No crate is split off `civcraft-sim`. What remains of the original idea is step 5.
@@ -213,6 +213,7 @@ order differs by seed.
      small `pub(in crate::sim)` API), so the turn → AI call is one seam, not many.
    - Where the AI calls rule code, list the exact methods it needs; that list is the
      future public API (blocker 4). No blanket `pub`.
+   **Done 2026-12-09:** see "Step 5 results" (measurements in "Step 5 boundary: measurements").
    Use two patterns, because the AI is two different kinds of code:
    - **Pure advisors** (production, research, government, governor layout, spending): take
      a read-only `&WorldView` and return a typed decision. These fit a view cleanly.
@@ -256,8 +257,8 @@ in context; writes through `&mut self` helper methods are item 3 below.
 
 **Correction to the plan's numbers.** The "about 35 direct writes (none to `goto_orders`)" counted
 assignments and collection edits. It missed method-style writes: `self.goto_orders.set/cancel`
-appears **41** times in AI code. Total direct writes to non-AI world state: **81 sites**
-(41 goto, 40 others). 62 of them are rule operations or hypothetical edits that can move behind
+appears **42** times in AI code. Total direct writes to non-AI world state: **82 sites**
+(42 goto, 40 others). 62 of them are rule operations or hypothetical edits that can move behind
 rule methods (groups 1-7); 19 are planning-scope flags, AI-owned slots and the governor feature's
 own state (groups 8-10).
 
@@ -266,7 +267,7 @@ own state (groups 8-10).
 | # | rule operation | sites | where (file:line) |
 | --- | --- | --- | --- |
 | 1 | **Set unit goto** (`goto_orders.set`) | 23 | agents/ai/assault_transports.rs:234,249,250,571,591,599,650; agents/ai/city_defense.rs:217,525; agents/ai/ground_invasion.rs:72,90,108,521,537; agents/ai/hunter.rs:266; agents/ai/unit_automation.rs:13; agents/ai/unit_dispatch.rs:273; agents/exploration.rs:723; agents/guards.rs:687,703; agents/settlement_ferries.rs:764; agents/workers.rs:281,357 |
-| 2 | **Cancel unit goto** (`goto_orders.cancel`) | 18 | agents/ai/assault_transports.rs:330,342,346,553 (through the `sim: &mut Self` closure); agents/ai/city_defense.rs:172; agents/ai/ground_invasion.rs:127; agents/ai/hunter.rs:259,297; agents/ai/unit_dispatch.rs:94,259,280; agents/guards.rs:672,718; agents/workers.rs:301,333,338,347,355,369 |
+| 2 | **Cancel unit goto** (`goto_orders.cancel`) | 19 | agents/ai/assault_transports.rs:330,342,346,553 (through the `sim: &mut Self` closure); agents/ai/city_defense.rs:172; agents/ai/ground_invasion.rs:127; agents/ai/hunter.rs:259,297; agents/ai/unit_dispatch.rs:94,259,280; agents/guards.rs:672,718; agents/workers.rs:301,333,338,347,355,369 |
 | 3 | **Set a unit's activity** (`unit.state = Idle/restore`) | 5 | agents/exploration.rs:606 (Idle before a goto walk), 655 (restore the caller's state afterwards); agents/guards.rs:317; agents/workers.rs:319 (Sentry to Idle), 325 (Fortifying to Idle) |
 | 4 | **Other unit fields**: `automated = false` (2), `clear_work()` (1), `home_city`/`home_order` (2) | 5 | agents/ai/unit_automation.rs:61; agents/workers.rs:344 (automation ends), 312 (clear work); agents/ai/assault_transports.rs:244 (give a boarded troop a home city); agents/leaders.rs:68 (new Army's home) |
 | 5 | **Rush production with a Leader** (`city.shields = needed; bought_production = true`) | 1 | agents/leaders.rs:147 |
@@ -280,7 +281,7 @@ Writes to `ai.*` (war plans, memory, guard targets, ferries, hunter targets, cac
 and are not counted. No AI code writes `tiles` (other than the virtual-tile swap in group 7),
 `random`, `ids` or `trace` state except two `std::mem::take(&mut self.trace)` / restore pairs
 (advisors/advisor_production.rs:1240,1272, the silent in-place preview) and trace counters/events,
-which are observation. Total: 23+18+5+5+1+6+4+7+4+8 = 81 sites (a write-and-restore pair in
+which are observation. Total: 23+19+5+5+1+6+4+7+4+8 = 82 sites (a write-and-restore pair in
 group 7 counts once).
 
 **RNG and ordering.** None of these writes draws a random number, and every one is a plain field
@@ -380,9 +381,9 @@ kept and commented. Everything else that clones in non-test code is outside AI s
 
 ### Phase A verdict
 
-81 sites is at the "about 80" threshold; the stop rule is about moving them without changing
+82 sites is at the "about 80" threshold; the stop rule is about moving them without changing
 behavior, and none of them touches the random stream:
-the 41 goto sites are one-line wrappers, the unit-field and diplomacy writes are single field
+the 42 goto sites are one-line wrappers, the unit-field and diplomacy writes are single field
 assignments, and the four hypothetical edits can be wrapped without changing their order.
 Phase B proceeds, scoped as follows (what is **not** in scope is also listed, because it would
 be a behavior-risking move, not an extraction):
@@ -392,6 +393,49 @@ be a behavior-risking move, not an extraction):
   governor's own state and stays in `urban/governor*`.
 - (b) one `agents::turn` API for the 12-function table above; the 28 back-edge files stay.
 - (c) no production clone site to replace; `ai_goal_government` keeps its clone with a comment.
+
+## Step 5 results
+
+Commits on top of `50fdffcc`: `c1bfd3dd` measurements; `055a83fd` goto orders (42 sites);
+`472ec1c0` unit-record edits (10); `2c6ef3c4` Great Leader Army/production commands moved out of
+`agents/` into `military/great_leader.rs` (bodies unchanged; they are `Command` rules the human
+UI also calls); `94cb10b3` rates and relations (6); `813651e4` in-place what-ifs (4);
+`bb121372` planning-scope flags (7); `76f603e0` `agents::turn`; `0afa647f` clone comments;
+`7e6dc54f` boundary test. Verified: `split-baseline.sh compare` against a release build of
+`50fdffcc` (seeds 42, 7, 99, army-combat, air-warfare, nuclear-warfare: all reports and sidecars
+identical) and a 200-turn seed-42 lean report (identical); fmt, clippy (workspace and headless),
+`cargo test --workspace --all-targets` and `--doc`, golden save bytes unchanged.
+
+**Left in place, and why.**
+- The `ai_*` slots on `City` (advisor_production.rs, advisor_research.rs): AI memo stored on the
+  record because it is saved with the city. These are the only `ALLOWED` entries in the test.
+- `urban/governor*` writes to `governors.*` and `City.worked_tiles` (8 sites): the governor is
+  player-facing automation; the rule module writes its own state.
+- The 28 back-edge files in which core reads or edits `self.ai.*` or calls AI helpers
+  (advisor cache, ferry/guard bookkeeping, `AiState` in saves). Moving them is a different,
+  larger change; the seam is only narrow in the turn-to-AI direction.
+- `urban/governor` refresh calls (`refresh_city_governors`, `take_governor_choice`) stay in
+  `turn.rs`, `commands.rs` and production: they are the governor feature, not `agents/`.
+- AI aircraft/paratrooper logic in `mobility/aviation*` and the AI parts of `religion/ai.rs`
+  are outside `agents/` and not scanned.
+- Whole-world clones: six are `#[cfg(test)]` fixtures, one (`ai_goal_government`, cold start) is
+  kept because `refresh_government_advisor` writes the cache and rearranges workers per
+  candidate. Each site has a comment.
+
+**The boundary: what the AI may call.** Turn side: the nine functions in `agents::turn`. World
+writes (all `pub(in crate::sim)` methods on `Simulation`): `set_goto_order`, `cancel_goto_order`
+(state/goto_orders); `set_unit_state`, `end_unit_automation`, `clear_unit_work`,
+`adopt_unit_home_city` (unit/unit_lifecycle); `apply_funded_rates` (finance/economy);
+`set_relation_trust`, `lower_trust`, `reset_trust_for_declared_war`, `post_treaty_offer`,
+`schedule_trade_review` (politics/diplomacy); scoped what-ifs `with_hypothetical_building`
+(urban/buildings), `with_gold_held` (finance/economy), `with_virtual_tile`
+(environment/terrain_work), `place_under_government_for_evaluation` (politics/government);
+planning scopes `begin/end_founder_phase` (urban/settlement), `begin/end_list_order_planning`
+(state/list_order), `begin/end_visibility_batch` (environment/observed_map). Rule calls that
+already existed are the 51 methods in "Mutating rule API the AI uses today" above
+(movement, transport, work, strikes, founding, production and purchases, government, diplomacy,
+visibility, `rand_below`, observation). That list plus this one is the future public API if the
+crate is ever cut; nothing was widened beyond `pub(in crate::sim)`.
 
 ## Step 3 surface
 
