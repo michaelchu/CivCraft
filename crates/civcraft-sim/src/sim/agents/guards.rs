@@ -2,8 +2,8 @@
 
 use super::normal_paths::GotoTask;
 use super::{
-    BARBARIANS, Base, EIGHT_WAY_DIRS, POWER_FACTOR, Simulation, Unit, UnitKind, UnitState,
-    advisors, combat_win_chance, search_queue,
+    BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, advisors,
+    combat_win_chance, search_queue,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -259,7 +259,7 @@ impl Simulation {
         {
             danger += Self::guard_attack_rating(&defender);
         }
-        danger *= POWER_FACTOR * 3;
+        danger *= crate::sim::combat_rules::AI_POWER_DIVIDER;
         danger /= actor.kind.stats().moves.max(1);
         if actor.kind.stats().ignores_terrain {
             danger = (f64::from(danger) / 1.5) as i32;

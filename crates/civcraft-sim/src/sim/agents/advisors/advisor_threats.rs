@@ -1,9 +1,8 @@
 //! Advisor assessment of military threats and urgency.
 
-use super::super::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments, percent_of};
-use super::{
-    ADVISOR_POWER_DIVIDER, City, GuardCityAssessment, POWER_FACTOR, Simulation, UnitFlag, UnitKind,
-};
+use super::super::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
+use super::{City, GuardCityAssessment, Simulation, UnitFlag, UnitKind};
+use crate::sim::combat_rules::unit_rating;
 use crate::sim::movement_rules::MovementRules;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -637,8 +636,7 @@ impl Simulation {
     ) -> i32 {
         let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
         let stats = enemy.kind.stats();
-        let mut danger =
-            enemy.veteran_attack_power() * enemy.hp * stats.firepower / ADVISOR_POWER_DIVIDER;
+        let mut danger = unit_rating(enemy.veteran_attack_power(), enemy.hp, stats.firepower);
         // Only_Native_Attack cannot attack a land city. Zero-attack
         // occupation carriers still require any protector.
         if crate::sim::native_unit_rules::get(enemy.kind).only_native_attack {
@@ -672,14 +670,13 @@ impl Simulation {
         // Defend_Bonus) and the fortified stage applied. Terrain, river and
         // fortification come from the same ruleset reads as real combat.
         let power = self.fortified_defense_power_without_attacker(unit, city.x, city.y);
-        let mut rating = power * unit.hp;
+        // Freeciv halves a BadCityDefender's rating before the divide;
+        // floor(floor(x / 2) / D) == floor(floor(x / D) / 2) for x >= 0.
         if unit.kind.has_flag(UnitFlag::BadCityDefender) {
-            rating = rating * stats.firepower.min(1) / 2;
+            unit_rating(power, unit.hp, stats.firepower.min(1)) / 2
         } else {
-            rating *= stats.firepower;
+            unit_rating(power, unit.hp, stats.firepower)
         }
-        rating /= ADVISOR_POWER_DIVIDER;
-        rating
     }
 
     /// Match Freeciv's `city_got_defense_effect(city, nullptr)`, which asks
@@ -772,10 +769,7 @@ impl Simulation {
             } else {
                 self.city_danger_arrival(unit, city)
             }?;
-            let rating = percent_of(POWER_FACTOR * stats.attack, unit.veteran_power())
-                * unit.hp
-                * stats.firepower
-                / ADVISOR_POWER_DIVIDER;
+            let rating = unit_rating(unit.veteran_attack_power(), unit.hp, stats.firepower);
             // Even an empty occupation transport requires some protection;
             // source assess_danger clamps its zero attack rating to one.
             Some((unit, rating.max(1) / turns.max(1), turns))

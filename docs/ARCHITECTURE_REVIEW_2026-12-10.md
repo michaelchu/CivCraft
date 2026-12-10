@@ -333,6 +333,8 @@ Locations: [crates/civcraft-sim/src/sim/agents/advisors/advisor_threats.rs:821](
 
 **Verifier.** advisor_threats.rs:821-824 does inline what unit_rating(unit.veteran_attack_power(), ...) computes (same truncation order). advisor_threats.rs:672 is a second leftover copy the finding missed. ADVISOR_POWER_DIVIDER is also used at advisor_threats.rs:727 and advisor_defenders.rs:84 and :143, so it cannot be dropped. The attack_power (attack_strength, missile override) versus veteran_attack_power (stats().attack) split is confirmed (combat.rs:89-95, veterancy.rs:87-92). ARCHITECTURE_EVALUATION B5 does claim the copies were replaced, so this point holds.
 
+**Status (2026-12-10, wave 5 follow-ups): divider unified.** Done on `wave5/followups`; no gameplay change (split-baseline reports identical). `ADVISOR_POWER_DIVIDER` is gone. `combat_rules::AI_POWER_DIVIDER` (Freeciv daiunit.h `POWER_DIVIDER`) is the one divisor, and `unit_rating` uses it. Every advisor rating calls `unit_rating`: threat danger, the arrival rating, the garrison rating (a BadCityDefender's halving moves after the divide, which is exact for non-negative integers) and the defender-versus rating. `defender_desire` and guards.rs `danger *= POWER_DIVIDER` name the constant. `ai_code_rates_units_through_the_shared_unit_rating` (agents/boundary_tests.rs) keeps local divisors out of AI code.
+
 #### DRY-9
 
 **The 'air unit' predicate is spelled out inline instead of calling the existing helper** — severity low → **low** (confirmed), effort S

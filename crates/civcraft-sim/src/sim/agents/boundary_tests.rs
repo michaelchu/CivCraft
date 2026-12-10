@@ -350,3 +350,35 @@ fn the_scan_flags_each_kind_of_direct_write() {
         assert!(world_writes(case).is_empty(), "should not flag: {case}");
     }
 }
+
+/// The AI rates units through the shared `combat_rules::unit_rating` and its
+/// `AI_POWER_DIVIDER` (Freeciv daiunit.h `POWER_DIVIDER`). A local divisor
+/// constant or an inline `power * hp * firepower / divisor` copy would let
+/// the AI estimate drift from the shared formula again (review DRY-8).
+#[test]
+fn ai_code_rates_units_through_the_shared_unit_rating() {
+    let sim = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sim");
+    let banned = [
+        "ADVISOR_POWER_DIVIDER",
+        "POWER_FACTOR * 3",
+        "/ AI_POWER_DIVIDER",
+    ];
+    let mut failures = Vec::new();
+    for path in scanned_files(&sim) {
+        let relative = path.strip_prefix(&sim).unwrap().display().to_string();
+        let text = production_text_keeping_lines(&fs::read_to_string(&path).unwrap());
+        for (index, line) in text.lines().enumerate() {
+            let squashed = line.split_whitespace().collect::<Vec<_>>().join(" ");
+            for pattern in banned {
+                if squashed.contains(pattern) {
+                    failures.push(format!("{relative}:{}: {pattern}", index + 1));
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "use combat_rules::unit_rating / AI_POWER_DIVIDER instead:\n{}",
+        failures.join("\n")
+    );
+}
