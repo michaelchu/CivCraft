@@ -218,7 +218,7 @@ mod tests {
             .review_fixture()
             .ruler("egypt", crate::sim::Government::MONARCHY);
         let completion = |wonder| crate::client::wonder_splash::Completion {
-            city: 1,
+            city: crate::sim::CityId::new(1),
             city_name: "Thebes".into(),
             wonder,
         };
@@ -323,7 +323,7 @@ mod tests {
         game.sim.review_fixture().captured_city();
         game.presentation.ceremonies.seen_era = TechEra::Modern;
         game.presentation.ceremonies.capture_choice = 3;
-        game.play.selection.city = Some(1);
+        game.play.selection.city = Some(crate::sim::CityId::new(1));
         assert_eq!(opened(&mut game), Overlay::Capture);
         assert_eq!(game.presentation.ceremonies.capture_choice, 0);
     }
@@ -371,7 +371,7 @@ mod tests {
         game.presentation.ceremonies.seen_era = TechEra::Modern;
         game.sim.review_fixture().proposal_from(1);
         game.presentation.ceremonies.proposals.push_back(1);
-        game.play.selection.city = Some(1);
+        game.play.selection.city = Some(crate::sim::CityId::new(1));
         assert_eq!(
             opened(&mut game),
             Overlay::None,
@@ -416,7 +416,7 @@ mod tests {
     fn the_government_choice_waits_for_the_city_screen_to_close() {
         let mut game = game();
         game.sim.review_fixture().anarchy_over();
-        game.play.selection.city = Some(1);
+        game.play.selection.city = Some(crate::sim::CityId::new(1));
         assert_eq!(opened(&mut game), Overlay::None);
         game.play.selection.city = None;
         assert_eq!(opened(&mut game), Overlay::Government);

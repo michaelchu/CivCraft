@@ -1078,7 +1078,7 @@ fn end_phase_repairs_precede_city_builds_and_next_phase_activities() {
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
     {
         let unit = game.units.last_mut().unwrap();
-        unit.veteran = 2;
+        unit.set_experience_rank(2);
         unit.hp = 1;
     }
     let max_hp = game.unit_by_id(id).unwrap().max_hit_points();
@@ -1391,7 +1391,7 @@ fn combat_occupancy_uses_selected_chance_and_consumes_its_rng_draw() {
         .iter_mut()
         .find(|unit| unit.id == attacker)
         .unwrap()
-        .veteran = 3; // No legacy promotion roll after the source-combat draw.
+        .set_experience_rank(3); // No legacy promotion roll after the source-combat draw.
     game.units
         .iter_mut()
         .find(|unit| unit.id == defender)

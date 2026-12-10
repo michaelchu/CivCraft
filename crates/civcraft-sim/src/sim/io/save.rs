@@ -104,6 +104,11 @@ impl Simulation {
             .deserialize(&payload)
             .map_err(|error| invalid(error.to_string()))?;
         let mut game = saved.into_game().map_err(invalid)?;
+        // Saves written before rank and level shared one mapping stored the
+        // level one step below the rank; the rank is the source of truth.
+        for unit in &mut game.units {
+            unit.normalize_veteran_level();
+        }
 
         game.validate_campaign()?;
         if !game.valid_religion() {

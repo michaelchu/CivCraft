@@ -3,7 +3,7 @@
 
 mod items;
 mod speech;
-pub(super) use speech::windows_1252;
+pub(in crate::client) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
 use super::leader_clips::{LeaderClips, approach, idle_position, mood_position};
@@ -88,32 +88,32 @@ impl Said {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Amount {
     /// 0 is ours, 1 theirs.
-    pub(super) side: usize,
-    pub(super) per_turn: bool,
-    pub(super) amount: i32,
-    pub(super) max: i32,
+    pub(in crate::client) side: usize,
+    pub(in crate::client) per_turn: bool,
+    pub(in crate::client) amount: i32,
+    pub(in crate::client) max: i32,
 }
 
 #[derive(Default)]
-pub(super) struct DiplomacyState {
-    pub(super) target: Option<usize>,
-    pub(super) page: DiplomacyPage,
-    pub(super) draft: Option<(usize, TreatyOffer)>,
+pub(in crate::client) struct DiplomacyState {
+    pub(in crate::client) target: Option<usize>,
+    pub(in crate::client) page: DiplomacyPage,
+    pub(in crate::client) draft: Option<(usize, TreatyOffer)>,
     /// Whose face is showing and how far along its clip.
     face: std::cell::Cell<Option<(usize, f32)>>,
     /// The leader's answer to the last thing we said.
-    pub(super) feedback: Option<(usize, Said)>,
+    pub(in crate::client) feedback: Option<(usize, Said)>,
     /// The open group in each column, ours first.
-    pub(super) open: [Option<usize>; 2],
+    pub(in crate::client) open: [Option<usize>; 2],
     /// First row shown in our column, theirs, our table side and theirs.
-    pub(super) scroll: [usize; 4],
-    pub(super) amount: Option<Amount>,
+    pub(in crate::client) scroll: [usize; 4],
+    pub(in crate::client) amount: Option<Amount>,
     /// The advisor's view of the draft.
-    pub(super) verdict: Option<DealVerdict>,
+    pub(in crate::client) verdict: Option<DealVerdict>,
 }
 
 impl DiplomacyState {
-    pub(super) fn opened(target: Option<usize>, page: DiplomacyPage) -> Self {
+    pub(in crate::client) fn opened(target: Option<usize>, page: DiplomacyPage) -> Self {
         Self {
             target,
             page,
@@ -121,12 +121,12 @@ impl DiplomacyState {
         }
     }
 
-    pub(super) fn say(&mut self, owner: usize, said: Said) {
+    pub(in crate::client) fn say(&mut self, owner: usize, said: Said) {
         self.feedback = Some((owner, said));
     }
 }
 
-pub(super) struct DiplomacyArt {
+pub(in crate::client) struct DiplomacyArt {
     talk: Texture2D,
     counter: Texture2D,
     consider: Texture2D,
@@ -139,7 +139,7 @@ pub(super) struct DiplomacyArt {
 }
 
 impl DiplomacyArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str| crate::client::ui::art(media, &format!("Diplomacy/{name}"));
         let text = match media.lookup("Conquests/Text/diplomacy.txt")? {
             Some(found) => found.path,
@@ -285,7 +285,7 @@ impl Frame {
 }
 
 impl Game {
-    pub(super) fn draw_diplomacy(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_diplomacy(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.diplomacy();
         let mut frame = Frame {
             origin: screen_origin(),
@@ -331,7 +331,7 @@ impl Game {
     }
 
     /// The leader a bare "diplomacy" opens: one with an offer waiting, if any.
-    pub(super) fn first_leader(&self) -> Option<usize> {
+    pub(in crate::client) fn first_leader(&self) -> Option<usize> {
         let rivals = self.sim.diplomacy_overview_view();
         rivals
             .iter()
@@ -747,14 +747,14 @@ impl Game {
             rows.push((format!("Contact with {name}"), changed));
         }
         for &unit in terms.workers() {
-            let name = view_text::worker_name(&self.sim, unit);
+            let name = view_text::worker_name(&self.sim, crate::sim::UnitId::new(unit));
             let changed = without(&|o| o.terms[side] = terms.remove_worker(unit));
             rows.push((name, changed));
         }
         for &city in terms.cities() {
             let name = self
                 .sim
-                .city_name_view(city)
+                .city_name_view(crate::sim::CityId::new(city))
                 .unwrap_or_else(|| "Unavailable city".to_owned());
             let changed = without(&|o| o.terms[side] = terms.remove_city(city));
             rows.push((name, changed));

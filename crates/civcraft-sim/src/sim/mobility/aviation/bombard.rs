@@ -3,8 +3,8 @@
 //! resolution of a single bombard shot.
 
 use super::{
-    City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
-    VisualEvent, lifecycle, military_observation, presentation,
+    City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
+    UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
 use crate::rules::engine_rules::{ActionId, BombardDefense};
 
@@ -281,8 +281,8 @@ impl Simulation {
         self.bombard_action_available_for_tile(unit, x, y)
     }
 
-    pub fn bombardable_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
-        let Some(unit) = self.unit_by_id(id) else {
+    pub fn bombardable_targets_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
+        let Some(unit) = self.unit(id) else {
             return Vec::new();
         };
         if !self.can_begin_bombard(unit) {
@@ -321,8 +321,8 @@ impl Simulation {
         true
     }
 
-    pub fn precision_bombardable_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
-        let Some(unit) = self.unit_by_id(id) else {
+    pub fn precision_bombardable_targets_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
+        let Some(unit) = self.unit(id) else {
             return Vec::new();
         };
         if !self.can_precision_bomb(unit) {

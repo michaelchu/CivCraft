@@ -1,5 +1,6 @@
 //! Normal campaign turns prove spread, competing faiths and autonomous AI.
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -94,10 +95,10 @@ fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     w.diplomacy(HUMAN, 1, Pact::Peace, 1, [0; 2]);
     w.finish();
     if !matches!(case, Case::Ai) {
-        assert!(game.found_religion(HUMAN, a, 1));
+        assert!(game.found_religion(HUMAN, CityId::new(a), 1));
         assert!(game.declare_faith(HUMAN, Some(1), FaithPolicy::Missionary));
         if matches!(case, Case::Competition) {
-            assert!(game.found_religion(1, foreign, 2));
+            assert!(game.found_religion(1, CityId::new(foreign), 2));
             assert!(game.declare_faith(1, Some(2), FaithPolicy::Devout));
             WorldBuilder::new(&mut game).city_religion(target, &[(1, 180), (2, 180)], None);
         } else {
@@ -237,7 +238,8 @@ impl ScenarioRun for UnlockAudit {
     }
     fn before_turn(&mut self, g: &mut Simulation, completed: u32) {
         if completed == 1 {
-            self.founded = g.found_religion(HUMAN, self.a, 7) && g.found_religion(1, self.b, 1);
+            self.founded = g.found_religion(HUMAN, CityId::new(self.a), 7)
+                && g.found_religion(1, CityId::new(self.b), 1);
         }
     }
     fn observe_turn(&mut self, g: &Simulation, _completed: u32) -> Value {

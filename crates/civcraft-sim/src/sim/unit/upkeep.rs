@@ -1,8 +1,8 @@
 //! Unit support and upkeep calculations.
 
-use super::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
 use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
 use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
 use std::sync::OnceLock;
 
 pub struct UnitUpkeep {
@@ -257,7 +257,7 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
-        let native = super::native_unit_rules::get(unit.kind);
+        let native = crate::sim::native_unit_rules::get(unit.kind);
         let settings = missing_unit_upkeep_settings().for_output(output);
         let protected = settings.protected_flags.iter().any(|protected| {
             native
@@ -421,9 +421,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::UnitKind;
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::UnitKind;
 
     #[test]
     fn native_support_is_national_gold_and_independent_of_home_city() {

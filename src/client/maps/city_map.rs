@@ -195,13 +195,18 @@ mod tests {
             let tiles: Vec<_> = wrap.city_radius(cx, cy).collect();
             let actions: Vec<_> = tiles
                 .iter()
-                .map(|&(dx, dy, x, y)| (layout.tile_rect(dx, dy), UiAction::WorkCityTile(1, x, y)))
+                .map(|&(dx, dy, x, y)| {
+                    (
+                        layout.tile_rect(dx, dy),
+                        UiAction::WorkCityTile(crate::sim::CityId::new(1), x, y),
+                    )
+                })
                 .collect();
             for (dx, dy, x, y) in tiles {
                 let expected = view.project(wrap, x, y);
                 assert!(layout.center(dx, dy).distance(expected) < 0.001);
                 assert!(matches!(Game::ui_action_at(expected, &actions),
-                    Some(UiAction::WorkCityTile(1, tx, ty)) if (tx, ty) == (x, y)));
+                    Some(UiAction::WorkCityTile(_, tx, ty)) if (tx, ty) == (x, y)));
             }
         }
     }

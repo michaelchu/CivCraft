@@ -199,7 +199,11 @@ fn form_army_consumes_the_leader_and_preserves_owner_home_and_remaining_moves() 
         .moves_left = 1;
     let rng = game.random_snapshot();
     assert!(game.can_form_army(game.unit_by_id(leader).unwrap()));
-    assert!(game.unit_action_view(leader).unwrap().form_army);
+    assert!(
+        game.unit_action_view(UnitId::new(leader))
+            .unwrap()
+            .form_army
+    );
     assert!(game.apply(Command::FormArmy(UnitId::new(leader))));
     assert!(game.unit_by_id(leader).is_none());
     let army = game

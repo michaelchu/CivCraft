@@ -15,7 +15,7 @@ use super::client::{
 };
 #[cfg(any(test, feature = "desktop"))]
 use super::ui_review::{ReviewFixture, ReviewState};
-use super::{Command, Pact, Simulation, Tech, TreatyOffer};
+use super::{CityId, Command, Pact, Simulation, Tech, TreatyOffer, UnitId};
 use crate::sim::{EspionageMission, EspionageRisk};
 use crate::world::topology::MapWrap;
 use std::collections::VecDeque;
@@ -95,9 +95,9 @@ pub struct ClientSimulation {
 /// discards them all at once: add new caches here, never beside `views`.
 #[derive(Default)]
 struct ViewCaches {
-    unit_actions: ProjectionCache<u32, UnitActionView>,
-    city_manager: ProjectionCache<u32, CityManagerView>,
-    goto_preview: ProjectionCache<(u32, i32, i32), GotoPreview>,
+    unit_actions: ProjectionCache<UnitId, UnitActionView>,
+    city_manager: ProjectionCache<CityId, CityManagerView>,
+    goto_preview: ProjectionCache<(UnitId, i32, i32), GotoPreview>,
     top_bar: ProjectionCache<usize, TopBarView>,
     domestic: ProjectionCache<usize, DomesticView>,
     military: ProjectionCache<usize, MilitaryView>,
@@ -118,14 +118,18 @@ impl ClientSimulation {
     pub fn religion_management_view(&self) -> super::religion::ReligionManagementView {
         self.simulation.religion_management_view()
     }
-    pub fn city_religion_summary(&self, city: u32) -> String {
+    pub fn city_religion_summary(&self, city: CityId) -> String {
         self.simulation.city_religion_summary(city)
     }
-    pub fn city_faith_shares(&self, city: u32) -> Vec<super::religion::CityFaithShare> {
+    pub fn city_faith_shares(&self, city: CityId) -> Vec<super::religion::CityFaithShare> {
         self.simulation.city_faith_shares(city)
     }
-    pub fn city_police(&self, city: u32) -> Vec<u32> {
-        self.simulation.city_police(city)
+    pub fn city_police(&self, city: CityId) -> Vec<UnitId> {
+        self.simulation
+            .city_police(city.get())
+            .into_iter()
+            .map(UnitId::new)
+            .collect()
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
         self.simulation.public_faith_summary(owner)
@@ -272,29 +276,29 @@ impl ClientSimulation {
         }
     }
 
-    pub fn is_human_unit(&self, id: u32) -> bool {
+    pub fn is_human_unit(&self, id: UnitId) -> bool {
         self.simulation
-            .unit_by_id(id)
+            .unit(id)
             .is_some_and(|unit| unit.owner == super::HUMAN)
     }
 
-    pub fn unit_kind_view(&self, id: u32) -> Option<super::UnitKind> {
-        self.simulation.unit_by_id(id).map(|unit| unit.kind)
+    pub fn unit_kind_view(&self, id: UnitId) -> Option<super::UnitKind> {
+        self.simulation.unit(id).map(|unit| unit.kind)
     }
 
-    pub fn unit_moves_left_view(&self, id: u32) -> Option<i32> {
-        self.simulation.unit_by_id(id).map(|unit| unit.moves_left)
+    pub fn unit_moves_left_view(&self, id: UnitId) -> Option<i32> {
+        self.simulation.unit(id).map(|unit| unit.moves_left)
     }
 
-    pub fn city_exists(&self, id: u32) -> bool {
-        self.simulation.city_by_id(id).is_some()
+    pub fn city_exists(&self, id: CityId) -> bool {
+        self.simulation.city(id).is_some()
     }
 
     pub fn take_presentation_event_views(&mut self) -> VecDeque<PresentationEventView> {
         self.simulation.take_presentation_event_views()
     }
 
-    pub fn initial_client_focus_view(&self) -> (Option<u32>, Option<(i32, i32)>) {
+    pub fn initial_client_focus_view(&self) -> (Option<UnitId>, Option<(i32, i32)>) {
         self.simulation.initial_client_focus_view()
     }
 
@@ -307,29 +311,29 @@ impl ClientSimulation {
         self.simulation.last_notification_id()
     }
 
-    pub fn unit_action_view(&self, id: u32) -> Option<Rc<UnitActionView>> {
+    pub fn unit_action_view(&self, id: UnitId) -> Option<Rc<UnitActionView>> {
         cached_projection(&self.views.unit_actions, id, || {
             self.simulation.unit_action_view(id)
         })
     }
 
-    pub fn bombardable_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
+    pub fn bombardable_targets_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
         self.simulation.bombardable_targets_in_range(id)
     }
 
-    pub fn precision_bombardable_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
+    pub fn precision_bombardable_targets_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
         self.simulation.precision_bombardable_targets_in_range(id)
     }
 
-    pub fn rebaseable_bases_in_range(&self, id: u32) -> Vec<(i32, i32)> {
+    pub fn rebaseable_bases_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
         self.simulation.rebaseable_bases_in_range(id)
     }
 
-    pub fn recon_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
+    pub fn recon_targets_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
         self.simulation.recon_targets_in_range(id)
     }
 
-    pub fn unit_context_view_by_id(&self, id: u32) -> Option<UnitContextView> {
+    pub fn unit_context_view_by_id(&self, id: UnitId) -> Option<UnitContextView> {
         self.simulation.unit_context_view_by_id(id)
     }
 
@@ -340,15 +344,19 @@ impl ClientSimulation {
         self.simulation.unit_context_view_for_rendered(unit)
     }
 
-    pub fn city_has_resource_view(&self, city_id: u32, resource: crate::world::Resource) -> bool {
+    pub fn city_has_resource_view(
+        &self,
+        city_id: CityId,
+        resource: crate::world::Resource,
+    ) -> bool {
         self.simulation.city_has_resource_view(city_id, resource)
     }
 
-    pub fn city_pollution_view(&self, city_id: u32) -> i32 {
+    pub fn city_pollution_view(&self, city_id: CityId) -> i32 {
         self.simulation.city_pollution_view(city_id)
     }
 
-    pub fn city_manager_view(&self, city_id: u32) -> Option<Rc<CityManagerView>> {
+    pub fn city_manager_view(&self, city_id: CityId) -> Option<Rc<CityManagerView>> {
         cached_projection(&self.views.city_manager, city_id, || {
             self.simulation.city_manager_view(city_id)
         })
@@ -394,7 +402,7 @@ impl ClientSimulation {
         &self,
         opponent: usize,
         mission: EspionageMission,
-        city: Option<u32>,
+        city: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
         self.simulation
@@ -429,7 +437,7 @@ impl ClientSimulation {
         self.simulation.treasury_view(owner)
     }
 
-    pub fn city_name_view(&self, city_id: u32) -> Option<String> {
+    pub fn city_name_view(&self, city_id: CityId) -> Option<String> {
         self.simulation.city_name_view(city_id)
     }
 
@@ -437,11 +445,11 @@ impl ClientSimulation {
         self.simulation.player_name_view(owner)
     }
 
-    pub fn worker_view(&self, unit_id: u32) -> Option<(super::UnitKind, i32, i32)> {
+    pub fn worker_view(&self, unit_id: UnitId) -> Option<(super::UnitKind, i32, i32)> {
         self.simulation.worker_view(unit_id)
     }
 
-    pub fn goto_preview_view(&self, unit_id: u32, x: i32, y: i32) -> Option<Rc<GotoPreview>> {
+    pub fn goto_preview_view(&self, unit_id: UnitId, x: i32, y: i32) -> Option<Rc<GotoPreview>> {
         cached_projection(&self.views.goto_preview, (unit_id, x, y), || {
             self.simulation.goto_preview_view(unit_id, x, y)
         })
@@ -472,7 +480,7 @@ impl ClientSimulation {
         self.simulation.minimap_tile_view(x, y)
     }
 
-    pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<u32> {
+    pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<CityId> {
         self.simulation.human_city_at_view(x, y)
     }
 
@@ -480,19 +488,19 @@ impl ClientSimulation {
         self.simulation.human_units_at_view(x, y)
     }
 
-    pub fn selectable_unit_ids_view(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn selectable_unit_ids_view(&self) -> impl Iterator<Item = UnitId> + '_ {
         self.simulation.selectable_unit_ids_view()
     }
 
-    pub fn unit_position_view(&self, id: u32) -> Option<(i32, i32)> {
+    pub fn unit_position_view(&self, id: UnitId) -> Option<(i32, i32)> {
         self.simulation.unit_position_view(id)
     }
 
-    pub fn newest_city_id_view(&self) -> Option<u32> {
+    pub fn newest_city_id_view(&self) -> Option<CityId> {
         self.simulation.newest_city_id_view()
     }
 
-    pub fn unit_fidget_view(&self, id: u32) -> Option<UnitFidgetView> {
+    pub fn unit_fidget_view(&self, id: UnitId) -> Option<UnitFidgetView> {
         self.simulation.unit_fidget_view(id)
     }
 
@@ -509,7 +517,7 @@ impl ClientSimulation {
     }
 
     /// A captured city's name and its first great wonder.
-    pub fn captured_city_view(&self, city_id: u32) -> Option<(String, Option<String>)> {
+    pub fn captured_city_view(&self, city_id: CityId) -> Option<(String, Option<String>)> {
         self.simulation.captured_city_view(city_id)
     }
 
@@ -862,7 +870,7 @@ mod cache_tests {
     fn city_manager_cache_reuses_views_and_refreshes_treasury_and_removed_cities() {
         let mut simulation = Simulation::new(crate::test_support::seeded_map());
         simulation.create_city(super::super::HUMAN, 20, 24);
-        let id = simulation.cities.last().unwrap().id;
+        let id = simulation.cities.last().unwrap().city_id();
         let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.city_manager_view(id).unwrap();
         assert!(Rc::ptr_eq(
@@ -878,7 +886,7 @@ mod cache_tests {
             .review_fixture()
             .0
             .cities
-            .retain(|city| city.id != id);
+            .retain(|city| city.city_id() != id);
         assert!(client.city_manager_view(id).is_none());
     }
 
@@ -893,8 +901,12 @@ mod cache_tests {
             tile.road = false;
             tile.railroad = false;
         }
-        let id =
-            simulation.spawn_unit(super::super::HUMAN, super::super::UnitKind::Warrior, 10, 24);
+        let id = UnitId::new(simulation.spawn_unit(
+            super::super::HUMAN,
+            super::super::UnitKind::Warrior,
+            10,
+            24,
+        ));
         simulation.remember_visible_human_tiles();
         let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.goto_preview_view(id, 12, 24).unwrap();
@@ -910,7 +922,11 @@ mod cache_tests {
             ),
             (13, 24)
         );
-        assert!(client.goto_preview_view(u32::MAX, 12, 24).is_none());
+        assert!(
+            client
+                .goto_preview_view(UnitId::new(u32::MAX), 12, 24)
+                .is_none()
+        );
         assert!(
             client
                 .goto_preview_view(id, 12, client.map_wrap().height())
@@ -955,7 +971,7 @@ mod cache_tests {
             .iter()
             .find(|unit| unit.owner == super::super::HUMAN)
             .unwrap()
-            .id;
+            .unit_id();
         let first = client.unit_action_view(id).unwrap();
         assert_eq!(client.unit_action_view(id).unwrap().fortify, first.fortify);
         let revision = client.view_revision();
@@ -965,11 +981,15 @@ mod cache_tests {
         let current = client.unit_action_view(id).unwrap();
         assert_eq!(
             current.work_left,
-            client.simulation.unit_by_id(id).unwrap().work_left
+            client.simulation.unit(id).unwrap().work_left
         );
         assert!(client.views.unit_actions.borrow().is_some());
         let revision = client.view_revision();
-        client.review_fixture().0.units.retain(|unit| unit.id != id);
+        client
+            .review_fixture()
+            .0
+            .units
+            .retain(|unit| unit.unit_id() != id);
         assert_ne!(client.view_revision(), revision);
         assert!(client.unit_action_view(id).is_none());
         assert!(!client.is_human_unit(id));

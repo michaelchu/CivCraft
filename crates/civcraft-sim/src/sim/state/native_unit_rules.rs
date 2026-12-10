@@ -12,7 +12,7 @@ pub(in crate::sim) struct UnitCapabilities {
     pub(in crate::sim) unit_class: String,
     pub(in crate::sim) flags: Vec<String>,
     pub(in crate::sim) class_flags: UnitClassFlagSet,
-    // Precomputed O(1) flags matching `action_rules::unit_type_flag` for hot paths.
+    // Precomputed O(1) flags matching `unit_lookups::unit_type_flag` for hot paths.
     pub(in crate::sim) ignores_terrain: bool,
     pub(in crate::sim) coast_strict: bool,
     pub(in crate::sim) has_no_zoc: bool,
@@ -285,13 +285,13 @@ mod single_definition_tests {
     #[test]
     fn unit_properties_agree_across_every_consumer() {
         for kind in UnitKind::all() {
-            let flag = |name| crate::sim::action_rules::unit_class_flag(kind, name).unwrap();
+            let flag = |name| crate::sim::unit_lookups::unit_class_flag(kind, name).unwrap();
             let movement = &MovementRules::campaign_unit_movement_data(kind).1;
             assert_eq!(kind.can_occupy_city(), flag("CanOccupyCity"), "{kind:?}");
             assert_eq!(kind.can_occupy_city(), movement.can_occupy_city, "{kind:?}");
             assert_eq!(kind.can_fortify(), flag("CanFortify"), "{kind:?}");
             assert_eq!(kind.can_fortify(), !kind.has_flag(UnitFlag::CantFortify));
-            let type_flag = |name| crate::sim::action_rules::unit_type_flag(kind, name).unwrap();
+            let type_flag = |name| crate::sim::unit_lookups::unit_type_flag(kind, name).unwrap();
             assert_eq!(
                 kind.has_flag(UnitFlag::HasNoZOC),
                 type_flag("HasNoZOC"),
@@ -338,7 +338,7 @@ mod single_definition_tests {
     /// check all read it, so none of them can drift from the others.
     #[test]
     fn air_type_drives_fuel_targeting_and_the_aerial_flag() {
-        use crate::sim::action_rules::{
+        use crate::sim::unit_lookups::{
             unit_can_target_class, unit_class_flag, unit_type_fuel_capacity,
         };
         let ground_attacker = UnitKind::Spearman;

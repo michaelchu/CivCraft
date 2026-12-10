@@ -1,6 +1,6 @@
 //! The Domestic Advisor's city list and treasury summary.
 
-use super::super::{Building, City, Production, Simulation};
+use super::super::{Building, City, CityId, Production, Simulation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Citizen {
@@ -18,7 +18,7 @@ pub enum Citizen {
 }
 
 pub struct CityListRow {
-    pub id: u32,
+    pub id: CityId,
     pub name: String,
     pub food: i32,
     pub shields: i32,
@@ -119,7 +119,7 @@ impl Simulation {
                 }
                 let turns = self.production_turns(city, shields);
                 CityListRow {
-                    id: city.id,
+                    id: city.city_id(),
                     name: city.name.clone(),
                     food: forecast.food_surplus(city.size, forecast.support.food),
                     shields,

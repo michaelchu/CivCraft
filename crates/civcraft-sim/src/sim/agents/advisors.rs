@@ -24,7 +24,6 @@ use crate::rules::{Genus, Requirement};
 const FOOD_WEIGHT: i32 = 30;
 const SHIELD_WEIGHT: i32 = 17;
 const TRADE_WEIGHT: i32 = 18;
-const ADVISOR_POWER_DIVIDER: i32 = POWER_FACTOR * 3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct AiBuildChoice {

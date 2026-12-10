@@ -78,8 +78,12 @@ impl ExtraRule {
         format!("extra_{}", self.id)
     }
 
-    pub fn has_flag(&self, flag: &str) -> bool {
-        self.flags.iter().any(|f| f.eq_ignore_ascii_case(flag))
+    /// Whether this extra's record lists `flag` (Freeciv's case-insensitive
+    /// flag lookup against the record's data strings).
+    pub fn has_flag(&self, flag: super::ExtraFlag) -> bool {
+        self.flags
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case(flag.name()))
     }
 
     /// Whether `name` is this extra's rule name, id or display name.
@@ -198,4 +202,44 @@ pub fn road_by_name(name: &str) -> Option<&'static RoadRule> {
     ROADS
         .iter()
         .find(|road| road.name.eq_ignore_ascii_case(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{ExtraFlag, TechFlag};
+
+    /// Code names extra and technology flags by type; the record strings stay
+    /// data. Every typed flag keeps its Freeciv spelling, and every flag a
+    /// campaign record carries resolves to a typed flag.
+    #[test]
+    fn extra_and_tech_flags_parse_from_their_record_names() {
+        for &flag in ExtraFlag::ALL {
+            assert_eq!(ExtraFlag::parse(flag.name()), Some(flag));
+            assert_eq!(
+                ExtraFlag::parse(&flag.name().to_ascii_lowercase()),
+                Some(flag)
+            );
+        }
+        for &flag in TechFlag::ALL {
+            assert_eq!(TechFlag::parse(flag.name()), Some(flag));
+        }
+        for extra in super::campaign_extras() {
+            for name in extra.flags {
+                let flag = ExtraFlag::parse(name)
+                    .unwrap_or_else(|| panic!("{}: unknown extra flag {name}", extra.name));
+                assert!(extra.has_flag(flag));
+            }
+        }
+        for record in &crate::rules::native::technologies().technologies {
+            for name in &record.flags {
+                assert!(
+                    TechFlag::parse(name).is_some(),
+                    "{}: unknown tech flag {name}",
+                    record.name
+                );
+            }
+        }
+        let airbase = super::extra_by_name("Airbase").unwrap();
+        assert!(airbase.has_flag(ExtraFlag::Refuel));
+    }
 }

@@ -1,6 +1,6 @@
 //! The Cultural Advisor: what each city's culture comes from.
 
-use super::super::Simulation;
+use super::super::{CityId, Simulation};
 use crate::rules::Genus;
 
 pub struct CultureSource {
@@ -11,7 +11,7 @@ pub struct CultureSource {
 }
 
 pub struct CultureCity {
-    pub id: u32,
+    pub id: CityId,
     pub name: String,
     pub x: i32,
     pub y: i32,
@@ -76,7 +76,7 @@ impl Simulation {
                     })
                     .collect();
                 CultureCity {
-                    id: city.id,
+                    id: city.city_id(),
                     name: city.name.clone(),
                     x: city.x,
                     y: city.y,

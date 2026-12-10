@@ -4,7 +4,7 @@ use super::{
     media::{MediaClass, MediaResolver, ResolvedMedia},
 };
 use std::path::{Path, PathBuf};
-pub(super) struct UnitMedia<'a> {
+pub(in crate::client) struct UnitMedia<'a> {
     media: &'a MediaResolver,
 }
 impl<'a> UnitMedia<'a> {
@@ -57,7 +57,7 @@ impl<'a> UnitMedia<'a> {
 #[cfg(feature = "desktop-audio")]
 use std::{collections::HashMap, fs};
 #[cfg(feature = "desktop-audio")]
-pub(super) fn build_unit_audio_index(
+pub(in crate::client) fn build_unit_audio_index(
     media: &MediaResolver,
 ) -> AssetResult<HashMap<String, PathBuf>> {
     fn visit(

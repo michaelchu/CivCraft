@@ -5,28 +5,27 @@
 //! capabilities and classes into the Freeciv universals needed by the action
 //! rules, without creating or substituting Freeciv unit identities.
 
-use super::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::rules::engine_rules::{
     ActionEvaluationError, ActionId, RequirementEvaluationError, RequirementValue, RulesetData,
     extra_by_any_name,
 };
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::world::Terrain;
 
 mod requirements;
 mod tile_work;
-mod unit_lookups;
 
+pub(in crate::sim) use crate::sim::unit_lookups::native_unit_capabilities;
+pub(crate) use crate::sim::unit_lookups::{
+    unit_build_cost, unit_can_target_class, unit_class_flag, unit_class_rule_name,
+    unit_combat_bonuses, unit_has_class_flag, unit_has_role, unit_paratroopers_range,
+    unit_transport_defense, unit_type_flag,
+};
 pub use requirements::SimulationRequirementContext;
 pub(crate) use requirements::selected_building_is_obsolete;
 pub(crate) use tile_work::apply_work_extra;
 use tile_work::{build_extra_for_work, pillage_extra};
-pub(in crate::sim) use unit_lookups::native_unit_capabilities;
-pub(crate) use unit_lookups::{
-    missile_attack_strength, unit_build_cost, unit_can_target_class, unit_class_flag,
-    unit_class_rule_name, unit_combat_bonuses, unit_has_class_flag, unit_has_role,
-    unit_paratroopers_range, unit_transport_defense, unit_type_flag, unit_type_fuel_capacity,
-};
 
 impl Simulation {
     fn report_action_evaluation_error(action: ActionId, error: &ActionEvaluationError) {
@@ -184,7 +183,7 @@ impl Simulation {
         &self,
         actor: &Unit,
         action: ActionId,
-        target: &super::City,
+        target: &crate::sim::City,
     ) -> Result<bool, ActionEvaluationError> {
         self.action_available_for_unit_with_context(
             actor,
@@ -246,7 +245,7 @@ impl Simulation {
         actor_tile_xy: (i32, i32),
         target_state: Option<&Tile>,
         target_unit_override: Option<&Unit>,
-        target_city: Option<&super::City>,
+        target_city: Option<&crate::sim::City>,
         city_tile_center_override: Option<((i32, i32), bool)>,
     ) -> Result<bool, ActionEvaluationError> {
         // An empty Army has no attack, so like other units without one it
@@ -469,7 +468,7 @@ impl Simulation {
         carrier: UnitKind,
         passenger: UnitKind,
     ) -> Result<bool, ActionEvaluationError> {
-        Ok(super::native_unit_rules::can_carry(carrier, passenger))
+        Ok(crate::sim::native_unit_rules::can_carry(carrier, passenger))
     }
 
     /// Freeciv's transport type-pair check rejects reciprocal cargo links:

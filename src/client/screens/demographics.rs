@@ -10,7 +10,7 @@ use super::{
 use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, exit_box, screen_origin, sprite};
 use crate::sim::{DemographicsView, Statistic};
 
-pub(super) struct DemographicsArt {
+pub(in crate::client) struct DemographicsArt {
     background: Texture2D,
     exit: Texture2D,
     /// Civ III's `#DEMO_WIN`.
@@ -18,7 +18,7 @@ pub(super) struct DemographicsArt {
 }
 
 impl DemographicsArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -105,7 +105,7 @@ fn draw_figures(art: &DemographicsArt, view: &DemographicsView, origin: Vec2) {
 }
 
 impl Game {
-    pub(super) fn draw_demographics(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_demographics(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.demographics();
         let view = self.sim.demographics_view(HUMAN);
         let origin = screen_origin();

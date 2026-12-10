@@ -1,8 +1,8 @@
 //! Civ III's draft: with Nationalism a large city gives up a citizen for a
 //! conscript, and resents it for a while.
 
-use super::{City, Government, Production, Simulation, Tech, UnitKind};
 use crate::rules::native::LABOR_RULES;
+use crate::sim::{City, Government, Production, Simulation, Tech, UnitKind};
 
 /// A smaller city has no one to spare: Civilopedia.txt lines 657-658.
 const MIN_SIZE: i32 = LABOR_RULES.draft_minimum_size;
@@ -77,7 +77,7 @@ impl Simulation {
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
             unit.home_city = Some(city_id);
             unit.moves_left = 0;
-            unit.veteran = 0;
+            unit.set_experience_rank(0);
         }
         self.invalidate_stable_city_advice_for_owner(owner);
         true
@@ -108,10 +108,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, HUMAN};
     use super::*;
     use crate::sim::CityId;
     use crate::sim::diplomacy::war_planning_game;
+    use crate::sim::{Command, HUMAN};
 
     fn game(size: i32) -> (Simulation, u32) {
         let mut game = war_planning_game();

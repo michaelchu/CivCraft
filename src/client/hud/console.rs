@@ -354,7 +354,6 @@ impl Game {
 mod tests {
     use super::super::super::{ClientSimulation, Command, TargetingMode};
     use super::*;
-    use crate::sim::UnitId;
 
     #[test]
     fn stack_buttons_gather_the_units_free_to_march() {
@@ -364,7 +363,7 @@ mod tests {
         let first = sim.selectable_unit_ids_view().next().unwrap();
         let (x, y) = sim.unit_position_view(first).unwrap();
         let [warrior, other, fortified] = [(); 3].map(|()| sim.review_fixture().warrior(x, y));
-        assert!(sim.apply(Command::Fortify(UnitId::new(fortified))));
+        assert!(sim.apply(Command::Fortify(fortified)));
         let mut game = Game::from_client_simulation(sim);
         game.perform_action(UiAction::DismissIntro);
         game.set_unit_selection(vec![warrior], Some(warrior));

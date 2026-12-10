@@ -1,6 +1,7 @@
 //! Durable player-facing campaign notifications.
 
 use crate::sim::Simulation;
+use crate::sim::state::entity_ids::CityId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,7 +31,7 @@ pub struct Notification {
     pub category: NotificationCategory,
     pub priority: NotificationPriority,
     pub text: String,
-    pub related_city: Option<u32>,
+    pub related_city: Option<CityId>,
     pub related_civilization: Option<usize>,
     pub read: bool,
 }
@@ -70,7 +71,7 @@ impl Simulation {
         text: impl Into<String>,
         category: NotificationCategory,
         priority: NotificationPriority,
-        related_city: Option<u32>,
+        related_city: Option<CityId>,
         related_civilization: Option<usize>,
     ) {
         let notification = Notification {
@@ -127,7 +128,7 @@ mod tests {
             "A city changed hands.",
             NotificationCategory::City,
             NotificationPriority::Important,
-            Some(23),
+            Some(CityId::new(23)),
             Some(2),
         );
         game.add_event("Routine update.");
@@ -138,7 +139,7 @@ mod tests {
         assert_eq!(important.turn, 7);
         assert_eq!(important.category, NotificationCategory::City);
         assert_eq!(important.priority, NotificationPriority::Important);
-        assert_eq!(important.related_city, Some(23));
+        assert_eq!(important.related_city, Some(CityId::new(23)));
         assert_eq!(important.related_civilization, Some(2));
         assert!(!important.read);
         assert_eq!(game.notifications[1].id, 2);
@@ -147,6 +148,56 @@ mod tests {
         game.mark_notifications_read();
         assert_eq!(game.unread_notifications_view(), 0);
         assert!(game.notifications.iter().all(|item| item.read));
+    }
+
+    /// The saved layout before `related_city` was typed (AD-5 pass 2).
+    #[derive(Serialize)]
+    struct RawNotification {
+        id: u64,
+        turn: i32,
+        category: NotificationCategory,
+        priority: NotificationPriority,
+        text: String,
+        related_city: Option<u32>,
+        related_civilization: Option<usize>,
+        read: bool,
+    }
+
+    #[test]
+    fn notification_encoding_matches_raw_layout() {
+        for related_city in [Some(23), None] {
+            let typed = Notification {
+                id: 9,
+                turn: 4,
+                category: NotificationCategory::City,
+                priority: NotificationPriority::Important,
+                text: "A city changed hands.".into(),
+                related_city: related_city.map(CityId::new),
+                related_civilization: Some(2),
+                read: true,
+            };
+            let raw = RawNotification {
+                id: 9,
+                turn: 4,
+                category: NotificationCategory::City,
+                priority: NotificationPriority::Important,
+                text: "A city changed hands.".into(),
+                related_city,
+                related_civilization: Some(2),
+                read: true,
+            };
+            assert_eq!(
+                bincode::serialize(&typed).unwrap(),
+                bincode::serialize(&raw).unwrap()
+            );
+            assert_eq!(
+                serde_json::to_string(&typed).unwrap(),
+                serde_json::to_string(&raw).unwrap()
+            );
+            let back: Notification =
+                bincode::deserialize(&bincode::serialize(&raw).unwrap()).unwrap();
+            assert_eq!(back, typed);
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! The Military Advisor: the human's army and the armies embassies reveal.
 
-use super::super::{BARBARIANS, Simulation, UnitKind};
+use super::super::{BARBARIANS, Simulation, UnitId, UnitKind};
 
 /// Which kind of Leader a nation has available.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,7 +10,7 @@ pub enum LeaderRole {
 }
 
 pub struct ListedUnit {
-    pub id: u32,
+    pub id: UnitId,
     pub x: i32,
     pub y: i32,
 }
@@ -57,12 +57,16 @@ impl Simulation {
         for unit in units {
             let listed = if reveal_positions {
                 ListedUnit {
-                    id: unit.id,
+                    id: unit.unit_id(),
                     x: unit.x,
                     y: unit.y,
                 }
             } else {
-                ListedUnit { id: 0, x: 0, y: 0 }
+                ListedUnit {
+                    id: UnitId::new(0),
+                    x: 0,
+                    y: 0,
+                }
             };
             match groups.last_mut() {
                 Some(group) if group.name == unit.kind.name() => group.units.push(listed),

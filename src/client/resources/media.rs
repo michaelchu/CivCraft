@@ -7,7 +7,7 @@ use std::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum MediaClass {
+pub(in crate::client) enum MediaClass {
     Scenario,
     Packaged,
     Conquests,
@@ -16,14 +16,14 @@ pub(super) enum MediaClass {
     Explicit,
 }
 #[derive(Clone, Debug)]
-pub(super) struct ResolvedMedia {
+pub(in crate::client) struct ResolvedMedia {
     pub path: PathBuf,
     pub class: MediaClass,
     pub root: PathBuf,
 }
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct AssetRoots {
+pub(in crate::client) struct AssetRoots {
     pub install: Option<PathBuf>,
     #[serde(default)]
     pub scenarios: Vec<PathBuf>,
@@ -75,7 +75,7 @@ impl AssetRoots {
 
 /// Resolves installed Civ III media paths.
 #[derive(Clone, Debug)]
-pub(super) struct MediaResolver {
+pub(in crate::client) struct MediaResolver {
     roots: Vec<(PathBuf, MediaClass)>,
     boundaries: Vec<PathBuf>,
     origins: Vec<(PathBuf, MediaClass)>,
@@ -364,7 +364,10 @@ fn resolve_path(base: &Path, reference: &str) -> io::Result<Option<PathBuf>> {
     }
     Ok(Some(current))
 }
-pub(super) fn resolve_case_insensitive_path(base: &Path, reference: &str) -> Option<PathBuf> {
+pub(in crate::client) fn resolve_case_insensitive_path(
+    base: &Path,
+    reference: &str,
+) -> Option<PathBuf> {
     resolve_path(base, reference).ok().flatten()
 }
 #[cfg(test)]

@@ -416,7 +416,7 @@ fn automated_crusader_explores_and_never_takes_terrain_work() {
     let id = game.spawn_unit(HUMAN, UnitKind::Crusader, home.0, home.1);
     game.refresh_visibility();
 
-    let view = game.unit_action_view(id).unwrap();
+    let view = game.unit_action_view(UnitId::new(id)).unwrap();
     assert!(view.automate_explores);
     assert!(view.automate);
 

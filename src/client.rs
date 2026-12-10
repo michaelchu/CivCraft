@@ -15,10 +15,14 @@
 //! Modules are grouped into folders by concern: `maps` (world painter, map
 //! view, layers, fog and projection), `advisors` (advisor tabs and lists),
 //! `reports` (event popups), `menus` (title, main menu, new game,
-//! preferences, saves) and `sound`. Each group file re-globs this module, and
-//! this file re-exports each grouped module, so `super::x` and
-//! `crate::client::x` paths are unchanged. The game controller, `hud`, the
-//! screens and the art loaders are still flat here.
+//! preferences, saves), `screens` (city, diplomacy, espionage, government,
+//! research, spaceship and score screens), `resources` (asset cache, media,
+//! tileset, FLC, font, script text and leader clips) and `sound`. Each group
+//! file re-globs this module, and this file re-exports each grouped module,
+//! so `super::x` and `crate::client::x` paths are unchanged. Still flat here
+//! are the game controller (`actions`, `autosave`, `turn_processing`,
+//! `game_state`, `input`, `modes`, `popups`, `unit_actions`, `unit_text`,
+//! `view_text`) and `hud`, `presentation`, `ui` and `ui_review`.
 
 mod actions;
 pub(crate) use actions::UiAction;
@@ -33,14 +37,21 @@ pub(in crate::client) use sound::audio_assets;
 #[cfg(all(test, feature = "desktop-audio"))]
 pub(in crate::client) use sound::audio_codecs;
 pub(in crate::client) use sound::unit_sound;
-mod asset_error;
-mod assets;
-mod media;
-mod sprite_metadata;
-mod unit_media;
-use crate::sim::UnitId;
+mod resources;
+use crate::sim::{CityId, UnitId};
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::MusicPlayer;
+pub(in crate::client) use resources::asset_error;
+pub(in crate::client) use resources::assets;
+pub(in crate::client) use resources::flc;
+pub(in crate::client) use resources::font;
+pub(in crate::client) use resources::leader_clips;
+pub(in crate::client) use resources::media;
+pub(in crate::client) use resources::script_text;
+pub(in crate::client) use resources::sprite_metadata;
+pub(in crate::client) use resources::tileset;
+pub(in crate::client) use resources::unit_animation_pacing;
+pub(in crate::client) use resources::unit_media;
 use sprite_metadata::{minimap_color, player_color};
 pub(crate) use unit_sound::UnitSoundPlayer;
 
@@ -54,6 +65,7 @@ pub(in crate::client) use advisors::list_state;
 pub(in crate::client) use advisors::trade_list;
 pub(in crate::client) use advisors::unit_list;
 mod maps;
+use diplomacy_screen::windows_1252;
 pub(in crate::client) use maps::city_bar;
 pub(in crate::client) use maps::city_map;
 pub(in crate::client) use maps::diamond_projection;
@@ -61,20 +73,9 @@ pub(in crate::client) use maps::map_overlays;
 pub(in crate::client) use maps::map_view;
 pub(in crate::client) use maps::rivers;
 pub(in crate::client) use maps::world;
-mod city_manager;
-mod city_screen;
-mod script_text;
-use diplomacy_screen::windows_1252;
 mod reports;
 pub(in crate::client) use reports::celebration;
-mod demographics;
-mod diplomacy_screen;
-mod era_splash;
-mod espionage_view;
-mod flc;
-mod font;
 mod game_state;
-mod leader_clips;
 mod menus;
 mod wonder_splash;
 pub(in crate::client) use menus::main_menu;
@@ -83,22 +84,28 @@ pub(in crate::client) use menus::new_game_art;
 pub(in crate::client) use menus::preferences_screen;
 pub(in crate::client) use menus::saves;
 pub(in crate::client) use menus::title_screen;
-mod ranking;
-mod standings;
-mod verdict;
+mod screens;
 use foreign_list::ForeignTab;
 pub(crate) use main_menu::{AppRequest, MenuPage};
+pub(in crate::client) use screens::city_manager;
+pub(in crate::client) use screens::city_screen;
+pub(in crate::client) use screens::demographics;
+pub(in crate::client) use screens::diplomacy_screen;
+pub(in crate::client) use screens::era_splash;
+pub(in crate::client) use screens::espionage_view;
+pub(in crate::client) use screens::government_view;
+pub(in crate::client) use screens::ranking;
+pub(in crate::client) use screens::research_art;
+pub(in crate::client) use screens::research_tree;
+pub(in crate::client) use screens::research_view;
+pub(in crate::client) use screens::spaceship_view;
+pub(in crate::client) use screens::standings;
+pub(in crate::client) use screens::verdict;
 use standings::StandingsPage;
-mod government_view;
 mod hud;
 mod input;
 mod modes;
 mod presentation;
-mod research_art;
-mod research_tree;
-mod research_view;
-mod spaceship_view;
-mod tileset;
 pub(crate) use tileset::Tileset;
 mod ui;
 // The review gallery stages scenes through `ClientSimulation::review_fixture`,
@@ -106,7 +113,6 @@ mod ui;
 #[cfg(any(test, feature = "ui-review"))]
 mod ui_review;
 mod unit_actions;
-mod unit_animation_pacing;
 mod unit_text;
 mod view_text;
 use modes::{Overlay, TargetingMode};
@@ -197,23 +203,23 @@ fn animated(preferences: Preferences, event: &PresentationEventView, automatic: 
 }
 
 fn next_unit_id(
-    ids: impl Iterator<Item = u32>,
-    current: u32,
-    waiting: &std::collections::BTreeSet<u32>,
-) -> (Option<u32>, bool) {
+    ids: impl Iterator<Item = UnitId>,
+    current: UnitId,
+    waiting: &std::collections::BTreeSet<UnitId>,
+) -> (Option<UnitId>, bool) {
     let mut first = None;
     let mut after = None;
     let mut available_first = None;
     let mut available_after = None;
     for id in ids {
-        first = Some(first.map_or(id, |old: u32| old.min(id)));
+        first = Some(first.map_or(id, |old: UnitId| old.min(id)));
         if id > current {
-            after = Some(after.map_or(id, |old: u32| old.min(id)));
+            after = Some(after.map_or(id, |old: UnitId| old.min(id)));
         }
         if !waiting.contains(&id) {
-            available_first = Some(available_first.map_or(id, |old: u32| old.min(id)));
+            available_first = Some(available_first.map_or(id, |old: UnitId| old.min(id)));
             if id > current {
-                available_after = Some(available_after.map_or(id, |old: u32| old.min(id)));
+                available_after = Some(available_after.map_or(id, |old: UnitId| old.min(id)));
             }
         }
     }
@@ -232,7 +238,7 @@ pub(crate) struct Game {
 struct LeftMapPress {
     screen: Vec2,
     tile: (i32, i32),
-    unit_id: Option<u32>,
+    unit_id: Option<UnitId>,
 }
 
 struct StackMenu {
@@ -240,8 +246,8 @@ struct StackMenu {
     tile: (i32, i32),
     /// The menu has been swapped for what Terrain Info says.
     terrain_info: bool,
-    units: Vec<u32>,
-    city_id: Option<u32>,
+    units: Vec<UnitId>,
+    city_id: Option<CityId>,
     scroll_offset: usize,
 }
 
@@ -322,8 +328,8 @@ impl Game {
         }
     }
 
-    fn found_city(&mut self, id: u32) -> bool {
-        if self.sim.apply(Command::FoundCity(UnitId::new(id))) {
+    fn found_city(&mut self, id: UnitId) -> bool {
+        if self.sim.apply(Command::FoundCity(id)) {
             if self.play.selection.unit == Some(id) {
                 self.presentation.unit_audio.pending_sound_unit = Some(id);
             }
@@ -341,7 +347,7 @@ impl Game {
         }
     }
 
-    fn move_selected(&mut self, command: Command, id: u32) -> bool {
+    fn move_selected(&mut self, command: Command, id: UnitId) -> bool {
         let previous = self.sim.unit_position_view(id);
         if !self.sim.apply(command) {
             return false;
@@ -374,7 +380,7 @@ impl Game {
         true
     }
 
-    pub(super) fn set_unit_selection(&mut self, ids: Vec<u32>, active: Option<u32>) {
+    pub(super) fn set_unit_selection(&mut self, ids: Vec<UnitId>, active: Option<UnitId>) {
         let mut unique = Vec::new();
         for id in ids {
             if !unique.contains(&id) && self.sim.is_human_unit(id) {
@@ -387,7 +393,7 @@ impl Game {
         self.play.selection.units = unique;
     }
 
-    pub(super) fn select_unit_group(&mut self, ids: Vec<u32>, active: Option<u32>) {
+    pub(super) fn select_unit_group(&mut self, ids: Vec<UnitId>, active: Option<UnitId>) {
         self.set_unit_selection(ids, active);
         for id in &self.play.selection.units {
             self.play.selection.waiting.remove(id);
@@ -410,7 +416,7 @@ impl Game {
             });
     }
 
-    pub(super) fn show_city_info(&mut self, city_id: u32) {
+    pub(super) fn show_city_info(&mut self, city_id: CityId) {
         if let Some(unit_id) = self.play.selection.unit.take() {
             self.play.selection.waiting.insert(unit_id);
         }
@@ -483,7 +489,7 @@ impl Game {
     }
 
     fn select_next_unit(&mut self) {
-        let current = self.play.selection.unit.unwrap_or(0);
+        let current = self.play.selection.unit.unwrap_or(UnitId::new(0));
         let (next, reset_waiting) = next_unit_id(
             self.sim
                 .selectable_unit_ids_view()
@@ -504,14 +510,14 @@ impl Game {
         }
     }
 
-    fn has_moves_left(&self, id: u32) -> bool {
+    fn has_moves_left(&self, id: UnitId) -> bool {
         self.sim
             .unit_moves_left_view(id)
             .is_some_and(|moves_left| moves_left > 0)
     }
 
     /// Selects `id` as the active unit and brings it into view, as for the next unit in turn.
-    fn activate_unit(&mut self, id: u32) {
+    fn activate_unit(&mut self, id: UnitId) {
         if !self.sim.selectable_unit_ids_view().any(|unit| unit == id) {
             return self.select_next_unit();
         }
@@ -540,7 +546,7 @@ impl Game {
     fn sentry_selected_unit(&mut self) {
         if let Some(id) = self.play.selection.unit
             && let Some(view) = self.sim.unit_action_view(id)
-            && self.sim.apply(Command::Sentry(UnitId::new(id)))
+            && self.sim.apply(Command::Sentry(id))
         {
             self.notify(format!(
                 "{} is now on sentry duty.",
@@ -560,7 +566,7 @@ impl Game {
         };
         let kind_of = |id| self.sim.unit_context_view_by_id(id).map(|view| view.kind);
         let kind = kind_of(active);
-        let ids: Vec<u32> = self
+        let ids: Vec<UnitId> = self
             .sim
             .human_units_at_view(x, y)
             .iter()
@@ -609,7 +615,7 @@ impl Game {
     }
 
     fn cycle_unit(&mut self, step: i32) {
-        let ids: Vec<u32> = self
+        let ids: Vec<UnitId> = self
             .sim
             .selectable_unit_ids_view()
             .filter(|id| !self.play.selection.skipped.contains(id))
@@ -701,7 +707,7 @@ impl Game {
                 .sound_requests
                 .push_back(unit_sound::UnitSoundRequest {
                     #[cfg(test)]
-                    unit_id: 0,
+                    unit_id: UnitId::new(0),
                     kind: crate::sim::UnitKind::Settler,
                     dress: crate::sim::UnitDress {
                         era: 0,
@@ -993,10 +999,10 @@ mod tests {
                     .apply(preferences_screen::Change::Toggle(Toggle::AlwaysWait));
             }
             assert!(!game.turn_ends_itself());
-            let ids: Vec<u32> = game.sim.selectable_unit_ids_view().collect();
+            let ids: Vec<UnitId> = game.sim.selectable_unit_ids_view().collect();
             assert!(!ids.is_empty());
             for id in ids {
-                assert!(game.sim.apply(Command::Sentry(UnitId::new(id))));
+                assert!(game.sim.apply(Command::Sentry(id)));
             }
             assert_eq!(game.turn_ends_itself(), !wait);
             assert!(!game.turn_ends_itself());
@@ -1006,6 +1012,7 @@ mod tests {
     #[test]
     fn next_unit_selection_preserves_id_order_waiting_and_wraparound() {
         for ids in [vec![], vec![7], vec![7, 2, 10, 4], vec![10, 7, 4, 2]] {
+            let ids: Vec<UnitId> = ids.into_iter().map(UnitId::new).collect();
             for mask in 0..(1 << ids.len()) {
                 let waiting: std::collections::BTreeSet<_> = ids
                     .iter()
@@ -1013,7 +1020,7 @@ mod tests {
                     .enumerate()
                     .filter_map(|(index, id)| (mask & (1 << index) != 0).then_some(id))
                     .collect();
-                for current in [0, 2, 3, 4, 7, 10, 99] {
+                for current in [0, 2, 3, 4, 7, 10, 99].map(UnitId::new) {
                     let mut ordered = ids.clone();
                     ordered.sort_unstable();
                     let available: Vec<_> = ordered
@@ -1097,7 +1104,7 @@ mod tests {
             .units()
             .iter()
             .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
-            .map(|unit| unit.id)
+            .map(|unit| unit.unit_id())
             .expect("human settler");
         assert!(game.found_city(settler));
         let city = game
@@ -1114,7 +1121,7 @@ mod tests {
             .units()
             .iter()
             .find(|unit| unit.owner == HUMAN && unit.x == city.x && unit.y == city.y)
-            .map(|unit| unit.id)
+            .map(|unit| unit.unit_id())
             .expect("garrisoned unit");
 
         game.play.selection.city = None;
@@ -1124,7 +1131,7 @@ mod tests {
                 .review_simulation()
                 .units()
                 .iter()
-                .find(|unit| unit.id == garrison)
+                .find(|unit| unit.unit_id() == garrison)
                 .unwrap()
                 .moves_left
                 > 0
@@ -1138,7 +1145,7 @@ mod tests {
             .review_simulation()
             .units()
             .iter()
-            .find(|unit| unit.id == garrison)
+            .find(|unit| unit.unit_id() == garrison)
             .unwrap();
         assert!(waited.moves_left > 0);
         assert_eq!(waited.state, UnitState::Idle);
@@ -1157,7 +1164,7 @@ mod tests {
         game.play.selection.unit = Some(id);
         let mut exhausted = false;
         for direction in 0..8 {
-            if game.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id)
+            if game.move_selected(Command::MoveByDirection(id, direction), id)
                 && game.sim.unit_moves_left_view(id) == Some(0)
             {
                 exhausted = true;
@@ -1180,7 +1187,7 @@ mod tests {
         game.set_unit_selection(vec![units[0], units[1]], Some(id));
         let mut exhausted = false;
         for direction in 0..8 {
-            if game.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id)
+            if game.move_selected(Command::MoveByDirection(id, direction), id)
                 && game.sim.unit_moves_left_view(id) == Some(0)
             {
                 exhausted = true;
@@ -1238,7 +1245,7 @@ mod tests {
             .units()
             .iter()
             .find(|unit| unit.owner == HUMAN && unit.moves_left > 0)
-            .map(|unit| unit.id)
+            .map(|unit| unit.unit_id())
             .expect("human unit with movement remaining");
         game.play.selection.unit = Some(unit_id);
 
@@ -1259,7 +1266,7 @@ mod tests {
             .review_simulation()
             .units()
             .iter()
-            .find(|unit| unit.id == unit_id)
+            .find(|unit| unit.unit_id() == unit_id)
             .unwrap();
         assert!(waited.moves_left > 0);
         assert_eq!(waited.state, UnitState::Idle);

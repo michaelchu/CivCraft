@@ -1,17 +1,19 @@
 //! Unit, Army and garrison fixtures.
 
 use super::{
-    Building, HUMAN, ReviewFixture, Terrain, TerrainBase, UnitKind, UnitState, WorkKind,
+    Building, HUMAN, ReviewFixture, Terrain, TerrainBase, UnitId, UnitKind, UnitState, WorkKind,
     offset_native_by_map,
 };
 
 impl ReviewFixture<'_> {
-    pub fn warrior(&mut self, x: i32, y: i32) -> u32 {
-        self.0
-            .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)
+    pub fn warrior(&mut self, x: i32, y: i32) -> UnitId {
+        UnitId::new(
+            self.0
+                .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y),
+        )
     }
 
-    pub fn leader_army(&mut self) -> u32 {
+    pub fn leader_army(&mut self) -> UnitId {
         let sim = &mut self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -29,10 +31,10 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         sim.refresh_score_snapshot();
         ReviewFixture::new(sim).record_knowledge();
-        leader
+        UnitId::new(leader)
     }
 
-    pub fn loaded_army(&mut self) -> u32 {
+    pub fn loaded_army(&mut self) -> UnitId {
         self.leader_army();
         let sim = &mut self.0;
         let year = sim.year;
@@ -51,7 +53,7 @@ impl ReviewFixture<'_> {
             assert!(sim.board_specific_ship(member, army));
         }
         ReviewFixture::new(sim).record_knowledge();
-        army
+        UnitId::new(army)
     }
 
     pub fn ai_city_garrisons(&mut self) {
@@ -187,7 +189,7 @@ impl ReviewFixture<'_> {
                 21 + (i / 3) as i32 * 5,
             );
             let u = sim.units.iter_mut().find(|u| u.id == id).unwrap();
-            u.veteran = veteran;
+            u.set_experience_rank(veteran);
             u.hp = hp.min(u.max_hit_points());
             u.state = state;
             u.work_kind = work;
@@ -203,7 +205,7 @@ impl ReviewFixture<'_> {
             unit.automated = automated;
             if !automated {
                 unit.state = UnitState::Fortifying;
-                unit.veteran = 1;
+                unit.set_experience_rank(1);
             }
             if !automated {
                 sim.spawn_unit(HUMAN, UnitKind::Warrior, x, 31);

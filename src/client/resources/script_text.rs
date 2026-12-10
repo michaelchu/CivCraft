@@ -6,20 +6,20 @@ use super::media::MediaResolver;
 use std::collections::HashMap;
 
 /// The columns of the advisors' portrait sheets.
-pub(super) const HAPPY: usize = 0;
+pub(in crate::client) const HAPPY: usize = 0;
 const ANGRY: usize = 1;
-pub(super) const SAD: usize = 2;
+pub(in crate::client) const SAD: usize = 2;
 const SURPRISED: usize = 3;
 
-pub(super) struct Line {
-    pub(super) mood: usize,
-    pub(super) words: String,
+pub(in crate::client) struct Line {
+    pub(in crate::client) mood: usize,
+    pub(in crate::client) words: String,
 }
 
 /// The Conquests copy of a text file, or the original game's.
 /// Cached by canonical path so repeated startup reads of `labels.txt`,
 /// `script.txt`, and `PediaIcons.txt` only touch disk and decode once.
-pub(super) fn read(media: &MediaResolver, name: &str) -> AssetResult<String> {
+pub(in crate::client) fn read(media: &MediaResolver, name: &str) -> AssetResult<String> {
     use std::cell::RefCell;
     use std::path::PathBuf;
     thread_local! {
@@ -42,7 +42,10 @@ pub(super) fn read(media: &MediaResolver, name: &str) -> AssetResult<String> {
 
 /// Optional variant of [`read`] that returns `Ok(None)` when neither
 /// `Conquests/Text/{name}` nor `Text/{name}` exists.
-pub(super) fn read_optional(media: &MediaResolver, name: &str) -> AssetResult<Option<String>> {
+pub(in crate::client) fn read_optional(
+    media: &MediaResolver,
+    name: &str,
+) -> AssetResult<Option<String>> {
     if media.lookup(&format!("Conquests/Text/{name}"))?.is_none()
         && media.lookup(&format!("Text/{name}"))?.is_none()
     {
@@ -51,13 +54,13 @@ pub(super) fn read_optional(media: &MediaResolver, name: &str) -> AssetResult<Op
     read(media, name).map(Some)
 }
 
-pub(super) type PediaSections = std::sync::Arc<HashMap<String, Vec<String>>>;
+pub(in crate::client) type PediaSections = std::sync::Arc<HashMap<String, Vec<String>>>;
 
 /// Parsed `PediaIcons.txt` sections keyed by uppercased `#TAG`, mapping each
 /// heading to its immediately following trimmed lines until the next `#` tag
 /// or blank line. Cached by canonical path so startup screens do O(1) lookups
 /// without re-reading or linearly rescanning `PediaIcons.txt`.
-pub(super) fn pedia_sections(media: &MediaResolver) -> AssetResult<PediaSections> {
+pub(in crate::client) fn pedia_sections(media: &MediaResolver) -> AssetResult<PediaSections> {
     use std::cell::RefCell;
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -95,7 +98,9 @@ pub(super) fn pedia_sections(media: &MediaResolver) -> AssetResult<PediaSections
     Ok(arc)
 }
 
-pub(super) fn pedia_sections_optional(media: &MediaResolver) -> AssetResult<Option<PediaSections>> {
+pub(in crate::client) fn pedia_sections_optional(
+    media: &MediaResolver,
+) -> AssetResult<Option<PediaSections>> {
     if media.lookup("Conquests/Text/PediaIcons.txt")?.is_none()
         && media.lookup("Text/PediaIcons.txt")?.is_none()
     {
@@ -105,7 +110,7 @@ pub(super) fn pedia_sections_optional(media: &MediaResolver) -> AssetResult<Opti
 }
 
 /// The entries listed under `#tag` in a labels file, up to the next blank line.
-pub(super) fn labels(text: &str, tag: &str) -> Vec<String> {
+pub(in crate::client) fn labels(text: &str, tag: &str) -> Vec<String> {
     let heading = format!("#{tag}");
     text.lines()
         .map(str::trim)
@@ -117,7 +122,7 @@ pub(super) fn labels(text: &str, tag: &str) -> Vec<String> {
 }
 
 /// Every advisor line of a script file, by its tag.
-pub(super) fn advice(text: &str) -> HashMap<String, Line> {
+pub(in crate::client) fn advice(text: &str) -> HashMap<String, Line> {
     let mut lines = HashMap::new();
     let mut rows = text.lines().map(str::trim).peekable();
     while let Some(row) = rows.next() {
@@ -147,13 +152,13 @@ pub(super) fn advice(text: &str) -> HashMap<String, Line> {
 
 /// A popup of a script file: its caption, its words and the choices listed.
 #[derive(Default)]
-pub(super) struct Popup {
-    pub(super) caption: String,
-    pub(super) words: String,
-    pub(super) items: Vec<String>,
+pub(in crate::client) struct Popup {
+    pub(in crate::client) caption: String,
+    pub(in crate::client) words: String,
+    pub(in crate::client) items: Vec<String>,
 }
 
-pub(super) fn popup(text: &str, tag: &str) -> Popup {
+pub(in crate::client) fn popup(text: &str, tag: &str) -> Popup {
     let heading = format!("#{tag}");
     let mut popup = Popup::default();
     let mut words = Vec::new();

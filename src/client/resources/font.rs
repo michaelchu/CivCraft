@@ -3,7 +3,7 @@
 //! if neither font loads, drawing falls back to Macroquad's default font.
 use macroquad::prelude::*;
 
-static BUNDLED: &[u8] = include_bytes!("../../data/fonts/GoogleSans-Regular.ttf");
+static BUNDLED: &[u8] = include_bytes!("../../../data/fonts/GoogleSans-Regular.ttf");
 
 thread_local! {
     static FONT: std::cell::OnceCell<Option<Font>> = const { std::cell::OnceCell::new() };
@@ -34,7 +34,7 @@ fn with_font<R>(f: impl FnOnce(Option<&Font>) -> R) -> R {
 }
 
 /// Drop-in replacement for Macroquad's `draw_text` that uses the UI font.
-pub(super) fn draw_text(
+pub(in crate::client) fn draw_text(
     text: impl AsRef<str>,
     x: f32,
     y: f32,
@@ -57,6 +57,6 @@ pub(super) fn draw_text(
 }
 
 /// Measures `text` in the UI font at unit scale.
-pub(super) fn measure_text_ui(text: &str, size: u16) -> TextDimensions {
+pub(in crate::client) fn measure_text_ui(text: &str, size: u16) -> TextDimensions {
     with_font(|font| measure_text(text, font, size, 1.0))
 }

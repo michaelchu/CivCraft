@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::sim::CityId;
+
 use super::preferences_screen::Toggle;
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction, screen_height, screen_width, vec2};
 use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
@@ -19,7 +21,7 @@ pub(in crate::client) struct CityState {
 
 impl Game {
     /// Every city we own, as it stands now.
-    pub(in crate::client) fn city_states_now(&self) -> BTreeMap<u32, CityState> {
+    pub(in crate::client) fn city_states_now(&self) -> BTreeMap<CityId, CityState> {
         self.sim
             .domestic_view(HUMAN)
             .cities
@@ -39,8 +41,8 @@ impl Game {
     /// Wonder it was not building, between `before` and `after`.
     pub(in crate::client) fn queue_city_notices(
         &mut self,
-        before: &BTreeMap<u32, CityState>,
-        after: &BTreeMap<u32, CityState>,
+        before: &BTreeMap<CityId, CityState>,
+        after: &BTreeMap<CityId, CityState>,
     ) {
         for (id, now) in after {
             let was = before.get(id);
@@ -152,10 +154,13 @@ mod tests {
     #[test]
     fn a_city_entering_disorder_or_starting_a_wonder_is_noticed_once() {
         let mut game = game();
-        let before = BTreeMap::from([(1, city("Rome", false, None)), (2, city("Ur", false, None))]);
+        let before = BTreeMap::from([
+            (CityId::new(1), city("Rome", false, None)),
+            (CityId::new(2), city("Ur", false, None)),
+        ]);
         let after = BTreeMap::from([
-            (1, city("Rome", true, None)),
-            (2, city("Ur", false, Some("Pyramids"))),
+            (CityId::new(1), city("Rome", true, None)),
+            (CityId::new(2), city("Ur", false, Some("Pyramids"))),
         ]);
         game.queue_city_notices(&before, &after);
         assert_eq!(
@@ -177,7 +182,7 @@ mod tests {
         game.presentation
             .ceremonies
             .build_order_cities
-            .push_back(u32::MAX);
+            .push_back(CityId::new(u32::MAX));
         game.open_build_order_city();
         assert!(game.presentation.ceremonies.build_order_cities.is_empty());
         assert_eq!(game.play.selection.city, None);
@@ -192,8 +197,8 @@ mod tests {
             .apply(crate::client::preferences_screen::Change::Toggle(
                 Toggle::DisorderPopup,
             ));
-        let before = BTreeMap::from([(1, city("Rome", false, None))]);
-        let after = BTreeMap::from([(1, city("Rome", true, Some("Pyramids")))]);
+        let before = BTreeMap::from([(CityId::new(1), city("Rome", false, None))]);
+        let after = BTreeMap::from([(CityId::new(1), city("Rome", true, Some("Pyramids")))]);
         game.queue_city_notices(&before, &after);
         assert_eq!(
             Vec::from(game.presentation.ceremonies.city_notices.clone()),

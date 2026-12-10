@@ -322,7 +322,7 @@ impl Simulation {
             }
             let mut plane = self.make_unit(0, city.owner, kind, city.x, city.y);
             plane.home_city = Some(city.id);
-            plane.veteran = self.trained_rank(city, kind);
+            plane.set_experience_rank(self.trained_rank(city, kind));
             plane.hp = plane.max_hit_points();
             let output =
                 *max_output.get_or_insert_with(|| self.aircraft_production_denominator(&plane));
@@ -1111,7 +1111,7 @@ impl Simulation {
 
     /// Civ III Conquests rebase mission.
     fn ai_rebase_aircraft(&mut self, aircraft: &Unit, at_war: bool) -> bool {
-        let bases = self.rebaseable_bases_in_range(aircraft.id);
+        let bases = self.rebaseable_bases_in_range(aircraft.unit_id());
         if bases.is_empty() {
             return false;
         }

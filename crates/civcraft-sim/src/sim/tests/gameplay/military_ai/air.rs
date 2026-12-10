@@ -31,7 +31,7 @@ impl Simulation {
         give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
         let unit = self.unit_by_id(paratrooper).unwrap().clone();
         let defender = self.units.iter_mut().find(|u| u.owner == HUMAN).unwrap();
-        defender.veteran = 3;
+        defender.set_experience_rank(3);
         defender.hp = defender.max_hit_points();
         self.refresh_visibility();
         capture_known_tiles(self, 1);

@@ -11,7 +11,7 @@ impl ReviewFixture<'_> {
     }
 
     /// Real commands drive both cases; only their initial battle/map is staged.
-    pub fn animation_setup(&mut self, combat: bool) -> (u32, (i32, i32)) {
+    pub fn animation_setup(&mut self, combat: bool) -> (UnitId, (i32, i32)) {
         let sim = &mut *self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -51,12 +51,12 @@ impl ReviewFixture<'_> {
         sim.create_city(1, 40, 40);
         sim.spawn_unit(1, UnitKind::Warrior, 40, 40);
         sim.enable_visual_events();
-        (id, target)
+        (UnitId::new(id), target)
     }
 
     /// A mixed Army loses its three wounded members in turn. Both sides retain an
     /// independent city so the battle can be reviewed without a victory overlay.
-    pub fn army_combat_setup(&mut self, attacking: bool) -> (u32, (i32, i32), u32) {
+    pub fn army_combat_setup(&mut self, attacking: bool) -> (UnitId, (i32, i32), UnitId) {
         let sim = &mut *self.0;
         let (_, target) = ReviewFixture::new(sim).animation_setup(true);
         sim.units.clear();
@@ -82,19 +82,23 @@ impl ReviewFixture<'_> {
             .iter_mut()
             .find(|unit| unit.id == opponent)
             .unwrap();
-        unit.veteran = 3;
+        unit.set_experience_rank(3);
         unit.hp = unit.max_hit_points();
         sim.random.native = None;
         sim.random.legacy = 42;
         sim.refresh_visibility();
         ReviewFixture::new(sim).record_knowledge();
         sim.enable_visual_events();
-        (if attacking { army } else { opponent }, target, army)
+        (
+            UnitId::new(if attacking { army } else { opponent }),
+            target,
+            UnitId::new(army),
+        )
     }
 
     /// A human Bomber strikes a nearby enemy city, either landing a bombing run or
     /// being intercepted by the city's SAM Battery.
-    pub fn air_combat_setup(&mut self, with_sam: bool) -> (u32, (i32, i32)) {
+    pub fn air_combat_setup(&mut self, with_sam: bool) -> (UnitId, (i32, i32)) {
         let sim = &mut *self.0;
         let (_, _) = ReviewFixture::new(sim).animation_setup(false);
         sim.units.clear();
@@ -149,12 +153,12 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         ReviewFixture::new(sim).record_knowledge();
         sim.enable_visual_events();
-        (bomber, target)
+        (UnitId::new(bomber), target)
     }
 
     /// A human ICBM strikes an enemy city, either detonating a mushroom cloud that
     /// leaves nuclear fallout around the target or being intercepted by SDI Defense.
-    pub fn nuclear_setup(&mut self, with_sdi: bool) -> (u32, (i32, i32)) {
+    pub fn nuclear_setup(&mut self, with_sdi: bool) -> (UnitId, (i32, i32)) {
         let sim = &mut *self.0;
         let (_, _) = ReviewFixture::new(sim).animation_setup(false);
         sim.units.clear();
@@ -229,6 +233,6 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         ReviewFixture::new(sim).record_knowledge();
         sim.enable_visual_events();
-        (icbm, target)
+        (UnitId::new(icbm), target)
     }
 }

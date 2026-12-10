@@ -5,8 +5,8 @@ use super::super::{
     BARBARIANS, Base, Building, POWER_FACTOR, apply_percent_bonus, combat_win_chance,
     military_observation, percent_of,
 };
-use super::{EffectKind, HUMAN, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 use crate::rules::engine_rules::ActionId;
+use crate::sim::{EffectKind, HUMAN, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PhysicalAttackResult {
@@ -86,7 +86,7 @@ impl Simulation {
     }
 
     pub fn attack_power(unit: &Unit) -> i32 {
-        Self::attack_power_with_base(unit, unit.kind.attack_strength())
+        unit.veteran_attack_power()
     }
 
     fn attack_power_with_base(unit: &Unit, attack: i32) -> i32 {
@@ -1389,8 +1389,8 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::super::super::Pact;
-    use super::super::Terrain;
     use super::*;
+    use crate::sim::Terrain;
 
     fn flat_combat_game() -> Simulation {
         Simulation::flat_world(Terrain::Grassland)

@@ -5,6 +5,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     sim::{
         HUMAN, Simulation,
@@ -282,8 +283,8 @@ impl ContestAudit {
 impl ScenarioRun for ContestAudit {
     fn before_turn(&mut self, game: &mut Simulation, completed: u32) {
         match completed {
-            2 => game.stage_city_culture(self.flip.b, 600),
-            4 => game.stage_city_culture(self.flip.a, 700),
+            2 => game.stage_city_culture(CityId::new(self.flip.b), 600),
+            4 => game.stage_city_culture(CityId::new(self.flip.a), 700),
             _ => {}
         }
     }
@@ -486,7 +487,7 @@ impl ScenarioRun for LandAudit {
         if completed == 0 {
             // Cross the threshold on the first turn: the new border claims
             // tiles beyond the city's sight and reveals them to its owner.
-            game.stage_city_culture(self.ids[2], 100);
+            game.stage_city_culture(CityId::new(self.ids[2]), 100);
         }
     }
 
@@ -636,7 +637,7 @@ impl ScenarioRun for LossAudit {
         if completed + 1 != LOSS_TURN {
             return;
         }
-        game.remove_city_because(self.destroyed.a, CityRemoval::Disaster, None);
+        game.remove_city_because(CityId::new(self.destroyed.a), CityRemoval::Disaster, None);
         if let Some(index) = game.city_index_by_id(self.captured.a) {
             game.transfer_traded_city(index, KOREA);
         }

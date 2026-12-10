@@ -3,6 +3,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -231,7 +232,7 @@ impl ScenarioRun for IndustrialLoss {
                 .filter(|city| city.production == crate::sim::Production::Building(part))
                 .map(|city| city.id)
                 .collect();
-            game.remove_city_because(city, CityRemoval::Disaster, None);
+            game.remove_city_because(CityId::new(city), CityRemoval::Disaster, None);
         }
     }
 

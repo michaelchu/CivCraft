@@ -36,4 +36,4 @@ not as work still to do.
 - [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md) — splitting `sim` into subsystem folders and the AI boundary; records why no crate was split off `civcraft-sim`.
 - [`CLIENT_GAME_PLAN.md`](CLIENT_GAME_PLAN.md) — decomposing the desktop client's `Game` struct.
 - [`superpowers/specs/2026-11-17-great-leader-design.md`](superpowers/specs/2026-11-17-great-leader-design.md), [`superpowers/specs/2026-11-19-culture-core-design.md`](superpowers/specs/2026-11-19-culture-core-design.md) and [`superpowers/specs/2026-12-08-era-splash-design.md`](superpowers/specs/2026-12-08-era-splash-design.md) — implemented feature designs.
-- [`superpowers/plans/2026-12-08-era-splash.md`](superpowers/plans/2026-12-08-era-splash.md) — implementation plan for the era splash, now shipped (`src/client/era_splash.rs`).
+- [`superpowers/plans/2026-12-08-era-splash.md`](superpowers/plans/2026-12-08-era-splash.md) — implementation plan for the era splash, now shipped (`src/client/screens/era_splash.rs`).

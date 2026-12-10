@@ -15,7 +15,7 @@ pub(super) struct PointerState {
     pub(super) dragging: bool,
     pub(super) drag_last: Vec2,
     pub(super) left_press: Option<LeftMapPress>,
-    pub(super) goto_drag_unit: Option<u32>,
+    pub(super) goto_drag_unit: Option<UnitId>,
     /// When a held Shift+arrow next pans the map again; none while no arrow is held.
     pub(super) pan_repeat_at: Option<f64>,
     /// Whether a left press that began on the minimap is still being held, dragging the view.
@@ -72,7 +72,7 @@ impl PointerState {
 
     /// Follows a left press: arms a goto drag once the pointer has moved off
     /// the pressed unit, and on release hands back the press and the dragged unit.
-    fn release_left_press(&mut self, mouse: Vec2) -> Option<(LeftMapPress, Option<u32>)> {
+    fn release_left_press(&mut self, mouse: Vec2) -> Option<(LeftMapPress, Option<UnitId>)> {
         let press = self.left_press.as_ref()?;
         if is_mouse_button_down(MouseButton::Left)
             && press.unit_id.is_some()
@@ -107,7 +107,7 @@ impl Game {
             self.play.pointer.pan_repeat_at = None;
         }
         if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
-            self.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id);
+            self.move_selected(Command::MoveByDirection(id, direction), id);
         }
     }
 
@@ -811,21 +811,11 @@ impl Game {
         }
     }
 
-    fn move_selected_to(&mut self, x: i32, y: i32, active_id: u32) -> bool {
+    fn move_selected_to(&mut self, x: i32, y: i32, active_id: UnitId) -> bool {
         let command = if self.play.selection.units.len() > 1 {
-            Command::GoToGroup(
-                self.play
-                    .selection
-                    .units
-                    .iter()
-                    .copied()
-                    .map(UnitId::new)
-                    .collect(),
-                x,
-                y,
-            )
+            Command::GoToGroup(self.play.selection.units.clone(), x, y)
         } else {
-            Command::GoTo(UnitId::new(active_id), x, y)
+            Command::GoTo(active_id, x, y)
         };
         self.move_selected(command, active_id)
     }
@@ -875,7 +865,7 @@ impl Game {
         }
     }
 
-    fn garrison_unit_ids_at(&self, x: i32, y: i32) -> Vec<u32> {
+    fn garrison_unit_ids_at(&self, x: i32, y: i32) -> Vec<UnitId> {
         self.sim
             .human_units_at_view(x, y)
             .into_iter()

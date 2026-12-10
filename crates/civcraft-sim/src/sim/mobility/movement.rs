@@ -245,8 +245,7 @@ impl Simulation {
         gained.hp = victim.hp;
         gained.nationality = victim.nationality;
         gained.fuel = victim.fuel;
-        gained.veteran = victim.veteran;
-        gained.veteran_level = victim.veteran_level;
+        gained.set_experience_rank(victim.veteran);
         gained.paradropped = victim.paradropped;
         gained.moves_left = victim.moves_left;
         gained.home_city = home;

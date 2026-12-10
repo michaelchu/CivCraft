@@ -4,6 +4,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::Building,
     sim::{
@@ -106,7 +107,7 @@ impl ScenarioRun for Audit {
         if let Some(&(_, history)) = STAGED_CULTURE.iter().find(|(turn, _)| *turn == completed) {
             // Direct fixture-style injection; the next turn's Palace point
             // carries the city across the threshold and rebuilds borders.
-            game.stage_city_culture(self.lone, history);
+            game.stage_city_culture(CityId::new(self.lone), history);
         }
     }
 

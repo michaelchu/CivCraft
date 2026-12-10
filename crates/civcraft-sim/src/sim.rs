@@ -18,7 +18,8 @@
 //! fields are deliberately skipped during save serialization.
 //!
 //! The modules live in subsystem folders, in this order, lowest first: `state`
-//! (entities, ids, caches, the static unit catalog), the event sinks
+//! (entities, ids, caches, the static unit catalog and unit lookups, and the
+//! shared campaign kinds such as `Government`, `Pact` and `Base`), the event sinks
 //! (`io/trace`, `io/lifecycle`, the military and research observation sinks,
 //! and `presentation`), `unit` (unit rules and the combat and movement rule
 //! tables), `mobility` (movement and path finding), `military`, `environment`
@@ -30,7 +31,6 @@
 //! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
 //! "Simulation folder order").
 
-pub use bases::Base;
 pub use religion::FaithPolicy;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
@@ -46,11 +46,10 @@ mod client_api;
 #[cfg(any(test, feature = "desktop"))]
 mod client_views;
 mod commands;
-pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
+pub use diplomacy::{EspionageMission, EspionageRisk, TreatyOffer};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod headless;
-pub use government::Government;
 mod presentation;
 pub use crate::random::GameRng;
 use crate::rules::game_rules::{GameRules, Handicaps};
@@ -58,8 +57,6 @@ pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
 use climate::{ClimatePressure, ClimateState};
-pub use pillage::PillageTarget;
-pub use pollution::Contamination;
 use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
 mod drive;
@@ -72,7 +69,7 @@ mod ui_review;
 pub use commands::Command;
 #[cfg(test)]
 mod roster_actions_tests;
-pub use verdict::{GameResult, VictoryKind};
+pub use verdict::GameResult;
 use volcanoes::VolcanoState;
 pub use worklist::WorklistEdit;
 
@@ -106,6 +103,7 @@ pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
 pub(in crate::sim) use environment::harbor_network;
 pub(in crate::sim) use environment::observed_map;
+#[cfg(test)]
 pub(in crate::sim) use environment::pollution;
 #[cfg(test)]
 pub(in crate::sim) use environment::terrain_work;
@@ -113,7 +111,7 @@ pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
 pub(in crate::sim) use finance::trade_routes;
-pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
+pub use governor::{CityGovernor, GovernorOrders};
 pub use governor_production::{GovernorScopes, GovernorSheet, ProductionOrders};
 // Only the desktop client facade re-exports these governor settings.
 #[cfg(feature = "desktop")]
@@ -125,8 +123,6 @@ pub use io::research_observation;
 #[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use io::save;
 pub use io::trace;
-pub(in crate::sim) use military::bases;
-pub(in crate::sim) use military::pillage;
 pub(in crate::sim) use military::raze;
 pub(in crate::sim) use mobility::movement;
 pub(in crate::sim) use mobility::normal_paths;
@@ -156,6 +152,7 @@ pub(in crate::sim) use state::random_state;
 pub use state::topology;
 pub(in crate::sim) use state::unit_catalog;
 pub(in crate::sim) use state::unit_catalog_data;
+pub(in crate::sim) use state::unit_lookups;
 pub(in crate::sim) use state::unit_rules;
 #[allow(
     clippy::wildcard_imports,

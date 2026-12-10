@@ -6,7 +6,7 @@ use super::{
 };
 
 use super::unit_text::move_points;
-use crate::sim::MovePoints;
+use crate::sim::{MovePoints, UnitId};
 
 const MIN_WIDTH: f32 = 200.0;
 const ROW: f32 = 20.0;
@@ -110,7 +110,7 @@ impl Game {
             )));
         }
 
-        let can_fortify: Vec<u32> = menu
+        let can_fortify: Vec<UnitId> = menu
             .units
             .iter()
             .copied()

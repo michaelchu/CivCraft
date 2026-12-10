@@ -19,7 +19,7 @@ pub(crate) enum StandingsPage {
     Victory,
 }
 
-pub(super) struct StandingsArt {
+pub(in crate::client) struct StandingsArt {
     histograph: Texture2D,
     victory: Texture2D,
     exit: Texture2D,
@@ -30,7 +30,7 @@ pub(super) struct StandingsArt {
 }
 
 impl StandingsArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -61,12 +61,12 @@ impl StandingsArt {
         })
     }
 
-    pub(super) fn popup(&self, tag: &str) -> Option<&script_text::Popup> {
+    pub(in crate::client) fn popup(&self, tag: &str) -> Option<&script_text::Popup> {
         self.popups.get(tag)
     }
 
     /// A line as Civ III words it, or `ours` if its file lacks it.
-    pub(super) fn label<'a>(&'a self, index: usize, ours: &'a str) -> &'a str {
+    pub(in crate::client) fn label<'a>(&'a self, index: usize, ours: &'a str) -> &'a str {
         self.labels.get(index).map_or(ours, String::as_str)
     }
 }
@@ -107,7 +107,7 @@ fn columns(values: &[i32], width: f32) -> Vec<(f32, f32)> {
 }
 
 impl Game {
-    pub(super) fn draw_standings(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_standings(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.standings();
         let view = self.sim.standings_view(HUMAN);
         let origin = screen_origin();

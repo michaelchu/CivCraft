@@ -16,7 +16,7 @@ pub(in crate::client) struct ListState {
     pub(in crate::client) unit_rival: usize,
     /// Rows scrolled past in the culture list and the building panel.
     pub(in crate::client) culture_scroll: [usize; 2],
-    pub(in crate::client) culture_city: Option<u32>,
+    pub(in crate::client) culture_city: Option<crate::sim::CityId>,
     pub(in crate::client) trade_scroll: [usize; 3],
 }
 

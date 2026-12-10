@@ -1,23 +1,6 @@
 //! Pollution, contamination, and cleanup rules.
 
-use super::{Building, City, Simulation, Terrain, Tile};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum Contamination {
-    Pollution,
-    Fallout,
-    Craters,
-}
-
-impl Contamination {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Pollution => "pollution",
-            Self::Fallout => "fallout",
-            Self::Craters => "craters",
-        }
-    }
-}
+use super::{Building, City, Contamination, Simulation, Terrain, Tile};
 
 // Pinned Freeciv `common/city.c::generate_city_map_indices` builds this
 // radius-5 city map under C2C3's ISO|HEX topology, then sorts by (distance,
@@ -500,12 +483,15 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.tile_mut(10, 20).terrain = Terrain::Grassland;
         game.create_city(HUMAN, 10, 20);
-        let id = game.cities[0].id;
+        let id = game.cities[0].city_id();
         assert_eq!(game.city_pollution_view(id), 0);
         game.cities[0].size = 14;
         game.cities[0].buildings.push(Building::FACTORY);
         assert_eq!(game.city_pollution_view(id), 4);
-        assert_eq!(game.city_pollution_view(u32::MAX), 0);
+        assert_eq!(
+            game.city_pollution_view(crate::sim::CityId::new(u32::MAX)),
+            0
+        );
     }
 
     /// The reduction buildings are the only BIQ records with the

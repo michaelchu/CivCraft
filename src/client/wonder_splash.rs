@@ -13,8 +13,8 @@ use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::ui::{DARK_INK, KEYS, centred, pcx_texture, wrap};
 use super::{
-    Assets, Game, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, screen_height, screen_width,
-    vec2,
+    Assets, CityId, Game, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, screen_height,
+    screen_width, vec2,
 };
 use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex};
 
@@ -93,7 +93,7 @@ impl WonderArt {
 /// A wonder one of our cities completed, waiting to be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Completion {
-    pub(super) city: u32,
+    pub(super) city: CityId,
     pub(super) city_name: String,
     pub(super) wonder: &'static str,
 }
@@ -114,7 +114,7 @@ impl Game {
     /// Queues a splash for each wonder our cities completed since last asked.
     pub(super) fn queue_wonder_splashes(&mut self) {
         for built in self.sim.take_built_wonders() {
-            let city = built.city.get();
+            let city = built.city;
             let Some(city_name) = self.sim.city_name_view(city) else {
                 continue;
             };
@@ -253,7 +253,7 @@ mod tests {
 
     fn completion(wonder: &'static str) -> Completion {
         Completion {
-            city: 1,
+            city: CityId::new(1),
             city_name: "Rome".into(),
             wonder,
         }

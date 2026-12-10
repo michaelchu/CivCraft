@@ -102,7 +102,7 @@ fn taunt_line(kind: VictoryKind, seed: usize, owner: usize) -> usize {
     lines[(seed + owner * 7) % lines.len()]
 }
 
-pub(super) struct VerdictArt {
+pub(in crate::client) struct VerdictArt {
     backdrops: HashMap<&'static str, Texture2D>,
     /// Portraits by mood and civilization id.
     portraits: HashMap<(&'static str, &'static str), Texture2D>,
@@ -113,7 +113,7 @@ pub(super) struct VerdictArt {
 }
 
 impl VerdictArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -203,7 +203,7 @@ impl VerdictArt {
 }
 
 impl Game {
-    pub(super) fn draw_verdict_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_verdict_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.verdict();
         let mut actions = Vec::new();
         let Some(verdict) = self.sim.verdict_view() else {

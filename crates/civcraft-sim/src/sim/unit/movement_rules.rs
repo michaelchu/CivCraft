@@ -12,8 +12,8 @@ use crate::rules::engine_rules::{
 use crate::rules::terrain_catalog::EngineTerrain;
 pub(in crate::sim) use crate::rules::terrain_catalog::TerrainFlag;
 
-use super::unit_catalog::UnitClass;
-use super::{Base, Terrain, UnitKind};
+use crate::sim::unit_catalog::UnitClass;
+use crate::sim::{Base, Terrain, UnitKind};
 
 pub(in crate::sim) const fn campaign_move_fragments() -> i32 {
     MOVE_FRAGMENTS
@@ -604,7 +604,10 @@ impl MovementRules {
         class: UnitClass,
     ) -> Result<bool, MovementRulesError> {
         let extra = campaign_extra(extra_rule_name)?;
-        Ok(extra.has_flag("Refuel") && self.extra_is_native_to_class(extra_rule_name, class)?)
+        Ok(
+            extra.has_flag(crate::rules::engine_rules::ExtraFlag::Refuel)
+                && self.extra_is_native_to_class(extra_rule_name, class)?,
+        )
     }
 
     /// Cached [`Self::extra_refuels_class`] for a CivCraft tile base.
@@ -699,8 +702,8 @@ pub(in crate::sim) struct MovementTile {
     pub(in crate::sim) base: Option<Base>,
 }
 
-impl From<&super::Tile> for MovementTile {
-    fn from(tile: &super::Tile) -> Self {
+impl From<&crate::sim::Tile> for MovementTile {
+    fn from(tile: &crate::sim::Tile) -> Self {
         Self::new(
             tile.terrain,
             tile.road,

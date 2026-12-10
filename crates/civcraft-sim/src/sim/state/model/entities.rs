@@ -83,7 +83,9 @@ pub struct Unit {
     pub(in crate::sim) home_order: u32,
     /// Civ III experience rank retained for source HP and display behavior.
     pub veteran: usize,
-    /// Selected Freeciv ruleset veterancy level used for campaign mechanics.
+    /// Selected ruleset veterancy level used for campaign mechanics. Always
+    /// `kind.veteran_level_for_rank(veteran)`; write both through
+    /// `Unit::set_experience_rank`.
     pub veteran_level: usize,
     /// Set once this unit has produced a Great Leader; each unit does so at
     /// most once.
@@ -145,7 +147,7 @@ impl Unit {
             home_city: None,
             home_order: 0,
             veteran,
-            veteran_level: 0,
+            veteran_level: kind.veteran_level_for_rank(veteran),
             created_leader: false,
             scientific: false,
             fuel: kind.fuel_capacity(),

@@ -87,10 +87,8 @@ const GLOB_GROUPS: &[&str] = &[
     "agents.rs",
     "environment.rs",
     "io.rs",
-    "military.rs",
     "mobility.rs",
     "politics.rs",
-    "unit.rs",
     "urban.rs",
 ];
 
@@ -98,11 +96,6 @@ const GLOB_GROUPS: &[&str] = &[
 /// the sim-wide name (`Government`, `ferries`) or a folder-qualified path
 /// (`agents::turn`).
 const BACK_EDGES: &[(&str, &str, &str)] = &[
-    (
-        "environment",
-        "TreatyMap",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
     (
         "environment",
         "advisors",
@@ -124,51 +117,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "presentation views project events into the client view records; desktop-only",
     ),
     (
-        "finance",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "finance",
-        "GovernorSettings",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "finance",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "military",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "military",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "Base",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "Contamination",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "mobility",
-        "PillageTarget",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
         "politics",
         "ai_strategy",
         "AI code outside agents/; deferred: move it into agents/ (B5 follow-up 5)",
@@ -185,31 +133,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "state",
-        "Base",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
-        "Contamination",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
-        "PillageTarget",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
-        "action_rules",
-        "unit models call the static action lookups; deferred: move unit_lookups into state (B5 follow-up 3)",
-    ),
-    (
-        "state",
         "pf_actions",
         "caches holds the movement cache; deferred: invert the caches (B5 follow-up 4)",
     ),
@@ -220,48 +143,8 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "unit",
-        "Base",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
-        "Contamination",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
-        "PillageTarget",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
         "ferries",
         "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",
-    ),
-    (
-        "urban",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "urban",
-        "Pact",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "urban",
-        "VictoryKind",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
         "urban",
@@ -727,7 +610,7 @@ fn sim_namespace_globs_are_listed() {
 fn the_folder_scanner_reads_what_it_claims_to() {
     let layout = Layout::load();
     for (name, node) in [
-        ("Government", "politics"),
+        ("TreatyOffer", "politics"),
         ("trace", "events"),
         ("save", "reports"),
         ("observation", "reports"),
@@ -746,16 +629,16 @@ fn the_folder_scanner_reads_what_it_claims_to() {
 // super::ferries::BoatRecord in a comment
 use super::ferries::BoatRecord;
 use super::movement::step;
-const TEXT: &str = \"super::super::Government\";
+const TEXT: &str = \"super::super::TreatyOffer\";
 pub(in crate::sim::agents) fn f() {
-    super::super::Government::Despotism;
-    super::super::super::Government::Anarchy;
+    super::super::TreatyOffer::Despotism;
+    super::super::super::TreatyOffer::Anarchy;
     crate::sim::turn::run();
     crate::sim::agents::turn::build_advice();
     crate::sim::io::observation::read();
     let x: crate::sim::trace::Event;
 }
-use crate::sim::{Government as G, trace::emit, self};
+use crate::sim::{TreatyOffer as G, trace::emit, self};
 #[cfg(test)]
 mod tests {
     use super::super::ferries::Hidden;
@@ -772,12 +655,12 @@ mod tests {
         vec![
             (2, "ferries", "agents"),
             (3, "movement", "mobility"),
-            (6, "Government", "politics"),
+            (6, "TreatyOffer", "politics"),
             (8, "turn", "root"),
             (9, "agents::turn", "agents"),
             (10, "io::observation", "reports"),
             (11, "trace", "events"),
-            (13, "Government", "politics"),
+            (13, "TreatyOffer", "politics"),
             (13, "trace", "events"),
         ]
     );

@@ -1,11 +1,12 @@
 //! The shared campaign fixture used by the panel and advisor scenes.
 
 use super::{
-    Building, HUMAN, PLAYER_COUNT, Pact, Production, ReviewFixture, Tech, Terrain, UnitKind,
+    Building, CityId, HUMAN, PLAYER_COUNT, Pact, Production, ReviewFixture, Tech, Terrain, UnitKind,
 };
 
 impl ReviewFixture<'_> {
-    pub fn fixture(&mut self) -> (u32, u32) {
+    /// The human capital and the rival city the panel scenes open.
+    pub fn fixture(&mut self) -> (CityId, CityId) {
         let sim = &mut *self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -70,6 +71,6 @@ impl ReviewFixture<'_> {
             tile.known_by.set(HUMAN, true);
         }
         ReviewFixture::new(sim).contacts();
-        (city, rival)
+        (CityId::new(city), CityId::new(rival))
     }
 }

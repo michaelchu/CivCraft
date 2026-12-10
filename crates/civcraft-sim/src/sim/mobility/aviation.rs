@@ -4,8 +4,8 @@
 //! AI aircraft, bombard and air-ferry planning lives in `agents/aircraft_ai`.
 
 use super::{
-    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
-    VisualEvent, lifecycle, military_observation, presentation,
+    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
+    UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
 
 mod bombard;
@@ -105,8 +105,8 @@ impl Simulation {
             && self.aircraft_base_at(unit, x, y)
     }
 
-    pub fn rebaseable_bases_in_range(&self, id: u32) -> Vec<(i32, i32)> {
-        let Some(unit) = self.unit_by_id(id) else {
+    pub fn rebaseable_bases_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
+        let Some(unit) = self.unit(id) else {
             return Vec::new();
         };
         if !self.can_begin_rebase(unit) {
@@ -208,8 +208,8 @@ impl Simulation {
             && self.map_wrap.step_distance(unit.x, unit.y, x, y) <= unit.kind.operational_range()
     }
 
-    pub fn recon_targets_in_range(&self, id: u32) -> Vec<(i32, i32)> {
-        let Some(unit) = self.unit_by_id(id) else {
+    pub fn recon_targets_in_range(&self, id: UnitId) -> Vec<(i32, i32)> {
+        let Some(unit) = self.unit(id) else {
             return Vec::new();
         };
         if !self.can_begin_recon(unit) {

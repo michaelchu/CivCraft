@@ -1,56 +1,7 @@
 //! Player controlled citizen assignments, based on Freeciv's CMA.
 
 use super::{HUMAN, Simulation, trace};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct GovernorSettings {
-    // Freeciv output order: food, shields, trade, gold, luxury, science.
-    pub minimum: [i32; 6],
-    pub weight: [i32; 6],
-    pub celebration_weight: i32,
-    pub require_celebration: bool,
-    pub fastest_growth: bool,
-}
-
-impl GovernorSettings {
-    pub(in crate::sim) const FOUNDING: Self = Self::preset(0, 0, [10, 5, 0, 4, 0, 4], 25);
-
-    pub const PRESETS: [(&'static str, Self); 5] = [
-        ("Very happy", Self::FOUNDING),
-        ("Food", Self::preset(-20, 0, [25, 5, 0, 4, 0, 4], 0)),
-        ("Production", Self::preset(0, -20, [10, 25, 0, 4, 0, 4], 0)),
-        ("Gold", Self::preset(0, 0, [10, 5, 0, 25, 0, 4], 0)),
-        ("Science", Self::preset(0, 0, [10, 5, 0, 4, 0, 25], 0)),
-    ];
-
-    const fn preset(food: i32, shields: i32, weight: [i32; 6], celebration_weight: i32) -> Self {
-        Self {
-            minimum: [food, shields, 0, -20, 0, 0],
-            weight,
-            celebration_weight,
-            require_celebration: false,
-            fastest_growth: false,
-        }
-    }
-
-    pub(in crate::sim) fn valid(self) -> bool {
-        self.minimum.iter().all(|value| (-20..=20).contains(value))
-            && self.weight.iter().all(|value| (0..=25).contains(value))
-            && (0..=50).contains(&self.celebration_weight)
-    }
-}
-
-impl Default for GovernorSettings {
-    fn default() -> Self {
-        Self {
-            minimum: [0; 6],
-            weight: [1; 6],
-            celebration_weight: 1,
-            require_celebration: false,
-            fastest_growth: false,
-        }
-    }
-}
+use crate::sim::GovernorSettings;
 
 /// Every city governor and production order sheet in the campaign.
 #[derive(Clone, Default)]
@@ -221,30 +172,22 @@ mod tests {
         game.flatten_terrain(Terrain::Grassland);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
         assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
-        let city_id = game.cities[0].id;
+        let city_id = game.cities[0].city_id();
         let governor = game.city_manager_view(city_id).unwrap().governor;
         assert!(governor.active);
         assert_eq!(governor.settings, GovernorSettings::FOUNDING);
-        assert!(game.city_governor_preview(city_id).unwrap()[0] >= 0);
+        assert!(game.city_governor_preview(city_id.get()).unwrap()[0] >= 0);
 
         let (x, y) = game.cities[0].worked_tiles[0];
-        assert!(!game.apply(Command::WorkCityTile {
-            city_id: CityId::new(city_id),
-            x,
-            y
-        }));
+        assert!(!game.apply(Command::WorkCityTile { city_id, x, y }));
         assert!(game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(city_id),
+            city_id,
             state: CityGovernor {
                 active: false,
                 ..governor
             },
         }));
-        assert!(game.apply(Command::WorkCityTile {
-            city_id: CityId::new(city_id),
-            x,
-            y
-        }));
+        assert!(game.apply(Command::WorkCityTile { city_id, x, y }));
     }
 
     #[test]

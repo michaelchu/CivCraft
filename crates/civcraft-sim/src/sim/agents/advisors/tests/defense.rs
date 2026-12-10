@@ -532,7 +532,7 @@ fn garrison_rating_uses_the_combat_fortified_defense() {
         }
         assert_eq!(
             game.advisor_garrison_defense_rating(&city, &unit),
-            expected / super::super::ADVISOR_POWER_DIVIDER,
+            expected / crate::sim::combat_rules::AI_POWER_DIVIDER,
             "{kind:?}"
         );
     }

@@ -1,5 +1,6 @@
 //! AI-to-AI agreements selected and executed by ordinary campaign turns.
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::Tech,
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -221,7 +222,7 @@ impl ScenarioRun for Audit {
                 }
                 Case::Independence => {
                     for &city in &self.lost_cities {
-                        game.remove_city_because(city, CityRemoval::Disaster, None);
+                        game.remove_city_because(CityId::new(city), CityRemoval::Disaster, None);
                     }
                     self.shock = true;
                 }

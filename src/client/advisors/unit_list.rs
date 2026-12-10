@@ -340,10 +340,17 @@ pub(in crate::client) fn draw_small_unit(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
 
     #[test]
     fn a_large_group_wraps_and_keeps_every_unit() {
-        let units = (0..300).map(|id| ListedUnit { id, x: 0, y: 0 }).collect();
+        let units = (0..300)
+            .map(|id| ListedUnit {
+                id: UnitId::new(id),
+                x: 0,
+                y: 0,
+            })
+            .collect();
         let army = ArmyView {
             owner: HUMAN,
             civilization: "Romans".to_owned(),
@@ -357,6 +364,6 @@ mod tests {
         assert_eq!(rows.len(), 6);
         assert!(rows.iter().all(|(_, units)| units.len() <= ICONS_PER_ROW));
         let listed = rows.iter().flat_map(|(_, units)| units.iter());
-        assert!(listed.map(|unit| unit.id).eq(0..300));
+        assert!(listed.map(|unit| unit.id.get()).eq(0..300));
     }
 }

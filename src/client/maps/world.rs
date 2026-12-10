@@ -8,6 +8,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::sim::Simulation;
+use crate::sim::UnitId;
 mod painter;
 pub(in crate::client) use painter::{WorldMapView, WorldPainter};
 mod entities;
@@ -179,7 +180,7 @@ mod visibility_tests {
 
 // control.c::find_visible_unit: focus first, then owned transporter, owned
 // unit, other transporter, other unit. Carried units are never representatives.
-fn unit_draw_priority(unit: &RenderedUnitView, selected: Option<u32>) -> u8 {
+fn unit_draw_priority(unit: &RenderedUnitView, selected: Option<UnitId>) -> u8 {
     if Some(unit.id) == selected {
         0
     } else if unit.transport.is_some() {
@@ -207,18 +208,18 @@ mod representative_tests {
         own_unit.kind = UnitKind::Warrior;
         own_unit.is_transporter = false;
         let mut own_ship = own_unit.clone();
-        own_ship.id += 1;
+        own_ship.id = UnitId::new(own_ship.id.get() + 1);
         own_ship.kind = UnitKind::Transport;
         own_ship.is_transporter = true;
         let mut other_unit = own_unit.clone();
         other_unit.owner = 1;
-        other_unit.id += 2;
+        other_unit.id = UnitId::new(other_unit.id.get() + 2);
         let mut other_ship = other_unit.clone();
-        other_ship.id += 1;
+        other_ship.id = UnitId::new(other_ship.id.get() + 1);
         other_ship.kind = UnitKind::Transport;
         other_ship.is_transporter = true;
         let mut cargo = own_unit.clone();
-        cargo.id += 4;
+        cargo.id = UnitId::new(cargo.id.get() + 4);
         cargo.transport = Some(own_ship.id);
         let units = [&cargo, &other_unit, &other_ship, &own_unit, &own_ship];
         let mut sorted = units.to_vec();

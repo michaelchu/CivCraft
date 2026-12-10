@@ -202,7 +202,7 @@ impl Game {
         let count = city.citizens.len().max(1) as f32;
         let step = (150.0 / count).min(30.0);
         for (index, &citizen) in city.citizens.iter().enumerate() {
-            let person = (city.id as usize + index) % 10;
+            let person = (city.id.get() as usize + index) % 10;
             let (column, row) = match citizen {
                 Citizen::Content => (person, view.era * 4),
                 Citizen::Happy => (person, view.era * 4 + 1),

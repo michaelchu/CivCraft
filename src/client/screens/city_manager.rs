@@ -56,16 +56,16 @@ fn choose(sheet: &mut GovernorSheet, setting: GovernorSetting, choice: usize) {
 /// The popup in progress: nothing changes until its O.
 #[derive(Clone, Copy)]
 pub(crate) struct GovernorDraft {
-    pub(super) values: GovernorSheet,
-    pub(super) scopes: GovernorScopes,
-    pub(super) default_for_new: bool,
-    pub(super) production_page: bool,
+    pub(in crate::client) values: GovernorSheet,
+    pub(in crate::client) scopes: GovernorScopes,
+    pub(in crate::client) default_for_new: bool,
+    pub(in crate::client) production_page: bool,
     /// The row whose list is open, and whether it is its list of cities.
-    pub(super) open: Option<(GovernorSetting, bool)>,
+    pub(in crate::client) open: Option<(GovernorSetting, bool)>,
 }
 
 impl GovernorDraft {
-    pub(super) fn new(values: GovernorSheet) -> Self {
+    pub(in crate::client) fn new(values: GovernorSheet) -> Self {
         Self {
             values,
             scopes: GovernorScopes::default(),
@@ -79,7 +79,7 @@ impl GovernorDraft {
 const SCOPES: [Scope; 3] = [Scope::City, Scope::All, Scope::Continent];
 
 /// Civ III's own words, from `labels.txt`.
-pub(super) struct GovernorWords {
+pub(in crate::client) struct GovernorWords {
     title: String,
     tabs: [String; 2],
     rows: [String; ROWS],
@@ -90,7 +90,7 @@ pub(super) struct GovernorWords {
 }
 
 impl GovernorWords {
-    pub(super) fn read(labels: &str) -> Self {
+    pub(in crate::client) fn read(labels: &str) -> Self {
         let lines = super::script_text::labels(labels, "GOVERNOR_WIN");
         let line = |at: usize, ours: &str| lines.get(at).map_or(ours, String::as_str).to_owned();
         let general = [
@@ -161,7 +161,7 @@ const EDGE: Color = Color::new(0.12, 0.33, 0.2, 1.0);
 const LIT: Color = Color::new(0.98, 0.76, 0.43, 1.0);
 
 impl Game {
-    pub(super) fn draw_city_governor(
+    pub(in crate::client) fn draw_city_governor(
         &self,
         assets: &Assets,
         draft: GovernorDraft,

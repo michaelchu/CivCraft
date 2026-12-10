@@ -1,7 +1,7 @@
 //! Map, minimap, and world rendering projections.
 
 use super::super::observed_map::ObservedCity;
-use super::super::{City, HUMAN, Simulation, Unit};
+use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitId};
 use super::{
     Base, Building, Production, Resource, Terrain, TerrainBase, UnitContextView, UnitDress,
     UnitKind, UnitState, WorkKind,
@@ -9,7 +9,7 @@ use super::{
 
 /// City identity needed by the minimap, with civilization color already resolved.
 pub struct MinimapCityView {
-    pub id: u32,
+    pub id: CityId,
     pub x: i32,
     pub y: i32,
     pub owner: usize,
@@ -82,7 +82,7 @@ pub struct TileInfoView {
 /// observed city state without exposing a campaign `City` record.
 #[derive(Clone)]
 pub struct RenderedCityView {
-    pub id: u32,
+    pub id: CityId,
     pub name: String,
     pub owner: usize,
     pub x: i32,
@@ -134,14 +134,14 @@ pub enum CityProduction {
 /// Unit data consumed by world rendering and animation selection.
 #[derive(Clone)]
 pub struct RenderedUnitView {
-    pub id: u32,
+    pub id: UnitId,
     pub kind: UnitKind,
     pub owner: usize,
     pub dress: UnitDress,
     pub x: i32,
     pub y: i32,
     pub facing: u8,
-    pub transport: Option<u32>,
+    pub transport: Option<UnitId>,
     pub is_transporter: bool,
     pub work_kind: Option<WorkKind>,
     pub state: UnitState,
@@ -283,7 +283,7 @@ impl Simulation {
     pub fn minimap_city_views(&self) -> Vec<MinimapCityView> {
         self.render_city_markers()
             .into_iter()
-            .map(|city| self.minimap_city_view(city.id, city.x, city.y, city.owner))
+            .map(|city| self.minimap_city_view(city.city_id(), city.x, city.y, city.owner))
             .collect()
     }
 
@@ -296,7 +296,7 @@ impl Simulation {
         }
     }
 
-    fn minimap_city_view(&self, id: u32, x: i32, y: i32, owner: usize) -> MinimapCityView {
+    fn minimap_city_view(&self, id: CityId, x: i32, y: i32, owner: usize) -> MinimapCityView {
         MinimapCityView { id, x, y, owner }
     }
 
@@ -350,14 +350,14 @@ impl Simulation {
     fn rendered_unit_view(&self, unit: &Unit) -> RenderedUnitView {
         let stats = unit.kind.stats();
         RenderedUnitView {
-            id: unit.id,
+            id: unit.unit_id(),
             kind: unit.kind,
             owner: unit.owner,
             dress: self.unit_dress(unit),
             x: unit.x,
             y: unit.y,
             facing: unit.facing,
-            transport: unit.transport,
+            transport: unit.transport.map(UnitId::new),
             is_transporter: unit.kind.transport_capacity() > 0,
             work_kind: unit.work_kind,
             state: unit.state,
@@ -435,7 +435,7 @@ impl Simulation {
             (None, None)
         };
         RenderedCityView {
-            id: city.id,
+            id: city.city_id(),
             name: city.name.clone(),
             owner: city.owner,
             x: city.x,

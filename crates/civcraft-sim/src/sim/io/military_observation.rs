@@ -565,7 +565,7 @@ mod tests {
             .iter_mut()
             .find(|u| u.id == id)
             .unwrap()
-            .veteran_level = top;
+            .set_experience_rank(top);
     }
 
     #[test]

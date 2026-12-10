@@ -1,22 +1,8 @@
 //! How a game ended, and who the closing picture shows.
 
 use super::{HUMAN, Simulation};
+use crate::sim::VictoryKind;
 use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum VictoryKind {
-    Conquest,
-    Domination,
-    Culture,
-    Diplomatic,
-    Space,
-    /// The turns ran out.
-    Score,
-    /// We gave up.
-    Retired,
-    /// We were wiped off the map.
-    Elimination,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameResult {

@@ -121,7 +121,7 @@ mod tests {
         let selectable: Vec<u32> = sim
             .selectable_units_view()
             .into_iter()
-            .map(|unit| unit.id)
+            .map(|unit| unit.id.get())
             .collect();
 
         assert!(!selectable.contains(&automated));
@@ -150,7 +150,7 @@ mod tests {
         assert!(
             !sim.selectable_units_view()
                 .iter()
-                .any(|unit| unit.id == unit_id)
+                .any(|unit| unit.id == UnitId::new(unit_id))
         );
 
         sim.goto_orders.cancel(unit_id);
@@ -166,7 +166,7 @@ mod tests {
         assert!(
             !sim.selectable_units_view()
                 .iter()
-                .any(|unit| unit.id == unit_id)
+                .any(|unit| unit.id == UnitId::new(unit_id))
         );
     }
 
@@ -182,7 +182,7 @@ mod tests {
         let settler = sim.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
         let worker = sim.spawn_unit(HUMAN, UnitKind::Worker, 14, 24);
 
-        let view = sim.unit_action_view(settler).unwrap();
+        let view = sim.unit_action_view(UnitId::new(settler)).unwrap();
         assert!(view.found_city.is_some());
         assert!(
             view.automate && view.automate_explores,
@@ -193,7 +193,7 @@ mod tests {
         assert!(view.mine_action.is_none());
         assert!(view.terrain_work.is_empty());
 
-        let view = sim.unit_action_view(worker).unwrap();
+        let view = sim.unit_action_view(UnitId::new(worker)).unwrap();
         assert!(view.found_city.is_none());
         assert!(!view.automate_explores);
         assert!(view.road_action.is_some());
@@ -246,7 +246,7 @@ mod tests {
         game.cities.clear();
         game.players[HUMAN].known = Tech::all().collect();
         game.create_city(HUMAN, 20, 24);
-        let city = game.cities[0].id;
+        let city = game.cities[0].city_id();
         let leader = game.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);
         game.units
             .iter_mut()
@@ -255,7 +255,7 @@ mod tests {
             .scientific = true;
         game.refresh_visibility();
         let offered = |game: &Simulation| {
-            game.unit_action_view(leader)
+            game.unit_action_view(UnitId::new(leader))
                 .unwrap()
                 .cities
                 .iter()
@@ -300,10 +300,10 @@ mod tests {
 
         assert!(game.apply(Command::CompleteProduction {
             unit_id: UnitId::new(leader),
-            city_id: CityId::new(city),
+            city_id: city,
         }));
         assert!(
-            game.unit_action_view(leader).is_none(),
+            game.unit_action_view(UnitId::new(leader)).is_none(),
             "the Leader is used up"
         );
     }
@@ -316,7 +316,7 @@ mod tests {
         let view = sim
             .minimap_city_views()
             .into_iter()
-            .find(|view| view.id == city.id)
+            .find(|view| view.id == city.city_id())
             .unwrap();
         assert_eq!((view.x, view.y, view.owner), (city.x, city.y, city.owner));
         assert_eq!(sim.player_team_palette_view(view.owner), Some(1));
@@ -327,7 +327,7 @@ mod tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         let city = sim.cities.last().unwrap();
-        let city_id = city.id;
+        let city_id = city.city_id();
         let forecast = sim.city_forecast(city);
         let view = sim.city_manager_view(city_id).unwrap();
         assert_eq!(view.name, city.name);
@@ -345,17 +345,17 @@ mod tests {
         assert_eq!(view.growth_limited, city.size >= sim.city_size_limit(city));
         assert_eq!(view.map_tiles.len(), sim.map_city_radius(city).count());
         assert!(view.units.iter().any(|unit| unit.kind == UnitKind::Settler));
-        assert!(sim.city_manager_view(u32::MAX).is_none());
+        assert!(sim.city_manager_view(CityId::new(u32::MAX)).is_none());
     }
 
     #[test]
     fn tiles_worked_by_a_neighbor_leave_the_workable_area() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
-        let city_id = sim.cities.last().unwrap().id;
+        let city_id = sim.cities.last().unwrap().city_id();
         sim.create_city(HUMAN, 22, 24);
         let neighbor_id = sim.cities.last().unwrap().id;
-        let city = sim.city_by_id(city_id).unwrap();
+        let city = sim.city_by_id(city_id.get()).unwrap();
         let neighbor = sim.city_by_id(neighbor_id).unwrap();
         let shared: Vec<_> = sim
             .map_city_radius(city)
@@ -405,9 +405,9 @@ mod tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         sim.players[HUMAN].government = Government::DESPOTISM;
-        let city_id = sim.cities.last().unwrap().id;
+        let city_id = sim.cities.last().unwrap().city_id();
         let positions: Vec<_> = sim
-            .map_city_radius(sim.city_by_id(city_id).unwrap())
+            .map_city_radius(sim.city(city_id).unwrap())
             .filter(|&(dx, dy, _, _)| (dx, dy) != (0, 0))
             .take(4)
             .map(|(_, _, x, y)| (x, y))
@@ -429,7 +429,7 @@ mod tests {
             tile.road = index == 2;
             tile.irrigation = index == 2;
         }
-        let city = sim.city_by_id(city_id).unwrap();
+        let city = sim.city(city_id).unwrap();
         let view = sim.city_manager_view(city_id).unwrap();
         let shown_yields = |(x, y)| {
             view.map_tiles
@@ -468,20 +468,29 @@ mod tests {
         let id = game.spawn_unit(HUMAN, UnitKind::Worker, start.0, start.1);
         game.refresh_visibility();
 
-        assert!(!game.unit_action_view(id).unwrap().can_patrol);
+        assert!(!game.unit_action_view(UnitId::new(id)).unwrap().can_patrol);
         assert!(!game.apply(Command::Patrol(UnitId::new(id), target.0, target.1)));
-        assert!(game.unit_action_view(id).unwrap().can_connect);
+        assert!(game.unit_action_view(UnitId::new(id)).unwrap().can_connect);
         assert!(game.apply(Command::Work(UnitId::new(id), WorkKind::Road)));
-        assert!(!game.unit_action_view(id).unwrap().can_connect);
+        assert!(!game.unit_action_view(UnitId::new(id)).unwrap().can_connect);
         assert!(!game.apply(Command::Connect(UnitId::new(id), target.0, target.1)));
         assert_eq!(game.unit_by_id(id).unwrap().work_kind, Some(WorkKind::Road));
 
         game.units.clear();
         let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
         game.refresh_visibility();
-        assert!(game.unit_action_view(guard).unwrap().can_patrol);
+        assert!(
+            game.unit_action_view(UnitId::new(guard))
+                .unwrap()
+                .can_patrol
+        );
         assert!(game.apply(Command::Patrol(UnitId::new(guard), target.0, target.1)));
-        assert!(!game.unit_action_view(guard).unwrap().can_patrol);
+        assert!(
+            !game
+                .unit_action_view(UnitId::new(guard))
+                .unwrap()
+                .can_patrol
+        );
     }
 
     #[test]
@@ -492,17 +501,26 @@ mod tests {
         let id = sim.spawn_unit(HUMAN, UnitKind::Settler, 20, 24);
         let moves = sim.units[0].moves_left;
         sim.units[0].moves_left = 0;
-        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
+        assert_eq!(
+            sim.unit_action_view(UnitId::new(id)).unwrap().found_city,
+            Some(false)
+        );
         assert!(!sim.apply(Command::FoundCity(UnitId::new(id))));
 
         sim.units[0].moves_left = moves;
         sim.sign_pact(HUMAN, 1, Pact::Peace);
         sim.tile_mut(20, 24).owner = Some(1);
-        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
+        assert_eq!(
+            sim.unit_action_view(UnitId::new(id)).unwrap().found_city,
+            Some(false)
+        );
         assert!(!sim.apply(Command::FoundCity(UnitId::new(id))));
 
         sim.tile_mut(20, 24).owner = None;
-        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(true));
+        assert_eq!(
+            sim.unit_action_view(UnitId::new(id)).unwrap().found_city,
+            Some(true)
+        );
         assert!(sim.apply(Command::FoundCity(UnitId::new(id))));
     }
 
@@ -510,9 +528,9 @@ mod tests {
     fn city_map_updates_on_discovery_and_remembers_tiles_until_seen_again() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
-        let id = sim.cities.last().unwrap().id;
+        let id = sim.cities.last().unwrap().city_id();
         let (_, _, x, y) = sim
-            .map_city_radius(sim.city_by_id(id).unwrap())
+            .map_city_radius(sim.city(id).unwrap())
             .find(|&(dx, dy, _, _)| (dx, dy) != (0, 0))
             .unwrap();
         let tile = sim.tile_mut(x, y);
@@ -608,7 +626,7 @@ mod tests {
                 t.elapsed().as_secs_f64() * 1e6 / reps as f64
             );
         };
-        let id = sim.cities[0].id;
+        let id = sim.cities[0].city_id();
         time("city_manager_view", &|| {
             std::hint::black_box(sim.city_manager_view(id));
         });

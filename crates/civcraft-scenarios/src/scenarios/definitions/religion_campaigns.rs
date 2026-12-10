@@ -1,5 +1,6 @@
 //! Religion research choices, changing opportunities and controlled spread.
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -145,7 +146,7 @@ impl ScenarioRun for Research {
         match self.case {
             ResearchCase::Race => {}
             ResearchCase::Claimed => {
-                if !g.found_religion(HUMAN, self.rival_city, index as u32 + 1) {
+                if !g.found_religion(HUMAN, CityId::new(self.rival_city), index as u32 + 1) {
                     return;
                 }
                 self.changed_interest =
@@ -290,7 +291,7 @@ fn spread(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let a = w.founding_city(1, (14, 24));
     let b = w.founding_city(1, (16, 24));
     w.finish();
-    assert!(g.found_religion(1, ids[1], 2));
+    assert!(g.found_religion(1, CityId::new(ids[1]), 2));
     let mut w = WorldBuilder::new(&mut g);
     w.city_religion(a, &[(2, 90)], None);
     w.city_religion(b, &[(2, 90)], None);

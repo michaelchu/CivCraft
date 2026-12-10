@@ -24,7 +24,7 @@ impl Simulation {
         self.players[HUMAN].gold = 200;
         let id = self.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let unit = self.units.last_mut().unwrap();
-        unit.veteran = 2;
+        unit.set_experience_rank(2);
         unit.hp = 5;
         id
     }

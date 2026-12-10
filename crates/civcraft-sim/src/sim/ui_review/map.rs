@@ -1,14 +1,14 @@
 //! Map knowledge, fog, border and route fixtures.
 
 use super::{
-    Building, HUMAN, ReviewFixture, ReviewState, Tech, Terrain, TerrainBase, UnitKind,
+    Building, HUMAN, ReviewFixture, ReviewState, Tech, Terrain, TerrainBase, UnitId, UnitKind,
     offset_native_by_map,
 };
 
 impl ReviewFixture<'_> {
     /// Gallery scenario: a city and its road are remembered while changes to
     /// the live tile and city remain hidden until the scout returns.
-    pub fn observed_map(&mut self) -> (u32, (i32, i32)) {
+    pub fn observed_map(&mut self) -> (UnitId, (i32, i32)) {
         let sim = &mut *self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -54,7 +54,7 @@ impl ReviewFixture<'_> {
         sim.tile_mut(20, 24).irrigation = true;
         sim.tile_mut(19, 23).terrain = Terrain::Hills;
         sim.refresh_visibility();
-        (scout, (20, 24))
+        (UnitId::new(scout), (20, 24))
     }
 
     pub fn reobserve_map(&mut self) {
@@ -95,7 +95,7 @@ impl ReviewFixture<'_> {
         }
     }
 
-    pub fn fog(&mut self) -> u32 {
+    pub fn fog(&mut self) -> UnitId {
         let sim = &mut *self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -135,7 +135,7 @@ impl ReviewFixture<'_> {
                 tile.known_by.set(HUMAN, tile.seen);
             }
         }
-        id
+        UnitId::new(id)
     }
 
     /// Staged gallery knowledge is explicit and isolated from campaign sight.
@@ -163,7 +163,7 @@ impl ReviewFixture<'_> {
         ReviewFixture::new(sim).record_knowledge();
     }
 
-    pub fn route_setup(&mut self) -> (u32, (i32, i32)) {
+    pub fn route_setup(&mut self) -> (UnitId, (i32, i32)) {
         let sim = &mut *self.0;
         ReviewFixture::new(sim).terrain_layers(false);
         for tile in &mut sim.tiles {
@@ -171,7 +171,7 @@ impl ReviewFixture<'_> {
         }
         let (x, y) = offset_native_by_map(20, 24, -2, 0);
         let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-        (id, offset_native_by_map(20, 24, 3, 0))
+        (UnitId::new(id), offset_native_by_map(20, 24, 3, 0))
     }
 
     pub fn reveal_all_tiles(&mut self) {

@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 /// One startup configuration snapshot shared by every asset consumer.
 pub(crate) struct AssetContext {
-    pub(super) media: Arc<MediaResolver>,
+    pub(in crate::client) media: Arc<MediaResolver>,
     #[cfg(feature = "desktop-audio")]
-    pub(super) audio: Option<Arc<super::audio_assets::AudioLibrary>>,
+    pub(in crate::client) audio: Option<Arc<super::audio_assets::AudioLibrary>>,
 }
 impl AssetContext {
     pub(crate) fn from_env(audio_enabled: bool) -> AssetResult<Self> {
@@ -23,7 +23,11 @@ impl AssetContext {
             std::env::var_os("CIVCRAFT_MEDIA_TRACE").is_some(),
         )
     }
-    pub(super) fn new(roots: AssetRoots, audio_enabled: bool, trace: bool) -> AssetResult<Self> {
+    pub(in crate::client) fn new(
+        roots: AssetRoots,
+        audio_enabled: bool,
+        trace: bool,
+    ) -> AssetResult<Self> {
         let media = Arc::new(MediaResolver::from_config(&roots).tracing(trace));
         #[cfg(feature = "desktop-audio")]
         let audio = if audio_enabled {
@@ -111,19 +115,19 @@ pub(crate) fn window_conf() -> Conf {
 }
 
 /// The action name of the cue for a new era.
-pub(super) const ERA_CHANGE: &str = "ERA_CHANGE";
+pub(in crate::client) const ERA_CHANGE: &str = "ERA_CHANGE";
 
 /// The advisor-screen furniture every screen shares, loaded once: the exit
 /// button, the advisor's speech bubble and the scroll arrows. Textures are
 /// handles, so a screen's art clones them instead of loading its own copy.
-pub(super) struct UiChrome {
-    pub(super) exit: Texture2D,
-    pub(super) speech: Texture2D,
-    pub(super) scroll: Texture2D,
+pub(in crate::client) struct UiChrome {
+    pub(in crate::client) exit: Texture2D,
+    pub(in crate::client) speech: Texture2D,
+    pub(in crate::client) scroll: Texture2D,
 }
 
 impl UiChrome {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         Ok(Self {
             exit: super::ui::exit_art(media)?,
             speech: super::ui::speech_art(media)?,
@@ -138,90 +142,90 @@ pub(crate) struct Assets {
     era: OnceCell<super::era_splash::EraArt>,
     wonders: OnceCell<super::wonder_splash::WonderArt>,
     era_sound: Option<std::path::PathBuf>,
-    pub(super) art_tileset: super::tileset::ArtTileset,
-    pub(super) research: super::research_art::ResearchArt,
-    pub(super) domestic: super::city_list::DomesticArt,
-    pub(super) military: super::unit_list::MilitaryArt,
-    pub(super) culture: super::culture_list::CultureArt,
-    pub(super) trade: super::trade_list::TradeArt,
-    pub(super) advisor_tabs: super::advisor_tabs::AdvisorTabs,
-    pub(super) foreign: super::foreign_list::ForeignArt,
+    pub(in crate::client) art_tileset: super::tileset::ArtTileset,
+    pub(in crate::client) research: super::research_art::ResearchArt,
+    pub(in crate::client) domestic: super::city_list::DomesticArt,
+    pub(in crate::client) military: super::unit_list::MilitaryArt,
+    pub(in crate::client) culture: super::culture_list::CultureArt,
+    pub(in crate::client) trade: super::trade_list::TradeArt,
+    pub(in crate::client) advisor_tabs: super::advisor_tabs::AdvisorTabs,
+    pub(in crate::client) foreign: super::foreign_list::ForeignArt,
     standings: OnceCell<super::standings::StandingsArt>,
     demographics: OnceCell<super::demographics::DemographicsArt>,
     ranking: OnceCell<super::ranking::RankingArt>,
     verdict: OnceCell<super::verdict::VerdictArt>,
     espionage: OnceCell<super::espionage_view::EspionageArt>,
     spaceship: OnceCell<super::spaceship_view::SpaceshipArt>,
-    pub(super) menu: super::main_menu::MenuArt,
-    pub(super) console: super::hud::ConsoleArt,
-    pub(super) city_screen: super::city_screen::CityScreenArt,
+    pub(in crate::client) menu: super::main_menu::MenuArt,
+    pub(in crate::client) console: super::hud::ConsoleArt,
+    pub(in crate::client) city_screen: super::city_screen::CityScreenArt,
     diplomacy: OnceCell<super::diplomacy_screen::DiplomacyArt>,
-    pub(super) source_fog: Texture2D,
-    pub(super) hut_sound: Option<std::path::PathBuf>,
-    pub(super) sam_sound: Option<std::path::PathBuf>,
-    pub(super) sdi_sound: Option<std::path::PathBuf>,
+    pub(in crate::client) source_fog: Texture2D,
+    pub(in crate::client) hut_sound: Option<std::path::PathBuf>,
+    pub(in crate::client) sam_sound: Option<std::path::PathBuf>,
+    pub(in crate::client) sdi_sound: Option<std::path::PathBuf>,
     /// A bombarding shot landing: a hit, a miss on land and one in water.
-    pub(super) trajectory_sounds: [Option<std::path::PathBuf>; 3],
+    pub(in crate::client) trajectory_sounds: [Option<std::path::PathBuf>; 3],
 }
 
 impl Assets {
-    pub(super) fn era(&self) -> &super::era_splash::EraArt {
+    pub(in crate::client) fn era(&self) -> &super::era_splash::EraArt {
         self.era.get_or_init(|| {
             super::era_splash::EraArt::load(&self.media)
                 .unwrap_or_else(|error| panic!("could not load era art: {error}"))
         })
     }
 
-    pub(super) fn wonders(&self) -> &super::wonder_splash::WonderArt {
+    pub(in crate::client) fn wonders(&self) -> &super::wonder_splash::WonderArt {
         self.wonders.get_or_init(|| {
             super::wonder_splash::WonderArt::load(&self.media)
                 .unwrap_or_else(|error| panic!("could not load wonder splash art: {error}"))
         })
     }
 
-    pub(super) fn standings(&self) -> &super::standings::StandingsArt {
+    pub(in crate::client) fn standings(&self) -> &super::standings::StandingsArt {
         self.standings.get_or_init(|| {
             super::standings::StandingsArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load standings art: {error}"))
         })
     }
 
-    pub(super) fn demographics(&self) -> &super::demographics::DemographicsArt {
+    pub(in crate::client) fn demographics(&self) -> &super::demographics::DemographicsArt {
         self.demographics.get_or_init(|| {
             super::demographics::DemographicsArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load demographics art: {error}"))
         })
     }
 
-    pub(super) fn ranking(&self) -> &super::ranking::RankingArt {
+    pub(in crate::client) fn ranking(&self) -> &super::ranking::RankingArt {
         self.ranking.get_or_init(|| {
             super::ranking::RankingArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load ranking art: {error}"))
         })
     }
 
-    pub(super) fn verdict(&self) -> &super::verdict::VerdictArt {
+    pub(in crate::client) fn verdict(&self) -> &super::verdict::VerdictArt {
         self.verdict.get_or_init(|| {
             super::verdict::VerdictArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load verdict art: {error}"))
         })
     }
 
-    pub(super) fn espionage(&self) -> &super::espionage_view::EspionageArt {
+    pub(in crate::client) fn espionage(&self) -> &super::espionage_view::EspionageArt {
         self.espionage.get_or_init(|| {
             super::espionage_view::EspionageArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load espionage art: {error}"))
         })
     }
 
-    pub(super) fn spaceship(&self) -> &super::spaceship_view::SpaceshipArt {
+    pub(in crate::client) fn spaceship(&self) -> &super::spaceship_view::SpaceshipArt {
         self.spaceship.get_or_init(|| {
             super::spaceship_view::SpaceshipArt::load(&self.media, &self.chrome)
                 .unwrap_or_else(|error| panic!("could not load spaceship art: {error}"))
         })
     }
 
-    pub(super) fn diplomacy(&self) -> &super::diplomacy_screen::DiplomacyArt {
+    pub(in crate::client) fn diplomacy(&self) -> &super::diplomacy_screen::DiplomacyArt {
         self.diplomacy.get_or_init(|| {
             super::diplomacy_screen::DiplomacyArt::load(&self.media)
                 .unwrap_or_else(|error| panic!("could not load diplomacy art: {error}"))

@@ -236,7 +236,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         for i in 0..6 {
             let armor = world.unit(owner, UnitKind::ModernArmor, front);
             if i < 4 {
-                world.legacy_combat_rank(armor, ELITE_RANK);
+                world.unit_experience_rank(armor, ELITE_RANK);
             }
         }
         for _ in 0..3 {

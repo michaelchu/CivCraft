@@ -1,10 +1,8 @@
 //! Advisor evaluation of city defense needs and defender production.
 
 use super::super::{Unit, unit_catalog};
-use super::{
-    ADVISOR_POWER_DIVIDER, City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag,
-    UnitKind,
-};
+use super::{City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag, UnitKind};
+use crate::sim::combat_rules::{AI_POWER_DIVIDER, unit_rating};
 
 impl Simulation {
     pub(in crate::sim) fn defender_versus(&self, city: &City, attacker: &Unit) -> Option<Unit> {
@@ -40,7 +38,7 @@ impl Simulation {
         {
             let mut defender = self.make_unit(0, city.owner, kind, city.x, city.y);
             defender.home_city = Some(city.id);
-            defender.veteran = self.trained_rank(city, kind);
+            defender.set_experience_rank(self.trained_rank(city, kind));
             defender.hp = defender.max_hit_points();
             let defense = self.defense_power_against(&defender, city.x, city.y, attacker.kind);
             let denominator = Self::attack_power(attacker);
@@ -78,10 +76,11 @@ impl Simulation {
             return defender;
         }
         let rating = |u: &Unit| {
-            self.defense_power_against(u, city.x, city.y, attacker.kind)
-                * u.hp
-                * u.kind.stats().firepower
-                / ADVISOR_POWER_DIVIDER
+            unit_rating(
+                self.defense_power_against(u, city.x, city.y, attacker.kind),
+                u.hp,
+                u.kind.stats().firepower,
+            )
         };
         // The reference assumes a buildable counter-unit beyond one turn;
         // it does not gate this conservative forecast on stock or treasury.
@@ -140,7 +139,7 @@ impl Simulation {
             }
             desire /= 2.0;
         }
-        desire /= (ADVISOR_POWER_DIVIDER / 2) as f32;
+        desire /= (AI_POWER_DIVIDER / 2) as f32;
         desire *= desire;
         desire
     }

@@ -1073,7 +1073,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
     game.players[HUMAN].known.push(Tech::SMART_WEAPONS);
     assert!(game.can_precision_bomb(game.unit_by_id(bomber_id).unwrap()));
     assert_eq!(
-        game.precision_bombardable_targets_in_range(bomber_id),
+        game.precision_bombardable_targets_in_range(UnitId::new(bomber_id)),
         vec![(x, y)]
     );
 
@@ -1369,7 +1369,10 @@ fn cruise_missile_is_spent_only_on_a_legal_ranged_shot() {
         game.tile_mut(x, 20).visible = true;
     }
     assert!(!game.apply(Command::Bombard(UnitId::new(id), 15, 20)));
-    assert!(game.bombardable_targets_in_range(id).contains(&(14, 20)));
+    assert!(
+        game.bombardable_targets_in_range(UnitId::new(id))
+            .contains(&(14, 20))
+    );
     assert!(game.apply(Command::Bombard(UnitId::new(id), 14, 20)));
     assert!(game.unit_by_id(id).is_none());
 }
@@ -3050,7 +3053,7 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
     // Give both aircraft 4 HP so the winner can take real partial HP damage.
     for id in [bomber, cap] {
         let u = game.units.iter_mut().find(|u| u.id == id).unwrap();
-        u.veteran = 2; // Veteran -> max 4 HP
+        u.set_experience_rank(2); // Veteran -> max 4 HP
         u.hp = u.max_hit_points();
     }
     assert!(game.start_air_superiority(cap));

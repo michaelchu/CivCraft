@@ -6,6 +6,7 @@ use super::{
     era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
     presentation, research_tree, research_view, saves, turn_processing, unit_sound, wonder_splash,
 };
+use crate::sim::{CityId, UnitId};
 
 /// The application shell: menus, settings, the save dialog, the request the
 /// program's loop acts on, and the client's transient messages.
@@ -91,7 +92,7 @@ pub(super) struct Interaction {
 
 impl Interaction {
     /// Starts with `unit` selected and the camera centered on `camera`.
-    pub(super) fn new(unit: Option<u32>, camera: Vec2, zoom: f32) -> Self {
+    pub(super) fn new(unit: Option<UnitId>, camera: Vec2, zoom: f32) -> Self {
         Self {
             selection: Selection {
                 unit,
@@ -170,14 +171,14 @@ pub(super) struct TurnFlow {
 
 /// Which units and city the player has selected, and which are set aside.
 pub(super) struct Selection {
-    pub(super) unit: Option<u32>,
-    pub(super) units: Vec<u32>,
-    pub(super) city: Option<u32>,
+    pub(super) unit: Option<UnitId>,
+    pub(super) units: Vec<UnitId>,
+    pub(super) city: Option<CityId>,
     /// The city the arrows above the info box last showed.
-    pub(super) viewed_city: Option<u32>,
-    pub(super) waiting: std::collections::BTreeSet<u32>,
+    pub(super) viewed_city: Option<CityId>,
+    pub(super) waiting: std::collections::BTreeSet<UnitId>,
     /// Units dismissed with Skip Turn; they are not offered again until the next turn.
-    pub(super) skipped: std::collections::BTreeSet<u32>,
+    pub(super) skipped: std::collections::BTreeSet<UnitId>,
     /// Whether a unit was waiting for orders when last looked at.
     pub(super) had_units_to_order: bool,
 }
@@ -185,7 +186,7 @@ pub(super) struct Selection {
 /// City-screen paging and the sale, worklist and governor drafts in progress.
 #[derive(Default)]
 pub(super) struct CityPanel {
-    pub(super) pending_city_view: Option<u32>,
+    pub(super) pending_city_view: Option<CityId>,
     pub(super) buildings_page: usize,
     /// The building the player is being asked about selling.
     pub(super) pending_sale: Option<Building>,
@@ -222,18 +223,19 @@ pub(super) struct Ceremonies {
     /// Disorder and Great Wonder notices from the Domestic Advisor, oldest first.
     pub(super) city_notices: std::collections::VecDeque<String>,
     /// Cities that finished a unit and are waiting for their build orders to be set.
-    pub(super) build_order_cities: std::collections::VecDeque<u32>,
+    pub(super) build_order_cities: std::collections::VecDeque<CityId>,
     /// Each city's state when the last turn ended, to tell what has changed since.
-    pub(super) city_states: Option<std::collections::BTreeMap<u32, super::city_notices::CityState>>,
+    pub(super) city_states:
+        Option<std::collections::BTreeMap<CityId, super::city_notices::CityState>>,
 }
 
 /// Unit sound cues and the fortify animation clocks.
 #[derive(Default)]
 pub(super) struct UnitAudio {
     pub(super) sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
-    pub(super) pending_sound_unit: Option<u32>,
-    pub(super) fidget_cycle: Option<(u32, i64)>,
-    pub(super) fortify_started_at: std::collections::HashMap<u32, f64>,
+    pub(super) pending_sound_unit: Option<UnitId>,
+    pub(super) fidget_cycle: Option<(UnitId, i64)>,
+    pub(super) fortify_started_at: std::collections::HashMap<UnitId, f64>,
 }
 
 /// Where the map view is centered and how far it is zoomed.

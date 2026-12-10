@@ -2,6 +2,7 @@
 
 use super::{Assets, Game, Rect, UiAction};
 use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
+use crate::sim::CityId;
 
 /// A Civ III popup's text as lines: `^` starts one, brackets only mark
 /// emphasis, and the city, gold and wonder go where their names stand.
@@ -23,7 +24,8 @@ impl Game {
         let Some(decision) = self.sim.capture_decision() else {
             return vec![];
         };
-        let Some((city, wonder)) = self.sim.captured_city_view(decision.city_id) else {
+        let Some((city, wonder)) = self.sim.captured_city_view(CityId::new(decision.city_id))
+        else {
             return vec![];
         };
         let tag = if wonder.is_some() {

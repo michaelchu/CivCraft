@@ -1,7 +1,7 @@
 //! Terrain, river, coast and seam fixtures.
 
 use super::{
-    Base, Building, HUMAN, ISOHEX_DIRS, ReviewFixture, Terrain, TerrainBase, UnitKind,
+    Base, Building, HUMAN, ISOHEX_DIRS, ReviewFixture, Terrain, TerrainBase, UnitId, UnitKind,
     offset_native_by_map,
 };
 
@@ -116,7 +116,7 @@ impl ReviewFixture<'_> {
     }
 
     /// Controlled combinations through the normal shared world/city renderer.
-    pub fn terrain_layers(&mut self, layers: bool) -> Option<u32> {
+    pub fn terrain_layers(&mut self, layers: bool) -> Option<UnitId> {
         let sim = &mut *self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -177,7 +177,7 @@ impl ReviewFixture<'_> {
             sim.tile_mut(20, 24).road = true;
             crate::sim::topology::rebuild_river_edges(sim.map_wrap, &mut sim.tiles);
             sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
-            Some(id)
+            Some(UnitId::new(id))
         } else {
             for dy in -4..=4 {
                 for dx in -4..=4 {
@@ -409,7 +409,7 @@ impl ReviewFixture<'_> {
         }
     }
 
-    pub fn wrap_seam(&mut self) -> u32 {
+    pub fn wrap_seam(&mut self) -> UnitId {
         let sim = &mut *self.0;
         ReviewFixture::new(sim).terrain_layers(false);
         for (index, tile) in sim.tiles.iter_mut().enumerate() {
@@ -427,6 +427,6 @@ impl ReviewFixture<'_> {
             tile.last_seen_owner = None;
         }
         ReviewFixture::new(sim).record_knowledge();
-        sim.spawn_unit(HUMAN, UnitKind::Warrior, 12, 0)
+        UnitId::new(sim.spawn_unit(HUMAN, UnitKind::Warrior, 12, 0))
     }
 }

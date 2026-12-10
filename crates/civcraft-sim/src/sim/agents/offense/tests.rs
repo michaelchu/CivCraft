@@ -32,7 +32,7 @@ fn island_fixture() -> (Simulation, City, Unit, (i32, i32)) {
     game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
     let mut seed = game.make_unit(0, 1, UnitKind::Archer, home.0, home.1);
     seed.home_city = Some(city.id);
-    seed.veteran = 1;
+    seed.set_experience_rank(1);
     (game, city, seed, enemy)
 }
 

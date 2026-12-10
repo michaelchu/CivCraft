@@ -754,7 +754,11 @@ fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
             .unwrap()
             .state = state;
         sim.refresh_visibility();
-        assert!(sim.rendered_unit_views().iter().any(|u| u.id == defender));
+        assert!(
+            sim.rendered_unit_views()
+                .iter()
+                .any(|u| u.id == UnitId::new(defender))
+        );
     }
     let scout = sim.units.iter_mut().find(|u| u.id == scout).unwrap();
     scout.x = 4;
@@ -765,7 +769,11 @@ fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
             .iter()
             .any(|c| c.x == 20 && c.y == 24)
     );
-    assert!(!sim.rendered_unit_views().iter().any(|u| u.id == defender));
+    assert!(
+        !sim.rendered_unit_views()
+            .iter()
+            .any(|u| u.id == UnitId::new(defender))
+    );
 }
 
 /// `seen` duplicates `known_by[HUMAN]`, and stealth sight is a subset of sight.

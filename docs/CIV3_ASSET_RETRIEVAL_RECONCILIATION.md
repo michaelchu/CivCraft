@@ -92,7 +92,7 @@ environment variable is set. The package must supply the required art and all
 
 ## Resolver contract
 
-`src/client/media.rs` owns root configuration and shared path resolution.
+`src/client/resources/media.rs` owns root configuration and shared path resolution.
 `ResolvedMedia` reports the actual canonical path, selected root and source
 class. Set `CIVCRAFT_MEDIA_TRACE=1` to print that provenance as files resolve.
 

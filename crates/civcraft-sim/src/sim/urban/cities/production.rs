@@ -336,7 +336,6 @@ impl Simulation {
                         let nationality =
                             self.remove_citizen_nationalities(index, kind.stats().pop_cost);
                         let rank = self.trained_rank(&snapshot, kind);
-                        let veteran_level = self.trained_veteran(&snapshot, kind);
                         let id = self.spawn_unit_with_origin(
                             snapshot.owner,
                             kind,
@@ -349,8 +348,7 @@ impl Simulation {
                         unit.nationality = nationality;
                         unit.home_city = Some(city_id);
                         unit.home_order = id;
-                        unit.veteran = rank;
-                        unit.veteran_level = veteran_level;
+                        unit.set_experience_rank(rank);
                         unit.hp = unit.max_hit_points();
                         if kind.stats().pop_cost > 0 {
                             self.rebuild_city_ownership_for_city_event(city_id);
