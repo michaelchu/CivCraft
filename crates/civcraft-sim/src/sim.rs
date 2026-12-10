@@ -350,8 +350,7 @@ impl Simulation {
     pub(crate) fn unit_index_by_id(&self, id: UnitId) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
     }
-    /// Finds a live unit by its typed id. The typed entry point later AD-5
-    /// passes migrate `unit_by_id` callers to.
+    /// Finds a live unit by its id; the same lookup as [`Self::unit_by_id`].
     pub fn unit(&self, id: UnitId) -> Option<&Unit> {
         self.unit_by_id(id)
     }
@@ -387,8 +386,7 @@ impl Simulation {
     pub fn city_index_by_id(&self, id: CityId) -> Option<usize> {
         self.caches.city_index(&self.cities, id)
     }
-    /// Finds a city by its typed id. The typed entry point later AD-5 passes
-    /// migrate `city_by_id` callers to.
+    /// Finds a city by its id; the same lookup as [`Self::city_by_id`].
     pub fn city(&self, id: CityId) -> Option<&City> {
         self.city_by_id(id)
     }

@@ -1,10 +1,11 @@
 //! Typed persistent identifiers for units and cities (AD-5).
 //!
-//! Unit ids, city ids, religion ids and deal ids are all raw `u32` inside the
-//! campaign model, so one can be passed where another is expected without a
-//! compile error. These newtypes close that gap at the public boundaries
-//! first (`Command`, built-unit reports); the model and save layer still hold
-//! raw `u32` and migrate in later passes.
+//! Unit and city ids were raw `u32`, so one could be passed where the other
+//! was expected without a compile error. These newtypes now run through the
+//! whole campaign: `Command`, the client read facade, the model (`Unit.id`,
+//! `Unit.transport`, `Unit.home_city`, `City.id`, `Tile.border_city`), the
+//! `Ids` allocator, the entity index, AI memory, observation records and the
+//! save schema. Religion ids and deal ids are still raw `u32` (AD-5 pass 4).
 //!
 //! Both types are `#[serde(transparent)]`, order and hash exactly like their
 //! raw value, and deliberately have no `From`/`Into`/`PartialEq<u32>` impls:
@@ -78,9 +79,9 @@ impl fmt::Display for CityId {
 
 #[cfg(test)]
 mod tests {
-    //! These lock the encoding the later model pass relies on: once the ids
-    //! reach saved structs and hashed maps, any drift from `u32` would change
-    //! save bytes or iteration order.
+    //! These lock the encoding saves and caches rely on: the ids sit in saved
+    //! structs and hashed maps, so any drift from `u32` would change save
+    //! bytes or iteration order.
 
     use super::{CityId, UnitId};
     use crate::sim::fast_hash::FastHasher;

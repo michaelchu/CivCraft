@@ -126,8 +126,7 @@ pub struct Unit {
 }
 
 impl Unit {
-    /// This unit's persistent id as a typed [`UnitId`]. The typed entry
-    /// point later AD-5 passes migrate `.id` readers to.
+    /// This unit's persistent id (the same value as the `id` field).
     pub fn unit_id(&self) -> UnitId {
         self.id
     }
@@ -367,8 +366,7 @@ pub struct City {
 }
 
 impl City {
-    /// This city's persistent id as a typed [`CityId`]. The typed entry
-    /// point later AD-5 passes migrate `.id` readers to.
+    /// This city's persistent id (the same value as the `id` field).
     pub fn city_id(&self) -> CityId {
         self.id
     }
