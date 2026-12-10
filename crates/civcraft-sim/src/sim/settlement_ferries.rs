@@ -295,11 +295,8 @@ impl Simulation {
             } else {
                 land_speed - (cost - land_initial - 1) % land_speed - 1
             };
-            let step_remaining = if cost < land_initial {
-                land_initial - cost
-            } else {
-                land_speed - (cost - land_initial) % land_speed
-            };
+            let step_remaining =
+                super::movement::remaining_moves_after(cost, land_initial, land_speed);
             let (x, y) = self.map_wrap.position(index);
             (traveler.x, traveler.y) = (x, y);
             traveler.moves_left = step_remaining;

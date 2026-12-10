@@ -48,6 +48,22 @@ impl Simulation {
             .map(|ship| ship.id)
     }
 
+    /// Cost of stepping onto a water tile that `passenger` may only enter to
+    /// board a ship there: the terminal-step fallback of route searches and
+    /// previews. The caller decides whether the tile qualifies as a goal and
+    /// is visible; `actor` is the unit the raw cost is measured for.
+    pub(in crate::sim) fn terminal_boarding_cost(
+        &self,
+        passenger: &Unit,
+        actor: &Unit,
+        x: i32,
+        y: i32,
+        profile: &super::StepMovementProfile,
+    ) -> Option<i32> {
+        (self.tile(x, y).terrain.is_water() && self.boarding_target(passenger, x, y).is_some())
+            .then(|| self.raw_move_cost_with_profile(actor, x, y, profile))
+    }
+
     pub(in crate::sim) fn can_board_ship(&self, passenger: &Unit, ship: &Unit) -> bool {
         passenger.transport != Some(ship.id)
             && passenger.id != ship.id

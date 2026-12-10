@@ -196,15 +196,11 @@ impl Simulation {
                 } else {
                     self.movement_cost_with_profile(&step_unit, nx, ny, &profile)
                 };
-                let terminal_fallback = cost.is_none()
-                    && goal_tiles[ni]
-                    && (!observed || dest.visible)
-                    && dest.terrain.is_water()
-                    && self.boarding_target(unit, nx, ny).is_some();
-                let cost = cost.or_else(|| {
-                    terminal_fallback
-                        .then(|| self.raw_move_cost_with_profile(unit, nx, ny, &profile))
-                });
+                let fallback = (cost.is_none() && goal_tiles[ni] && (!observed || dest.visible))
+                    .then(|| self.terminal_boarding_cost(unit, unit, nx, ny, &profile))
+                    .flatten();
+                let terminal_fallback = fallback.is_some();
+                let cost = cost.or(fallback);
                 let Some(cost) = cost else {
                     continue;
                 };
