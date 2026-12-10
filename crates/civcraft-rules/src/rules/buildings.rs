@@ -44,6 +44,8 @@ pub struct BuildingData {
     pub cost: i32,
     pub upkeep: i32,
     pub culture_per_turn: i32,
+    /// BIQ BLDG `pollution`: pollution points this improvement adds to its city.
+    pub pollution: i32,
     pub requirements: &'static [(Requirement, bool)],
     pub obsolete: &'static [(Requirement, bool)],
 }
@@ -174,6 +176,7 @@ fn native_building_data(rule: &crate::rules::native::NativeBuildingRule) -> Buil
         cost: rule.cost,
         upkeep: rule.upkeep,
         culture_per_turn: rule.culture_per_turn,
+        pollution: rule.pollution,
         requirements: Box::leak(
             rule.requirements
                 .iter()

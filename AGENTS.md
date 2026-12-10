@@ -243,8 +243,8 @@ Repeated unmet decisions compact in lean mode and remain complete in verbose.
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
 The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
-lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (valuation, validation,
-execution) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
+lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (validation,
+execution; valuations are `ClausePolicy` in `crates/civcraft-rules/src/rules/policies.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
 Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
@@ -269,7 +269,7 @@ are cancelled on the Active list.
   needs Peace between the allies and lasts at least `DEAL_TURNS`. A separate
   peace with the target, or cancelling early, breaks the deal and every
   civilization in contact remembers it. The AI agrees only with love of at
-  least `ALLIANCE_TRUST_LOVE`, no relationship caution and no ally among its
+  least `ClausePolicy::alliance_trust_love`, no relationship caution and no ally among its
   enemies. Allies still need Right of Passage to enter each other's land.
 - **Trade Embargo**: the giver stops trading with a third civilization it knows
   and is not allied to. While it runs, no treaty clause that moves value (gold,

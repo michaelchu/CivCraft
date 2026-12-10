@@ -3,6 +3,9 @@
 # the owner-authorized rates audited from the Civilization III Complete manual
 # (p. 147), listed in CULTURE_RATE_DEVIATIONS_FROM_BIQ and checked by
 # matched_buildings_follow_the_civ3_biq_records. Omitted means zero.
+# pollution is the conquests.biq BLDG `pollution` field: the pollution points
+# the improvement adds to its city (AGENTS.md "Pollution (Civ III model)"). It
+# matches the BIQ exactly; omitted means zero.
 schema_version = 1
 source = "Civilization III: Conquests"
 
@@ -11,6 +14,7 @@ name = "Airport"
 genus = "Improvement"
 cost = 120
 upkeep = 2
+pollution = 1
 requirements = [{ kind = "Tech", present = true, target = "TECH_Flight" }]
 id = "building_airport"
 
@@ -78,6 +82,7 @@ name = "Factory"
 genus = "Improvement"
 cost = 140
 upkeep = 3
+pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Industrialization" }, { kind = "Resource", present = true, target = "Iron" }]
 id = "building_factory"
 
@@ -138,6 +143,7 @@ name = "Mfg. Plant"
 genus = "Improvement"
 cost = 220
 upkeep = 3
+pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Robotics" }, { kind = "Improvement", present = true, target = "building_factory" }]
 id = "building_mfg_plant"
 
@@ -154,6 +160,7 @@ name = "Offshore Platform"
 genus = "Improvement"
 cost = 120
 upkeep = 3
+pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Miniaturization" }, { kind = "Water", present = true }]
 id = "building_offshore_platform"
 
@@ -181,6 +188,7 @@ name = "Power Plant"
 genus = "Improvement"
 cost = 130
 upkeep = 3
+pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Industrialization" }, { kind = "Improvement", present = true, target = "building_factory" }, { kind = "Resource", present = true, target = "Coal" }]
 id = "building_power_plant"
 
@@ -197,6 +205,7 @@ name = "Research Lab"
 genus = "Improvement"
 cost = 120
 upkeep = 2
+pollution = 1
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Computers" }, { kind = "Improvement", present = true, target = "building_university" }]
 id = "building_research_lab"
@@ -596,6 +605,7 @@ name = "Iron Works"
 genus = "SmallWonder"
 cost = 300
 upkeep = 0
+pollution = 4
 culture_per_turn = 2
 requirements = [{ kind = "Resource", present = true, target = "Coal" }, { kind = "Resource", present = true, target = "Iron" }]
 id = "building_iron_works"
@@ -774,5 +784,6 @@ name = "Commercial Dock"
 genus = "Improvement"
 cost = 80
 upkeep = 2
+pollution = 1
 requirements = [{ kind = "Tech", present = true, target = "TECH_Mass_Production" }, { kind = "Improvement", present = true, target = "building_harbor" }, { kind = "Sea", present = true }]
 id = "building_commercial_dock"

@@ -13,11 +13,11 @@ impl Simulation {
             .is_some_and(|city| self.resource_connected_to_city(city, resource))
     }
 
-    /// Chance of new pollution this turn, per hundred: one warning sign each.
+    /// The city's Civ III pollution points (buildings plus population), one
+    /// warning sign each.
     pub fn city_pollution_view(&self, city_id: u32) -> i32 {
-        self.city_by_id(city_id).map_or(0, |city| {
-            self.pollution_risk(city, self.city_forecast(city).shields)
-        })
+        self.city_by_id(city_id)
+            .map_or(0, |city| Self::city_pollution(city).total())
     }
 
     pub fn city_manager_view(&self, city_id: u32) -> Option<CityManagerView> {
