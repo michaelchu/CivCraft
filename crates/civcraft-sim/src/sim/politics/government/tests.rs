@@ -4,6 +4,23 @@ use super::super::{Command, Pact, Terrain, UnitKind};
 use super::*;
 
 #[test]
+fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.players[HUMAN].civilization_id = Some("rome".into());
+    assert_eq!(
+        game.ruler_titles(HUMAN),
+        ["Sire", "Your Grace", "Excellency", "Lord"]
+    );
+    // Cleopatra (conquests.biq RACE leaderGender 1).
+    game.players[HUMAN].civilization_id = Some("egypt".into());
+    assert_eq!(
+        game.ruler_titles(HUMAN),
+        ["Madame", "Your Grace", "Excellency", "Lady"]
+    );
+}
+
+#[test]
 fn default_government_uses_selected_ruleset_unit_upkeep() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     // nations.ruleset31; nation.c:init_government_of_nation; includes

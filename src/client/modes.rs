@@ -75,6 +75,7 @@ pub(super) enum Overlay {
     Celebration,
     CityNotice,
     EraSplash,
+    WonderSplash,
     Religion,
     Diplomacy,
     Espionage,

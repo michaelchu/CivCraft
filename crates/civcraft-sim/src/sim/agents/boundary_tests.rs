@@ -32,6 +32,7 @@ const WORLD_FIELDS: &[&str] = &[
     "trade_routes",
     "completed_wonders",
     "built_units_for_human",
+    "built_wonders_for_human",
     "human_build_preferences",
     "space_race",
     "nation_scores",

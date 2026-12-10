@@ -40,6 +40,23 @@ pub enum CorruptionClass {
     Communal,
 }
 
+impl NativeGovernment {
+    /// The forms of address for a leader of this gender: each pair's female
+    /// title where it has one, its male title otherwise.
+    pub fn ruler_titles_for(
+        &self,
+        gender: super::LeaderGender,
+    ) -> impl Iterator<Item = &'static str> + '_ {
+        self.ruler_titles
+            .iter()
+            .zip(self.female_ruler_titles)
+            .map(move |(&male, &female)| match gender {
+                super::LeaderGender::Female if !female.is_empty() => female,
+                _ => male,
+            })
+    }
+}
+
 pub struct NativeGovernment {
     pub government: String,
     pub name: String,
@@ -65,6 +82,12 @@ pub struct NativeGovernment {
     pub military_police_limit: i32,
     /// Corruption and waste level: BIQ GOVT `corruption`.
     pub corruption: CorruptionClass,
+    /// How advisors address the ruler (`$RULER_TITLE` in `script.txt`): BIQ
+    /// GOVT `maleRulerTitle1` onwards, as many as `rulerTitlePairsUsed`.
+    pub ruler_titles: &'static [&'static str],
+    /// The female forms, pair by pair (BIQ GOVT `femaleRulerTitle1` onwards).
+    /// An empty one means the male title serves for both.
+    pub female_ruler_titles: &'static [&'static str],
 }
 
 /// One government as written in source, with named fields instead of the
@@ -85,6 +108,8 @@ struct GovernmentSpec {
     draft_limit: i32,
     military_police_limit: i32,
     corruption: CorruptionClass,
+    ruler_titles: &'static [&'static str],
+    female_ruler_titles: &'static [&'static str],
 }
 
 /// Table order is the catalog order and is observable (UI lists, AI ties).
@@ -104,6 +129,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::None,
         draft_limit: 0,
         military_police_limit: 0,
+        ruler_titles: &["Revolutionary", "Leader"],
+        female_ruler_titles: &["", ""],
         corruption: CorruptionClass::Catastrophic,
     },
     GovernmentSpec {
@@ -121,6 +148,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Population,
         draft_limit: 2,
         military_police_limit: 2,
+        ruler_titles: &["Sir", "Supreme Lord", "Master", "Great One"],
+        female_ruler_titles: &["Madame", "Supreme Lady", "Mistress", ""],
         corruption: CorruptionClass::Rampant,
     },
     GovernmentSpec {
@@ -138,6 +167,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Gold,
         draft_limit: 2,
         military_police_limit: 3,
+        ruler_titles: &["Sire", "Your Grace", "Excellency", "Lord"],
+        female_ruler_titles: &["Madame", "", "", "Lady"],
         corruption: CorruptionClass::Problematic,
     },
     GovernmentSpec {
@@ -155,6 +186,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Population,
         draft_limit: 2,
         military_police_limit: 4,
+        ruler_titles: &["Comrade"],
+        female_ruler_titles: &[""],
         corruption: CorruptionClass::Communal,
     },
     GovernmentSpec {
@@ -172,6 +205,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Gold,
         draft_limit: 1,
         military_police_limit: 0,
+        ruler_titles: &["Sir", "Prime Minister"],
+        female_ruler_titles: &["Madame", ""],
         corruption: CorruptionClass::Nuisance,
     },
     GovernmentSpec {
@@ -189,6 +224,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Gold,
         draft_limit: 1,
         military_police_limit: 0,
+        ruler_titles: &["Sir", "President", "Commander"],
+        female_ruler_titles: &["Madame", "", ""],
         corruption: CorruptionClass::Minimal,
     },
     GovernmentSpec {
@@ -206,6 +243,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Population,
         draft_limit: 2,
         military_police_limit: 4,
+        ruler_titles: &["Great Leader", "Emperor"],
+        female_ruler_titles: &["", "Empress"],
         corruption: CorruptionClass::Nuisance,
     },
     GovernmentSpec {
@@ -223,6 +262,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         hurry_method: HurryMethod::Population,
         draft_limit: 2,
         military_police_limit: 3,
+        ruler_titles: &["Baron", "Your Lordship", "King"],
+        female_ruler_titles: &["Baroness", "Your Ladyship", "Queen"],
         corruption: CorruptionClass::Problematic,
     },
 ];
@@ -245,6 +286,8 @@ impl From<&GovernmentSpec> for NativeGovernment {
             draft_limit: spec.draft_limit,
             military_police_limit: spec.military_police_limit,
             corruption: spec.corruption,
+            ruler_titles: spec.ruler_titles,
+            female_ruler_titles: spec.female_ruler_titles,
         }
     }
 }

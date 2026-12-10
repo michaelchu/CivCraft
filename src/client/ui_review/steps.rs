@@ -71,11 +71,13 @@ const NUKE_FALLOUT: usize = scene("nuke-fallout");
 const ESPIONAGE: usize = scene("espionage");
 const CELEBRATION: usize = scene("celebration");
 const ERA_SPLASH: usize = scene("era-splash");
+const WONDER_SPLASH: usize = scene("wonder-splash");
 
 /// Scenes and the handler that drives each of them.
 const STEPS: &[(&[usize], StepFn)] = &[
     (&[ESPIONAGE], Game::review_espionage),
     (&[ERA_SPLASH], Game::review_era_splash),
+    (&[WONDER_SPLASH], Game::review_wonder_splash),
     (&[CELEBRATION], Game::review_celebration),
     (&[ARMY_LOADED], Game::review_loaded_army),
     (&[LEADER_FORM_ARMY], Game::review_form_army),
@@ -196,6 +198,25 @@ impl Game {
             )?;
             sequence.click(self, buttons, "close_splash", |action| {
                 matches!(action, UiAction::AcceptEraSplash)
+            })?;
+            sequence.check("splash_closed", self.screens.overlay == Overlay::None)?;
+        }
+        Ok(phase == 6)
+    }
+
+    fn review_wonder_splash(
+        &mut self,
+        step: Step<'_>,
+        sequence: &mut UiReviewSequence,
+    ) -> StepResult {
+        let Step { phase, buttons, .. } = step;
+        if phase == 6 {
+            sequence.check(
+                "wonder_splash_open",
+                self.screens.overlay == Overlay::WonderSplash,
+            )?;
+            sequence.click(self, buttons, "close_splash", |action| {
+                matches!(action, UiAction::CloseWonderSplash)
             })?;
             sequence.check("splash_closed", self.screens.overlay == Overlay::None)?;
         }
@@ -1221,7 +1242,8 @@ mod tests {
         registered.sort_unstable();
         let mut expected: Vec<usize> = [
             vec![
-                72, 98, 97, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29, 30, 26,
+                72, 98, 99, 97, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29, 30,
+                26,
             ],
             (34..=36).collect(),
             vec![31, 32, 57, 58, 19, 20, 48],

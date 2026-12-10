@@ -219,6 +219,15 @@ pub struct BuiltUnit {
     pub unit: UnitId,
 }
 
+/// One of our cities finishing a Great or Small Wonder, reported to the client once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltWonder {
+    /// The city that built it.
+    pub city: CityId,
+    /// The wonder's catalog name.
+    pub wonder: &'static str,
+}
+
 /// Complete mutable campaign state and the operations that advance its rules.
 ///
 /// The save module defines the disk representation and initializes derived state on load.
@@ -242,6 +251,8 @@ pub struct Simulation {
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
     built_units_for_human: Vec<BuiltUnit>,
+    /// Our cities that finished a wonder since the client last took the list. Not saved.
+    built_wonders_for_human: Vec<BuiltWonder>,
     /// Client preferences that change how our cities pick their orders. Not saved;
     /// the client sets them before each action and turn.
     human_build_preferences: HumanBuildPreferences,
@@ -521,6 +532,7 @@ impl Simulation {
             trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
             built_units_for_human: Vec::new(),
+            built_wonders_for_human: Vec::new(),
             human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),
             nation_scores: vec![NationScore::default(); players.len()],

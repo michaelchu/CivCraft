@@ -1,6 +1,6 @@
 //! The question a captured city puts: install a governor, or raze it.
 
-use super::{Assets, Game, HUMAN, Rect, UiAction};
+use super::{Assets, Game, Rect, UiAction};
 use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 
 /// A Civ III popup's text as lines: `^` starts one, brackets only mark
@@ -44,7 +44,7 @@ impl Game {
             }
         );
         let words = popup.map_or(ours.as_str(), |popup| &popup.words);
-        let ruler = self.sim.ruler_name(HUMAN);
+        let ruler = self.ruler_title();
         let wonder = wonder.unwrap_or_default();
         let text: Vec<String> = sentences(words, &city, decision.loot, &wonder, &ruler)
             .iter()

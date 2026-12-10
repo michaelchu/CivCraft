@@ -76,6 +76,7 @@ mod font;
 mod game_state;
 mod leader_clips;
 mod menus;
+mod wonder_splash;
 pub(in crate::client) use menus::main_menu;
 pub(in crate::client) use menus::new_game;
 pub(in crate::client) use menus::new_game_art;
@@ -688,6 +689,10 @@ impl Game {
             .unit_audio
             .sound_requests
             .extend(self.presentation.playback.take_sound_requests());
+        if !self.presentation.ceremonies.wonder_splashes.is_empty() {
+            let art = assets.wonders();
+            self.drop_wonders_without_splash(|wonder| art.has_splash(wonder));
+        }
         self.open_due_popup(now);
         if std::mem::take(&mut self.presentation.ceremonies.era_sound_due) {
             // The effects player takes unit cues; this one names no real unit.
@@ -783,6 +788,7 @@ impl Game {
             Overlay::Celebration => return self.draw_celebration(assets),
             Overlay::CityNotice => return self.draw_city_notice(assets),
             Overlay::EraSplash => return self.draw_era_splash(assets),
+            Overlay::WonderSplash => return self.draw_wonder_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
             Overlay::Saves => {

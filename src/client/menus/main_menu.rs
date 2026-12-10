@@ -9,7 +9,8 @@ use super::{
     draw_rectangle, draw_rectangle_lines, draw_text, is_key_pressed, is_mouse_button_down,
     measure_cached, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::client::ui::{INK, centred, popup_panel, screen_origin, sprite};
+use crate::client::ui::{INK, button_state, centred, popup_panel, screen_origin, sprite};
+use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex};
 
 /// What the menu asks of the program around the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +129,24 @@ impl MenuArt {
         );
     }
 
+    /// Civ III's X, `scale` times its size, in the middle of `area`.
+    pub(in crate::client) fn close_box(&self, area: Rect, scale: f32) {
+        let state = button_state(area) as f32 * 36.0;
+        let size = vec2(15.0, 19.0) * scale;
+        let at = (area.center() - size / 2.0).floor();
+        draw_texture_ex(
+            &self.ok_cancel,
+            at.x,
+            at.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(21.0 + state, 1.0, 15.0, 19.0)),
+                dest_size: Some(size),
+                ..Default::default()
+            },
+        );
+    }
+
     /// Civ III's O and X in a popup's lower right; X only if there is a way out.
     pub(in crate::client) fn ok_cancel(
         &self,
@@ -136,17 +155,12 @@ impl MenuArt {
         cancel: Option<UiAction>,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
-        let mouse = ui_pointer();
         for (inset, left, width, action) in
             [(62.0, 1.0, 19.0, Some(accept)), (31.0, 21.0, 15.0, cancel)]
         {
             let Some(action) = action else { continue };
             let button = Rect::new(panel.right() - inset, panel.bottom() - 32.0, width, 19.0);
-            let state = match button.contains(mouse) {
-                true if is_mouse_button_down(MouseButton::Left) => 72.0,
-                true => 36.0,
-                false => 0.0,
-            };
+            let state = button_state(button) as f32 * 36.0;
             sprite(
                 &self.ok_cancel,
                 Rect::new(left + state, 1.0, width, 19.0),

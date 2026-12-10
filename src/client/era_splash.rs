@@ -113,6 +113,7 @@ impl Game {
         self.presentation.ceremonies.seen_era = era;
         self.screens.overlay = Overlay::EraSplash;
         self.presentation.ceremonies.era_sound_due = true;
+        self.roll_ruler_title();
     }
 
     pub(super) fn pick_era_choice(&mut self, choice: usize) {
@@ -148,7 +149,7 @@ impl Game {
         };
         let line = words(
             &assets.era().lines[line_index(splash.to)],
-            &self.sim.ruler_name(HUMAN),
+            &self.ruler_title(),
         );
         let labels = [
             assets.standings().label(177, "What's the big picture?"),

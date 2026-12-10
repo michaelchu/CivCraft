@@ -111,6 +111,8 @@ pub(crate) enum UiAction {
     PickEraChoice(usize),
     AcceptEraSplash,
     CloseEraSplash,
+    CloseWonderSplash,
+    ZoomToWonderCity,
     HoldElection(bool),
     CastVote(Option<usize>),
     CloseElection,
@@ -891,6 +893,8 @@ impl Game {
             UiAction::PickEraChoice(choice) => self.pick_era_choice(choice),
             UiAction::AcceptEraSplash => self.close_era_splash(true),
             UiAction::CloseEraSplash => self.close_era_splash(false),
+            UiAction::CloseWonderSplash => self.close_wonder_splash(false),
+            UiAction::ZoomToWonderCity => self.close_wonder_splash(true),
             UiAction::CloseCelebration => {
                 self.presentation.ceremonies.celebrations.pop_front();
                 self.screens.overlay.close(Overlay::Celebration);

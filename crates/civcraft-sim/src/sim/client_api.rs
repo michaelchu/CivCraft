@@ -251,6 +251,12 @@ impl ClientSimulation {
         std::mem::take(&mut self.simulation.built_units_for_human)
     }
 
+    /// Our cities that finished a Great or Small Wonder since the last call, in
+    /// the order they finished.
+    pub fn take_built_wonders(&mut self) -> Vec<super::BuiltWonder> {
+        std::mem::take(&mut self.simulation.built_wonders_for_human)
+    }
+
     pub fn apply(&mut self, command: Command) -> bool {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();
@@ -565,6 +571,12 @@ impl ClientSimulation {
 
     pub fn ruler_name(&self, owner: usize) -> String {
         self.simulation.ruler_name(owner)
+    }
+
+    /// The forms of address `owner`'s government gives its ruler, in the
+    /// leader's gender.
+    pub fn ruler_titles(&self, owner: usize) -> Vec<&'static str> {
+        self.simulation.ruler_titles(owner)
     }
 
     pub fn trade_view(&self, owner: usize) -> Rc<TradeView> {

@@ -509,6 +509,23 @@ fn governments_follow_the_civ3_biq_records() {
             "{name} unit cost"
         );
         assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
+        let titles: Vec<&str> = record["male_ruler_titles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|title| title.as_str().unwrap())
+            .collect();
+        assert_eq!(government.ruler_titles, titles, "{name} ruler titles");
+        let female: Vec<&str> = record["female_ruler_titles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|title| title.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            government.female_ruler_titles, female,
+            "{name} female ruler titles"
+        );
         // Civilopedia "Worker efficiency" is workerRate x 50%.
         assert_eq!(
             government.worker_speed_percent,
@@ -516,6 +533,53 @@ fn governments_follow_the_civ3_biq_records() {
             "{name} worker rate"
         );
     }
+}
+
+/// Each leader's gender follows conquests.biq RACE `leaderGender`
+/// (tests/fixtures/civ3_civilization_records.json, written by
+/// scripts/civ3_biq_extract.py). Records pair by leader, as two nouns differ.
+#[test]
+fn leader_genders_follow_the_civ3_biq_records() {
+    let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/civ3_civilization_records.json"
+    ))
+    .unwrap();
+    assert_eq!(civilizations().civilizations.len(), records.len());
+    for record in &records {
+        let leader = record["leader"].as_str().unwrap();
+        let civilization = civilizations()
+            .civilizations
+            .iter()
+            .find(|civilization| civilization.leader == leader)
+            .unwrap_or_else(|| panic!("no civilization led by {leader}"));
+        let expected = match record["leader_gender"].as_str().unwrap() {
+            "female" => LeaderGender::Female,
+            _ => LeaderGender::Male,
+        };
+        assert_eq!(civilization.leader_gender, expected, "{leader}");
+    }
+}
+
+/// A female leader takes each title's female form, and the shared male
+/// title where the BIQ leaves the female one empty.
+#[test]
+fn a_female_leader_is_addressed_by_the_female_titles() {
+    let titles = |government: &str, gender| -> Vec<&str> {
+        governments()
+            .get(government)
+            .unwrap()
+            .ruler_titles_for(gender)
+            .collect()
+    };
+    assert_eq!(
+        titles("monarchy", LeaderGender::Female),
+        ["Madame", "Your Grace", "Excellency", "Lady"]
+    );
+    assert_eq!(
+        titles("monarchy", LeaderGender::Male),
+        ["Sire", "Your Grace", "Excellency", "Lord"]
+    );
+    assert_eq!(titles("communism", LeaderGender::Female), ["Comrade"]);
 }
 
 /// City-size levels and food consumption follow the conquests.biq RULE record.

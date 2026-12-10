@@ -110,6 +110,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "city-governor-production",
     "celebration",
     "era-splash",
+    "wonder-splash",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -235,6 +236,7 @@ pub(crate) mod scenes {
     pub(crate) const CITY_GOVERNOR_PRODUCTION: usize = scene("city-governor-production");
     pub(crate) const CELEBRATION: usize = scene("celebration");
     pub(crate) const ERA_SPLASH: usize = scene("era-splash");
+    pub(crate) const WONDER_SPLASH: usize = scene("wonder-splash");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -568,6 +570,17 @@ impl Game {
             scenes::ERA_SPLASH => {
                 self.sim.review_fixture().modern_era();
                 self.presentation.ceremonies.seen_era = crate::rules::TechEra::Industrial;
+                return;
+            }
+            scenes::WONDER_SPLASH => {
+                let city = sources.ids.0;
+                self.presentation.ceremonies.wonder_splashes.push_back(
+                    super::wonder_splash::Completion {
+                        city,
+                        city_name: self.sim.city_name_view(city).unwrap_or_default(),
+                        wonder: "Hanging Gardens",
+                    },
+                );
                 return;
             }
             scenes::CELEBRATION => {

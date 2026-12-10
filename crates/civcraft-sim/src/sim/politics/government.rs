@@ -105,6 +105,13 @@ impl Government {
         self.native_record()?.technology
     }
 
+    /// How advisors address a ruler of `gender` under this government:
+    /// conquests.biq GOVT ruler titles, as many as `rulerTitlePairsUsed`.
+    pub fn ruler_titles(self, gender: crate::rules::native::LeaderGender) -> Vec<&'static str> {
+        self.native_record()
+            .map_or_else(Vec::new, |record| record.ruler_titles_for(gender).collect())
+    }
+
     /// Conquests war-weariness rating: 0 none, 1 low, 2 high.
     pub(crate) fn war_weariness(self) -> i32 {
         self.native_record()
@@ -161,6 +168,20 @@ impl Government {
 }
 
 impl Simulation {
+    /// The forms of address `owner`'s government gives its ruler, in the
+    /// leader's gender (conquests.biq RACE `leaderGender`).
+    pub(crate) fn ruler_titles(&self, owner: usize) -> Vec<&'static str> {
+        self.players.get(owner).map_or_else(Vec::new, |player| {
+            let gender = player
+                .civilization_id
+                .as_deref()
+                .and_then(crate::rules::civilizations::by_id)
+                .map(|civilization| civilization.leader_gender)
+                .unwrap_or_default();
+            player.government.ruler_titles(gender)
+        })
+    }
+
     /// Puts `owner` under `government` with `rates` and rearranges its city
     /// workers, so the government advisor can value the cities as they would
     /// be run. The advisor calls it once per candidate and once more to put

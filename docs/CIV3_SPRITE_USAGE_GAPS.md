@@ -79,14 +79,16 @@ clips are read. The unlettered base-game file is the leader's own age.
 These follow the screen, not a sprite task. See
 [CIV3_UI_OPEN_ITEMS.md](CIV3_UI_OPEN_ITEMS.md). The ranking and end-of-game
 screens are now built: all of `RankView` is loaded, and `VictoryScreen` apart
-from `popup_textbubble`.
+from `popup_textbubble`. The wonder splash is built too (`src/client/wonder_splash.rs`):
+40 of the 41 `Wonder Splash` files are used, every picture `PediaIcons.txt` names under
+`#WON_SPLASH_BLDG_` plus `wonderBackground`. Conquests' `War Council.pcx` is named by
+no entry and no building.
 
 | Folder | Loaded / installed |
 | --- | --- |
 | Civilopedia | 83 / 997 |
 | City View | 0 / 280 |
 | PalaceView (will not be built) | 0 / 118 |
-| Wonder Splash | 0 / 41 |
 | Credits | 0 / 27 |
 | Multiplayer | 0 / 14 |
 | Replay | 0 / 3 |
@@ -105,8 +107,8 @@ file names, how the art looks and the code, not from Civ III itself.
 
 ### Needs a screen first
 
-- Wonders screen: `Advisors/wonders_background`, `wondersBOX*`,
-  `interface/wondersEye`.
+- Wonders screen: `Advisors/wonders_background`, `wondersBOX*`.
+  (`interface/wondersEye` is the wonder splash's zoom-to-city button.)
 - Hall of Fame (listed on the title menu, not enabled):
   `Advisors/hall_o_fame_background`.
 - City View and Civilopedia: the eye icons and `interface/menuPedia`.
@@ -132,7 +134,7 @@ file names, how the art looks and the code, not from Civ III itself.
 | Flics | 124 / 266 | leader clips other than the forward ones |
 | Tech Chooser | 84 / 309 | large versions of the icons we use, and Conquests scenario technologies |
 | Terrain | 42 / 60 | landmark, scenario and editor art; `polarICEcaps-final` left out on purpose; `waterfalls` (unsure) |
-| interface | 20 / 32 | see the lists above; mostly frames |
+| interface | 21 / 32 | see the lists above; mostly frames |
 | SpaceShip | 19 / 26 | unsure, above |
 | city screen | 14 / 23 | see the first list; also fade bars and `cityicons42x42` |
 | loose files in `Art` | 11 / 28 | older title art, palettes and frames |

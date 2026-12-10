@@ -278,6 +278,15 @@ pub(super) fn arrow_button(
     actions.push((button, action));
 }
 
+/// A three-state button's look: 0 at rest, 1 pointed at, 2 pressed.
+pub(super) fn button_state(button: Rect) -> usize {
+    match button.contains(ui_pointer()) {
+        true if is_mouse_button_down(MouseButton::Left) => 2,
+        true => 1,
+        false => 0,
+    }
+}
+
 /// A popup's text and choices are laid out by these.
 const POPUP_WIDTH: f32 = 440.0;
 const POPUP_LINE: f32 = 19.0;

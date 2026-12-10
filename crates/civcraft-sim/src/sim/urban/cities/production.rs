@@ -362,11 +362,25 @@ impl Simulation {
                 }
                 if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
-                    if matches!(target, Production::Unit(_)) {
-                        self.built_units_for_human.push(crate::sim::BuiltUnit {
-                            city: crate::sim::CityId::new(city_id),
-                            unit: crate::sim::UnitId::new(built_unit),
-                        });
+                    match target {
+                        Production::Unit(_) => {
+                            self.built_units_for_human.push(crate::sim::BuiltUnit {
+                                city: crate::sim::CityId::new(city_id),
+                                unit: crate::sim::UnitId::new(built_unit),
+                            });
+                        }
+                        Production::Building(building)
+                            if matches!(
+                                building.data().genus,
+                                crate::rules::Genus::GreatWonder | crate::rules::Genus::SmallWonder
+                            ) =>
+                        {
+                            self.built_wonders_for_human.push(crate::sim::BuiltWonder {
+                                city: crate::sim::CityId::new(city_id),
+                                wonder: building.data().name,
+                            });
+                        }
+                        Production::Building(_) => {}
                     }
                 }
                 if !self.advance_city_worklist(index) {
@@ -835,5 +849,38 @@ mod upkeep_tests {
         game.cities[0].shields = cost + 25;
         game.process_player_cities(HUMAN);
         assert_eq!(game.cities[0].shields, 0);
+    }
+
+    /// Finished wonders, Great and Small, reach the client's list once; an
+    /// ordinary improvement does not.
+    #[test]
+    fn finished_wonders_are_reported_to_the_client() {
+        let mut game = flat_game();
+        game.players[HUMAN].known = Tech::all().collect();
+        let city_id = game.cities[0].id;
+        for building in [
+            Building::GRANARY,
+            Building::PYRAMIDS,
+            Building::INTELLIGENCE_AGENCY,
+        ] {
+            game.cities[0].production = Production::Building(building);
+            game.cities[0].shields = 10_000;
+            game.process_player_cities(HUMAN);
+            assert!(game.cities[0].buildings.contains(&building), "{building:?}");
+        }
+        let built = std::mem::take(&mut game.built_wonders_for_human);
+        assert_eq!(
+            built,
+            [
+                crate::sim::BuiltWonder {
+                    city: crate::sim::CityId::new(city_id),
+                    wonder: Building::PYRAMIDS.data().name,
+                },
+                crate::sim::BuiltWonder {
+                    city: crate::sim::CityId::new(city_id),
+                    wonder: Building::INTELLIGENCE_AGENCY.data().name,
+                },
+            ]
+        );
     }
 }

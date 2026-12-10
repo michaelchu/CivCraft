@@ -6,6 +6,8 @@ source = "Civilization III: Conquests"
 # Cross-checked against https://civilization.fandom.com/wiki/Civilizations_(Civ3).
 # Corrects manual chart errors: Japan is Militaristic/Religious;
 # Spain is Religious/Seafaring.
+# leader_gender is conquests.biq RACE `leaderGender` (male when omitted),
+# checked against tests/fixtures/civ3_civilization_records.json.
 
 [[civilizations]]
 id = "rome"
@@ -32,6 +34,7 @@ name = "Egyptians"
 noun = "Egyptians"
 adjective = "Egyptian"
 leader = "Cleopatra"
+leader_gender = "female"
 starting_techs = ["Ceremonial Burial", "Masonry"]
 cities = ["Thebes", "Memphis", "Heliopolis", "Elephantine", "Alexandria", "Pi-Ramesses", "Giza", "Byblos", "El-Amarna", "Hieraconpolis", "Abydos", "Asyut", "Avaris", "Lisht", "Buto", "Edfu", "Pithom", "Busiris", "Kahun", "Athribis", "Mendes", "El-Ashmunein", "Tanis", "Buhen", "Bubastis", "This", "Oryx", "Sebennytus", "Cairo"]
 industrious = true
@@ -108,6 +111,7 @@ name = "Russia"
 noun = "Russians"
 adjective = "Russian"
 leader = "Catherine"
+leader_gender = "female"
 starting_techs = ["Pottery", "Bronze Working"]
 cities = ["Moscow", "St. Petersburg", "Novgorod", "Rostov", "Yaroslavl'", "Yekaterinburg", "Yakutsk", "Vladivostok", "Smolensk", "Orenburg", "Krasnoyarsk", "Khabarovsk", "Bryansk", "Tver'", "Kazan'", "Novosibirsk", "Magadan", "Murmansk", "Irkutsk", "Chita", "Samara", "Arkhangel'sk", "Chelyabinsk", "Tobol'sk", "Vologda", "Omsk", "Astrakhan'", "Kursk", "Saratov", "Tula", "Vladimir", "Perm'", "Voronezh", "Pskov", "Staraya Russa", "Kostroma", "Nizhniy Novgorod", "Suzdal'", "Magnitogorsk"]
 expansionist = true
@@ -192,6 +196,7 @@ name = "France"
 noun = "French"
 adjective = "French"
 leader = "Joan d'Arc"
+leader_gender = "female"
 starting_techs = ["Alphabet", "Masonry"]
 cities = ["Paris", "Orleans", "Lyons", "Rheims", "Tours", "Marseilles", "Chartres", "Avignon", "Besancon", "Rouen", "Grenoble", "Dijon", "Amiens", "Cherbourg", "Poitiers", "Toulouse", "Bayonne", "Strasbourg", "Brest", "Bordeaux", "Rennes"]
 commercial = true
@@ -310,6 +315,7 @@ name = "England"
 noun = "English"
 adjective = "English"
 leader = "Elizabeth"
+leader_gender = "female"
 starting_techs = ["Alphabet", "Pottery"]
 cities = ["London", "York", "Nottingham", "Hastings", "Canterbury", "Coventry", "Warwick", "Newcastle", "Oxford", "Liverpool", "Dover", "Brighton", "Norwich", "Leeds", "Reading", "Birmingham", "Richmond", "Exeter", "Cambridge", "Gloucester", "Manchester", "Bristol", "Leicester", "Carlisle", "Ipswich", "Portsmouth", "Berwick", "Bath", "The Mumbles"]
 commercial = true
@@ -352,6 +358,7 @@ name = "Spain"
 noun = "Spanish"
 adjective = "Spanish"
 leader = "Isabella"
+leader_gender = "female"
 starting_techs = ["Alphabet", "Ceremonial Burial"]
 cities = ["Madrid", "Barcelona", "Seville", "Toledo", "Santiago", "Salamanca", "Murcia", "Valencia", "Zaragoza", "Pamplona", "Vitoria", "Santander", "Asturias", "Jaen", "Logrono", "Valladolid", "Palma", "Cordoba", "Teruel", "Almeria", "Leon", "Zamora", "Mérida", "Lugo", "Alicante", "Cadiz", "Elche", "Alcorcon", "Burgos", "Vigo", "Badajoz"]
 religious = true
@@ -573,6 +580,7 @@ name = "Byzantines"
 noun = "Byzantines"
 adjective = "Byzantine"
 leader = "Theodora"
+leader_gender = "female"
 starting_techs = ["Bronze Working", "Alphabet"]
 cities = ["Constantinople", "Adrianople", "Caesarea", "Nicaea", "Varna", "Smyrna", "Heraclea", "Trebizond", "Chalcedon", "Sardica", "Naissus", "Dyrrachium", "Septum", "Nicomedia", "Amorium", "Ancyra", "Brusa", "Iconium", "Prilep", "Ohrid", "Vidin", "Samosata", "Ani", "Edessa", "Taormina"]
 scientific = true

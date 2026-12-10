@@ -11,6 +11,7 @@ the civcraft-rules tests compare the native tables against:
     tests/fixtures/civ3_rule_records.json        RULE
     tests/fixtures/civ3_difficulty_records.json  DIFF
     tests/fixtures/civ3_world_size_records.json  WSIZ
+    tests/fixtures/civ3_civilization_records.json RACE (names and leader gender)
 
 Usage:
 
@@ -499,9 +500,29 @@ def decode(data: bytes) -> dict:
         r.done(rec["name"])
         world_sizes.append(rec)
 
+    # RACE: only the leading fields, up to the leader's and civilization's
+    # gender; the colors, flavors and leader lists that follow are not read.
+    races = []
+    for index, raw in enumerate(sections["RACE"]):
+        r = _Record(raw)
+        rec = {"index": index}
+        rec["cityNames"] = [r.str(24) for _ in range(r.int())]
+        rec["militaryLeaders"] = [r.str(32) for _ in range(r.int())]
+        rec["leaderName"] = r.str(32)
+        rec["leaderTitle"] = r.str(24)
+        rec["civilopediaEntry"] = r.str(32)
+        rec["adjective"] = r.str(40)
+        rec["civilizationName"] = r.str(40)
+        rec["noun"] = r.str(40)
+        r.raw(4 * 260 + 4 * 260)  # forward and reverse leader-head file names
+        rec["cultureGroup"] = r.int()
+        rec["leaderGender"] = r.int()
+        rec["civilizationGender"] = r.int()
+        races.append(rec)
+
     return {"version": version, "names": names, "bldg": buildings, "diff": difficulties,
             "govt": governments, "prto": units, "rule": rules, "terr": terrains,
-            "wsiz": world_sizes}
+            "wsiz": world_sizes, "race": races}
 
 
 # ---------------------------------------------------------------------------
@@ -572,6 +593,11 @@ def government_fixture(decoded: dict) -> list[dict]:
         "cost_per_unit": g["costPerUnit"],
         "xenophobic": bool(g["xenophobic"]),
         "force_resettlement": bool(g["forceResettlement"]),
+        # The forms of address in use: the first `rulerTitlePairsUsed` pairs.
+        "male_ruler_titles": [g[f"maleRulerTitle{n}"]
+                              for n in range(1, g["rulerTitlePairsUsed"] + 1)],
+        "female_ruler_titles": [g[f"femaleRulerTitle{n}"]
+                                for n in range(1, g["rulerTitlePairsUsed"] + 1)],
     } for g in decoded["govt"]]
 
 
@@ -652,6 +678,18 @@ def world_size_fixture(decoded: dict) -> list[dict]:
     } for w in decoded["wsiz"]]
 
 
+def civilization_fixture(decoded: dict) -> list[dict]:
+    # Record 0 is the barbarians, who have no leader to address.
+    return [{
+        "civilization": c["civilizationName"],
+        "noun": c["noun"],
+        "leader": c["leaderName"],
+        "leader_title": c["leaderTitle"],
+        # BIQ RACE `leaderGender`: 0 male, 1 female.
+        "leader_gender": ["male", "female"][c["leaderGender"]],
+    } for c in decoded["race"][1:]]
+
+
 FIXTURES = {
     "civ3_building_records.json": building_fixture,
     "civ3_terrain_records.json": terrain_fixture,
@@ -659,6 +697,7 @@ FIXTURES = {
     "civ3_rule_records.json": rule_fixture,
     "civ3_difficulty_records.json": difficulty_fixture,
     "civ3_world_size_records.json": world_size_fixture,
+    "civ3_civilization_records.json": civilization_fixture,
 }
 
 
@@ -688,7 +727,7 @@ def main(argv: list[str]) -> int:
     if args.raw_dir:
         os.makedirs(args.raw_dir, exist_ok=True)
         for section in ["version", "names", "bldg", "diff", "govt", "prto", "rule", "terr",
-                        "wsiz"]:
+                        "wsiz", "race"]:
             with open(os.path.join(args.raw_dir, f"{section}.json"), "w",
                       encoding="utf-8") as handle:
                 json.dump(decoded[section], handle, indent=1, ensure_ascii=False)

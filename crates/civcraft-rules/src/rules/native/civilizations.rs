@@ -23,6 +23,9 @@ pub struct NativeCivilization {
     pub noun: String,
     pub adjective: String,
     pub leader: String,
+    /// conquests.biq RACE `leaderGender`.
+    #[serde(default)]
+    pub leader_gender: LeaderGender,
     #[serde(skip)]
     pub primary_color_index: u8,
     #[serde(skip)]
@@ -52,6 +55,15 @@ pub struct NativeCivilization {
     pub starting_units: Vec<NativeUnitStack>,
     #[serde(default)]
     pub bonus_units: Vec<NativeUnitStack>,
+}
+
+/// A leader's gender, which picks the form of address (BIQ RACE `leaderGender`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LeaderGender {
+    #[default]
+    Male,
+    Female,
 }
 
 #[derive(Debug, Deserialize)]

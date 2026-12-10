@@ -1,6 +1,6 @@
 //! The report that disease has struck one of our cities.
 
-use super::{Assets, Game, HUMAN, Rect, UiAction};
+use super::{Assets, Game, Rect, UiAction};
 use crate::client::ui::{POPUP_TEXT_WIDTH, choice_popup, wrap};
 
 const OURS: &str = "$RULER_TITLE1, the people of $CITY0 are dying of disease. \
@@ -38,7 +38,7 @@ impl Game {
             .popup("VERBOSE_DISEASE_TERRAIN")
             .filter(|popup| !popup.words.is_empty());
         let words = popup.map_or(OURS, |popup| &popup.words);
-        let ruler = self.sim.ruler_name(HUMAN);
+        let ruler = self.ruler_title();
         let paragraph = report(words, &city, outbreak.terrain.name(), &ruler);
         let text = wrap(&paragraph, 16, POPUP_TEXT_WIDTH);
         let labels: Vec<&str> = ["Zoom to city.", "Continue."]

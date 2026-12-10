@@ -21,6 +21,13 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// The player leads `civilization` (a catalog id) under `government`.
+    pub fn ruler(&mut self, civilization: &str, government: crate::sim::Government) {
+        let player = &mut self.0.players[HUMAN];
+        player.civilization_id = Some(civilization.to_owned());
+        player.government = government;
+    }
+
     /// The player's anarchy has ended and no government has been chosen.
     pub fn anarchy_over(&mut self) {
         let turn = self.0.turn;

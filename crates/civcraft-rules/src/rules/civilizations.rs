@@ -13,6 +13,7 @@ pub struct Civilization {
     #[allow(dead_code)] // Source-backed catalog metadata for future leader and UI text.
     pub adjective: String,
     pub leader: String,
+    pub leader_gender: crate::rules::native::LeaderGender,
     pub cities: Vec<String>,
     pub city_art_style: u8,
     pub starting_techs: [Tech; 2],
@@ -44,6 +45,7 @@ fn parse_catalog() -> Vec<Civilization> {
             noun: native.noun.clone(),
             adjective: native.adjective.clone(),
             leader: native.leader.clone(),
+            leader_gender: native.leader_gender,
             primary_color_index: native.primary_color_index,
             secondary_color_index: native.secondary_color_index,
             city_art_style: native.city_style,

@@ -136,6 +136,7 @@ pub(crate) struct Assets {
     media: Arc<MediaResolver>,
     chrome: UiChrome,
     era: OnceCell<super::era_splash::EraArt>,
+    wonders: OnceCell<super::wonder_splash::WonderArt>,
     era_sound: Option<std::path::PathBuf>,
     pub(super) art_tileset: super::tileset::ArtTileset,
     pub(super) research: super::research_art::ResearchArt,
@@ -168,6 +169,13 @@ impl Assets {
         self.era.get_or_init(|| {
             super::era_splash::EraArt::load(&self.media)
                 .unwrap_or_else(|error| panic!("could not load era art: {error}"))
+        })
+    }
+
+    pub(super) fn wonders(&self) -> &super::wonder_splash::WonderArt {
+        self.wonders.get_or_init(|| {
+            super::wonder_splash::WonderArt::load(&self.media)
+                .unwrap_or_else(|error| panic!("could not load wonder splash art: {error}"))
         })
     }
 
@@ -333,6 +341,7 @@ impl Assets {
             research,
             source_fog,
             era: OnceCell::new(),
+            wonders: OnceCell::new(),
             era_sound,
             hut_sound,
             sam_sound,

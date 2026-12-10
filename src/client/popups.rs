@@ -2,11 +2,54 @@
 
 use super::{Game, HUMAN, modes::Overlay};
 
+/// One of a government's forms of address, chosen by `roll`.
+fn pick_title<'a>(titles: &[&'a str], roll: u64) -> Option<&'a str> {
+    let count = u64::try_from(titles.len())
+        .ok()
+        .filter(|&count| count > 0)?;
+    titles.get(usize::try_from(roll % count).ok()?).copied()
+}
+
+/// How a ruler is addressed: a title chosen by `roll`, or `name` under a
+/// government that has none.
+fn address(titles: &[&str], roll: u64, name: impl FnOnce() -> String) -> String {
+    pick_title(titles, roll).map_or_else(name, str::to_owned)
+}
+
+/// A fresh random number. Each `RandomState` gets new keys, so nothing
+/// seeded by the campaign is drawn from.
+fn random_roll() -> u64 {
+    use std::hash::BuildHasher;
+    std::collections::hash_map::RandomState::new().hash_one(0_u8)
+}
+
 impl Game {
+    /// Picks how the popup now opening addresses the ruler: as in Civ III, one
+    /// of the government's titles at random each time.
+    pub(super) fn roll_ruler_title(&mut self) {
+        self.presentation.ceremonies.ruler_title =
+            address(&self.sim.ruler_titles(HUMAN), random_roll(), || {
+                self.sim.ruler_name(HUMAN)
+            });
+    }
+
+    /// How the open popup addresses the ruler.
+    pub(super) fn ruler_title(&self) -> std::borrow::Cow<'_, str> {
+        let title = &self.presentation.ceremonies.ruler_title;
+        if title.is_empty() {
+            // A popup staged without opening (a review scene) takes the first.
+            let first = self.sim.ruler_titles(HUMAN).first().copied();
+            first.map_or_else(|| self.sim.ruler_name(HUMAN).into(), Into::into)
+        } else {
+            title.into()
+        }
+    }
+
     /// Opens the most pressing screen that is due, if nothing else is open and
     /// no turn is running. The order here is the priority order.
     pub(super) fn open_due_popup(&mut self, now: f64) {
         self.open_era_splash(now);
+        self.open_wonder_splash();
         self.open_celebration();
         self.open_city_notice();
         self.open_build_order_city();
@@ -20,8 +63,10 @@ impl Game {
         if !animating && self.sim.capture_decision().is_some() {
             self.screens.overlay = Overlay::Capture;
             self.presentation.ceremonies.capture_choice = 0;
+            self.roll_ruler_title();
         } else if !city_open && !animating && self.sim.outbreak().is_some() {
             self.screens.overlay = Overlay::Outbreak;
+            self.roll_ruler_title();
             // Civ III starts on "Continue".
             self.presentation.ceremonies.outbreak_choice = 1;
         } else if !city_open && self.election_due() {
@@ -89,6 +134,155 @@ mod tests {
             ended: false,
             duration: 0.0,
         }]);
+    }
+
+    #[test]
+    fn a_roll_picks_each_title_and_none_from_an_empty_list() {
+        let titles = ["Sire", "Your Grace", "Excellency", "Lord"];
+        let picked: Vec<_> = (0..4)
+            .map(|roll| super::pick_title(&titles, roll).unwrap())
+            .collect();
+        assert_eq!(picked, titles);
+        assert_eq!(super::pick_title(&titles, 6), Some("Excellency"));
+        assert_eq!(super::pick_title(&[], 3), None);
+    }
+
+    #[test]
+    fn an_opening_popup_addresses_the_ruler_by_a_government_title() {
+        let mut game = game();
+        let titles = game.sim.ruler_titles(crate::client::HUMAN);
+        assert_eq!(titles, ["Sir", "Supreme Lord", "Master", "Great One"]);
+        for _ in 0..20 {
+            game.roll_ruler_title();
+            assert!(titles.contains(&game.ruler_title().as_ref()));
+        }
+        // Staged without opening, a popup uses the first title.
+        game.presentation.ceremonies.ruler_title.clear();
+        assert_eq!(game.ruler_title(), "Sir");
+    }
+
+    const FEMALE_MONARCH: [&str; 4] = ["Madame", "Your Grace", "Excellency", "Lady"];
+
+    #[test]
+    fn a_female_leaders_popup_uses_the_female_titles() {
+        let mut game = game();
+        game.sim
+            .review_fixture()
+            .ruler("egypt", crate::sim::Government::MONARCHY);
+        assert_eq!(game.sim.ruler_titles(crate::client::HUMAN), FEMALE_MONARCH);
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..200 {
+            game.roll_ruler_title();
+            let title = game.ruler_title().into_owned();
+            assert!(FEMALE_MONARCH.contains(&title.as_str()), "{title}");
+            seen.insert(title);
+        }
+        // Cleopatra is never "Sire" or "Lord", and the female forms come up.
+        assert!(seen.contains("Madame") && seen.contains("Lady"), "{seen:?}");
+        // Staged without opening, her popup takes the first female title.
+        game.presentation.ceremonies.ruler_title.clear();
+        assert_eq!(game.ruler_title(), "Madame");
+    }
+
+    #[test]
+    fn a_male_leader_under_the_same_government_gets_the_male_titles() {
+        let mut game = game();
+        game.sim
+            .review_fixture()
+            .ruler("rome", crate::sim::Government::MONARCHY);
+        for _ in 0..50 {
+            game.roll_ruler_title();
+            let title = game.ruler_title();
+            assert!(
+                ["Sire", "Your Grace", "Excellency", "Lord"].contains(&title.as_ref()),
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn without_titles_the_ruler_is_addressed_by_name() {
+        assert_eq!(super::address(&[], 5, || "Caesar".to_owned()), "Caesar");
+        assert_eq!(
+            super::address(&["Sire", "Lord"], 5, || unreachable!()),
+            "Lord"
+        );
+    }
+
+    /// The title is drawn when a popup opens, kept while it stays open, and
+    /// drawn afresh for the next one.
+    #[test]
+    fn each_opening_popup_draws_a_title_and_keeps_it_while_open() {
+        let mut game = game();
+        game.sim
+            .review_fixture()
+            .ruler("egypt", crate::sim::Government::MONARCHY);
+        let completion = |wonder| crate::client::wonder_splash::Completion {
+            city: 1,
+            city_name: "Thebes".into(),
+            wonder,
+        };
+        let queue = &mut game.presentation.ceremonies.wonder_splashes;
+        queue.extend([completion("Pyramids"), completion("Colossus")]);
+        let drawn = |game: &Game| game.presentation.ceremonies.ruler_title.clone();
+        let unset = "not yet drawn";
+
+        game.presentation.ceremonies.ruler_title = unset.into();
+        assert_eq!(opened(&mut game), Overlay::WonderSplash);
+        let first = drawn(&game);
+        assert!(FEMALE_MONARCH.contains(&first.as_str()), "{first}");
+        // Frames go by with the splash open: no new draw.
+        for _ in 0..10 {
+            game.open_due_popup(8.0);
+            assert_eq!(drawn(&game), first);
+            assert_eq!(game.ruler_title(), first);
+        }
+
+        game.perform_action(UiAction::CloseWonderSplash);
+        game.presentation.ceremonies.ruler_title = unset.into();
+        assert_eq!(opened(&mut game), Overlay::WonderSplash);
+        let second = drawn(&game);
+        assert!(FEMALE_MONARCH.contains(&second.as_str()), "{second}");
+    }
+
+    /// Every popup that speaks to the ruler draws its title as it opens.
+    #[test]
+    fn the_era_capture_and_outbreak_popups_draw_a_title_when_they_open() {
+        type Stage = fn(&mut Game);
+        let stages: [(Stage, Overlay); 3] = [
+            (
+                |game| {
+                    game.sim.review_fixture().modern_era();
+                    game.presentation.ceremonies.seen_era = TechEra::Ancient;
+                },
+                Overlay::EraSplash,
+            ),
+            (
+                |game| game.sim.review_fixture().captured_city(),
+                Overlay::Capture,
+            ),
+            (
+                |game| game.sim.review_fixture().outbreak(),
+                Overlay::Outbreak,
+            ),
+        ];
+        for (stage, overlay) in stages {
+            let mut game = game();
+            stage(&mut game);
+            game.sim
+                .review_fixture()
+                .ruler("egypt", crate::sim::Government::MONARCHY);
+            if overlay != Overlay::EraSplash {
+                game.presentation.ceremonies.seen_era = TechEra::Modern;
+            }
+            game.presentation.ceremonies.ruler_title = "not yet drawn".into();
+            assert_eq!(opened(&mut game), overlay);
+            let title = game.presentation.ceremonies.ruler_title.clone();
+            assert!(
+                FEMALE_MONARCH.contains(&title.as_str()),
+                "{overlay:?}: {title}"
+            );
+        }
     }
 
     #[test]

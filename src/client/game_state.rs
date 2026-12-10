@@ -4,7 +4,7 @@ use super::{
     AppRequest, Building, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree,
     StackMenu, StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen,
     era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
-    presentation, research_tree, research_view, saves, turn_processing, unit_sound,
+    presentation, research_tree, research_view, saves, turn_processing, unit_sound, wonder_splash,
 };
 
 /// The application shell: menus, settings, the save dialog, the request the
@@ -136,6 +136,8 @@ impl Presentation {
                 seen_era,
                 era_splash: None,
                 era_sound_due: false,
+                ruler_title: String::new(),
+                wonder_splashes: Default::default(),
                 election_seen: seen_election,
                 ranking_opened: 0.0,
                 ranking_seen: false,
@@ -201,6 +203,10 @@ pub(super) struct Ceremonies {
     pub(super) seen_era: crate::rules::TechEra,
     pub(super) era_splash: Option<era_splash::Splash>,
     pub(super) era_sound_due: bool,
+    /// How the open popup addresses the ruler, drawn when it opened.
+    pub(super) ruler_title: String,
+    /// Wonders our cities completed, oldest first, waiting for their splash.
+    pub(super) wonder_splashes: std::collections::VecDeque<wonder_splash::Completion>,
     /// The turn of the last election whose results were closed.
     pub(super) election_seen: Option<i32>,
     /// When the historical ranking came up, and whether it has been closed.
