@@ -401,7 +401,7 @@ impl Simulation {
                     .owner
                     .is_some_and(|owner| self.at_war(unit.owner, owner))
         });
-        let mut cost = self.caches.movement().step_cost(
+        let mut cost = super::pf_actions::MovementCache.step_cost(
             from,
             to,
             class,
@@ -555,7 +555,7 @@ impl Simulation {
             .into_iter()
             .flatten()
             .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
-        let mut cost = self.caches.movement().step_cost(
+        let mut cost = super::pf_actions::MovementCache.step_cost(
             MovementTile::from(source),
             MovementTile::from(destination),
             profile.step.class,

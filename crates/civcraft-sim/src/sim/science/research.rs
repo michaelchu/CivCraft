@@ -86,11 +86,7 @@ impl Simulation {
     /// preceding era. The result also gates access to later-era technologies.
     pub(crate) fn research_era(&self, owner: usize) -> TechEra {
         self.trace.count_operation("research_era.calls", 1);
-        if let Some(era) = self
-            .caches
-            .research()
-            .era(owner, &self.players[owner].known)
-        {
+        if let Some(era) = self.research_cache.era(owner, &self.players[owner].known) {
             self.trace.count_operation("research_era.cache_hit", 1);
             return era;
         }
@@ -111,8 +107,7 @@ impl Simulation {
                 break;
             }
         }
-        self.caches
-            .research()
+        self.research_cache
             .remember_era(owner, &self.players[owner].known, current);
         current
     }
@@ -129,8 +124,7 @@ impl Simulation {
     ) -> std::sync::Arc<[Tech]> {
         self.trace.count_operation("research_path.calls", 1);
         if let Some(path) = self
-            .caches
-            .research()
+            .research_cache
             .path(owner, &self.players[owner].known, goal)
         {
             self.trace.count_operation("research_path.cache_hit", 1);
@@ -186,8 +180,7 @@ impl Simulation {
         }
         visit(self, owner, goal, &mut path, era, &mut visited);
         let path: std::sync::Arc<[Tech]> = path.into();
-        self.caches
-            .research()
+        self.research_cache
             .remember_path(owner, &self.players[owner].known, goal, path.clone());
         path
     }

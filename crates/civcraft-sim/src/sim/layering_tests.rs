@@ -125,16 +125,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "research reads AI strategy weights; deferred (B5 follow-up 5)",
     ),
     (
-        "state",
-        "pf_actions",
-        "caches holds the movement cache; deferred: invert the caches (B5 follow-up 4)",
-    ),
-    (
-        "state",
-        "research",
-        "caches holds the research cache; deferred: invert the caches (B5 follow-up 4)",
-    ),
-    (
         "unit",
         "ferries",
         "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",

@@ -27,7 +27,7 @@ impl Simulation {
         tile: MovementTile,
         class: crate::sim::unit_catalog::UnitClass,
     ) -> bool {
-        self.caches.movement().native_to_class(tile, class)
+        MovementCache.native_to_class(tile, class)
     }
 
     fn pf_class_can_occupy_city(kind: UnitKind) -> bool {
@@ -83,7 +83,7 @@ impl Simulation {
         let hostile = |owner: Option<usize>| {
             owner.is_some_and(|owner| owner < 64 && (war_mask >> owner) & 1 != 0)
         };
-        self.caches.movement().step_cost(
+        MovementCache.step_cost(
             MovementTile::from(source),
             MovementTile::from(dest),
             class,
@@ -106,7 +106,7 @@ impl Simulation {
         let source_movement = MovementTile::from(source);
         let destination_movement = MovementTile::from(dest);
         let cardinal = self.pf_move_is_cardinal(from, to);
-        self.caches.movement().step_cost(
+        MovementCache.step_cost(
             source_movement,
             destination_movement,
             class,

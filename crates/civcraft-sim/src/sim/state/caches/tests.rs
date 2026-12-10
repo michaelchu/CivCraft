@@ -160,11 +160,11 @@ fn warming_clearing_and_loading_caches_preserve_saves_memory_and_future_turns() 
     assert_eq!(warm.encode_campaign().unwrap(), saved);
 
     let mut cold = warm.clone();
-    cold.caches.clear();
+    cold.clear_query_caches();
     assert_eq!(cold.encode_campaign().unwrap(), saved);
     assert_eq!(bincode::serialize(&cold.observed_map).unwrap(), memory);
     assert_eq!(prime_queries(&cold), expected);
-    cold.caches.clear();
+    cold.clear_query_caches();
 
     let path =
         std::env::temp_dir().join(format!("civcraft-query-cache-{}.save", std::process::id()));

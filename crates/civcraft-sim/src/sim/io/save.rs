@@ -319,7 +319,7 @@ impl Simulation {
         game.rebuild_city_ownership();
         game.rebuild_observed_city_index();
         game.refresh_diplomatic_intelligence();
-        game.caches.clear();
+        game.clear_query_caches();
         Ok(game)
     }
 

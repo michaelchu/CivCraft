@@ -242,8 +242,10 @@ pub struct Simulation {
     tiles: Vec<Tile>,
     units: Vec<Unit>,
     cities: Vec<City>,
-    /// Reconstructible memoizations; private storage and key validation live in `caches`.
+    /// Reconstructible entity indexes; private storage and key validation live in `caches`.
     caches: caches::QueryCaches,
+    /// Reconstructible research era and path memos, owned by `science/research`.
+    research_cache: research::ResearchCache,
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
@@ -351,6 +353,12 @@ impl Simulation {
     /// Finds a live unit's position in the stable unit collection.
     pub(crate) fn unit_index_by_id(&self, id: UnitId) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
+    }
+    /// Discards the reconstructible query caches (entity indexes and research
+    /// memos) after restoration; authoritative state is untouched.
+    pub(in crate::sim) fn clear_query_caches(&mut self) {
+        self.caches.clear();
+        self.research_cache = Default::default();
     }
     /// Finds a live unit by its id; the same lookup as [`Self::unit_by_id`].
     pub fn unit(&self, id: UnitId) -> Option<&Unit> {
@@ -530,6 +538,7 @@ impl Simulation {
             units: Vec::new(),
             cities: Vec::new(),
             caches: Default::default(),
+            research_cache: Default::default(),
             trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
             built_units_for_human: Vec::new(),
