@@ -571,6 +571,6 @@ fn defense_estimates_hold_no_private_defend_bonus_copy() {
     }
     let bases = include_str!("../../../military/bases.rs");
     assert!(!bases.contains("fn defense_bonus("));
-    let rules = include_str!("../../../military/combat_rules.rs");
+    let rules = include_str!("../../../unit/combat_rules.rs");
     assert!(!rules.contains("CITY_DEFEND_BONUS") && !rules.contains("FORTIFY_DEFENSE_BONUS"));
 }

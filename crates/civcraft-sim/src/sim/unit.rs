@@ -11,6 +11,8 @@ use super::*;
 
 pub(in crate::sim) mod action_rules;
 pub(in crate::sim) mod civilization_start_rules;
+pub(in crate::sim) mod combat_rules;
+pub(in crate::sim) mod movement_rules;
 pub(in crate::sim) mod native_unit_rules;
 pub(in crate::sim) mod unit_catalog;
 pub(in crate::sim) mod unit_catalog_data;

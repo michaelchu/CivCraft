@@ -182,16 +182,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "aircraft_ai is AI code under mobility/aviation; removed by B5 step 8",
     ),
     (
-        "mobility",
-        "combat_rules",
-        "combat rule tables sit in military/; removed by B5 step 4",
-    ),
-    (
-        "mobility",
-        "combat_win_chance",
-        "combat rule tables sit in military/; removed by B5 step 4",
-    ),
-    (
         "politics",
         "ai_strategy",
         "AI code outside agents/; deferred: move it into agents/ (B5 follow-up 5)",
@@ -273,11 +263,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "unit",
-        "POWER_FACTOR",
-        "combat rule tables sit in military/; removed by B5 step 4",
-    ),
-    (
-        "unit",
         "Pact",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
@@ -288,18 +273,8 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "unit",
-        "combat_rules",
-        "combat rule tables sit in military/; removed by B5 step 4",
-    ),
-    (
-        "unit",
         "ferries",
         "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",
-    ),
-    (
-        "unit",
-        "movement_rules",
-        "movement rule tables sit in mobility/; removed by B5 step 4",
     ),
     (
         "urban",

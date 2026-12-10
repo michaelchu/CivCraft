@@ -542,9 +542,9 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 | --- | --- |
 | `state/` | model, topology, ids, caches, fast_hash, random_state, list_order, goto_orders, notifications |
 | `environment/` | climate, disasters, disease, volcanoes, pollution, sea_hazard, borders, villages, terrain_work, harbor_network, observed_map |
-| `mobility/` | movement, movement_rules, pathfinding, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
-| `unit/` | unit_lifecycle, unit_rules, native_unit_rules, unit_catalog, unit_catalog_data, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules |
-| `military/` | combat, combat_rules, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
+| `mobility/` | movement, pathfinding, search_queue, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
+| `unit/` | unit_lifecycle, unit_rules, native_unit_rules, unit_catalog, unit_catalog_data, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules, movement_rules, combat_rules |
+| `military/` | combat, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
 | `urban/` | cities, citizens, city_records, buildings, worklist, governor, governor_production, settlement, culture, migration, uprisings, spaceship, achievements |
 | `finance/` | economy, trade_routes, output_effects |
 | `politics/` | diplomacy, tech_trade, civil_war, united_nations, government, religion, verdict, score |
@@ -554,7 +554,8 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 
 Because a module moves with its child folder, combat execution (`movement/combat.rs`, a child
 of `movement`) first landed under `mobility/`, not `military/`. ORG-3 (wave 3) later moved it
-to `military/combat.rs`, next to `combat_rules`.
+to `military/combat.rs`. B5 (wave 4) then moved the rule tables `combat_rules` and
+`movement_rules` down into `unit/`, so unit, mobility and military read them from below.
 
 Wave 3 also split large files inside their groups, without moving them between groups (each
 checked with `scripts/split-baseline.sh`): `mobility/aviation.rs` gave its bombard rules to
