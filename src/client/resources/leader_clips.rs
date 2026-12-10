@@ -65,7 +65,7 @@ fn clip_names(civilization: &str, era: usize) -> Vec<String> {
 }
 
 /// Where along the clip an attitude shows: 0 pleased, 1 furious.
-pub(super) fn mood_position(attitude: Attitude) -> f32 {
+pub(in crate::client) fn mood_position(attitude: Attitude) -> f32 {
     match attitude {
         Attitude::Gracious => 0.0,
         Attitude::Polite => 0.25,
@@ -85,7 +85,7 @@ const IDLE_PERIODS: [(f32, f32); 2] = [(1.9, 0.6), (3.1, 0.4)];
 /// only ever holds one frame is frozen; easing a few frames either way keeps it
 /// alive without changing the mood it shows. The rhythms do not share a period,
 /// so the movement does not visibly repeat.
-pub(super) fn idle_position(position: f32, seconds: f64) -> f32 {
+pub(in crate::client) fn idle_position(position: f32, seconds: f64) -> f32 {
     let centre = position.clamp(IDLE_SPAN, 1.0 - IDLE_SPAN);
     let drift: f32 = IDLE_PERIODS
         .iter()
@@ -96,7 +96,7 @@ pub(super) fn idle_position(position: f32, seconds: f64) -> f32 {
     centre + IDLE_SPAN * drift
 }
 
-pub(super) fn approach(from: f32, to: f32, seconds: f32) -> f32 {
+pub(in crate::client) fn approach(from: f32, to: f32, seconds: f32) -> f32 {
     let step = seconds / SWING_SECONDS;
     from + (to - from).clamp(-step, step)
 }
@@ -111,13 +111,13 @@ struct Shown {
 }
 
 /// The installed clips, decoding the one on screen.
-pub(super) struct LeaderClips {
+pub(in crate::client) struct LeaderClips {
     paths: HashMap<&'static str, [Option<PathBuf>; 4]>,
     shown: RefCell<Option<Shown>>,
 }
 
 impl LeaderClips {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let mut paths = HashMap::new();
         for (id, _) in RACES {
             let mut era_paths: [Option<PathBuf>; 4] = Default::default();
@@ -139,7 +139,13 @@ impl LeaderClips {
     }
 
     /// Draws the face at `position` along its clip; false if there is none.
-    pub(super) fn draw(&self, civilization: &str, era: usize, position: f32, at: Vec2) -> bool {
+    pub(in crate::client) fn draw(
+        &self,
+        civilization: &str,
+        era: usize,
+        position: f32,
+        at: Vec2,
+    ) -> bool {
         let age = era.min(3);
         let Some((&civ_key, era_paths)) = self.paths.get_key_value(civilization) else {
             return false;

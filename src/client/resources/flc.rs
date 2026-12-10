@@ -3,21 +3,21 @@
 use macroquad::prelude::Image;
 
 #[derive(Clone, Debug)]
-pub(super) struct Flic {
-    pub(super) width: usize,
-    pub(super) height: usize,
-    pub(super) original_width: usize,
-    pub(super) original_height: usize,
-    pub(super) offset_left: usize,
-    pub(super) offset_top: usize,
+pub(in crate::client) struct Flic {
+    pub(in crate::client) width: usize,
+    pub(in crate::client) height: usize,
+    pub(in crate::client) original_width: usize,
+    pub(in crate::client) original_height: usize,
+    pub(in crate::client) offset_left: usize,
+    pub(in crate::client) offset_top: usize,
     /// Retained so frame playback can use the source animation cadence.
     #[allow(dead_code)]
-    pub(super) animation_speed: u32,
-    pub(super) palette: [[u8; 3]; 256],
+    pub(in crate::client) animation_speed: u32,
+    pub(in crate::client) palette: [[u8; 3]; 256],
     /// Palette state at each decoded frame, including palette animations.
-    pub(super) frame_palettes: Vec<Vec<[[u8; 3]; 256]>>,
+    pub(in crate::client) frame_palettes: Vec<Vec<[[u8; 3]; 256]>>,
     /// Animation rows, each containing its frames as palette indices.
-    pub(super) animations: Vec<Vec<Vec<u8>>>,
+    pub(in crate::client) animations: Vec<Vec<Vec<u8>>>,
 }
 
 fn read_u16(bytes: &[u8], at: usize) -> Result<u16, String> {
@@ -168,7 +168,7 @@ fn apply_delta(
     Ok(at)
 }
 
-pub(super) fn decode_flic(bytes: &[u8]) -> Result<Flic, String> {
+pub(in crate::client) fn decode_flic(bytes: &[u8]) -> Result<Flic, String> {
     if bytes.len() < 128 {
         return Err("truncated FLC header".to_owned());
     }
@@ -397,21 +397,24 @@ impl Flic {
     }
 
     /// Pack direction rows and their frames into two GPU-friendly image atlases.
-    pub(super) fn image_atlases(&self) -> Result<(Image, Image), String> {
+    pub(in crate::client) fn image_atlases(&self) -> Result<(Image, Image), String> {
         self.image_atlases_with_team_palette(None)
             .map(|(base, tint)| (base, tint.expect("untinted unit art includes a tint layer")))
     }
 
     /// Bake a Civ III team palette into its marked unit pixels while retaining
     /// the FLC's own colors, smoke and shadow ranges everywhere else.
-    pub(super) fn team_color_atlas(&self, team_palette: &[[u8; 3]; 256]) -> Result<Image, String> {
+    pub(in crate::client) fn team_color_atlas(
+        &self,
+        team_palette: &[[u8; 3]; 256],
+    ) -> Result<Image, String> {
         self.image_atlases_with_team_palette(Some(team_palette))
             .map(|(base, _)| base)
     }
 
     /// Light such as fireworks: every pixel takes its frame's own colour, and
     /// the blend ranges only set how solid it is.
-    pub(super) fn glow_atlas(&self) -> Result<Image, String> {
+    pub(in crate::client) fn glow_atlas(&self) -> Result<Image, String> {
         // The ordinary atlas already lays out the frames and their alpha.
         let mut atlas = self.team_color_atlas(&self.palette)?;
         let frame_columns = self.animations[0].len().min(4096 / self.width);

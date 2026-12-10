@@ -31,15 +31,15 @@ mod theme;
 mod unit_sources;
 mod units;
 
-pub(super) use cities::city_picture;
+pub(in crate::client) use cities::city_picture;
 pub(crate) use fog_atlas::load_source_fog_atlas;
-pub(super) use improvements::{DigArt, FieldArt, TerrainBuilding, dig_art, field_art};
-pub(super) use markers::{CityIcon, CityMarker};
-pub(super) use overlays::TerrainOverlayContext;
-pub(super) use pcx::decode_pcx;
+pub(in crate::client) use improvements::{DigArt, FieldArt, TerrainBuilding, dig_art, field_art};
+pub(in crate::client) use markers::{CityIcon, CityMarker};
+pub(in crate::client) use overlays::TerrainOverlayContext;
+pub(in crate::client) use pcx::decode_pcx;
 #[cfg(test)]
-pub(super) use pcx::is_team_entry;
-pub(super) use units::UnitArtAction;
+pub(in crate::client) use pcx::is_team_entry;
+pub(in crate::client) use units::UnitArtAction;
 
 use super::asset_error::AssetResult;
 use crate::client::media::MediaResolver;
@@ -87,7 +87,7 @@ pub(crate) enum Tileset {
 }
 
 impl Tileset {
-    pub(super) fn select(name: &str, media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn select(name: &str, media: &MediaResolver) -> AssetResult<Self> {
         match name {
             "civ3" | "conquests" => locate_default_art(media).map(Self::Art),
             "snoopy" | "snoopy-standard" | "snoopy-greener" | "snoopy-extended" => {
@@ -114,7 +114,7 @@ impl Tileset {
 }
 
 /// The installed Civ III art, loaded as the game's tileset.
-pub(super) struct ArtTileset {
+pub(in crate::client) struct ArtTileset {
     ground: BaseTerrain,
     territory: TerritoryArt,
     overlays: OverlayArt,
@@ -126,7 +126,7 @@ pub(super) struct ArtTileset {
 }
 
 impl ArtTileset {
-    pub(super) fn load(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
         let animation_pacing = UnitAnimationPacing::load()?;
         let theme = Theme::read_with_media(path, media)?;
         let unit_team_palettes = load_unit_team_palettes(&theme)?;

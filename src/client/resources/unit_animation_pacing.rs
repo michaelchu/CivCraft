@@ -4,13 +4,13 @@ use crate::sim::UnitKind;
 use serde::Deserialize;
 use std::collections::HashMap;
 
-const PACING_TOML: &str = include_str!("../../data/presentation/unit_animation_pacing.toml");
+const PACING_TOML: &str = include_str!("../../../data/presentation/unit_animation_pacing.toml");
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub(super) struct FidgetPacing {
-    pub(super) play_seconds: f32,
-    pub(super) rest_seconds: f32,
+pub(in crate::client) struct FidgetPacing {
+    pub(in crate::client) play_seconds: f32,
+    pub(in crate::client) rest_seconds: f32,
 }
 
 impl Default for FidgetPacing {
@@ -67,20 +67,20 @@ struct UnitPacingOverrides {
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[derive(Default)]
-pub(super) struct UnitAnimationPacing {
+pub(in crate::client) struct UnitAnimationPacing {
     defaults: PacingDefaults,
     units: HashMap<String, UnitPacingOverrides>,
 }
 
 impl UnitAnimationPacing {
-    pub(super) fn load() -> Result<Self, String> {
+    pub(in crate::client) fn load() -> Result<Self, String> {
         let pacing: Self = toml::from_str(PACING_TOML)
             .map_err(|error| format!("invalid unit animation pacing TOML: {error}"))?;
         pacing.validate()?;
         Ok(pacing)
     }
 
-    pub(super) fn fidget(&self, kind: UnitKind) -> FidgetPacing {
+    pub(in crate::client) fn fidget(&self, kind: UnitKind) -> FidgetPacing {
         self.unit_overrides(kind)
             .and_then(|overrides| overrides.fidget)
             .unwrap_or(FidgetPacing {
@@ -89,7 +89,7 @@ impl UnitAnimationPacing {
             })
     }
 
-    pub(super) fn cycle_duration_multiplier(
+    pub(in crate::client) fn cycle_duration_multiplier(
         &self,
         kind: UnitKind,
         action: &str,
