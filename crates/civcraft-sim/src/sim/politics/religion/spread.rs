@@ -4,6 +4,7 @@ use super::{
     BTreeMap, BTreeSet, FaithPolicy, NotificationCategory, NotificationPriority, ReligionId,
     Simulation, definition, dominant, rules,
 };
+use crate::sim::CityId;
 impl Simulation {
     pub(in crate::sim) fn advance_religion(&mut self) {
         let r = rules();
@@ -176,7 +177,7 @@ impl Simulation {
                         } else {
                             NotificationPriority::Routine
                         },
-                        Some(city),
+                        Some(CityId::new(city)),
                         Some(owner),
                     );
                 }

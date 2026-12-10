@@ -9,6 +9,7 @@ use super::{
     VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 
 mod production;
 use crate::rules::Genus;
@@ -523,7 +524,7 @@ impl Simulation {
                     format!("{} destroyed {city_name}.", self.players[unit.owner].name),
                     notifications::NotificationCategory::City,
                     notifications::NotificationPriority::Important,
-                    Some(city_id),
+                    Some(CityId::new(city_id)),
                     None,
                 );
             }
@@ -644,7 +645,7 @@ impl Simulation {
                 ),
                 notifications::NotificationCategory::City,
                 notifications::NotificationPriority::Important,
-                Some(city_id),
+                Some(CityId::new(city_id)),
                 None,
             );
         }

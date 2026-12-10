@@ -1,7 +1,7 @@
 //! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
 
 use super::{Building, City, EffectKind, Government, Simulation, ruleset};
-use crate::sim::{VisualEvent, notifications};
+use crate::sim::{CityId, VisualEvent, notifications};
 
 #[derive(Clone, Copy)]
 struct CitizenFeelingCounts {
@@ -259,7 +259,7 @@ impl Simulation {
             text,
             notifications::NotificationCategory::City,
             notifications::NotificationPriority::Important,
-            Some(id),
+            Some(CityId::new(id)),
             None,
         );
     }

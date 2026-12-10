@@ -160,7 +160,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         "A city was captured.",
         notifications::NotificationCategory::City,
         notifications::NotificationPriority::Important,
-        Some(game.cities[0].id),
+        Some(game.cities[0].city_id()),
         Some(1),
     );
     game.validate_campaign().unwrap();

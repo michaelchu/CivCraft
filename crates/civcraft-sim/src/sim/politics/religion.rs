@@ -5,6 +5,7 @@ use super::notifications::{NotificationCategory, NotificationPriority};
 use super::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 pub use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
+use crate::sim::CityId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -250,7 +251,7 @@ impl Simulation {
                 format!("You founded {name}. Choose a declared faith and policy in Religion."),
                 NotificationCategory::Religion,
                 NotificationPriority::Important,
-                Some(city),
+                Some(CityId::new(city)),
                 Some(owner),
             );
         }

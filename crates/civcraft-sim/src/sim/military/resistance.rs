@@ -2,6 +2,7 @@
 //! the garrison puts them down or their civilization makes peace.
 
 use super::{BARBARIANS, City, Simulation, notifications};
+use crate::sim::CityId;
 
 /// The chance that a citizen resists, by their civilization's culture against
 /// the captor's.
@@ -117,7 +118,7 @@ impl Simulation {
             text,
             notifications::NotificationCategory::City,
             notifications::NotificationPriority::Important,
-            Some(id),
+            Some(CityId::new(id)),
             None,
         );
     }
