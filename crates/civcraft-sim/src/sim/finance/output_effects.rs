@@ -6,18 +6,18 @@ use super::{City, Simulation};
 
 impl Simulation {
     #[cfg(test)]
-    pub(super) fn shield_output_bonus(&self, city: &City) -> i32 {
+    pub(in crate::sim) fn shield_output_bonus(&self, city: &City) -> i32 {
         self.city_output_bonus_percent(city, "Shield", self.players[city.owner].government, None)
     }
 
-    pub(super) fn base_city_celebrating(&self, city: &City) -> bool {
+    pub(in crate::sim) fn base_city_celebrating(&self, city: &City) -> bool {
         city.size
             >= crate::sim::economy::ruleset::CityEconomySettings::campaign().celebrate_size_limit
             && city.was_happy
     }
 
     #[cfg(test)]
-    pub(super) fn government_food_output(
+    pub(in crate::sim) fn government_food_output(
         &self,
         city: &City,
         gross: i32,

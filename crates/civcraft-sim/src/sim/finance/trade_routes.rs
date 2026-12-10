@@ -87,7 +87,7 @@ impl Simulation {
     /// Establishes routes between cities joined by a road, railroad, or
     /// Harbor-linked water network. This is CivCraft's explicit actor-free
     /// adapter for the C2C3 Caravan/Freight delivery action.
-    pub(super) fn establish_connected_trade_routes(&mut self) {
+    pub(in crate::sim) fn establish_connected_trade_routes(&mut self) {
         if self.cities.len() < 2 {
             return;
         }
@@ -491,7 +491,7 @@ impl Simulation {
     /// uses the `Cancel` policy for all ten route categories.
     /// Established pairs currently active under the route cancellation policy.
     /// Consumers must still apply their own diplomatic restrictions.
-    pub(super) fn active_trade_city_pairs(&self) -> BTreeSet<(u32, u32)> {
+    pub(in crate::sim) fn active_trade_city_pairs(&self) -> BTreeSet<(u32, u32)> {
         if self.trade_routes.is_empty() {
             return BTreeSet::new();
         }
@@ -512,7 +512,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(super) fn reconcile_trade_routes(&mut self) {
+    pub(in crate::sim) fn reconcile_trade_routes(&mut self) {
         if self.trade_routes.is_empty() {
             return;
         }
@@ -558,7 +558,7 @@ impl Simulation {
     /// Install an already established route. Use the normal goods and route
     /// rules, with room at both endpoints so a preset cannot replace another.
     #[cfg(any(test, feature = "scenarios"))]
-    pub(super) fn establish_scenario_trade_route(
+    pub(in crate::sim) fn establish_scenario_trade_route(
         &mut self,
         from: u32,
         to: u32,

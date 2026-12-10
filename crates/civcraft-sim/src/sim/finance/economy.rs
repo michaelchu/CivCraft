@@ -26,33 +26,33 @@ pub struct CityForecast {
     pub shields: i32,
     pub trade: i32,
     pub science: i32,
-    pub(super) gross_science: i32,
-    pub(super) gross_gold: i32,
+    pub(in crate::sim) gross_science: i32,
+    pub(in crate::sim) gross_gold: i32,
     pub gold: i32,
     pub luxury: i32,
     pub support: super::upkeep::UnitUpkeep,
     pub building_upkeep: i32,
     pub disorder: bool,
-    pub(super) happy: bool,
+    pub(in crate::sim) happy: bool,
 }
 
-pub(super) struct CityManagerCandidateOutputs {
-    pub(super) food: i32,
-    pub(super) shields: i32,
-    pub(super) trade: i32,
-    pub(super) science: i32,
-    pub(super) gold: i32,
-    pub(super) luxury: i32,
-    pub(super) disorder: bool,
-    pub(super) happy: bool,
+pub(in crate::sim) struct CityManagerCandidateOutputs {
+    pub(in crate::sim) food: i32,
+    pub(in crate::sim) shields: i32,
+    pub(in crate::sim) trade: i32,
+    pub(in crate::sim) science: i32,
+    pub(in crate::sim) gold: i32,
+    pub(in crate::sim) luxury: i32,
+    pub(in crate::sim) disorder: bool,
+    pub(in crate::sim) happy: bool,
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct CityManagerCandidateTrade {
-    pub(super) rates: [i32; 3],
-    pub(super) citizens: [i32; 3],
-    pub(super) rules: ruleset::CityTradeRuleCache,
-    pub(super) religion_outputs: [i32; 2],
+pub(in crate::sim) struct CityManagerCandidateTrade {
+    pub(in crate::sim) rates: [i32; 3],
+    pub(in crate::sim) citizens: [i32; 3],
+    pub(in crate::sim) rules: ruleset::CityTradeRuleCache,
+    pub(in crate::sim) religion_outputs: [i32; 2],
 }
 
 use city_mood::CityMoodProfile;
@@ -134,7 +134,7 @@ impl Simulation {
         self.city_forecast_with_tech(city, None)
     }
 
-    pub(super) fn city_forecast_with_tech(
+    pub(in crate::sim) fn city_forecast_with_tech(
         &self,
         city: &City,
         granted: Option<Tech>,
@@ -240,7 +240,7 @@ impl Simulation {
     /// Replaces the player's rates. Like Freeciv's rate packet, the split must
     /// total 100 with every share a multiple of ten within the government's
     /// maximum; revolutions lock the rates.
-    pub(super) fn set_rates(&mut self, owner: usize, rates: [i32; 3]) -> bool {
+    pub(in crate::sim) fn set_rates(&mut self, owner: usize, rates: [i32; 3]) -> bool {
         let player = &mut self.players[owner];
         let max = player.government.max_rate();
         let valid = player.government != Government::during_revolution()
@@ -258,12 +258,12 @@ impl Simulation {
         self.split_city_trade(city, trade, self.players[city.owner].rates)
     }
 
-    pub(super) fn science_building_bonus(&self, city: &City) -> i32 {
+    pub(in crate::sim) fn science_building_bonus(&self, city: &City) -> i32 {
         self.city_output_bonus_percent(city, "Science", self.players[city.owner].government, None)
             - 100
     }
 
-    pub(super) fn distribute_trade(trade: i32, rates: [i32; 3]) -> [i32; 3] {
+    pub(in crate::sim) fn distribute_trade(trade: i32, rates: [i32; 3]) -> [i32; 3] {
         let scaled = rates.map(|rate| trade * rate);
         let mut output = scaled.map(|value| value / 100);
         let mut order = [0, 1, 2];
@@ -278,7 +278,12 @@ impl Simulation {
         output
     }
 
-    pub(super) fn split_city_trade(&self, city: &City, trade: i32, rates: [i32; 3]) -> [i32; 3] {
+    pub(in crate::sim) fn split_city_trade(
+        &self,
+        city: &City,
+        trade: i32,
+        rates: [i32; 3],
+    ) -> [i32; 3] {
         let government = self.players[city.owner].government;
         let specialist_output = |index, specialist, output_type| {
             city.specialists[index]
@@ -392,11 +397,11 @@ impl Simulation {
         output
     }
 
-    pub(super) fn balance_building_upkeep(&mut self, owner: usize, city_id: u32) {
+    pub(in crate::sim) fn balance_building_upkeep(&mut self, owner: usize, city_id: u32) {
         self.balance_building_upkeep_for_cities(owner, Some(city_id));
     }
 
-    pub(super) fn balance_national_building_upkeep(&mut self, owner: usize) {
+    pub(in crate::sim) fn balance_national_building_upkeep(&mut self, owner: usize) {
         let total = self
             .cities
             .iter()
@@ -477,11 +482,11 @@ impl Simulation {
         self.city_size_limit_from_ruleset(city)
     }
 
-    pub(super) fn growth_food_retained(&self, city: &City) -> i32 {
+    pub(in crate::sim) fn growth_food_retained(&self, city: &City) -> i32 {
         self.city_growth_retention(city, false)
     }
 
-    pub(super) fn shrink_food_retained(&self, city: &City) -> i32 {
+    pub(in crate::sim) fn shrink_food_retained(&self, city: &City) -> i32 {
         self.city_growth_retention(city, true)
     }
 }

@@ -45,9 +45,7 @@ mod diplomacy;
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod tech_trade;
-mod trade_routes;
 pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
-mod economy;
 mod exploration;
 mod government;
 mod guards;
@@ -61,9 +59,8 @@ mod ferries;
 mod leaders;
 pub mod lifecycle;
 mod presentation;
-pub use presentation::VisualEvent;
-mod output_effects;
 pub use crate::random::GameRng;
+pub use presentation::VisualEvent;
 mod save;
 mod score;
 mod settlement_ferries;
@@ -98,6 +95,7 @@ pub use worklist::WorklistEdit;
 mod environment;
 #[cfg(test)]
 pub(in crate::sim) use environment::terrain_work;
+mod finance;
 mod military;
 mod mobility;
 mod state;
@@ -112,6 +110,8 @@ pub(in crate::sim) use environment::observed_map;
 pub(in crate::sim) use environment::pollution;
 pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
+pub(in crate::sim) use finance::economy;
+pub(in crate::sim) use finance::trade_routes;
 pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
 pub use governor_production::{
     Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
