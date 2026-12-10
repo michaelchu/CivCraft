@@ -1,6 +1,6 @@
 //! Military base construction and effects.
 
-use super::{Simulation, Unit, WorkKind};
+use super::{EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Base {
@@ -11,6 +11,10 @@ pub enum Base {
 }
 
 impl Base {
+    /// Every base kind, in declaration order.
+    pub const ALL: [Self; 4] = [Self::Fort, Self::Fortress, Self::Airstrip, Self::Airbase];
+    pub(in crate::sim) const COUNT: usize = Self::ALL.len();
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Fort => "Fort",
@@ -30,18 +34,41 @@ impl Base {
             _ => None,
         }
     }
-
-    pub(in crate::sim) fn defense_bonus(self) -> i32 {
-        match self {
-            Self::Fort => 50,
-            Self::Fortress => 50,
-            Self::Airstrip => 0,
-            Self::Airbase => 50,
-        }
-    }
 }
 
 impl Simulation {
+    /// The DefendBonus percent the base on (x, y) gives a defender against
+    /// `attacker`, read from the ruleset effect table rather than a private
+    /// copy: `fort_defense`, `fortress_defense`, `airstrip_defense` and
+    /// `airbase_defense` (Fortress = RULE `fortressDefenceBonus` 50). A
+    /// Fortress stands on its Fort and an Airbase on its Airstrip, so the
+    /// evaluator sees both extras, as the effect table models them. It is the
+    /// tile's whole DefendBonus minus that of the same tile without the base,
+    /// so any city effects on the tile cancel out.
+    pub(in crate::sim) fn base_defend_bonus_at(&self, x: i32, y: i32, attacker: UnitKind) -> i32 {
+        let tile = self.tile(x, y);
+        if tile.base.is_none() {
+            return 0;
+        }
+        let mut bare = tile.clone();
+        bare.base = None;
+        let attacker = Unit::new(0, HUMAN, attacker, x, y);
+        let with_base = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
+            self,
+            &attacker,
+            (x, y),
+        )
+        .effect(EffectKind::DefendBonus);
+        let without_base = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
+            self,
+            &attacker,
+            (x, y),
+        )
+        .with_tile_override((x, y), &bare)
+        .effect(EffectKind::DefendBonus);
+        i32::try_from(with_base - without_base).expect("campaign base defense bonus fits in i32")
+    }
+
     pub(crate) fn base_work_time(&self, unit: &Unit, base: Base) -> Option<i32> {
         let tile = self.tile(unit.x, unit.y);
         if unit.transport.is_some()
@@ -136,5 +163,52 @@ mod tests {
             game.update_activities_and_restore();
         }
         assert_eq!(game.tile(x, y).base, Some(Base::Airstrip));
+    }
+
+    /// R1: base defense is the effect table's DefendBonus, not a private
+    /// copy. Fort and Fortress give RULE `fortressDefenceBonus` 50 and do not
+    /// stack (fort_defense excludes a Fortress, which stands on its Fort);
+    /// Airstrip defends only Aerial targets; an Airbase stands on its
+    /// Airstrip. Every value equals what combat applies on the same tile.
+    #[test]
+    fn base_defense_reads_the_effect_table_like_combat() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        let (x, y) = (10, 20);
+        game.tile_mut(x, y).terrain = Terrain::Plains;
+        game.tile_mut(x, y).river = false;
+        let expected = [
+            (Base::Fort, 50, 0),
+            (Base::Fortress, 50, 50),
+            (Base::Airstrip, 0, 50),
+            (Base::Airbase, 50, 100),
+        ];
+        for (base, ground, aerial) in expected {
+            game.tile_mut(x, y).base = Some(base);
+            for (attacker, value) in [(UnitKind::Swordsman, ground), (UnitKind::Bomber, aerial)] {
+                assert_eq!(
+                    game.base_defend_bonus_at(x, y, attacker),
+                    value,
+                    "{base:?} vs {attacker:?}"
+                );
+                assert_eq!(
+                    game.base_defend_bonus_at(x, y, attacker),
+                    game.defend_bonus_against(1, attacker, x, y, None),
+                    "{base:?} vs {attacker:?}: combat disagrees"
+                );
+            }
+        }
+        // City effects on the tile cancel out: only the base is counted.
+        game.create_city(1, x, y);
+        game.cities.last_mut().unwrap().size = 13;
+        game.tile_mut(x, y).base = Some(Base::Fortress);
+        assert_eq!(
+            game.defend_bonus_against(1, UnitKind::Swordsman, x, y, None),
+            150
+        );
+        assert_eq!(game.base_defend_bonus_at(x, y, UnitKind::Swordsman), 50);
+        game.tile_mut(x, y).base = None;
+        assert_eq!(game.base_defend_bonus_at(x, y, UnitKind::Swordsman), 0);
     }
 }

@@ -1,14 +1,17 @@
 //! Aircraft, fuel, airlift, and paradrop rules.
 
 use super::normal_paths::{GotoTask, NormalPaths};
+use crate::rules::engine_rules::BombardDefense;
+
 use super::{
-    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Terrain, Unit, UnitKind, UnitOrder,
-    UnitState, VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation,
-    normal_paths, presentation,
+    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
+    VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation, normal_paths,
+    presentation,
 };
 
 mod aircraft_ai;
 mod paradrop;
+mod refuel;
 
 enum CityBombardTarget {
     Unit(Unit),
@@ -68,44 +71,100 @@ fn bombardable_terrain_improvements(sim: &Simulation, x: i32, y: i32) -> Vec<Pil
     other
 }
 
-fn terrain_bombard_defense(sim: &Simulation, x: i32, y: i32) -> i32 {
+/// Terrain defence percent a bombard target on (x, y) gets: the conquests.biq
+/// TERR `defenseBonus` of the tile (Volcano 80, Marsh 20, ...) plus RULE
+/// `riverDefensiveBonus` on a river. Bases add nothing to bombard defence.
+fn bombard_terrain_defense_pct(sim: &Simulation, x: i32, y: i32) -> i32 {
     let tile = sim.tile(x, y);
-    let terrain_bonus = match tile.terrain {
-        Terrain::Forest | Terrain::Jungle => 25,
-        Terrain::Hills => 50,
-        Terrain::Mountains | Terrain::Volcano => 100,
-        _ => 10,
-    };
-    16 + 16 * terrain_bonus / 100
-        + if tile.base == Some(Base::Fortress) {
-            16 * 25 / 100
+    tile.terrain.defense_bonus()
+        + if tile.river {
+            BombardDefense::CAMPAIGN.river_pct
         } else {
             0
         }
 }
 
-fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: PillageTarget) {
-    sim.tile_mut(x, y).remove_improvement(target);
+/// A terrain improvement outside a city defends as a building: RULE
+/// `buildingDefensiveBonus` 16 × (1 + terrain defence).
+fn terrain_bombard_defense(sim: &Simulation, x: i32, y: i32) -> i32 {
+    BombardDefense::scaled(
+        BombardDefense::CAMPAIGN.building,
+        bombard_terrain_defense_pct(sim, x, y),
+        0,
+    )
 }
 
-fn city_object_bombard_defense(sim: &Simulation, city: &City, attacker: &Unit) -> i32 {
-    let mut defense = terrain_bombard_defense(sim, city.x, city.y)
-        - if sim.tile(city.x, city.y).base == Some(Base::Fortress) {
-            4
-        } else {
-            0
-        };
-    defense += if city.size >= 13 {
-        16
-    } else if city.size >= 7 || city.has_building(crate::rules::Building::CITY_WALLS) {
-        8
+/// RULE town/city/metropolis defence percent for a city of this size; the
+/// steps fall after RULE `maxCity1Size` and `maxCity2Size`.
+fn city_size_bombard_defense_pct(size: i32) -> i32 {
+    let economy = &crate::rules::native::economy().city;
+    let rules = BombardDefense::CAMPAIGN;
+    if size <= economy.town_max_size {
+        rules.town_pct
+    } else if size <= economy.city_max_size {
+        rules.city_pct
     } else {
-        0
-    };
-    if attacker.kind.is_naval() && city.has_building(crate::rules::Building::COASTAL_DEFENSE) {
-        defense += 8;
+        rules.metropolis_pct
     }
-    defense
+}
+
+/// The fortification a bombard against `city` must destroy first, and its
+/// own bombard defence: Walls (BLDG `bombardDefence` 8) only in a town and
+/// only against non-naval bombard, Coastal Fortress (BLDG
+/// `navalBombardDefence` 8) only against naval bombard. They are separate
+/// targets, not bonuses added to the city (AGENTS.md "Bombardment defence").
+/// Walls answer only the BIQ's non-naval `bombardDefence`, which covers land
+/// artillery and aircraft alike.
+fn city_bombard_fortification(
+    city: &City,
+    attacker: UnitKind,
+) -> Option<(crate::rules::Building, i32)> {
+    let rules = BombardDefense::CAMPAIGN;
+    if attacker.is_naval() {
+        city.has_building(crate::rules::Building::COASTAL_DEFENSE)
+            .then_some((
+                crate::rules::Building::COASTAL_DEFENSE,
+                rules.coastal_fortress_naval,
+            ))
+    } else {
+        (city.size <= crate::rules::native::economy().city.town_max_size
+            && city.has_building(crate::rules::Building::CITY_WALLS))
+        .then_some((crate::rules::Building::CITY_WALLS, rules.walls))
+    }
+}
+
+/// Bombard defence of a city's citizen or building target. Walls and Coastal
+/// Fortress defend with their own value; citizens and other buildings with
+/// RULE `citizenDefensiveBonus` / `buildingDefensiveBonus` 16 × (1 + terrain
+/// defence + city-size defence). A shot hits with B / (B + D).
+fn city_object_bombard_defense(
+    sim: &Simulation,
+    city: &City,
+    attacker: UnitKind,
+    target: &CityBombardTarget,
+) -> i32 {
+    let rules = BombardDefense::CAMPAIGN;
+    let base = match *target {
+        CityBombardTarget::Building(_, building) => {
+            if let Some((fortification, defense)) = city_bombard_fortification(city, attacker)
+                && fortification == building
+            {
+                return defense;
+            }
+            rules.building
+        }
+        CityBombardTarget::Population(_) => rules.citizen,
+        CityBombardTarget::Unit(_) => unreachable!("units defend with their combat strength"),
+    };
+    BombardDefense::scaled(
+        base,
+        bombard_terrain_defense_pct(sim, city.x, city.y),
+        city_size_bombard_defense_pct(city.size),
+    )
+}
+
+fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: PillageTarget) {
+    sim.tile_mut(x, y).remove_improvement(target);
 }
 
 /// Actions that take precedence over a bombardment of the same tile.
@@ -125,7 +184,8 @@ impl Simulation {
     }
 
     pub fn aircraft_on_base(&self, unit: &Unit) -> bool {
-        self.refuel_site(unit.owner, unit.x, unit.y) || self.aboard_refueling_transport(unit)
+        self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
+            || self.aboard_refueling_transport(unit)
     }
 
     pub fn observed_air_raid_turn(&self, victim: usize, attacker: usize) -> Option<i32> {
@@ -143,9 +203,7 @@ impl Simulation {
     fn rebase_carrier_at(&self, unit: &Unit, x: i32, y: i32) -> Option<u32> {
         self.tile_units_ordered(x, y)
             .find(|ship| {
-                unit.owner == ship.owner
-                    && ship.kind.can_carry(unit.kind)
-                    && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, unit.kind)
+                self.carrier_refuels(ship, unit.owner, unit.kind)
                     && (unit.transport == Some(ship.id)
                         || self.cargo_count(ship.id) < self.unit_transport_capacity(ship))
             })
@@ -159,14 +217,11 @@ impl Simulation {
         if self.any_unit_at(x, y, |other| unit.owner != other.owner) {
             return false;
         }
-        if self
-            .city_at_cached(x, y)
-            .is_some_and(|city| unit.owner == city.owner)
-        {
+        if self.refuel_city_at(unit.owner, x, y) {
             return true;
         }
         let tile = self.tile(x, y);
-        if matches!(tile.base, Some(Base::Airstrip | Base::Airbase))
+        if self.tile_has_refuel_extra(unit.kind, x, y)
             && tile.known_by[unit.owner]
             && !tile
                 .owner
@@ -208,7 +263,7 @@ impl Simulation {
             .chain(
                 self.units
                     .iter()
-                    .filter(|ship| unit.owner == ship.owner && ship.kind.can_carry(unit.kind))
+                    .filter(|ship| self.carrier_refuels(ship, unit.owner, unit.kind))
                     .map(|ship| (ship.x, ship.y)),
             )
             .filter(|&(x, y)| self.can_rebase_to(unit, x, y))
@@ -226,7 +281,7 @@ impl Simulation {
         if !self.can_rebase_to(&unit, x, y) {
             return false;
         }
-        let target_carrier = if self.refuel_site(unit.owner, x, y) {
+        let target_carrier = if self.refuel_site(unit.owner, unit.kind, x, y) {
             None
         } else {
             let Some(carrier_id) = self.rebase_carrier_at(&unit, x, y) else {
@@ -726,7 +781,7 @@ impl Simulation {
             && unit.moves_left > 0
             && (unit.kind == UnitKind::CruiseMissile
                 || unit.kind.fuel_capacity() == 0
-                || self.refuel_site(unit.owner, unit.x, unit.y)
+                || self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
                 || self.aboard_refueling_transport(unit))
     }
 
@@ -1409,22 +1464,6 @@ impl Simulation {
         value
     }
 
-    pub(in crate::sim) fn refuel_site(&self, owner: usize, x: i32, y: i32) -> bool {
-        self.city_at_cached(x, y)
-            .is_some_and(|city| owner == city.owner)
-            || (matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase))
-                && self.tile(x, y).known_by[owner])
-    }
-
-    fn aboard_refueling_transport(&self, unit: &Unit) -> bool {
-        unit.transport.is_some_and(|id| {
-            self.unit_by_id(id).is_some_and(|ship| {
-                self.ruleset_transport_pair_allowed_fail_closed(ship.kind, unit.kind)
-                    && unit.owner == ship.owner
-            })
-        })
-    }
-
     pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<u32>) {
         let mut done = Vec::new();
         if carrier.moves_left <= 0 {
@@ -1563,6 +1602,10 @@ impl Simulation {
         let city_target = city.as_ref().and_then(|city| {
             if precision {
                 self.choose_precision_city_bombard_target(city)
+            } else if let Some((walls, _)) = city_bombard_fortification(city, attacker.kind) {
+                // Walls or Coastal Fortress stand in front of everything
+                // else in the city until they fall.
+                Some(CityBombardTarget::Building(city.id, walls))
             } else {
                 self.choose_city_bombard_target(city, &raw_targets)
             }
@@ -1678,7 +1721,7 @@ impl Simulation {
             let Some(city) = city.as_ref() else {
                 unreachable!("city bombard target requires its city");
             };
-            let defense = city_object_bombard_defense(self, city, &attacker);
+            let defense = city_object_bombard_defense(self, city, attacker.kind, target);
             for _ in 0..rate {
                 if attack + defense > 0 && self.rand_below(attack + defense) < attack {
                     match *target {
@@ -1911,7 +1954,7 @@ impl Simulation {
             }
             return;
         }
-        let site = self.refuel_site(unit.owner, unit.x, unit.y);
+        let site = self.refuel_site(unit.owner, unit.kind, unit.x, unit.y);
         let refueled = site || self.aboard_refueling_transport(&unit);
         // player_restore_units calls unit_gain_hitpoints before refueling.
         // The same ruleset effects now drive aircraft and other unit recovery.
@@ -1959,7 +2002,7 @@ impl Simulation {
                     !self
                         .tile_units_ordered(x, y)
                         .any(|other| unit.owner != other.owner)
-                        && (self.refuel_site(unit.owner, x, y)
+                        && (self.refuel_site(unit.owner, unit.kind, x, y)
                             || self.boarding_target(&unit, x, y).is_some())
                 });
             if let Some((x, y, _)) = destination
@@ -1969,7 +2012,7 @@ impl Simulation {
                 if let Some(live) = self.unit_by_id(id).cloned() {
                     if (live.x, live.y) == (x, y)
                         && self.boarding_target(&live, x, y).is_some()
-                        && !self.refuel_site(live.owner, x, y)
+                        && !self.refuel_site(live.owner, live.kind, x, y)
                     {
                         self.board_or_deboard(id);
                     }
@@ -1984,8 +2027,8 @@ impl Simulation {
             return;
         };
         let unit = &self.units[index];
-        let refueled =
-            self.refuel_site(unit.owner, unit.x, unit.y) || self.aboard_refueling_transport(unit);
+        let refueled = self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
+            || self.aboard_refueling_transport(unit);
         let unit = &mut self.units[index];
         unit.fuel = if refueled {
             max_fuel

@@ -263,9 +263,17 @@ impl UnitKind {
         self.can_attack_aircraft() || self.air_defense() > 0
     }
 
-    /// Aircraft and missiles are the units that only an anti-air unit counters.
-    pub(in crate::sim) fn is_air_threat(self) -> bool {
-        self.conquests_rule().unit_type == 2 || self.is_missile()
+    /// Conquests BIQ PRTO `unitType` 2 (Air): aircraft and helicopters. The
+    /// BIQ records missiles as land-domain units, so this excludes them.
+    pub(in crate::sim) fn is_air_domain(self) -> bool {
+        self.conquests_rule().unit_type == 2
+    }
+
+    /// The Civ III air-type unit: the Air domain plus missiles. This one
+    /// predicate drives fuel, targetability (only `AttackAir` units reach
+    /// them), the Aerial class flag and anti-air counters.
+    pub(in crate::sim) fn is_air_type(self) -> bool {
+        self.is_air_domain() || self.is_missile()
     }
 
     /// Era of the technology that unlocks this unit; starting units are Ancient.

@@ -420,7 +420,7 @@ impl Simulation {
                 continue;
             }
             if self.movement_cost_for(&unit, x, y).is_some()
-                && (!unit.kind.is_aircraft() || self.refuel_site(unit.owner, x, y))
+                && (!unit.kind.is_aircraft() || self.refuel_site(unit.owner, unit.kind, x, y))
                 && self
                     .cities
                     .iter()

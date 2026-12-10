@@ -47,6 +47,23 @@ impl UnitCapabilities {
     }
 }
 
+/// Freeciv `common/movement.c::can_attack_non_native_hard_reqs`: the class
+/// has `AttackNonNative` and the type lacks `Only_Native_Attack`. The combat
+/// executor (`physical_attack_result`) and every AI/PF attack prediction read
+/// this one definition.
+pub(in crate::sim) fn can_attack_non_native_hard_reqs(kind: UnitKind) -> bool {
+    let capabilities = get(kind);
+    capabilities.has_class_flag(UnitClassFlag::AttackNonNative) && !capabilities.only_native_attack
+}
+
+/// Freeciv `can_attack_non_native`: the hard requirements plus an attack
+/// action. CivCraft's Attack action needs attack strength (the move executor
+/// refuses `unit_attack_strength <= 0`), so a zero-attack Carrier cannot
+/// shore-attack even though its class may.
+pub(in crate::sim) fn can_attack_non_native(kind: UnitKind) -> bool {
+    can_attack_non_native_hard_reqs(kind) && kind.attack_strength() > 0
+}
+
 pub(in crate::sim) fn get(kind: UnitKind) -> &'static UnitCapabilities {
     static RULES: OnceLock<Vec<UnitCapabilities>> = OnceLock::new();
     let table = RULES.get_or_init(|| UnitKind::all().map(derive).collect());
@@ -95,13 +112,19 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         ),
         ("Paratroopers", rule.has_capability(Capability::Paradrop)),
         ("Cant_Fortify", kind.has_flag(UnitFlag::CantFortify)),
+        // Freeciv civ2civ3 `units.ruleset` [unit_submarine] flags
+        // "Only_Native_Attack": the Submarine cannot attack a non-native
+        // (land) tile. Conquests PRTO has no such field, so the Freeciv rule
+        // stands (AGENTS.md authority order 3). The Nuclear Submarine has no
+        // civ2civ3 counterpart and keeps ordinary Sea-class shore attacks.
+        ("Only_Native_Attack", kind == UnitKind::Submarine),
     ] {
         if enabled {
             flags.push(name.to_owned());
         }
     }
     let ground = class.is_ground();
-    let aerial = rule.unit_type == 2 || class == UnitClass::Missile;
+    let aerial = kind.is_air_type();
     let class_flags = [
         (UnitClassFlag::Ground, ground),
         (UnitClassFlag::TerrainSpeed, ground),
@@ -308,5 +331,46 @@ mod single_definition_tests {
         assert!(!UnitKind::Destroyer.can_fortify());
         assert!(!UnitKind::Fighter.can_fortify());
         assert!(UnitKind::Spearman.can_fortify());
+    }
+
+    /// "Civ III air-type unit" has one definition (`UnitKind::is_air_type`):
+    /// fuel, targetability, the Aerial class flag and the advisor's anti-air
+    /// check all read it, so none of them can drift from the others.
+    #[test]
+    fn air_type_drives_fuel_targeting_and_the_aerial_flag() {
+        use crate::sim::action_rules::{
+            unit_can_target_class, unit_class_flag, unit_type_fuel_capacity,
+        };
+        let ground_attacker = UnitKind::Spearman;
+        assert!(
+            !ground_attacker
+                .conquests_rule()
+                .has_capability(Capability::AttackAir)
+        );
+        let mut air_types = 0;
+        for kind in UnitKind::all() {
+            let air = kind.is_air_type();
+            air_types += usize::from(air);
+            assert_eq!(
+                kind.is_air_type(),
+                kind.is_air_domain() || kind.is_missile()
+            );
+            assert_eq!(
+                unit_type_fuel_capacity(kind),
+                Some(u8::from(air)),
+                "{kind:?}"
+            );
+            assert_eq!(
+                unit_can_target_class(ground_attacker, kind),
+                Some(!air),
+                "{kind:?}"
+            );
+            assert_eq!(unit_class_flag(kind, "Aerial").unwrap(), air, "{kind:?}");
+        }
+        assert!(air_types > 0);
+        // Missiles are land-domain in the BIQ but still air-type units.
+        assert!(UnitKind::CruiseMissile.is_air_type());
+        assert!(!UnitKind::CruiseMissile.is_air_domain());
+        assert!(UnitKind::Helicopter.is_air_domain());
     }
 }

@@ -388,12 +388,11 @@ impl NormalPaths {
         let Some(base) = sim.tile(x, y).base else {
             return false;
         };
-        let rules = MovementRules::campaign();
-        let class = rules
-            .unit_class_for_kind(kind)
-            .expect("selected C2C3 unit class");
-        rules
-            .extra_is_native_to_class(base.extra_rule_name(), class)
+        MovementRules::campaign()
+            .extra_is_native_to_class(
+                base.extra_rule_name(),
+                MovementRules::campaign_unit_class(kind),
+            )
             .expect("selected C2C3 base extra nativity")
     }
 
@@ -1255,9 +1254,12 @@ mod selected_rules_tests {
         assert_eq!(map.scope(&sim, target.0, target.1, CITY).0 & CITY, 0);
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
+    /// Freeciv `common/map.c::is_safe_ocean` walks `adjc_iterate`, every
+    /// adjacent tile, so each of CivCraft's eight neighbours (including the
+    /// X-wrap seam) can make a water tile safe on its own. PF coast-strict
+    /// scope reads the same helper, so the two cannot disagree again.
     #[test]
-    fn safe_ocean_uses_ruleset_flags_and_six_way_x_wrap_neighbors() {
+    fn safe_ocean_uses_ruleset_flags_and_all_eight_x_wrap_neighbors() {
         let mut sim = world();
         let rules = MovementRules::campaign();
         let unsafe_terrain = [Terrain::Sea, Terrain::Ocean, Terrain::Lake]
@@ -1272,34 +1274,47 @@ mod selected_rules_tests {
             })
             .expect("C2C3 has an unsafe-coast terrain");
         sim.flatten_terrain(unsafe_terrain);
+        // Keep the sea-hazard rule (a separate check in PF scope) out of the
+        // way: Navigation makes Sea and Ocean safe for this owner's ships.
+        sim.players[HUMAN]
+            .known
+            .push(super::super::Tech::NAVIGATION);
         let id = sim.spawn_unit(HUMAN, UnitKind::Galley, 0, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         assert!(!sim.safe_ocean_at(actor.x, actor.y, None));
 
-        let diagonal_only = sim
-            .map_wrap
-            .eight_way_neighbor(actor.x, actor.y, 2)
-            .unwrap();
-        sim.tile_mut(diagonal_only.0, diagonal_only.1).terrain = Terrain::Grassland;
-        assert!(
-            !sim.safe_ocean_at(actor.x, actor.y, None),
-            "C2C3 ISO|HEX coast adjacency excludes CivCraft's two diagonal steps"
+        let mut map = NormalPaths::new(
+            &sim,
+            &actor,
+            Style::Default,
+            TilePolicy::Default,
+            true,
+            false,
         );
+        map.coast_strict = true;
+        assert!(!map.scope_native_tile(&sim, actor.kind, actor.x, actor.y));
 
-        let cardinal = sim
-            .map_wrap
-            .eight_way_neighbor(actor.x, actor.y, 1)
-            .unwrap();
-        sim.tile_mut(cardinal.0, cardinal.1).terrain = Terrain::Grassland;
-        assert!(sim.safe_ocean_at(actor.x, actor.y, None));
-
-        sim.tile_mut(cardinal.0, cardinal.1).terrain = unsafe_terrain;
-        let seam_cardinal = sim
-            .map_wrap
-            .eight_way_neighbor(actor.x, actor.y, 7)
-            .unwrap();
-        assert_eq!(seam_cardinal.0, sim.map_wrap.width() - 1);
-        sim.tile_mut(seam_cardinal.0, seam_cardinal.1).terrain = Terrain::Grassland;
-        assert!(sim.safe_ocean_at(actor.x, actor.y, None));
+        let mut seam_neighbors = 0;
+        for direction in 0..super::super::topology::EIGHT_WAY_DIRS.len() {
+            let neighbor = sim
+                .map_wrap
+                .eight_way_neighbor(actor.x, actor.y, direction)
+                .unwrap();
+            if neighbor.0 == sim.map_wrap.width() - 1 {
+                seam_neighbors += 1;
+            }
+            sim.tile_mut(neighbor.0, neighbor.1).terrain = Terrain::Grassland;
+            assert!(
+                sim.safe_ocean_at(actor.x, actor.y, None),
+                "direction {direction} alone makes the tile safe"
+            );
+            assert!(
+                map.scope_native_tile(&sim, actor.kind, actor.x, actor.y),
+                "PF coast-strict scope agrees for direction {direction}"
+            );
+            sim.tile_mut(neighbor.0, neighbor.1).terrain = unsafe_terrain;
+        }
+        assert_eq!(seam_neighbors, 3, "the X-wrap seam neighbours are covered");
+        assert!(!sim.safe_ocean_at(actor.x, actor.y, None));
     }
 }

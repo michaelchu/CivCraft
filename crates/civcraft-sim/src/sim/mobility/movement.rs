@@ -260,8 +260,10 @@ impl Simulation {
             // budget; mission radius is governed by operational_range/rebase_range.
             return fragments;
         }
-        if unit.kind.conquests_rule().unit_type == 2 {
-            // Missiles and helicopters execute within their source range.
+        if unit.kind.is_air_domain() {
+            // Air-domain units that are not fixed-wing (helicopters) execute
+            // within their source range. Missiles are land-domain in the BIQ
+            // and keep their unit move rate here.
             return unit.kind.operational_range().max(1) * fragments;
         }
         let (_, class) = MovementRules::campaign_unit_movement_data(unit.kind);
@@ -412,6 +414,34 @@ impl Simulation {
         restricted: bool,
         ignores_terrain: bool,
     ) -> bool {
+        self.river_crossing_penalty_applies_to_step(
+            unit,
+            self.tile(from.0, from.1),
+            self.tile(to.0, to.1),
+            || {
+                (0..super::topology::EIGHT_WAY_DIRS.len())
+                    .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
+            },
+            restricted,
+            ignores_terrain,
+        )
+    }
+
+    /// The one rule for "crossing a river ends the move", shared by live
+    /// moves, PF costs and worker route plans. A road on both banks bridges
+    /// the river once the owner knows Engineering (Conquests Civilopedia
+    /// `TECH_Engineering`: "Roads now bridge rivers"), unless the step is
+    /// restricted by an enemy's territory. Callers clamp the step to the
+    /// moves left at that point.
+    fn river_crossing_penalty_applies_to_step(
+        &self,
+        unit: &Unit,
+        source: &Tile,
+        dest: &Tile,
+        direction: impl FnOnce() -> Option<usize>,
+        restricted: bool,
+        ignores_terrain: bool,
+    ) -> bool {
         if ignores_terrain
             || unit.kind.has_marine_attack()
             || unit.kind.is_aircraft()
@@ -419,15 +449,11 @@ impl Simulation {
         {
             return false;
         }
-        let source = self.tile(from.0, from.1);
-        let dest = self.tile(to.0, to.1);
         if source.terrain.is_water() || dest.terrain.is_water() {
             return false;
         }
         let crosses_river = if source.river_edges != 0 || dest.river_edges != 0 {
-            (0..8)
-                .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
-                .is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
+            direction().is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
         } else {
             source.river || dest.river
         };
@@ -488,12 +514,21 @@ impl Simulation {
         )
     }
 
+    /// The cost of one worker-route step. `remaining` is the moves the unit
+    /// has left when it reaches `from` on the route; a river crossing spends
+    /// all of them, exactly as a live move spends `moves_left`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The indexed route step carries the route state a live move reads from the unit."
+    )]
     pub(in crate::sim) fn worker_route_step_cost(
         &self,
+        unit: &Unit,
         from: usize,
         to: usize,
         direction: usize,
         war_mask: u64,
+        remaining: i32,
         profile: &WorkerRouteMovementProfile,
     ) -> i32 {
         let source = &self.tiles[from];
@@ -510,18 +545,15 @@ impl Simulation {
             restricted,
             profile.step.ignores_terrain,
         );
-        if !profile.step.ignores_terrain
-            && !source.terrain.is_water()
-            && !destination.terrain.is_water()
-        {
-            let crosses_river = if source.river_edges != 0 || destination.river_edges != 0 {
-                (source.river_edges & (1 << direction)) != 0
-            } else {
-                source.river || destination.river
-            };
-            if crosses_river {
-                cost = cost.max(campaign_move_fragments());
-            }
+        if self.river_crossing_penalty_applies_to_step(
+            unit,
+            source,
+            destination,
+            || Some(direction),
+            restricted,
+            profile.step.ignores_terrain,
+        ) {
+            cost = cost.max(remaining);
         }
         cost
     }
@@ -628,36 +660,43 @@ impl Simulation {
             })
     }
 
+    /// Freeciv `common/map.c::is_cardinal_dir`: "Cardinal directions are
+    /// those in which adjacent tiles share an edge not just a vertex." On
+    /// CivCraft's staggered Civ III square grid those are the four diagonal
+    /// steps of [`EIGHT_WAY_DIRS`](super::topology::EIGHT_WAY_DIRS) (NE, SE,
+    /// SW, NW: 1, 3, 5, 7), the same edges mapgen's river tracer uses for
+    /// Freeciv's square-grid cardinals. The two-straight-step directions share
+    /// only a corner. The earlier six-way rule (all but 2 and 6) came from
+    /// civ2civ3's ISO|HEX server default, which does not describe this grid.
     pub(in crate::sim) fn movement_direction_is_cardinal(direction: usize) -> bool {
-        !matches!(direction, 2 | 6)
+        matches!(direction, 1 | 3 | 5 | 7)
     }
 
-    /// Freeciv `is_safe_ocean`: an adjacent known tile must not carry the
-    /// selected C2C3 UnsafeCoast terrain flag. `observer=None` uses live map
-    /// state; observer-scoped checks use that player's stored observation.
+    /// Freeciv `common/map.c::is_safe_ocean`: some adjacent known tile must
+    /// not carry the selected C2C3 UnsafeCoast terrain flag. Freeciv walks
+    /// `adjc_iterate`, every adjacent tile, so all eight CivCraft neighbours
+    /// count. `observer=None` uses live map state; observer-scoped checks use
+    /// that player's stored observation, where an unknown tile (Freeciv's
+    /// `T_UNKNOWN`) never counts as safe. Movement, PF scope and combat
+    /// existence/survival all read this one helper.
     pub(in crate::sim) fn safe_ocean_at(&self, x: i32, y: i32, observer: Option<usize>) -> bool {
         let rules = MovementRules::campaign();
-        self.map_wrap
-            .eight_way_neighbors(x, y)
-            .filter(|&(nx, ny)| self.movement_is_cardinal((x, y), (nx, ny)))
-            .any(|(nx, ny)| {
-                let tile = match observer {
-                    Some(owner) => self.known_tile_for(owner, nx, ny),
-                    None => Some(self.tile(nx, ny)),
-                };
-                tile.is_some_and(|tile| {
-                    match rules.terrain_has_flag(
-                        tile.terrain,
-                        super::movement_rules::TerrainFlag::UnsafeCoast,
-                    ) {
-                        Ok(unsafe_coast) => !unsafe_coast,
-                        Err(super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => {
-                            false
-                        }
-                        Err(error) => panic!("invalid selected C2C3 coast data: {error:?}"),
-                    }
-                })
+        self.map_wrap.eight_way_neighbors(x, y).any(|(nx, ny)| {
+            let tile = match observer {
+                Some(owner) => self.known_tile_for(owner, nx, ny),
+                None => Some(self.tile(nx, ny)),
+            };
+            tile.is_some_and(|tile| {
+                match rules.terrain_has_flag(
+                    tile.terrain,
+                    super::movement_rules::TerrainFlag::UnsafeCoast,
+                ) {
+                    Ok(unsafe_coast) => !unsafe_coast,
+                    Err(super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
+                    Err(error) => panic!("invalid selected C2C3 coast data: {error:?}"),
+                }
             })
+        })
     }
 
     fn class_can_occupy_city(&self, kind: UnitKind) -> bool {
@@ -1199,10 +1238,9 @@ impl Simulation {
                     MoveResult::Blocked
                 };
             }
-            // Sea-class warships may attack a non-native tile without entering it.
-            None if unit.kind.is_naval()
-                && unit.kind != UnitKind::Submarine
-                && unit.kind.is_military()
+            // Units that may attack non-native tiles (Sea-class warships;
+            // `can_attack_non_native`) attack without entering the tile.
+            None if super::native_unit_rules::can_attack_non_native(unit.kind)
                 && self.best_defender_id(&unit, nx, ny).is_some() =>
             {
                 MovementRules::campaign().move_fragments()
@@ -1223,7 +1261,6 @@ impl Simulation {
             }
             if self.unit_attack_strength(&unit) <= 0
                 || unit.kind.is_nuclear_weapon()
-                || (unit.kind == UnitKind::Submarine && !self.tile(nx, ny).terrain.is_water())
                 || (unit.transport.is_some()
                     && !(unit.kind.is_missile() || unit.kind.has_marine_attack()))
             {

@@ -15,7 +15,7 @@ impl Simulation {
         let mut best_cost = i32::MAX;
         // Only units that can answer aircraft and missiles counter them;
         // a ground defender is never the answer to an air attacker.
-        let versus_air = attacker.kind.is_air_threat();
+        let versus_air = attacker.kind.is_air_type();
         let candidates = self.buildable_units(
             city,
             UnitKind::simple_military()

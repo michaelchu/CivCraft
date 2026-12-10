@@ -344,7 +344,15 @@ fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
                 };
                 let to = game.map_wrap.index(x, y);
                 assert_eq!(
-                    game.worker_route_step_cost(from, to, direction, war_mask, &profile),
+                    game.worker_route_step_cost(
+                        &worker,
+                        from,
+                        to,
+                        direction,
+                        war_mask,
+                        worker.moves_left,
+                        &profile
+                    ),
                     game.raw_move_cost_for(&worker, x, y),
                     "direction {direction}, pact {pact:?}, from row {}",
                     worker.y,
@@ -352,6 +360,70 @@ fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
             }
         }
     }
+}
+
+/// Route plans and live moves share one river-crossing rule: an edge crossing
+/// spends the moves left, unless a road on both banks is bridged by
+/// Engineering (Conquests Civilopedia `TECH_Engineering`: "Roads now bridge
+/// rivers") outside an enemy's territory. The old route copy had no Engineering
+/// exemption and spent one move point instead of the moves left.
+#[test]
+fn worker_route_river_crossing_matches_live_moves() {
+    let mut game = game();
+    for tile in &mut game.tiles {
+        tile.river_edges = 0;
+    }
+    let start = (10, 20);
+    let direction = 1;
+    let dest = game
+        .map_wrap
+        .eight_way_neighbor(start.0, start.1, direction)
+        .unwrap();
+    game.tile_mut(start.0, start.1).river_edges |= 1 << direction;
+    game.tile_mut(dest.0, dest.1).river_edges |= 1 << 5;
+    let from = game.map_wrap.index(start.0, start.1);
+    let to = game.map_wrap.index(dest.0, dest.1);
+    // A two-move unit shows the clamp is the moves left, not one move point.
+    let id = game.spawn_unit(1, UnitKind::Cavalry, start.0, start.1);
+    let unit = game.unit_by_id(id).unwrap().clone();
+    assert!(unit.moves_left > MOVE_FRAGMENTS);
+    let profile = game.worker_route_movement_profile(unit.kind);
+    let route_cost = |game: &Simulation| {
+        let (_, war_mask, _) = game.pact_masks(unit.owner);
+        game.worker_route_step_cost(
+            &unit,
+            from,
+            to,
+            direction,
+            war_mask,
+            unit.moves_left,
+            &profile,
+        )
+    };
+    let assert_matches_live = |game: &Simulation, case: &str| {
+        assert_eq!(
+            route_cost(game),
+            game.raw_move_cost_for(&unit, dest.0, dest.1),
+            "{case}"
+        );
+    };
+
+    assert_eq!(route_cost(&game), unit.moves_left);
+    assert_matches_live(&game, "unbridged crossing");
+
+    game.tile_mut(start.0, start.1).road = true;
+    game.tile_mut(dest.0, dest.1).road = true;
+    assert_eq!(route_cost(&game), unit.moves_left);
+    assert_matches_live(&game, "roads without Engineering");
+
+    game.players[1].known.push(Tech::ENGINEERING);
+    assert!(route_cost(&game) < unit.moves_left);
+    assert_matches_live(&game, "roads bridged by Engineering");
+
+    game.tile_mut(dest.0, dest.1).owner = Some(HUMAN);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    assert_eq!(route_cost(&game), unit.moves_left);
+    assert_matches_live(&game, "enemy territory restricts the bridge");
 }
 
 #[test]

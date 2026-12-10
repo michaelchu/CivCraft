@@ -774,7 +774,10 @@ impl Simulation {
         // daisettler.c preserves integer division order, including its float
         // defense tie-breaker and integer per-tile growth rounding.
         let mut defense = 10 + tile.terrain.defense_bonus() / 10;
-        defense += defense * tile.base.map_or(0, |base| base.defense_bonus()) / 100;
+        // daisettler.c adds each extra's defense; CivCraft's bases defend
+        // through effect-table DefendBonus, so read those for a Ground
+        // attacker (the class fort_defense and fortress_defense address).
+        defense += defense * self.base_defend_bonus_at(x, y, crate::sim::UnitKind::Warrior) / 100;
         total += 100.0 / (total + 1.0) * (100 / defense * settings.defense_emphasis) as f32;
         if self
             .map_wrap
