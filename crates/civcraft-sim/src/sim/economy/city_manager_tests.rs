@@ -185,12 +185,12 @@ fn military_police_require_an_attacking_unit_and_only_work_in_its_city() {
     let mut city = game.cities[0].clone();
     city.size = 6;
     city.specialists = [0; 3];
-    assert_eq!(game.city_feelings_after_effects(&city, 0).1, 2);
+    assert_eq!(game.city_feelings_after_effects(&city, 0).1, 4);
     let civilian = game.spawn_unit(1, UnitKind::Settler, 12, 24);
     assert!(!UnitKind::Settler.is_military());
-    assert_eq!(game.city_feelings(&city, 0).1, 2);
+    assert_eq!(game.city_feelings(&city, 0).1, 4);
     let warrior = game.spawn_unit(1, UnitKind::Warrior, 12, 24);
-    assert_eq!(game.city_feelings(&city, 0).1, 1);
+    assert_eq!(game.city_feelings(&city, 0).1, 3);
     for unit in game
         .units
         .iter_mut()
@@ -198,11 +198,11 @@ fn military_police_require_an_attacking_unit_and_only_work_in_its_city() {
     {
         (unit.x, unit.y) = sea;
     }
-    assert_eq!(game.city_feelings(&city, 0).1, 2);
+    assert_eq!(game.city_feelings(&city, 0).1, 4);
     game.players[1].government = Government::DEMOCRACY;
     assert_eq!(
         game.city_feelings(&city, 0).1,
-        2,
+        4,
         "Democracy has no military police"
     );
 }
@@ -478,10 +478,8 @@ fn city_manager_equal_specialist_fitness_uses_native_output_lexicographic_order(
         .map(|(_, _, x, y)| (x, y))
         .collect();
     let result = game.city_manager_result(&city, &occupied);
-    // Both specialists yield3 after50% bonuses, with estimated fitness6.
-    // Equal depth then output order Food,Shield,Trade,Gold,Luxury,Science
-    // places taxmen before scientists; DFS retains the first equal leaf.
-    assert_eq!(result.specialists, [0, 3, 0]);
+    // Conquests: Scientist yields 3 science (4.5 with Library) while Taxman yields 2 gold (3 with Marketplace).
+    assert_eq!(result.specialists, [3, 0, 0]);
 }
 
 #[test]

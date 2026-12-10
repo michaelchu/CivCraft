@@ -266,6 +266,9 @@ pub struct City {
     /// Citizens refusing to work after a capture, by nationality.
     #[serde(default)]
     pub(in crate::sim) resisters: Vec<(usize, i32)>,
+    /// Conquests specialists beyond the original 3: `[policemen, civil_engineers]`.
+    #[serde(default)]
+    pub(in crate::sim) extra_specialists: [i32; 2],
 }
 
 impl City {
@@ -291,6 +294,7 @@ impl City {
             confused_citizens: 0,
             drafts: Vec::new(),
             resisters: Vec::new(),
+            extra_specialists: [0; 2],
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),

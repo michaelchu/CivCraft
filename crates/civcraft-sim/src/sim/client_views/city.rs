@@ -93,7 +93,7 @@ impl Simulation {
                     can_assign: !governor.active
                         && !is_city
                         && (worked
-                            || (city.specialists.iter().any(|&n| n > 0)
+                            || (city.total_specialists() > 0
                                 && self.can_assign_city_tile(city, x, y))),
                     yields: tile.map_or((0, 0, 0), |tile| {
                         self.ruleset_city_tile_yields(

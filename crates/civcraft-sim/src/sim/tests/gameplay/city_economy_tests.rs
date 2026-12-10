@@ -270,7 +270,8 @@ impl Simulation {
         scratch.create_city(1, 12, 24);
         let mut city = scratch.cities[0].clone();
         city.size = 6;
-        city.buildings.push(Building::TEMPLE);
+        city.buildings
+            .extend([Building::TEMPLE, Building::COLOSSEUM]);
         scratch.players[1].known.push(Tech::MYSTICISM);
         city.worked_tiles.clear();
         city.specialists = [6, 0, 0];
@@ -293,4 +294,71 @@ impl Simulation {
         assert!(arranged.worked_tiles != city.worked_tiles);
         assert_eq!(arranged.worked_tiles, expected);
     }
+}
+
+#[test]
+fn conquests_specialists_and_corruption_waste() {
+    use super::*;
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.cities[0].size = 6;
+    game.players[HUMAN].government = Government::REPUBLIC;
+    game.players[HUMAN].rates = [50, 50, 0];
+
+    // Scientist +3 science, Tax Collector +2 gold, Entertainer +1 luxury.
+    game.cities[0].specialists = [1, 1, 1];
+    let trade = game.city_trade(&game.cities[0], 0);
+    assert_eq!(trade, [3, 2, 1]);
+
+    // Distant city suffers corruption/waste; Policeman reduces both by 1;
+    // Civil Engineer adds +2 shields toward buildings/wonders, not units.
+    game.create_city(HUMAN, 35, 35);
+    game.cities[1].size = 6;
+    game.cities[1].production = Production::Unit(UnitKind::Warrior);
+    let base_shields =
+        game.city_output_after_bonus(&game.cities[1], 10, "Shield", Government::REPUBLIC, None);
+    let base_trade =
+        game.city_output_after_bonus(&game.cities[1], 10, "Trade", Government::REPUBLIC, None);
+    assert!(base_shields < 10 && base_trade < 10);
+    // Food has no waste in Conquests.
+    assert_eq!(
+        game.city_output_after_bonus(&game.cities[1], 10, "Food", Government::REPUBLIC, None),
+        10
+    );
+
+    // Assign 1 Policeman (index 3) and 1 Civil Engineer (index 4).
+    assert!(game.apply(Command::Specialist {
+        city_id: game.cities[1].id,
+        index: 3,
+        delta: 1,
+    }));
+    assert!(game.apply(Command::Specialist {
+        city_id: game.cities[1].id,
+        index: 4,
+        delta: 1,
+    }));
+    assert_eq!(
+        game.city_output_after_bonus(&game.cities[1], 10, "Trade", Government::REPUBLIC, None),
+        base_trade + 1
+    );
+    // Civil Engineer does not boost units.
+    assert_eq!(
+        game.city_output_after_bonus(&game.cities[1], 10, "Shield", Government::REPUBLIC, None),
+        base_shields + 1
+    );
+    // Civil Engineer adds +2 shields toward buildings.
+    game.cities[1].production = Production::Building(Building::GRANARY);
+    assert_eq!(
+        game.city_output_after_bonus(&game.cities[1], 10, "Shield", Government::REPUBLIC, None),
+        base_shields + 3
+    );
+
+    // Courthouse & Police Station reduce corruption/waste further.
+    game.cities[1].buildings.push(Building::COURTHOUSE);
+    let with_court =
+        game.city_output_after_bonus(&game.cities[1], 20, "Trade", Government::REPUBLIC, None);
+    game.cities[1].buildings.push(Building::POLICE_STATION);
+    let with_police =
+        game.city_output_after_bonus(&game.cities[1], 20, "Trade", Government::REPUBLIC, None);
+    assert!(with_police >= with_court);
 }

@@ -255,6 +255,7 @@ fn routine_settler_rush_requires_no_war_preparation_and_enough_population() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.create_city(1, 20, 20);
+    game.cities[0].buildings.push(Building::HANGING_GARDENS);
     game.turn += 1;
     game.cities[0].production = Production::Unit(UnitKind::Settler);
     game.cities[0].shields = 1;
@@ -282,10 +283,11 @@ fn routine_settler_rush_requires_no_war_preparation_and_enough_population() {
     game.ai.memory.war_plans.remove(&(1, HUMAN));
     let price = game.rush_cost(&game.cities[0]).unwrap();
     let reserve = game.ai_gold_reserve(1);
-    game.players[1].gold = price + reserve;
+    let upkeep = game.building_upkeep(&game.cities[0]);
+    game.players[1].gold = price + reserve + upkeep;
     game.spend_ai_defense_gold(1);
     assert!(game.cities[0].bought_production);
-    assert_eq!(game.players[1].gold, reserve);
+    assert_eq!(game.players[1].gold, reserve + upkeep);
 }
 
 #[test]
@@ -307,6 +309,7 @@ fn city_output_priorities_raise_the_bid_for_a_library_technology() {
         .collect();
     let no_cities = game.tech_sell_price(HUMAN, 1, literature).unwrap();
     game.create_city(1, 20, 20);
+    game.cities[0].buildings.push(Building::HANGING_GARDENS);
     game.cities.last_mut().unwrap().size = 3;
     game.cities.last_mut().unwrap().specialists = [0; 3];
     game.reconcile_city_workers();

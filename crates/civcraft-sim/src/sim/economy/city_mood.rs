@@ -187,13 +187,15 @@ impl CityMoodProfile {
         let unhappy = final_stage.unhappy + self.temporarily_unhappy;
         let happy = final_stage.happy;
         let angry = final_stage.angry;
+        let working = (self.size - (specialists_total + self.resisting).clamp(0, self.size)).max(0);
+        let content = (working - happy - unhappy - angry).max(0);
         (
             happy < unhappy + 2 * angry,
             self.size >= self.celebrate_size_limit
                 && unhappy == 0
                 && angry == 0
                 && self.resisting == 0
-                && happy >= (self.size + 1) / 2,
+                && happy >= content,
         )
     }
 }
@@ -211,13 +213,16 @@ impl Simulation {
 
     pub(in crate::sim) fn city_mood(&self, city: &City, luxury: i32) -> (bool, bool) {
         let (happy, unhappy, angry) = self.city_feelings(city, luxury);
+        let working =
+            (city.size - (city.total_specialists() + city.resisting()).clamp(0, city.size)).max(0);
+        let content = (working - happy - unhappy - angry).max(0);
         (
             happy < unhappy + 2 * angry,
             city.size >= ruleset::CityEconomySettings::campaign().celebrate_size_limit
                 && unhappy == 0
                 && angry == 0
                 && city.resisting() == 0
-                && happy >= (city.size + 1) / 2,
+                && happy >= content,
         )
     }
 
@@ -522,7 +527,7 @@ impl Simulation {
         religious_content: i32,
     ) -> CitizenFeelingStages {
         let profile = self.city_mood_profile_with_content(city, martial_enabled, religious_content);
-        profile.evaluate_stages(city.specialists.iter().sum(), luxury)
+        profile.evaluate_stages(city.total_specialists(), luxury)
     }
 
     /// Citizens lifted by the different luxuries on the city's trade network.
@@ -535,36 +540,12 @@ impl Simulation {
         luxury_faces(luxuries as i32, city.has_building(Building::MARKETPLACE))
     }
 
-    pub(super) fn city_base_content(&self, city: &City, government: Government) -> i32 {
-        let difficulty = if self.players[city.owner].ai {
-            0
+    pub(super) fn city_base_content(&self, city: &City, _government: Government) -> i32 {
+        if self.players[city.owner].ai {
+            2
         } else {
-            self.game_rules.difficulty.handicaps().human_content
-        };
-        difficulty + self.government_base_content(city, government)
-    }
-
-    fn government_base_content(&self, city: &City, government: Government) -> i32 {
-        let effect = |kind: EffectKind| {
-            self.city_rule_effect(city, kind, None, None, None, false, government, None)
-        };
-        let city_count = self
-            .cities
-            .iter()
-            .filter(|other| other.owner == city.owner)
-            .count() as i32;
-        let base = effect(EffectKind::CityUnhappySize);
-        let empire_base = effect(EffectKind::EmpireSizeBase);
-        let empire_step = effect(EffectKind::EmpireSizeStep);
-        if empire_base + empire_step <= 0 || city_count <= empire_base {
-            return base;
+            (2 + self.game_rules.difficulty.handicaps().human_content).max(0)
         }
-        base - 1
-            - if empire_step > 0 {
-                (city_count - empire_base - 1) / empire_step
-            } else {
-                0
-            }
     }
 }
 
@@ -727,5 +708,45 @@ mod celebration_tests {
         game.cities[0].size = 5;
         assert!(game.apply(Command::EndTurn));
         assert_eq!(reports(&mut game), [true]);
+    }
+
+    #[test]
+    fn conquests_difficulty_content_luxury_cost_and_wltkd_rules() {
+        use crate::rules::game_rules::Difficulty;
+        let expected = [
+            (Difficulty::Chieftain, 4),
+            (Difficulty::Warlord, 3),
+            (Difficulty::Regent, 2),
+            (Difficulty::Monarch, 2),
+            (Difficulty::Emperor, 1),
+            (Difficulty::Demigod, 1),
+            (Difficulty::Deity, 1),
+            (Difficulty::Sid, 1),
+        ];
+        for (diff, content) in expected {
+            let mut game = city_of(6);
+            game.game_rules.difficulty = diff;
+            assert_eq!(
+                game.city_base_content(&game.cities[0], Government::DESPOTISM),
+                content
+            );
+        }
+
+        // happy_cost = 1: 1 luxury commerce makes 1 content citizen happy.
+        let game = city_of(2);
+        assert_eq!(game.city_feelings(&game.cities[0], 1), (1, 0, 0));
+
+        // WLTKD requires happy >= content among working citizens (specialists excluded).
+        let mut wltkd = city_of(7);
+        wltkd.cities[0].buildings.push(Building::COLOSSEUM);
+        wltkd.cities[0].specialists = [0, 0, 1]; // 6 working citizens: 2 base content + 2 colosseum = 4 content, 2 unhappy -> need 4 lux?
+        // Actually with 2 base content + 2 colosseum = 4 content, 2 unhappy: 3 luxury -> 2 happy + 1 content + 2 unhappy (not WLTKD).
+        // With Temple (+1 content) + Colosseum (+2 content) + 3 luxury: 6 working = 3 happy + 3 content -> WLTKD!
+        wltkd.cities[0].buildings.push(Building::TEMPLE);
+        // Size 7 with 1 specialist = 6 working citizens; base_content 2 - 1 = 1 content, 5 unhappy.
+        // Temple (+1 content) + Colosseum (+2 content) + 5 luxury -> 3 happy, 3 content, 0 unhappy (WLTKD).
+        // With 4 luxury -> 2 happy, 4 content, 0 unhappy (no WLTKD).
+        assert!(wltkd.city_mood(&wltkd.cities[0], 5).1);
+        assert!(!wltkd.city_mood(&wltkd.cities[0], 4).1);
     }
 }

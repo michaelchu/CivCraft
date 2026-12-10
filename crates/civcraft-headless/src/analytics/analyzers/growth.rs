@@ -104,6 +104,8 @@ mod tests {
                     scientists: 0,
                     taxmen: 0,
                     entertainers: 0,
+                    policemen: 0,
+                    civil_engineers: 0,
                 },
                 worked_tiles: vec![],
                 growth_status: "food_accumulating",

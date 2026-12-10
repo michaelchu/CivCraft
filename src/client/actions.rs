@@ -482,7 +482,7 @@ impl Game {
             UiAction::CycleSpecialist(id, job) => {
                 // Back to the land first, so that the new job takes them off it.
                 self.perform_action(UiAction::Specialist(id, job, -1));
-                self.perform_action(UiAction::Specialist(id, (job + 1) % 3, 1));
+                self.perform_action(UiAction::Specialist(id, (job + 1) % 5, 1));
             }
             UiAction::AskSellBuilding(building) => self.city_panel.pending_sale = Some(building),
             UiAction::CloseSaleQuestion => self.city_panel.pending_sale = None,

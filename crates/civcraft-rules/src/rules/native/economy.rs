@@ -54,8 +54,8 @@ pub fn economy() -> &'static EconomyCatalog {
             city: NativeCityEconomy {
                 city_min_distance: 3,
                 food_cost: 2,
-                happy_cost: 2,
-                granary_food_initial: vec![20, 20, 20, 20, 20, 30, 30, 40],
+                happy_cost: 1,
+                granary_food_initial: vec![20, 20, 20, 20, 20, 20, 40, 40, 40, 40, 40, 40, 60],
                 granary_food_increment: 0,
                 foodbox_percent: 100,
                 output_granularity: 1,

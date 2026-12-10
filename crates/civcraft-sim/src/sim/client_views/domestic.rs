@@ -11,6 +11,8 @@ pub enum Citizen {
     Entertainer,
     Scientist,
     Taxman,
+    Policeman,
+    CivilEngineer,
     /// A citizen of this civilization who will not work for the captor.
     Resister(usize),
 }
@@ -89,6 +91,8 @@ impl Simulation {
                 let happy = happy.clamp(0, working - angry - unhappy);
                 let content = working - happy - unhappy - angry;
                 let [scientists, taxmen, entertainers] = city.specialists;
+                let policemen = city.policemen();
+                let civil_engineers = city.civil_engineers();
                 let resisters = city.resister_cohorts().flat_map(|(nation, count)| {
                     std::iter::repeat_n(Citizen::Resister(nation), count.max(0) as usize)
                 });
@@ -100,6 +104,8 @@ impl Simulation {
                     (Citizen::Entertainer, entertainers),
                     (Citizen::Scientist, scientists),
                     (Citizen::Taxman, taxmen),
+                    (Citizen::Policeman, policemen),
+                    (Citizen::CivilEngineer, civil_engineers),
                 ]
                 .into_iter()
                 .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize));

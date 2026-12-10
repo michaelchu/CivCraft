@@ -83,6 +83,8 @@ pub struct Specialists {
     pub scientists: i32,
     pub taxmen: i32,
     pub entertainers: i32,
+    pub policemen: i32,
+    pub civil_engineers: i32,
 }
 #[derive(Clone, Serialize)]
 pub struct TileYield {
@@ -267,6 +269,8 @@ impl Simulation {
                         scientists: city.specialists[0],
                         taxmen: city.specialists[1],
                         entertainers: city.specialists[2],
+                        policemen: city.policemen(),
+                        civil_engineers: city.civil_engineers(),
                     },
                     worked_tiles: city
                         .worked_tiles
