@@ -472,7 +472,7 @@ mod tests {
             .iter_mut()
             .find(|unit| unit.id == id)
             .unwrap()
-            .veteran_level = level;
+            .set_veteran_level(level);
         id
     }
 
