@@ -335,7 +335,8 @@ impl Game {
             if self.play.selection.unit == Some(id) {
                 self.presentation.unit_audio.pending_sound_unit = Some(id);
             }
-            self.set_unit_selection(Vec::new(), None);
+            // The settler is gone; the next unit in turn takes the focus.
+            self.select_next_unit();
             self.play.city_panel.buildings_page = 0;
             self.play.city_panel.pending_sale = None;
             self.play.city_panel.worklist_page = None;
@@ -1094,6 +1095,26 @@ mod tests {
             notices.newest_routine(&campaign, 3),
             ["first", "saved", "second"]
         );
+    }
+
+    #[test]
+    fn founding_a_city_hands_the_focus_to_the_next_unit() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let settler = game
+            .sim
+            .review_simulation()
+            .units()
+            .iter()
+            .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
+            .map(|unit| unit.unit_id())
+            .expect("human settler");
+        game.set_unit_selection(vec![settler], Some(settler));
+        game.perform_action(UiAction::FoundCity);
+        let next = game.play.selection.unit.expect("next unit is active");
+        assert_ne!(next, settler);
+        assert!(game.sim.selectable_unit_ids_view().any(|id| id == next));
     }
 
     #[test]
