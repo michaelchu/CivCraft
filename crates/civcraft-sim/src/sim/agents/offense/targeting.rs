@@ -829,7 +829,7 @@ impl super::Simulation {
             if target.turns <= 1
                 && let Some(unit) = defender.as_mut()
             {
-                unit.veteran = 0;
+                unit.set_experience_rank(0);
                 unit.hp = unit.max_hit_points();
             }
             let vulnerability = if target.turns > 1 {

@@ -82,7 +82,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .iter_mut()
         .find(|unit| unit.id == veteran_unit)
         .unwrap()
-        .veteran_level = 2;
+        .set_experience_rank(2);
     game.units
         .iter_mut()
         .find(|unit| unit.id == veteran_unit)
@@ -316,6 +316,24 @@ fn player_history_survives_city_destruction_and_save_load() {
     fs::remove_file(path).unwrap();
     assert!(loaded.cities.is_empty());
     assert_eq!(loaded.civilization_culture(HUMAN), 300);
+}
+
+/// Saves written before rank and level shared one mapping stored a Regular
+/// at level 0. Loading re-derives the level from the rank (AD-1).
+#[test]
+fn loading_re_derives_the_veteran_level_from_the_rank() {
+    let path = temporary_save("veteran-level");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+    let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
+    unit.veteran = 1;
+    unit.veteran_level = 0;
+    game.save_campaign(&path).unwrap();
+
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    let unit = loaded.unit_by_id(id).unwrap();
+    assert_eq!((unit.veteran, unit.veteran_level), (1, 1));
 }
 
 #[test]
@@ -832,7 +850,7 @@ fn byte_stability_campaign() -> Simulation {
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
 const GOLDEN_SAVE_LEN: usize = 178_432;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xfb79_6907_4f18_13da;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x2a0a_1d11_7204_dd8f;
 
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {

@@ -474,7 +474,7 @@ mod tests {
             .iter_mut()
             .find(|unit| unit.id == id)
             .unwrap()
-            .set_veteran_level(level);
+            .set_experience_rank(level);
         id
     }
 
@@ -506,7 +506,7 @@ mod tests {
             .iter_mut()
             .find(|u| u.id == veteran)
             .unwrap()
-            .veteran_level = elite_level(UnitKind::Knight) - 1;
+            .set_experience_rank(elite_level(UnitKind::Knight) - 1);
         assert!(!game.great_leader_eligible(&unit(&game, veteran), &loser));
 
         for kind in [UnitKind::AegisCruiser, UnitKind::Fighter] {
@@ -850,7 +850,7 @@ mod tests {
                 .iter_mut()
                 .find(|u| u.id == attacker)
                 .unwrap()
-                .veteran_level = top - 1;
+                .set_experience_rank(top - 1);
             game.spawn_unit(1, UnitKind::Pikeman, nx, ny);
             let direction = game.direction_for_unit_offset(attacker, 1, 0).unwrap();
             game.apply(Command::MoveByDirection(UnitId::new(attacker), direction));

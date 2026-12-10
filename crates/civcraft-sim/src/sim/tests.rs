@@ -346,7 +346,7 @@ fn healing_uses_city_minimum_and_fortified_regeneration() {
             unit.hp = 1;
             unit
         });
-    unit.veteran = 3;
+    unit.set_experience_rank(3);
     unit.hp = 1;
     unit.moved = false;
     unit.state = UnitState::Idle;

@@ -322,7 +322,7 @@ impl Simulation {
             }
             let mut plane = self.make_unit(0, city.owner, kind, city.x, city.y);
             plane.home_city = Some(city.id);
-            plane.veteran = self.trained_rank(city, kind);
+            plane.set_experience_rank(self.trained_rank(city, kind));
             plane.hp = plane.max_hit_points();
             let output =
                 *max_output.get_or_insert_with(|| self.aircraft_production_denominator(&plane));

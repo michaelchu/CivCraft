@@ -368,11 +368,11 @@ impl Simulation {
             }
             let mut seed = self.make_unit(0, city.owner, seed_kind, city.x, city.y);
             seed.home_city = Some(city.id);
-            seed.veteran = if sea {
+            seed.set_experience_rank(if sea {
                 self.trained_rank(city, seed_kind)
             } else {
                 1
-            };
+            });
             seed.hp = seed.max_hit_points();
             let assigned = self.assigned_attack_strength(&seed);
             let Some(OffensivePlan {
@@ -432,7 +432,7 @@ impl Simulation {
                     continue;
                 }
                 let mut candidate = self.make_unit(0, city.owner, kind, city.x, city.y);
-                candidate.veteran = self.trained_rank(city, kind);
+                candidate.set_experience_rank(self.trained_rank(city, kind));
                 candidate.hp = candidate.max_hit_points();
                 let tech = kind.required_tech();
                 let missing = tech.map_or_else(Default::default, |tech| {

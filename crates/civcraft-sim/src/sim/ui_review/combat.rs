@@ -82,7 +82,7 @@ impl ReviewFixture<'_> {
             .iter_mut()
             .find(|unit| unit.id == opponent)
             .unwrap();
-        unit.veteran = 3;
+        unit.set_experience_rank(3);
         unit.hp = unit.max_hit_points();
         sim.random.native = None;
         sim.random.legacy = 42;

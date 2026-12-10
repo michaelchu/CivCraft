@@ -81,12 +81,8 @@ impl Simulation {
         let from = original.stats();
         let to = target.stats();
         unit.kind = target;
-        let max_ruleset_veteran = super::veterancy::selected_veteran_system(target)
-            .levels
-            .len()
-            .saturating_sub(1);
-        let level = unit.veteran_level.min(max_ruleset_veteran);
-        unit.set_veteran_level(level);
+        // The unit keeps its rank; the level follows it for the new kind.
+        unit.set_experience_rank(unit.veteran);
         let new_max_hp = unit.max_hit_points();
         unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
         unit.moves_left = unit.moves_left * to.moves / from.moves;
@@ -113,7 +109,7 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let id = game.upgrade_fixture();
-        game.units.last_mut().unwrap().veteran_level = 3;
+        game.units.last_mut().unwrap().set_experience_rank(2);
         let original = game.units.last().unwrap().clone();
         game.start_lifecycle_observation();
         let missing = UnitKind::Legionary.stats().cost - UnitKind::Warrior.stats().cost;
@@ -138,7 +134,7 @@ mod tests {
         }));
         let unit = game.units.last().unwrap();
         assert_eq!(unit.veteran, 2);
-        assert_eq!(unit.veteran_level, 3);
+        assert_eq!(unit.veteran_level, 2);
         assert_eq!(unit.hp, expected_hp);
         assert_eq!(game.players[HUMAN].gold, gold - price);
         game.reconcile_lifecycle_observation();

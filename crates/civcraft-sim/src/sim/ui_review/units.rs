@@ -187,7 +187,7 @@ impl ReviewFixture<'_> {
                 21 + (i / 3) as i32 * 5,
             );
             let u = sim.units.iter_mut().find(|u| u.id == id).unwrap();
-            u.veteran = veteran;
+            u.set_experience_rank(veteran);
             u.hp = hp.min(u.max_hit_points());
             u.state = state;
             u.work_kind = work;
@@ -203,7 +203,7 @@ impl ReviewFixture<'_> {
             unit.automated = automated;
             if !automated {
                 unit.state = UnitState::Fortifying;
-                unit.veteran = 1;
+                unit.set_experience_rank(1);
             }
             if !automated {
                 sim.spawn_unit(HUMAN, UnitKind::Warrior, x, 31);

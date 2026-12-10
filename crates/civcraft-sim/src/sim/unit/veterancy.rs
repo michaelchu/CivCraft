@@ -1,6 +1,6 @@
 //! Unit veteran levels and combat experience.
 
-use super::{ACTIVITY_FACTOR, Building, City, EffectKind, Simulation, Unit, UnitKind};
+use super::{ACTIVITY_FACTOR, Building, City, Simulation, Unit, UnitKind};
 use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
 use std::sync::OnceLock;
@@ -29,12 +29,21 @@ fn selected_veteran_systems() -> &'static [(UnitKind, VeteranSystem)] {
 }
 
 pub(in crate::sim) fn selected_veteran_system(kind: UnitKind) -> &'static VeteranSystem {
-    selected_veteran_systems()
-        .iter()
-        .find_map(|(candidate, system)| (*candidate == kind).then_some(system))
-        .unwrap_or_else(|| {
-            panic!("selected C2C3 veterancy has no explicit unit identity for {kind:?}")
-        })
+    // Built from `UnitKind::all()`, so the row index is the kind index.
+    match selected_veteran_systems().get(kind.index()) {
+        Some((candidate, system)) if *candidate == kind => system,
+        _ => panic!("selected C2C3 veterancy has no explicit unit identity for {kind:?}"),
+    }
+}
+
+/// The veteran level of a unit of `kind` at Civ III experience `rank`
+/// (see [`UnitKind::veteran_level_for_rank`]).
+pub(in crate::sim) fn level_for_rank(kind: UnitKind, rank: usize) -> usize {
+    debug_assert_eq!(
+        kind.max_veteran_levels(),
+        selected_veteran_system(kind).levels.len()
+    );
+    kind.veteran_level_for_rank(rank)
 }
 
 fn selected_veteran_level(unit: &Unit) -> &'static VeteranLevel {
@@ -80,28 +89,28 @@ impl Unit {
         ["conscript", "regular", "veteran", "elite"][self.veteran.min(3)]
     }
 
-    /// Sets the ruleset `veteran_level` and moves the Civ III experience
-    /// rank `veteran` (display rank and max HP) by the same number of steps,
-    /// so the two never drift apart.
+    /// Sets the Civ III experience rank `veteran` (display rank and max HP)
+    /// and derives the ruleset `veteran_level` from it through
+    /// [`level_for_rank`], so the two never drift apart. The rank is the
+    /// source of truth and stays within the Conquests experience table
+    /// (`experience_levels.toml`). Hit points are left to the caller.
     ///
-    /// A battlefield promotion moves a unit to "the next level", and the rank
-    /// sets the health-bar blocks (Conscript 2, Regular 3, Veteran 4, Elite 5):
-    /// Conquests Civilopedia `#GCON_Experience`, Civilopedia.txt lines
-    /// 1450-1458 and 1470-1472. A lowered level (an upgrade into a unit with
-    /// fewer levels) lowers the rank by the same amount. The rank stays within
-    /// the Conquests experience table (`experience_levels.toml`).
-    pub(in crate::sim) fn set_veteran_level(&mut self, level: usize) {
+    /// The rank sets the health-bar blocks (Conscript 2, Regular 3, Veteran
+    /// 4, Elite 5): Conquests Civilopedia `#GCON_Experience`, Civilopedia.txt
+    /// lines 1450-1458 and 1470-1472.
+    pub(in crate::sim) fn set_experience_rank(&mut self, rank: usize) {
         let max_rank = crate::rules::native::experience()
             .levels
             .len()
             .saturating_sub(1);
-        let rank = if level >= self.veteran_level {
-            self.veteran.saturating_add(level - self.veteran_level)
-        } else {
-            self.veteran.saturating_sub(self.veteran_level - level)
-        };
         self.veteran = rank.min(max_rank);
-        self.veteran_level = level;
+        self.veteran_level = level_for_rank(self.kind, self.veteran);
+    }
+
+    /// Re-derives `veteran_level` from the rank, for state written before the
+    /// two shared one mapping (older saves).
+    pub(in crate::sim) fn normalize_veteran_level(&mut self) {
+        self.veteran_level = level_for_rank(self.kind, self.veteran);
     }
 
     pub(in crate::sim) fn veteran_power(&self) -> i32 {
@@ -133,23 +142,6 @@ impl Unit {
 }
 
 impl Simulation {
-    /// Calculate the Freeciv veteran level granted to a unit built in a city.
-    /// This is separate from the retained Civ III rank, which continues to
-    /// supply the Conquests hitpoint bonus and display identity.
-    ///
-    /// Uses the civ2civ3 veteran training rules.
-    pub(in crate::sim) fn trained_veteran(&self, city: &City, kind: UnitKind) -> usize {
-        let system = selected_veteran_system(kind);
-        let unit = Unit::new(u32::MAX, city.owner, kind, city.x, city.y);
-        let effect = self.city_rule_effect_for_unit(
-            city,
-            &unit,
-            EffectKind::VeteranBuild,
-            self.players[city.owner].government,
-        );
-        effect.clamp(0, system.levels.len().saturating_sub(1) as i32) as usize
-    }
-
     pub(in crate::sim) fn promote_combat_veterans(
         &mut self,
         attacker_id: u32,
@@ -206,13 +198,12 @@ impl Simulation {
             return;
         }
 
-        let promoted_level = unit.veteran_level + 1;
         let Some(index) = self.unit_index_by_id(id) else {
             return;
         };
         let promoted = &mut self.units[index];
         let max_hp_before = promoted.max_hit_points();
-        promoted.set_veteran_level(promoted_level);
+        promoted.set_experience_rank(promoted.veteran + 1);
         // The new rank's extra health block arrives filled, as the combat
         // playback contract in presentation.rs expects (a promotion adds
         // exactly the new rank's HP to the surviving unit).
@@ -269,7 +260,7 @@ mod tests {
         let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         let regular = game.unit_by_id(id).unwrap().clone();
         let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
-        unit.veteran = 2;
+        unit.set_experience_rank(2);
         unit.hp = unit.max_hit_points();
         let veteran = game.unit_by_id(id).unwrap();
         assert_eq!(veteran.rank_name(), "veteran");
@@ -280,7 +271,7 @@ mod tests {
             Simulation::attack_power(&regular)
         );
         let mut ruleset_veteran = regular.clone();
-        ruleset_veteran.veteran_level = 1;
+        ruleset_veteran.set_experience_rank(3);
         assert_eq!(
             Simulation::attack_power(&ruleset_veteran),
             UnitKind::Warrior.stats().attack * POWER_FACTOR
@@ -296,7 +287,6 @@ mod tests {
         game.create_city(HUMAN, 10, 20);
         let (city, expected_rank) = game.veteran_fixture();
         let city_state = game.city_by_id(city).unwrap();
-        assert_eq!(game.trained_veteran(city_state, UnitKind::Warrior), 1);
         assert!(game.unit_buildable(city_state, UnitKind::Warrior));
         assert!(
             game.cities
@@ -312,7 +302,7 @@ mod tests {
             unit.home_city == Some(city)
                 && unit.kind == UnitKind::Warrior
                 && unit.veteran == expected_rank
-                && unit.veteran_level == 1
+                && unit.veteran_level == expected_rank
         }));
     }
 
@@ -354,7 +344,7 @@ mod tests {
             .iter_mut()
             .find(|u| u.id == elite_id)
             .unwrap()
-            .veteran_level = 3;
+            .set_experience_rank(3);
         let barb_id = game.spawn_unit(super::super::BARBARIANS, UnitKind::Warrior, 11, 24);
 
         game.promote_combat_veterans(elite_id, barb_id, false);
@@ -376,6 +366,10 @@ mod tests {
         game.players[1].civilization_id = Some("germany".into());
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
         let defender_id = game.spawn_unit(1, UnitKind::Warrior, 11, 24);
+        for unit in &mut game.units {
+            unit.set_experience_rank(0);
+            unit.hp = unit.max_hit_points();
+        }
         let original_attacker = game.unit_by_id(attacker_id).unwrap().clone();
         let original_defender = game.unit_by_id(defender_id).unwrap().clone();
 
@@ -387,7 +381,7 @@ mod tests {
         assert_eq!(defender.veteran_level, 1);
         assert_eq!(attacker.veteran, original_attacker.veteran + 1);
         assert_eq!(defender.veteran, original_defender.veteran + 1);
-        assert_eq!(attacker.rank_name(), "veteran");
+        assert_eq!(attacker.rank_name(), "regular");
         assert_eq!(
             attacker.max_hit_points(),
             original_attacker.max_hit_points() + 1
@@ -397,27 +391,83 @@ mod tests {
         assert!(
             game.events
                 .iter()
-                .any(|event| event.contains("gained Veteran experience")),
+                .any(|event| event.contains("gained Regular experience")),
             "the promotion event names the rank the unit panel shows"
         );
     }
 
+    /// AD-1: the rank is the source of truth and the level is
+    /// `level_for_rank`, the Conquests rank index (Civilopedia
+    /// `#GCON_Experience`; `experience_levels.toml`).
     #[test]
-    fn set_veteran_level_moves_the_native_rank_in_step_and_clamps_it() {
+    fn set_experience_rank_sets_the_level_of_the_same_rank_and_clamps_it() {
         let mut unit = Unit::new(1, HUMAN, UnitKind::Warrior, 0, 0);
-        unit.veteran = 1; // Regular, as cities train by default.
-        unit.veteran_level = 0;
-        unit.set_veteran_level(2);
-        assert_eq!((unit.veteran, unit.veteran_level), (3, 2));
-        assert_eq!(unit.rank_name(), "elite");
+        assert_eq!((unit.veteran, unit.veteran_level), (1, 1), "a Regular");
+        unit.set_experience_rank(2);
+        assert_eq!((unit.veteran, unit.veteran_level), (2, 2));
+        assert_eq!(unit.rank_name(), "veteran");
         // The rank never passes Elite, the last Conquests experience level.
-        unit.set_veteran_level(3);
+        unit.set_experience_rank(9);
         assert_eq!((unit.veteran, unit.veteran_level), (3, 3));
-        // Lowering the level (an upgrade clamp) lowers the rank by as much.
-        unit.set_veteran_level(1);
-        assert_eq!((unit.veteran, unit.veteran_level), (1, 1));
-        unit.set_veteran_level(0);
+        assert_eq!(unit.rank_name(), "elite");
+        unit.set_experience_rank(0);
         assert_eq!((unit.veteran, unit.veteran_level), (0, 0));
+
+        let fixed = UnitKind::all()
+            .find(|kind| kind.no_veteran() && kind.conquests_id().is_some())
+            .expect("a Conquests unit that cannot gain ranks");
+        let mut unit = Unit::new(2, HUMAN, fixed, 0, 0);
+        assert_eq!(unit.veteran_level, 0);
+        unit.set_experience_rank(3);
+        assert_eq!((unit.veteran, unit.veteran_level), (3, 0));
+        for kind in UnitKind::all() {
+            assert_eq!(
+                kind.max_veteran_levels(),
+                selected_veteran_system(kind).levels.len(),
+                "{kind:?}"
+            );
+            let unit = Unit::new(3, HUMAN, kind, 0, 0);
+            assert_eq!(
+                unit.veteran_level,
+                level_for_rank(kind, unit.veteran),
+                "{kind:?}"
+            );
+        }
+    }
+
+    /// Each rank rolls its own Conquests promotion odds: a city-built
+    /// Regular 1/4, a drafted Conscript 1/2, a Veteran 1/8. A built Regular
+    /// is elite, and so can produce a Great Leader, after two promotions.
+    #[test]
+    fn promotion_odds_and_elite_status_follow_the_displayed_rank() {
+        let game = Simulation::new(crate::test_support::seeded_map());
+        let mut unit = Unit::new(1, HUMAN, UnitKind::Swordsman, 0, 0);
+        assert_eq!(unit.rank_name(), "regular");
+        assert_eq!(
+            promotion_chance_denominator(unit.veteran_level, false, false),
+            Some(4)
+        );
+        assert!(!game.unit_is_elite(&unit));
+        unit.set_experience_rank(unit.veteran + 1);
+        assert_eq!(
+            promotion_chance_denominator(unit.veteran_level, false, false),
+            Some(8)
+        );
+        assert!(!game.unit_is_elite(&unit));
+        unit.set_experience_rank(unit.veteran + 1);
+        assert_eq!(unit.rank_name(), "elite");
+        assert!(game.unit_is_elite(&unit));
+        assert_eq!(
+            promotion_chance_denominator(unit.veteran_level, false, false),
+            None
+        );
+
+        let mut conscript = Unit::new(2, HUMAN, UnitKind::Swordsman, 0, 0);
+        conscript.set_experience_rank(0);
+        assert_eq!(
+            promotion_chance_denominator(conscript.veteran_level, false, false),
+            Some(2)
+        );
     }
 
     #[test]
@@ -442,6 +492,10 @@ mod tests {
         game.sign_pact(HUMAN, 1, super::super::Pact::War);
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let defender_id = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
+        for unit in &mut game.units {
+            unit.set_experience_rank(0);
+            unit.hp = unit.max_hit_points();
+        }
         let attacker = game.unit_by_id(attacker_id).unwrap().clone();
         let defender = game.unit_by_id(defender_id).unwrap().clone();
 
@@ -510,7 +564,8 @@ mod tests {
 
         game.promote_combat_veterans(attacker_id, defender_id, true);
 
-        assert_eq!(game.unit_by_id(attacker_id).unwrap().veteran_level, 0);
-        assert_eq!(game.unit_by_id(defender_id).unwrap().veteran_level, 0);
+        let regular = crate::sim::unit_rules::default_experience_rank();
+        assert_eq!(game.unit_by_id(attacker_id).unwrap().veteran, regular);
+        assert_eq!(game.unit_by_id(defender_id).unwrap().veteran, regular);
     }
 }

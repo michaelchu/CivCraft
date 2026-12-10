@@ -44,6 +44,22 @@ impl UnitKind {
     pub(in crate::sim) fn max_veteran_levels(self) -> usize {
         self.metadata().veteran_levels
     }
+
+    /// The veteran level of this kind at Civ III experience `rank`.
+    ///
+    /// The selected veteran system (`veterancy::selected_veteran_system`) is
+    /// built from the Conquests experience table (`experience_levels.toml`),
+    /// so level `i` is rank `i`: 0 Conscript, 1 Regular, 2 Veteran, 3 Elite.
+    /// The Conquests Civilopedia (`#GCON_Experience`, Civilopedia.txt lines
+    /// 1446-1472) names these four ranks, promotes a unit to "the next
+    /// level", and lets an elite unit produce a Great Leader; one mapping
+    /// keeps the displayed rank, its hit points, the promotion odds and
+    /// elite status on the same step. A kind that cannot gain ranks
+    /// (`NoVeteran`) has a single level, 0, whatever its rank.
+    pub(in crate::sim) fn veteran_level_for_rank(self, rank: usize) -> usize {
+        let levels = self.max_veteran_levels();
+        if levels <= 1 { 0 } else { rank.min(levels - 1) }
+    }
 }
 
 #[cfg(test)]

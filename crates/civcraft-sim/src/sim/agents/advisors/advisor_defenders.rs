@@ -38,7 +38,7 @@ impl Simulation {
         {
             let mut defender = self.make_unit(0, city.owner, kind, city.x, city.y);
             defender.home_city = Some(city.id);
-            defender.veteran = self.trained_rank(city, kind);
+            defender.set_experience_rank(self.trained_rank(city, kind));
             defender.hp = defender.max_hit_points();
             let defense = self.defense_power_against(&defender, city.x, city.y, attacker.kind);
             let denominator = Self::attack_power(attacker);

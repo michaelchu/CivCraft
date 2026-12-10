@@ -24,7 +24,7 @@ impl WorldBuilder<'_> {
     pub fn unit_experience_rank(&mut self, id: u32, rank: usize) {
         let unit = self.unit_mut(id);
         assert!(rank < crate::rules::native::experience().levels.len());
-        unit.veteran = rank;
+        unit.set_experience_rank(rank);
         unit.hp = unit.max_hit_points();
     }
 
@@ -67,10 +67,6 @@ impl WorldBuilder<'_> {
     pub fn clear_units_and_cities(&mut self) {
         self.game.units.clear();
         self.game.cities.clear();
-    }
-
-    pub fn legacy_combat_rank(&mut self, id: u32, rank: usize) {
-        self.unit_mut(id).veteran_level = rank;
     }
 }
 

@@ -150,7 +150,7 @@ mod tests {
         let mut game = site_game();
         let (x, y) = (10, 20);
         let mut warrior = Unit::new(999, HUMAN, UnitKind::Warrior, x, y);
-        warrior.veteran = 3;
+        warrior.set_experience_rank(3);
         warrior.hp = 1;
 
         // Neutral territory: +1 HP.

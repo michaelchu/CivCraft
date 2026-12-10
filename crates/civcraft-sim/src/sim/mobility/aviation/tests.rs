@@ -3050,7 +3050,7 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
     // Give both aircraft 4 HP so the winner can take real partial HP damage.
     for id in [bomber, cap] {
         let u = game.units.iter_mut().find(|u| u.id == id).unwrap();
-        u.veteran = 2; // Veteran -> max 4 HP
+        u.set_experience_rank(2); // Veteran -> max 4 HP
         u.hp = u.max_hit_points();
     }
     assert!(game.start_air_superiority(cap));

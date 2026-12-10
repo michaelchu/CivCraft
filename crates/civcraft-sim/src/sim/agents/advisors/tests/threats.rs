@@ -74,7 +74,7 @@ fn defender_forecast_preserves_stronger_veterans_and_production_heals_estimates(
     game.players[HUMAN].known = vec![Tech::GUNPOWDER];
     let city = game.cities[0].clone();
     let id = game.spawn_unit(HUMAN, UnitKind::Marine, city.x, city.y);
-    game.units.last_mut().unwrap().veteran = 3;
+    game.units.last_mut().unwrap().set_experience_rank(3);
     let attacker = game.make_unit(0, 1, UnitKind::Chariot, city.x, city.y);
     assert_eq!(
         game.anticipated_city_defender(&city, &attacker, 3, false)

@@ -582,7 +582,7 @@ impl Simulation {
     ) -> Option<(UnitKind, f64)> {
         let kind = self.preferred_bodyguard_type(city, sea)?;
         let mut virtual_unit = self.make_unit(0, city.owner, kind, city.x, city.y);
-        virtual_unit.veteran = self.trained_rank(city, kind);
+        virtual_unit.set_experience_rank(self.trained_rank(city, kind));
         virtual_unit.hp = virtual_unit.max_hit_points();
         virtual_unit.home_city = Some(city.id);
         self.look_for_ai_charge(&virtual_unit)

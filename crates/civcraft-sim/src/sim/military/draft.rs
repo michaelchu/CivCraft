@@ -77,7 +77,7 @@ impl Simulation {
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
             unit.home_city = Some(city_id);
             unit.moves_left = 0;
-            unit.veteran = 0;
+            unit.set_experience_rank(0);
         }
         self.invalidate_stable_city_advice_for_owner(owner);
         true

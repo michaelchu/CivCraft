@@ -6,6 +6,8 @@ use crate::{
     sim::{HUMAN, MoveResult, Pact, Simulation, UnitKind, fixtures::WorldBuilder},
     world::Terrain,
 };
+/// Civ III Elite, the top experience rank (`experience_levels.toml`).
+const ELITE_RANK: usize = 3;
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "combat-matrix",
     1,
@@ -70,8 +72,10 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
             terrain_defense > base_defense
         };
         let mut world = WorldBuilder::new(game);
-        world.legacy_combat_rank(attacker_id, u8::MAX as usize);
-        world.legacy_combat_rank(defender_id, u8::MAX as usize);
+        // Elite units cannot be promoted, so no promotion roll follows the
+        // fight.
+        world.unit_experience_rank(attacker_id, ELITE_RANK);
+        world.unit_experience_rank(defender_id, ELITE_RANK);
         world.legacy_random_seed(0x0C13 + case_index as u64);
         world.refresh_visibility();
 
