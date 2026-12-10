@@ -1,7 +1,7 @@
 //! Unit support and upkeep calculations.
 
 use super::{City, EffectKind, Government, HUMAN, Simulation, Unit, lifecycle, trace};
-use crate::rules::engine_rules::UnitUpkeepOutput;
+use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
 use crate::sim::action_rules::SimulationRequirementContext;
 use std::sync::OnceLock;
 
@@ -53,9 +53,9 @@ fn missing_unit_upkeep_settings() -> &'static crate::rules::engine_rules::Missin
         shield: MissingUnitUpkeepOutputSettings {
             protected_flags: vec!["EvacuateFirst".to_owned()],
             actions: vec![
-                "Help Wonder".to_owned(),
-                "Disband Unit Recover".to_owned(),
-                "Disband Unit".to_owned(),
+                ActionId::HelpWonder,
+                ActionId::DisbandUnitRecover,
+                ActionId::DisbandUnit,
             ],
             wipe: false,
         },
@@ -269,10 +269,10 @@ impl Simulation {
             return false;
         }
 
-        for action in &settings.actions {
+        for &action in &settings.actions {
             let target_city = self.city_at(unit.x, unit.y);
-            let requires_city = action.eq_ignore_ascii_case("Help Wonder")
-                || action.eq_ignore_ascii_case("Disband Unit Recover");
+            let requires_city =
+                matches!(action, ActionId::HelpWonder | ActionId::DisbandUnitRecover);
             if requires_city && target_city.is_none() {
                 continue;
             }
@@ -331,7 +331,11 @@ impl Simulation {
         false
     }
 
-    pub(in crate::sim) fn unit_shield_value_for_action(&self, unit: &Unit, action: &str) -> i32 {
+    pub(in crate::sim) fn unit_shield_value_for_action(
+        &self,
+        unit: &Unit,
+        action: ActionId,
+    ) -> i32 {
         let base = super::action_rules::unit_build_cost(unit.kind);
         let context = SimulationRequirementContext::for_unit(self, unit).with_action(action);
         let percent = context.effect(EffectKind::UnitShieldValuePct);

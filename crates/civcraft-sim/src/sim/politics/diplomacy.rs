@@ -711,7 +711,7 @@ impl Simulation {
     pub(in crate::sim) fn action_success_casus_belli(
         &mut self,
         actor: &Unit,
-        action: &str,
+        action: crate::rules::engine_rules::ActionId,
         victim: Option<usize>,
         target: (i32, i32),
     ) {
@@ -730,7 +730,7 @@ impl Simulation {
     pub(in crate::sim) fn action_caught_casus_belli(
         &mut self,
         actor: &Unit,
-        action: &str,
+        action: crate::rules::engine_rules::ActionId,
         victim: Option<usize>,
         target: (i32, i32),
     ) {

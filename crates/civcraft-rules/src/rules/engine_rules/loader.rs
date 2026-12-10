@@ -16,7 +16,7 @@ impl RulesetData {
     pub(super) fn build_campaign() -> Result<Self, LoadError> {
         let mut rules = Self {
             effects: EffectSet::from(super::effect_table::campaign_effects()),
-            action_enablers: super::action_enablers::campaign_action_enablers(),
+            action_enablers: super::action_enablers::campaign_action_enablers()?,
             action_index: Default::default(),
         };
         validate_requirement_values(&rules)?;

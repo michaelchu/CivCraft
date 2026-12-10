@@ -4,6 +4,7 @@ use super::{
     Building, City, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS, Player, Simulation, Tech,
     TreatyMap, lifecycle, research_observation,
 };
+use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::RulesetData;
 
 impl Simulation {
@@ -23,10 +24,10 @@ impl Simulation {
         let rules = RulesetData::campaign_default();
         let player_context =
             super::action_rules::SimulationRequirementContext::for_player_at(self, owner, None)
-                .with_action("Civil War")
+                .with_action(ActionId::CivilWar)
                 .with_relation_target(Some(owner));
         let action_enabled = rules
-            .action_enabled("Civil War", &player_context, &player_context)
+            .action_enabled(ActionId::CivilWar, &player_context, &player_context)
             .expect("campaign C2C3 Civil War action requirements are supported");
         if !action_enabled {
             return false;

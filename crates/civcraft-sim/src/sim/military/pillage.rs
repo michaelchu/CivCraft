@@ -3,6 +3,7 @@
 #[cfg(test)]
 use super::WorkKind;
 use super::{Base, HUMAN, Simulation, Unit};
+use crate::rules::engine_rules::ActionId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum PillageTarget {
@@ -45,7 +46,11 @@ impl Simulation {
     pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
         if unit.transport.is_some()
             || unit.moves_left <= 0
-            || !self.action_available_for_unit_fail_closed(unit, "Pillage", (unit.x, unit.y))
+            || !self.action_available_for_unit_fail_closed(
+                unit,
+                ActionId::Pillage,
+                (unit.x, unit.y),
+            )
         {
             return false;
         }

@@ -1,6 +1,7 @@
 //! Unit veteran levels and combat experience.
 
 use super::{ACTIVITY_FACTOR, Building, City, EffectKind, HUMAN, Simulation, Unit, UnitKind};
+use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
 use std::sync::OnceLock;
 
@@ -185,7 +186,7 @@ impl Simulation {
         let system = selected_veteran_system(unit.kind);
         if unit.veteran_level + 1 >= system.levels.len()
             || !self
-                .action_available_for_unit(&unit, "Gain Veterancy", (unit.x, unit.y))
+                .action_available_for_unit(&unit, ActionId::GainVeterancy, (unit.x, unit.y))
                 .unwrap_or(false)
         {
             return;

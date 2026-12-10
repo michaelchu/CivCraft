@@ -4,9 +4,11 @@
 //! logical evaluation so every subsystem applies Freeciv conjunction, negation
 //! and percentage-adjustment rules the same way.
 
+#[cfg(test)]
+use super::ActionId;
 use super::{
     ActionEnabler, EffectKind, EffectRecord, EffectSet, Requirement, RequirementKind,
-    RequirementRange, RequirementValue, RulesetData, identifiers,
+    RequirementRange, RequirementValue, RulesetData,
 };
 
 /// The one shared logical evaluator for Freeciv requirement conjunctions.
@@ -59,7 +61,7 @@ pub fn requirements_met(
 #[cfg(test)]
 pub fn action_enabled<A, T>(
     enablers: &[ActionEnabler],
-    action: &str,
+    action: ActionId,
     actor_context: &A,
     target_context: &T,
 ) -> Result<bool, ActionEvaluationError>
@@ -73,18 +75,12 @@ where
 #[cfg(test)]
 pub(super) fn evaluate_action_enablers<'a, A: RequirementContext, T: RequirementContext>(
     enablers: impl IntoIterator<Item = &'a ActionEnabler>,
-    action: &str,
+    action: ActionId,
     actor_context: &A,
     target_context: &T,
 ) -> Result<bool, ActionEvaluationError> {
-    if !identifiers::ACTION_NAMES
-        .iter()
-        .any(|known| known.eq_ignore_ascii_case(action))
-    {
-        return Err(ActionEvaluationError::UnknownAction(action.to_owned()));
-    }
     for enabler in enablers {
-        if enabler.action.eq_ignore_ascii_case(action)
+        if enabler.action == action
             && requirements_met(&enabler.actor_requirements, actor_context)?
             && requirements_met(&enabler.target_requirements, target_context)?
         {
@@ -97,19 +93,9 @@ pub(super) fn evaluate_action_enablers<'a, A: RequirementContext, T: Requirement
 pub(super) fn evaluate_indexed_action_enablers<A: RequirementContext, T: RequirementContext>(
     enablers: &[ActionEnabler],
     indices: &[usize],
-    action: &str,
     actor_context: &A,
     target_context: &T,
 ) -> Result<bool, ActionEvaluationError> {
-    if indices.is_empty() {
-        if !identifiers::ACTION_NAMES
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(action))
-        {
-            return Err(ActionEvaluationError::UnknownAction(action.to_owned()));
-        }
-        return Ok(false);
-    }
     for &index in indices {
         let enabler = &enablers[index];
         if requirements_met(&enabler.actor_requirements, actor_context)?
@@ -121,9 +107,10 @@ pub(super) fn evaluate_indexed_action_enablers<A: RequirementContext, T: Require
     Ok(false)
 }
 
+/// Actions are typed [`ActionId`]s resolved when the ruleset loads, so an
+/// unknown action name is a load error, never an evaluation result.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionEvaluationError {
-    UnknownAction(String),
     Requirement(RequirementEvaluationError),
 }
 

@@ -1,7 +1,7 @@
 //! Aircraft, fuel, airlift, and paradrop rules.
 
 use super::normal_paths::{GotoTask, NormalPaths};
-use crate::rules::engine_rules::BombardDefense;
+use crate::rules::engine_rules::{ActionId, BombardDefense};
 
 use super::{
     Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
@@ -168,7 +168,7 @@ fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: Pil
 }
 
 /// Actions that take precedence over a bombardment of the same tile.
-const BOMBARD_BLOCKED_BY: &[&str] = &["Capture Units"];
+const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
 const NAVAL_BOMBARD_MIN_VALUE: f64 = 4.0;
 const NAVAL_SHORE_BOMBARD_MIN_VALUE: f64 = 1.0;
 
@@ -752,12 +752,18 @@ impl Simulation {
         }
     }
 
-    fn bombard_blocked_by_action(&self, actor: &Unit, x: i32, y: i32, blocked_by: &[&str]) -> bool {
+    fn bombard_blocked_by_action(
+        &self,
+        actor: &Unit,
+        x: i32,
+        y: i32,
+        blocked_by: &[ActionId],
+    ) -> bool {
         self.tile_units_ordered(x, y).any(|target| {
             if !self.unit_visible_to(actor.owner, target) {
                 return false;
             }
-            blocked_by.iter().any(|action| {
+            blocked_by.iter().any(|&action| {
                 self.action_available_for_unit_against_unit(actor, action, target)
                     .unwrap_or(true)
             })
@@ -765,14 +771,16 @@ impl Simulation {
     }
 
     fn ai_bombard_preempted_by_priority_action(&self, actor: &Unit, x: i32, y: i32) -> bool {
-        ["Capture Units", "Collect Ransom"].iter().any(|action| {
-            self.tile_units_ordered(x, y).any(|target| {
-                self.unit_visible_to(actor.owner, target)
-                    && self
-                        .action_available_for_unit_against_unit(actor, action, target)
-                        .is_ok_and(|available| available)
+        [ActionId::CaptureUnits, ActionId::CollectRansom]
+            .into_iter()
+            .any(|action| {
+                self.tile_units_ordered(x, y).any(|target| {
+                    self.unit_visible_to(actor.owner, target)
+                        && self
+                            .action_available_for_unit_against_unit(actor, action, target)
+                            .is_ok_and(|available| available)
+                })
             })
-        })
     }
 
     pub(crate) fn can_begin_bombard(&self, unit: &Unit) -> bool {
@@ -1345,7 +1353,7 @@ impl Simulation {
                     x,
                     y,
                     attacker.kind.bombard_strength(),
-                    "Bombard",
+                    ActionId::Bombard,
                 );
                 let rate = if crate::sim::combat_rules::selected().damage_reduces_bombard_rate
                     && attacker.kind.bombard_rate() > 0
@@ -1632,7 +1640,7 @@ impl Simulation {
             x,
             y,
             mapped_bombard_strength,
-            "Bombard",
+            ActionId::Bombard,
         );
         let base_rate = attacker.kind.bombard_rate();
         let rate =

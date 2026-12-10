@@ -6,16 +6,14 @@
 
 use std::sync::OnceLock;
 
-use crate::rules::engine_rules::{ExtraRule, RoadRule, extra_by_name, road_by_name};
+use crate::rules::engine_rules::{
+    ExtraRule, IGTER_COST, MOVE_FRAGMENTS, RoadRule, extra_by_name, road_by_name,
+};
+use crate::rules::terrain_catalog::EngineTerrain;
+pub(in crate::sim) use crate::rules::terrain_catalog::TerrainFlag;
 
 use super::unit_catalog::UnitClass;
 use super::{Base, Terrain, UnitKind};
-
-/// `move_fragments`: fragments in one movement point.
-const MOVE_FRAGMENTS: i32 = 6;
-
-/// `igter_cost`: the cost of a step for a unit that ignores terrain.
-const IGTER_COST: i32 = 2;
 
 pub(in crate::sim) const fn campaign_move_fragments() -> i32 {
     MOVE_FRAGMENTS
@@ -105,19 +103,10 @@ impl MovementRules {
                 plant: spec.plant_time,
                 transform: spec.transform_time,
             },
-            cultivate_result: spec.cultivate_result.map(str::to_owned),
-            plant_result: spec.plant_result.map(str::to_owned),
-            transform_result: spec.transform_result.map(str::to_owned),
+            cultivate_result: spec.cultivate_result,
+            plant_result: spec.plant_result,
+            transform_result: spec.transform_result,
         })
-    }
-
-    /// Resolve a result name read from a selected C2C3 terrain record back to
-    /// CivCraft's stable terrain enum. C2C3-only names are rejected explicitly.
-    pub(in crate::sim) fn terrain_result(
-        &self,
-        rule_name: &str,
-    ) -> Result<Terrain, MovementRulesError> {
-        terrain_result_to_native(rule_name)
     }
 
     pub(in crate::sim) fn terrain_movement_cost(
@@ -222,16 +211,8 @@ impl MovementRules {
         terrain: Terrain,
         flag: TerrainFlag,
     ) -> Result<bool, MovementRulesError> {
-        self.terrain_has_named_flag(terrain, flag.rule_name())
-    }
-
-    pub(in crate::sim) fn terrain_has_named_flag(
-        &self,
-        terrain: Terrain,
-        flag: &str,
-    ) -> Result<bool, MovementRulesError> {
         // City founding follows the Conquests records, not the C2C3 flag.
-        if flag.eq_ignore_ascii_case(TerrainFlag::NoCities.rule_name()) {
+        if flag == TerrainFlag::NoCities {
             return Ok(!terrain.allows_city());
         }
         let spec = terrain
@@ -471,7 +452,7 @@ impl MovementRules {
         } else {
             let mut worst_terrain_cost = 1;
             for terrain in crate::rules::terrain_catalog::TERRAIN_SPECS {
-                if terrain.has_flag(TerrainFlag::NotGenerated.rule_name()) {
+                if terrain.has_flag(TerrainFlag::NotGenerated) {
                     continue;
                 }
                 if terrain
@@ -496,7 +477,7 @@ impl MovementRules {
         // model terrain records that no unit can enter.
         let mut may_be_non_native = false;
         for terrain in crate::rules::terrain_catalog::TERRAIN_SPECS {
-            if terrain.has_flag(TerrainFlag::NotGenerated.rule_name()) {
+            if terrain.has_flag(TerrainFlag::NotGenerated) {
                 continue;
             }
             if !terrain.native_to.is_empty()
@@ -703,10 +684,10 @@ pub(in crate::sim) struct TerrainMovementData {
     /// C2C3 whole movement points, before conversion to simulation fragments.
     pub(in crate::sim) movement_cost: i32,
     pub(in crate::sim) activity_times: TerrainActivityTimes,
-    /// C2C3 output identity from the selected terrain record; "no" is None.
-    pub(in crate::sim) cultivate_result: Option<String>,
-    pub(in crate::sim) plant_result: Option<String>,
-    pub(in crate::sim) transform_result: Option<String>,
+    /// C2C3 output record from the selected terrain record; "no" is None.
+    pub(in crate::sim) cultivate_result: Option<EngineTerrain>,
+    pub(in crate::sim) plant_result: Option<EngineTerrain>,
+    pub(in crate::sim) transform_result: Option<EngineTerrain>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -776,61 +757,6 @@ pub(in crate::sim) struct TerrainActivityTimes {
     pub(in crate::sim) cultivate: i32,
     pub(in crate::sim) plant: i32,
     pub(in crate::sim) transform: i32,
-}
-
-#[allow(
-    dead_code,
-    reason = "complete Freeciv terrain-flag vocabulary; the rules read a subset"
-)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::sim) enum TerrainFlag {
-    CanHaveRiver,
-    FreshWater,
-    Frozen,
-    NotGenerated,
-    NoBarbs,
-    NoCities,
-    NoFortify,
-    NoPollution,
-    NoZoc,
-    Sea,
-    Starter,
-    UnsafeCoast,
-}
-
-impl TerrainFlag {
-    #[cfg(test)]
-    const ALL: [Self; 12] = [
-        Self::CanHaveRiver,
-        Self::FreshWater,
-        Self::Frozen,
-        Self::NotGenerated,
-        Self::NoBarbs,
-        Self::NoCities,
-        Self::NoFortify,
-        Self::NoPollution,
-        Self::NoZoc,
-        Self::Sea,
-        Self::Starter,
-        Self::UnsafeCoast,
-    ];
-
-    fn rule_name(self) -> &'static str {
-        match self {
-            Self::CanHaveRiver => "CanHaveRiver",
-            Self::FreshWater => "FreshWater",
-            Self::Frozen => "Frozen",
-            Self::NotGenerated => "NotGenerated",
-            Self::NoBarbs => "NoBarbs",
-            Self::NoCities => "NoCities",
-            Self::NoFortify => "NoFortify",
-            Self::NoPollution => "NoPollution",
-            Self::NoZoc => "NoZoc",
-            Self::Sea => "Sea",
-            Self::Starter => "Starter",
-            Self::UnsafeCoast => "UnsafeCoast",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1036,33 +962,6 @@ impl Base {
     }
 }
 
-/// Maps a civ2civ3 terrain result to a Civ III terrain.
-fn terrain_result_to_native(name: &str) -> Result<Terrain, MovementRulesError> {
-    let terrain = match name.trim().to_ascii_lowercase().as_str() {
-        "ocean" => Terrain::Sea,
-        "deep ocean" => Terrain::Ocean,
-        "lake" => Terrain::Lake,
-        "glacier" => Terrain::Glacier,
-        "jungle" => Terrain::Jungle,
-        "desert" => Terrain::Desert,
-        "forest" => Terrain::Forest,
-        "grassland" => Terrain::Grassland,
-        "hills" => Terrain::Hills,
-        "mountains" => Terrain::Mountains,
-        "plains" => Terrain::Plains,
-        "swamp" => Terrain::Marsh,
-        "tundra" => Terrain::Tundra,
-        _ => {
-            return Err(invalid_field(
-                "C2C3 terrain result crosswalk",
-                "result",
-                format!("unsupported C2C3 terrain result {name:?}"),
-            ));
-        }
-    };
-    Ok(terrain)
-}
-
 fn campaign_extra(name: &str) -> Result<&'static ExtraRule, MovementRulesError> {
     extra_by_name(name).ok_or_else(|| MovementRulesError::MissingRecord {
         namespace: "extra".to_owned(),
@@ -1158,32 +1057,26 @@ mod tests {
             assert_eq!(adapted.activity_times.plant, spec.plant_time);
             assert_eq!(adapted.activity_times.transform, spec.transform_time);
             assert_eq!(
-                adapted.cultivate_result.as_deref(),
-                spec.cultivate_result,
+                adapted.cultivate_result, spec.cultivate_result,
                 "{terrain:?}.cultivate_result"
             );
             assert_eq!(
-                adapted.plant_result.as_deref(),
-                spec.plant_result,
+                adapted.plant_result, spec.plant_result,
                 "{terrain:?}.plant_result"
             );
             assert_eq!(
-                adapted.transform_result.as_deref(),
-                spec.transform_result,
+                adapted.transform_result, spec.transform_result,
                 "{terrain:?}.transform_result"
             );
-            for result_name in [
-                &adapted.cultivate_result,
-                &adapted.plant_result,
-                &adapted.transform_result,
+            for result in [
+                adapted.cultivate_result,
+                adapted.plant_result,
+                adapted.transform_result,
             ]
             .into_iter()
             .flatten()
             {
-                assert!(
-                    adapter.terrain_result(result_name).is_ok(),
-                    "{terrain:?}: {result_name}"
-                );
+                assert!(result.civ3_terrain().is_some(), "{terrain:?}: {result:?}");
             }
         }
     }
@@ -1228,33 +1121,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn ruleset_terrain_result_names_map_explicitly_to_civcraft_ids() {
-        let adapter = MovementRules::campaign();
-        for (name, expected) in [
-            ("Ocean", Terrain::Sea),
-            ("Deep Ocean", Terrain::Ocean),
-            ("Lake", Terrain::Lake),
-            ("Glacier", Terrain::Glacier),
-            ("Jungle", Terrain::Jungle),
-            ("Desert", Terrain::Desert),
-            ("Forest", Terrain::Forest),
-            ("Grassland", Terrain::Grassland),
-            ("Hills", Terrain::Hills),
-            ("Mountains", Terrain::Mountains),
-            ("Plains", Terrain::Plains),
-            ("Swamp", Terrain::Marsh),
-            ("Tundra", Terrain::Tundra),
-        ] {
-            assert_eq!(adapter.terrain_result(name), Ok(expected));
-        }
-        assert!(matches!(
-            adapter.terrain_result("Volcano"),
-            Err(MovementRulesError::InvalidField { .. })
-        ));
     }
 
     #[test]
@@ -1491,12 +1357,12 @@ mod tests {
                     "{terrain:?} / {class:?}"
                 );
             }
-            for flag in TerrainFlag::ALL {
+            for &flag in TerrainFlag::ALL {
                 // City founding follows the Conquests records.
                 let expected = if flag == TerrainFlag::NoCities {
                     !terrain.allows_city()
                 } else {
-                    spec.has_flag(flag.rule_name())
+                    spec.has_flag(flag)
                 };
                 assert_eq!(
                     adapter.terrain_has_flag(terrain, flag).unwrap(),

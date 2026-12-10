@@ -6,8 +6,7 @@ pub(in crate::sim) fn selected() -> &'static CombatRulesetSettings {
     &CombatRulesetSettings::CAMPAIGN
 }
 
-/// Freeciv combat power scale (`POWER_FACTOR` in common/combat.h).
-pub(in crate::sim) const POWER_FACTOR: i32 = 10;
+pub(in crate::sim) use crate::rules::engine_rules::POWER_FACTOR;
 
 /// The AI's rating of a unit (Freeciv daiunit.c): power × hit points ×
 /// firepower, over `POWER_FACTOR * 3`.

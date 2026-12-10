@@ -22,8 +22,8 @@ mod settlement_ai;
 mod trade_routes;
 mod veterancy;
 pub use campaign::{
-    CivilWarRulesetSettings, DISASTER_FREQUENCY, INITIAL_CITY_RADIUS_SQ, MIGRATION_PML,
-    VeterancySettings,
+    CivilWarRulesetSettings, DISASTER_FREQUENCY, IGTER_COST, INITIAL_CITY_RADIUS_SQ, MIGRATION_PML,
+    MOVE_FRAGMENTS, POWER_FACTOR, VeterancySettings,
 };
 pub use combat::{
     BombardDefense, CombatBonusKind, CombatRulesetSettings, TransportDefense, UnitCombatBonus,
@@ -40,7 +40,7 @@ pub use extras::{
     ExtraRule, RoadRule, campaign_extras, extra_by_any_name, extra_by_name, road_by_name,
 };
 pub use great_leader::GreatLeaderSettings;
-pub use identifiers::{EffectKind, RequirementKind};
+pub use identifiers::{ActionId, EffectKind, RequirementKind, TerrainFlag};
 pub use settlement_ai::SettlementAiSettings;
 pub use trade_routes::{
     CaravanBonusStyle, GoodsSelection, TradeGoodFlag, TradeGoodRulesetRecord, TradeRevenueStyle,
@@ -53,33 +53,26 @@ pub use veterancy::{VeteranLevel, VeteranSystem};
 pub struct RulesetData {
     pub effects: EffectSet,
     pub action_enablers: Vec<ActionEnabler>,
-    action_index: RuleNameIndex,
+    action_index: ActionIndex,
 }
 
-/// Immutable name-to-record positions, built in file order at load time.
-/// Query comparison folds ASCII without allocating a lowercase string.
+/// Each action's enabler positions, in file order, built at load time.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct RuleNameIndex(Vec<(String, Vec<usize>)>);
+struct ActionIndex(Vec<Vec<usize>>);
 
-impl RuleNameIndex {
-    fn new(names: impl IntoIterator<Item = (String, usize)>) -> Self {
-        let mut entries = std::collections::BTreeMap::<String, Vec<usize>>::new();
-        for (name, index) in names {
-            let positions = entries.entry(name.to_ascii_lowercase()).or_default();
-            if positions.last() != Some(&index) {
-                positions.push(index);
-            }
+impl ActionIndex {
+    fn new(actions: impl IntoIterator<Item = (ActionId, usize)>) -> Self {
+        let mut entries = vec![Vec::new(); ActionId::ALL.len()];
+        for (action, index) in actions {
+            entries[action as usize].push(index);
         }
-        Self(entries.into_iter().collect())
+        Self(entries)
     }
 
-    fn get(&self, name: &str) -> &[usize] {
+    fn get(&self, action: ActionId) -> &[usize] {
         self.0
-            .binary_search_by(|(key, _)| {
-                key.bytes()
-                    .cmp(name.bytes().map(|byte| byte.to_ascii_lowercase()))
-            })
-            .map(|index| self.0[index].1.as_slice())
+            .get(action as usize)
+            .map(Vec::as_slice)
             .unwrap_or_default()
     }
 }
@@ -129,8 +122,8 @@ pub enum UnitUpkeepOutput {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MissingUnitUpkeepOutputSettings {
     pub protected_flags: Vec<String>,
-    /// Ordered Freeciv action names attempted when this output cannot be paid.
-    pub actions: Vec<String>,
+    /// Ordered Freeciv actions attempted when this output cannot be paid.
+    pub actions: Vec<ActionId>,
     pub wipe: bool,
 }
 
@@ -344,7 +337,7 @@ impl<'a> IntoIterator for &'a EffectSet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionEnabler {
     pub rule_name: String,
-    pub action: String,
+    pub action: ActionId,
     pub actor_requirements: Vec<Requirement>,
     pub target_requirements: Vec<Requirement>,
 }
@@ -384,24 +377,23 @@ impl std::error::Error for LoadError {}
 
 impl RulesetData {
     fn build_lookup_indexes(&mut self) {
-        self.action_index = RuleNameIndex::new(
+        self.action_index = ActionIndex::new(
             self.action_enablers
                 .iter()
                 .enumerate()
-                .map(|(index, enabler)| (enabler.action.clone(), index)),
+                .map(|(index, enabler)| (enabler.action, index)),
         );
     }
 
     pub fn action_enabled<A: RequirementContext, T: RequirementContext>(
         &self,
-        action: &str,
+        action: ActionId,
         actor: &A,
         target: &T,
     ) -> Result<bool, ActionEvaluationError> {
         evaluate_indexed_action_enablers(
             &self.action_enablers,
             self.action_index.get(action),
-            action,
             actor,
             target,
         )

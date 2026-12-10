@@ -2,6 +2,7 @@
 
 use super::super::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
 use super::{City, HUMAN, Simulation, Unit, UnitKind, UnitState, military_observation};
+use crate::rules::engine_rules::ActionId;
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
     crate::sim::action_rules::unit_paratroopers_range(kind)
@@ -24,17 +25,20 @@ impl Simulation {
         unit: &Unit,
         target: (i32, i32),
         target_state: &Tile,
-    ) -> Option<&'static str> {
-        ["Paradrop Unit Enter", "Paradrop Unit Enter Conquer"]
-            .into_iter()
-            .find(|action| {
-                self.action_available_for_unit_with_target_state_fail_closed(
-                    unit,
-                    action,
-                    target,
-                    target_state,
-                )
-            })
+    ) -> Option<ActionId> {
+        [
+            ActionId::ParadropUnitEnter,
+            ActionId::ParadropUnitEnterConquer,
+        ]
+        .into_iter()
+        .find(|&action| {
+            self.action_available_for_unit_with_target_state_fail_closed(
+                unit,
+                action,
+                target,
+                target_state,
+            )
+        })
     }
 
     fn airlift_capacity(&self, city: &City) -> Option<i64> {
@@ -60,7 +64,7 @@ impl Simulation {
         // Airlifts have no range limit (`airlift_max_range = "unlimited"`).
         if unit.transport.is_some()
             || !self.pf_native_tile(unit.kind, destination.0, destination.1)
-            || !self.action_available_for_unit_fail_closed(unit, "Airlift Unit", destination)
+            || !self.action_available_for_unit_fail_closed(unit, ActionId::AirliftUnit, destination)
         {
             return None;
         }
@@ -131,11 +135,11 @@ impl Simulation {
             && unit.transport.is_none()
             && (self.action_available_for_unit_fail_closed(
                 unit,
-                "Paradrop Unit Enter",
+                ActionId::ParadropUnitEnter,
                 (unit.x, unit.y),
             ) || self.action_available_for_unit_fail_closed(
                 unit,
-                "Paradrop Unit Enter Conquer",
+                ActionId::ParadropUnitEnterConquer,
                 (unit.x, unit.y),
             ))
     }
@@ -347,7 +351,7 @@ impl Simulation {
             .cloned()
             .collect();
         let hostile_city = city_owner.is_some_and(|owner| unit.owner != owner);
-        if (hostile_city && action != "Paradrop Unit Enter Conquer") || !occupiers.is_empty() {
+        if (hostile_city && action != ActionId::ParadropUnitEnterConquer) || !occupiers.is_empty() {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
             let mut main_victim = None;
             let mut secondary_victim = None;
@@ -397,7 +401,7 @@ impl Simulation {
         let actual_owner = self.tile(x, y).owner;
         // The drop costs no movement, but Freeciv still runs the movement
         // callback before applying action-success consequences.
-        let conquest_action = (action == "Paradrop Unit Enter Conquer").then_some(action);
+        let conquest_action = (action == ActionId::ParadropUnitEnterConquer).then_some(action);
         if !self.enter_tile_with_conquest_action(id, x, y, 0, None, conquest_action) {
             return false;
         }

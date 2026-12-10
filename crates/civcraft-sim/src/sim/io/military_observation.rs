@@ -5,6 +5,7 @@
 
 use super::{City, Production, Simulation, Unit, UnitKind, trace};
 use crate::rules::Genus;
+use crate::rules::engine_rules::ActionId;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -279,16 +280,16 @@ pub struct NuclearStrikeEvent {
 
 impl NuclearStrikeEvent {
     /// A strike by `weapon` that did nothing yet; set the target and outcome
-    /// fields with struct-update syntax. `action` is the rule's action name.
-    pub(in crate::sim) fn new(weapon: &Unit, action: &str, tile: (i32, i32)) -> Self {
+    /// fields with struct-update syntax. `action` is the rule's action.
+    pub(in crate::sim) fn new(weapon: &Unit, action: ActionId, tile: (i32, i32)) -> Self {
         Self {
             owner: weapon.owner,
             weapon_id: weapon.id,
             kind: weapon.kind.name(),
             action: match action {
-                "Explode Nuclear" => "explode_nuclear",
-                "Nuke City" => "nuke_city",
-                "Nuke Units" => "nuke_units",
+                ActionId::ExplodeNuclear => "explode_nuclear",
+                ActionId::NukeCity => "nuke_city",
+                ActionId::NukeUnits => "nuke_units",
                 _ => "other",
             },
             tile,

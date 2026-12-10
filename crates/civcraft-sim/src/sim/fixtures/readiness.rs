@@ -1,5 +1,6 @@
 //! Presets for cities and units already in operation and projects in progress.
 
+use crate::rules::engine_rules::ActionId;
 use std::collections::BTreeSet;
 
 use super::WorldBuilder;
@@ -113,9 +114,11 @@ impl WorldBuilder<'_> {
             assert!(
                 unit.transport.is_none()
                     && (matches!(unit.state, UnitState::Fortified | UnitState::Fortifying)
-                        || self
-                            .game
-                            .action_available_fail_closed(id, "Fortify", (unit.x, unit.y))),
+                        || self.game.action_available_fail_closed(
+                            id,
+                            ActionId::Fortify,
+                            (unit.x, unit.y)
+                        )),
                 "scenario unit {id} cannot fortify here"
             );
         }

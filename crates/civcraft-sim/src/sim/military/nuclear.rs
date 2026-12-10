@@ -6,11 +6,12 @@ use super::{
     Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
     presentation,
 };
+use crate::rules::engine_rules::ActionId;
 /// Every nuclear action consumes the weapon: `explode_nuclear`, `nuke_city`
 /// and `nuke_units` are all "consuming always" in the campaign ruleset.
-fn nuclear_action_consumes_weapon(action: &str) -> bool {
+fn nuclear_action_consumes_weapon(action: ActionId) -> bool {
     match action {
-        "Explode Nuclear" | "Nuke City" | "Nuke Units" => true,
+        ActionId::ExplodeNuclear | ActionId::NukeCity | ActionId::NukeUnits => true,
         _ => panic!("unsupported nuclear action {action:?}"),
     }
 }
@@ -21,14 +22,14 @@ impl Simulation {
             .contains(&Building::MANHATTAN_PROJECT)
     }
 
-    fn nuclear_action_for_target(&self, unit: &Unit, x: i32, y: i32) -> Option<&'static str> {
+    fn nuclear_action_for_target(&self, unit: &Unit, x: i32, y: i32) -> Option<ActionId> {
         if (x, y) == (unit.x, unit.y) {
-            Some("Explode Nuclear")
+            Some(ActionId::ExplodeNuclear)
         } else if self.known_tile_for(unit.owner, x, y).is_some() {
             Some(if self.observed_city_owner(unit.owner, x, y).is_some() {
-                "Nuke City"
+                ActionId::NukeCity
             } else {
-                "Nuke Units"
+                ActionId::NukeUnits
             })
         } else {
             None
@@ -73,13 +74,13 @@ impl Simulation {
     fn nuclear_action_available(
         &self,
         unit: &Unit,
-        action: &str,
+        action: ActionId,
         position: (i32, i32),
         target_state: &Tile,
         target_is_city_center: bool,
     ) -> bool {
         match action {
-            "Explode Nuclear" | "Nuke City" => self
+            ActionId::ExplodeNuclear | ActionId::NukeCity => self
                 .action_available_for_unit_with_known_target_state_fail_closed(
                     unit,
                     action,
@@ -89,13 +90,14 @@ impl Simulation {
                 ),
             // ACTRES_NUKE_UNITS has an actor/tile enabler; the physical stack
             // hard requirement deliberately accepts an empty tile.
-            "Nuke Units" => self.action_available_for_unit_with_known_target_state_fail_closed(
-                unit,
-                action,
-                position,
-                target_state,
-                target_is_city_center,
-            ),
+            ActionId::NukeUnits => self
+                .action_available_for_unit_with_known_target_state_fail_closed(
+                    unit,
+                    action,
+                    position,
+                    target_state,
+                    target_is_city_center,
+                ),
             _ => false,
         }
     }
@@ -141,7 +143,7 @@ impl Simulation {
         ) {
             return false;
         }
-        if action == "Nuke Units" && !self.physical_attack_stack_allowed(unit, x, y) {
+        if action == ActionId::NukeUnits && !self.physical_attack_stack_allowed(unit, x, y) {
             // common/actions.c:ACTRES_NUKE_UNITS uses the ordinary
             // unreachableprotects-aware physical stack gate. An empty stack
             // is valid; a mixed reachable/unreachable stack may not be.
@@ -299,7 +301,13 @@ impl Simulation {
         self.tile_mut(x, y).fallout = true;
     }
 
-    pub(in crate::sim) fn nuclear_strike(&mut self, weapon: &Unit, action: &str, x: i32, y: i32) {
+    pub(in crate::sim) fn nuclear_strike(
+        &mut self,
+        weapon: &Unit,
+        action: ActionId,
+        x: i32,
+        y: i32,
+    ) {
         let target_city = self.city_at(x, y).map(|city| (city.id, city.owner));
         let initial_target_owner = target_city
             .map(|(_, owner)| owner)
@@ -608,7 +616,7 @@ mod tests {
         );
         assert_eq!(
             game.nuclear_action_for_target(&unit, target.0, target.1),
-            Some("Nuke Units")
+            Some(ActionId::NukeUnits)
         );
         assert!(game.can_launch_nuclear_strike_at(&unit, target.0, target.1));
     }
@@ -625,7 +633,7 @@ mod tests {
         // C2C3 assigns a caught casus belli to Steal Tech while at peace.
         // This exercises the same selected ruleset consequence used by SDI
         // interception, even though C2C3 defines no caught effect for nukes.
-        game.action_caught_casus_belli(&unit, "Steal Tech", Some(1), (x, y));
+        game.action_caught_casus_belli(&unit, ActionId::StealTech, Some(1), (x, y));
 
         assert!(
             game.has_provocation(1, HUMAN),

@@ -4,6 +4,7 @@ use super::super::{
     Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
 };
 use super::*;
+use crate::rules::engine_rules::ActionId;
 
 #[test]
 fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {
@@ -71,7 +72,7 @@ fn ordinary_combat_and_city_conquest_do_not_fabricate_incidents() {
         .unwrap();
     let defender = game.unit_by_id(defender_id).unwrap();
     assert!(
-        game.action_available_for_unit_against_unit(&attacker, "Attack", defender)
+        game.action_available_for_unit_against_unit(&attacker, ActionId::Attack, defender)
             .unwrap()
     );
     assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));

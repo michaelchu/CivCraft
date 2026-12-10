@@ -7,7 +7,7 @@
 
 use super::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::rules::engine_rules::{
-    ActionEvaluationError, RequirementEvaluationError, RequirementValue, RulesetData,
+    ActionEvaluationError, ActionId, RequirementEvaluationError, RequirementValue, RulesetData,
     extra_by_any_name,
 };
 use crate::rules::unit_capabilities::Capability;
@@ -29,7 +29,7 @@ pub(crate) use unit_lookups::{
 };
 
 impl Simulation {
-    fn report_action_evaluation_error(action: &str, error: &ActionEvaluationError) {
+    fn report_action_evaluation_error(action: ActionId, error: &ActionEvaluationError) {
         // Unsupported rule requirements fail closed in release builds. In
         // debug/test runs, surface the exact action and requirement where it
         // was encountered instead of silently treating it as unavailable.
@@ -39,7 +39,7 @@ impl Simulation {
     pub(crate) fn action_available_fail_closed(
         &self,
         actor_id: u32,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
     ) -> bool {
         match self.action_available(actor_id, action, target_xy) {
@@ -54,7 +54,7 @@ impl Simulation {
     pub(crate) fn action_available_for_unit_fail_closed(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
     ) -> bool {
         match self.action_available_for_unit(actor, action, target_xy) {
@@ -72,7 +72,7 @@ impl Simulation {
     pub(crate) fn action_available_for_unit_with_target_state_fail_closed(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
         target_state: &Tile,
     ) -> bool {
@@ -92,7 +92,7 @@ impl Simulation {
     pub(crate) fn action_available_for_unit_with_known_target_state_fail_closed(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
         target_state: &Tile,
         target_is_city_center: bool,
@@ -121,7 +121,7 @@ impl Simulation {
     pub(crate) fn action_available(
         &self,
         actor_id: u32,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
     ) -> Result<bool, ActionEvaluationError> {
         let Some(actor) = self.unit_by_id(actor_id) else {
@@ -135,7 +135,7 @@ impl Simulation {
     pub fn action_available_for_unit(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
     ) -> Result<bool, ActionEvaluationError> {
         self.action_available_for_unit_with_tile(actor, action, target_xy, None)
@@ -147,7 +147,7 @@ impl Simulation {
     pub(crate) fn action_available_for_unit_against_unit(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target: &Unit,
     ) -> Result<bool, ActionEvaluationError> {
         self.action_available_for_unit_with_context(
@@ -165,7 +165,7 @@ impl Simulation {
     pub(crate) fn action_available_for_unit_against_unit_fail_closed(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target: &Unit,
     ) -> bool {
         match self.action_available_for_unit_against_unit(actor, action, target) {
@@ -183,7 +183,7 @@ impl Simulation {
     pub(crate) fn action_available_for_unit_against_city(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target: &super::City,
     ) -> Result<bool, ActionEvaluationError> {
         self.action_available_for_unit_with_context(
@@ -201,7 +201,7 @@ impl Simulation {
     fn action_available_for_unit_with_tile(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
         target_state: Option<&Tile>,
     ) -> Result<bool, ActionEvaluationError> {
@@ -217,7 +217,7 @@ impl Simulation {
     fn action_available_for_unit_with_actor_tile(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
         actor_tile_xy: (i32, i32),
         target_state: Option<&Tile>,
@@ -241,7 +241,7 @@ impl Simulation {
     fn action_available_for_unit_with_context(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
         actor_tile_xy: (i32, i32),
         target_state: Option<&Tile>,
@@ -250,7 +250,7 @@ impl Simulation {
         city_tile_center_override: Option<((i32, i32), bool)>,
     ) -> Result<bool, ActionEvaluationError> {
         if actor.kind == UnitKind::Army
-            && matches!(action, "Attack" | "Capture Units" | "Conquer City")
+            && matches!(action, ActionId::Attack | ActionId::CaptureUnits)
             && self.unit_attack_strength(actor) <= 0
         {
             return Ok(false);
@@ -318,8 +318,8 @@ impl Simulation {
         &self,
         actor: &Unit,
         destination_xy: (i32, i32),
-    ) -> Result<Option<&'static str>, ActionEvaluationError> {
-        for action in ["Transport Disembark", "Transport Disembark 2"] {
+    ) -> Result<Option<ActionId>, ActionEvaluationError> {
+        for action in [ActionId::TransportDisembark, ActionId::TransportDisembark2] {
             if self.action_available_for_unit_with_actor_tile(
                 actor,
                 action,
@@ -337,11 +337,11 @@ impl Simulation {
         &self,
         actor: &Unit,
         destination_xy: (i32, i32),
-    ) -> Option<&'static str> {
+    ) -> Option<ActionId> {
         match self.transport_disembark_action_for_unit(actor, destination_xy) {
             Ok(action) => action,
             Err(error) => {
-                Self::report_action_evaluation_error("Transport Disembark", &error);
+                Self::report_action_evaluation_error(ActionId::TransportDisembark, &error);
                 None
             }
         }
@@ -351,16 +351,16 @@ impl Simulation {
     /// C2C3 uses `Build Road` for both road classes, `Build Irrigation` for the
     /// irrigation/farmland activity family, and `Build Mine` for mine/oil
     /// activity variants.
-    pub(crate) fn action_for_work(kind: WorkKind) -> &'static str {
+    pub(crate) fn action_for_work(kind: WorkKind) -> ActionId {
         match kind {
-            WorkKind::Road | WorkKind::Railroad => "Build Road",
-            WorkKind::Irrigation | WorkKind::Farmland => "Build Irrigation",
-            WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => "Build Mine",
-            WorkKind::Cultivate => "Cultivate",
-            WorkKind::Plant => "Plant",
-            WorkKind::BuildBase(_) => "Build Base",
-            WorkKind::Pillage(_) => "Pillage",
-            WorkKind::Clean(_) => "Clean",
+            WorkKind::Road | WorkKind::Railroad => ActionId::BuildRoad,
+            WorkKind::Irrigation | WorkKind::Farmland => ActionId::BuildIrrigation,
+            WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => ActionId::BuildMine,
+            WorkKind::Cultivate => ActionId::Cultivate,
+            WorkKind::Plant => ActionId::Plant,
+            WorkKind::BuildBase(_) => ActionId::BuildBase,
+            WorkKind::Pillage(_) => ActionId::Pillage,
+            WorkKind::Clean(_) => ActionId::Clean,
         }
     }
 
@@ -581,8 +581,9 @@ impl Simulation {
         })
     }
 
-    fn report_unexpected_transport_error(action: &str, error: &ActionEvaluationError) {
-        Self::report_action_evaluation_error(action, error);
+    fn report_unexpected_transport_error(context: &str, error: &ActionEvaluationError) {
+        // Transport-pair checks are not one action; name what was checked.
+        debug_assert!(false, "could not evaluate C2C3 {context}: {error:?}");
     }
 
     pub(crate) fn ruleset_transport_pair_allowed_fail_closed(
@@ -740,22 +741,24 @@ impl Simulation {
     fn action_target_unit(
         &self,
         actor: &Unit,
-        action: &str,
+        action: ActionId,
         target_xy: (i32, i32),
     ) -> Option<&Unit> {
-        match action.to_ascii_lowercase().as_str() {
-            "transport embark" | "transport board" => self
+        match action {
+            ActionId::TransportEmbark | ActionId::TransportBoard => self
                 .units
                 .iter()
                 .find(|unit| (unit.x, unit.y) == target_xy && self.can_board_ship(actor, unit)),
-            "transport disembark" | "transport disembark 2" | "transport deboard" => {
+            ActionId::TransportDisembark
+            | ActionId::TransportDisembark2
+            | ActionId::TransportDeboard => {
                 actor.transport.and_then(|carrier| self.unit_by_id(carrier))
             }
-            "transport unload" => self
+            ActionId::TransportUnload => self
                 .units
                 .iter()
                 .find(|unit| (unit.x, unit.y) == target_xy && unit.transport == Some(actor.id)),
-            "unit move" => self
+            ActionId::UnitMove => self
                 .units
                 .iter()
                 .find(|unit| unit.id != actor.id && (unit.x, unit.y) == target_xy),
@@ -779,15 +782,22 @@ mod tests {
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         let warrior = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, x, y);
 
-        assert!(game.action_available(worker, "Build Road", (x, y)).unwrap());
+        assert!(
+            game.action_available(worker, ActionId::BuildRoad, (x, y))
+                .unwrap()
+        );
         assert!(
             !game
-                .action_available(warrior, "Build Road", (x, y))
+                .action_available(warrior, ActionId::BuildRoad, (x, y))
                 .unwrap()
         );
 
         game.tile_mut(x, y).terrain = Terrain::Lake;
-        assert!(!game.action_available(worker, "Build Road", (x, y)).unwrap());
+        assert!(
+            !game
+                .action_available(worker, ActionId::BuildRoad, (x, y))
+                .unwrap()
+        );
     }
 
     #[test]
@@ -799,7 +809,7 @@ mod tests {
             .known
             .push(Tech::ELECTRICITY);
         assert!(
-            game.action_available(worker, "Build Irrigation", (x, y))
+            game.action_available(worker, ActionId::BuildIrrigation, (x, y))
                 .unwrap()
         );
 
@@ -809,14 +819,14 @@ mod tests {
         let water = game.map_wrap.eight_way_neighbor(x, y, 0).unwrap();
         game.tile_mut(water.0, water.1).terrain = Terrain::Sea;
         assert!(
-            game.action_available(worker, "Build Irrigation", (x, y))
+            game.action_available(worker, ActionId::BuildIrrigation, (x, y))
                 .unwrap()
         );
 
         game.tile_mut(water.0, water.1).terrain = Terrain::Grassland;
         assert!(
             !game
-                .action_available(worker, "Build Irrigation", (x, y))
+                .action_available(worker, ActionId::BuildIrrigation, (x, y))
                 .unwrap()
         );
     }
@@ -826,13 +836,24 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let warrior = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, x, y);
-        assert!(game.action_available(warrior, "Fortify", (x, y)).unwrap());
+        assert!(
+            game.action_available(warrior, ActionId::Fortify, (x, y))
+                .unwrap()
+        );
 
         game.units[0].state = UnitState::Fortified;
-        assert!(!game.action_available(warrior, "Fortify", (x, y)).unwrap());
+        assert!(
+            !game
+                .action_available(warrior, ActionId::Fortify, (x, y))
+                .unwrap()
+        );
         game.units[0].state = UnitState::Idle;
         game.tile_mut(x, y).terrain = Terrain::Sea;
-        assert!(!game.action_available(warrior, "Fortify", (x, y)).unwrap());
+        assert!(
+            !game
+                .action_available(warrior, ActionId::Fortify, (x, y))
+                .unwrap()
+        );
     }
 
     #[test]
@@ -842,20 +863,20 @@ mod tests {
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         game.units[0].moves_left = 1;
         assert!(
-            game.action_available(worker, "Unit Move", (x + 1, y))
+            game.action_available(worker, ActionId::UnitMove, (x + 1, y))
                 .unwrap()
         );
         game.units[0].moves_left = 0;
         assert!(
             !game
-                .action_available(worker, "Unit Move", (x + 1, y))
+                .action_available(worker, ActionId::UnitMove, (x + 1, y))
                 .unwrap()
         );
         game.units[0].moves_left = 1;
         game.units[0].transport = Some(999);
         assert!(
             !game
-                .action_available(worker, "Unit Move", (x + 1, y))
+                .action_available(worker, ActionId::UnitMove, (x + 1, y))
                 .unwrap()
         );
     }
@@ -869,19 +890,19 @@ mod tests {
         game.units[0].moves_left = 1;
 
         assert!(
-            game.action_available(cargo, "Transport Embark", (x + 1, y))
+            game.action_available(cargo, ActionId::TransportEmbark, (x + 1, y))
                 .unwrap()
         );
 
         game.units[0].transport = Some(ship);
         assert!(
-            game.action_available(cargo, "Transport Disembark", (x, y))
+            game.action_available(cargo, ActionId::TransportDisembark, (x, y))
                 .unwrap()
         );
         game.tile_mut(x, y).terrain = Terrain::Sea;
         assert!(
             !game
-                .action_available(cargo, "Transport Disembark", (x, y))
+                .action_available(cargo, ActionId::TransportDisembark, (x, y))
                 .unwrap()
         );
     }
@@ -903,20 +924,20 @@ mod tests {
         // after the carrier and cargo have arrived at the destination.
         assert!(
             !game
-                .action_available(cargo, "Transport Disembark", (x + 1, y))
+                .action_available(cargo, ActionId::TransportDisembark, (x + 1, y))
                 .unwrap()
         );
         assert_eq!(
             game.transport_disembark_action_for_unit(&cargo_unit, (x + 1, y))
                 .unwrap(),
-            Some("Transport Disembark")
+            Some(ActionId::TransportDisembark)
         );
 
         game.tile_mut(x + 1, y).terrain = Terrain::Sea;
         assert_eq!(
             game.transport_disembark_action_for_unit(&cargo_unit, (x + 1, y))
                 .unwrap(),
-            Some("Transport Disembark 2")
+            Some(ActionId::TransportDisembark2)
         );
     }
 

@@ -5,6 +5,7 @@ use super::super::{
     offset_native_by_map,
 };
 use super::*;
+use crate::rules::engine_rules::ActionId;
 
 fn remember_all_tiles_for_human(game: &mut Simulation) {
     let visible = vec![vec![true; game.tiles.len()]; game.players.len()];
@@ -813,7 +814,7 @@ fn seed_for_successful_terrain_bombard(game: &Simulation, artillery: u32, x: i32
         x,
         y,
         actor.kind.bombard_strength(),
-        "Bombard",
+        ActionId::Bombard,
     );
     let rate = game.unit_by_id(artillery).unwrap().kind.bombard_rate();
     let defense = terrain_bombard_defense(game, x, y);
@@ -1412,7 +1413,7 @@ fn native_bombard_can_target_an_empty_enemy_city_and_uses_selected_citizen_class
         Some(false)
     );
     assert!(
-        game.action_available_for_unit_against_city(&attacker, "Bombard", target_city)
+        game.action_available_for_unit_against_city(&attacker, ActionId::Bombard, target_city)
             .unwrap()
     );
     assert!(game.can_bombard_tile(&attacker, tx, ty));
@@ -1479,7 +1480,7 @@ fn bombard_rate_scales_with_health_and_matches_per_target_rng_draws() {
         tx,
         ty,
         UnitKind::Bomber.bombard_strength(),
-        "Bombard",
+        ActionId::Bombard,
     );
     let mut expected = game.clone();
     let mut expected_hp = Vec::new();
@@ -2190,7 +2191,7 @@ mod stealth_tests {
             .unwrap()
             .clone();
         assert!(
-            game.action_available_for_unit_against_unit(&aircraft, "Bombard", &target_unit)
+            game.action_available_for_unit_against_unit(&aircraft, ActionId::Bombard, &target_unit)
                 .unwrap()
         );
         assert!(
