@@ -400,7 +400,7 @@ Still open after the split plan:
 
 | Finding | Status in this document | Actual status (2026-12-10) |
 | :---: | :--- | :--- |
-| **A3** | Done (Batch 2) | Partial: 20 `#[path]` module attributes remain in `civcraft-sim` (review ORG-5). |
+| **A3** | Done (Batch 2) | Done (wave 3b): the `#[path]` attributes are gone; two `*_tests.rs` siblings remain (review ORG-5). |
 | **B3** | Done (Batch 1) | Partial: string flag lookups and hand-coded nativity/shore-attack checks remain (review DRY-1, DRY-3, DRY-4). |
 | **B5** | Done (Batch 4) | Mostly done: `advisor_threats.rs` still inlines the power-rating formula. |
 | **C1** | "last display text" out (Batch 6) | Religion, vassal and espionage views and text remain in rule modules (review B3). |
