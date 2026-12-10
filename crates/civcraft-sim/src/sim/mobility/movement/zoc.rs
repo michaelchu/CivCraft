@@ -103,7 +103,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn unit_projects_zoc(kind: UnitKind) -> bool {
-        Self::unit_class_uses_zoc(kind) && !super::super::native_unit_rules::get(kind).has_no_zoc
+        Self::unit_class_uses_zoc(kind) && !crate::sim::native_unit_rules::get(kind).has_no_zoc
     }
 
     pub(in crate::sim) fn terrain_has_no_zoc(terrain: Terrain) -> bool {
@@ -111,14 +111,12 @@ impl Simulation {
         static NO_ZOC: [OnceLock<bool>; TERRAIN_COUNT] = [const { OnceLock::new() }; TERRAIN_COUNT];
         *NO_ZOC[terrain as usize].get_or_init(|| {
             match MovementRules::campaign()
-                .terrain_has_flag(terrain, super::super::movement_rules::TerrainFlag::NoZoc)
+                .terrain_has_flag(terrain, crate::sim::movement_rules::TerrainFlag::NoZoc)
             {
                 Ok(flag) => flag,
                 // Volcano has no C2C3 terrain record. Its movement-cost mapping
                 // does not imply any other terrain flags.
-                Err(super::super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => {
-                    false
-                }
+                Err(crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
                 Err(error) => panic!("campaign C2C3 terrain NoZoc data is invalid: {error:?}"),
             }
         })
@@ -136,7 +134,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn unit_ignores_zoc(kind: UnitKind) -> bool {
-        !Self::unit_class_uses_zoc(kind) || super::super::native_unit_rules::get(kind).ignores_zoc
+        !Self::unit_class_uses_zoc(kind) || crate::sim::native_unit_rules::get(kind).ignores_zoc
     }
 
     pub(in crate::sim) fn live_path_zone(&self, owner: usize, x: i32, y: i32) -> PathZone {

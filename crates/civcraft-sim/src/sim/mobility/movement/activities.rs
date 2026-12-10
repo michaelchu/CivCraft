@@ -1,9 +1,9 @@
 //! Unit activity execution such as fortifying, roads, and terrain work.
 
-use super::super::{ACTIVITY_FACTOR, Contamination};
 use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecycle};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
+use crate::sim::{ACTIVITY_FACTOR, Contamination};
 
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
@@ -45,7 +45,7 @@ impl Simulation {
             if !self.can_pillage(&unit, target) {
                 return false;
             }
-            let mp_cost = super::super::movement_rules::campaign_move_fragments();
+            let mp_cost = crate::sim::movement_rules::campaign_move_fragments();
             let worker = &mut self.units[index];
             worker.moves_left = (worker.moves_left - mp_cost).max(0);
             worker.moved = true;
@@ -266,7 +266,7 @@ impl Simulation {
             if self.base_work_time(&unit, base).is_none() {
                 return false;
             }
-            if !super::super::action_rules::apply_work_extra(self.tile_mut(x, y), kind) {
+            if !crate::sim::action_rules::apply_work_extra(self.tile_mut(x, y), kind) {
                 return false;
             }
             return true;
@@ -296,7 +296,7 @@ impl Simulation {
             WorkKind::Clean(Contamination::Pollution) => tile.pollution = false,
             WorkKind::Clean(Contamination::Fallout) => tile.fallout = false,
             WorkKind::Clean(Contamination::Craters) => tile.craters = false,
-            _ if super::super::action_rules::apply_work_extra(tile, kind) => {}
+            _ if crate::sim::action_rules::apply_work_extra(tile, kind) => {}
             _ => return false,
         }
         true

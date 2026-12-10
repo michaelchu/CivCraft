@@ -3,11 +3,11 @@
 //! Bombardment by any unit (aircraft, artillery, ships) lives in `bombard`;
 //! AI aircraft, bombard and air-ferry planning lives in `agents/aircraft_ai`.
 
-use super::{
+use crate::sim::CityId;
+use crate::sim::{
     Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
     UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
-use crate::sim::CityId;
 
 mod bombard;
 mod paradrop;

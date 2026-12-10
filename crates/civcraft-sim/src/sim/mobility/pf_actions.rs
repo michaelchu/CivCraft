@@ -3,14 +3,14 @@
 mod cache;
 pub(in crate::sim) use cache::MovementCache;
 
-use super::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
-use super::{Simulation, Tile, Unit, UnitKind};
+use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
+use crate::sim::{Simulation, Tile, Unit, UnitKind};
 
 impl UnitKind {
     // IgZOC and absence of UCF_ZOC are separate native exemptions.
     #[cfg(test)]
     pub(in crate::sim) fn ignores_zoc(self) -> bool {
-        super::native_unit_rules::get(self).ignores_zoc
+        crate::sim::native_unit_rules::get(self).ignores_zoc
     }
 }
 
@@ -25,7 +25,7 @@ impl Simulation {
     pub(in crate::sim) fn cached_movement_native_to_class(
         &self,
         tile: MovementTile,
-        class: super::unit_catalog::UnitClass,
+        class: crate::sim::unit_catalog::UnitClass,
     ) -> bool {
         self.caches.movement().native_to_class(tile, class)
     }
@@ -40,7 +40,7 @@ impl Simulation {
     pub(in crate::sim) fn raw_move_cost_for(&self, unit: &Unit, x: i32, y: i32) -> i32 {
         let kind = unit.kind;
         let class = MovementRules::campaign_unit_class(kind);
-        let ignores = super::native_unit_rules::get(kind).ignores_terrain;
+        let ignores = crate::sim::native_unit_rules::get(kind).ignores_terrain;
         self.raw_move_cost_for_class(unit, x, y, class, ignores)
     }
 
@@ -49,7 +49,7 @@ impl Simulation {
         unit: &Unit,
         x: i32,
         y: i32,
-        class: super::unit_catalog::UnitClass,
+        class: crate::sim::unit_catalog::UnitClass,
         ignores: bool,
     ) -> i32 {
         let source = self.tile(unit.x, unit.y);
@@ -75,7 +75,7 @@ impl Simulation {
         to: usize,
         direction: usize,
         war_mask: u64,
-        class: super::unit_catalog::UnitClass,
+        class: crate::sim::unit_catalog::UnitClass,
         ignores: bool,
     ) -> i32 {
         let source = &self.tiles[from];
@@ -98,7 +98,7 @@ impl Simulation {
         from: (i32, i32),
         to: (i32, i32),
         restricted: bool,
-        class: super::unit_catalog::UnitClass,
+        class: crate::sim::unit_catalog::UnitClass,
         ignores: bool,
     ) -> i32 {
         let source = self.tile(from.0, from.1);
@@ -134,7 +134,7 @@ impl Simulation {
             Ok(native) => native,
             // Volcano has no C2C3 terrain identity. Its Mountains adaptation
             // applies only to movement cost, not native/action requirements.
-            Err(super::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
+            Err(crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
             Err(error) => panic!("campaign C2C3 native-tile data is invalid: {error:?}"),
         }
     }
@@ -148,7 +148,7 @@ impl Simulation {
 
     pub(in crate::sim) fn pf_movement_native_to_class(
         &self,
-        class: super::unit_catalog::UnitClass,
+        class: crate::sim::unit_catalog::UnitClass,
         x: i32,
         y: i32,
     ) -> bool {
@@ -206,7 +206,7 @@ impl Simulation {
         y: i32,
     ) -> bool {
         self.combat_unit_is_native_at(kind, x, y)
-            || super::native_unit_rules::can_attack_non_native(kind)
+            || crate::sim::native_unit_rules::can_attack_non_native(kind)
     }
 
     pub(in crate::sim) fn pf_default_action(
@@ -321,7 +321,7 @@ impl Simulation {
     pub(in crate::sim) fn pf_action_move_cost(kind: UnitKind, action: PfAction, rate: i32) -> i32 {
         let fragments = campaign_move_fragments();
         let (_, class) = MovementRules::campaign_unit_movement_data(kind);
-        let one_attack = super::native_unit_rules::get(kind).one_attack;
+        let one_attack = crate::sim::native_unit_rules::get(kind).one_attack;
         // C2C3's Attack consumes the full move rate for OneAttack units and
         // Missile-class units (the latter can use Suicide Attack). Bombard is
         // a separate C2C3 action with its own move-cost effect; CivCraft PF
@@ -336,9 +336,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::movement_rules::{RoadMoveMode, RoadType};
-    use super::super::{Base, HUMAN, Terrain};
     use super::*;
+    use crate::sim::movement_rules::{RoadMoveMode, RoadType};
+    use crate::sim::{Base, HUMAN, Terrain};
 
     /// AI and PF attack predictions read the executor's rules, so for every
     /// attacker that can make a move-attack, each target class and each kind
@@ -715,7 +715,7 @@ mod tests {
         // class ships; combat gives every Trireme-class ship the bonus.
         assert_eq!(
             MovementRules::campaign_unit_class(UnitKind::Caravel),
-            super::super::unit_catalog::UnitClass::Trireme
+            crate::sim::unit_catalog::UnitClass::Trireme
         );
         assert_eq!(
             sim.pf_extra_class_defense(UnitKind::Caravel, at.0, at.1),
@@ -732,7 +732,7 @@ mod tests {
         let sim = Simulation::new(crate::test_support::seeded_map());
         let from = (10, 20);
         let mut cardinal = Vec::new();
-        for (direction, &(dx, dy)) in super::super::topology::EIGHT_WAY_DIRS.iter().enumerate() {
+        for (direction, &(dx, dy)) in crate::sim::topology::EIGHT_WAY_DIRS.iter().enumerate() {
             let shares_edge = dx.abs() == 1 && dy.abs() == 1;
             assert_eq!(
                 Simulation::movement_direction_is_cardinal(direction),

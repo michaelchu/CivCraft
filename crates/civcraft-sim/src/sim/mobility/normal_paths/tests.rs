@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Base, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::{Base, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 
 #[test]
 fn goto_fixture_exercises_risk_detour_and_final_attack() {

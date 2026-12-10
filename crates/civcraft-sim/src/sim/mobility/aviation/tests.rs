@@ -1,15 +1,15 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
-    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
-    offset_native_by_map,
-};
 use super::bombard::{
     BOMBARD_BLOCKED_BY, CityBombardTarget, city_bombard_fortification, city_object_bombard_defense,
     terrain_bombard_defense,
 };
 use super::*;
 use crate::rules::engine_rules::ActionId;
+use crate::sim::{
+    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
+    offset_native_by_map,
+};
 use crate::sim::{CityId, UnitId};
 
 fn remember_all_tiles_for_human(game: &mut Simulation) {

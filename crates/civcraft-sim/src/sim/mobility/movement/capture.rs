@@ -62,7 +62,7 @@ impl Simulation {
     }
 
     pub(super) fn spend_action_success_move_cost(&mut self, actor: &Unit, action: ActionId) -> i32 {
-        let cost = super::super::action_rules::SimulationRequirementContext::for_unit(self, actor)
+        let cost = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, actor)
             .with_action(action)
             .effect(EffectKind::ActionSuccessActorMoveCost);
         let cost = i32::try_from(cost).expect("campaign C2C3 action movement cost fits in i32");
@@ -75,7 +75,7 @@ impl Simulation {
     fn capture_units_unique_preflight(&self, owner: usize, targets: &[Unit]) -> bool {
         let mut unique_types = Vec::new();
         for target in targets {
-            if !super::super::native_unit_rules::get(target.kind).unique {
+            if !crate::sim::native_unit_rules::get(target.kind).unique {
                 continue;
             }
             if self
@@ -173,7 +173,7 @@ impl Simulation {
     pub(in crate::sim) fn unit_is_nonallied_to(&self, unit: &Unit, owner: usize) -> bool {
         unit.owner != owner
             && (!self.diplomacy.military_access(owner, unit.owner)
-                || super::super::native_unit_rules::get(unit.kind).flagless)
+                || crate::sim::native_unit_rules::get(unit.kind).flagless)
     }
 
     pub(in crate::sim) fn try_capture_units_by_id(

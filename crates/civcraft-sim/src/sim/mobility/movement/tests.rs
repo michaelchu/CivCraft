@@ -1,13 +1,13 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
-    Base, Building, Command, Contamination, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact,
-    Production, Resource, Tech, offset_native_by_map,
-};
 use super::*;
 use crate::rules::engine_rules::ActionId;
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitId;
+use crate::sim::{
+    Base, Building, Command, Contamination, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact,
+    Production, Resource, Tech, offset_native_by_map,
+};
 
 fn prepare_zoc_test_map(game: &mut Simulation) {
     game.units.clear();
@@ -2286,7 +2286,7 @@ fn great_wall_doubles_combat_against_barbarians_until_metallurgy() {
     let rival = game.make_unit(UnitId::new(2), 2, UnitKind::Spearman, 10, 24);
     let barbarian = game.make_unit(
         UnitId::new(3),
-        super::super::BARBARIANS,
+        crate::sim::BARBARIANS,
         UnitKind::Spearman,
         11,
         24,

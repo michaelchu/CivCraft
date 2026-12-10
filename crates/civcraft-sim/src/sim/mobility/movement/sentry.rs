@@ -78,9 +78,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::Pact;
     use super::super::{HUMAN, MoveResult, Terrain, UnitKind, WorkKind};
     use super::*;
+    use crate::sim::Pact;
     use crate::sim::UnitId;
 
     #[test]

@@ -1,9 +1,9 @@
 //! Implements transports behavior within the movement subsystem.
 
-use super::super::military_observation;
 use super::{City, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
+use crate::sim::military_observation;
 
 /// Boarding or leaving a transport on the unit's own tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -2,7 +2,9 @@
 //! Parameters are frozen, while node initialization is lazy against the live
 //! world.
 use super::search_queue::ExplorerQueue;
-use super::{EIGHT_WAY_DIRS, MapWrap, Pact, Simulation, Unit, UnitKind, campaign_move_fragments};
+use crate::sim::{
+    EIGHT_WAY_DIRS, MapWrap, Pact, Simulation, Unit, UnitKind, campaign_move_fragments,
+};
 
 const TURN_FACTOR: i32 = 65_536;
 

@@ -2,13 +2,13 @@
 //! use PF_FUEL; human
 //! click routes deliberately remain a separate client policy.
 use super::movement::PathZone;
-use super::movement_rules::{MovementRules, campaign_move_fragments};
 use super::pf_actions::PfAction;
 use super::search_queue::IndexedExplorerQueue;
-use super::{
+use crate::sim::UnitId;
+use crate::sim::movement_rules::{MovementRules, campaign_move_fragments};
+use crate::sim::{
     BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
 };
-use crate::sim::UnitId;
 
 const NATIVE: u8 = 1;
 const CITY: u8 = 2;
@@ -126,7 +126,7 @@ pub(in crate::sim) struct NormalPaths {
     current: usize,
     style: Style,
     policy: TilePolicy,
-    movement_class: super::unit_catalog::UnitClass,
+    movement_class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
     ignores_zoc: bool,
     coast_strict: bool,
@@ -307,7 +307,7 @@ impl NormalPaths {
         let start = sim.map_wrap.index(unit.x, unit.y);
         let &(movement_class, ref class_rules) =
             MovementRules::campaign_unit_movement_data(unit.kind);
-        let caps = super::native_unit_rules::get(unit.kind);
+        let caps = crate::sim::native_unit_rules::get(unit.kind);
         let ignores_terrain = caps.ignores_terrain;
         let coast_strict = caps.coast_strict;
         let (allied_mask, war_mask, peace_mask) = sim.pact_masks(unit.owner);
@@ -724,7 +724,7 @@ impl NormalPaths {
                     if dest.action == PfAction::Attack {
                         self.attack_action_cost
                     } else {
-                        super::movement_rules::campaign_move_fragments()
+                        crate::sim::movement_rules::campaign_move_fragments()
                     }
                 } else if !dest.known {
                     self.unknown_move_cost
@@ -1159,8 +1159,8 @@ mod tests;
 
 #[cfg(test)]
 mod selected_rules_tests {
-    use super::super::{HUMAN, Terrain};
     use super::*;
+    use crate::sim::{HUMAN, Terrain};
 
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
@@ -1252,7 +1252,7 @@ mod selected_rules_tests {
                 rules
                     .terrain_has_flag(
                         *terrain,
-                        super::super::movement_rules::TerrainFlag::UnsafeCoast,
+                        crate::sim::movement_rules::TerrainFlag::UnsafeCoast,
                     )
                     .unwrap()
             })
@@ -1260,9 +1260,7 @@ mod selected_rules_tests {
         sim.flatten_terrain(unsafe_terrain);
         // Keep the sea-hazard rule (a separate check in PF scope) out of the
         // way: Navigation makes Sea and Ocean safe for this owner's ships.
-        sim.players[HUMAN]
-            .known
-            .push(super::super::Tech::NAVIGATION);
+        sim.players[HUMAN].known.push(crate::sim::Tech::NAVIGATION);
         let id = sim.spawn_unit(HUMAN, UnitKind::Galley, 0, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         assert!(!sim.safe_ocean_at(actor.x, actor.y, None));
@@ -1279,7 +1277,7 @@ mod selected_rules_tests {
         assert!(!map.scope_native_tile(&sim, actor.kind, actor.x, actor.y));
 
         let mut seam_neighbors = 0;
-        for direction in 0..super::super::topology::EIGHT_WAY_DIRS.len() {
+        for direction in 0..crate::sim::topology::EIGHT_WAY_DIRS.len() {
             let neighbor = sim
                 .map_wrap
                 .eight_way_neighbor(actor.x, actor.y, direction)

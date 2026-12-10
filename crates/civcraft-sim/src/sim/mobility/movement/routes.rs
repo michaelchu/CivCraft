@@ -1,8 +1,8 @@
 //! Route construction and traversal helpers for the parent subsystem.
 
-use super::super::Pact;
 use super::super::pathfinding::reconstruct_path;
 use super::{BinaryHeap, EIGHT_WAY_DIRS, Reverse, Simulation, Unit};
+use crate::sim::Pact;
 #[cfg(test)]
 use crate::sim::UnitId;
 
