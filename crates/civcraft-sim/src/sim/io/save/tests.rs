@@ -196,7 +196,10 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.year, game.year);
     assert_eq!(loaded.year_0_hack, game.year_0_hack);
     assert_eq!(loaded.notifications, game.notifications);
-    assert_eq!(loaded.ids.notification, game.ids.notification);
+    assert_eq!(
+        loaded.ids.notification_bound(),
+        game.ids.notification_bound()
+    );
     assert_eq!(
         loaded.unread_notifications_view(),
         game.unread_notifications_view()
@@ -402,7 +405,7 @@ fn older_checkpoints_discard_destinations_for_dead_units() {
     assert!(Simulation::load_campaign(&path).is_err());
 
     game.goto_orders.cancel_all();
-    game.goto_orders.set(game.ids.unit, (10, 20));
+    game.goto_orders.set(game.ids.unit_bound(), (10, 20));
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     fs::remove_file(path).unwrap();
@@ -758,7 +761,7 @@ fn reloaded_campaign_replays_identically_apart_from_cancelled_goto_orders() {
 #[test]
 fn air_threat_memory_survives_reload() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ids.city = game.ids.city.max(2); // city 1 has been issued
+    game.ids.reserve_city_ids_below(2); // city 1 has been issued
     game.ai.memory.air_raid_turn.insert((0, 1), game.turn);
     game.ai.memory.city_bombed_turn.insert(1, game.turn);
     let path = temporary_save("air-threat-memory");
@@ -782,7 +785,7 @@ fn corrupt_air_threat_memory_is_rejected_by_loader() {
             game.ai.memory.city_bombed_turn.insert(0, 1);
         },
         |game| {
-            let unissued = game.ids.city;
+            let unissued = game.ids.city_bound();
             game.ai.memory.city_bombed_turn.insert(unissued, 1);
         },
     ];

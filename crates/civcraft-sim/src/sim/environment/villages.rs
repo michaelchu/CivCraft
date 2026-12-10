@@ -64,7 +64,12 @@ impl Simulation {
             }
             NativeVillageReward::Barbarians => self.village_barbarians(x, y),
             NativeVillageReward::Settlement if self.can_found_at(x, y) => {
-                let name = self.create_city(owner, x, y);
+                let city_id = self.create_city(owner, x, y);
+                let name = self
+                    .city_by_id(city_id)
+                    .expect("create_city adds the city it returns")
+                    .name
+                    .clone();
                 format!("The friendly city of {name} joined your civilization.")
             }
             NativeVillageReward::Settlement => {

@@ -117,8 +117,7 @@ impl Simulation {
         y: i32,
         origin: lifecycle::UnitOrigin,
     ) -> u32 {
-        let id = self.ids.unit;
-        self.ids.unit += 1;
+        let id = self.ids.next_unit_id();
         self.units.push(self.make_unit(id, owner, kind, x, y));
         self.list_order.unit(self.units.last().unwrap());
         self.trace

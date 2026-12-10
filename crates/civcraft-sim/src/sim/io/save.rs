@@ -135,7 +135,7 @@ impl Simulation {
         }
         if !game
             .city_records
-            .valid_founders(game.ids.city, game.players.len())
+            .valid_founders(game.ids.city_bound(), game.players.len())
         {
             return Err(invalid("Invalid city founder"));
         }
@@ -256,7 +256,7 @@ impl Simulation {
                 .city_bombed_turn
                 .iter()
                 .any(|(&city, &turn)| {
-                    city == 0 || city >= game.ids.city || !(0..=game.turn).contains(&turn)
+                    city == 0 || city >= game.ids.city_bound() || !(0..=game.turn).contains(&turn)
                 })
         {
             return Err(invalid("Invalid AI air threat memory"));
@@ -297,7 +297,7 @@ impl Simulation {
         // are cleared on load, so accept them for previously issued unit IDs.
         if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
             id == 0
-                || id >= game.ids.unit
+                || id >= game.ids.unit_bound()
                 || !(0..game.map_wrap.width()).contains(&x)
                 || !(0..game.map_wrap.height()).contains(&y)
         }) {
@@ -340,7 +340,7 @@ impl Simulation {
             || self.turn < 1
             || notification_ids.len() != self.notifications.len()
             || notification_ids.contains(&0)
-            || self.ids.notification <= max_notification_id
+            || self.ids.notification_bound() <= max_notification_id
             || self.notifications.len() > 500
             || (self.year_0_hack && self.year != 1)
             || self
@@ -366,7 +366,7 @@ impl Simulation {
                 unit.owner >= players
                     || unit.nationality >= players
                     || !position(unit.x, unit.y)
-                    || unit.id >= self.ids.unit
+                    || unit.id >= self.ids.unit_bound()
             })
             || self.cities.iter().any(|city| {
                 let mut seen_culture = Vec::new();
@@ -394,7 +394,7 @@ impl Simulation {
                         .map(|&(_, count)| count)
                         .sum::<i32>()
                         > city.size
-                    || city.id >= self.ids.city
+                    || city.id >= self.ids.city_bound()
                     || city
                         .foreign_citizens
                         .iter()

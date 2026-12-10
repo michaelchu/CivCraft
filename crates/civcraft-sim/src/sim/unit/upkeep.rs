@@ -360,8 +360,7 @@ impl Simulation {
         };
         let unit = &mut self.units[unit_index];
         unit.home_city = Some(city_id);
-        unit.home_order = self.ids.unit;
-        self.ids.unit += 1;
+        unit.home_order = self.ids.next_home_order();
         true
     }
 
@@ -386,8 +385,7 @@ impl Simulation {
                     && (city.x, city.y) == (unit.x, unit.y)
             }) {
                 unit.home_city = Some(city.id);
-                unit.home_order = self.ids.unit;
-                self.ids.unit += 1;
+                unit.home_order = self.ids.next_home_order();
             } else {
                 lost.push(unit.id);
             }
