@@ -144,9 +144,13 @@ pub(in crate::sim) use state::goto_orders;
 pub(in crate::sim) use state::ids;
 pub(in crate::sim) use state::list_order;
 pub(in crate::sim) use state::model;
+pub(in crate::sim) use state::native_unit_rules;
 pub(in crate::sim) use state::notifications;
 pub(in crate::sim) use state::random_state;
 pub use state::topology;
+pub(in crate::sim) use state::unit_catalog;
+pub(in crate::sim) use state::unit_catalog_data;
+pub(in crate::sim) use state::unit_rules;
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"
@@ -156,10 +160,6 @@ pub(in crate::sim) use unit::action_rules;
 pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::combat_rules;
 pub(in crate::sim) use unit::movement_rules;
-pub(in crate::sim) use unit::native_unit_rules;
-pub(in crate::sim) use unit::unit_catalog;
-pub(in crate::sim) use unit::unit_catalog_data;
-pub(in crate::sim) use unit::unit_rules;
 pub(in crate::sim) use unit::upkeep;
 pub(in crate::sim) use unit::veterancy;
 pub(in crate::sim) use urban::buildings;

@@ -223,11 +223,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "state",
-        "native_unit_rules",
-        "static unit catalog sits in unit/; removed by B5 step 5",
-    ),
-    (
-        "state",
         "pf_actions",
         "caches holds the movement cache; deferred: invert the caches (B5 follow-up 4)",
     ),
@@ -235,16 +230,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "state",
         "research",
         "caches holds the research cache; deferred: invert the caches (B5 follow-up 4)",
-    ),
-    (
-        "state",
-        "unit_catalog",
-        "static unit catalog sits in unit/; removed by B5 step 5",
-    ),
-    (
-        "state",
-        "unit_rules",
-        "static unit catalog sits in unit/; removed by B5 step 5",
     ),
     (
         "unit",
