@@ -110,10 +110,10 @@ pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
 pub(in crate::sim) use finance::trade_routes;
 pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
-pub use governor_production::{
-    Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
-    ProductionOrders, Scope,
-};
+pub use governor_production::{GovernorScopes, GovernorSheet, ProductionOrders};
+// Only the desktop client facade re-exports these governor settings.
+#[cfg(feature = "desktop")]
+pub use governor_production::{Frequency, GeneralOrder, GovernorSetting, ProductionKind, Scope};
 pub use io::lifecycle;
 pub use io::military_observation;
 pub use io::observation;

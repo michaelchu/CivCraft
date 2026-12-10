@@ -143,7 +143,7 @@ mod tests {
     use civcraft_rules::world::{Resource, Terrain};
 
     fn client() -> ClientSimulation {
-        ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()))
+        ClientSimulation::from_simulation(Simulation::new(crate::test_support::seeded_map()))
     }
 
     #[test]

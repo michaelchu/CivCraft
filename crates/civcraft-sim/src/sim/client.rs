@@ -33,11 +33,14 @@ pub use super::united_nations::{Election, ElectionQuestion};
 pub use super::verdict::VerdictView;
 pub use super::worklist::WORKLIST_LIMIT;
 
-// Shared gameplay vocabulary the views and commands are written in.
+// Shared gameplay vocabulary the views and commands are written in. The
+// campaign model `Simulation` is deliberately absent: the client constructs,
+// loads and saves campaigns through `ClientSimulation`, so a `pub fn` added to
+// `Simulation` does not become desktop API by accident.
 pub use super::{
     Base, Command, Contamination, EspionageMission, EspionageRisk, FaithPolicy, Frequency,
     GeneralOrder, Government, GovernorScopes, GovernorSetting, GovernorSheet, HUMAN,
     HumanBuildPreferences, Pact, PillageTarget, Production, ProductionKind, Resource, Scope,
-    Simulation, Terrain, TreatyMap, TreatyOffer, UnitKind, UnitState, VictoryKind, VisualEvent,
-    WorkKind, WorklistEdit, year_label,
+    Terrain, TreatyMap, TreatyOffer, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind,
+    WorklistEdit, year_label,
 };

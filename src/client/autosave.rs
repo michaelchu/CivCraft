@@ -24,7 +24,7 @@ impl AutosaveWriter {
                     let result = folder
                         .map_or(Ok(()), std::fs::create_dir_all)
                         .and_then(|()| {
-                            crate::sim::Simulation::write_campaign_payload(
+                            crate::sim::ClientSimulation::write_campaign_payload(
                                 &request.path,
                                 &request.payload,
                             )

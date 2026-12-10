@@ -17,4 +17,17 @@ mod test_support {
 
 mod sim;
 
-pub use sim::*;
+// Consumer facades are the crate's whole public surface: the desktop crate
+// imports `client`, scenarios and the headless runner import `scenario`, and
+// desktop tests and the UI review gallery may also use the hidden `review`
+// fixtures. Everything else stays private to the crate.
+#[cfg(feature = "desktop")]
+pub use sim::client;
+#[cfg(any(test, feature = "desktop"))]
+#[doc(hidden)]
+pub use sim::review;
+pub use sim::scenario;
+
+// In-crate tests still spell the government vocabulary `crate::Government`.
+#[cfg(test)]
+use sim::Government;

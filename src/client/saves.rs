@@ -9,7 +9,7 @@ use super::{
     get_char_pressed, is_key_pressed, measure_cached, mouse_wheel, vec2,
 };
 use crate::client::ui::{DARK_INK, centred, dotted, popup_panel, vertical_scrollbar};
-use crate::sim::{SaveSummary, Simulation};
+use crate::sim::{ClientSimulation, SaveSummary};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -99,7 +99,9 @@ enum Page {
         replacing: bool,
     },
     Load,
-    Details(Box<Simulation>, SaveSummary),
+    /// The picked save and what it holds. Only the summary is kept: the
+    /// campaign itself is read when the player confirms.
+    Details(PathBuf, SaveSummary),
 }
 
 /// What the dialog asks of whoever is showing it.
@@ -107,7 +109,7 @@ pub(super) enum Outcome {
     Stay,
     Close,
     Save(PathBuf),
-    Load(Box<Simulation>),
+    Load(Box<ClientSimulation>),
 }
 
 pub(super) struct SaveDialog {
@@ -247,11 +249,8 @@ impl SaveDialog {
                 let Some(entry) = self.entries.get(self.picked) else {
                     return Outcome::Close;
                 };
-                match Simulation::load_campaign(&entry.path) {
-                    Ok(game) => {
-                        let summary = game.save_summary();
-                        self.page = Page::Details(Box::new(game), summary);
-                    }
+                match ClientSimulation::load_save_summary(&entry.path) {
+                    Ok(summary) => self.page = Page::Details(entry.path.clone(), summary),
                     Err(error) => {
                         self.trouble = format!("Could not load {}. {error}", entry.name);
                     }
@@ -259,7 +258,15 @@ impl SaveDialog {
                 Outcome::Stay
             }
             Page::Details(..) => match std::mem::replace(&mut self.page, Page::Load) {
-                Page::Details(game, _) => Outcome::Load(game),
+                Page::Details(path, _) => match ClientSimulation::load_campaign(&path) {
+                    Ok(game) => Outcome::Load(Box::new(game)),
+                    // The file changed or vanished after it was described.
+                    Err(error) => {
+                        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                        self.trouble = format!("Could not load {name}. {error}");
+                        Outcome::Stay
+                    }
+                },
                 _ => Outcome::Stay,
             },
         }
@@ -560,7 +567,7 @@ mod tests {
     #[test]
     fn a_picked_save_is_described_before_it_loads() {
         let dir = folder("load");
-        let sim = crate::sim::Simulation::new(crate::test_support::seeded_map());
+        let sim = ClientSimulation::new(crate::test_support::seeded_map());
         sim.save_campaign(&dir.join("Rome.save")).unwrap();
         write(&dir, "Broken.save", 500);
         let mut dialog = SaveDialog::loading(&dir);
@@ -570,6 +577,25 @@ mod tests {
         dialog.pick(0);
         assert!(matches!(dialog.accept(), Outcome::Stay));
         assert!(matches!(dialog.accept(), Outcome::Load(_)));
+    }
+
+    /// B1: the preview keeps only the save's summary, so the campaign is read
+    /// again on confirmation; a save that vanished in between is reported
+    /// rather than loaded.
+    #[test]
+    fn a_save_removed_after_its_description_is_reported_not_loaded() {
+        let dir = folder("vanished");
+        let path = dir.join("Rome.save");
+        let sim = ClientSimulation::new(crate::test_support::seeded_map());
+        sim.save_campaign(&path).unwrap();
+        let mut dialog = SaveDialog::loading(&dir);
+        dialog.pick(0);
+        assert!(matches!(dialog.accept(), Outcome::Stay));
+        assert!(matches!(&dialog.page, Page::Details(picked, _) if *picked == path));
+        std::fs::remove_file(&path).unwrap();
+        assert!(matches!(dialog.accept(), Outcome::Stay));
+        assert!(matches!(dialog.page, Page::Load));
+        assert!(dialog.trouble().contains("Rome"), "{}", dialog.trouble());
     }
 
     #[test]

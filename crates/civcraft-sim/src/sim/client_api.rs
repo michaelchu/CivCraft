@@ -131,13 +131,47 @@ impl ClientSimulation {
         self.simulation.public_faith_summary(owner)
     }
 
-    pub fn new(mut simulation: Simulation) -> Self {
+    /// Wraps a campaign built outside the client facade (tests and review
+    /// fixtures build theirs through `civcraft_sim::scenario`). Production
+    /// client code starts campaigns with [`Self::new`], [`Self::new_chosen`]
+    /// or [`Self::load_campaign`] and never names the campaign model itself.
+    pub fn from_simulation(mut simulation: Simulation) -> Self {
         simulation.enable_visual_events();
         Self {
             simulation,
             view_revision: 0,
             views: ViewCaches::default(),
         }
+    }
+
+    /// Starts a new campaign on a generated map with the default roster and rules.
+    pub fn new(map: crate::world::GeneratedMap) -> Self {
+        Self::from_simulation(Simulation::new(map))
+    }
+
+    /// Starts a new campaign with the civilizations and rules the player chose.
+    pub fn new_chosen(
+        map: crate::world::GeneratedMap,
+        choice: &crate::rules::civilizations::RosterChoice,
+        game_rules: crate::rules::game_rules::GameRules,
+    ) -> Self {
+        Self::from_simulation(Simulation::new_chosen(map, choice, game_rules))
+    }
+
+    /// Restores a saved campaign.
+    pub fn load_campaign(path: &Path) -> io::Result<Self> {
+        Simulation::load_campaign(path).map(Self::from_simulation)
+    }
+
+    /// What the load popup shows about a save, without keeping the campaign.
+    pub fn load_save_summary(path: &Path) -> io::Result<SaveSummary> {
+        Simulation::load_campaign(path).map(|campaign| campaign.save_summary())
+    }
+
+    /// Writes an encoded snapshot (an autosave payload); safe to call from a
+    /// save worker thread.
+    pub fn write_campaign_payload(path: &Path, payload: &[u8]) -> io::Result<()> {
+        Simulation::write_campaign_payload(path, payload)
     }
 
     pub fn save_campaign(&self, path: &Path) -> io::Result<()> {
@@ -624,7 +658,7 @@ impl ClientSimulation {
     #[cfg(any(test, feature = "desktop"))]
     #[doc(hidden)]
     pub fn fork_for_review(&self) -> Self {
-        Self::new(self.simulation.clone())
+        Self::from_simulation(self.simulation.clone())
     }
 
     /// Edits the campaign directly to stage a UI review scene, outside
@@ -678,7 +712,7 @@ mod cache_tests {
     #[ignore]
     fn render_tile_timing_probe() {
         use std::time::Instant;
-        let client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let client = ClientSimulation::new(crate::test_support::seeded_map());
         // Mostly unexplored: unseen tiles go through the observed map.
         let wrap = client.simulation.map_wrap;
         let tiles: Vec<(i32, i32)> = (0..40)
@@ -716,7 +750,7 @@ mod cache_tests {
 
     #[test]
     fn cached_render_tiles_follow_every_change_to_the_campaign() {
-        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         assert_render_tiles_match(&client);
         let hidden = client
             .simulation
@@ -734,7 +768,7 @@ mod cache_tests {
 
     #[test]
     fn background_turn_preserves_frozen_state_events_rng_and_autosave() {
-        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         let before = client.simulation.encode_campaign().unwrap();
         let mut expected = client.simulation.clone();
         let foreground_started = std::time::Instant::now();
@@ -807,7 +841,7 @@ mod cache_tests {
 
     #[test]
     fn background_turn_without_autosave_returns_no_save_payload() {
-        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         let outcome = client.begin_background_turn(false)().unwrap();
         assert!(outcome.commit(&mut client).is_none());
     }
@@ -817,7 +851,7 @@ mod cache_tests {
         let mut simulation = Simulation::new(crate::test_support::seeded_map());
         simulation.create_city(super::super::HUMAN, 20, 24);
         let id = simulation.cities.last().unwrap().id;
-        let mut client = ClientSimulation::new(simulation);
+        let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.city_manager_view(id).unwrap();
         assert!(Rc::ptr_eq(
             &original,
@@ -850,7 +884,7 @@ mod cache_tests {
         let id =
             simulation.spawn_unit(super::super::HUMAN, super::super::UnitKind::Warrior, 10, 24);
         simulation.remember_visible_human_tiles();
-        let mut client = ClientSimulation::new(simulation);
+        let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.goto_preview_view(id, 12, 24).unwrap();
         assert!(Rc::ptr_eq(
             &original,
@@ -902,7 +936,7 @@ mod cache_tests {
 
     #[test]
     fn cached_actions_refresh_after_commands_and_fixture_mutations() {
-        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         let id = client
             .simulation
             .units
@@ -931,7 +965,7 @@ mod cache_tests {
 
     #[test]
     fn cached_screen_views_reuse_rc_and_match_fast_rival_checks() {
-        let mut client = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         let top1 = client.top_bar_view(super::super::HUMAN).unwrap();
         let top2 = client.top_bar_view(super::super::HUMAN).unwrap();
         assert!(Rc::ptr_eq(&top1, &top2));
@@ -953,7 +987,7 @@ mod cache_tests {
 
     #[test]
     fn command_outcome_reports_notifications_after_five_hundred_cap() {
-        let mut client = ClientSimulation::new(Simulation::espionage_ready_game(
+        let mut client = ClientSimulation::from_simulation(Simulation::espionage_ready_game(
             crate::test_support::seeded_map(),
             true,
             true,
@@ -973,5 +1007,45 @@ mod cache_tests {
             !outcome.notifications.is_empty(),
             "notifications emitted after the 500-entry ring cap must not be truncated"
         );
+    }
+
+    /// B1: the desktop client starts, loads, previews and autosaves campaigns
+    /// through these facade entry points instead of naming `Simulation`.
+    #[test]
+    fn facade_entry_points_round_trip_a_campaign_without_the_model() {
+        let started = ClientSimulation::new(crate::test_support::seeded_map());
+        let chosen = ClientSimulation::new_chosen(
+            crate::test_support::seeded_map(),
+            &Default::default(),
+            Default::default(),
+        );
+        assert_eq!(started.world_seed(), chosen.world_seed());
+        assert!(
+            started.simulation.encode_campaign().unwrap()
+                == chosen.simulation.encode_campaign().unwrap(),
+            "new is new_chosen with the default roster and rules"
+        );
+
+        let path = std::env::temp_dir().join(format!(
+            "civcraft-client-facade-{}.save",
+            std::process::id()
+        ));
+        let payload = started.simulation.encode_campaign().unwrap();
+        ClientSimulation::write_campaign_payload(&path, &payload).unwrap();
+
+        let summary = ClientSimulation::load_save_summary(&path).unwrap();
+        let expected = started.save_summary();
+        assert_eq!(summary.leader, expected.leader);
+        assert_eq!(summary.noun, expected.noun);
+        assert_eq!(summary.date, expected.date);
+        assert_eq!(summary.difficulty, expected.difficulty);
+
+        let loaded = ClientSimulation::load_campaign(&path).unwrap();
+        assert_eq!(loaded.world_seed(), started.world_seed());
+        assert_eq!(loaded.turn_view(), started.turn_view());
+        assert!(loaded.simulation.encode_campaign().unwrap() == payload);
+        std::fs::remove_file(&path).unwrap();
+        assert!(ClientSimulation::load_campaign(&path).is_err());
+        assert!(ClientSimulation::load_save_summary(&path).is_err());
     }
 }

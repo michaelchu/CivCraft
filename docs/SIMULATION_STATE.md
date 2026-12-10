@@ -216,10 +216,18 @@ every top-level module's allowed production dependencies and fails on a new edge
 may reach across layers. Add an edge to the list only when the dependency is
 intended.
 
-The client already reaches the engine only through `ClientSimulation`, its
-commands and the owned view and domain types that `sim` returns (`client_views`,
-`presentation`); it does not read `Simulation` fields or call rule methods, and
-only test code names `Simulation` directly.
+The client reaches the engine only through `ClientSimulation`, its commands and
+the owned view and domain types that `sim` returns (`client_views`,
+`presentation`); it does not read `Simulation` fields or call rule methods. The
+crate root exports only its facades (`client`, `scenario` and the hidden,
+desktop-only `review`), and the `client` facade does not export `Simulation`:
+the desktop crate starts, loads, previews and autosaves campaigns with
+`ClientSimulation::{new, new_chosen, load_campaign, load_save_summary,
+write_campaign_payload}`. Only test code names `Simulation`, through the
+`scenario` facade, and wraps it with `ClientSimulation::from_simulation`.
+`src/layering_tests.rs` enforces both: other crates may name `civcraft_sim`
+only through the facade listed for them in `SIM_FACADES` (tests may also use
+`review`), and production desktop code may not name `Simulation`.
 
 Inside `sim` the layering is much weaker. Modules rarely `use` one another;
 they call each other's methods on the shared `Simulation`, so a `use` graph shows
