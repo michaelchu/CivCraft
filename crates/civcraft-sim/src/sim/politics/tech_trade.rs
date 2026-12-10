@@ -349,7 +349,7 @@ impl Simulation {
             .into_iter()
             .enumerate()
             .all(|(side, (owner, other))| {
-                !self.players[owner].ai
+                !self.is_ai_controlled(owner)
                     || self
                         .ai_treaty_clause_balance(
                             owner,

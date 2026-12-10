@@ -1174,7 +1174,7 @@ fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.base = None;

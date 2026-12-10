@@ -4,8 +4,8 @@ use super::*;
 
 fn fixture() -> Simulation {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
-    game.players[1].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 2000;
     game.players[1].gold = 0;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
@@ -61,7 +61,7 @@ fn aid_requires_need_trust_surplus_and_canonical_acceptance() {
 #[test]
 fn ai_requests_from_human_wait_for_approval_and_keep_pair_cooldown() {
     let mut game = fixture();
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     // Requests use the AI's trust, not an invented human preference score.
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 0;
     let gold = game.players[HUMAN].gold;
@@ -98,7 +98,7 @@ fn economic_recovery_uses_the_same_peace_value_in_proposals_and_acceptance() {
 #[test]
 fn hidden_armies_do_not_create_military_peace_pressure() {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 5000;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [-6000; 2]);
     for _ in 0..8 {
@@ -110,8 +110,8 @@ fn hidden_armies_do_not_create_military_peace_pressure() {
 #[test]
 fn useful_maps_have_shared_values_and_repeated_maps_have_none() {
     let mut game = war_planning_game();
-    game.players[HUMAN].ai = true;
-    game.players[1].ai = true;
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 5000;
     game.players[1].gold = 5000;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);

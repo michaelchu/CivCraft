@@ -719,7 +719,7 @@ impl Simulation {
             .collect();
         let mut worksite_candidates = Vec::new();
         let mut route_targets = std::collections::HashSet::new();
-        let land_continent_filter = if self.players[actor.owner].ai
+        let land_continent_filter = if self.is_ai_controlled(actor.owner)
             && !actor.kind.is_aircraft()
             && !actor.kind.is_naval()
         {

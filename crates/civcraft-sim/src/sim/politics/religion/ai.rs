@@ -345,7 +345,7 @@ impl Simulation {
         tech: Tech,
         shared: &StrategicPriorities,
     ) -> f32 {
-        if !self.players[owner].ai || self.religious_research_block(owner, shared) != "none" {
+        if !self.is_ai_controlled(owner) || self.religious_research_block(owner, shared) != "none" {
             return 0.0;
         }
         let Some(f) = rules().faiths.iter().find(|f| {
@@ -369,7 +369,7 @@ impl Simulation {
     }
     pub(super) fn run_religion_ai(&mut self) {
         for owner in 0..self.civilization_count {
-            if !self.players[owner].ai || !self.player_alive(owner) {
+            if !self.is_ai_controlled(owner) || !self.player_alive(owner) {
                 continue;
             }
             let shared = self.strategic_priorities(owner);
@@ -475,7 +475,7 @@ impl Simulation {
             return 0;
         };
         let n = self.national_faith(source.owner);
-        if !self.players[source.owner].ai
+        if !self.is_ai_controlled(source.owner)
             || n.policy != FaithPolicy::Missionary
             || n.declared.is_none()
             || n.declared != self.city_dominant_faith(from)

@@ -229,7 +229,7 @@ impl Simulation {
         self.units.clear();
         // This fixture exercises server-side clause validation and transfer;
         // AI acceptance of city clauses has its own C2C3-specific checks.
-        self.players[1].ai = false;
+        self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, point) in [(HUMAN, (8, 24)), (1, (12, 24)), (1, (14, 24))] {
             self.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
             self.create_city(owner, point.0, point.1);
@@ -326,7 +326,7 @@ impl Simulation {
         self.units.clear();
         // Keep this fixture focused on atomic server validation/transfer;
         // C2C3 AI refusal rules are tested separately.
-        self.players[1].ai = false;
+        self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (14, 24)), (HUMAN, (10, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
             self.create_city(owner, x, y);

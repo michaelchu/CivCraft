@@ -8,19 +8,22 @@
 //!   headless run still has a viewer.
 //! * **Control** ([`Simulation::is_human_controlled`] /
 //!   [`Simulation::is_ai_controlled`]): who decides for a slot, read from
-//!   `Player.ai`.
+//!   `Player.control` ([`ControlMode`]). These are the only readers of that
+//!   field.
 //!
-//! [`Simulation::is_interactive_viewer`] is the composite used by sim control
-//! decisions that a person at the client makes: the viewer seat while it is not
-//! AI-controlled. Sim code should not widen it to plain `is_human_controlled`
-//! yet: test fixtures set `ai = false` on every slot to make the opponents
-//! *inert* (for example `clear_campaign_entities`), not human. Only slot 0
-//! starts non-AI in [`Simulation::new`], so in real games the two coincide.
+//! [`ControlMode::Inert`] is a seat nobody controls; test fixtures use it for
+//! opponents that must stay still (for example `clear_campaign_entities`). An
+//! inert seat is neither human- nor AI-controlled.
+//!
+//! [`Simulation::is_interactive_viewer`] is the composite for decisions a
+//! person at the client makes through the presented seat (prompts, the city
+//! governor, automation that hands control back): the viewer seat while a
+//! person controls it.
 //!
 //! [`HUMAN`] remains the viewer seat constant; the client and scenarios keep
 //! using it as such.
 
-use crate::sim::{HUMAN, Simulation};
+use crate::sim::{ControlMode, HUMAN, Simulation};
 
 impl Simulation {
     /// The slot the client presents and commands. Always [`HUMAN`] today.
@@ -34,19 +37,21 @@ impl Simulation {
         owner == self.viewer()
     }
 
-    /// Whether `owner` is a seated player that is not AI-controlled.
-    ///
-    /// Fixtures use `ai = false` to mean "inert", so prefer
-    /// [`Self::is_interactive_viewer`] for control decisions in sim code.
-    pub(in crate::sim) fn is_human_controlled(&self, owner: usize) -> bool {
-        self.players.get(owner).is_some_and(|player| !player.ai)
+    fn control(&self, owner: usize) -> Option<ControlMode> {
+        self.players.get(owner).map(|player| player.control)
     }
 
-    /// Whether `owner` is a seated player that is AI-controlled. Not the
-    /// negation of [`Self::is_human_controlled`]: both are false past the
-    /// player list.
-    pub(in crate::sim) fn is_ai_controlled(&self, owner: usize) -> bool {
-        self.players.get(owner).is_some_and(|player| player.ai)
+    /// Whether a person decides for `owner`. False for AI and inert seats
+    /// and past the player list.
+    pub fn is_human_controlled(&self, owner: usize) -> bool {
+        self.control(owner) == Some(ControlMode::Human)
+    }
+
+    /// Whether the computer player decides for `owner`. Not the negation of
+    /// [`Self::is_human_controlled`]: both are false for inert seats and past
+    /// the player list.
+    pub fn is_ai_controlled(&self, owner: usize) -> bool {
+        self.control(owner) == Some(ControlMode::Ai)
     }
 
     /// The viewer seat while a person controls it (not headless/all-AI).
@@ -57,7 +62,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use crate::sim::{BARBARIANS, HUMAN, Simulation};
+    use crate::sim::{BARBARIANS, ControlMode, HUMAN, Simulation};
 
     #[test]
     fn new_game_viewer_is_interactive() {
@@ -85,11 +90,12 @@ mod tests {
     #[test]
     fn barbarian_control_follows_player() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let ai = sim.players[BARBARIANS].ai;
-        assert_eq!(sim.is_ai_controlled(BARBARIANS), ai);
-        sim.players[BARBARIANS].ai = !ai;
-        assert_eq!(sim.is_ai_controlled(BARBARIANS), !ai);
-        assert_eq!(sim.is_human_controlled(BARBARIANS), ai);
+        assert!(sim.is_ai_controlled(BARBARIANS));
+        sim.players[BARBARIANS].control = ControlMode::Inert;
+        assert!(!sim.is_ai_controlled(BARBARIANS));
+        assert!(!sim.is_human_controlled(BARBARIANS));
+        sim.players[BARBARIANS].control = ControlMode::Human;
+        assert!(sim.is_human_controlled(BARBARIANS));
     }
 
     /// Ratchet: new sim code should pick a named seat predicate instead of
@@ -136,7 +142,7 @@ mod tests {
                     break;
                 }
                 // The initial seat assignment in Simulation::new is allowed.
-                if trimmed.starts_with("//") || trimmed == "ai: i != HUMAN," {
+                if trimmed.starts_with("//") || trimmed == "control: if i == HUMAN {" {
                     continue;
                 }
                 let compact: String = trimmed.split_whitespace().collect();

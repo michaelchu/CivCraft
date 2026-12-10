@@ -726,7 +726,7 @@ mod tests {
     #[test]
     fn ai_turn_emits_military_turn_summary_with_army_and_unlocked_roles() {
         let mut game = traced_game();
-        game.players[1].ai = true;
+        game.players[1].control = crate::sim::ControlMode::Ai;
         game.players[1].known = Tech::all().collect();
         game.sign_pact(1, HUMAN, Pact::War);
         for i in 0..4 {

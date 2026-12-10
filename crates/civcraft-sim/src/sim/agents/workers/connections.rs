@@ -21,7 +21,7 @@ impl Simulation {
         if owner == BARBARIANS {
             return Vec::new();
         }
-        let ai = self.players[owner].ai;
+        let ai = self.is_ai_controlled(owner);
         let workers: Vec<&Unit> = self
             .player_units_ordered(owner)
             .filter(|unit| {
@@ -432,7 +432,7 @@ mod tests {
     #[test]
     fn an_automated_worker_of_the_player_takes_the_job() {
         let mut game = empire();
-        game.players[1].ai = false;
+        game.players[1].control = crate::sim::ControlMode::Inert;
         let id = game.spawn_unit(1, UnitKind::Worker, 8, 20);
         game.units
             .iter_mut()

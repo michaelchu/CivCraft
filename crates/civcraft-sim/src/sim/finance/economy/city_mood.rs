@@ -541,7 +541,7 @@ impl Simulation {
     }
 
     pub(super) fn city_base_content(&self, city: &City, _government: Government) -> i32 {
-        if self.players[city.owner].ai {
+        if self.is_ai_controlled(city.owner) {
             2
         } else {
             (2 + self.game_rules.difficulty.handicaps().human_content).max(0)

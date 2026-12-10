@@ -9,9 +9,9 @@ use crate::sim::diplomacy::war_planning_game;
 fn game() -> Simulation {
     let mut game = war_planning_game();
     for player in &mut game.players {
-        player.ai = true;
+        player.control = crate::sim::ControlMode::Ai;
     }
-    game.players[HUMAN].ai = false;
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     game.players[HUMAN].gold = 1_000;
     game.players[1].gold = 1_000;
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [5_000; 2];

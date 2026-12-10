@@ -476,7 +476,11 @@ impl Simulation {
                 future_techs: 0,
                 research: 0,
                 last_science: 0,
-                ai: i != HUMAN,
+                control: if i == HUMAN {
+                    ControlMode::Human
+                } else {
+                    ControlMode::Ai
+                },
             });
         }
 
@@ -499,7 +503,7 @@ impl Simulation {
             future_techs: 0,
             research: 0,
             last_science: 0,
-            ai: true,
+            control: ControlMode::Ai,
         });
 
         let mut global_advances = Vec::new();
@@ -622,7 +626,7 @@ impl Simulation {
 
     /// The difficulty settings that apply to a computer player.
     pub(super) fn ai_handicaps(&self, owner: usize) -> Option<Handicaps> {
-        (owner != BARBARIANS && self.players[owner].ai)
+        (owner != BARBARIANS && self.is_ai_controlled(owner))
             .then(|| self.game_rules.difficulty.handicaps())
     }
 

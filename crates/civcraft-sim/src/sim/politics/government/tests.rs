@@ -237,7 +237,7 @@ fn revolution_respects_unlocks_anarchy_and_rate_caps() {
 #[test]
 fn an_ai_government_change_is_committed_when_the_anarchy_ends() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].known.push(Tech::MONARCHY);
     game.players[1].rates = [20, 80, 0];
 
@@ -361,7 +361,7 @@ fn non_religious_civilization_anarchy_scales_between_three_and_nine_turns() {
 fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 20);
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].civilization_id = Some("india".to_owned());
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known.push(Tech::MONARCHY);
@@ -371,7 +371,7 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     assert_eq!(game.players[1].revolution_turn.unwrap() - game.turn, 2);
 
     game.create_city(2, 20, 20);
-    game.players[2].ai = true;
+    game.players[2].control = crate::sim::ControlMode::Ai;
     game.players[2].civilization_id = Some("rome".to_owned());
     game.players[2].government = Government::DESPOTISM;
     game.players[2].known.push(Tech::MONARCHY);
@@ -676,7 +676,7 @@ fn a_revolution_picks_its_government_after_the_anarchy() {
 fn a_computer_player_sits_out_the_anarchy_and_then_chooses() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(1, 10, 20);
-    game.players[1].ai = true;
+    game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known.push(Tech::MONARCHY);
 

@@ -22,8 +22,8 @@ pub use crate::world::TerrainBase;
 pub use crate::world::{Resource, Terrain};
 pub use campaign_settings::{GovernorSettings, VictoryKind};
 pub use entities::{
-    City, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit, UnitOrder,
-    UnitState, WorkKind, output_slot,
+    City, ControlMode, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit,
+    UnitOrder, UnitState, WorkKind, output_slot,
 };
 pub use government_id::Government;
 pub use relations::{Pact, TreatyMap};

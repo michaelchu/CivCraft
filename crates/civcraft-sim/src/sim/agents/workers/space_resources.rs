@@ -6,7 +6,10 @@ use crate::rules::Requirement;
 
 impl Simulation {
     pub(super) fn space_resource_road_requests(&self, owner: usize) -> Vec<WorkerRequest> {
-        if owner == BARBARIANS || !self.players[owner].ai || !self.space_race.apollo_completed() {
+        if owner == BARBARIANS
+            || !self.is_ai_controlled(owner)
+            || !self.space_race.apollo_completed()
+        {
             return Vec::new();
         }
         let Some(mut probe) = self

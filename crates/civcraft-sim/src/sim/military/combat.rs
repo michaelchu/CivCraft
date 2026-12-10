@@ -137,7 +137,7 @@ impl Simulation {
         .with_action(action);
         let bonus = context.effect(EffectKind::AttackBonus);
         let mut bonus = i32::try_from(bonus).expect("campaign C2C3 attack bonus fits in i32");
-        if !self.players[attacker.owner].ai
+        if !self.is_ai_controlled(attacker.owner)
             && self
                 .units
                 .iter()

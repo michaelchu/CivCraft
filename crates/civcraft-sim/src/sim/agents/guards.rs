@@ -278,7 +278,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn ai_guard_allows_step(&self, actor: &Unit, _target: (i32, i32)) -> bool {
-        if !self.players[actor.owner].ai {
+        if !self.is_ai_controlled(actor.owner) {
             return true;
         }
         match self.ai_guard_state(actor.id) {
@@ -294,7 +294,7 @@ impl Simulation {
         let Some(actor) = self.unit_by_id(charge).cloned() else {
             return;
         };
-        if !self.players[actor.owner].ai || (actor.x, actor.y) == old_position {
+        if !self.is_ai_controlled(actor.owner) || (actor.x, actor.y) == old_position {
             return;
         }
         let GuardState::Assigned(id) = self.ai_guard_state(charge) else {

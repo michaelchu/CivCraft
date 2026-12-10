@@ -126,7 +126,7 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
-        game.players[1].ai = true;
+        game.players[1].control = crate::sim::ControlMode::Ai;
         game.players[1].known = Tech::all().collect();
         game.flatten_terrain(Terrain::Forest);
         game

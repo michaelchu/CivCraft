@@ -498,7 +498,21 @@ pub struct Player {
     pub future_techs: i32,
     pub research: i32,
     pub(in crate::sim) last_science: i32,
-    pub ai: bool,
+    /// Who decides for this seat. Read it only through the seat predicates in
+    /// `sim/state/seats.rs` (AD-6).
+    pub(in crate::sim) control: ControlMode,
+}
+
+/// Who decides for a player seat (AD-6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ControlMode {
+    /// A person at the client decides.
+    Human,
+    /// The computer player decides.
+    Ai,
+    /// Nobody decides: the seat takes no turns of its own. Test fixtures use
+    /// this for opponents that must stay still; real games never do.
+    Inert,
 }
 
 impl Player {
