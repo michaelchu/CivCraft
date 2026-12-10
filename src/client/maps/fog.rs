@@ -32,10 +32,6 @@ impl FogBatch {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Fog batching mirrors draw_fog_intersection parameters."
-    )]
     pub(in crate::client) fn push_intersection(
         &mut self,
         wrap: crate::world::topology::MapWrap,
@@ -43,12 +39,11 @@ impl FogBatch {
         w: f32,
         h: f32,
         tile: (i32, i32),
-        target_tile: Option<(i32, i32)>,
         at: impl Fn(i32, i32) -> Knowledge,
     ) {
-        let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, target_tile, &at);
+        let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, &at);
         let north = neighbor(0);
-        let south = fog_status(tile, target_tile, &at);
+        let south = fog_status(tile, &at);
         let east = neighbor(1);
         let west = neighbor(7);
         let (row, col) = source_fog_cell(north, south, east, west);
@@ -111,30 +106,17 @@ fn neighbor_knowledge(
     wrap: crate::world::topology::MapWrap,
     tile: (i32, i32),
     direction: usize,
-    target_tile: Option<(i32, i32)>,
     at: &impl Fn(i32, i32) -> Knowledge,
 ) -> Knowledge {
     wrap.eight_way_neighbor(tile.0, tile.1, direction)
-        .map_or_else(
-            || fog_status(tile, target_tile, at),
-            |coord| fog_status(coord, target_tile, at),
-        )
+        .map_or_else(|| fog_status(tile, at), |coord| fog_status(coord, at))
 }
 
-fn fog_status(
-    coord: (i32, i32),
-    target_tile: Option<(i32, i32)>,
-    at: &impl Fn(i32, i32) -> Knowledge,
-) -> Knowledge {
+fn fog_status(coord: (i32, i32), at: &impl Fn(i32, i32) -> Knowledge) -> Knowledge {
     if coord.0 < 0 || coord.1 < 0 {
         return Knowledge::Unknown;
     }
-    let knowledge = at(coord.0, coord.1);
-    if knowledge != Knowledge::Unknown && Some(coord) == target_tile {
-        Knowledge::Visible
-    } else {
-        knowledge
-    }
+    at(coord.0, coord.1)
 }
 
 /// Match OpenCiv3's 9x9 FogOfWar atlas indexing. `north` and `west` select
@@ -174,7 +156,7 @@ mod tests {
                 let at = |_, _| expected;
                 for direction in directions {
                     assert_eq!(
-                        neighbor_knowledge(wrap, (12, y), direction, None, &at),
+                        neighbor_knowledge(wrap, (12, y), direction, &at),
                         expected,
                         "y={y} direction={direction}"
                     );

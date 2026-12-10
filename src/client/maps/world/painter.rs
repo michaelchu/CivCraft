@@ -3,7 +3,7 @@
 use super::super::tileset::{DigArt, FieldArt, dig_art, field_art};
 use super::super::{
     Assets, Color, Game, TargetingMode, Terrain, TileGeometry, draw_line, draw_rectangle, get_time,
-    map_layers, map_view, ui_pointer,
+    map_layers, map_view,
 };
 use super::{
     MapWrap, Rect, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, unit_draw_priority, vec2,
@@ -696,21 +696,11 @@ impl<'a> WorldPainter<'a> {
         }
         // Blend corners after terrain/cities and before units, labels and focus
         // sprites. Visual water inherits polar-row fog.
-        let pointer = ui_pointer();
-        let target_tile = (view.interactive && viewport.contains(pointer))
-            .then(|| game.screen_to_world(pointer))
-            .flatten();
         let mut fog_batch = super::super::fog::FogBatch::new(assets, order.len());
         for &(x, y, center) in &order {
-            fog_batch.push_intersection(
-                wrap,
-                center,
-                tile_w,
-                tile_h,
-                (x, y),
-                target_tile,
-                |nx, ny| game.world_fog_knowledge(nx, ny),
-            );
+            fog_batch.push_intersection(wrap, center, tile_w, tile_h, (x, y), |nx, ny| {
+                game.world_fog_knowledge(nx, ny)
+            });
         }
         // Complete corner fog for the decorative rows and their southern edge.
         let bottom = wrap.height() + map_view::EDGE_WATER_ROWS;
@@ -732,7 +722,6 @@ impl<'a> WorldPainter<'a> {
                     tile_w,
                     tile_h,
                     (x, clamped_y),
-                    target_tile,
                     |nx, ny| game.world_fog_knowledge(nx, ny),
                 );
             }
