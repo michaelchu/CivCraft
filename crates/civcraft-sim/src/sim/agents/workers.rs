@@ -225,10 +225,12 @@ impl Simulation {
                 let cost = match destination {
                     WorkerRouteEntry::FixedCost(cost) => cost,
                     WorkerRouteEntry::TerrainCost => self.worker_route_step_cost(
+                        unit,
                         index,
                         next,
                         direction,
                         war_mask,
+                        remaining,
                         &movement_profile,
                     ),
                     WorkerRouteEntry::Blocked => unreachable!("blocked entry was skipped"),

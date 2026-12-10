@@ -412,6 +412,34 @@ impl Simulation {
         restricted: bool,
         ignores_terrain: bool,
     ) -> bool {
+        self.river_crossing_penalty_applies_to_step(
+            unit,
+            self.tile(from.0, from.1),
+            self.tile(to.0, to.1),
+            || {
+                (0..super::topology::EIGHT_WAY_DIRS.len())
+                    .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
+            },
+            restricted,
+            ignores_terrain,
+        )
+    }
+
+    /// The one rule for "crossing a river ends the move", shared by live
+    /// moves, PF costs and worker route plans. A road on both banks bridges
+    /// the river once the owner knows Engineering (Conquests Civilopedia
+    /// `TECH_Engineering`: "Roads now bridge rivers"), unless the step is
+    /// restricted by an enemy's territory. Callers clamp the step to the
+    /// moves left at that point.
+    fn river_crossing_penalty_applies_to_step(
+        &self,
+        unit: &Unit,
+        source: &Tile,
+        dest: &Tile,
+        direction: impl FnOnce() -> Option<usize>,
+        restricted: bool,
+        ignores_terrain: bool,
+    ) -> bool {
         if ignores_terrain
             || unit.kind.has_marine_attack()
             || unit.kind.is_aircraft()
@@ -419,15 +447,11 @@ impl Simulation {
         {
             return false;
         }
-        let source = self.tile(from.0, from.1);
-        let dest = self.tile(to.0, to.1);
         if source.terrain.is_water() || dest.terrain.is_water() {
             return false;
         }
         let crosses_river = if source.river_edges != 0 || dest.river_edges != 0 {
-            (0..8)
-                .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
-                .is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
+            direction().is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
         } else {
             source.river || dest.river
         };
@@ -488,12 +512,21 @@ impl Simulation {
         )
     }
 
+    /// The cost of one worker-route step. `remaining` is the moves the unit
+    /// has left when it reaches `from` on the route; a river crossing spends
+    /// all of them, exactly as a live move spends `moves_left`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The indexed route step carries the route state a live move reads from the unit."
+    )]
     pub(in crate::sim) fn worker_route_step_cost(
         &self,
+        unit: &Unit,
         from: usize,
         to: usize,
         direction: usize,
         war_mask: u64,
+        remaining: i32,
         profile: &WorkerRouteMovementProfile,
     ) -> i32 {
         let source = &self.tiles[from];
@@ -510,18 +543,15 @@ impl Simulation {
             restricted,
             profile.step.ignores_terrain,
         );
-        if !profile.step.ignores_terrain
-            && !source.terrain.is_water()
-            && !destination.terrain.is_water()
-        {
-            let crosses_river = if source.river_edges != 0 || destination.river_edges != 0 {
-                (source.river_edges & (1 << direction)) != 0
-            } else {
-                source.river || destination.river
-            };
-            if crosses_river {
-                cost = cost.max(campaign_move_fragments());
-            }
+        if self.river_crossing_penalty_applies_to_step(
+            unit,
+            source,
+            destination,
+            || Some(direction),
+            restricted,
+            profile.step.ignores_terrain,
+        ) {
+            cost = cost.max(remaining);
         }
         cost
     }
