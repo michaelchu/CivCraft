@@ -364,7 +364,10 @@ impl Simulation {
                 if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
                     if matches!(target, Production::Unit(_)) {
-                        self.built_units_for_human.push((city_id, built_unit));
+                        self.built_units_for_human.push(crate::sim::BuiltUnit {
+                            city: crate::sim::CityId::new(city_id),
+                            unit: crate::sim::UnitId::new(built_unit),
+                        });
                     }
                 }
                 if !self.advance_city_worklist(index) {

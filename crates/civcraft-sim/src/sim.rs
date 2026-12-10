@@ -210,6 +210,15 @@ pub struct HumanBuildPreferences {
     pub repeat_units: bool,
 }
 
+/// One of our cities finishing a unit, reported to the client once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltUnit {
+    /// The city that built it.
+    pub city: CityId,
+    /// The unit it built.
+    pub unit: UnitId,
+}
+
 /// Complete mutable campaign state and the operations that advance its rules.
 ///
 /// The save module defines the disk representation and initializes derived state on load.
@@ -232,7 +241,7 @@ pub struct Simulation {
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
-    built_units_for_human: Vec<(u32, u32)>,
+    built_units_for_human: Vec<BuiltUnit>,
     /// Client preferences that change how our cities pick their orders. Not saved;
     /// the client sets them before each action and turn.
     human_build_preferences: HumanBuildPreferences,
