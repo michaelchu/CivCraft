@@ -15,6 +15,32 @@ pub(super) struct PointerState {
     pub(super) drag_last: Vec2,
     pub(super) left_press: Option<LeftMapPress>,
     pub(super) goto_drag_unit: Option<u32>,
+    /// When a held Shift+arrow next pans the map again; none while no arrow is held.
+    pub(super) pan_repeat_at: Option<f64>,
+}
+
+/// How long a held Shift+arrow waits before it starts repeating, and the gap between repeats.
+const PAN_REPEAT_DELAY: f64 = 0.35;
+const PAN_REPEAT_INTERVAL: f64 = 0.08;
+
+/// Whether the camera pans this frame. A fresh press pans at once and a held
+/// key repeats after a short delay; releasing the key resets the timer.
+fn pan_due(repeat_at: &mut Option<f64>, now: f64, pressed: bool, held: bool) -> bool {
+    if pressed {
+        *repeat_at = Some(now + PAN_REPEAT_DELAY);
+        return true;
+    }
+    match *repeat_at {
+        Some(at) if held && now >= at => {
+            *repeat_at = Some(now + PAN_REPEAT_INTERVAL);
+            true
+        }
+        Some(_) if held => false,
+        _ => {
+            *repeat_at = None;
+            false
+        }
+    }
 }
 
 impl PointerState {
@@ -73,6 +99,9 @@ impl Game {
         }
         if shift_down && self.pan_camera_with_arrows() {
             return;
+        }
+        if !shift_down {
+            self.play.pointer.pan_repeat_at = None;
         }
         if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
             self.move_selected(Command::MoveByDirection(id, direction), id);
@@ -339,7 +368,7 @@ impl Game {
         false
     }
 
-    /// Shift+arrow scrolls the camera by one tile.
+    /// Shift+arrow scrolls the camera by one step, and keeps scrolling while held.
     fn pan_camera_with_arrows(&mut self) -> bool {
         const PANS: [(KeyCode, f32, f32); 4] = [
             (KeyCode::Up, 0.0, -1.0),
@@ -347,9 +376,21 @@ impl Game {
             (KeyCode::Left, -1.0, 0.0),
             (KeyCode::Right, 1.0, 0.0),
         ];
-        let Some(&(_, dx, dy)) = PANS.iter().find(|(key, ..)| is_key_pressed(*key)) else {
+        let pressed = PANS.iter().find(|(key, ..)| is_key_pressed(*key));
+        let held = PANS.iter().find(|(key, ..)| is_key_down(*key));
+        let due = pan_due(
+            &mut self.play.pointer.pan_repeat_at,
+            macroquad::time::get_time(),
+            pressed.is_some(),
+            held.is_some(),
+        );
+        let Some(&(_, dx, dy)) = pressed.or(held) else {
             return false;
         };
+        if !due {
+            // Held between repeats: still this key's turn, so nothing else reacts to it.
+            return true;
+        }
         let step = self.shell.preferences.pan_step();
         self.play.map_camera.position += vec2(dx + dy, dy - dx) * step;
         self.normalize_camera();
@@ -792,5 +833,43 @@ impl Game {
             .filter(|unit| !unit.transported)
             .map(|unit| unit.id)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PAN_REPEAT_DELAY, PAN_REPEAT_INTERVAL, pan_due};
+
+    #[test]
+    fn a_press_pans_at_once_and_a_held_key_repeats_after_the_delay() {
+        let mut at = None;
+        assert!(pan_due(&mut at, 10.0, true, true));
+        // Held but still inside the initial delay.
+        assert!(!pan_due(
+            &mut at,
+            10.0 + PAN_REPEAT_DELAY * 0.5,
+            false,
+            true
+        ));
+        // Past the delay it pans, then waits one interval between repeats.
+        let first = 10.0 + PAN_REPEAT_DELAY;
+        assert!(pan_due(&mut at, first, false, true));
+        assert!(!pan_due(
+            &mut at,
+            first + PAN_REPEAT_INTERVAL * 0.5,
+            false,
+            true
+        ));
+        assert!(pan_due(&mut at, first + PAN_REPEAT_INTERVAL, false, true));
+    }
+
+    #[test]
+    fn releasing_the_key_stops_the_repeat_and_resets_the_delay() {
+        let mut at = None;
+        assert!(pan_due(&mut at, 0.0, true, true));
+        assert!(!pan_due(&mut at, 1.0, false, false));
+        assert_eq!(at, None);
+        // A key held again without a fresh press does not pan on its own.
+        assert!(!pan_due(&mut at, 2.0, false, true));
     }
 }
