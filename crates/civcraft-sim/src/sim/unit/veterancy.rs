@@ -229,14 +229,21 @@ impl Simulation {
         if kind.no_veteran() || kind.max_veteran_levels() <= 1 {
             return default_rank;
         }
-        let rank = if kind.unit_class().has_barracks() && !kind.is_civilian() {
-            usize::from(
-                self.active_barracks(city)
-                    || self.has_active_wonder(city.owner, Building::SUN_TZUS_WAR_ACADEMY),
-            )
-        } else {
-            0
-        };
+        // conquests.biq BLDG: Barracks `veteranUnits` (with Sun Tzu's, land),
+        // Harbor `veteranSeaUnits` and Airport `veteranAirUnits`, keyed on the
+        // PRTO unit class (0 land, 1 sea, 2 air).
+        let trains_veterans = !kind.is_civilian()
+            && match kind.conquests_rule().unit_type {
+                0 => {
+                    kind.unit_class().has_barracks()
+                        && (self.active_barracks(city)
+                            || self.has_active_wonder(city.owner, Building::SUN_TZUS_WAR_ACADEMY))
+                }
+                1 => city.has_building(Building::HARBOR),
+                2 => city.has_building(Building::AIRPORT),
+                _ => false,
+            };
+        let rank = usize::from(trains_veterans);
         (default_rank + rank).min(kind.max_veteran_levels() - 1)
     }
 }
@@ -246,6 +253,50 @@ mod tests {
     use super::*;
     use crate::sim::HUMAN;
     use crate::sim::{Command, Government, POWER_FACTOR, Production, Terrain};
+
+    /// A captured unit keeps its rank, and its level follows that rank.
+    #[test]
+    fn captured_units_keep_rank_and_matching_level() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+        let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
+        unit.set_experience_rank(3);
+        let victim = unit.clone();
+        let gained = game.transfer_unit(&victim, 1, None);
+        let gained = game.unit_by_id(gained).unwrap();
+        assert_eq!(
+            (gained.veteran, gained.veteran_level),
+            (3, level_for_rank(UnitKind::Warrior, 3))
+        );
+        assert_eq!(
+            (gained.veteran, gained.veteran_level),
+            (victim.veteran, victim.veteran_level)
+        );
+    }
+
+    /// conquests.biq BLDG: a Harbor trains veteran ships and an Airport
+    /// veteran aircraft; neither helps the other domain or land units.
+    #[test]
+    fn harbor_and_airport_train_veterans_in_their_own_domain() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        let regular = crate::sim::unit_rules::default_experience_rank();
+        let city = game.cities[0].clone();
+        for kind in [UnitKind::Galley, UnitKind::Fighter, UnitKind::Warrior] {
+            assert_eq!(game.trained_rank(&city, kind), regular, "{kind:?}");
+        }
+        let mut harbor = city.clone();
+        harbor.buildings.push(Building::HARBOR);
+        assert_eq!(game.trained_rank(&harbor, UnitKind::Galley), regular + 1);
+        assert_eq!(game.trained_rank(&harbor, UnitKind::Fighter), regular);
+        assert_eq!(game.trained_rank(&harbor, UnitKind::Warrior), regular);
+        let mut airport = city;
+        airport.buildings.push(Building::AIRPORT);
+        assert_eq!(game.trained_rank(&airport, UnitKind::Fighter), regular + 1);
+        assert_eq!(game.trained_rank(&airport, UnitKind::Galley), regular);
+        assert_eq!(game.trained_rank(&airport, UnitKind::Warrior), regular);
+    }
 
     /// Mirrors Civ III behavior.
     #[test]

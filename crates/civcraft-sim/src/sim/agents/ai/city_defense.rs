@@ -5,7 +5,6 @@ use super::super::{
     Building, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
 };
 use super::super::{EIGHT_WAY_DIRS, EffectKind, UnitState};
-#[cfg(test)]
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, combat_win_chance};
 
@@ -127,6 +126,12 @@ impl Simulation {
                             .get(id)
                             .is_some_and(|target| target != (city.x, city.y));
                     if !emergency && has_other_job {
+                        continue;
+                    }
+                    // Owner decision (AGENTS.md "AI Armies"): an Army is an
+                    // offensive stack, so it garrisons only when a real threat
+                    // is left uncovered by every ordinary defender.
+                    if unit.kind == UnitKind::Army && (!emergency || attack <= 0) {
                         continue;
                     }
                     let mut want = self.advisor_garrison_defense_rating(&city, unit);

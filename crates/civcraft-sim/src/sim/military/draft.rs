@@ -78,6 +78,7 @@ impl Simulation {
             unit.home_city = Some(city_id);
             unit.moves_left = 0;
             unit.set_experience_rank(0);
+            unit.hp = unit.hp.min(unit.max_hit_points());
         }
         self.invalidate_stable_city_advice_for_owner(owner);
         true
@@ -133,6 +134,7 @@ mod tests {
         let unit = &game.units[units];
         assert_eq!((unit.owner, unit.veteran, unit.moves_left), (HUMAN, 0, 0));
         assert_eq!(unit.kind, UnitKind::Rifleman);
+        assert_eq!(unit.hp, unit.max_hit_points(), "a Conscript's full health");
         assert_eq!(unhappy(&game), 1);
 
         assert!(

@@ -202,3 +202,35 @@ fn city_defender_wall_scaling_uses_selected_ruleset_defend_effects() {
     // to 5; the no-wall score remains the unmodified quadratic assessment.
     assert!(assessment.defense < assessment.defense_igwall);
 }
+
+/// Owner decision (AGENTS.md "AI Armies"): an Army stays free for offense
+/// unless a real threat finds no ordinary defender.
+#[test]
+fn armies_garrison_only_when_a_threat_finds_no_other_defender() {
+    let (x, y) = (10, 24);
+    let loaded_army = |game: &mut Simulation| {
+        let army = game.spawn_unit(1, UnitKind::Army, x, y);
+        let member = game.spawn_unit(1, UnitKind::Spearman, x, y);
+        assert!(game.board_specific_ship(member, army));
+        army
+    };
+    let (mut game, _) = city_fixture(1);
+    let army = loaded_army(&mut game);
+    let warrior = game.spawn_unit(1, UnitKind::Warrior, x, y);
+    let selected = game.assign_ai_city_defenders(1);
+    assert!(selected.contains(&warrior));
+    assert!(!selected.contains(&army));
+
+    let (mut game, _) = city_fixture(1);
+    let army = loaded_army(&mut game);
+    assert!(
+        !game.assign_ai_city_defenders(1).contains(&army),
+        "no threat"
+    );
+    add_danger(&mut game, x, y);
+    assert!(game.advisor_guard_city_assessment(&game.cities[0]).danger > 0);
+    assert!(
+        game.assign_ai_city_defenders(1).contains(&army),
+        "the only defender"
+    );
+}

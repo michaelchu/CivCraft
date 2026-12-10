@@ -625,6 +625,13 @@ Further owner decisions (2026-12-10, after waves 1–4):
   maximum HP, as Civ III shows a promoted unit.
 - **Martial law.** The per-government police limit comes from GOVT (Feudalism
   allows 3), and the AI's martial-law priority follows that limit.
+- **Veteran builds.** Units start a rank higher where conquests.biq BLDG says so:
+  Barracks (`veteranUnits`, or Sun Tzu's) for land units, a Harbor
+  (`veteranSeaUnits`) for ships and an Airport (`veteranAirUnits`) for
+  aircraft. Freeciv's Lighthouse and Communism-diplomat veterans do not apply.
+- **AI Armies.** The AI garrisons a city with ordinary defenders first. A
+  loaded Army defends a city only when a real threat finds no other defender,
+  so Armies stay free for offense.
 
 ## Comparison source checkout
 
