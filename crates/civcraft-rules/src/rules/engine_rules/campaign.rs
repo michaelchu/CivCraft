@@ -79,7 +79,7 @@ impl CombatRulesetSettings {
         tired_attack: false,
         only_killing_makes_veteran: false,
         only_real_fight_makes_veteran: true,
-        combat_odds_scaled_veterancy: true,
+        combat_odds_scaled_veterancy: false,
         damage_reduces_bombard_rate: true,
         low_firepower_badwallattacker: 1,
         low_firepower_pearl_harbor: 1,

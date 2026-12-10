@@ -109,6 +109,12 @@ impl UnitRule {
         self.capabilities.contains(capability)
     }
 
+    pub(in crate::sim) fn detects_submarine(&self) -> bool {
+        matches!(self.id, "destroyer" | "aegis_cruiser")
+            || self.has_capability(Capability::Submarine)
+            || self.unit_type == 2
+    }
+
     pub(in crate::sim) fn has_lethal_land_bombard(&self) -> bool {
         self.has_capability(Capability::LethalLandBombard)
     }

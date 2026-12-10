@@ -202,8 +202,19 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Forest;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
-            Some((Terrain::Plains, 10))
+            Some((Terrain::Plains, 4))
         );
+        game.tile_mut(x, y).terrain = Terrain::Jungle;
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            Some((Terrain::Marsh, 16))
+        );
+        game.tile_mut(x, y).terrain = Terrain::Marsh;
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            Some((Terrain::Grassland, 16))
+        );
+        game.tile_mut(x, y).terrain = Terrain::Forest;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
             Some((Terrain::Grassland, 15))

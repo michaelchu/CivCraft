@@ -67,7 +67,7 @@ impl TerrainSpec {
             && (extra_rule_name.eq_ignore_ascii_case("Pollution")
                 || extra_rule_name.eq_ignore_ascii_case("Fallout"))
         {
-            3
+            24
         } else {
             0
         }
@@ -299,7 +299,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         road_time: 4,
         irrigation_time: 0,
         mining_time: 0,
-        cultivate_time: 10,
+        cultivate_time: 4,
         plant_time: 15,
         transform_time: 24,
         cultivate_result: Some("Plains"),
@@ -407,7 +407,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         road_time: 4,
         irrigation_time: 0,
         mining_time: 0,
-        cultivate_time: 10,
+        cultivate_time: 16,
         plant_time: 0,
         transform_time: 24,
         cultivate_result: Some("Swamp"),
@@ -513,10 +513,10 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         road_time: 4,
         irrigation_time: 5,
         mining_time: 0,
-        cultivate_time: 0,
+        cultivate_time: 16,
         plant_time: 0,
         transform_time: 24,
-        cultivate_result: None,
+        cultivate_result: Some("Grassland"),
         plant_result: None,
         transform_result: Some("Grassland"),
         warmer_wetter_result: Some("Desert"),

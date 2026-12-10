@@ -503,6 +503,7 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     game.enable_visual_events();
     game.units.clear();
     game.cities.clear();
+    game.players[HUMAN].civilization_id = Some("england".into()); // non-Industrious
     game.players[HUMAN].government = Government::MONARCHY;
     game.players[HUMAN].known.clear();
     let native = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
@@ -525,28 +526,83 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     let foreign_unit = game.unit_by_id(foreign).unwrap().clone();
     assert_eq!(game.activity_rate(&native_unit), 10);
     assert_eq!(game.activity_rate(&foreign_unit), 5);
-    assert_eq!(game.project_turns_left(&native_unit), 10);
-    assert_eq!(game.project_turns_left(&foreign_unit), 20);
+    assert_eq!(game.project_turns_left(&native_unit), 4);
+    assert_eq!(game.project_turns_left(&foreign_unit), 8);
 
     game.update_activities_and_restore();
     let native_unit = game.unit_by_id(native).unwrap().clone();
     let foreign_unit = game.unit_by_id(foreign).unwrap().clone();
     assert_eq!((native_unit.work_done, foreign_unit.work_done), (10, 5));
-    assert_eq!(game.project_turns_left(&native_unit), 9);
-    assert_eq!(game.project_turns_left(&foreign_unit), 19);
+    assert_eq!(game.project_turns_left(&native_unit), 3);
+    assert_eq!(game.project_turns_left(&foreign_unit), 7);
 
     // Conquests government worker speed modifiers: Anarchy 50%, standard 100%,
     // Democracy 150%, Fascism 200%, while captive Workers retain half strength.
     game.players[HUMAN].government = Government::DEMOCRACY;
-    game.players[HUMAN].known.push(Tech::REPLACEABLE_PARTS);
     assert_eq!(game.activity_rate(&native_unit), 15);
     assert_eq!(game.activity_rate(&foreign_unit), 7);
+    // Replaceable Parts doubles worker speed (2x).
+    game.players[HUMAN].known.push(Tech::REPLACEABLE_PARTS);
+    assert_eq!(game.activity_rate(&native_unit), 30);
+    assert_eq!(game.activity_rate(&foreign_unit), 15);
     game.players[HUMAN].government = Government::FASCISM;
-    assert_eq!(game.activity_rate(&native_unit), 20);
-    assert_eq!(game.activity_rate(&foreign_unit), 10);
+    assert_eq!(game.activity_rate(&native_unit), 40);
+    assert_eq!(game.activity_rate(&foreign_unit), 20);
     game.players[HUMAN].government = Government::ANARCHY;
-    assert_eq!(game.activity_rate(&native_unit), 5);
-    assert_eq!(game.activity_rate(&foreign_unit), 2);
+    assert_eq!(game.activity_rate(&native_unit), 10);
+    assert_eq!(game.activity_rate(&foreign_unit), 5);
+
+    // Industrious trait grants +50% speed to native workers only.
+    game.players[HUMAN].known.clear();
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.players[HUMAN].civilization_id = Some("rome".into()); // Militaristic/Commercial -> not Industrious
+    assert_eq!(game.activity_rate(&native_unit), 10);
+    game.players[HUMAN].civilization_id = Some("china".into()); // Industrious/Militaristic
+    assert_eq!(game.activity_rate(&native_unit), 15);
+    assert_eq!(game.activity_rate(&foreign_unit), 5);
+    // Industrious + Replaceable Parts stack (1.5x * 2x = 3x).
+    game.players[HUMAN].known.push(Tech::REPLACEABLE_PARTS);
+    assert_eq!(game.activity_rate(&native_unit), 30);
+    assert_eq!(game.activity_rate(&foreign_unit), 10);
+}
+
+#[test]
+fn conquests_tfrm_base_worker_turns_match_spec() {
+    let game = Simulation::new(crate::test_support::seeded_map());
+    assert_eq!(
+        game.work_activity_time_fail_closed(WorkKind::Road, Terrain::Grassland),
+        6
+    );
+    assert_eq!(
+        game.work_activity_time_fail_closed(WorkKind::Railroad, Terrain::Grassland),
+        12
+    );
+    assert_eq!(
+        game.work_activity_time_fail_closed(
+            WorkKind::BuildBase(Base::Fortress),
+            Terrain::Grassland
+        ),
+        16
+    );
+    assert_eq!(
+        game.work_activity_time_fail_closed(WorkKind::Cultivate, Terrain::Forest),
+        4
+    );
+    assert_eq!(
+        game.work_activity_time_fail_closed(WorkKind::Cultivate, Terrain::Jungle),
+        16
+    );
+    assert_eq!(
+        game.work_activity_time_fail_closed(WorkKind::Cultivate, Terrain::Marsh),
+        16
+    );
+    assert_eq!(
+        game.work_activity_time_fail_closed(
+            WorkKind::Clean(crate::sim::Contamination::Pollution),
+            Terrain::Grassland,
+        ),
+        24
+    );
 }
 
 #[test]
