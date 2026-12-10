@@ -513,7 +513,7 @@ impl Simulation {
                     self.balance_building_upkeep(snapshot.owner, city_id);
                 }
                 let city = self.cities[index].clone();
-                self.check_city_pollution(&city, income.shields);
+                self.check_city_pollution(&city);
             }
             self.update_city_disorder_revolution(city_id);
             if let Some(index) = self.city_index_by_id(city_id)

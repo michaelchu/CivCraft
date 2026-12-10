@@ -220,7 +220,7 @@ impl Simulation {
         value += (FOOD_WEIGHT * forecast.food) as f32;
         if forecast.shields != 0 {
             value += (SHIELD_WEIGHT * forecast.shields) as f32;
-            value -= (self.pollution_risk(city, forecast.shields) * 20) as f32;
+            value -= (self.pollution_risk(city) * 20) as f32;
         }
         value += (luxury_weight * forecast.luxury) as f32;
         value += (science_weight * forecast.gross_science) as f32;

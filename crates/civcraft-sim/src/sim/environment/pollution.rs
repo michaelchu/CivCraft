@@ -1,6 +1,6 @@
 //! Pollution, contamination, and cleanup rules.
 
-use super::{Building, City, HUMAN, Simulation, Terrain, Tile, percent_of};
+use super::{Building, City, HUMAN, Simulation, Terrain, Tile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Contamination {
@@ -54,7 +54,7 @@ impl Tile {
             (true, false) | (false, true) => 50,
             _ => 0,
         };
-        value - percent_of(value, penalty)
+        value - super::percent_of(value, penalty)
     }
 
     pub(crate) fn has_contamination(&self, target: Contamination) -> bool {
@@ -66,39 +66,64 @@ impl Tile {
     }
 }
 
+/// Citizens a city holds before each further citizen adds one population
+/// pollution point (AGENTS.md "Pollution (Civ III model)": one point per
+/// citizen above 12).
+const POLLUTION_FREE_CITIZENS: i32 = 12;
+
+/// Percent chance per city pollution point that a polluted tile appears this
+/// turn. PROVISIONAL: AGENTS.md "Pollution (Civ III model)" records that no
+/// definite source gives this chance, so it is a plain placeholder (ten
+/// points of pollution make a tile certain). Do not tune it without asking
+/// the owner.
+const POLLUTION_CHANCE_PER_POINT: i32 = 10;
+
+/// A city's Civ III pollution points, split into its two pools.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::sim) struct CityPollution {
+    /// Sum of the BIQ BLDG `pollution` values of the city's improvements,
+    /// at most 1 with a Recycling Center (`reduceBldgPollution`).
+    pub(in crate::sim) buildings: i32,
+    /// One point per citizen above 12, at most 1 with Mass Transit
+    /// (`removePopPollution`).
+    pub(in crate::sim) population: i32,
+}
+
+impl CityPollution {
+    pub(in crate::sim) fn total(self) -> i32 {
+        self.buildings + self.population
+    }
+}
+
 impl Simulation {
-    pub(in crate::sim) fn pollution_risk(&self, city: &City, shields: i32) -> i32 {
-        let has = |building| city.has_building(building);
-        let recycling = has(Building::RECYCLING_CENTER);
-        let hydro = has(Building::HYDRO_PLANT);
-        let hoover = has(Building::HOOVER_DAM);
-        let solar = has(Building::SOLAR_PLANT);
-        let nuclear = has(Building::NUCLEAR_PLANT);
-        let reduction = if hoover || solar {
-            75 + 25 * i32::from(recycling)
-        } else if hydro || nuclear {
-            50 + 25 * i32::from(recycling)
-                + 25 * i32::from(hydro && self.has_active_wonder(city.owner, Building::HOOVER_DAM))
-        } else {
-            50 * i32::from(recycling)
-        };
-        let population = [
-            Building::FACTORY,
-            Building::MFG_PLANT,
-            Building::OFFSHORE_PLATFORM,
-        ]
-        .into_iter()
-        .filter(|&building| has(building))
-        .count() as i32
-            * 25
-            - 50 * i32::from(has(Building::MASS_TRANSIT));
-        (percent_of(shields, (100 - reduction).max(0)) + percent_of(city.size, population.max(0))
-            - 20)
-            .max(0)
+    /// Civ III city pollution (AGENTS.md "Pollution (Civ III model)"). The
+    /// Solar Plant has no reduction flag in the BIQ, so it reduces nothing.
+    pub(in crate::sim) fn city_pollution(city: &City) -> CityPollution {
+        let mut buildings: i32 = city
+            .buildings
+            .iter()
+            .map(|building| building.data().pollution)
+            .sum();
+        if city.has_building(Building::RECYCLING_CENTER) {
+            buildings = buildings.min(1);
+        }
+        let mut population = (city.size - POLLUTION_FREE_CITIZENS).max(0);
+        if city.has_building(Building::MASS_TRANSIT) {
+            population = population.min(1);
+        }
+        CityPollution {
+            buildings,
+            population,
+        }
     }
 
-    pub(in crate::sim) fn check_city_pollution(&mut self, city: &City, shields: i32) {
-        let risk = self.pollution_risk(city, shields);
+    /// Percent chance that this city places a polluted tile this turn.
+    pub(in crate::sim) fn pollution_risk(&self, city: &City) -> i32 {
+        (Self::city_pollution(city).total() * POLLUTION_CHANCE_PER_POINT).min(100)
+    }
+
+    pub(in crate::sim) fn check_city_pollution(&mut self, city: &City) {
+        let risk = self.pollution_risk(city);
         if risk == 0 || self.rand_below(100) >= risk {
             return;
         }
@@ -294,8 +319,18 @@ mod tests {
         }
         game.create_city(HUMAN, 10, 20);
         let city = game.cities[0].clone();
-        assert_eq!(game.pollution_risk(&city, 20), 0);
-        game.check_city_pollution(&city, 120);
+        assert_eq!(game.pollution_risk(&city), 0);
+        // Iron Works 4 + Factory 2 + Mfg. Plant 2 + Power Plant 2 = 10 points,
+        // which makes a polluted tile certain.
+        let mut city = city;
+        city.buildings.extend([
+            Building::IRON_WORKS,
+            Building::FACTORY,
+            Building::MFG_PLANT,
+            Building::POWER_PLANT,
+        ]);
+        assert_eq!(game.pollution_risk(&city), 100);
+        game.check_city_pollution(&city);
         let (_, _, x, y) = Simulation::city_radius(&city)
             .find(|&(_, _, x, y)| game.tile(x, y).pollution)
             .unwrap();
@@ -349,5 +384,150 @@ mod tests {
         }
         assert!(game.tile(x, y).craters);
         assert_eq!(game.tile(x, y).yields(), (2, 0, 0));
+    }
+
+    fn city_with(size: i32, buildings: &[Building]) -> City {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.tile_mut(10, 20).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 10, 20);
+        let mut city = game.cities[0].clone();
+        city.size = size;
+        city.buildings = buildings.to_vec();
+        city
+    }
+
+    fn points(size: i32, buildings: &[Building]) -> (i32, i32) {
+        let pollution = Simulation::city_pollution(&city_with(size, buildings));
+        (pollution.buildings, pollution.population)
+    }
+
+    /// AGENTS.md "Pollution (Civ III model)": building pollution is the sum of
+    /// the BIQ BLDG `pollution` values (Factory, Mfg. Plant, Coal Plant and
+    /// Offshore Platform 2, Iron Works 4, Airport, Research Lab and Commercial
+    /// Dock 1).
+    #[test]
+    fn building_pollution_sums_the_biq_values_of_the_city_improvements() {
+        assert_eq!(points(1, &[]), (0, 0));
+        assert_eq!(points(1, &[Building::TEMPLE, Building::LIBRARY]), (0, 0));
+        assert_eq!(points(1, &[Building::FACTORY]), (2, 0));
+        assert_eq!(
+            points(
+                1,
+                &[
+                    Building::FACTORY,
+                    Building::MFG_PLANT,
+                    Building::POWER_PLANT,
+                    Building::OFFSHORE_PLATFORM,
+                    Building::IRON_WORKS,
+                    Building::AIRPORT,
+                    Building::RESEARCH_LAB,
+                    Building::COMMERCIAL_DOCK,
+                ]
+            ),
+            (15, 0)
+        );
+    }
+
+    /// Recycling Center (`reduceBldgPollution`) caps building pollution at 1;
+    /// the Solar Plant has no reduction flag and lowers nothing.
+    #[test]
+    fn recycling_center_caps_building_pollution_and_solar_plant_does_not() {
+        let industry = [Building::FACTORY, Building::MFG_PLANT, Building::IRON_WORKS];
+        assert_eq!(points(1, &industry), (8, 0));
+        let mut recycled = industry.to_vec();
+        recycled.push(Building::RECYCLING_CENTER);
+        assert_eq!(points(1, &recycled), (1, 0));
+        assert_eq!(points(1, &[Building::RECYCLING_CENTER]), (0, 0));
+        for plant in [
+            Building::SOLAR_PLANT,
+            Building::HYDRO_PLANT,
+            Building::NUCLEAR_PLANT,
+            Building::HOOVER_DAM,
+        ] {
+            let mut powered = industry.to_vec();
+            powered.push(plant);
+            assert_eq!(points(1, &powered), (8, 0), "{}", plant.data().name);
+        }
+    }
+
+    /// One population point per citizen above 12; Mass Transit
+    /// (`removePopPollution`) caps the pool at 1.
+    #[test]
+    fn population_pollution_counts_citizens_above_twelve_and_mass_transit_caps_it() {
+        assert_eq!(points(12, &[]), (0, 0));
+        assert_eq!(points(13, &[]), (0, 1));
+        assert_eq!(points(20, &[]), (0, 8));
+        assert_eq!(points(20, &[Building::MASS_TRANSIT]), (0, 1));
+        assert_eq!(points(12, &[Building::MASS_TRANSIT]), (0, 0));
+        assert_eq!(
+            points(20, &[Building::FACTORY, Building::MASS_TRANSIT]),
+            (2, 1)
+        );
+        // Each reduction applies only to its own pool.
+        assert_eq!(
+            points(20, &[Building::FACTORY, Building::RECYCLING_CENTER]),
+            (1, 8)
+        );
+    }
+
+    /// The per-point chance is the provisional POLLUTION_CHANCE_PER_POINT,
+    /// capped at certainty; a clean city draws no random number.
+    #[test]
+    fn pollution_risk_is_the_provisional_chance_per_point_capped_at_certainty() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.tile_mut(10, 20).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 10, 20);
+        let mut city = game.cities[0].clone();
+        assert_eq!(game.pollution_risk(&city), 0);
+        let mut expected = game.clone();
+        game.check_city_pollution(&city);
+        assert_eq!(game.rand_below(1_000_000), expected.rand_below(1_000_000));
+
+        city.size = 15;
+        city.buildings = vec![Building::FACTORY];
+        assert_eq!(game.pollution_risk(&city), 5 * POLLUTION_CHANCE_PER_POINT);
+        city.size = 30;
+        assert_eq!(game.pollution_risk(&city), 100);
+    }
+
+    /// The city screen shows one warning sign per pollution point.
+    #[test]
+    fn city_pollution_view_shows_the_city_pollution_points() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.tile_mut(10, 20).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 10, 20);
+        let id = game.cities[0].id;
+        assert_eq!(game.city_pollution_view(id), 0);
+        game.cities[0].size = 14;
+        game.cities[0].buildings.push(Building::FACTORY);
+        assert_eq!(game.city_pollution_view(id), 4);
+        assert_eq!(game.city_pollution_view(u32::MAX), 0);
+    }
+
+    /// The reduction buildings are the only BIQ records with the
+    /// `reduceBldgPollution` and `removePopPollution` flags
+    /// (tests/fixtures/civ3_building_records.json); Solar Plant has neither.
+    #[test]
+    fn pollution_reduction_buildings_carry_the_biq_flags() {
+        #[derive(serde::Deserialize)]
+        struct Record {
+            name: String,
+            flags: Vec<String>,
+        }
+        let records: Vec<Record> = serde_json::from_str(include_str!(
+            "../../../../../tests/fixtures/civ3_building_records.json"
+        ))
+        .unwrap();
+        let with_flag = |flag: &str| {
+            records
+                .iter()
+                .filter(|record| record.flags.iter().any(|f| f == flag))
+                .map(|record| record.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(with_flag("reduceBldgPollution"), ["Recycling Center"]);
+        assert_eq!(with_flag("removePopPollution"), ["Mass Transit System"]);
+        assert_eq!(Building::RECYCLING_CENTER.data().name, "Recycling Center");
+        assert_eq!(Building::MASS_TRANSIT.data().name, "Mass Transit");
     }
 }

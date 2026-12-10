@@ -131,8 +131,9 @@ hand-coded in the simulation:
 
 - Corruption and waste: `conquests_waste_fraction` and its optimal-city ladder
   in `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
-- Pollution: `pollution_risk` in
-  `crates/civcraft-sim/src/sim/environment/pollution.rs`.
+- Pollution: `city_pollution` and `pollution_risk` in
+  `crates/civcraft-sim/src/sim/environment/pollution.rs`, reading the BIQ
+  `pollution` value of each building in `buildings.toml`.
 - Hurry methods and draft limits: `rush_cost`/`pop_rush_cost` in
   `crates/civcraft-sim/src/sim/urban/buildings.rs` and `draft_limit` in
   `crates/civcraft-sim/src/sim/military/draft.rs`.
