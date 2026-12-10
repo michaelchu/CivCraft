@@ -242,7 +242,10 @@ projection layer.
 ### Simulation folder order
 
 The subsystem folders under `sim/` have a fixed order, lowest first: `state`
-(entities, ids, caches, the static unit catalog), `events` (the write-only
+(entities, ids, caches, the static unit catalog and `unit_lookups`, and the
+shared campaign kinds in `state/model`: `Government`, `Pact`, `TreatyMap`,
+`Base`, `PillageTarget`, `Contamination`, `VictoryKind` and
+`GovernorSettings`), `events` (the write-only
 sinks `io/trace`, `io/lifecycle`, `io/military_observation`,
 `io/research_observation`, and `presentation`), `unit` (unit rules, including
 the `combat_rules` and `movement_rules` tables), `mobility`, `military`,
@@ -259,7 +262,7 @@ must match a `BACK_EDGES` entry that says why. Each entry is a debt item:
 removing the edge makes the entry stale, and a stale entry fails the test, so
 the table only shrinks. A new folder fails until it is given a rank. The same
 file keeps `GLOB_GROUPS`, the group files that still glob the sim namespace
-with `use super::*;`. `state`, `science` and `finance` no longer do, so the
+with `use super::*;`. `state`, `unit`, `military`, `science` and `finance` no longer do, so the
 compiler makes their modules spell `crate::sim::NAME`; leaves never glob.
 
 The limit: the scan sees named paths only. Most coupling between folders goes

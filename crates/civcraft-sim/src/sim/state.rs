@@ -1,5 +1,10 @@
 //! Persistent campaign state, ids, caches, ordering and shared small utilities.
 //!
+//! The lowest sim folder: `model` also holds the campaign kinds every rule
+//! folder names (`Government`, `Pact`, `TreatyMap`, `Base`, `PillageTarget`,
+//! `Contamination`, `VictoryKind`, `GovernorSettings`), and `unit_lookups`
+//! the static per-`UnitKind` rule lookups.
+//!
 //! Moved here from the flat `sim/` root; `sim.rs` re-exports each module.
 //! This group does not glob the sim namespace: its modules name siblings as
 //! `super::sibling` and everything else as `crate::sim::NAME` (B5, see

@@ -18,7 +18,8 @@
 //! fields are deliberately skipped during save serialization.
 //!
 //! The modules live in subsystem folders, in this order, lowest first: `state`
-//! (entities, ids, caches, the static unit catalog), the event sinks
+//! (entities, ids, caches, the static unit catalog and unit lookups, and the
+//! shared campaign kinds such as `Government`, `Pact` and `Base`), the event sinks
 //! (`io/trace`, `io/lifecycle`, the military and research observation sinks,
 //! and `presentation`), `unit` (unit rules and the combat and movement rule
 //! tables), `mobility` (movement and path finding), `military`, `environment`
