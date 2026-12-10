@@ -120,11 +120,12 @@ impl Game {
         self.queue_city_notices(&before, &after);
         self.presentation.ceremonies.city_states = Some(after);
         let built = self.sim.take_built_units();
+        let new_unit = built.first().map(|&(_, unit)| unit);
         if self.shell.preferences.is_on(Toggle::BuildOrders) {
             self.presentation
                 .ceremonies
                 .build_order_cities
-                .extend(built);
+                .extend(built.into_iter().map(|(city, _)| city));
         }
         self.flush_pending_notices();
         self.presentation
@@ -133,7 +134,12 @@ impl Game {
             .extend(prepared.ready);
         self.play.selection.waiting.clear();
         self.play.selection.skipped.clear();
-        self.select_next_unit();
+        // A freshly built unit takes the focus; the city screen only opens for
+        // those who asked for build orders.
+        match new_unit.filter(|_| !self.shell.preferences.is_on(Toggle::BuildOrders)) {
+            Some(unit) => self.activate_unit(unit),
+            None => self.select_next_unit(),
+        }
         match autosave {
             Some(Ok(payload)) => self.presentation.turn_flow.pending_autosave = Some(payload),
             Some(Err(error)) => self.notify_important(format!("Autosave failed. {error}")),

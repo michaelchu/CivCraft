@@ -690,7 +690,8 @@ mod tests {
             game.human_build_preferences.repeat_units = repeat;
             assert!(game.apply(Command::EndTurn));
             let production = game.cities.iter().find(|c| c.id == id).unwrap().production;
-            assert_eq!(game.built_units_for_human, vec![id]);
+            assert_eq!(game.built_units_for_human.len(), 1);
+            assert_eq!(game.built_units_for_human[0].0, id);
             outcomes.push(production);
         }
         assert_ne!(outcomes[0], Production::Unit(UnitKind::Warrior));

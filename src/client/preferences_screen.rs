@@ -30,7 +30,7 @@ pub(crate) struct Preferences {
     wonder_popup: bool,
     #[serde(default = "on")]
     disorder_popup: bool,
-    #[serde(default = "on")]
+    #[serde(rename = "show_build_orders")]
     build_orders: bool,
     capital_governor_default: bool,
     repeat_units: bool,
@@ -83,7 +83,7 @@ impl Default for Preferences {
             scroll_speed: NORMAL_SCROLL_SPEED,
             wonder_popup: true,
             disorder_popup: true,
-            build_orders: true,
+            build_orders: false,
             capital_governor_default: false,
             repeat_units: false,
             team_disc: true,
@@ -419,7 +419,6 @@ mod tests {
             (27, Toggle::AnimateEnemyMoves),
             (6, Toggle::WonderPopup),
             (7, Toggle::DisorderPopup),
-            (10, Toggle::BuildOrders),
             (22, Toggle::TeamDisc),
         ] {
             assert_eq!(box_change(word), Some(Change::Toggle(toggle)));
@@ -427,6 +426,10 @@ mod tests {
             preferences.apply(Change::Toggle(toggle));
             assert!(!preferences.is_on(toggle));
         }
+        // Build orders open the city screen for a finished unit, so they are
+        // opt-in: by default the new unit is focused instead.
+        assert_eq!(box_change(10), Some(Change::Toggle(Toggle::BuildOrders)));
+        assert!(!preferences.is_on(Toggle::BuildOrders));
         assert_eq!(box_change(1), Some(Change::ToggleAutosave));
         assert_eq!(
             box_change(2),

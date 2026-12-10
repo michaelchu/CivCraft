@@ -489,6 +489,19 @@ impl Game {
         }
     }
 
+    /// Selects `id` as the active unit and brings it into view, as for the next unit in turn.
+    fn activate_unit(&mut self, id: u32) {
+        if !self.sim.selectable_unit_ids_view().any(|unit| unit == id) {
+            return self.select_next_unit();
+        }
+        self.play.action_page = 0;
+        self.set_unit_selection(vec![id], Some(id));
+        self.play.selection.city = None;
+        if let Some((x, y)) = self.sim.unit_position_view(id) {
+            self.focus_camera_on(x, y);
+        }
+    }
+
     fn toggle_goto(&mut self) {
         let on = self.play.targeting != TargetingMode::Goto;
         self.play.targeting = if on {

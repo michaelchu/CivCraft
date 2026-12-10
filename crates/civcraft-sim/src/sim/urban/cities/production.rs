@@ -340,6 +340,7 @@ impl Simulation {
                         shields_after: self.cities[index].shields,
                     },
                 );
+                let mut built_unit = 0;
                 match target {
                     Production::Unit(kind) => {
                         self.nation_scores[snapshot.owner].units_built += 1;
@@ -354,6 +355,7 @@ impl Simulation {
                             snapshot.y,
                             lifecycle::UnitOrigin::Built { city_id },
                         );
+                        built_unit = id;
                         let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
                         unit.nationality = nationality;
                         unit.home_city = Some(city_id);
@@ -372,7 +374,7 @@ impl Simulation {
                 if snapshot.owner == HUMAN {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
                     if matches!(target, Production::Unit(_)) {
-                        self.built_units_for_human.push(city_id);
+                        self.built_units_for_human.push((city_id, built_unit));
                     }
                 }
                 if !self.advance_city_worklist(index) {

@@ -228,7 +228,7 @@ pub struct Simulation {
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
-    built_units_for_human: Vec<u32>,
+    built_units_for_human: Vec<(u32, u32)>,
     /// Client preferences that change how our cities pick their orders. Not saved;
     /// the client sets them before each action and turn.
     human_build_preferences: HumanBuildPreferences,
