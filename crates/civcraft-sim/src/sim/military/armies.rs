@@ -170,24 +170,12 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, HUMAN, MOVE_FRAGMENTS, Pact, Terrain};
+    use super::super::{Command, HUMAN, MOVE_FRAGMENTS, Pact};
     use super::*;
     use crate::rules::engine_rules::ActionId;
 
     fn world() -> Simulation {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        game.prune_unit_ai_state();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.hut = false;
-            tile.owner = None;
-            tile.known_by.fill(true);
-        }
+        let mut game = Simulation::empty_grassland_world();
         game.sign_pact(HUMAN, 1, Pact::War);
         game.create_city(HUMAN, 10, 20);
         game.create_city(1, 24, 20);

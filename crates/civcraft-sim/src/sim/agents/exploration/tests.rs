@@ -4,17 +4,8 @@ use super::super::{Command, Pact, offset_native_by_map};
 use super::*;
 
 fn world() -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.hut = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-        tile.base = None;
-        tile.owner = None;
         tile.known_by.fill(false);
     }
     game

@@ -4,13 +4,6 @@ use super::super::super::{BARBARIANS, Terrain};
 use super::*;
 
 impl super::Simulation {
-    /// Steps east on Civ III's eight-direction grid.
-    fn east_by(&self, point: (i32, i32), tiles: usize) -> (i32, i32) {
-        (0..tiles).fold(point, |(x, y), _| {
-            self.map_wrap.eight_way_neighbor(x, y, 2).unwrap()
-        })
-    }
-
     pub fn ai_zero_attack_carrier_path_test(&mut self) {
         self.units.clear();
         self.cities.clear();
