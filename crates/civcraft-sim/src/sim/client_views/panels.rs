@@ -11,6 +11,13 @@ pub struct ResearchProgressView {
     pub target_cost: i32,
 }
 
+/// Advances known by a civilization and by each living rival it has met, for
+/// the Science Advisor's comparison.
+pub struct ScienceStandingView {
+    pub known: usize,
+    pub rivals: Vec<usize>,
+}
+
 /// Simulation facts the research screen needs for one technology.
 pub struct TechnologyResearchView {
     pub known: bool,
@@ -265,6 +272,32 @@ impl Simulation {
         })
     }
 
+    /// Researchable advances known by `owner` and by each living rival it has
+    /// met (barbarians aside).
+    pub fn science_standing_view(&self, owner: usize) -> Option<ScienceStandingView> {
+        let known = |player: usize| {
+            self.players[player]
+                .known
+                .iter()
+                .filter(|tech| tech.is_researchable_advance())
+                .count()
+        };
+        self.players.get(owner)?;
+        let rivals = (0..self.players.len())
+            .filter(|&other| {
+                other != owner
+                    && other != super::super::BARBARIANS
+                    && self.player_alive(other)
+                    && self.contacted_pact(owner, other).is_some()
+            })
+            .map(known)
+            .collect();
+        Some(ScienceStandingView {
+            known: known(owner),
+            rivals,
+        })
+    }
+
     /// Bulbs the civilization's cities currently add each turn.
     pub fn research_rate_view(&self, owner: usize) -> i32 {
         self.cities_owned_by(owner)
@@ -303,5 +336,36 @@ impl Simulation {
             available: self.tech_available(owner, tech),
             target_cost: self.target_cost(owner, tech),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::diplomacy::war_planning_game;
+
+    #[test]
+    fn science_standing_counts_advances_of_us_and_of_rivals_met() {
+        let mut game = war_planning_game();
+        game.make_diplomatic_contact(HUMAN, 1);
+        let met = game.foreign_view(HUMAN).leaders.len() - 1;
+        let before = game.science_standing_view(HUMAN).unwrap();
+        assert_eq!(before.rivals.len(), met);
+        let ours = |game: &Simulation| {
+            game.players[HUMAN]
+                .known
+                .iter()
+                .filter(|tech| tech.is_researchable_advance())
+                .count()
+        };
+        assert_eq!(before.known, ours(&game));
+        // Rival 1 comes first; learning an advance shows in its count.
+        let new = Tech::all()
+            .find(|&tech| tech.is_researchable_advance() && !game.players[1].known.contains(&tech))
+            .unwrap();
+        game.players[1].known.push(new);
+        let after = game.science_standing_view(HUMAN).unwrap();
+        assert_eq!(after.rivals[0], before.rivals[0] + 1);
+        assert!(game.science_standing_view(99).is_none());
     }
 }

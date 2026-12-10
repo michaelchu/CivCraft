@@ -13,10 +13,10 @@ pub use super::client_views::{
     DiplomacyRivalView, DomesticView, ForeignLeader, ForeignView, GovernmentView, LeaderRole,
     ListedUnit, MilitaryView, MinimapCityView, MinimapTileView, MovePoints, MusicCueView, Nation,
     NationStanding, Race, RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView,
-    SelectableUnitView, SpaceshipAssemblyView, SpaceshipPartView, StandingsView, Statistic,
-    TechnologyResearchView, TileFeature, TileInfoView, TopBarView, TradeAdvice, TradePartner,
-    TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView, UnitActivity, UnitContextView,
-    UnitDress, UnitFidgetView, UnitGroup, UnitLook,
+    ScienceStandingView, SelectableUnitView, SpaceshipAssemblyView, SpaceshipPartView,
+    StandingsView, Statistic, TechnologyResearchView, TileFeature, TileInfoView, TopBarView,
+    TradeAdvice, TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView,
+    UnitActivity, UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
 };
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};

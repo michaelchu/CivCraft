@@ -47,8 +47,8 @@ pub use military::LeaderRole;
 pub use military::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 #[cfg(feature = "desktop")]
 pub use panels::{
-    GovernmentView, MusicCueView, ResearchProgressView, SpaceshipAssemblyView, SpaceshipPartView,
-    TechnologyResearchView, TopBarView,
+    GovernmentView, MusicCueView, ResearchProgressView, ScienceStandingView, SpaceshipAssemblyView,
+    SpaceshipPartView, TechnologyResearchView, TopBarView,
 };
 #[cfg(feature = "desktop")]
 pub use standings::{BestCity, NationStanding, Race, StandingsView};

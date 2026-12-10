@@ -19,6 +19,12 @@ pub(crate) struct ResearchArt {
     pub(in crate::client) unit_sheet: std::path::PathBuf,
     /// Science advisor portraits: eras are rows, moods are columns.
     pub(in crate::client) advisor: Texture2D,
+    /// What the advisor says about each advance, by `Tech` index:
+    /// `script.txt` `#SCIENCEADVICETECH<n>`.
+    pub(in crate::client) advice: HashMap<usize, String>,
+    /// The advisor's verdict on our research and the mood he gives it, by
+    /// `script.txt` tag: `#SCIENCEADVICERANK_*`.
+    pub(in crate::client) ranks: HashMap<&'static str, (String, usize)>,
     pub(in crate::client) speech: Texture2D,
     /// `scienceNAV.pcx`: era buttons in three states, then the two arrows.
     pub(in crate::client) button: Texture2D,
@@ -166,7 +172,10 @@ impl ResearchArt {
                 }
             }
         }
+        let script = super::script_text::read(media, "script.txt")?;
         Ok(Self {
+            advice: tech_advice(&script),
+            ranks: rank_lines(&script),
             screens: [
                 screen(&["science_ancient"])?,
                 screen(&["science_middle"])?,
@@ -185,6 +194,49 @@ impl ResearchArt {
             optional: keyed(&media.resolve("Art/Advisors/non_required.pcx")?)?,
         })
     }
+}
+
+/// Where Civ III's tech list had Radio, which Conquests removed.
+const RADIO: usize = 64;
+
+/// The `script.txt` section with the advisor's words on the advance at
+/// `position` in the Conquests tech list. The blurbs keep the original Civ
+/// III numbering, so from Radio's place on each is one further along.
+fn advice_section(position: usize) -> String {
+    let number = if position < RADIO {
+        position
+    } else {
+        position + 1
+    };
+    format!("SCIENCEADVICETECH{number}")
+}
+
+/// The Science Advisor's words on each advance, by `Tech` index. The catalog
+/// lists the advances in Conquests order.
+fn tech_advice(script: &str) -> HashMap<usize, String> {
+    crate::rules::technologies::catalog()
+        .technologies
+        .iter()
+        .enumerate()
+        .filter_map(|(position, technology)| {
+            let words = super::script_text::popup(script, &advice_section(position)).words;
+            let words = words.replace(['{', '}'], "");
+            (!words.is_empty()).then_some((technology.runtime_index, words))
+        })
+        .collect()
+}
+
+/// The Science Advisor's verdicts on our research, with his mood for each.
+fn rank_lines(script: &str) -> HashMap<&'static str, (String, usize)> {
+    super::research_view::RANK_TAGS
+        .into_iter()
+        .filter_map(|tag| {
+            let popup = super::script_text::popup(script, tag);
+            let mood = popup.speaker.map_or(0, |speaker| speaker.mood);
+            let words = popup.words.replace(['[', ']'], "");
+            (!words.is_empty()).then_some((tag, (words, mood)))
+        })
+        .collect()
 }
 
 /// The number leading a unit icon's file name, which is its sheet cell.
@@ -214,4 +266,84 @@ fn texture(path: &std::path::Path) -> AssetResult<Texture2D> {
 /// A sprite whose last two palette entries are see-through.
 fn keyed(path: &std::path::Path) -> AssetResult<Texture2D> {
     crate::client::ui::pcx_texture(path, &crate::client::ui::KEYS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn advice_skips_the_place_radio_held() {
+        assert_eq!(advice_section(0), "SCIENCEADVICETECH0");
+        assert_eq!(advice_section(63), "SCIENCEADVICETECH63");
+        // Rocketry follows Advanced Flight; blurb 64 is Radio's.
+        assert_eq!(advice_section(64), "SCIENCEADVICETECH65");
+        assert_eq!(advice_section(82), "SCIENCEADVICETECH83");
+    }
+
+    #[test]
+    fn advice_is_read_from_the_script_without_braces() {
+        let script = "#SCIENCEADVICETECH0\r\nAh yes, {Bronze Working.}\r\n\r\n\
+                      #SCIENCEADVICETECH65\r\nWe need {Rocketry}.\r\n";
+        let advice = tech_advice(script);
+        assert_eq!(
+            advice.get(&Tech::BRONZE_WORKING.0).map(String::as_str),
+            Some("Ah yes, Bronze Working.")
+        );
+        let rocketry = crate::rules::technologies::runtime_index("Rocketry").unwrap();
+        assert_eq!(advice[&rocketry], "We need Rocketry.");
+        assert_eq!(advice.len(), 2);
+    }
+
+    #[test]
+    fn rank_lines_keep_their_mood_and_lose_their_brackets() {
+        let script = "#SCIENCEADVICERANK_WEAK\r\n#advisor Science Sad\r\n\
+                      We [can't] allow this!\r\n\r\n";
+        let ranks = rank_lines(script);
+        assert_eq!(
+            ranks.get("SCIENCEADVICERANK_WEAK"),
+            Some(&(
+                "We can't allow this!".to_owned(),
+                super::super::script_text::SAD
+            ))
+        );
+        assert_eq!(ranks.len(), 1);
+    }
+
+    /// Each installed blurb highlights the advance it belongs to.
+    #[test]
+    fn every_advance_gets_its_own_installed_advice() {
+        let Some(root) = std::env::var_os("CIVCRAFT_SOURCE_DIR") else {
+            return;
+        };
+        let media = MediaResolver::installation(std::path::Path::new(&root));
+        let script = super::super::script_text::read(&media, "script.txt").unwrap();
+        let plain = |text: &str| -> String {
+            text.chars()
+                .filter(char::is_ascii_alphanumeric)
+                .collect::<String>()
+                .to_ascii_lowercase()
+        };
+        for (position, technology) in crate::rules::technologies::catalog()
+            .technologies
+            .iter()
+            .enumerate()
+        {
+            let words = super::super::script_text::popup(&script, &advice_section(position)).words;
+            let named = words
+                .split('{')
+                .nth(1)
+                .and_then(|rest| rest.split('}').next())
+                .map(plain)
+                .unwrap_or_default();
+            let name = plain(&technology.name);
+            // "Wheel" for The Wheel, "Refine" for Refining, "Robots" for Robotics.
+            let stem = |word: &str| word.get(..5).unwrap_or(word).to_owned();
+            assert!(
+                name.contains(&stem(&named)) || named.contains(&stem(&name)),
+                "{} got the advice on {named}",
+                technology.name
+            );
+        }
+    }
 }

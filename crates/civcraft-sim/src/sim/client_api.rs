@@ -9,9 +9,9 @@ use super::client::{
     EspionageAssets, EspionageRivalView, ForeignView, GotoPreview, GovernmentView, MilitaryView,
     MinimapCityView, MinimapTileView, MusicCueView, Notification, PresentationEventView,
     RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView, SaveSummary,
-    SelectableUnitView, SpaceshipAssemblyView, StandingsView, TechnologyResearchView, TileInfoView,
-    TopBarView, TradeView, UnitActionView, UnitContextView, UnitFidgetView, VassalTerms,
-    VerdictView,
+    ScienceStandingView, SelectableUnitView, SpaceshipAssemblyView, StandingsView,
+    TechnologyResearchView, TileInfoView, TopBarView, TradeView, UnitActionView, UnitContextView,
+    UnitFidgetView, VassalTerms, VerdictView,
 };
 #[cfg(any(test, feature = "desktop"))]
 use super::ui_review::{ReviewFixture, ReviewState};
@@ -663,6 +663,10 @@ impl ClientSimulation {
 
     pub fn research_rate_view(&self, owner: usize) -> i32 {
         self.simulation.research_rate_view(owner)
+    }
+
+    pub fn science_standing_view(&self, owner: usize) -> Option<ScienceStandingView> {
+        self.simulation.science_standing_view(owner)
     }
 
     pub fn civilization_unit_unlocks_view(&self, owner: usize, tech: Tech) -> Vec<&'static str> {

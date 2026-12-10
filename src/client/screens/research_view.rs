@@ -12,6 +12,63 @@ use crate::client::ui::{
     INK, SCREEN_SIZE, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite, wrap,
 };
 
+/// How our research compares with the rivals we have met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::client) enum ScienceRank {
+    Weak,
+    Average,
+    Strong,
+}
+
+/// The `script.txt` verdicts: plain, then the funding version, for each rank.
+pub(in crate::client) const RANK_TAGS: [&str; 6] = [
+    "SCIENCEADVICERANK_WEAK",
+    "SCIENCEADVICERANK_WEAK_FUNDING",
+    "SCIENCEADVICERANK_AVERAGE",
+    "SCIENCEADVICERANK_AVERAGE_FUNDING",
+    "SCIENCEADVICERANK_STRONG",
+    "SCIENCEADVICERANK_STRONG_FUNDING",
+];
+
+/// Ahead or behind by more than this share of the rivals' average, in
+/// percent, makes us strong or weak.
+const RANK_MARGIN_PERCENT: usize = 10;
+/// The science rate, in percent, at and above which funding counts as
+/// generous; below it the advisor asks for more.
+const GENEROUS_SCIENCE_PERCENT: i32 = 50;
+
+/// Owner decision 2026-12-10; no Civ III source defines it. We are weak or
+/// strong when the advances we know fall more than `RANK_MARGIN_PERCENT`
+/// below or above the average of the living rivals we have met. With no
+/// rival met there is nothing to compare.
+pub(in crate::client) fn science_rank(known: usize, rivals: &[usize]) -> Option<ScienceRank> {
+    if rivals.is_empty() {
+        return None;
+    }
+    let ours = known * rivals.len() * 100;
+    let theirs: usize = rivals.iter().sum();
+    Some(if ours < theirs * (100 - RANK_MARGIN_PERCENT) {
+        ScienceRank::Weak
+    } else if ours > theirs * (100 + RANK_MARGIN_PERCENT) {
+        ScienceRank::Strong
+    } else {
+        ScienceRank::Average
+    })
+}
+
+/// The verdict's `script.txt` tag. Behind or level, a science rate under
+/// `GENEROUS_SCIENCE_PERCENT` draws the plea for funds; ahead, a rate at or
+/// over it is praised as generous funding.
+pub(in crate::client) fn rank_tag(rank: ScienceRank, science_percent: i32) -> &'static str {
+    let generous = science_percent >= GENEROUS_SCIENCE_PERCENT;
+    let (index, funding) = match rank {
+        ScienceRank::Weak => (0, !generous),
+        ScienceRank::Average => (2, !generous),
+        ScienceRank::Strong => (4, generous),
+    };
+    RANK_TAGS[index + usize::from(funding)]
+}
+
 /// Which era page and technology the research screen is showing.
 #[derive(Default)]
 pub(in crate::client) struct ResearchScreen {
@@ -55,8 +112,7 @@ impl Game {
         let current = progress.researching;
         let ancestors = self.screens.research_tree.ancestors(goal);
         let origin = screen_origin();
-        let (mx, my) = mouse_position();
-        let mouse = vec2(mx, my);
+        let mouse = crate::client::ui::ui_pointer();
         let age = self
             .screens
             .research_screen
@@ -160,20 +216,39 @@ impl Game {
         );
         centred(RESEARCH_AGES[age].0, origin + vec2(512.0, 750.0), 24, INK);
 
+        // Over a card the advisor talks about that advance, as in Civ III.
+        let blurb = hovered.and_then(|(tech, _)| art.advice.get(&tech.0));
+        // Otherwise, as in Civ III, he says only how our research measures up.
+        let verdict = blurb.is_none().then(|| self.science_verdict(art)).flatten();
+        let mood = verdict.map_or(0, |(_, mood)| *mood);
         // The advisor stands in the notch at the top right of the art.
-        advisor_head(&art.advisor, age, 0, origin + vec2(860.0, 0.0));
-        let advice = if current == Tech::FUTURE && goal == Tech::UNSET {
-            "We have learned all we can name.".to_owned()
+        advisor_head(&art.advisor, age, mood, origin + vec2(860.0, 0.0));
+        let mut sentences = Vec::new();
+        let research;
+        let goal_line;
+        if let Some(words) = blurb.or(verdict.map(|(words, _)| words)) {
+            sentences.push(words.as_str());
         } else {
-            let turns = turns_label(progress.target_cost - progress.points, rate);
-            format!("We are researching {} ({turns}).", current.name())
-        };
-        let goal_line = (goal != Tech::UNSET && goal != current)
-            .then(|| format!("Our goal is {}.", goal.name()));
-        let mut sentences = vec![advice.as_str()];
-        sentences.extend(goal_line.as_deref());
+            // With no rival met there is no verdict yet: our own research.
+            research = if current == Tech::FUTURE && goal == Tech::UNSET {
+                "We have learned all we can name.".to_owned()
+            } else {
+                let turns = turns_label(progress.target_cost - progress.points, rate);
+                format!("We are researching {} ({turns}).", current.name())
+            };
+            goal_line = (goal != Tech::UNSET && goal != current)
+                .then(|| format!("Our goal is {}.", goal.name()));
+            sentences.push(research.as_str());
+            sentences.extend(goal_line.as_deref());
+        }
         let at = origin + vec2(808.0, 103.0);
-        speech_bubble(&art.speech, at, 132.0, &sentences, 15.0);
+        // A long blurb stretches the bubble rather than running out of it.
+        let rows: usize = sentences
+            .iter()
+            .map(|text| wrap(text, 15, 185.0).len())
+            .sum();
+        let height = (rows as f32).mul_add(15.0, 36.0).max(132.0);
+        speech_bubble(&art.speech, at, height, &sentences, 15.0);
 
         // Era navigation along the bottom, as on the Civ III screen. Each
         // button has an arrow on its outer side.
@@ -220,6 +295,17 @@ impl Game {
             draw_research_tip(tech, cost, mouse, origin);
         }
         actions
+    }
+}
+
+impl Game {
+    /// The advisor's verdict on our research and his mood, if we have met a
+    /// rival to compare with.
+    fn science_verdict<'a>(&self, art: &'a ResearchArt) -> Option<&'a (String, usize)> {
+        let standing = self.sim.science_standing_view(HUMAN)?;
+        let rank = science_rank(standing.known, &standing.rivals)?;
+        let science = self.sim.top_bar_view(HUMAN)?.rates[0];
+        art.ranks.get(rank_tag(rank, science))
     }
 }
 
@@ -376,6 +462,27 @@ mod tests {
     use super::super::ResearchTree;
     use super::*;
     use crate::rules::TechEra;
+
+    #[test]
+    fn our_rank_is_judged_against_the_rivals_average_with_a_tenth_to_spare() {
+        assert_eq!(science_rank(10, &[]), None);
+        // Rivals average 20: under 18 is weak, over 22 strong.
+        assert_eq!(science_rank(17, &[20, 20]), Some(ScienceRank::Weak));
+        assert_eq!(science_rank(18, &[20, 20]), Some(ScienceRank::Average));
+        assert_eq!(science_rank(22, &[16, 24]), Some(ScienceRank::Average));
+        assert_eq!(science_rank(23, &[16, 24]), Some(ScienceRank::Strong));
+    }
+
+    #[test]
+    fn funding_lines_ask_for_more_when_low_and_praise_it_when_generous() {
+        use ScienceRank::{Average, Strong, Weak};
+        assert_eq!(rank_tag(Weak, 40), "SCIENCEADVICERANK_WEAK_FUNDING");
+        assert_eq!(rank_tag(Weak, 50), "SCIENCEADVICERANK_WEAK");
+        assert_eq!(rank_tag(Average, 30), "SCIENCEADVICERANK_AVERAGE_FUNDING");
+        assert_eq!(rank_tag(Average, 70), "SCIENCEADVICERANK_AVERAGE");
+        assert_eq!(rank_tag(Strong, 50), "SCIENCEADVICERANK_STRONG_FUNDING");
+        assert_eq!(rank_tag(Strong, 40), "SCIENCEADVICERANK_STRONG");
+    }
 
     #[test]
     fn cleared_goal_focuses_current_research_without_a_phantom_future_branch() {

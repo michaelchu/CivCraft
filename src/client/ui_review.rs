@@ -117,6 +117,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "research-prompt-list",
     "production-prompt",
     "audience-prompt",
+    "research-advice",
     "preferences-scroll-speed",
 ];
 
@@ -154,6 +155,7 @@ pub(crate) mod scenes {
     pub(crate) const TREATY_DRAFT: usize = scene("treaty-draft");
     pub(crate) const TREATY: usize = scene("treaty");
     pub(crate) const RESEARCH: usize = scene("research");
+    pub(crate) const RESEARCH_ADVICE: usize = scene("research-advice");
     pub(crate) const SPACESHIP: usize = scene("spaceship");
     pub(crate) const WORKER_ACTIONS: usize = scene("worker-actions");
     pub(crate) const TOUCHING_BORDERS: usize = scene("touching-borders");
@@ -549,6 +551,18 @@ impl Game {
             scenes::RESEARCH => {
                 self.screens.overlay = Overlay::Research;
                 self.center_research();
+            }
+            scenes::RESEARCH_ADVICE => {
+                // The pointer rests on Bronze Working, so the advisor speaks of it.
+                self.screens.overlay = Overlay::Research;
+                self.center_research();
+                self.screens.research_screen.age = 0;
+                if let Some(card) = (self.screens.research_tree.cards.iter())
+                    .find(|card| card.tech == crate::rules::Tech::BRONZE_WORKING)
+                {
+                    let rect = card.fitted(0).1;
+                    set_review_pointer(Some(super::ui::screen_origin() + rect.center()));
+                }
             }
             scenes::SPACESHIP => {
                 self.sim.review_fixture().spaceship();

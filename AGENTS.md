@@ -637,6 +637,13 @@ Further owner decisions (2026-12-10, after waves 1–4):
 - **AI Armies.** The AI garrisons a city with ordinary defenders first. A
   loaded Army defends a city only when a real threat finds no other defender,
   so Armies stay free for offense.
+- **Science Advisor ranking.** The research screen's verdict
+  (`script.txt` `#SCIENCEADVICERANK_*`) compares the advances we know with the
+  average of the living rivals we have met: more than 10% below is weak, more
+  than 10% above is strong. Behind or level, a science rate under 50% gives the
+  plea for funds; ahead, 50% or more gives the generous-funding line. No Civ III
+  source defines these thresholds. Implementation: `science_rank` and `rank_tag`
+  in `src/client/screens/research_view.rs`.
 
 ## Comparison source checkout
 
