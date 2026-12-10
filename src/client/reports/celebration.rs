@@ -11,10 +11,10 @@ use crate::sim::PresentationEventView;
 const HEAD: Vec2 = vec2(149.0, 110.0);
 const MARGIN: f32 = 12.0;
 
-pub(super) struct Report {
-    pub(super) city: String,
-    pub(super) at: (i32, i32),
-    pub(super) ended: bool,
+pub(in crate::client) struct Report {
+    pub(in crate::client) city: String,
+    pub(in crate::client) at: (i32, i32),
+    pub(in crate::client) ended: bool,
 }
 
 /// Our own words: Civ III has only short map messages for these.
@@ -44,7 +44,7 @@ fn place(window_width: f32, size: Vec2) -> Rect {
 }
 
 impl Game {
-    pub(super) fn queue_celebrations<'a>(
+    pub(in crate::client) fn queue_celebrations<'a>(
         &mut self,
         events: impl IntoIterator<Item = &'a PresentationEventView>,
     ) {
@@ -64,7 +64,7 @@ impl Game {
 
     /// Brings up the next report, with the view on its city, once nothing
     /// else holds the screen.
-    pub(super) fn open_celebration(&mut self) {
+    pub(in crate::client) fn open_celebration(&mut self) {
         if self.screens.overlay == Overlay::None
             && self.play.selection.city.is_none()
             && !self.turn_busy()
@@ -77,13 +77,13 @@ impl Game {
         }
     }
 
-    pub(super) fn celebration_keys(&mut self, enter: bool, escape: bool) {
+    pub(in crate::client) fn celebration_keys(&mut self, enter: bool, escape: bool) {
         if enter || escape {
             self.perform_action(UiAction::CloseCelebration);
         }
     }
 
-    pub(super) fn draw_celebration(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_celebration(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(news) = self.presentation.ceremonies.celebrations.front() else {
             return vec![];
         };

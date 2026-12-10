@@ -7,17 +7,17 @@ use crate::sim::{Election, ElectionQuestion};
 
 impl Game {
     /// Whether the United Nations has something to show.
-    pub(super) fn election_due(&self) -> bool {
+    pub(in crate::client) fn election_due(&self) -> bool {
         self.sim.election_question().is_some() || self.unseen_election().is_some()
     }
 
-    pub(super) fn unseen_election(&self) -> Option<&Election> {
+    pub(in crate::client) fn unseen_election(&self) -> Option<&Election> {
         self.sim
             .last_election()
             .filter(|election| self.presentation.ceremonies.election_seen != Some(election.turn))
     }
 
-    pub(super) fn draw_election(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_election(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let words = assets.standings();
         // Results name the leaders, so that each line reads as a sentence.
         let name = |owner: usize| self.sim.ruler_name(owner);

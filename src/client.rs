@@ -44,16 +44,14 @@ mod culture_list;
 mod script_text;
 mod trade_list;
 use diplomacy_screen::windows_1252;
-mod capture;
-mod celebration;
+mod reports;
+pub(in crate::client) use reports::celebration;
 mod city_notices;
 mod demographics;
 #[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
 mod diamond_geometry;
 mod diamond_projection;
 mod diplomacy_screen;
-mod disease;
-mod election;
 mod era_splash;
 mod espionage_view;
 mod flc;

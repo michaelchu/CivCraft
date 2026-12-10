@@ -19,7 +19,7 @@ fn sentences(words: &str, city: &str, gold: i32, wonder: &str, ruler: &str) -> V
 }
 
 impl Game {
-    pub(super) fn draw_capture(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_capture(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(decision) = self.sim.capture_decision() else {
             return vec![];
         };

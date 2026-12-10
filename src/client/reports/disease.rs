@@ -26,7 +26,7 @@ fn report(words: &str, city: &str, terrain: &str, ruler: &str) -> String {
 }
 
 impl Game {
-    pub(super) fn draw_outbreak(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_outbreak(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(outbreak) = self.sim.outbreak() else {
             return vec![];
         };
