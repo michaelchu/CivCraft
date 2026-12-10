@@ -17,6 +17,8 @@ pub(super) struct PointerState {
     pub(super) goto_drag_unit: Option<u32>,
     /// When a held Shift+arrow next pans the map again; none while no arrow is held.
     pub(super) pan_repeat_at: Option<f64>,
+    /// Whether a left press that began on the minimap is still being held, dragging the view.
+    pub(super) minimap_drag: bool,
 }
 
 /// How long a held Shift+arrow waits before it starts repeating, and the gap between repeats.
@@ -553,6 +555,10 @@ impl Game {
             self.normalize_camera();
         }
 
+        if self.drag_on_minimap(mouse) {
+            return;
+        }
+
         if self.finish_left_press(mouse, buttons) {
             return;
         }
@@ -696,6 +702,36 @@ impl Game {
         true
     }
 
+    /// Centres the map on the tile under `mouse` on the minimap; a pointer past
+    /// its edge counts as on the edge, so a drag that strays keeps following.
+    fn focus_minimap_at(&mut self, mouse: Vec2) {
+        let minimap = self.minimap_rect();
+        let mouse = vec2(
+            mouse.x.clamp(minimap.x, minimap.x + minimap.w - 1.0),
+            mouse.y.clamp(minimap.y, minimap.y + minimap.h - 1.0),
+        );
+        let scale = self.minimap_scale(minimap);
+        let natural_x = ((mouse.x - minimap.x) / scale.x).floor() as i32;
+        let native_y = (((mouse.y - minimap.y) / scale.y).floor() as i32)
+            .min(self.sim.map_wrap().height() - 1);
+        let native_x = (natural_x - native_y.rem_euclid(2)).div_euclid(2);
+        self.focus_camera_on(native_x.rem_euclid(self.sim.map_wrap().width()), native_y);
+    }
+
+    /// Keeps the view following the pointer while a press that began on the
+    /// minimap is held. True while the drag owns the mouse.
+    fn drag_on_minimap(&mut self, mouse: Vec2) -> bool {
+        if !self.play.pointer.minimap_drag {
+            return false;
+        }
+        if !is_mouse_button_down(MouseButton::Left) {
+            self.play.pointer.minimap_drag = false;
+            return false;
+        }
+        self.focus_minimap_at(mouse);
+        true
+    }
+
     /// A left press on a button, the minimap or the map (in its targeting mode).
     fn handle_map_left_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
         if let Some(action) = Self::ui_action_at(mouse, buttons) {
@@ -705,14 +741,9 @@ impl Game {
         if self.play.selection.city.is_some() {
             return;
         }
-        let minimap = self.minimap_rect();
-        if minimap.contains(mouse) {
-            let scale = self.minimap_scale(minimap);
-            let natural_x = ((mouse.x - minimap.x) / scale.x).floor() as i32;
-            let native_y = (((mouse.y - minimap.y) / scale.y).floor() as i32)
-                .min(self.sim.map_wrap().height() - 1);
-            let native_x = (natural_x - native_y.rem_euclid(2)).div_euclid(2);
-            self.focus_camera_on(native_x.rem_euclid(self.sim.map_wrap().width()), native_y);
+        if self.minimap_rect().contains(mouse) {
+            self.play.pointer.minimap_drag = true;
+            self.focus_minimap_at(mouse);
             return;
         }
         if !Self::viewport_rect().contains(mouse) {
