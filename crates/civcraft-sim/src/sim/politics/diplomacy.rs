@@ -34,7 +34,6 @@ pub use vassalage::VassalKind;
 pub use vassalage::VassalTerms;
 mod war_planning;
 #[cfg(feature = "desktop")]
-#[cfg(any(test, feature = "desktop"))]
 pub use espionage::{EspionageAssets, EspionageRivalView};
 pub use espionage::{EspionageMission, EspionageRisk};
 #[cfg(test)]
