@@ -95,6 +95,10 @@ pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, CityId, CityId)
             },
         ],
     );
+    // The staged war only pressures the contender's frontier. With two
+    // nations, an early capitulation (docs/VASSAL_STATES.md) would leave one
+    // independent civilization and end the race by conquest before any part.
+    game.game_rules.victories.conquest = false;
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(350, 1800);
     world.map_surface(TileSurface {
