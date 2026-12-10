@@ -1,5 +1,7 @@
 # Client `Game` decomposition plan (A1)
 
+**Status: completed (2026-12-09).** This plan is finished and kept as a decision record; the outcome (commits, what stayed on `Game` and why) is the "Game decomposition" status under A1 in [`ARCHITECTURE_EVALUATION.md`](ARCHITECTURE_EVALUATION.md). It is not a list of open work.
+
 Scope: the desktop client's `Game` struct (`src/client.rs`), 33 fields at `951e0363`.
 Goal is clarity of ownership, not speed. No behavior change.
 

@@ -11,15 +11,21 @@
 
 ```text
 crates/civcraft-profile-schema (0.1k LOC) — shared TurnProfile schema [deps: serde only]
-crates/civcraft-tools (0.4k LOC) — ramp_report, profile_diff [deps: serde_json + profile-schema]
+   ├──► crates/civcraft-tools (0.4k LOC) — ramp_report, profile_diff [deps: serde_json + profile-schema]
+   └──► crates/civcraft-sim (also uses it: io/trace.rs serializes TurnProfile)
 
 crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_support
    ├──► crates/civcraft-mapgen (7.8k LOC) — mapgen, world_setup, seeded_map
-   └──► crates/civcraft-sim (114.2k LOC) — core deterministic simulation [dev/test-support -> mapgen]
-           ├──► crates/civcraft-scenarios (10.8k LOC) — registered gameplay scenarios
-           ├──► crates/civcraft-headless (6.0k LOC) — analytics, headless runner, report reader [+ optional image]
+   └──► crates/civcraft-sim (114.2k LOC) — core deterministic simulation [+ profile-schema; mapgen as a dev-dependency only]
+           ├──► crates/civcraft-scenarios (10.8k LOC) — registered gameplay scenarios [+ rules; mapgen via feature "scenarios"]
+           ├──► crates/civcraft-headless (6.0k LOC) — analytics, headless runner, report reader [+ scenarios, mapgen; optional image]
            └──► civcraft root crate (36.9k LOC) — client, desktop, bins (civcraft, headless_sim, report_read)
+                [sim, rules and mapgen only via feature "desktop"; the headless bins reach the sim through civcraft-headless]
 ```
+
+Edges checked against the `Cargo.toml` files on 2026-12-10. The `test-support`
+features are gone (`ac39c134`): `civcraft-rules::test_support` and
+`civcraft_mapgen::seeded_map` are always compiled and `#[doc(hidden)]`.
 
 ### Workspace Footprint
 
@@ -67,16 +73,18 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - [`crates/civcraft-sim/src/sim/`](../crates/civcraft-sim/src/sim/) has **104 top-level `.rs` files + 36 subdirectories** (140 flat peers) mixing core engine, AI, pathfinding, and client projections; [`src/client/`](../src/client/) has **73 top-level `.rs` files + 8 subdirectories** mixing media decoders, map rendering, advisor screens, and popups.
 - **Impact:** Medium | **Effort:** Medium–Large
 - **Status (2026-12-09):** Sim half done. The flat `sim/*.rs` files now live in eleven subsystem folders (`state`, `environment`, `mobility`, `unit`, `military`, `urban`, `finance`, `politics`, `science`, `agents`, `io`), step 2 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the client layer stays at the root until step 3. The 29-large-file part and `src/client/` sprawl are unchanged.
+- **Status (2026-12-10, re-measured):** The line counts above are from 2026-12-09. Current counts (`wc -l`): `aviation/tests.rs` 3,032, `movement/tests.rs` 2,294, `aviation.rs` 2,000, `action_rules/requirements.rs` 1,981, `src/client/presentation.rs` 1,932, `mapgen/tests.rs` 1,827, `movement_rules.rs` 1,802, `movement.rs` 1,866, `movement/combat.rs` 1,533, `city_manager.rs` 1,409, `src/client.rs` 1,310, `advisor_production.rs` 1,325. The split plans are tracked as ORG-1, ORG-3, ORG-6, ORG-7, ORG-8 and ORG-10 in [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md).
 
 #### A3. Mixed module layouts (`mod.rs` vs `foo.rs + foo/`), 5 test conventions, and stray test-only files
 - **Locations:**
-  - 14 `mod.rs` directories alongside 63 `foo.rs + foo/` pairs within the same parent directories (e.g., `src/client/tileset/mod.rs` vs `world.rs + world/`, `hud.rs + hud/`).
-  - [`crates/civcraft-sim/src/sim.rs`](../crates/civcraft-sim/src/sim.rs#L171-L182): `#[cfg(test)] mod research_phase;` (non-test filename tricks `layering_tests.rs`), and `mod roster_actions;` unconditionally declared even though [`roster_actions.rs`](../crates/civcraft-sim/src/sim/roster_actions.rs#L1-L4) contains zero production code and a duplicate `#[cfg(test)] #[cfg(test)] mod tests`.
+  - 14 `mod.rs` directories alongside 63 `foo.rs + foo/` pairs within the same parent directories (e.g., `src/client/tileset/mod.rs`, now [`src/client/tileset.rs`](../src/client/tileset.rs), vs `world.rs + world/`, `hud.rs + hud/`).
+  - [`crates/civcraft-sim/src/sim.rs`](../crates/civcraft-sim/src/sim.rs): `#[cfg(test)] mod research_phase;` (non-test filename tricks `layering_tests.rs`), and `mod roster_actions;` unconditionally declared even though `roster_actions.rs` (since renamed [`roster_actions_tests.rs`](../crates/civcraft-sim/src/sim/roster_actions_tests.rs)) contains zero production code and a duplicate `#[cfg(test)] #[cfg(test)] mod tests`.
   - [`crates/civcraft-sim/src/sim/ui_review.rs`](../crates/civcraft-sim/src/sim/ui_review.rs#L17): redundant `#[path = "ui_review/tests.rs"] mod tests;`.
   - 75+ `#[cfg(test)] pub fn *_test(&mut self) -> (bool, bool, ...)` methods on `Simulation` (e.g. `sim/tests/gameplay/*.rs`, `sim/politics/government/advisor.rs:489`, `sim/agents/ai/hunter.rs:91`) returning opaque boolean tuples that obscure test failure diagnostics.
 - **Impact:** Low–Medium | **Effort:** Small–Medium
 - **Status (2026-12-09, Batch 1):** Partial. `b838372a` renamed `roster_actions.rs` to `roster_actions_tests.rs` under `#[cfg(test)]` (`research_phase` was fixed earlier). Still open: 14 `mod.rs` files beside the `foo.rs + foo/` layout, and 64 `*_test` helpers that return `bool` instead of asserting.
 - **Status (2026-12-09, Batch 2):** Done. `e6d0f810` makes the 49 bool-returning scenario helpers assert each check where it is made (with `assert_eq!` for comparisons), so a failure names the check; it also runs `native_random_stream_test`, which no test called. The 32 helpers returning bool tuples already show which position failed and were left. `c17497e3` moves the 14 `foo/mod.rs` modules to the `foo.rs` + `foo/` layout used by the other 64.
+- **Status (2026-12-10):** Partial, not Done. No `mod.rs` files remain, but `civcraft-sim` still has 20 `#[path = ...]` module attributes (ORG-5 in [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md)), so the crate does not yet have one module layout.
 
 ---
 
@@ -108,6 +116,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Impact:** High | **Effort:** Small–Medium
 - **Status (2026-12-09, Batch 1):** Done. `guard_native_sets` already read `MovementRules`. `7c524e3a` makes `explorer_native` use the movement rules, fixing AI explorers that planned trireme-class ships into Ocean (and ignored rivers) and wheeled/siege units into Jungle, Marsh, Mountains and Volcano without roads; it precomputes the `Missile`, `NonNatBombardTgt` and `AttackNonNative` class flags used by `movement/combat.rs`. The remaining name lookups are a test and the data-driven combat-bonus flag.
 - **Status (2026-12-09, Batch 3):** `3a52e97b` types unit class flags as a `UnitClassFlag` set, declared once by a `flag_vocabulary!` macro that `Capability` now shares. Rulesets still name class flags as data: the loader rejects unknown names and resolves known ones to typed flags, so the evaluator no longer compares strings. `army-combat`, `air-warfare` and `nuclear-warfare` at seed 42 are identical.
+- **Status (2026-12-10, correction):** The Batch 1 line "the remaining name lookups are a test and the data-driven combat-bonus flag" is wrong. String flag lookups remain in gameplay code: `movement/combat.rs` (~558) calls `record.has_flag("Refuel")` and scans `native_to` case-insensitively; `environment/climate.rs` checks `"NoCities"` and `"Frozen"`; `action_rules/requirements.rs` checks `"Bridge"`; and action names are `&str`. Batch 1 also fixed only the guards/explorer nativity tables: hand-coded nativity and class approximations remain in `movement/transports.rs` (`naval_city_access`) and `pf_actions.rs` (`pf_extra_class_defense`), and `pf_actions.rs` and `offense.rs` hard-code `Galley | Submarine` for shore attacks. See DRY-1, DRY-3 and DRY-4 in [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md).
 
 #### B4. Untyped JSON scraping & divergent `turn_profiles` aggregation across `civcraft-tools` and `civcraft-headless`
 - **Locations:** [`crates/civcraft-sim/src/sim/io/trace.rs`](../crates/civcraft-sim/src/sim/io/trace.rs#L137-L161) (`TurnProfile`, Serialize-only), [`crates/civcraft-headless/src/headless/profile_summary.rs`](../crates/civcraft-headless/src/headless/profile_summary.rs#L8-L50), [`crates/civcraft-tools/src/profile_diff.rs`](../crates/civcraft-tools/src/profile_diff.rs#L11-L54), [`crates/civcraft-tools/src/ramp_report.rs`](../crates/civcraft-tools/src/ramp_report.rs#L6-L167).
@@ -126,6 +135,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Status (2026-12-09, Batch 1):** Mostly done. Terrain cleanup, `hunter_targets`, `PediaIcons` reads and the label helpers were fixed earlier. `fc7f1396` adds `Unit::veteran_attack_power`/`veteran_defense_power` and `unit_rating` (replacing 15 formula copies), `advisor_wall_value`, and `open_ai_advisor_pass`/`close_ai_advisor_pass`, and drops `city_screen.rs`'s `SCREEN` const; a 60-turn seed-42 campaign is byte-identical. Still open: a shared `UiChrome` on `Assets`, the headless provider/analyzer repetition, and `war_planning.rs`'s cache-pass guard (left for the in-progress diplomacy rework).
 - **Status (2026-12-09, Batch 2):** `fa5bcd20` moves `war_planning.rs` onto `open_ai_advisor_pass`/`close_ai_advisor_pass`. `ai_build_choice_mut` keeps its own pass because it saves and restores state inside it. Still open: `UiChrome` and the headless repetition.
 - **Status (2026-12-09, Batch 4):** `9b6bf45a` adds a shared `UiChrome` on `Assets` that loads `exit_art`, `speech_art` and `scroll_art` once; the 13 screen art structs clone its texture handles instead of loading their own copies, and lazy loading from priority 8 is unchanged. The headless repetition is covered by the status above. B5 is done.
+- **Status (2026-12-10, correction):** Not every power-rating copy was replaced. `advisor_threats.rs` (~821-824) still computes `percent_of(POWER_FACTOR * attack, veteran_power) * hp * firepower / ADVISOR_POWER_DIVIDER` inline, with its own divider constant in `advisors.rs`, instead of calling `unit_rating`.
 
 ---
 
@@ -140,6 +150,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Status (2026-12-09, Batch 3):** Partial. `7c714e62` stops the unit views formatting UI text (labels and hotkeys are built in the client's `unit_text` module) and moves the governor popup's row layout into `city_manager.rs`; the sim keys governor orders by meaning and still saves the same 22 bytes. `977a19b4` puts everything the desktop uses behind one `civcraft_sim::client` façade and review staging behind a hidden `civcraft_sim::review`. Since `ac39c134`, review fixtures are compiled into desktop builds again (to share one sim build with tests); a workspace `clippy.toml` rejects any call to them outside tests and the root crate's `ui-review` feature. Still open: `client_views` and `ui_review` live in the sim crate, and the diplomacy, map and standings views still format some display text.
 - **Status (2026-12-09, Batch 5):** `4d55057a` moves the remaining display text for deals, city map banners, the Terrain Info panel and the culture race out of the sim: the views return `DealItem`, `CityGrowth`/`CityProduction`, `TileFeature` plus terrain, resource and base, and `BestCity`, and `player_name_view`/`worker_view` return data. The wording lives in the client's `view_text` module. The combat clip and impact fallbacks (0.5 s, 0.100 s) are now two constants in `presentation/views.rs` that `src/client/presentation.rs` imports. `src/client/view_text.rs` now has unit tests for every formatter (branches and fallback strings). Still open: the diplomacy meeting's `attitude` word and `workers` labels (`diplomacy_screen/items.rs` builds both and another change owns that file), and moving `client_views`/`ui_review` out of the crate.
 - **Status (2026-12-09, Batch 6):** `b44ee62a` takes the last display text out of the sim views. The diplomacy meeting returns an `Attitude` enum (`Attitude::from_love` keeps the old buckets) and `TreatyWorker { id, kind, x, y }` instead of strings; the army view returns `LeaderRole`, `UnitActionView` a `unit_kind` and `scientific` flag, and `CityLuxury` just the resource. The client's `view_text` module words all of them (`attitude`, `treaty_worker`, `leader_role`, `unit_label`, `luxury_name`) with tests for every branch, and `mood_position` matches on the enum. Left in the sim on purpose: `Resource`/`Tech`/`UnitKind::name()` and city, player and unit names (data, not wording), the `&'static str` best-unit and wonder names in foreign/demographics views, `Err(String)` reasons (vassal offer, turn advance), and the `"Fortify"` action id in `units.rs`, which is a lookup key. Still open: moving `client_views`/`ui_review` out of the crate.
+- **Status (2026-12-10, correction):** Batch 6 covered the `client_views` projections only. Desktop views and English text still sit in rule modules: `religion.rs` (`FaithPolicy::description()`, `city_religion_summary`, `ReligionManagementView`, `CityFaithShare`), `diplomacy/vassalage.rs` (`vassal_offer_label`) and `diplomacy/espionage.rs` (`EspionageRivalView`, `EspionageAssets`); see B3 in [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md). The sizes above are also stale: `client_api.rs` is now 977 lines and `review_fixture` is at line 635. The owner decided against moving the views out of the crate ([`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md), "Mapping from the old numbering"), so the crate-wide `allow(dead_code)` is a known, accepted trade-off.
 
 #### C2. Overly wide `pub` surface & `test-support` leakage after the workspace split
 - **Locations:**
@@ -150,6 +161,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Status (2026-12-09, Batch 1):** Partial. The `civcraft-mapgen` dependency and the `strip_prefix` duplicate were fixed earlier. `d1fed117` puts `civcraft-rules::test_support` and `civcraft-mapgen::seeded_map` behind a `test-support` feature enabled only by dev-dependencies. Still open: narrowing the unused `pub fn` surface and the `pub` fields on `Simulation`.
 - **Status (2026-12-09, Batch 3):** `ac39c134` removes the `test-support` features: their few helpers are always compiled and `#[doc(hidden)]`, so `cargo build` and `cargo test` share one build of rules, mapgen and sim. `d8ce2adb` makes every `Simulation` field private, and `977a19b4` routes consumers through the `client`, `scenario` and `review` façades. Still open: the unused `pub fn` count has not been re-measured.
 - **Status (2026-12-09, Batch 4):** Re-measured: 220 of 599 distinct non-test `pub fn` names (36.7%) were referenced nowhere in `src/`, `tests/`, `civcraft-scenarios`, `civcraft-headless` or `civcraft-tools` (the 233 of 676 above counted differently and predates the façades). `dcbb4516` narrows them to `pub(crate)` (the notification and `try_move_unit_by_offset` mutators to `pub(in crate::sim)`), re-exports in `action_rules.rs` included, so none remain unused; 379 names stay public. It also deletes three methods the narrowing exposed as dead (`map_seed`, two `campaign_messages_view`). Visibility only, no behavior change; workspace and doc tests pass. Still open: the crate-wide `allow(dead_code)` stays until the desktop-only views leave the crate.
+- **Note (2026-12-10):** The Locations above describe the state on 2026-12-09 before Batch 3. Today no `Simulation` field is `pub`, and there is no `test-support` feature: `civcraft-mapgen` is only a dev-dependency of `civcraft-sim`. The façades still pass every `pub fn` on `Simulation` through (`pub use sim::*`); see B1 in [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md).
 
 #### C3. Unused / overly broad Cargo manifest dependencies
 - **Locations:**
@@ -175,9 +187,10 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 
 #### C5. `src/layering_tests.rs` blind spots in the multi-crate workspace
 - **Locations:** [`src/layering_tests.rs`](../src/layering_tests.rs#L19-L64), [L94-L100](../src/layering_tests.rs#L94-L100), [L300-L338](../src/layering_tests.rs#L300-L338).
-- **Issue:** `crate_modules_named` only matches `crate::<module>` and is blind to direct `civcraft_*::` crate imports; `ALLOWED` line 59 still lists a phantom `sim -> mapgen` production edge because `crates/civcraft-sim/src/sim/research_phase.rs` (declared under `#[cfg(test)] mod research_phase;`) lacks `_tests` in its filename and is misclassified as production code.
+- **Issue:** `crate_modules_named` only matches `crate::<module>` and is blind to direct `civcraft_*::` crate imports; `ALLOWED` line 59 still lists a phantom `sim -> mapgen` production edge because `crates/civcraft-sim/src/sim/research_phase.rs` (now `research_phase_tests.rs`; declared under `#[cfg(test)] mod research_phase;`) lacks `_tests` in its filename and is misclassified as production code.
 - **Impact:** Medium | **Effort:** Small
 - **Status (2026-12-09, Batch 4):** Done (verified in code). `crate_modules_named` also scans direct `civcraft_*::` imports (`WORKSPACE_CRATE_PREFIXES`), the research phase tests live in `research_phase_tests.rs` (so they count as test code), and `ALLOWED` no longer lists a `sim -> mapgen` edge.
+- **Status (2026-12-10, correction):** Partial, not Done. The crate-to-crate edges are checked, but `WORKSPACE_CRATE_PREFIXES` maps all of `civcraft_sim::` to one `sim` layer, so the scan cannot tell the `client`/`scenario`/`review` façades from the rest of the crate or check any order inside it. It also skips each crate's `lib.rs`, misses `civcraft_x as y` aliases and paths written `::civcraft_x::`, and the `clippy.toml` review-fixture guard uses `allow-invalid = true`, so a rename turns it off silently. See B4 in [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md).
 
 ---
 
@@ -378,6 +391,20 @@ Still open after the split plan:
 - **D9:** no crate split; compile time is unchanged by decision.
 - **B2:** a generic pathfinder is deliberately not planned.
 - **C4:** decided to keep as is and revisit after the diplomacy rework (see its Decision line); no code change.
+
+### Corrections from the 2026-12-10 architecture review
+
+[`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md) re-checked the statuses above against the code. The "Done" rows in the batch tables stay as historical records; read them with these corrections (each finding has a dated status line above):
+
+| Finding | Status in this document | Actual status (2026-12-10) |
+| :---: | :--- | :--- |
+| **A3** | Done (Batch 2) | Partial: 20 `#[path]` module attributes remain in `civcraft-sim` (review ORG-5). |
+| **B3** | Done (Batch 1) | Partial: string flag lookups and hand-coded nativity/shore-attack checks remain (review DRY-1, DRY-3, DRY-4). |
+| **B5** | Done (Batch 4) | Mostly done: `advisor_threats.rs` still inlines the power-rating formula. |
+| **C1** | "last display text" out (Batch 6) | Religion, vassal and espionage views and text remain in rule modules (review B3). |
+| **C5** | Done (Batch 4) | Partial: the scan treats all of `civcraft-sim` as one layer (review B4). |
+
+This evaluation has no data-modeling section. Primitive obsession (raw `u32`/`usize` IDs, the "slot 0 is the human" assumption, positional rate arrays) is tracked as AD-1 to AD-12 in the review, not here.
 
 ---
 
