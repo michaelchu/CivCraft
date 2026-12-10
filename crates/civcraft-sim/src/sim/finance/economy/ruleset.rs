@@ -565,6 +565,17 @@ impl Simulation {
         }
     }
 
+    /// Civ III Conquests corruption (trade) and waste (shields) fraction.
+    ///
+    /// Definite inputs: the GOVT corruption class, the WSIZ optimal city
+    /// counts (`map_optimal_city_number`) and the DIFF optimal-city
+    /// percentage. Every other constant here (distance factors, the rank
+    /// curve, the Forbidden Palace/Secret Police HQ +0.375 terms, the
+    /// Courthouse/Police 0.5/0.75 multipliers, the 0.90 cap with -0.10 per
+    /// building, the WLTKD 0.75 factor and `max_d`) is **provisional**, taken
+    /// from community research. See AGENTS.md, "Recorded exceptions:
+    /// Conquests mechanics without a definite number (2026-12-10)",
+    /// Corruption and waste; do not tune these without asking the owner.
     fn conquests_waste_fraction(
         &self,
         city: &City,
@@ -594,11 +605,11 @@ impl Simulation {
                 .iter()
                 .any(|candidate| candidate.has_building(Building::SECRET_POLICE_HQ));
 
-        let diff_pct = if self.players[city.owner].ai {
-            90.0
-        } else {
-            f64::from(self.game_rules.difficulty.optimal_city_percent())
-        };
+        // Definite: conquests.biq DIFF `PercentageOfOptimalCities` for the
+        // game's difficulty. AI players use the same game difficulty as the
+        // human (AGENTS.md, "Recorded exceptions: Conquests mechanics without
+        // a definite number", Corruption and waste).
+        let diff_pct = f64::from(self.game_rules.difficulty.optimal_city_percent());
         let base_ocn = self.map_optimal_city_number() * diff_pct / 100.0;
         let mut n_opt = base_ocn;
         if has_fp {
@@ -636,10 +647,13 @@ impl Simulation {
             }
         };
 
+        // Distance factor by government. Provisional community-formula values
+        // (see the AGENTS.md recorded exception); do not tune without the
+        // owner. Governments in the same conquests.biq GOVT `corruption` class
+        // share a factor: Monarchy and Feudalism are both Problematic (2), so
+        // Feudalism takes Monarchy's 1.0.
         let gov_dist_factor = if government == Government::DEMOCRACY {
             0.5
-        } else if government == Government::FEUDALISM {
-            1.25
         } else if government == Government::DESPOTISM {
             1.5
         } else if government == Government::COMMUNISM {
@@ -825,4 +839,64 @@ pub(in crate::sim) struct PlayerYieldState {
     techs: IdBits,
     buildings: IdBits,
     wonders: IdBits,
+}
+
+#[cfg(test)]
+mod waste_tests {
+    use super::*;
+    use crate::rules::game_rules::Difficulty;
+
+    /// Player 1 with a Palace capital and one distant city; returns the
+    /// distant city's index.
+    fn two_city_nation() -> (Simulation, usize) {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(1, 10, 24);
+        game.create_city(1, 22, 24);
+        assert!(game.cities[0].has_building(Building::PALACE));
+        assert!(!game.cities[1].has_building(Building::PALACE));
+        (game, 1)
+    }
+
+    /// AI players use the game difficulty's conquests.biq DIFF
+    /// `PercentageOfOptimalCities`, exactly like the human, not a fixed 90%.
+    #[test]
+    fn ai_corruption_uses_the_game_difficulty_like_the_human() {
+        let (mut game, far) = two_city_nation();
+        let fraction = |game: &Simulation| {
+            game.conquests_waste_fraction(&game.cities[far], "Trade", Government::MONARCHY)
+        };
+        for difficulty in [Difficulty::Chieftain, Difficulty::Regent, Difficulty::Sid] {
+            game.game_rules.difficulty = difficulty;
+            game.players[1].ai = true;
+            let ai = fraction(&game);
+            game.players[1].ai = false;
+            let human = fraction(&game);
+            assert_eq!(ai, human, "{difficulty:?}");
+        }
+        game.players[1].ai = true;
+        game.game_rules.difficulty = Difficulty::Chieftain;
+        let chieftain = fraction(&game);
+        game.game_rules.difficulty = Difficulty::Sid;
+        let sid = fraction(&game);
+        assert!(
+            sid > chieftain,
+            "fewer optimal cities on Sid (50%) than Chieftain (100%) raise AI corruption"
+        );
+    }
+
+    /// Feudalism and Monarchy share the conquests.biq GOVT `corruption` class
+    /// Problematic (2), so they share the distance factor.
+    #[test]
+    fn feudalism_corruption_matches_monarchy() {
+        let (game, far) = two_city_nation();
+        let city = &game.cities[far];
+        for output in ["Shield", "Trade"] {
+            assert_eq!(
+                game.conquests_waste_fraction(city, output, Government::FEUDALISM),
+                game.conquests_waste_fraction(city, output, Government::MONARCHY),
+                "{output}"
+            );
+        }
+        assert!(game.conquests_waste_fraction(city, "Trade", Government::MONARCHY) > 0.0);
+    }
 }
