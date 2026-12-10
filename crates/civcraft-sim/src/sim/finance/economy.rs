@@ -451,13 +451,14 @@ impl Simulation {
             }
             let (index, building) = candidates[self.rand_below(candidates.len() as i32) as usize];
             let before = self.players[owner].gold;
+            let viewer = self.viewer();
             let city = &mut self.cities[index];
             let affected_city = city.id;
             city.buildings.retain(|&built| built != building);
             city.forget_culture_building(building);
             self.ai.advisor_cache.memos().clear_connected_resources();
             self.players[owner].gold += (building.data().cost / 4).max(1);
-            if owner == HUMAN {
+            if owner == viewer {
                 let message = format!(
                     "{} sold its {} to cover upkeep.",
                     city.name,

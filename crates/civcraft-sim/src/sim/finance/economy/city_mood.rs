@@ -1,6 +1,6 @@
 //! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
 
-use super::{Building, City, EffectKind, Government, HUMAN, Simulation, ruleset};
+use super::{Building, City, EffectKind, Government, Simulation, ruleset};
 use crate::sim::{VisualEvent, notifications};
 
 #[derive(Clone, Copy)]
@@ -240,7 +240,7 @@ impl Simulation {
 
     fn announce_celebration(&mut self, index: usize, ended: bool) {
         let city = &self.cities[index];
-        if city.owner != HUMAN {
+        if !self.is_viewer(city.owner) {
             return;
         }
         let (id, x, y, name) = (city.id, city.x, city.y, city.name.clone());
