@@ -1,5 +1,5 @@
-use super::super::super::*;
 use super::luxury_faces;
+use crate::sim::*;
 
 /// A city of eight with `luxuries` on road tiles around it.
 fn city_with(luxuries: &[Resource], marketplace: bool) -> (i32, i32, i32) {

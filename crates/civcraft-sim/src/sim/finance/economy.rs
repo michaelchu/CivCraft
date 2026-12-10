@@ -10,7 +10,7 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
-use super::{
+use crate::sim::{
     Building, City, EffectKind, Government, HUMAN, Simulation, Specialist, Tech, TradeShare, trace,
 };
 mod observation;
@@ -33,7 +33,7 @@ pub struct CityForecast {
     pub(in crate::sim) gross_gold: i32,
     pub gold: i32,
     pub luxury: i32,
-    pub support: super::upkeep::UnitUpkeep,
+    pub support: crate::sim::upkeep::UnitUpkeep,
     pub building_upkeep: i32,
     pub disorder: bool,
     pub(in crate::sim) happy: bool,

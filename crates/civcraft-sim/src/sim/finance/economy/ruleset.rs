@@ -6,12 +6,12 @@
 
 use std::sync::OnceLock;
 
-use super::super::{Production, Terrain, Tile};
 use super::{Building, City, EffectKind, Government, Simulation, Tech};
 use crate::rules::Genus;
 use crate::rules::native::{CONQUESTS_WASTE, CorruptionClassWaste};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{Production, Terrain, Tile};
 use crate::world::Resource;
 
 #[derive(Clone, Copy)]
@@ -261,7 +261,7 @@ impl Simulation {
     pub(in crate::sim) fn city_rule_effect_for_unit(
         &self,
         city: &City,
-        unit: &super::super::Unit,
+        unit: &crate::sim::Unit,
         kind: EffectKind,
         government: Government,
     ) -> i32 {

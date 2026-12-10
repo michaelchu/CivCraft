@@ -1,8 +1,8 @@
 //! Ruleset effects that modify city and player output.
 
 #[cfg(test)]
-use super::Government;
-use super::{City, Simulation};
+use crate::sim::Government;
+use crate::sim::{City, Simulation};
 
 impl Simulation {
     #[cfg(test)]
@@ -29,8 +29,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Government, HUMAN};
     use super::*;
+    use crate::sim::{Building, Government, HUMAN};
 
     #[test]
     fn industry_and_power_apply_real_shield_bonuses_without_stacking_plants() {
@@ -86,8 +86,8 @@ mod tests {
 
 #[cfg(test)]
 mod city_output_tests {
-    use super::super::{BARBARIANS, Building, Government, Terrain, offset_native_by_map};
     use super::*;
+    use crate::sim::{BARBARIANS, Building, Government, Terrain, offset_native_by_map};
 
     fn fixture() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
