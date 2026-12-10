@@ -361,6 +361,8 @@ impl Simulation {
             })
             || self.tiles.iter().any(|tile| {
                 tile.owner.is_some_and(|owner| owner >= players)
+                    // Validation reads the saved field directly: save.rs owns
+                    // the serialized Tile layout, not the HumanView seam.
                     || tile.last_seen_owner.is_some_and(|owner| owner >= players)
             })
             || self.units.iter().any(|unit| {

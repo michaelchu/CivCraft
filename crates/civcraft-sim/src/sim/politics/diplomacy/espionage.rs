@@ -897,7 +897,7 @@ impl Simulation {
             .collect::<Vec<_>>()
             .join(", ");
         let cost = cost.map_or_else(String::new, |gold| format!(" Cost: {gold} gold."));
-        if actor == HUMAN {
+        if self.is_viewer(actor) {
             self.add_event(format!(
                 "Intelligence report: {} (size {}) produces {}; {} shield(s) invested; {garrison} unit(s); buildings: {}.{cost}",
                 city.name, city.size, city.production.name(), city.shields, if buildings.is_empty() { "none" } else { &buildings }
@@ -906,7 +906,7 @@ impl Simulation {
     }
 
     fn add_espionage_event(&mut self, actor: usize, _opponent: usize, message: String) {
-        if actor == HUMAN {
+        if self.is_viewer(actor) {
             self.add_event(message);
         }
     }
@@ -919,7 +919,7 @@ impl Simulation {
             super::DiplomaticIncident::Snooping,
             false,
         );
-        if victim == HUMAN && offender != HUMAN {
+        if self.is_viewer(victim) && !self.is_viewer(offender) {
             self.add_event(format!(
                 "Espionage alert: {} was caught conducting a covert operation.",
                 self.players[offender].name

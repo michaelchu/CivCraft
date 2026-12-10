@@ -1,6 +1,6 @@
 //! Durable player-facing campaign notifications.
 
-use super::Simulation;
+use crate::sim::Simulation;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

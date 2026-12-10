@@ -10,7 +10,7 @@
 //! `9ff184b6eb128ca636c7ad6269e27aa959600006`, with culture from
 //! `common/culture.c::city_culture`.
 
-use super::{City, EffectKind, HUMAN, Simulation, lifecycle, percent_of};
+use super::{City, EffectKind, Simulation, lifecycle, percent_of};
 use crate::rules::Genus;
 use std::collections::HashMap;
 
@@ -414,7 +414,7 @@ impl Simulation {
         self.reconcile_city_workers();
         self.rebuild_city_ownership_for_city_event(destination_id);
 
-        if source.owner == HUMAN || destination_owner == HUMAN {
+        if self.is_viewer(source.owner) || self.is_viewer(destination_owner) {
             self.add_event(format!(
                 "A citizen migrated from {} to {}.",
                 source.name, destination_name
@@ -529,6 +529,7 @@ pub const fn selected_citizen_nationality() -> bool {
 mod tests {
     use super::super::{Building, UnitKind};
     use super::*;
+    use crate::sim::HUMAN;
 
     fn base_inputs() -> MigrationScoreInputs {
         MigrationScoreInputs {

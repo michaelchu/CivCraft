@@ -1,7 +1,7 @@
 //! Leader selection and leader-specific game behavior.
 
-use super::exploration::IndexedExplorerQueue;
 use super::pf_actions::PfAction;
+use super::search_queue::IndexedExplorerQueue;
 use super::{EIGHT_WAY_DIRS, Pact, Simulation, Unit, campaign_move_fragments};
 // The leader tests also exercise the Army and production commands, which moved
 // to `military/great_leader.rs`; they take their names from here.

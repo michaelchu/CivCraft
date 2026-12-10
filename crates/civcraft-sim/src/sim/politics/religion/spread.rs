@@ -1,7 +1,7 @@
 //! Simultaneous influence resolution from a frozen source snapshot.
 use super::super::Pact;
 use super::{
-    BTreeMap, BTreeSet, FaithPolicy, HUMAN, NotificationCategory, NotificationPriority, ReligionId,
+    BTreeMap, BTreeSet, FaithPolicy, NotificationCategory, NotificationPriority, ReligionId,
     Simulation, definition, dominant, rules,
 };
 impl Simulation {
@@ -151,12 +151,12 @@ impl Simulation {
                     .map(|(&id, _)| id);
                 let own_source = source
                     .and_then(|id| self.city_by_id(id))
-                    .filter(|c| c.owner == HUMAN);
+                    .filter(|c| self.is_viewer(c.owner));
                 // Foreign city attribution is only public while the city is visible.
                 let visible = self
                     .city_by_id(city)
-                    .is_some_and(|c| self.tile(c.x, c.y).visible);
-                if owner == HUMAN || (own_source.is_some() && visible) {
+                    .is_some_and(|c| self.human_sees_at(c.x, c.y));
+                if self.is_viewer(owner) || (own_source.is_some() && visible) {
                     let label = faith
                         .map(|id| self.religion.religion_name(id).to_owned())
                         .unwrap_or_else(|| "mixed beliefs".into());
@@ -171,7 +171,7 @@ impl Simulation {
                     self.add_contextual_notification(
                         message,
                         NotificationCategory::Religion,
-                        if owner == HUMAN && action == "converted" {
+                        if self.is_viewer(owner) && action == "converted" {
                             NotificationPriority::Important
                         } else {
                             NotificationPriority::Routine

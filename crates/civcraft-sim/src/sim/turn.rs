@@ -254,8 +254,9 @@ impl Simulation {
         if self.game_over.is_some() {
             return;
         }
-        let ai_only = self.players[HUMAN].ai;
-        if !self.player_alive(HUMAN) && !ai_only {
+        let viewer = self.viewer();
+        let ai_only = !self.is_human_controlled(viewer);
+        if !self.player_alive(viewer) && !ai_only {
             self.finish_game(
                 super::VictoryKind::Elimination,
                 None,
@@ -274,7 +275,7 @@ impl Simulation {
         if (ai_only && living <= 1)
             || (!ai_only
                 && !self.campaign_civilizations().any(|owner| {
-                    owner != HUMAN
+                    !self.is_viewer(owner)
                         && self.player_alive(owner)
                         && self.vassal_master(owner).is_none()
                 }))
@@ -283,7 +284,7 @@ impl Simulation {
                 self.campaign_civilizations()
                     .find(|&owner| self.player_alive(owner) && self.vassal_master(owner).is_none())
             } else {
-                Some(HUMAN)
+                Some(viewer)
             };
             self.finish_game(
                 super::VictoryKind::Conquest,

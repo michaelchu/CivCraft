@@ -114,6 +114,13 @@ Locations: [crates/civcraft-sim/src/sim.rs:91-174](../crates/civcraft-sim/src/si
 
 **Verifier.** Verified. agents.rs and mobility.rs both do `use super::*` with the 'moved modules keep their `super::` paths' reason. normal_paths.rs:4 imports `super::exploration::IndexedExplorerQueue` and fuel_paths.rs:4 imports `super::exploration::ExplorerQueue`, both from agents/exploration.rs (the `IndexedExplorerQueue` doc there says 'Shared by the explorer, guard, leader and normal path-finding searches'). aircraft_ai.rs (1,270 LOC, '//! AI planning for aircraft missions') returns `super::advisors::AiBuildChoice` at :227. unit_stats.rs:23 calls `crate::sim::unit_rules` and units.rs:214 calls `crate::sim::action_rules`. SIM_SPLIT_PLAN.md:320 already lists aircraft_ai as AI logic living in `mobility/`. The proposed moves are cheap and well targeted.
 
+**Status (2026-12-10, pass 1).** Partly done on `wave4/structure`; no gameplay change (golden save and split-baseline reports unchanged).
+
+- *Order and test.* [sim/layering_tests.rs](../crates/civcraft-sim/src/sim/layering_tests.rs) ranks the folders (state, events, unit, mobility, military, environment, finance, science, urban, politics, agents, reports, root; `io` is split into the `events` sinks and the `reports` readers). It fails on an upward named path without a `BACK_EDGES` entry, on a stale entry, on an unranked folder, and on a sim-namespace glob outside `GLOB_GROUPS`. The helpers it shares with `agents/boundary_tests.rs` moved to `sim/tests/source_scan.rs`. SIMULATION_STATE.md ("Simulation folder order") documents the order and the limit: method and field coupling through `Simulation` is invisible to a path scan.
+- *Moves.* `ExplorerQueue`/`IndexedExplorerQueue` to `mobility/search_queue.rs`; `combat_rules` and `movement_rules` to `unit/`; `unit_catalog`, `unit_catalog_data`, `unit_rules` and `native_unit_rules` to `state/`; `aircraft_ai.rs` to `agents/` (its three goto-order writes now use `set_goto_order`/`cancel_goto_order`, so `agents/boundary_tests.rs` scans it with no `ALLOWED` entry). `state`, `science` and `finance` no longer glob the sim namespace.
+- *Numbers.* `BACK_EDGES` went from 46 recorded edges to 34; `GLOB_GROUPS` from 11 groups to 8.
+- *Deferred* (the `BACK_EDGES` reasons point here as "B5 follow-up N"): (1) end the remaining group globs one folder at a time (io, unit, military, environment, urban, mobility, politics, agents; about 830 mechanical rewrites); (2) move the shared types `Government`, `Pact`, `TreatyMap`, `Base`, `PillageTarget`, `Contamination`, `VictoryKind` and `GovernorSettings` into `state/model` with a serde-neutral check, which removes most `state`, `unit`, `mobility`, `finance`, `military` and `urban` entries; (3) move the static lookups in `unit/action_rules/unit_lookups.rs` into `state` (ends `state -> action_rules`); (4) invert `state/caches.rs` so it no longer holds the movement and research caches; (5) the AI back edges (politics AI files, `unit_lifecycle -> ferries`, `science/research -> ai_strategy`, `urban/cities/production.rs -> agents::turn`, and `environment/observed_map -> advisors::CityAdvisorMemo`, which sits in the save layout and needs its own design); (6) coupling through `Simulation` methods and fields (SIM_SPLIT_PLAN step 5).
+
 #### B1
 
 **Consumer facades (`civcraft_sim::client` and `::scenario`) only control which types are visible. Every `pub fn` on `Simulation` gets through them** — severity high → **med** (partially), effort M
@@ -549,6 +556,8 @@ Locations: [src/client.rs:15-110](../src/client.rs#L15), `src/client/`, [docs/AR
 
 **Verifier.** The flat sprawl is real. client.rs declares 75 modules (not 76), from line 15 to 110, and src/client has 83 entries. ARCHITECTURE_EVALUATION:69 says the 'src/client/ sprawl [is] unchanged'. The list of grouped modules is wrong, though: audio/ and ui_review/ directories already exist. The finding also misses that the doc is stale. A2 says the client layer 'stays at the root until step 3', but SIM_SPLIT_PLAN:19 now marks step 3 as 'Not done, not planned', so no planned step will ever regroup the client. That makes the direction reasonable, but low is still the right severity.
 
+**Status (2026-12-10, pass 1).** Partly done on `wave4/structure`: reports/, advisors/, maps/, sound/ and menus/ hold 36 of the 75 modules (`map` and `audio` were not usable as group names, so the groups are `maps` and `sound`). client.rs now declares 44 modules. screens/ and resources/ are deferred to pass 2; see ARCHITECTURE_EVALUATION A2.
+
 **Checked and healthy (Organization & module structure):**
 
 - No mod.rs files remain. Every module uses the foo.rs + foo/ layout (except the #[path] issue in ORG-5).
@@ -662,11 +671,33 @@ Locations: [crates/civcraft-sim/src/sim.rs:178-180](../crates/civcraft-sim/src/s
 
 **Verifier.** headless.rs:7-10 sets `.ai = true` for every campaign civilization, including slot 0. workers.rs:348 branches on `actor.owner == HUMAN && plan.request.is_some()`. Requests are generated for every owner (workers.rs:454-456), so a slot-0 AI worker cancels its goto while the other AIs set one. That is an observable headless bias. cities.rs:126-127 and governor_production.rs:487 check both concepts. There are about 187 non-test `== HUMAN`/`!= HUMAN` sites.
 
+**Status (2026-12-10, pass 1).** Partly done on `wave4/structure`.
+
+*Seats.* [sim/state/seats.rs](../crates/civcraft-sim/src/sim/state/seats.rs) adds five predicates on `Simulation`:
+
+- `viewer()` is the slot the client presents and commands (always `HUMAN` today).
+- `is_viewer(owner)` is for events, notifications, visual events, client views and command guards. It holds whether or not the viewer slot is AI-controlled.
+- `is_human_controlled(owner)` / `is_ai_controlled(owner)` read `Player.ai`. Both are false past the player list, so they are not each other's negation.
+- `is_interactive_viewer(owner)` = `is_viewer && is_human_controlled`. Sim control decisions that a person at the client makes use this, not plain `is_human_controlled`, because test fixtures set `ai = false` on every slot to mean "inert", not "human".
+
+`HUMAN` stays as the viewer-seat constant. The desktop client and civcraft-scenarios keep using it as such.
+
+*What moved.* The composite sites (city-founding governor, governor production and refresh, raze choice, UN vote, move visibility, disease report, game-over check, bombard eligibility) use the matching predicate. Every `== HUMAN` in agents/ and urban/, and the event and notification guards in military/, mobility/, environment/, politics/, finance/, science/ and unit/, use `is_viewer`. All of these are exact substitutions: the golden save and the split-baseline reports are unchanged. The one behavior change is workers.rs: the NULL-target city-request branch and the "end automation" branch now use `is_interactive_viewer`, matching native's `!is_ai(pplayer)` split. An all-AI slot 0 now walks to request tiles like every other AI. A ratchet test in seats.rs caps the remaining non-test owner/`HUMAN` comparisons at 69 (67 after AD-8 pass 1 folded two of them into `mark_known`).
+
+*Deferred.*
+
+1. Viewer visibility state (observed_map.rs `tile.seen`/`tile.visible`, borders.rs claim reveal, diplomacy/vision.rs, the visibility batches in orders.rs and combat.rs). This belongs with AD-8.
+2. bombard.rs:244-268 picks slot-0 bombard targets by the viewer's `tile.visible` even when slot 0 is AI-controlled. It is a second headless bias of the same kind as the workers fix, and needs its own test and headless diff.
+3. Viewer-by-nature sites, which can take a mechanical `is_viewer` swap: client_views/, presentation.rs, ui_review/, commands.rs, io/save.rs, route_preview.rs, unit order and worker-assignment command guards, the religion desktop views, the verdict rival list and the espionage shield.
+4. Control decisions still keyed on slot 0: the government rate reset (marked TODO), treaty proposal and acceptance guards in offers.rs and deals.rs, borders.rs governor retention, and the production repeat-units preference (TODO, kept on `is_viewer`).
+5. Widening `is_interactive_viewer` to plain `is_human_controlled` (hotseat, several human seats). This needs `Player.ai` replaced by a `ControlMode { Human, Ai, Inert }` so fixtures stop overloading `ai = false`. That is a save-format and golden change.
+6. Making `viewer()` a stored field (a spectator seat), and exposing it through the `civcraft_sim::client` facade so the client can drop `HUMAN`.
+
 #### AD-8
 
 **Human-only view state is stored on the shared world Tile, duplicating known_by[HUMAN]** — severity med → **med** (confirmed), effort M
 
-Locations: [crates/civcraft-sim/src/sim/state/model/terrain.rs:35-41](../crates/civcraft-sim/src/sim/state/model/terrain.rs#L35), [crates/civcraft-sim/src/sim/environment/observed_map.rs:497-562](../crates/civcraft-sim/src/sim/environment/observed_map.rs#L497), [crates/civcraft-sim/src/sim.rs:12-14](../crates/civcraft-sim/src/sim.rs#L12)
+Locations: [crates/civcraft-sim/src/sim/state/model/terrain.rs:37-44](../crates/civcraft-sim/src/sim/state/model/terrain.rs#L37), [crates/civcraft-sim/src/sim/environment/observed_map.rs:541-631](../crates/civcraft-sim/src/sim/environment/observed_map.rs#L541) (refresh_visibility; line numbers as of AD-8 pass 1), [crates/civcraft-sim/src/sim.rs:12-14](../crates/civcraft-sim/src/sim.rs#L12)
 
 **Evidence.** `Tile` carries `seen`, `visible`, `stealth_visible` and `last_seen_owner` next to `known_by: KnownBy`. `refresh_visibility` writes `tile.known_by.set(owner, true)` and, separately, `if owner == HUMAN { tile.seen = true; }` (observed_map.rs:507-510, 557-561). So `seen` is a second copy of `known_by[HUMAN]` plus the human's live-vision bits, and both are saved. Test and review code sets `tile.seen = true` without touching `known_by` (client_api.rs:846, presentation.rs:562, ui_review/*), so the two can disagree.
 
@@ -675,6 +706,20 @@ Locations: [crates/civcraft-sim/src/sim/state/model/terrain.rs:35-41](../crates/
 **Direction.** As a first step, make `seen` a method (`tile.known_by[HUMAN]`) or assert equality in save validation. Then move `visible`, `stealth_visible` and `last_seen_owner` into `ObservedMap` or a `HumanView` owner, keyed by tile index, next to the existing `VisibilityRefresh`.
 
 **Verifier.** Tile carries seen/visible/stealth_visible/last_seen_owner alongside known_by (terrain.rs:35-41), and none are serde-skipped. observed_map.rs:507-510 and 557-561 write `seen` separately from known_by[HUMAN]. Other production writers set `seen` directly: aviation.rs:357, borders.rs:233, nuclear.rs:590, route_preview.rs:94, client_views. The sim.rs:12-14 doc does claim that per-player observations are kept distinct from live map state. That is a real duplicated source of truth.
+
+**Status (2026-12-10, pass 1): seam landed; storage move deferred.** Done on `wave4/structure` with byte-identical saves (golden 178_427 / 0xb208_693a_9edb_f348 unchanged) and unchanged split-baseline reports.
+
+- [environment/observed_map/human_view.rs](../crates/civcraft-sim/src/sim/environment/observed_map/human_view.rs) is the one seam for human view state: `human_has_seen`, `human_sees`, `human_detects_stealth_at`, `human_last_seen_owner_at` (index and x/y forms), and the writers `clear_human_sight`, `grant_human_sight`, `mark_known`, `remember_human_owner` and `set_human_last_seen_owner`. `mark_known(index, player)` sets `known_by[player]` and, for HUMAN, `seen`; `grant_human_sight` also sets `seen`. No other production code writes `seen`.
+- `Tile::memory_snapshot` / `Tile::is_memory_snapshot` (terrain.rs) hold the per-player memory copy rule (seen, not visible, no stealth sight) that observed_map.rs used to spell out three times.
+- Every production reader and writer in civcraft-sim uses the seam: observed_map.rs, borders.rs, aviation.rs, bombard.rs, diplomacy/vision.rs, presentation.rs, volcanoes.rs, uprisings.rs, religion/spread.rs, zoc.rs, capture.rs, exploration.rs, routes.rs, route_preview.rs, client_views/map.rs and units.rs, fixtures/world.rs. io/save.rs keeps its raw `last_seen_owner` bounds check as the serialization owner.
+- The four fields are `pub(in crate::sim)`. The root client's one reader (a ui_review test) asserts through `RenderTileView`.
+- Tests: `human_seen_matches_known_by_*` (observed_map/tests.rs) check `seen == known_by[HUMAN]` and stealth-implies-sight on the golden campaign shape, a vassal sharing vision and a Recon mission; all hold. The only theoretical divergence, a BARBARIANS revealer whose vision recipients include HUMAN, cannot happen because barbarians cannot enter vassalage. `raw_human_view_fields_stay_behind_the_seam` fails if production sim code outside terrain.rs, human_view.rs and io/save.rs touches the raw fields.
+
+*Deferred.*
+
+1. Pass 2 (mechanical): move the roughly 200 direct field writes in `#[cfg(test)]` modules and sim/ui_review* to fixture helpers (a raw setter where a test needs a divergent state, such as `known_by[HUMAN]` without `seen`), then make the fields private to terrain.rs and human_view.rs.
+2. Pass 3 (save-sensitive, separate review): store `visible`, `stealth_visible` and `last_seen_owner` in an observation-layer `HumanView` keyed by tile index, derive `seen` from `known_by[HUMAN]`, and keep the bytes with a `SavedTile` mirror in io/save/schema.rs and a constant-flag mirror in `ObservedTileStore`. The per-snapshot `last_seen_owner` is never read but is in the save bytes, so it needs a legacy field or a deliberate format bump.
+3. Pass 4 (optional): per-player live sight, so the HUMAN viewer hard-wired in routes, bombard targeting and presentation can be a parameter.
 
 #### AD-5
 
@@ -689,6 +734,20 @@ Locations: [crates/civcraft-sim/src/sim/state/model/entities.rs:75-81](../crates
 **Direction.** Do it incrementally. Add `#[serde(transparent)] struct UnitId(u32)`, `CityId(u32)` and `PlayerId(usize)` (save bytes stay unchanged), start with `Unit.id`/`City.id` and the `*_by_id` lookups, and let the compiler drive callers. Rename `index` parameters to `city_index`/`unit_index` where newtypes are not applied yet. Make `built_units_for_human` a named struct.
 
 **Verifier.** Verified. built_units_for_human is `Vec<(u32, u32)>` (sim.rs:231), with its order known only from the push at production.rs:377. transfer_traded_city(index: usize, buyer: usize) is at cities.rs:325, set_transport(index: usize, carrier: Option<u32>) at transports.rs:251, `pub type ReligionId = u32` at religion.rs:21, and City.id/owner are u32/usize. Minor citation slip: upkeep.rs:357 is change_home_city(unit_index), not a mixed-ID signature. This is a broad primitive-obsession surface with no specific bug shown, so med is appropriate.
+
+**Status (2026-12-10, pass 1): typed at the Command write boundary only.** Partly done on `wave4/structure`; no gameplay change (golden save 178_427 / 0xb208_693a_9edb_f348 unchanged, split-baseline reports unchanged). Not resolved: inside the model, ids are still raw `u32`, so swaps such as `join_city(unit_id, city_id)` below `Simulation::apply` still compile.
+
+- `UnitId` and `CityId` are in [state/entity_ids.rs](../crates/civcraft-sim/src/sim/state/entity_ids.rs). They are `#[serde(transparent)]` with no `From`/`Into`/`PartialEq<u32>`, and tests lock their bincode, JSON (including map keys), ordering and hashing (FastHasher and SipHash) to `u32`, which the model pass relies on.
+- Typed entry points: `Unit::unit_id`, `City::city_id`, `Simulation::unit` and `Simulation::city`.
+- `built_units_for_human` is now `Vec<BuiltUnit { city, unit }>`, and `take_built_units` returns it.
+- Eleven `index: usize` row parameters are renamed `city_index`/`unit_index`, including `transfer_traded_city` (also on the scenario `Drive` trait) and `set_transport`.
+- Every unit and city payload in `Command` is typed (`Airlift(UnitId, CityId)`, `Disband { unit_id: UnitId, city_id: Option<CityId> }`, `GoToGroup(Vec<UnitId>, ..)` and so on). `apply` converts to raw only in its dispatch arms. Player slots, the `DeclareFaith` religion id, the `CancelDeal` deal id and `Specialist.index` stay raw.
+- Raw boundary baseline: `rg "UnitId::new\(|CityId::new\(" crates src` counts 353 (57 in the desktop crate), mostly call-site wrappers that later passes remove.
+
+Deferred:
+1. Pass 2 (read facade): typed `ClientSimulation` query parameters, the client view `id` fields, `Notification.related_city` (saved, so guarded by the encoding tests and the golden), desktop selection state, the scenario `Drive` trait, and `pub(crate)` typed row lookups (`unit_row`/`city_row`), which were left out because nothing outside tests would call them yet.
+2. Pass 3 (model and save): `Unit.id`/`transport`/`home_city`, `City.id`, `Tile.border_city`, typed `Ids` allocation, the `EntityIndexes` key, `*_by_id` signatures and the save-schema `BTreeMap` keys, one entity at a time with the golden checked after each.
+3. Pass 4: `PlayerSlot(usize)` now that AD-6's seat predicates exist, and real newtypes for `ReligionId` and the deal id.
 
 #### AD-10
 

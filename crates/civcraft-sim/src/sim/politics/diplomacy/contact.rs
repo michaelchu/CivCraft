@@ -1,6 +1,6 @@
 //! Diplomatic contact creation and contact-state transitions.
 
-use super::{BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Simulation};
+use super::{BARBARIANS, DiplomaticMemory, EffectKind, Pact, Simulation};
 
 impl crate::sim::diplomacy::DiplomacyState {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -136,8 +136,8 @@ impl Simulation {
             .get(&Self::relation_key(a, b))
             .is_none_or(|relation| relation.first_contact.is_none());
         self.initialize_diplomatic_contact(a, b);
-        if first_contact && (a == HUMAN || b == HUMAN) {
-            let other = if a == HUMAN { b } else { a };
+        if first_contact && (self.is_viewer(a) || self.is_viewer(b)) {
+            let other = if self.is_viewer(a) { b } else { a };
             self.add_event(format!(
                 "You have made contact with the {}, ruled by {}.",
                 self.players[other].name,

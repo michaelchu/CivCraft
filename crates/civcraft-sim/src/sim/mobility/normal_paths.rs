@@ -1,10 +1,10 @@
 //! Default-AI GOTO profiles and native PF_NORMAL iteration. Fuelled actors
 //! use PF_FUEL; human
 //! click routes deliberately remain a separate client policy.
-use super::exploration::IndexedExplorerQueue;
 use super::movement::PathZone;
 use super::movement_rules::{MovementRules, campaign_move_fragments};
 use super::pf_actions::PfAction;
+use super::search_queue::IndexedExplorerQueue;
 use super::{
     BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
 };

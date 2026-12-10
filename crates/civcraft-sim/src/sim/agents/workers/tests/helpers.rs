@@ -2,6 +2,7 @@
 
 use super::super::super::{Contamination, offset_native_by_map};
 use super::*;
+use crate::sim::HUMAN;
 
 impl super::Simulation {
     /// Desktop regression: remote cleanup selection, a closer worker taking

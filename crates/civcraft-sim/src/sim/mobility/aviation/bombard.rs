@@ -14,7 +14,7 @@ pub(super) enum CityBombardTarget {
     Building(u32, crate::rules::Building),
 }
 
-pub(super) fn bombardable_terrain_improvements(
+pub(in crate::sim) fn bombardable_terrain_improvements(
     sim: &Simulation,
     x: i32,
     y: i32,
@@ -101,7 +101,7 @@ fn city_size_bombard_defense_pct(size: i32) -> i32 {
 /// targets, not bonuses added to the city (AGENTS.md "Bombardment defence").
 /// Walls answer only the BIQ's non-naval `bombardDefence`, which covers land
 /// artillery and aircraft alike.
-pub(super) fn city_bombard_fortification(
+pub(in crate::sim) fn city_bombard_fortification(
     city: &City,
     attacker: UnitKind,
 ) -> Option<(crate::rules::Building, i32)> {
@@ -154,7 +154,7 @@ fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: Pil
 }
 
 /// Actions that take precedence over a bombardment of the same tile.
-pub(super) const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
+pub(in crate::sim) const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
 
 impl Simulation {
     /// Civ III Conquests bombard range.
@@ -168,7 +168,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn bombard_blocked_by_action(
+    pub(in crate::sim) fn bombard_blocked_by_action(
         &self,
         actor: &Unit,
         x: i32,
@@ -187,7 +187,7 @@ impl Simulation {
     }
 
     pub(crate) fn can_begin_bombard(&self, unit: &Unit) -> bool {
-        (unit.owner == HUMAN || self.players.get(unit.owner).is_some_and(|player| player.ai))
+        (self.is_viewer(unit.owner) || self.is_ai_controlled(unit.owner))
             && self.has_bombard_capability(unit.kind)
             && unit.moves_left > 0
             && (unit.kind == UnitKind::CruiseMissile
@@ -196,7 +196,12 @@ impl Simulation {
                 || self.aboard_refueling_transport(unit))
     }
 
-    pub(super) fn bombard_action_available_at_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn bombard_action_available_at_tile(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+    ) -> bool {
         let city_action = self.city_at(x, y).is_some_and(|city| {
             self.tile(x, y).known_by[unit.owner]
                 && city.owner != unit.owner
@@ -242,7 +247,7 @@ impl Simulation {
         y: i32,
     ) -> bool {
         (if unit.owner == HUMAN {
-            self.tile(x, y).visible
+            self.human_sees_at(x, y)
         } else {
             self.tile(x, y).known_by[unit.owner]
         }) && self.bombard_target_available_for_order(unit, x, y)
@@ -255,7 +260,7 @@ impl Simulation {
         y: i32,
     ) -> bool {
         (if unit.owner == HUMAN {
-            self.tile(x, y).visible
+            self.human_sees_at(x, y)
         } else {
             self.tile(x, y).known_by[unit.owner]
         }) && self.can_precision_bomb_tile(unit, x, y)
@@ -266,7 +271,7 @@ impl Simulation {
             || !(0..self.map_wrap.width()).contains(&x)
             || !(0..self.map_wrap.height()).contains(&y)
             || !(if unit.owner == HUMAN {
-                self.tile(x, y).visible
+                self.human_sees_at(x, y)
             } else {
                 self.tile(x, y).known_by[unit.owner]
             })
@@ -624,7 +629,7 @@ impl Simulation {
                                 city.forget_culture_building(building);
                                 building_destroyed = Some(building.data().name);
                             }
-                            if attacker.owner == HUMAN || city.owner == HUMAN {
+                            if self.is_viewer(attacker.owner) || self.is_viewer(city.owner) {
                                 self.add_event(format!(
                                     "{}'s {} was destroyed by bombardment.",
                                     city.name,
@@ -749,7 +754,11 @@ impl Simulation {
                 missile_expended,
             });
         }
-        if attacker.owner == HUMAN || observed_targets.iter().any(|(_, owner)| *owner == HUMAN) {
+        if self.is_viewer(attacker.owner)
+            || observed_targets
+                .iter()
+                .any(|(_, owner)| self.is_viewer(*owner))
+        {
             if !terrain_damage.is_empty() {
                 let names = terrain_damage
                     .iter()

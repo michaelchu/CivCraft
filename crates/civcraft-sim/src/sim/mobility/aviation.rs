@@ -1,18 +1,22 @@
 //! Aircraft, fuel, airlift, and paradrop rules.
 //!
 //! Bombardment by any unit (aircraft, artillery, ships) lives in `bombard`;
-//! AI aircraft, bombard and air-ferry planning lives in `aircraft_ai`.
+//! AI aircraft, bombard and air-ferry planning lives in `agents/aircraft_ai`.
 
 use super::{
     Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
-    VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation, normal_paths,
-    presentation,
+    VisualEvent, lifecycle, military_observation, presentation,
 };
 
-mod aircraft_ai;
 mod bombard;
 mod paradrop;
 mod refuel;
+
+// What the AI aircraft planner (`agents/aircraft_ai.rs`) reads from the
+// bombard rules.
+pub(in crate::sim) use bombard::{
+    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
+};
 
 #[cfg(test)]
 fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
@@ -20,7 +24,7 @@ fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
 }
 
 /// Fighter-class air superiority per Civ III Conquests aircraft rules.
-fn is_air_superiority_unit(kind: UnitKind) -> bool {
+pub(in crate::sim) fn is_air_superiority_unit(kind: UnitKind) -> bool {
     matches!(
         kind,
         UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15 | UnitKind::StealthFighter
@@ -263,9 +267,8 @@ impl Simulation {
             .contains(&HUMAN)
         {
             for (tx, ty) in patch {
-                let tile = self.tile_mut(tx, ty);
-                tile.seen = true;
-                tile.visible = true;
+                let index = self.map_wrap.index(tx, ty);
+                self.grant_human_sight(index, false);
             }
         }
         if let Some(live) = self.units.iter_mut().find(|candidate| candidate.id == id) {
@@ -283,7 +286,7 @@ impl Simulation {
                 },
             )));
         }
-        if unit.owner == HUMAN {
+        if self.is_viewer(unit.owner) {
             self.add_event(format!("{} completed a recon mission.", unit.kind.name()));
         }
         if self.trace.wants::<military_observation::AirMissionEvent>() {
@@ -425,7 +428,7 @@ impl Simulation {
             if let Some((owner, kind, from, _)) = interceptor_info {
                 self.record_air_threat_contact(owner, incoming.owner, None);
                 self.record_air_threat_contact(incoming.owner, owner, None);
-                if owner == HUMAN || incoming.owner == HUMAN {
+                if self.is_viewer(owner) || self.is_viewer(incoming.owner) {
                     let message = if shot_down {
                         format!(
                             "{} {} shot down {} {} during interception!",
@@ -522,7 +525,7 @@ impl Simulation {
                         },
                     )));
                 }
-                if attacker.owner == HUMAN || city_owner == HUMAN {
+                if self.is_viewer(attacker.owner) || self.is_viewer(city_owner) {
                     let message = if shot_down {
                         format!(
                             "{}'s SAM Battery shot down {} {}!",
@@ -581,7 +584,7 @@ impl Simulation {
                         },
                     )));
                 }
-                if attacker.owner == HUMAN || aa_owner == HUMAN {
+                if self.is_viewer(attacker.owner) || self.is_viewer(aa_owner) {
                     self.add_event(format!(
                         "{} {} shot down {} {} with anti-aircraft fire!",
                         self.players[aa_owner].name,
@@ -643,7 +646,7 @@ impl Simulation {
                 continue;
             }
             self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::FuelExhausted);
-            if owner == HUMAN {
+            if self.is_viewer(owner) {
                 self.add_event(format!("Your {} crashed.", kind.name()));
             }
         }
@@ -683,7 +686,7 @@ impl Simulation {
         }
         if hp <= 0 {
             self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::Attrition);
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event(format!("Your {} crashed.", unit.kind.name()));
             }
             return;

@@ -64,6 +64,7 @@ pub use units::{UnitContextView, UnitDress, UnitLook};
 mod tests {
     use super::super::{Command, HUMAN, Simulation, UnitOrder};
     use super::*;
+    use crate::sim::{CityId, UnitId};
 
     #[test]
     fn unit_context_projection_includes_rule_and_map_values() {
@@ -298,8 +299,8 @@ mod tests {
         game.tile_mut(20, 24).visible = true;
 
         assert!(game.apply(Command::CompleteProduction {
-            unit_id: leader,
-            city_id: city,
+            unit_id: UnitId::new(leader),
+            city_id: CityId::new(city),
         }));
         assert!(
             game.unit_action_view(leader).is_none(),
@@ -416,18 +417,18 @@ mod tests {
         game.refresh_visibility();
 
         assert!(!game.unit_action_view(id).unwrap().can_patrol);
-        assert!(!game.apply(Command::Patrol(id, target.0, target.1)));
+        assert!(!game.apply(Command::Patrol(UnitId::new(id), target.0, target.1)));
         assert!(game.unit_action_view(id).unwrap().can_connect);
-        assert!(game.apply(Command::Work(id, WorkKind::Road)));
+        assert!(game.apply(Command::Work(UnitId::new(id), WorkKind::Road)));
         assert!(!game.unit_action_view(id).unwrap().can_connect);
-        assert!(!game.apply(Command::Connect(id, target.0, target.1)));
+        assert!(!game.apply(Command::Connect(UnitId::new(id), target.0, target.1)));
         assert_eq!(game.unit_by_id(id).unwrap().work_kind, Some(WorkKind::Road));
 
         game.units.clear();
         let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
         game.refresh_visibility();
         assert!(game.unit_action_view(guard).unwrap().can_patrol);
-        assert!(game.apply(Command::Patrol(guard, target.0, target.1)));
+        assert!(game.apply(Command::Patrol(UnitId::new(guard), target.0, target.1)));
         assert!(!game.unit_action_view(guard).unwrap().can_patrol);
     }
 
@@ -440,17 +441,17 @@ mod tests {
         let moves = sim.units[0].moves_left;
         sim.units[0].moves_left = 0;
         assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
-        assert!(!sim.apply(Command::FoundCity(id)));
+        assert!(!sim.apply(Command::FoundCity(UnitId::new(id))));
 
         sim.units[0].moves_left = moves;
         sim.sign_pact(HUMAN, 1, Pact::Peace);
         sim.tile_mut(20, 24).owner = Some(1);
         assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
-        assert!(!sim.apply(Command::FoundCity(id)));
+        assert!(!sim.apply(Command::FoundCity(UnitId::new(id))));
 
         sim.tile_mut(20, 24).owner = None;
         assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(true));
-        assert!(sim.apply(Command::FoundCity(id)));
+        assert!(sim.apply(Command::FoundCity(UnitId::new(id))));
     }
 
     #[test]

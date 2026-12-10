@@ -6,7 +6,7 @@
 //! launch as soon as the tenth part is built. There is no flight time or
 //! success roll.
 
-use super::{Building, HUMAN, Simulation};
+use super::{Building, Simulation};
 
 pub(in crate::sim) const SPACE_PART_PROJECTS: [(Building, usize); 10] = [
     (Building::SS_THRUSTERS, 1),
@@ -127,7 +127,7 @@ impl Simulation {
 
     /// Scraps every part built so far.
     pub(in crate::sim) fn destroy_spaceship(&mut self, owner: usize) {
-        if self.space_race.ship(owner).started() && owner == HUMAN {
+        if self.space_race.ship(owner).started() && self.is_viewer(owner) {
             self.add_event("Our spaceship was destroyed with our capital.".to_owned());
         }
         self.space_race.scrap(owner);
@@ -157,6 +157,7 @@ impl Simulation {
 mod tests {
     use super::super::Command;
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn ship_is_complete_only_with_all_ten_distinct_parts() {
@@ -200,8 +201,7 @@ mod tests {
 
 #[cfg(test)]
 mod capture_tests {
-    use super::super::{Pact, UnitKind};
-    use super::*;
+    use super::super::{HUMAN, Pact, UnitKind};
     use crate::sim::diplomacy::war_planning_game;
 
     #[test]
@@ -226,6 +226,7 @@ mod capture_tests {
 mod view_tests {
     use super::super::Production;
     use super::*;
+    use crate::sim::HUMAN;
 
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());

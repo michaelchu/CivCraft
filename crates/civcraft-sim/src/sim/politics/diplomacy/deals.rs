@@ -321,8 +321,8 @@ impl Simulation {
         }
         let previous = self.contacted_pact(a, b);
         self.trace_diplomacy(a, b, "deal_ended", end.reason(), previous, None);
-        if a == HUMAN || b == HUMAN {
-            let other = &self.players[if a == HUMAN { b } else { a }].name;
+        if self.is_viewer(a) || self.is_viewer(b) {
+            let other = &self.players[if self.is_viewer(a) { b } else { a }].name;
             self.add_event(format!(
                 "Your deal with {other} has ended: {}.",
                 end.reason()
@@ -552,7 +552,7 @@ impl Simulation {
         }
         for (partner, peacemaker) in betrayals {
             self.remember_relationship(partner, peacemaker, "deal_broken");
-            if partner == HUMAN || peacemaker == HUMAN {
+            if self.is_viewer(partner) || self.is_viewer(peacemaker) {
                 self.add_event(format!(
                     "{} made peace and broke its alliance with {}.",
                     self.players[peacemaker].name, self.players[partner].name

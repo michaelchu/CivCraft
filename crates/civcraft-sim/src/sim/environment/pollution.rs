@@ -1,6 +1,6 @@
 //! Pollution, contamination, and cleanup rules.
 
-use super::{Building, City, HUMAN, Simulation, Terrain, Tile};
+use super::{Building, City, Simulation, Terrain, Tile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Contamination {
@@ -127,7 +127,7 @@ impl Simulation {
         if risk == 0 || self.rand_below(100) >= risk {
             return;
         }
-        if self.place_contamination(city, Contamination::Pollution) && city.owner == HUMAN {
+        if self.place_contamination(city, Contamination::Pollution) && self.is_viewer(city.owner) {
             self.add_event(format!("Pollution appeared near {}.", city.name));
         }
     }
@@ -207,6 +207,8 @@ impl Simulation {
 mod tests {
     use super::super::{Command, UnitKind, WorkKind};
     use super::*;
+    use crate::sim::HUMAN;
+    use crate::sim::UnitId;
 
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
@@ -340,7 +342,7 @@ mod tests {
         assert_eq!(tile.contamination_output(8), 2);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         assert!(game.apply(Command::Work(
-            worker,
+            UnitId::new(worker),
             WorkKind::Clean(Contamination::Pollution)
         )));
         for _ in 0..23 {

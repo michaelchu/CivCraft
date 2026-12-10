@@ -248,8 +248,8 @@ impl Simulation {
                 self.add_event(format!("{name} returns to normalcy."));
             }
         }
-        if a == HUMAN || b == HUMAN {
-            let other = if a == HUMAN { b } else { a };
+        if self.is_viewer(a) || self.is_viewer(b) {
+            let other = if self.is_viewer(a) { b } else { a };
             self.add_event(format!(
                 "{} agreed to {}.",
                 self.players[other].name,
@@ -399,7 +399,7 @@ impl Simulation {
             self.remove_units_with_cargo_because(disbanded, lifecycle::UnitRemoval::Expelled);
         }
         for (side, owner, host) in [(0, a, b), (1, b, a)] {
-            if owner == HUMAN && withdrawn[side] > 0 {
+            if self.is_viewer(owner) && withdrawn[side] > 0 {
                 self.add_event(format!(
                     "Our troops in {} territory have returned home.",
                     self.players[host].name

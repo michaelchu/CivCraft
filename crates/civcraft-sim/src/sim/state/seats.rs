@@ -1,0 +1,173 @@
+//! Named seat predicates: who is watching, and who is in control (AD-6).
+//!
+//! Two different questions used to share the `owner == HUMAN` spelling:
+//!
+//! * **Viewer** ([`Simulation::is_viewer`]): the slot the client presents and
+//!   commands. Events, notifications, visual effects, client views and command
+//!   guards ask this. It holds whether or not that slot is AI-controlled; a
+//!   headless run still has a viewer.
+//! * **Control** ([`Simulation::is_human_controlled`] /
+//!   [`Simulation::is_ai_controlled`]): who decides for a slot, read from
+//!   `Player.ai`.
+//!
+//! [`Simulation::is_interactive_viewer`] is the composite used by sim control
+//! decisions that a person at the client makes: the viewer seat while it is not
+//! AI-controlled. Sim code should not widen it to plain `is_human_controlled`
+//! yet: test fixtures set `ai = false` on every slot to make the opponents
+//! *inert* (for example `clear_campaign_entities`), not human. Only slot 0
+//! starts non-AI in [`Simulation::new`], so in real games the two coincide.
+//!
+//! [`HUMAN`] remains the viewer seat constant; the client and scenarios keep
+//! using it as such.
+
+use crate::sim::{HUMAN, Simulation};
+
+impl Simulation {
+    /// The slot the client presents and commands. Always [`HUMAN`] today.
+    pub(in crate::sim) fn viewer(&self) -> usize {
+        HUMAN
+    }
+
+    /// Whether `owner` is the presented/commanded seat. Use for events,
+    /// notifications, visual effects, client views and command guards.
+    pub(in crate::sim) fn is_viewer(&self, owner: usize) -> bool {
+        owner == self.viewer()
+    }
+
+    /// Whether `owner` is a seated player that is not AI-controlled.
+    ///
+    /// Fixtures use `ai = false` to mean "inert", so prefer
+    /// [`Self::is_interactive_viewer`] for control decisions in sim code.
+    pub(in crate::sim) fn is_human_controlled(&self, owner: usize) -> bool {
+        self.players.get(owner).is_some_and(|player| !player.ai)
+    }
+
+    /// Whether `owner` is a seated player that is AI-controlled. Not the
+    /// negation of [`Self::is_human_controlled`]: both are false past the
+    /// player list.
+    pub(in crate::sim) fn is_ai_controlled(&self, owner: usize) -> bool {
+        self.players.get(owner).is_some_and(|player| player.ai)
+    }
+
+    /// The viewer seat while a person controls it (not headless/all-AI).
+    pub(in crate::sim) fn is_interactive_viewer(&self, owner: usize) -> bool {
+        self.is_viewer(owner) && self.is_human_controlled(owner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sim::{BARBARIANS, HUMAN, Simulation};
+
+    #[test]
+    fn new_game_viewer_is_interactive() {
+        let sim = Simulation::new(crate::test_support::seeded_map());
+        assert_eq!(sim.viewer(), HUMAN);
+        assert!(sim.is_viewer(0));
+        assert!(!sim.is_viewer(1));
+        assert!(sim.is_interactive_viewer(0));
+        assert!(!sim.is_interactive_viewer(1));
+        assert!(sim.is_human_controlled(0));
+        assert!(sim.is_ai_controlled(1));
+        assert!(!sim.is_human_controlled(usize::MAX));
+        assert!(!sim.is_ai_controlled(usize::MAX));
+    }
+
+    #[test]
+    fn all_ai_game_keeps_viewer_but_not_interactive() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.enable_all_civilizations_as_ai();
+        assert!(sim.is_viewer(0));
+        assert!(!sim.is_interactive_viewer(0));
+        assert!(sim.is_ai_controlled(0));
+    }
+
+    #[test]
+    fn barbarian_control_follows_player() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        let ai = sim.players[BARBARIANS].ai;
+        assert_eq!(sim.is_ai_controlled(BARBARIANS), ai);
+        sim.players[BARBARIANS].ai = !ai;
+        assert_eq!(sim.is_ai_controlled(BARBARIANS), !ai);
+        assert_eq!(sim.is_human_controlled(BARBARIANS), ai);
+    }
+
+    /// Ratchet: new sim code should pick a named seat predicate instead of
+    /// comparing an owner with `HUMAN`. Lower the ceiling as sites migrate;
+    /// never raise it. See the AD-6 note in docs/ARCHITECTURE_REVIEW_2026-12-10.md.
+    const HUMAN_COMPARISON_CEILING: usize = 67;
+
+    #[test]
+    fn owner_comparisons_with_human_do_not_grow() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![root.join("sim.rs")];
+        let mut dirs = vec![root.join("sim")];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                if path.is_dir() {
+                    if name != "tests" && name != "fixtures" {
+                        dirs.push(path);
+                    }
+                } else if name.ends_with(".rs")
+                    && name != "tests.rs"
+                    && !name.ends_with("_tests.rs")
+                {
+                    files.push(path);
+                }
+            }
+        }
+        let mut found = Vec::new();
+        for path in files {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<_> = text.lines().collect();
+            for (index, line) in lines.iter().enumerate() {
+                let trimmed = line.trim();
+                // Stop at a trailing inline test module (`mod name {`, not
+                // an out-of-line `mod name;` declaration).
+                if trimmed == "#[cfg(test)]"
+                    && lines.get(index + 1).is_some_and(|next| {
+                        let next = next.trim();
+                        (next.starts_with("mod ") || next.starts_with("pub(crate) mod "))
+                            && next.ends_with('{')
+                    })
+                {
+                    break;
+                }
+                // The initial seat assignment in Simulation::new is allowed.
+                if trimmed.starts_with("//") || trimmed == "ai: i != HUMAN," {
+                    continue;
+                }
+                let compact: String = trimmed.split_whitespace().collect();
+                let hits = ["==HUMAN", "!=HUMAN", "HUMAN==", "HUMAN!="]
+                    .iter()
+                    .map(|needle| {
+                        compact
+                            .match_indices(needle)
+                            .filter(|(at, m)| {
+                                // Whole identifier only (not e.g. HUMAN_X or X_HUMAN).
+                                let ident = |c: char| c.is_alphanumeric() || c == '_';
+                                if m.starts_with('H') {
+                                    !compact[..*at].ends_with(ident)
+                                } else {
+                                    !compact[at + m.len()..].starts_with(ident)
+                                }
+                            })
+                            .count()
+                    })
+                    .sum::<usize>();
+                if hits > 0 {
+                    found.push(format!("{}:{}", path.display(), index + 1));
+                }
+            }
+        }
+        assert!(
+            found.len() <= HUMAN_COMPARISON_CEILING,
+            "{} lines compare an owner with HUMAN (ceiling {HUMAN_COMPARISON_CEILING}); \
+             use is_viewer / is_interactive_viewer / is_human_controlled instead:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
+}

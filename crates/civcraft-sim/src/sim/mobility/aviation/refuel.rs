@@ -228,7 +228,10 @@ mod tests {
     fn refuel_consumers_hold_no_private_copy() {
         for (file, source) in [
             ("aviation.rs", include_str!("../aviation.rs")),
-            ("aviation/aircraft_ai.rs", include_str!("aircraft_ai.rs")),
+            (
+                "agents/aircraft_ai.rs",
+                include_str!("../../agents/aircraft_ai.rs"),
+            ),
             ("aviation/bombard.rs", include_str!("bombard.rs")),
             ("fuel_paths.rs", include_str!("../fuel_paths.rs")),
             (

@@ -15,6 +15,9 @@
 //! `civcraft_sim` only through the facade `SIM_FACADES` gives their crate
 //! (tests may also use the hidden `review` fixtures), and production desktop
 //! code may not name the campaign model `Simulation` at all.
+//!
+//! Inside the simulation crate, the order of the `sim/` subsystem folders is
+//! checked by `crates/civcraft-sim/src/sim/layering_tests.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

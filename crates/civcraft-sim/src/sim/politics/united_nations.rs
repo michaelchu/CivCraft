@@ -82,8 +82,9 @@ impl Simulation {
             return;
         }
         self.diplomacy.united_nations.next_turn = self.turn + INTERVAL;
-        let human = !self.players[HUMAN].ai && self.player_alive(HUMAN);
-        if human && owner == HUMAN {
+        let viewer = self.viewer();
+        let human = self.is_human_controlled(viewer) && self.player_alive(viewer);
+        if human && self.is_viewer(owner) {
             self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Hold);
             return;
         }
@@ -190,7 +191,7 @@ impl Simulation {
         let votes: Vec<_> = self
             .voters()
             .map(|voter| {
-                let choice = if voter == HUMAN && !self.players[HUMAN].ai {
+                let choice = if self.is_interactive_viewer(voter) {
                     human_choice
                 } else {
                     self.computer_vote(voter, candidates)

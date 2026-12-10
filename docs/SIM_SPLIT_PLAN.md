@@ -319,8 +319,8 @@ Back edges: core rule code that reads or edits AI state or calls an AI-owned hel
 call). **28 files, about 100 sites**, listed because a boundary has to name them:
 `self.ai.*` in environment/borders.rs:149, environment/observed_map.rs:343,368,405,
 finance/economy.rs:443, finance/economy/ruleset.rs:310,321, io/save.rs:186,264,
-io/save/schema.rs (14, the `SavedAi` mapping), mobility/aviation.rs (3) and
-aviation/aircraft_ai.rs (9, AI aircraft and bombard logic that lives in `mobility/`),
+io/save/schema.rs (14, the `SavedAi` mapping), mobility/aviation.rs (3) (the 9 sites in
+`aircraft_ai.rs` left this list when B5 moved it to `agents/aircraft_ai.rs`),
 mobility/movement/zoc.rs:27,43, movement/orders.rs:28,
 mobility/pf_actions.rs:234,235,265, politics/civil_war.rs:138, diplomacy/{clauses.rs:346, deals.rs:244,302, offers.rs:582,649,
 pacts.rs:235,236, vassalage.rs:293}, politics/government.rs:278, government/observation.rs:57,
@@ -328,8 +328,7 @@ religion/ai.rs:332, science/{military_research.rs (4), research.rs:386,407,408,8
 state/list_order.rs:457,458,513,515, unit/unit_lifecycle.rs (13), urban/{achievements.rs:122, buildings.rs (6),
 cities.rs:122, settlement.rs (18)}. Calls into AI helpers from core:
 `ai_guard_allows_step`/`ai_guard_follow_step`/`ai_guard_prepare_ferry`/`ferry_boss`/`release_ai_ferry`/`assign_ai_ferry`
-(mobility/movement.rs:868-1038, movement/transports.rs:122-261, urban/settlement.rs, aviation.rs,
-aviation/aircraft_ai.rs),
+(mobility/movement.rs:868-1038, movement/transports.rs:122-261, urban/settlement.rs, aviation.rs),
 `advisor_tech_want`/`strategic_priorities`/`strategic_research_want`/`ferry_tech_want` (science/research.rs,
 politics/tech_trade.rs, vassalage/negotiation.rs, religion/ai.rs, io/observation.rs), `continent_labels`,
 `any_unit_at`, `city_at_cached` (read queries that live in AI files), `connected_resources`.
@@ -540,11 +539,11 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 
 | group | files (each with its `foo/` folder, if any) |
 | --- | --- |
-| `state/` | model, topology, ids, caches, fast_hash, random_state, list_order, goto_orders, notifications |
+| `state/` | model, topology, ids, caches, fast_hash, random_state, list_order, goto_orders, notifications, seats, unit_catalog, unit_catalog_data, unit_rules, native_unit_rules |
 | `environment/` | climate, disasters, disease, volcanoes, pollution, sea_hazard, borders, villages, terrain_work, harbor_network, observed_map |
-| `mobility/` | movement, movement_rules, pathfinding, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
-| `unit/` | unit_lifecycle, unit_rules, native_unit_rules, unit_catalog, unit_catalog_data, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules |
-| `military/` | combat, combat_rules, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
+| `mobility/` | movement, pathfinding, search_queue, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
+| `unit/` | unit_lifecycle, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules, movement_rules, combat_rules |
+| `military/` | combat, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
 | `urban/` | cities, citizens, city_records, buildings, worklist, governor, governor_production, settlement, culture, migration, uprisings, spaceship, achievements |
 | `finance/` | economy, trade_routes, output_effects |
 | `politics/` | diplomacy, tech_trade, civil_war, united_nations, government, religion, verdict, score |
@@ -554,11 +553,15 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 
 Because a module moves with its child folder, combat execution (`movement/combat.rs`, a child
 of `movement`) first landed under `mobility/`, not `military/`. ORG-3 (wave 3) later moved it
-to `military/combat.rs`, next to `combat_rules`.
+to `military/combat.rs`. B5 (wave 4) then moved the rule tables `combat_rules` and
+`movement_rules` down into `unit/`, so unit, mobility and military read them from below, and
+the static unit catalog (`unit_catalog`, `unit_catalog_data`, `unit_rules`,
+`native_unit_rules`) into `state/`, next to `UnitKind`.
 
 Wave 3 also split large files inside their groups, without moving them between groups (each
 checked with `scripts/split-baseline.sh`): `mobility/aviation.rs` gave its bombard rules to
-`aviation/bombard.rs` and its AI bombard and ferry planning to `aviation/aircraft_ai.rs` (ORG-1);
+`aviation/bombard.rs` and its AI bombard and ferry planning to `aviation/aircraft_ai.rs` (ORG-1;
+B5 later moved that file to `agents/aircraft_ai.rs`);
 `mobility/movement.rs` gave goto and patrol orders, unit capture and zones of control to
 `movement/orders.rs`, `movement/capture.rs` and `movement/zoc.rs` (ORG-7);
 `finance/economy/city_manager.rs` gave manual citizen placement to the sibling

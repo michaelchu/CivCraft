@@ -18,7 +18,7 @@ const BASE64URL_CHARACTERS: u32 = 64;
 
 /// Advances the gameplay stream through `shuffle_players()` after mapgen.
 pub(in crate::sim) fn apply_player_shuffle_randomness(rng: &mut crate::random::GameRng) {
-    consume_shuffle_draws(rng, super::PLAYER_SLOTS);
+    consume_shuffle_draws(rng, crate::sim::PLAYER_SLOTS);
 }
 
 /// Advances the stream through `init_new_game()`'s game identifier and start

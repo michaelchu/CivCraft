@@ -10,7 +10,7 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
-use super::{
+use crate::sim::{
     Building, City, EffectKind, Government, HUMAN, Simulation, Specialist, Tech, TradeShare, trace,
 };
 mod observation;
@@ -33,7 +33,7 @@ pub struct CityForecast {
     pub(in crate::sim) gross_gold: i32,
     pub gold: i32,
     pub luxury: i32,
-    pub support: super::upkeep::UnitUpkeep,
+    pub support: crate::sim::upkeep::UnitUpkeep,
     pub building_upkeep: i32,
     pub disorder: bool,
     pub(in crate::sim) happy: bool,
@@ -451,13 +451,14 @@ impl Simulation {
             }
             let (index, building) = candidates[self.rand_below(candidates.len() as i32) as usize];
             let before = self.players[owner].gold;
+            let viewer = self.viewer();
             let city = &mut self.cities[index];
             let affected_city = city.id;
             city.buildings.retain(|&built| built != building);
             city.forget_culture_building(building);
             self.ai.advisor_cache.memos().clear_connected_resources();
             self.players[owner].gold += (building.data().cost / 4).max(1);
-            if owner == HUMAN {
+            if owner == viewer {
                 let message = format!(
                     "{} sold its {} to cover upkeep.",
                     city.name,

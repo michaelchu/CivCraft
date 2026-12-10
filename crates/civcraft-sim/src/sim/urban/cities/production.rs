@@ -2,8 +2,8 @@
 
 use super::super::{MapWrap, Production};
 use super::{
-    BARBARIANS, Building, City, EffectKind, Genus, HUMAN, Simulation, UnitKind, lifecycle,
-    percent_of, trace,
+    BARBARIANS, Building, City, EffectKind, Genus, Simulation, UnitKind, lifecycle, percent_of,
+    trace,
 };
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::economy::{
@@ -81,7 +81,7 @@ impl Simulation {
                 let owner = city.owner;
                 let name = city.name.clone();
                 self.remove_city_after_upkeep_population_loss(city_id);
-                if owner == HUMAN {
+                if self.is_viewer(owner) {
                     self.add_event(format!("Failure to support units destroyed {name}."));
                 }
                 return None;
@@ -91,7 +91,7 @@ impl Simulation {
                 self.reduce_city_population(index);
             }
             if let Some(index) = self.city_index_by_id(city_id)
-                && self.cities[index].owner == HUMAN
+                && self.is_viewer(self.cities[index].owner)
             {
                 self.add_event(format!(
                     "Citizens in {} perished because the city could not support its units.",
@@ -244,7 +244,7 @@ impl Simulation {
             }
         }
         self.reconcile_city_workers();
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.refresh_city_governors();
         }
         let mut science_income = 0;
@@ -361,17 +361,22 @@ impl Simulation {
                         self.finish_building(city_id, snapshot.owner, building, shields)
                     }
                 }
-                if snapshot.owner == HUMAN {
+                if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
                     if matches!(target, Production::Unit(_)) {
-                        self.built_units_for_human.push((city_id, built_unit));
+                        self.built_units_for_human.push(crate::sim::BuiltUnit {
+                            city: crate::sim::CityId::new(city_id),
+                            unit: crate::sim::UnitId::new(built_unit),
+                        });
                     }
                 }
                 if !self.advance_city_worklist(index) {
                     // The repeat preference keeps the finished unit in production; a
                     // governor would otherwise pick the next build.
+                    // TODO(AD-6): a control preference; kept on is_viewer so this
+                    // pass stays exact (headless runs leave the preference off).
                     let repeat = self.human_build_preferences.repeat_units
-                        && snapshot.owner == HUMAN
+                        && self.is_viewer(snapshot.owner)
                         && matches!(target, Production::Unit(kind)
                             if self.cities[index].size > kind.stats().pop_cost)
                         && self.can_produce(&self.cities[index], target);
@@ -464,19 +469,19 @@ impl Simulation {
             }
             if growth == Growth::Destroyed {
                 self.remove_city_because(city_id, lifecycle::CityRemoval::Famine, None);
-                if snapshot.owner == HUMAN {
+                if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("Famine destroyed {} entirely.", snapshot.name));
                 }
                 continue;
             }
-            if growth == Growth::Grew && snapshot.owner == HUMAN {
+            if growth == Growth::Grew && self.is_viewer(snapshot.owner) {
                 self.add_event(format!(
                     "{} grew to size {}.",
                     snapshot.name,
                     populated.size + 1
                 ));
             }
-            if growth == Growth::Starved && snapshot.owner == HUMAN {
+            if growth == Growth::Starved && self.is_viewer(snapshot.owner) {
                 self.add_event(format!("{} lost population to famine.", snapshot.name));
             }
             self.cities[index].bought_production = false;
@@ -636,6 +641,7 @@ mod upkeep_tests {
     use super::super::super::Terrain;
     use super::super::{Government, Tech};
     use super::*;
+    use crate::sim::HUMAN;
 
     fn flat_game() -> Simulation {
         let mut game = Simulation::flat_world(Terrain::Grassland);

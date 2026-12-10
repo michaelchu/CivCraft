@@ -84,7 +84,7 @@ impl Simulation {
                         // cities and assumes fogged cities are occupied. The
                         // app does not persist that bit, so recover only the
                         // boolean from a live stack when the city is visible.
-                        return !self.tile(tx, ty).visible || self.any_unit_at(tx, ty, |_| true);
+                        return !self.human_sees_at(tx, ty) || self.any_unit_at(tx, ty, |_| true);
                     }
                     return self.any_unit_at(tx, ty, |_| true);
                 }

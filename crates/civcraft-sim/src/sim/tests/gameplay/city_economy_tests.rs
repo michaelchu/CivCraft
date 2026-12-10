@@ -327,12 +327,12 @@ fn conquests_specialists_and_corruption_waste() {
 
     // Assign 1 Policeman (index 3) and 1 Civil Engineer (index 4).
     assert!(game.apply(Command::Specialist {
-        city_id: game.cities[1].id,
+        city_id: game.cities[1].city_id(),
         index: 3,
         delta: 1,
     }));
     assert!(game.apply(Command::Specialist {
-        city_id: game.cities[1].id,
+        city_id: game.cities[1].city_id(),
         index: 4,
         delta: 1,
     }));

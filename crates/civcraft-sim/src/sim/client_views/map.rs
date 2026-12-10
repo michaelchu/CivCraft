@@ -157,8 +157,9 @@ pub struct RenderedUnitView {
 
 impl Simulation {
     pub fn territory_border_owner_view(&self, x: i32, y: i32) -> Option<usize> {
-        let tile = self.tile(x, y);
-        tile.seen.then_some(tile.owner).flatten()
+        self.human_has_seen_at(x, y)
+            .then_some(self.tile(x, y).owner)
+            .flatten()
     }
 
     // Used only beneath the fog mask, including its one-tile terrain fringe.
@@ -184,7 +185,9 @@ impl Simulation {
             terrain: tile.terrain,
             owner: self.territory_border_owner_view(x, y),
             seen: known.is_some(),
-            visible: tile.visible,
+            // `tile` is the live tile only while in sight; a memory snapshot is
+            // never visible, so this equals the live human sight either way.
+            visible: self.human_sees_at(x, y),
         }
     }
 
@@ -198,7 +201,9 @@ impl Simulation {
                 .active_resource()
                 .filter(|&resource| self.resource_visible_to(HUMAN, resource)),
             hut: tile.hut,
-            ruins: self.ruins_at(x, y).filter(|_| tile.seen),
+            // A snapshot is returned only for a seen tile, so `tile.seen` and
+            // the live human `seen` agree in every branch.
+            ruins: self.ruins_at(x, y).filter(|_| self.human_has_seen_at(x, y)),
             river_edges: tile.river_edges,
             road: tile.road,
             railroad: tile.railroad,
@@ -207,13 +212,13 @@ impl Simulation {
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
-            smoking: self.tile(x, y).visible && self.volcanoes.is_smoking((x, y)),
+            smoking: self.human_sees_at(x, y) && self.volcanoes.is_smoking((x, y)),
             base: tile.base,
             mine: tile.mine,
             oil_well: tile.oil_well,
             oil_platform: tile.oil_platform,
             seen: known.is_some(),
-            visible: tile.visible,
+            visible: self.human_sees_at(x, y),
         }
     }
 

@@ -1,6 +1,6 @@
 //! Simulation compatibility exports for shared map topology.
 
-use super::Tile;
+use crate::sim::Tile;
 
 pub use crate::world::topology::*;
 
@@ -22,6 +22,7 @@ impl RiverEdgeTile for Tile {
 #[cfg(test)]
 mod campaign_boundary_tests {
     use super::*;
+    use crate::sim::UnitId;
     use crate::sim::{Command, HUMAN, Simulation, Terrain, UnitKind};
 
     #[test]
@@ -50,7 +51,7 @@ mod campaign_boundary_tests {
             let actor = sim.units[0].clone();
             let path = sim.plan_route(&actor, other.0, other.1, true);
             assert!(path.len() > 20);
-            assert!(!sim.apply(Command::move_by_offset(&sim, id, 0, -1)));
+            assert!(!sim.apply(Command::move_by_offset(&sim, UnitId::new(id), 0, -1)));
             sim.create_city(HUMAN, 10, 0);
             let radius: Vec<_> = sim.map_city_radius(sim.cities.last().unwrap()).collect();
             assert!(!radius.iter().any(|p| p.3 >= wrap.height() - 2));

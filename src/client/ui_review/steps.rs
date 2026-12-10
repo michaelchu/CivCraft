@@ -11,6 +11,7 @@ use super::{
     Said, TILE_H, TargetingMode, UiAction, UiReviewSequence, UnitKind, Vec2, ZOOMED_OUT, map_view,
     offset_native_by_map, set_review_pointer, vec2,
 };
+use crate::sim::UnitId;
 
 /// What a handler is told about the frame being reviewed.
 #[derive(Clone, Copy)]
@@ -779,7 +780,7 @@ impl Game {
             let target = offset_native_by_map(20, 24, 3, 0);
             sequence.check(
                 "goto_preview_executes_real_command",
-                self.move_selected(Command::GoTo(id, target.0, target.1), id),
+                self.move_selected(Command::GoTo(UnitId::new(id), target.0, target.1), id),
             )?;
             self.play.targeting = TargetingMode::None;
             self.presentation.playback.finish();
@@ -833,7 +834,7 @@ impl Game {
             let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "nuclear_strike_real_command",
-                self.move_selected(Command::NuclearStrike(id, 22, 24), id),
+                self.move_selected(Command::NuclearStrike(UnitId::new(id), 22, 24), id),
             )?;
         }
         if phase == 6 {
@@ -886,7 +887,7 @@ impl Game {
             let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "air_mission_real_command",
-                self.move_selected(Command::Bombard(id, 22, 24), id),
+                self.move_selected(Command::Bombard(UnitId::new(id), 22, 24), id),
             )?;
         }
         if phase == 6 {

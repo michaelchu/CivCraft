@@ -1,6 +1,8 @@
 //! Owner-authorized religion: bounded influence, automatic spread and public faith.
+#[cfg(any(test, feature = "desktop"))]
+use super::HUMAN;
 use super::notifications::{NotificationCategory, NotificationPriority};
-use super::{BARBARIANS, City, HUMAN, MAX_CIVILIZATIONS, Simulation, Tech, trace};
+use super::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 pub use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
 use serde::{Deserialize, Serialize};
@@ -243,7 +245,7 @@ impl Simulation {
         state.dominant = dominant(state);
         state.announced.insert(id);
         self.religion_event("founded", owner, Some(city), Some(id), None);
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_contextual_notification(
                 format!("You founded {name}. Choose a declared faith and policy in Religion."),
                 NotificationCategory::Religion,
@@ -294,8 +296,8 @@ impl Simulation {
             },
         );
         self.religion_event("declared", owner, None, faith, Some(policy));
-        if owner == HUMAN || self.contacted_pact(HUMAN, owner).is_some() {
-            let subject = if owner == HUMAN {
+        if self.is_viewer(owner) || self.contacted_pact(self.viewer(), owner).is_some() {
+            let subject = if self.is_viewer(owner) {
                 "You".to_owned()
             } else {
                 self.players[owner].name.clone()
@@ -304,7 +306,7 @@ impl Simulation {
             self.add_contextual_notification(
                 format!("{subject}: {label}; {} policy.", policy.name()),
                 NotificationCategory::Religion,
-                if owner == HUMAN {
+                if self.is_viewer(owner) {
                     NotificationPriority::Important
                 } else {
                     NotificationPriority::Routine

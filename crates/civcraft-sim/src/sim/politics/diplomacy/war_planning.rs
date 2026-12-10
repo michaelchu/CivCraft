@@ -4,9 +4,11 @@
 use super::super::Terrain;
 use super::super::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use super::{
-    BARBARIANS, HUMAN, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
+    BARBARIANS, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
     aggression_war_threshold,
 };
+#[cfg(test)]
+use crate::sim::HUMAN;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
 use std::collections::{HashMap, HashSet};
 
@@ -608,7 +610,7 @@ impl Simulation {
             self.contacted_pact(owner, target),
             None,
         );
-        if target == HUMAN {
+        if self.is_viewer(target) {
             let name = &self.players[owner].name;
             let message = if reason.requires_readiness() {
                 format!("{name} is preparing for war with you.")
@@ -703,7 +705,7 @@ impl Simulation {
                         self.lower_trust(owner, target, 1000, -10_000);
                         let delay = 10 + self.rand_below(6);
                         self.ai.memory.space_warnings.insert((owner, target), delay);
-                        if target == HUMAN {
+                        if self.is_viewer(target) {
                             self.add_event(format!(
                                 "{} warns that continued spaceship construction may lead to war.",
                                 self.players[owner].name
@@ -951,7 +953,7 @@ impl Simulation {
             previous,
             None,
         );
-        if target == HUMAN {
+        if self.is_viewer(target) {
             self.add_contextual_notification(
                 format!("{} declared war on you.", self.players[owner].name),
                 super::super::notifications::NotificationCategory::Diplomacy,

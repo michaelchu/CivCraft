@@ -1,6 +1,6 @@
 //! Disease from flood plains, jungle and marsh.
 
-use super::{BARBARIANS, City, HUMAN, Simulation, Tech, Terrain, UnitState, lifecycle};
+use super::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
 use serde::{Deserialize, Serialize};
 
 /// Chance per thousand each turn that one unhealthy tile worked strikes a city.
@@ -64,29 +64,30 @@ impl Simulation {
         (self.unhealthy_tiles(city).count() as i32 * TILE_RISK).min(999)
     }
 
-    pub(in crate::sim) fn check_city_disease(&mut self, index: usize) -> bool {
-        let risk = self.city_disease_risk(&self.cities[index]);
+    pub(in crate::sim) fn check_city_disease(&mut self, city_index: usize) -> bool {
+        let risk = self.city_disease_risk(&self.cities[city_index]);
         // A healthy city draws no number.
         if risk == 0 || self.rand_below(1000) >= risk {
             return false;
         }
         let terrain = self
-            .unhealthy_tiles(&self.cities[index])
+            .unhealthy_tiles(&self.cities[city_index])
             .next()
             .expect("a city at risk has an unhealthy tile");
-        let city = &mut self.cities[index];
+        let viewer = self.viewer();
+        let city = &mut self.cities[city_index];
         city.size -= 1;
         city.remove_citizen_assignments(1, self.map_wrap);
         city.food = city.food.min(Self::growth_box(city.size));
-        if city.owner == HUMAN {
+        if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));
-            if !self.players[HUMAN].ai {
+            if self.is_human_controlled(self.viewer()) {
                 self.outbreaks.report(Outbreak { city_id, terrain });
             }
         }
-        self.remove_citizen_nationalities(index, 1);
-        self.rebuild_city_ownership_for_city_event(self.cities[index].id);
+        self.remove_citizen_nationalities(city_index, 1);
+        self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
         true
     }
 
@@ -120,7 +121,7 @@ impl Simulation {
         if dead.is_empty() {
             return;
         }
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             for &id in &dead {
                 if let Some(name) = self.unit_by_id(id).map(|unit| unit.kind.name()) {
                     self.add_event(format!("Our {name} has died of disease."));
@@ -155,6 +156,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, UnitKind, offset_native_by_map};
     use super::*;
+    use crate::sim::HUMAN;
 
     /// A city of ours with a jungle, a flood plain and a marsh being worked.
     fn swamped(size: i32) -> Simulation {

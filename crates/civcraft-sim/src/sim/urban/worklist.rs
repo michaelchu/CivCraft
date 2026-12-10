@@ -1,6 +1,6 @@
 //! City production queues and their editing rules.
 
-use super::{City, HUMAN, Production, Simulation, Tech};
+use super::{City, Production, Simulation, Tech};
 use crate::rules::{Genus, Requirement};
 
 pub const WORKLIST_LIMIT: usize = 64;
@@ -16,7 +16,7 @@ impl Simulation {
         let Some(index) = self
             .cities
             .iter()
-            .position(|city| city.id == city_id && city.owner == HUMAN)
+            .position(|city| city.id == city_id && self.is_viewer(city.owner))
         else {
             return false;
         };
@@ -57,8 +57,8 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn advance_city_worklist(&mut self, index: usize) -> bool {
-        let city = &self.cities[index];
+    pub(in crate::sim) fn advance_city_worklist(&mut self, city_index: usize) -> bool {
+        let city = &self.cities[city_index];
         if city.worklist.is_empty() {
             return false;
         }
@@ -72,13 +72,14 @@ impl Simulation {
                 remaining.push(entry);
             }
         }
-        let city = &mut self.cities[index];
+        let viewer = self.viewer();
+        let city = &mut self.cities[city_index];
         city.worklist = remaining;
         let Some(target) = next else {
             return false;
         };
         city.production = target;
-        if city.owner == HUMAN {
+        if city.owner == viewer {
             let message = format!("{} began {} from its worklist.", city.name, target.name());
             self.add_event(message);
         }
@@ -90,6 +91,8 @@ impl Simulation {
 mod tests {
     use super::super::{Building, Command, Terrain, UnitKind};
     use super::*;
+    use crate::sim::CityId;
+    use crate::sim::HUMAN;
 
     #[test]
     fn worklist_skips_unavailable_items_and_preserves_order_and_shields() {
@@ -105,12 +108,12 @@ mod tests {
         game.players[HUMAN].known.push(Tech::POTTERY);
         for target in [granary, warrior, worker] {
             assert!(game.apply(Command::EditWorklist {
-                city_id: id,
+                city_id: CityId::new(id),
                 edit: WorklistEdit::Append(target),
             }));
         }
         assert!(game.apply(Command::EditWorklist {
-            city_id: id,
+            city_id: CityId::new(id),
             edit: WorklistEdit::Remove(1),
         }));
         game.players[HUMAN]

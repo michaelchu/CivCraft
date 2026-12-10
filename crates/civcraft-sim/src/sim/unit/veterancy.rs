@@ -1,6 +1,6 @@
 //! Unit veteran levels and combat experience.
 
-use super::{ACTIVITY_FACTOR, Building, City, EffectKind, HUMAN, Simulation, Unit, UnitKind};
+use super::{ACTIVITY_FACTOR, Building, City, EffectKind, Simulation, Unit, UnitKind};
 use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
 use std::sync::OnceLock;
@@ -217,7 +217,7 @@ impl Simulation {
         // Name the promotion after the Civ III rank the unit panel shows
         // (`rank_name`), so the event and the panel agree.
         let promoted_name = crate::sim::unit_rules::experience_rank(self.units[index].veteran).name;
-        if unit.owner == HUMAN {
+        if self.is_viewer(unit.owner) {
             let message = format!(
                 "Your {} gained {promoted_name} experience.",
                 unit.kind.name()
@@ -251,6 +251,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Government, POWER_FACTOR, Production, Terrain};
     use super::*;
+    use crate::sim::HUMAN;
 
     /// Mirrors Civ III behavior.
     #[test]

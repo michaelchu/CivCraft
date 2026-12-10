@@ -4,6 +4,7 @@ use super::{
     Simulation, Tech, Terrain, TerrainBase, TreatyOffer, Unit, UnitKind, UnitState, VisualEvent,
     WorkKind, offset_native_by_map,
 };
+use crate::sim::UnitId;
 mod campaign;
 mod cities;
 mod combat;
@@ -60,6 +61,6 @@ impl<'a> ReviewState<'a> {
     }
 
     pub fn move_command(self, unit: u32, dx: i32, dy: i32) -> Command {
-        Command::move_by_offset(self.0, unit, dx, dy)
+        Command::move_by_offset(self.0, UnitId::new(unit), dx, dy)
     }
 }

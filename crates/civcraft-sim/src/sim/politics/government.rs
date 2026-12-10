@@ -263,7 +263,7 @@ impl Simulation {
         {
             self.players[owner].revolution_target = Some(target);
         }
-        if owner == HUMAN
+        if self.is_viewer(owner)
             && (current.requirement() == Some(lost)
                 || pending.is_some_and(|government| government.requirement() == Some(lost)))
         {
@@ -363,7 +363,7 @@ impl Simulation {
         player.government = Government::during_revolution();
         player.revolution_target = None;
         player.revolution_turn = Some(finish);
-        if owner == HUMAN && turns > 0 {
+        if self.is_viewer(owner) && turns > 0 {
             self.add_event(format!("Revolution! Anarchy for {turns} turns."));
         }
         self.trace_government_change(owner, previous, "revolution_started");
@@ -394,7 +394,7 @@ impl Simulation {
         player.government = temporary;
         player.revolution_target = Some(target);
         player.revolution_turn = Some(finish);
-        if owner == HUMAN && finish > self.turn {
+        if self.is_viewer(owner) && finish > self.turn {
             self.add_event(format!(
                 "Revolution toward {}. Anarchy for {} turns.",
                 target.name(),
@@ -467,6 +467,7 @@ impl Simulation {
         // city forecasts read government and rates directly. Freeciv's worker
         // auto-arrangement is conditional on a city-radius tile-count change,
         // which the selected C2C3 governments do not cause.
+        let viewer = self.viewer();
         for owner in 0..self.players.len() {
             if owner == BARBARIANS || !self.player_alive(owner) {
                 continue;
@@ -482,12 +483,14 @@ impl Simulation {
                 {
                     player.government = target;
                     self.government_adoptions[target.index()] += 1;
+                    // TODO(AD-6): the rate reset is a control decision; it stays
+                    // keyed on the HUMAN slot until seats have a control mode.
                     if owner == HUMAN {
                         player.rates =
                             rates_after_government_change(player.rates, target.max_rate());
                         self.add_event(format!("{} is now your government.", target.name()));
                     }
-                } else if owner == HUMAN
+                } else if owner == viewer
                     && player.government == Government::during_revolution()
                     && player.revolution_target.is_none()
                     && player.revolution_turn == Some(self.turn)

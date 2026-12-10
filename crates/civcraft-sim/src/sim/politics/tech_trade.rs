@@ -1,9 +1,7 @@
 //! Technology exchange rules in diplomacy.
 
 use super::research::campaign_research_settings;
-use super::{
-    BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap, diplomacy, research_observation,
-};
+use super::{BARBARIANS, Pact, Simulation, Tech, TreatyMap, diplomacy, research_observation};
 use crate::rules::engine_rules::ResearchRulesetSettings;
 
 impl Simulation {
@@ -64,7 +62,7 @@ impl Simulation {
             // The treaty-transfer path calls research_tech_lost() directly;
             // only the upkeep-driven loss path clears suspended research.
             self.handle_government_tech_loss(donor, tech);
-            if donor == HUMAN {
+            if self.is_viewer(donor) {
                 self.add_event(format!(
                     "You lost {} while transferring the technology.",
                     tech.name()
@@ -368,6 +366,7 @@ impl Simulation {
 #[cfg(test)]
 mod arithmetic_tests {
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn cached_adv_want_is_divided_as_float_before_c_integer_conversion() {

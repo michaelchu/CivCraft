@@ -3,9 +3,9 @@
 //! AI emergencies, assigning specialists, toggling worked tiles, and
 //! reconciling worker counts. The CM solver itself lives in `city_manager`.
 
-use super::super::{MapWrap, city_radius_order_key};
 use super::{City, HUMAN, Simulation};
 use crate::sim::output_slot;
+use crate::sim::{MapWrap, city_radius_order_key};
 
 impl City {
     pub(crate) fn tile_workers(&self) -> i32 {

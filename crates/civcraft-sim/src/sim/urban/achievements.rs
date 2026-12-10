@@ -4,7 +4,7 @@
 //! `civ2civ3` set. A stored achievement is keyed by its `name`, so renaming one
 //! would orphan saved progress.
 
-use super::{HUMAN, Simulation};
+use super::Simulation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AchievementKind {
@@ -228,7 +228,7 @@ impl Simulation {
         self.nation_scores[owner]
             .achievements
             .insert(achievement.rule_name().to_owned());
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!("Achievement earned: {}.", achievement.name()));
         }
     }
@@ -287,6 +287,7 @@ impl Simulation {
 mod tests {
     use super::super::{Building, Command};
     use super::*;
+    use crate::sim::HUMAN;
 
     fn achievement(name: &str) -> Achievement {
         *ACHIEVEMENTS

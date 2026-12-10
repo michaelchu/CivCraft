@@ -910,8 +910,8 @@ mod tests {
         game.prepare_ui_review(scenes::WORLD, &sources);
         assert!((0..game.sim.map_wrap().height()).all(|y| {
             (0..game.sim.map_wrap().width()).all(|x| {
-                game.sim.review_simulation().tile(x, y).seen
-                    && game.sim.review_simulation().tile(x, y).visible
+                let tile = game.sim.render_tile_view(x, y);
+                tile.seen && tile.visible
             })
         }));
         assert_eq!(game.play.map_camera.zoom, ZOOMED_OUT);

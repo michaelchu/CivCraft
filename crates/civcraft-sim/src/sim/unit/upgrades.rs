@@ -1,6 +1,6 @@
 //! Unit upgrade eligibility and costs.
 
-use super::{Building, HUMAN, Simulation, Unit, UnitKind};
+use super::{Building, Simulation, Unit, UnitKind};
 
 impl Simulation {
     pub(in crate::sim) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
@@ -72,8 +72,9 @@ impl Simulation {
         true
     }
 
-    fn transform_upgraded_unit(&mut self, index: usize, target: UnitKind, price: i32) {
-        let unit = &mut self.units[index];
+    fn transform_upgraded_unit(&mut self, unit_index: usize, target: UnitKind, price: i32) {
+        let viewer = self.viewer();
+        let unit = &mut self.units[unit_index];
         let original = unit.kind;
         self.trace.unit_upgraded(self.turn, unit, target);
         let old_max_hp = unit.max_hit_points();
@@ -89,7 +90,7 @@ impl Simulation {
         let new_max_hp = unit.max_hit_points();
         unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
         unit.moves_left = unit.moves_left * to.moves / from.moves;
-        if unit.owner == HUMAN {
+        if unit.owner == viewer {
             let message = format!(
                 "{} upgraded to {} for {price} gold.",
                 original.name(),
@@ -104,6 +105,8 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Production, Tech, Terrain, lifecycle};
     use super::*;
+    use crate::sim::HUMAN;
+    use crate::sim::UnitId;
 
     #[test]
     fn paid_upgrades_preserve_veteran_rank_and_require_own_city() {
@@ -123,13 +126,13 @@ mod tests {
             Some((UnitKind::Legionary, price))
         );
         assert!(!game.apply(Command::UpgradeUnit {
-            unit_id: id,
+            unit_id: UnitId::new(id),
             target: UnitKind::Legionary,
             price: price - 1,
         }));
         let gold = game.players[HUMAN].gold;
         assert!(game.apply(Command::UpgradeUnit {
-            unit_id: id,
+            unit_id: UnitId::new(id),
             target: UnitKind::Legionary,
             price,
         }));
@@ -154,7 +157,7 @@ mod tests {
         );
         let field = game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
         assert!(!game.apply(Command::UpgradeUnit {
-            unit_id: field,
+            unit_id: UnitId::new(field),
             target: UnitKind::Legionary,
             price,
         }));

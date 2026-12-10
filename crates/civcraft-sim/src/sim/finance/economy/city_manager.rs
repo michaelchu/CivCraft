@@ -2,7 +2,6 @@
 //! Freeciv-style CM lattice solver. Event-driven and manual citizen placement
 //! lives in `worker_assignment`.
 
-use super::super::{GovernorSettings, city_radius_order_key};
 use super::ruleset::{
     CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache, GoldUpkeepStyle,
 };
@@ -11,6 +10,7 @@ use super::{
     Simulation,
 };
 use crate::sim::upkeep::UnitUpkeep;
+use crate::sim::{GovernorSettings, city_radius_order_key};
 use crate::sim::{TradeShare, output_slot};
 
 // common/aicore/cm.c:estimate_fitness and compare_tile_type_by_fitness.
@@ -908,9 +908,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod trade_cache_tests {
-    use super::super::super::{Terrain, offset_native_by_map};
-    use super::super::{Building, HUMAN};
     use super::*;
+    use crate::sim::{Building, HUMAN};
+    use crate::sim::{Terrain, offset_native_by_map};
 
     #[test]
     fn candidate_trade_cache_matches_city_trade_across_worker_and_specialist_assignments() {

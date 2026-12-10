@@ -4,8 +4,7 @@ use super::movement::WorkerRouteZoneCache;
 use super::movement_rules::campaign_move_fragments;
 use super::pathfinding::reconstruct_path;
 use super::{
-    Base, EIGHT_WAY_DIRS, HUMAN, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind,
-    guards,
+    Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind, guards,
 };
 
 mod connections;
@@ -336,7 +335,7 @@ impl Simulation {
                     self.cancel_goto_order(id); // first AUTO task, NULL target
                 }
             } else {
-                if actor.automated && actor.owner == HUMAN {
+                if actor.automated && self.is_interactive_viewer(actor.owner) {
                     // An automated worker with no terrain work ends its
                     // automation, so it becomes Ready for the player.
                     self.end_unit_automation(id);
@@ -347,7 +346,10 @@ impl Simulation {
             return;
         };
         if self.ai.memory.worker_tasks.insert(id) {
-            if actor.owner == HUMAN && plan.request.is_some() {
+            // Native keys this on !is_ai(pplayer): the human autoworker path
+            // (auto_worker_findwork) passes a NULL best_tile for city requests,
+            // the default AI (dai_auto_settler_run) uses the request tile.
+            if self.is_interactive_viewer(actor.owner) && plan.request.is_some() {
                 self.cancel_goto_order(id); // native generic request's best_tile is NULL
             } else {
                 self.set_goto_order(id, plan.destination);

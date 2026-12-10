@@ -80,6 +80,7 @@ mod tests {
     use super::super::super::Pact;
     use super::super::{HUMAN, MoveResult, Terrain, UnitKind, WorkKind};
     use super::*;
+    use crate::sim::UnitId;
 
     #[test]
     fn waking_a_resting_unit_leaves_it_idle() {
@@ -185,7 +186,7 @@ mod tests {
         let unit = game.unit_by_id(fighter).unwrap().clone();
         assert!(!game.unit_can_survive_at_tile(&unit, unit.x, unit.y));
 
-        assert!(!game.apply(crate::sim::Command::Sentry(fighter)));
+        assert!(!game.apply(crate::sim::Command::Sentry(UnitId::new(fighter))));
         let unit = game.unit_by_id(fighter).unwrap();
         assert_eq!(unit.state, UnitState::Idle);
         assert!(unit.moves_left > 0);
@@ -205,7 +206,7 @@ mod tests {
         unit.work_kind = Some(WorkKind::Road);
         unit.work_left = 3;
 
-        assert!(game.apply(crate::sim::Command::Sentry(worker)));
+        assert!(game.apply(crate::sim::Command::Sentry(UnitId::new(worker))));
         let unit = game.unit_by_id(worker).unwrap();
         assert_eq!(unit.state, UnitState::Sentry);
         assert_eq!(unit.moves_left, 0);
@@ -218,7 +219,7 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry = place_sentry(&mut game, (10, 20));
 
-        assert!(!game.apply(crate::sim::Command::Sentry(sentry)));
+        assert!(!game.apply(crate::sim::Command::Sentry(UnitId::new(sentry))));
         assert_eq!(game.unit_by_id(sentry).unwrap().state, UnitState::Sentry);
     }
 }

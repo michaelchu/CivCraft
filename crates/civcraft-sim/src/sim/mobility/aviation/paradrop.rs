@@ -1,7 +1,7 @@
 //! Paratrooper launch and landing rules.
 
 use super::super::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
-use super::{City, HUMAN, Simulation, Unit, UnitKind, UnitState, military_observation};
+use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
 use crate::rules::engine_rules::ActionId;
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
@@ -123,7 +123,7 @@ impl Simulation {
         }
         self.refresh_diplomatic_contact_at(owner, x, y);
         self.refresh_visibility();
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!("A unit was airlifted to {name}."));
         }
         true
@@ -301,7 +301,7 @@ impl Simulation {
         }
         let x = x.rem_euclid(self.map_wrap.width());
         if !self.paradrop_tile_legal(&unit, x, y) {
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event("Paratroopers need a known native tile and permission to enter.");
             }
             return false;
@@ -319,7 +319,7 @@ impl Simulation {
         // is lost after the actual-tile check.
         if !self.pf_native_tile(unit.kind, x, y) {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event(format!(
                     "Your {} paradropped into the {} and was lost.",
                     unit.kind.name(),
@@ -374,7 +374,7 @@ impl Simulation {
             let victim = main_victim.or(secondary_victim);
             self.refresh_diplomatic_contact_at(unit.owner, x, y);
             self.action_caught_casus_belli(&unit, action, victim, (x, y));
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event("Paratroopers were lost landing on enemy units.");
             }
             self.remove_units_with_cargo(vec![id]);

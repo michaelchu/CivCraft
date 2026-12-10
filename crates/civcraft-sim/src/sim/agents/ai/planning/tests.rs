@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::UnitId;
 use crate::sim::{Base, Command, HUMAN, Pact, UnitKind};
 use crate::world::{Terrain, topology::offset_native_by_map};
 
@@ -91,7 +92,7 @@ fn planning_cache_population_and_clone_cleanup_preserve_campaign_and_future_turn
         .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
         .unwrap()
         .id;
-    assert!(game.apply(Command::FoundCity(founder)));
+    assert!(game.apply(Command::FoundCity(UnitId::new(founder))));
     game.enable_all_civilizations_as_ai();
     game.sync_list_order();
     let saved = game.encode_campaign().unwrap();

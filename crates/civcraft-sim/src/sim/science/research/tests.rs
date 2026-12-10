@@ -1,7 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::Command;
 use super::*;
+use crate::sim::Command;
+use crate::sim::HUMAN;
 
 #[test]
 fn gated_resource_becomes_visible_after_required_technology_is_discovered() {
@@ -266,7 +267,7 @@ fn conquests_tech_cost_scales_with_map_rate_contacted_civs_and_difficulty() {
 
 #[test]
 fn great_library_grants_advances_known_by_two_contacted_civs_until_education() {
-    use super::super::Building;
+    use crate::sim::Building;
 
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.diplomacy.relations.clear();

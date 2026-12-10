@@ -3,6 +3,7 @@
 use super::super::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 use super::*;
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::UnitId;
 
 #[test]
 fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
@@ -765,4 +766,89 @@ fn foreign_city_defenders_draw_in_sight_and_disappear_in_memory() {
             .any(|c| c.x == 20 && c.y == 24)
     );
     assert!(!sim.rendered_unit_views().iter().any(|u| u.id == defender));
+}
+
+/// `seen` duplicates `known_by[HUMAN]`, and stealth sight is a subset of sight.
+/// AD-8 later derives `seen` from `known_by`, which is only exact while this holds.
+fn assert_human_view_invariants(sim: &Simulation, context: &str) {
+    for (index, tile) in sim.tiles.iter().enumerate() {
+        assert_eq!(
+            tile.seen, tile.known_by[HUMAN],
+            "{context}: tile {index} seen disagrees with known_by[HUMAN]"
+        );
+        assert!(
+            !tile.stealth_visible || tile.visible,
+            "{context}: tile {index} has stealth sight without sight"
+        );
+    }
+}
+
+#[test]
+fn human_seen_matches_known_by_through_a_campaign() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    assert_human_view_invariants(&sim, "new game");
+    sim.create_city(HUMAN, 10, 20);
+    sim.create_city(1, 20, 20);
+    sim.sign_pact(HUMAN, 1, crate::sim::Pact::Peace);
+    sim.refresh_visibility();
+    assert_human_view_invariants(&sim, "setup");
+    for turn in 0..8 {
+        sim.simulate_turn();
+        assert_human_view_invariants(&sim, &format!("turn {turn}"));
+    }
+}
+
+#[test]
+fn human_seen_matches_known_by_with_a_vassal_sharing_vision() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    sim.create_city(HUMAN, 10, 20);
+    sim.create_city(1, 30, 20);
+    sim.diplomacy.vassalage.agreements.insert(
+        1,
+        crate::sim::diplomacy::vassalage::VassalAgreement {
+            master: HUMAN,
+            kind: crate::sim::diplomacy::VassalKind::Voluntary,
+            started: sim.turn,
+            starting_land: 0,
+            independence_eligible: false,
+        },
+    );
+    assert!(sim.diplomacy.vision_recipients(1).contains(&HUMAN));
+    sim.refresh_visibility();
+    assert_human_view_invariants(&sim, "vassal setup");
+    for turn in 0..4 {
+        sim.simulate_turn();
+        assert_human_view_invariants(&sim, &format!("vassal turn {turn}"));
+    }
+}
+
+#[test]
+fn human_seen_matches_known_by_after_a_recon_mission() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    sim.units.clear();
+    sim.cities.clear();
+    for tile in &mut sim.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.base = None;
+        tile.hut = false;
+        tile.owner = None;
+        tile.known_by.set(HUMAN, false);
+        tile.seen = false;
+        tile.visible = false;
+    }
+    let home = (10, 20);
+    let target = (15, 20);
+    sim.create_city(HUMAN, home.0, home.1);
+    let fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
+    sim.refresh_visibility();
+    assert_human_view_invariants(&sim, "before recon");
+    assert!(sim.apply(crate::sim::Command::Recon(
+        UnitId::new(fighter),
+        target.0,
+        target.1
+    )));
+    assert!(sim.tile(target.0, target.1).visible);
+    assert_human_view_invariants(&sim, "after recon");
+    sim.refresh_visibility();
+    assert_human_view_invariants(&sim, "recon refresh");
 }

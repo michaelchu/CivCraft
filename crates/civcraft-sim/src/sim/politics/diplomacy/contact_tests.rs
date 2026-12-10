@@ -5,6 +5,7 @@ use super::super::{
 };
 use super::*;
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 
 #[test]
 fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {
@@ -76,7 +77,7 @@ fn ordinary_combat_and_city_conquest_do_not_fabricate_incidents() {
             .unwrap()
     );
     assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));
-    assert!(game.apply(Command::move_by_offset(&game, actor, 1, 0)));
+    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(actor), 1, 0)));
     assert_eq!(
         game.cities
             .iter()
@@ -111,7 +112,7 @@ fn a_lost_attack_does_not_refresh_contact_without_actual_movement() {
     relation.cause_until[1] = 0;
     relation.first_contact = None;
     game.set_random_seed(1);
-    assert!(game.apply(Command::move_by_offset(&game, actor, 1, 0)));
+    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(actor), 1, 0)));
     assert!(game.units.iter().all(|unit| unit.id != actor));
     assert!(!game.has_contact(HUMAN, 1));
     assert_eq!(game.diplomacy.relations[&(HUMAN, 1)].trust[1], 0);
@@ -128,7 +129,11 @@ fn nuclear_actions_apply_selected_success_casus_belli_after_the_blast() {
         let relation = game.diplomacy.relations.entry((HUMAN, 1)).or_default();
         relation.trust[1] = 0;
         relation.cause_until[1] = 0;
-        assert!(game.apply(Command::NuclearStrike(missile, target.0, target.1)));
+        assert!(game.apply(Command::NuclearStrike(
+            UnitId::new(missile),
+            target.0,
+            target.1
+        )));
         let relation = &game.diplomacy.relations[&(HUMAN, 1)];
         if intercepted {
             assert_eq!(relation.trust[1], 0);
@@ -272,7 +277,7 @@ fn a_capital_attack_does_not_guarantee_free_peace_after_twelve_turns() {
     assert!(game.negotiate(1, Pact::Peace));
     game.players[HUMAN].government = Government::DESPOTISM;
     assert!(game.cancel_pact(HUMAN, 1));
-    assert!(game.apply(Command::MoveByDirection(id, direction)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(id), direction)));
     game.end_turn();
     assert!(game.negotiate(1, Pact::Peace));
     game.diplomacy_test_technologies(false);
@@ -375,7 +380,7 @@ fn ranged_units_cannot_strike_a_nation_they_could_not_have_met() {
     game.tile_mut(gx, gy).terrain = Terrain::Grassland;
     let gunner = game.spawn_unit(HUMAN, UnitKind::Artillery, gx, gy);
     game.refresh_visibility();
-    assert!(!game.apply(Command::Bombard(gunner, near.0, near.1)));
+    assert!(!game.apply(Command::Bombard(UnitId::new(gunner), near.0, near.1)));
     assert_eq!(
         game.unit_by_id(target).map(|unit| unit.hp),
         Some(UnitKind::Warrior.stats().hp)

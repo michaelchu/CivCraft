@@ -3,7 +3,7 @@
 use super::normal_paths::GotoTask;
 use super::{
     BARBARIANS, Base, EIGHT_WAY_DIRS, POWER_FACTOR, Simulation, Unit, UnitKind, UnitState,
-    advisors, combat_win_chance, exploration,
+    advisors, combat_win_chance, search_queue,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -374,7 +374,7 @@ impl Simulation {
         let mut costs = vec![i32::MAX; tile_count];
         let start = self.map_wrap.index(guard.x, guard.y);
         costs[start] = 0;
-        let mut queue = exploration::IndexedExplorerQueue::new(tile_count);
+        let mut queue = search_queue::IndexedExplorerQueue::new(tile_count);
         queue.put(0, start);
         let profile = self.step_movement_profile(guard.kind);
         let (allied_mask, _, _) = self.pact_masks(guard.owner);

@@ -255,13 +255,13 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn set_transport(&mut self, index: usize, carrier: Option<u32>) {
-        let previous = self.units[index].transport;
-        self.record_transport_change(self.units[index].id, carrier);
-        self.units[index].transport = carrier;
-        self.units[index].state = UnitState::Idle;
-        self.units[index].clear_work();
-        let unit = self.units[index].clone();
+    pub(in crate::sim) fn set_transport(&mut self, unit_index: usize, carrier: Option<u32>) {
+        let previous = self.units[unit_index].transport;
+        self.record_transport_change(self.units[unit_index].id, carrier);
+        self.units[unit_index].transport = carrier;
+        self.units[unit_index].state = UnitState::Idle;
+        self.units[unit_index].clear_work();
+        let unit = self.units[unit_index].clone();
         if let Some(ship) = carrier {
             self.assign_ai_ferry(ship, unit.id);
         } else {

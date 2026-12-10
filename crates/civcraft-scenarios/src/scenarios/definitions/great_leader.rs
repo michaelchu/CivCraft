@@ -2,6 +2,7 @@
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
 use crate::sim::drive::Drive;
+use crate::sim::{CityId, UnitId};
 use crate::{
     rules::{Building, Tech},
     sim::{Production, Simulation, UnitKind, fixtures::WorldBuilder},
@@ -104,12 +105,15 @@ fn army_formation(game: &mut Simulation, checks: &mut Checks) {
         game.city_by_id(city_id).unwrap(),
         Production::Building(Building::PENTAGON),
     );
-    let army_unbuildable = !game.apply(Command::Produce(city_id, Production::Unit(UnitKind::Army)));
+    let army_unbuildable = !game.apply(Command::Produce(
+        CityId::new(city_id),
+        Production::Unit(UnitKind::Army),
+    ));
     let mut formed = true;
     let mut leaders_consumed = true;
     for _ in 0..3 {
         let leader = WorldBuilder::new(game).unit(HUMAN, UnitKind::Leader, (8, 12));
-        formed &= game.apply(Command::FormArmy(leader));
+        formed &= game.apply(Command::FormArmy(UnitId::new(leader)));
         leaders_consumed &= game.unit_by_id(leader).is_none();
     }
     let armies = game
@@ -123,7 +127,7 @@ fn army_formation(game: &mut Simulation, checks: &mut Checks) {
     );
     let extra = WorldBuilder::new(game).unit(HUMAN, UnitKind::Leader, (8, 12));
     let capacity_enforced =
-        !game.apply(Command::FormArmy(extra)) && game.unit_by_id(extra).is_some();
+        !game.apply(Command::FormArmy(UnitId::new(extra))) && game.unit_by_id(extra).is_some();
     checks.extend([
         (
             "army_not_city_production",
@@ -183,19 +187,19 @@ fn army_combat(game: &mut Simulation, checks: &mut Checks) {
     game.sign_pact(HUMAN, 1, Pact::War);
     let mut loaded = true;
     for &member in &members[..3] {
-        loaded &= game.apply(Command::BoardOrDeboard(member));
+        loaded &= game.apply(Command::BoardOrDeboard(UnitId::new(member)));
     }
-    let fourth_blocked = !game.apply(Command::BoardOrDeboard(members[3]));
+    let fourth_blocked = !game.apply(Command::BoardOrDeboard(UnitId::new(members[3])));
     WorldBuilder::new(game).culture_building(home, Building::PENTAGON);
-    let fourth_loaded = game.apply(Command::BoardOrDeboard(members[3]));
+    let fourth_loaded = game.apply(Command::BoardOrDeboard(UnitId::new(members[3])));
     let max_hp: i32 = members
         .iter()
         .map(|&id| game.unit_by_id(id).unwrap().max_hit_points())
         .sum();
     let combined_health = game.unit_by_id(army).unwrap().hp == max_hp
         && game.unit_by_id(army).unwrap().max_hit_points() == max_hp;
-    let retained = !game.apply(Command::BoardOrDeboard(members[0]));
-    let attacked = game.apply(Command::MoveByDirection(army, 2));
+    let retained = !game.apply(Command::BoardOrDeboard(UnitId::new(members[0])));
+    let attacked = game.apply(Command::MoveByDirection(UnitId::new(army), 2));
     let won =
         game.unit_by_id(defender).is_none() && game.city_by_id(enemy_city).unwrap().owner == HUMAN;
     let cohesive = game.unit_by_id(army).is_some_and(|army| {

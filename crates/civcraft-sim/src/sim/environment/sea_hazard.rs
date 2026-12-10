@@ -13,7 +13,7 @@
 //! difficulty (CivFanatics, "Sinking chances of Seafaring and non-Seafaring
 //! civilizations", Conquests 1.22).
 
-use super::{BARBARIANS, Building, HUMAN, Simulation, Tech, Terrain, UnitKind, lifecycle};
+use super::{BARBARIANS, Building, Simulation, Tech, Terrain, UnitKind, lifecycle};
 use crate::rules::unit_capabilities::Capability;
 
 /// Percent chance an unsafe ship sinks at turn end.
@@ -87,7 +87,7 @@ impl Simulation {
                 continue;
             }
             self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::LostAtSea);
-            if owner == HUMAN {
+            if self.is_viewer(owner) {
                 self.add_event(format!("Your {} was lost at sea.", kind.name()));
             }
         }
@@ -97,6 +97,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
 
     fn game_with_water(terrain: Terrain) -> (Simulation, (i32, i32)) {
         let mut game = Simulation::new(crate::test_support::seeded_map());

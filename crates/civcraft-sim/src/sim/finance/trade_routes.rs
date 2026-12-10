@@ -12,8 +12,8 @@ use crate::rules::engine_rules::{
     TradeRouteRulesetSettings, TradeRouteType, TradeRouteTypeSettings, requirements_met,
 };
 
-use super::action_rules::SimulationRequirementContext;
-use super::{City, Pact, Simulation};
+use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{City, Pact, Simulation};
 
 /// Freeciv's trade route limit.
 const MAX_TRADE_ROUTES: i32 = 20;
@@ -208,7 +208,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn connected_trade_city_components(&self) -> BTreeMap<u32, usize> {
-        use super::harbor_network::{HARBOR_WATER_TIERS, harbor_water_tier_of};
+        use crate::sim::harbor_network::{HARBOR_WATER_TIERS, harbor_water_tier_of};
         let tile_count = self.tiles.len();
         // Nodes: land tiles, then one copy of the water per Harbor tier
         // (coastal; with sea; with sea and ocean), then the cities.

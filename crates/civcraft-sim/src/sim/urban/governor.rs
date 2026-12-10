@@ -134,7 +134,11 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn set_city_governor(&mut self, id: u32, state: CityGovernor) -> bool {
-        if !state.settings.valid() || self.city_by_id(id).is_none_or(|city| city.owner != HUMAN) {
+        if !state.settings.valid()
+            || self
+                .city_by_id(id)
+                .is_none_or(|city| !self.is_viewer(city.owner))
+        {
             return false;
         }
         self.governors.cities.insert(id, state);
@@ -143,7 +147,9 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
-        let city = self.city_by_id(id).filter(|city| city.owner == HUMAN)?;
+        let city = self
+            .city_by_id(id)
+            .filter(|city| self.is_viewer(city.owner))?;
         let state = self.governors.cities.get(&id).copied().unwrap_or_default();
         if state.active {
             return Some(self.city_manager_surplus(city, &self.city_forecast(city)));
@@ -160,7 +166,7 @@ impl Simulation {
 
     pub(in crate::sim) fn refresh_city_governors(&mut self) {
         if self.game_over.is_some()
-            || self.players[HUMAN].ai
+            || !self.is_human_controlled(self.viewer())
             || !self.governors.cities.values().any(|state| state.active)
         {
             return;
@@ -206,6 +212,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Resource, Terrain, UnitKind};
     use super::*;
+    use crate::sim::{CityId, UnitId};
 
     #[test]
     fn human_founding_enables_governor_and_allows_releasing_control() {
@@ -213,7 +220,7 @@ mod tests {
         game.units.clear();
         game.flatten_terrain(Terrain::Grassland);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
-        assert!(game.apply(Command::FoundCity(settler)));
+        assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
         let city_id = game.cities[0].id;
         let governor = game.city_manager_view(city_id).unwrap().governor;
         assert!(governor.active);
@@ -221,15 +228,23 @@ mod tests {
         assert!(game.city_governor_preview(city_id).unwrap()[0] >= 0);
 
         let (x, y) = game.cities[0].worked_tiles[0];
-        assert!(!game.apply(Command::WorkCityTile { city_id, x, y }));
+        assert!(!game.apply(Command::WorkCityTile {
+            city_id: CityId::new(city_id),
+            x,
+            y
+        }));
         assert!(game.apply(Command::SetCityGovernor {
-            city_id,
+            city_id: CityId::new(city_id),
             state: CityGovernor {
                 active: false,
                 ..governor
             },
         }));
-        assert!(game.apply(Command::WorkCityTile { city_id, x, y }));
+        assert!(game.apply(Command::WorkCityTile {
+            city_id: CityId::new(city_id),
+            x,
+            y
+        }));
     }
 
     #[test]
@@ -310,17 +325,20 @@ mod tests {
             active: true,
             settings,
         };
-        assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
+        assert!(game.apply(Command::SetCityGovernor {
+            city_id: CityId::new(id),
+            state
+        }));
         assert!(game.governor_controls(id));
         assert!(game.city_forecast(&game.cities[0]).science > initial);
         assert_eq!(game.cities[0].specialists, [1, 0, 0]);
         assert!(!game.apply(Command::WorkCityTile {
-            city_id: id,
+            city_id: CityId::new(id),
             x: tile.0,
             y: tile.1
         }));
         assert!(!game.apply(Command::Specialist {
-            city_id: id,
+            city_id: CityId::new(id),
             index: 0,
             delta: -1
         }));
@@ -330,12 +348,15 @@ mod tests {
             active: true,
             settings,
         };
-        assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
+        assert!(game.apply(Command::SetCityGovernor {
+            city_id: CityId::new(id),
+            state
+        }));
         assert!(!game.governor_controls(id));
         assert_eq!(game.governors.cities[&id].settings, settings);
         assert_eq!(game.cities[0].specialists, [1, 0, 0]);
         assert!(game.apply(Command::WorkCityTile {
-            city_id: id,
+            city_id: CityId::new(id),
             x: tile.0,
             y: tile.1
         }));
@@ -357,13 +378,16 @@ mod tests {
             active: true,
             settings,
         };
-        assert!(game.apply(Command::SetCityGovernor { city_id: id, state }));
+        assert!(game.apply(Command::SetCityGovernor {
+            city_id: CityId::new(id),
+            state
+        }));
         assert!(game.governor_controls(id));
         assert!(!game.cities[0].worked_tiles.contains(&shared));
         assert_eq!(game.cities[1].worked_tiles, [shared]);
 
         assert!(game.apply(Command::WorkCityTile {
-            city_id: game.cities[1].id,
+            city_id: game.cities[1].city_id(),
             x: shared.0,
             y: shared.1,
         }));

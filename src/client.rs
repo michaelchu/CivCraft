@@ -11,61 +11,78 @@
 //! `tileset` provide Civ III artwork. Civ III projection helpers and the world
 //! painter own map rendering. UI review helpers exercise these same screens
 //! through the normal frame path.
+//!
+//! Modules are grouped into folders by concern: `maps` (world painter, map
+//! view, layers, fog and projection), `advisors` (advisor tabs and lists),
+//! `reports` (event popups), `menus` (title, main menu, new game,
+//! preferences, saves) and `sound`. Each group file re-globs this module, and
+//! this file re-exports each grouped module, so `super::x` and
+//! `crate::client::x` paths are unchanged. The game controller, `hud`, the
+//! screens and the art loaders are still flat here.
 
 mod actions;
 pub(crate) use actions::UiAction;
 mod autosave;
 mod turn_processing;
 pub(crate) use autosave::AutosaveWriter;
+mod sound;
+pub(in crate::client) use sound::audio;
 #[cfg(feature = "desktop-audio")]
-mod amb;
+pub(in crate::client) use sound::audio_assets;
+// Only era_splash's tests decode through the client namespace.
+#[cfg(all(test, feature = "desktop-audio"))]
+pub(in crate::client) use sound::audio_codecs;
+pub(in crate::client) use sound::unit_sound;
 mod asset_error;
 mod assets;
-mod audio;
-#[cfg(feature = "desktop-audio")]
-mod audio_assets;
-#[cfg(feature = "desktop-audio")]
-mod audio_codecs;
 mod media;
 mod sprite_metadata;
 mod unit_media;
+use crate::sim::UnitId;
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::MusicPlayer;
 use sprite_metadata::{minimap_color, player_color};
 pub(crate) use unit_sound::UnitSoundPlayer;
 
-mod advisor_tabs;
-mod city_bar;
-mod city_list;
+mod advisors;
+pub(in crate::client) use advisors::advisor_tabs;
+pub(in crate::client) use advisors::city_list;
+pub(in crate::client) use advisors::city_notices;
+pub(in crate::client) use advisors::culture_list;
+pub(in crate::client) use advisors::foreign_list;
+pub(in crate::client) use advisors::list_state;
+pub(in crate::client) use advisors::trade_list;
+pub(in crate::client) use advisors::unit_list;
+mod maps;
+pub(in crate::client) use maps::city_bar;
+pub(in crate::client) use maps::city_map;
+pub(in crate::client) use maps::diamond_projection;
+pub(in crate::client) use maps::map_overlays;
+pub(in crate::client) use maps::map_view;
+pub(in crate::client) use maps::rivers;
+pub(in crate::client) use maps::world;
 mod city_manager;
-mod city_map;
 mod city_screen;
-mod culture_list;
 mod script_text;
-mod trade_list;
 use diplomacy_screen::windows_1252;
-mod capture;
-mod celebration;
-mod city_notices;
+mod reports;
+pub(in crate::client) use reports::celebration;
 mod demographics;
-#[allow(dead_code)] // Standalone projection helpers are retained for geometry regression fixtures.
-mod diamond_geometry;
-mod diamond_projection;
 mod diplomacy_screen;
-mod disease;
-mod election;
 mod era_splash;
 mod espionage_view;
 mod flc;
-mod fog;
 mod font;
-mod foreign_list;
 mod game_state;
 mod leader_clips;
-mod list_state;
-mod main_menu;
+mod menus;
+pub(in crate::client) use menus::main_menu;
+pub(in crate::client) use menus::new_game;
+pub(in crate::client) use menus::new_game_art;
+pub(in crate::client) use menus::preferences_screen;
+pub(in crate::client) use menus::saves;
+pub(in crate::client) use menus::title_screen;
 mod ranking;
-mod saves;
 mod standings;
 mod verdict;
 use foreign_list::ForeignTab;
@@ -74,21 +91,12 @@ use standings::StandingsPage;
 mod government_view;
 mod hud;
 mod input;
-mod map_layers;
-mod map_overlays;
-mod map_view;
 mod modes;
-mod new_game;
-mod new_game_art;
 mod presentation;
 mod research_art;
 mod research_tree;
 mod research_view;
-mod rivers;
-mod routes;
 mod spaceship_view;
-mod stack_menu;
-mod tile_info;
 mod tileset;
 pub(crate) use tileset::Tileset;
 mod ui;
@@ -98,16 +106,11 @@ mod ui;
 mod ui_review;
 mod unit_actions;
 mod unit_animation_pacing;
-mod unit_list;
-mod unit_sound;
 mod unit_text;
 mod view_text;
-mod world;
 use modes::{Overlay, TargetingMode};
 pub(crate) use new_game::{NewGame, choose_new_game};
 mod popups;
-mod preferences_screen;
-mod title_screen;
 pub(crate) use preferences_screen::Preferences;
 use preferences_screen::Toggle;
 #[cfg(any(test, feature = "ui-review"))]
@@ -319,7 +322,7 @@ impl Game {
     }
 
     fn found_city(&mut self, id: u32) -> bool {
-        if self.sim.apply(Command::FoundCity(id)) {
+        if self.sim.apply(Command::FoundCity(UnitId::new(id))) {
             if self.play.selection.unit == Some(id) {
                 self.presentation.unit_audio.pending_sound_unit = Some(id);
             }
@@ -536,7 +539,7 @@ impl Game {
     fn sentry_selected_unit(&mut self) {
         if let Some(id) = self.play.selection.unit
             && let Some(view) = self.sim.unit_action_view(id)
-            && self.sim.apply(Command::Sentry(id))
+            && self.sim.apply(Command::Sentry(UnitId::new(id)))
         {
             self.notify(format!(
                 "{} is now on sentry duty.",
@@ -970,6 +973,7 @@ fn short_unit_name(kind: UnitKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
 
     #[test]
     fn the_turn_ends_itself_only_when_asked_once_the_last_unit_has_orders() {
@@ -986,7 +990,7 @@ mod tests {
             let ids: Vec<u32> = game.sim.selectable_unit_ids_view().collect();
             assert!(!ids.is_empty());
             for id in ids {
-                assert!(game.sim.apply(Command::Sentry(id)));
+                assert!(game.sim.apply(Command::Sentry(UnitId::new(id))));
             }
             assert_eq!(game.turn_ends_itself(), !wait);
             assert!(!game.turn_ends_itself());
@@ -1147,7 +1151,7 @@ mod tests {
         game.play.selection.unit = Some(id);
         let mut exhausted = false;
         for direction in 0..8 {
-            if game.move_selected(Command::MoveByDirection(id, direction), id)
+            if game.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id)
                 && game.sim.unit_moves_left_view(id) == Some(0)
             {
                 exhausted = true;
@@ -1170,7 +1174,7 @@ mod tests {
         game.set_unit_selection(vec![units[0], units[1]], Some(id));
         let mut exhausted = false;
         for direction in 0..8 {
-            if game.move_selected(Command::MoveByDirection(id, direction), id)
+            if game.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id)
                 && game.sim.unit_moves_left_view(id) == Some(0)
             {
                 exhausted = true;

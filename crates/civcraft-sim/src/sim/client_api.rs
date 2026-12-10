@@ -246,8 +246,8 @@ impl ClientSimulation {
         self.simulation.human_build_preferences = preferences;
     }
 
-    /// The `(city, unit)` pairs of ours that finished a unit since the last call, in the order they finished.
-    pub fn take_built_units(&mut self) -> Vec<(u32, u32)> {
+    /// Our cities that finished a unit since the last call, in the order they finished.
+    pub fn take_built_units(&mut self) -> Vec<super::BuiltUnit> {
         std::mem::take(&mut self.simulation.built_units_for_human)
     }
 

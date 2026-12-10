@@ -1,5 +1,6 @@
 use super::super::{CombatVisual, Command, UnitKind, VisualEvent};
 use super::*;
+use crate::sim::UnitId;
 use crate::sim::{Contamination, PillageTarget, Simulation};
 
 fn sound_requests_for(
@@ -16,7 +17,7 @@ fn playback_is_clock_driven_and_drops_all_overrides_at_completion() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, target) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
     let before = sim.unit_by_id(id).unwrap().clone();
-    assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
+    assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(id), 1, 0)));
     let mut playback = Playback::default();
     playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
     assert!(playback.pending());
@@ -121,7 +122,7 @@ fn playback_overrides_preserve_first_retained_snapshot_when_queue_is_capped() {
 fn movement_sound_request_is_emitted_once_when_the_event_starts() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
+    assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(id), 1, 0)));
     let mut playback = Playback::default();
     playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
     let requests = playback.take_sound_requests();
@@ -347,7 +348,7 @@ fn army_playback_switches_member_art_health_and_sounds_and_delays_victory_until_
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (actor, _, army) =
             civcraft_sim::review::ReviewFixture::new(&mut sim).army_combat_setup(attacking);
-        assert!(sim.apply(Command::move_by_offset(&sim, actor, 1, 0)));
+        assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(actor), 1, 0)));
         let mut playback = Playback {
             review_progress: Some(0.0),
             ..Default::default()

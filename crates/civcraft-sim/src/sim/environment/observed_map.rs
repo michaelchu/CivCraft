@@ -15,6 +15,7 @@ use crate::rules::engine_rules::{
 use crate::rules::unit_capabilities::Capability;
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
+mod human_view;
 mod refresh;
 pub(in crate::sim) use refresh::VisibilityRefresh;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -540,17 +541,11 @@ impl Simulation {
     pub(in crate::sim) fn refresh_visibility(&mut self) {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("visibility.refresh.reset");
-        for tile in &mut self.tiles {
-            tile.visible = false;
-            tile.stealth_visible = false;
-        }
+        self.clear_human_sight();
         for owner in 0..self.players.len() {
             if self.reveals_map(owner) {
-                for tile in &mut self.tiles {
-                    tile.known_by.set(owner, true);
-                    if owner == HUMAN {
-                        tile.seen = true;
-                    }
+                for index in 0..self.tiles.len() {
+                    self.mark_known(index, owner);
                 }
             }
         }
@@ -593,15 +588,15 @@ impl Simulation {
                 let idx = self.map_wrap.index(visible_x, visible_y);
                 if owner != BARBARIANS {
                     for &target in &recipients[owner] {
-                        self.tiles[idx].known_by.set(target, true);
+                        self.mark_known(idx, target);
                         render_seen[target][idx] = true;
                     }
                 }
+                // Barbarians never share vision, so this branch also marks
+                // `seen` only alongside the `known_by` write above.
                 if recipients[owner].contains(&HUMAN) {
-                    self.tiles[idx].visible = true;
-                    self.tiles[idx].stealth_visible |=
-                        self.within_vision_distance_sq(distance, stealth_sq);
-                    self.tiles[idx].seen = true;
+                    let stealth = self.within_vision_distance_sq(distance, stealth_sq);
+                    self.grant_human_sight(idx, stealth);
                 }
             }
         }
@@ -614,10 +609,10 @@ impl Simulation {
             .collect();
         let _profile = profiler.scope("visibility.refresh.city_reveal");
         for owner in city_reveal_owners {
-            for city in &self.cities {
-                let tile = &mut self.tiles[self.map_wrap.index(city.x, city.y)];
-                tile.known_by.set(owner, true);
-                tile.seen |= owner == HUMAN;
+            for city_index in 0..self.cities.len() {
+                let city = &self.cities[city_index];
+                let index = self.map_wrap.index(city.x, city.y);
+                self.mark_known(index, owner);
             }
         }
         drop(_profile);
@@ -677,14 +672,14 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn known_tile_for(&self, observer: usize, x: i32, y: i32) -> Option<&Tile> {
-        let tile = self.tile(x, y);
-        if observer == HUMAN && tile.visible {
-            return Some(tile);
+        let index = self.map_wrap.index(x, y);
+        if observer == HUMAN && self.human_sees(index) {
+            return Some(&self.tiles[index]);
         }
         let known = if observer == HUMAN {
-            tile.seen
+            self.human_has_seen(index)
         } else {
-            tile.known_by[observer]
+            self.tiles[index].known_by[observer]
         };
         known
             .then(|| self.remembered_tile(observer, x, y))
@@ -704,7 +699,7 @@ impl Simulation {
         y: i32,
     ) -> Option<usize> {
         let index = self.map_wrap.index(x, y);
-        if observer == HUMAN && self.tiles[index].visible {
+        if observer == HUMAN && self.human_sees(index) {
             let (x, y) = self.map_wrap.position(index);
             return self.city_at(x, y).map(|city| city.owner);
         }
@@ -733,7 +728,9 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn remember_visible_human_tiles(&mut self) {
-        let visible = self.tiles.iter().map(|tile| tile.visible).collect();
+        let visible = (0..self.tiles.len())
+            .map(|index| self.human_sees(index))
+            .collect();
         self.remember_render_map(&[visible]);
     }
 
@@ -800,15 +797,15 @@ impl Simulation {
             .iter()
             .filter(|((owner, _), (_, c))| {
                 *owner == HUMAN
-                    && self.tile(c.city.x, c.city.y).seen
-                    && !self.tile(c.city.x, c.city.y).visible
+                    && self.human_has_seen_at(c.city.x, c.city.y)
+                    && !self.human_sees_at(c.city.x, c.city.y)
             })
             .map(|((_, id), (_, c))| (*id, (&c.city, Some(c))))
             .collect();
         for city in &self.cities {
             if city.owner == HUMAN
-                || self.tile(city.x, city.y).visible
-                || (reveal && self.tile(city.x, city.y).seen)
+                || self.human_sees_at(city.x, city.y)
+                || (reveal && self.human_has_seen_at(city.x, city.y))
             {
                 cities.insert(city.id, (city, None));
             }
@@ -887,11 +884,7 @@ impl Simulation {
                         .player_slots_mut(owner, self.tiles.len());
                     for &index in indices {
                         if visible[index] {
-                            let mut tile = self.tiles[index].clone();
-                            tile.seen = true;
-                            tile.visible = false;
-                            tile.stealth_visible = false;
-                            slots[index] = Some((revision, tile));
+                            slots[index] = Some((revision, self.tiles[index].memory_snapshot()));
                         }
                     }
                 }
@@ -902,11 +895,7 @@ impl Simulation {
                     .player_slots_mut(owner, self.tiles.len());
                 for (index, &is_visible) in visible.iter().enumerate() {
                     if is_visible {
-                        let mut tile = self.tiles[index].clone();
-                        tile.seen = true;
-                        tile.visible = false;
-                        tile.stealth_visible = false;
-                        slots[index] = Some((revision, tile));
+                        slots[index] = Some((revision, self.tiles[index].memory_snapshot()));
                     }
                 }
             }
@@ -994,18 +983,14 @@ impl Simulation {
                 if recipient == BARBARIANS || self.has_main_sight_at(recipient, tx, ty) {
                     continue;
                 }
-                let tile = &mut self.tiles[index];
-                tile.known_by.set(recipient, true);
-                if recipient == HUMAN {
-                    tile.seen = true;
-                }
+                self.mark_known(index, recipient);
                 remembered[recipient][index] = true;
             }
         }
         self.remember_render_positions(&remembered, Some(&indices));
         for &index in &indices {
             if remembered[HUMAN][index] {
-                self.tiles[index].last_seen_owner = self.tiles[index].owner;
+                self.remember_human_owner(index);
             }
         }
     }
@@ -1028,13 +1013,10 @@ impl Simulation {
                 if self.observed_map.tiles.contains_key(&(owner, index)) {
                     continue;
                 }
-                let mut snapshot = tile.clone();
-                snapshot.seen = true;
-                snapshot.visible = false;
-                snapshot.stealth_visible = false;
-                self.observed_map
-                    .tiles
-                    .insert((owner, index), (self.observed_map.revision, snapshot));
+                self.observed_map.tiles.insert(
+                    (owner, index),
+                    (self.observed_map.revision, tile.memory_snapshot()),
+                );
             }
         }
         // Sharing transfers historical knowledge as well as current sight.
@@ -1080,7 +1062,7 @@ impl Simulation {
             include(index)
                 && tile.known_by[giver]
                 && map.includes(tile, giver)
-                && !(receiver == HUMAN && tile.visible)
+                && !(receiver == HUMAN && self.human_sees(index))
                 && self
                     .observed_map
                     .tiles
@@ -1106,11 +1088,9 @@ impl Simulation {
 
         let mut transferred = std::collections::BTreeSet::new();
         for (index, entry) in tiles {
-            let tile = &mut self.tiles[index];
-            tile.known_by.set(receiver, true);
+            self.mark_known(index, receiver);
             if receiver == HUMAN {
-                tile.seen = true;
-                tile.last_seen_owner = entry.1.owner;
+                self.set_human_last_seen_owner(index, entry.1.owner);
             }
             self.observed_map.tiles.insert((receiver, index), entry);
             transferred.insert(index);
@@ -1155,9 +1135,7 @@ impl Simulation {
                 owner < self.players.len()
                     && index < self.tiles.len()
                     && *revision <= self.observed_map.revision
-                    && !tile.visible
-                    && !tile.stealth_visible
-                    && tile.seen
+                    && tile.is_memory_snapshot()
                     && tile.owner.is_none_or(|owner| owner < self.players.len())
             })
             && self

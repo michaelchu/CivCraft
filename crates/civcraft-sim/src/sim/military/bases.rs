@@ -93,6 +93,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, HUMAN, PillageTarget, Tech, Terrain, UnitKind};
     use super::*;
+    use crate::sim::UnitId;
 
     #[test]
     fn bases_require_their_prerequisites_and_fortresses_apply_selected_healing() {
@@ -103,7 +104,7 @@ mod tests {
         game.tile_mut(x, y).river = false;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-        let build = |base| Command::Work(worker, WorkKind::BuildBase(base));
+        let build = |base| Command::Work(UnitId::new(worker), WorkKind::BuildBase(base));
         assert!(!game.apply(build(Base::Fort)));
         game.players[HUMAN]
             .known
@@ -136,7 +137,7 @@ mod tests {
         assert_eq!(game.units[1].hp, 2);
         game.update_activities_and_restore();
         assert!(game.apply(Command::Work(
-            warrior,
+            UnitId::new(warrior),
             WorkKind::Pillage(PillageTarget::Base(Base::Fortress))
         )));
         game.update_activities_and_restore();
@@ -158,7 +159,10 @@ mod tests {
             game.base_work_time(game.unit_by_id(worker).unwrap(), Base::Airstrip)
                 .is_some()
         );
-        assert!(game.apply(Command::Work(worker, WorkKind::BuildBase(Base::Airstrip))));
+        assert!(game.apply(Command::Work(
+            UnitId::new(worker),
+            WorkKind::BuildBase(Base::Airstrip)
+        )));
         for _ in 0..10 {
             game.update_activities_and_restore();
         }

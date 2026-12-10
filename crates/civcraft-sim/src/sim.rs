@@ -17,13 +17,18 @@
 //! rules: tests and reference fixtures depend on both, and several derived
 //! fields are deliberately skipped during save serialization.
 //!
-//! The modules live in subsystem folders: `state` (entities, ids, caches),
-//! `environment` (climate, disasters, borders, observed map), `mobility`
-//! (movement and path finding), `unit`, `military`, `urban` (cities),
-//! `finance`, `politics` (diplomacy, government, religion, score), `science`,
-//! `agents` (computer players) and `io` (saves, traces, observation).
-//! Presentation, commands, the turn pipeline and the client layer stay at this
-//! level.
+//! The modules live in subsystem folders, in this order, lowest first: `state`
+//! (entities, ids, caches, the static unit catalog), the event sinks
+//! (`io/trace`, `io/lifecycle`, the military and research observation sinks,
+//! and `presentation`), `unit` (unit rules and the combat and movement rule
+//! tables), `mobility` (movement and path finding), `military`, `environment`
+//! (climate, disasters, borders, observed map), `finance`, `science`, `urban`
+//! (cities), `politics` (diplomacy, government, religion, score), `agents`
+//! (computer players), the readers of everything (`io/observation`, `io/save`)
+//! and this level (commands, the turn pipeline and the client layer). A folder
+//! names only what sits at or below it; `layering_tests.rs` enforces that for
+//! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
+//! "Simulation folder order").
 
 pub use bases::Base;
 pub use religion::FaithPolicy;
@@ -93,7 +98,6 @@ pub(in crate::sim) use agents::ai;
 pub(in crate::sim) use agents::ai_memory;
 pub(in crate::sim) use agents::ai_strategy;
 pub(in crate::sim) use agents::ai_traits;
-pub(in crate::sim) use agents::exploration;
 pub(in crate::sim) use agents::ferries;
 pub(in crate::sim) use agents::guards;
 pub(in crate::sim) use agents::offense;
@@ -122,16 +126,15 @@ pub use io::research_observation;
 pub(in crate::sim) use io::save;
 pub use io::trace;
 pub(in crate::sim) use military::bases;
-pub(in crate::sim) use military::combat_rules;
 pub(in crate::sim) use military::pillage;
 pub(in crate::sim) use military::raze;
 pub(in crate::sim) use mobility::movement;
-pub(in crate::sim) use mobility::movement_rules;
 pub(in crate::sim) use mobility::normal_paths;
 pub(in crate::sim) use mobility::pathfinding;
 pub(in crate::sim) use mobility::pf_actions;
 #[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use mobility::route_preview;
+pub(in crate::sim) use mobility::search_queue;
 pub use model::*;
 pub(in crate::sim) use politics::diplomacy;
 pub(in crate::sim) use politics::government;
@@ -141,14 +144,19 @@ pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
 pub(in crate::sim) use science::research;
 pub(in crate::sim) use state::caches;
+pub use state::entity_ids::{CityId, UnitId};
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;
 pub(in crate::sim) use state::ids;
 pub(in crate::sim) use state::list_order;
 pub(in crate::sim) use state::model;
+pub(in crate::sim) use state::native_unit_rules;
 pub(in crate::sim) use state::notifications;
 pub(in crate::sim) use state::random_state;
 pub use state::topology;
+pub(in crate::sim) use state::unit_catalog;
+pub(in crate::sim) use state::unit_catalog_data;
+pub(in crate::sim) use state::unit_rules;
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"
@@ -156,10 +164,8 @@ pub use state::topology;
 use topology::*;
 pub(in crate::sim) use unit::action_rules;
 pub(in crate::sim) use unit::civilization_start_rules;
-pub(in crate::sim) use unit::native_unit_rules;
-pub(in crate::sim) use unit::unit_catalog;
-pub(in crate::sim) use unit::unit_catalog_data;
-pub(in crate::sim) use unit::unit_rules;
+pub(in crate::sim) use unit::combat_rules;
+pub(in crate::sim) use unit::movement_rules;
 pub(in crate::sim) use unit::upkeep;
 pub(in crate::sim) use unit::veterancy;
 pub(in crate::sim) use urban::buildings;
@@ -175,6 +181,7 @@ pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
 pub use crate::world::MAX_CIVILIZATIONS;
+/// Viewer seat; use `is_viewer` / `is_interactive_viewer` in sim code (AD-6).
 pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
@@ -203,6 +210,15 @@ pub struct HumanBuildPreferences {
     pub repeat_units: bool,
 }
 
+/// One of our cities finishing a unit, reported to the client once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltUnit {
+    /// The city that built it.
+    pub city: CityId,
+    /// The unit it built.
+    pub unit: UnitId,
+}
+
 /// Complete mutable campaign state and the operations that advance its rules.
 ///
 /// The save module defines the disk representation and initializes derived state on load.
@@ -225,7 +241,7 @@ pub struct Simulation {
     trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
-    built_units_for_human: Vec<(u32, u32)>,
+    built_units_for_human: Vec<BuiltUnit>,
     /// Client preferences that change how our cities pick their orders. Not saved;
     /// the client sets them before each action and turn.
     human_build_preferences: HumanBuildPreferences,
@@ -326,6 +342,11 @@ impl Simulation {
     pub(crate) fn unit_index_by_id(&self, id: u32) -> Option<usize> {
         self.caches.unit_index(&self.units, id)
     }
+    /// Finds a live unit by its typed id. The typed entry point later AD-5
+    /// passes migrate `unit_by_id` callers to.
+    pub fn unit(&self, id: UnitId) -> Option<&Unit> {
+        self.unit_by_id(id.get())
+    }
     /// Returns all cities in their stable simulation order.
     pub fn cities(&self) -> &[City] {
         &self.cities
@@ -357,6 +378,11 @@ impl Simulation {
     /// Finds a city's index by its persistent identifier.
     pub fn city_index_by_id(&self, id: u32) -> Option<usize> {
         self.caches.city_index(&self.cities, id)
+    }
+    /// Finds a city by its typed id. The typed entry point later AD-5 passes
+    /// migrate `city_by_id` callers to.
+    pub fn city(&self, id: CityId) -> Option<&City> {
+        self.city_by_id(id.get())
     }
     /// Returns players in their stable slot order.
     pub fn players(&self) -> &[Player] {
@@ -753,5 +779,7 @@ pub fn year_label(year: i32) -> String {
     }
 }
 
+#[cfg(test)]
+mod layering_tests;
 #[cfg(test)]
 mod tests;

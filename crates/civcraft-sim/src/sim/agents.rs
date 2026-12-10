@@ -15,6 +15,7 @@ pub(in crate::sim) mod ai_economy;
 pub(in crate::sim) mod ai_memory;
 pub(in crate::sim) mod ai_strategy;
 pub(in crate::sim) mod ai_traits;
+pub(in crate::sim) mod aircraft_ai;
 pub(in crate::sim) mod exploration;
 pub(in crate::sim) mod ferries;
 pub(in crate::sim) mod guards;

@@ -185,11 +185,8 @@ impl WorldBuilder<'_> {
     }
 
     pub fn mark_known(&mut self, owner: usize, position: (i32, i32)) {
-        let tile = self.game.tile_mut(position.0, position.1);
-        tile.known_by.set(owner, true);
-        if owner == crate::sim::HUMAN {
-            tile.seen = true;
-        }
+        let index = self.game.map_wrap.index(position.0, position.1);
+        self.game.mark_known(index, owner);
     }
 
     /// Clear starting entities and relationships for an isolated action case.

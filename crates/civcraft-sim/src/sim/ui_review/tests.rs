@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::rules::Tech;
+use crate::sim::UnitId;
 
 #[test]
 fn baseline_clones_preserve_rng_and_normal_campaign_results() {
@@ -15,8 +16,8 @@ fn baseline_clones_preserve_rng_and_normal_campaign_results() {
         .find(|u| u.owner == HUMAN && u.kind == UnitKind::Settler)
         .unwrap()
         .id;
-    assert!(a.apply(Command::FoundCity(founder)));
-    assert!(b.apply(Command::FoundCity(founder)));
+    assert!(a.apply(Command::FoundCity(UnitId::new(founder))));
+    assert!(b.apply(Command::FoundCity(UnitId::new(founder))));
     assert!(a.apply(Command::EndTurn));
     assert!(b.apply(Command::EndTurn));
     assert_eq!(a.encode_campaign().unwrap(), b.encode_campaign().unwrap());
@@ -86,8 +87,8 @@ fn resource_shadow_review_scene_contains_every_native_resource() {
 fn wrap_seam_review_unit_can_move_after_polar_edge_rejection() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let unit = ReviewFixture::new(&mut sim).wrap_seam();
-    assert!(!sim.apply(Command::move_by_offset(&sim, unit, 0, -1)));
+    assert!(!sim.apply(Command::move_by_offset(&sim, UnitId::new(unit), 0, -1)));
     assert_eq!(sim.unit_by_id(unit).unwrap().y, 0);
-    assert!(sim.apply(Command::move_by_offset(&sim, unit, 1, 0)));
+    assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(unit), 1, 0)));
     assert_eq!(sim.unit_by_id(unit).unwrap().y, 1);
 }

@@ -5,7 +5,7 @@ pub(in crate::sim) mod observations;
 #[cfg(test)]
 use super::MapWrap;
 use super::{
-    BARBARIANS, Building, City, EffectKind, Government, HUMAN, Simulation, Tech, Unit, UnitKind,
+    BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
     VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
 };
 use crate::rules::engine_rules::ActionId;
@@ -105,7 +105,7 @@ impl Simulation {
         };
         let unit = self.units[index].clone();
         if let Some(reason) = self.founding_blocker(&unit) {
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event(reason);
             }
             return false;
@@ -128,8 +128,8 @@ impl Simulation {
         let city = &mut self.cities[city_index];
         let name = city.name.clone();
         city.add_citizen_nationality(unit.nationality, 1);
-        if unit.owner == HUMAN {
-            if !self.players[HUMAN].ai {
+        if self.is_viewer(unit.owner) {
+            if self.is_interactive_viewer(unit.owner) {
                 self.found_governor(city_id);
             }
             self.add_event(format!(
@@ -216,7 +216,7 @@ impl Simulation {
         self.remove_units_with_cargo_because(vec![unit_id], lifecycle::UnitRemoval::JoinedCity);
         self.rebuild_city_ownership_for_city_event(city_id);
         self.refresh_visibility();
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!(
                 "{} joined {name}, adding {population} population.",
                 kind.name()
@@ -242,7 +242,7 @@ impl Simulation {
         }
         let city_name = self.cities[index].name.clone();
         self.reduce_city_population(index);
-        if attacker_owner == HUMAN || self.cities[index].owner == HUMAN {
+        if self.is_viewer(attacker_owner) || self.is_viewer(self.cities[index].owner) {
             self.add_event(format!("{city_name} lost one citizen during bombardment."));
         }
         true
@@ -280,7 +280,7 @@ impl Simulation {
             return;
         }
 
-        let event = (attacker.owner == HUMAN || city.owner == HUMAN)
+        let event = (self.is_viewer(attacker.owner) || self.is_viewer(city.owner))
             .then(|| format!("{} lost one citizen during {action}.", city.name));
         if city.size <= 1 {
             self.remove_city_because(
@@ -322,18 +322,18 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 
-    pub(in crate::sim) fn reduce_city_population(&mut self, index: usize) {
-        let city = &mut self.cities[index];
+    pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
+        let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         city.size -= 1;
         city.food = city.food.min(Self::growth_box(city.size));
         city.remove_citizen_assignments(1, self.map_wrap);
-        self.remove_citizen_nationalities(index, 1);
-        self.rebuild_city_ownership_for_city_event(self.cities[index].id);
+        self.remove_citizen_nationalities(city_index, 1);
+        self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
     }
 
-    pub(in crate::sim) fn transfer_traded_city(&mut self, index: usize, buyer: usize) {
-        self.transfer_city_because(index, buyer, lifecycle::TransferReason::Trade);
+    pub(in crate::sim) fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {
+        self.transfer_city_because(city_index, buyer, lifecycle::TransferReason::Trade);
     }
 
     pub(in crate::sim) fn transfer_city_because(
@@ -518,7 +518,7 @@ impl Simulation {
             self.remove_city_because(city_id, lifecycle::CityRemoval::Conquest, Some(unit.owner));
             self.conquests.ruins.insert((x, y), 0);
             self.refresh_visibility();
-            if unit.owner == HUMAN || old_owner == HUMAN {
+            if self.is_viewer(unit.owner) || self.is_viewer(old_owner) {
                 self.add_contextual_notification(
                     format!("{} destroyed {city_name}.", self.players[unit.owner].name),
                     notifications::NotificationCategory::City,
@@ -636,7 +636,7 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(city_id);
         self.refresh_diplomatic_contact_at(unit.owner, x, y);
         self.refresh_visibility();
-        if unit.owner == HUMAN || old_owner == HUMAN {
+        if self.is_viewer(unit.owner) || self.is_viewer(old_owner) {
             self.add_contextual_notification(
                 format!(
                     "{} captured {city_name} from {} and looted {loot} gold.",

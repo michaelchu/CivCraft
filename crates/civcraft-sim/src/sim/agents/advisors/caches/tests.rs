@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::UnitId;
 use crate::sim::{Command, HUMAN, Pact, UnitKind};
 use crate::world::{Terrain, topology::offset_native_by_map};
 
@@ -89,7 +90,7 @@ fn active_advisor_caches_clone_independently_and_leave_saves_and_future_turns_un
         .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
         .unwrap()
         .id;
-    assert!(warm.apply(Command::FoundCity(founder)));
+    assert!(warm.apply(Command::FoundCity(UnitId::new(founder))));
     warm.enable_all_civilizations_as_ai();
     warm.sync_list_order();
     let saved = warm.encode_campaign().unwrap();

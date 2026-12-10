@@ -3,6 +3,7 @@
 use super::{
     Command, HUMAN, Pact, ReviewFixture, Terrain, UnitKind, VisualEvent, offset_native_by_map,
 };
+use crate::sim::UnitId;
 
 impl ReviewFixture<'_> {
     pub fn clear_animation_events(&mut self) {
@@ -125,7 +126,7 @@ impl ReviewFixture<'_> {
                 let mut probe = sim.clone();
                 probe.random.legacy = seed;
                 probe.enable_visual_events();
-                let _ = probe.apply(Command::Bombard(bomber, target.0, target.1));
+                let _ = probe.apply(Command::Bombard(UnitId::new(bomber), target.0, target.1));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
                         event,
@@ -201,7 +202,11 @@ impl ReviewFixture<'_> {
                 probe.random.legacy = seed;
                 probe.refresh_visibility();
                 probe.enable_visual_events();
-                let _ = probe.apply(Command::NuclearStrike(icbm, target.0, target.1));
+                let _ = probe.apply(Command::NuclearStrike(
+                    UnitId::new(icbm),
+                    target.0,
+                    target.1,
+                ));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
                         event,

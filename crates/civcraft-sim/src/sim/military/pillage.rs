@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use super::WorkKind;
-use super::{Base, HUMAN, Simulation, Unit};
+use super::{Base, Simulation, Unit};
 use crate::rules::engine_rules::ActionId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -86,7 +86,7 @@ impl Simulation {
             return;
         }
         self.tile_mut(x, y).remove_improvement(target);
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!("Your unit pillaged {}.", target.name()));
         }
     }
@@ -96,6 +96,8 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Terrain, UnitKind, offset_native_by_map};
     use super::*;
+    use crate::sim::HUMAN;
+    use crate::sim::UnitId;
 
     #[test]
     fn pillaging_respects_dependencies_city_roads_and_unit_class() {
@@ -104,7 +106,7 @@ mod tests {
         game.create_city(HUMAN, x, y);
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         assert!(!game.apply(Command::Work(
-            warrior,
+            UnitId::new(warrior),
             WorkKind::Pillage(PillageTarget::Road)
         )));
         let (x, y) = offset_native_by_map(x, y, 1, 0);
@@ -119,21 +121,24 @@ mod tests {
         let other = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, x, y);
         for target in [PillageTarget::Road, PillageTarget::Irrigation] {
-            assert!(!game.apply(Command::Work(warrior, WorkKind::Pillage(target))));
+            assert!(!game.apply(Command::Work(
+                UnitId::new(warrior),
+                WorkKind::Pillage(target)
+            )));
         }
         let railroad = WorkKind::Pillage(PillageTarget::Railroad);
-        assert!(!game.apply(Command::Work(cannon, railroad)));
-        assert!(game.apply(Command::Work(warrior, railroad)));
+        assert!(!game.apply(Command::Work(UnitId::new(cannon), railroad)));
+        assert!(game.apply(Command::Work(UnitId::new(warrior), railroad)));
         assert!(!game.tile(x, y).railroad && game.tile(x, y).road);
         assert_eq!(game.unit_by_id(warrior).unwrap().moves_left, 0);
         // Unit with 0 MP left cannot pillage again on the same turn.
         assert!(!game.apply(Command::Work(
-            warrior,
+            UnitId::new(warrior),
             WorkKind::Pillage(PillageTarget::Road)
         )));
-        assert!(!game.apply(Command::Work(other, railroad)));
+        assert!(!game.apply(Command::Work(UnitId::new(other), railroad)));
         assert!(game.apply(Command::Work(
-            other,
+            UnitId::new(other),
             WorkKind::Pillage(PillageTarget::Farmland)
         )));
         let tile = game.tile(x, y);

@@ -120,12 +120,12 @@ impl Game {
         self.queue_city_notices(&before, &after);
         self.presentation.ceremonies.city_states = Some(after);
         let built = self.sim.take_built_units();
-        let new_unit = built.first().map(|&(_, unit)| unit);
+        let new_unit = built.first().map(|built| built.unit.get());
         if self.shell.preferences.is_on(Toggle::BuildOrders) {
             self.presentation
                 .ceremonies
                 .build_order_cities
-                .extend(built.into_iter().map(|(city, _)| city));
+                .extend(built.into_iter().map(|built| built.city.get()));
         }
         self.flush_pending_notices();
         self.presentation
