@@ -313,6 +313,21 @@ fn defense_effects_match_the_conquests_biq() {
     }
 }
 
+/// The River extra's defender bonus is conquests.biq RULE
+/// `riverDefensiveBonus` (25). Combat and the PF danger estimate both read
+/// this one value.
+#[test]
+fn river_defense_bonus_matches_the_conquests_biq() {
+    let rule = &biq_records(include_str!(
+        "../../../../../tests/fixtures/civ3_rule_records.json"
+    ))[0];
+    let river = super::extra_by_name("River").expect("River extra");
+    assert_eq!(
+        i64::from(river.defense_bonus),
+        rule["river_defensive_bonus"].as_i64().unwrap()
+    );
+}
+
 /// Conquests' Great Wall gains Walls in every city on its continent (BLDG
 /// `gainOnContinent`); it is not Freeciv's empire-wide +50% bonus.
 #[test]

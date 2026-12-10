@@ -286,12 +286,14 @@ impl Simulation {
 
     pub(in crate::sim) fn pf_extra_class_defense(&self, kind: UnitKind, x: i32, y: i32) -> i32 {
         // Forts/bases use Defend_Bonus effects, NOT extra.defense_bonus.
-        // River is the only provided extra with that attribute.
-        if self.tile(x, y).river
-            && ((!kind.is_naval() && !kind.is_aircraft() && !kind.is_big_land())
-                || kind == UnitKind::Galley)
-        {
-            25
+        // River is the only provided extra with that attribute. Read it, and
+        // its native classes, from the ruleset extra exactly as combat's
+        // defense_power_with_attacker does (Conquests BIQ RULE
+        // riverDefensiveBonus 25).
+        if self.tile(x, y).river {
+            MovementRules::campaign()
+                .extra_class_defense_bonus("River", MovementRules::campaign_unit_class(kind))
+                .expect("campaign C2C3 river defense data is valid")
         } else {
             0
         }
@@ -535,6 +537,58 @@ mod tests {
         assert!(sim.pf_move_is_cardinal(seam_from, seam_cardinal));
         assert!(!sim.pf_move_is_cardinal(seam_from, seam_diagonal));
         assert!(sim.map_wrap.eight_way_neighbor(10, 0, 0).is_none());
+    }
+
+    /// The PF danger estimate's river bonus is the one combat applies: the
+    /// ruleset River extra's defense_bonus (conquests.biq RULE
+    /// riverDefensiveBonus 25) for its native classes only. Compared against
+    /// real combat defense on a river tile, so a second hand-written class
+    /// list cannot creep back in.
+    #[test]
+    fn pf_river_defense_matches_combat_for_every_unit() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.units.clear();
+        sim.cities.clear();
+        let at = (10, 20);
+        clear_movement_tile(&mut sim, at, Terrain::Grassland);
+        let mut bonused = 0;
+        for kind in UnitKind::all() {
+            sim.tile_mut(at.0, at.1).river = false;
+            let class = MovementRules::campaign_unit_class(kind);
+            let dry_native = sim.pf_movement_native_to_class(class, at.0, at.1);
+            let dry = sim.virtual_defense_power(HUMAN, kind, at.0, at.1);
+            assert_eq!(sim.pf_extra_class_defense(kind, at.0, at.1), 0);
+            sim.tile_mut(at.0, at.1).river = true;
+            let bonus = sim.pf_extra_class_defense(kind, at.0, at.1);
+            assert!(bonus == 0 || bonus == 25, "{kind:?}");
+            bonused += usize::from(bonus > 0);
+            // River nativity can also lift a non-native defense penalty;
+            // only compare where the river leaves nativity unchanged.
+            if sim.pf_movement_native_to_class(class, at.0, at.1) != dry_native {
+                continue;
+            }
+            assert_eq!(
+                sim.virtual_defense_power(HUMAN, kind, at.0, at.1),
+                dry + dry * bonus / 100,
+                "{kind:?}"
+            );
+        }
+        assert!(bonused > 0);
+        assert_eq!(
+            sim.pf_extra_class_defense(UnitKind::Spearman, at.0, at.1),
+            25
+        );
+        assert_eq!(sim.pf_extra_class_defense(UnitKind::Chariot, at.0, at.1), 0);
+        // The old hand-written list covered only the Galley among Trireme
+        // class ships; combat gives every Trireme-class ship the bonus.
+        assert_eq!(
+            MovementRules::campaign_unit_class(UnitKind::Caravel),
+            super::super::unit_catalog::UnitClass::Trireme
+        );
+        assert_eq!(
+            sim.pf_extra_class_defense(UnitKind::Caravel, at.0, at.1),
+            25
+        );
     }
 
     /// Freeciv `common/map.c::is_cardinal_dir`: a cardinal step crosses a
