@@ -12,12 +12,12 @@ const CANDIDATE_PERCENT: i64 = 25;
 const MAX_CANDIDATES: usize = 3;
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct UnitedNations {
+pub(in crate::sim) struct UnitedNations {
     /// The first turn the owner may be asked again.
     next_turn: i32,
     /// What the human is being asked.
     waiting: Option<ElectionQuestion>,
-    pub(super) last: Option<Election>,
+    pub(in crate::sim) last: Option<Election>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -38,7 +38,7 @@ pub struct Election {
 
 impl Simulation {
     /// Who holds the United Nations.
-    pub(super) fn united_nations_owner(&self) -> Option<usize> {
+    pub(in crate::sim) fn united_nations_owner(&self) -> Option<usize> {
         self.cities
             .iter()
             .find(|city| city.buildings.contains(&Building::UNITED_NATIONS))
@@ -66,7 +66,7 @@ impl Simulation {
     }
 
     /// Offers or holds an election when one is due.
-    pub(super) fn advance_united_nations(&mut self) {
+    pub(in crate::sim) fn advance_united_nations(&mut self) {
         // A question left unanswered is a refusal or an abstention.
         match self.diplomacy.united_nations.waiting.take() {
             Some(ElectionQuestion::Ballot(candidates)) => self.hold_election(&candidates, None),
@@ -99,7 +99,7 @@ impl Simulation {
     }
 
     /// The human owner's answer to holding an election.
-    pub(super) fn answer_election_offer(&mut self, hold: bool) -> bool {
+    pub(in crate::sim) fn answer_election_offer(&mut self, hold: bool) -> bool {
         if self.diplomacy.united_nations.waiting != Some(ElectionQuestion::Hold) {
             return false;
         }
@@ -114,7 +114,7 @@ impl Simulation {
     }
 
     /// The human's vote, which closes the ballot.
-    pub(super) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
+    pub(in crate::sim) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
         let Some(ElectionQuestion::Ballot(candidates)) =
             self.diplomacy.united_nations.waiting.clone()
         else {
@@ -130,7 +130,7 @@ impl Simulation {
 
     /// The owner, then up to two others with enough of the world. With nobody
     /// else qualified, the most populous stands against the owner.
-    pub(super) fn election_candidates(&self, owner: usize) -> Vec<usize> {
+    pub(in crate::sim) fn election_candidates(&self, owner: usize) -> Vec<usize> {
         let mut others: Vec<(usize, i64, i64)> = self
             .voters()
             .filter(|&other| other != owner)

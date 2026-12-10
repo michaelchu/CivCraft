@@ -17,7 +17,6 @@
 //! rules: tests and reference fixtures depend on both, and several derived
 //! fields are deliberately skipped during save serialization.
 
-pub mod religion;
 pub use religion::FaithPolicy;
 mod advisors;
 mod ai;
@@ -26,7 +25,6 @@ mod ai_memory;
 mod ai_strategy;
 mod ai_traits;
 pub use bases::Base;
-mod civil_war;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
 #[cfg(feature = "desktop")]
@@ -41,13 +39,10 @@ mod client_api;
 #[cfg(any(test, feature = "desktop"))]
 mod client_views;
 mod commands;
-mod diplomacy;
+pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
-mod tech_trade;
-pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 mod exploration;
-mod government;
 mod guards;
 mod headless;
 pub mod military_observation;
@@ -62,12 +57,10 @@ mod presentation;
 pub use crate::random::GameRng;
 pub use presentation::VisualEvent;
 mod save;
-mod score;
 mod settlement_ferries;
 use crate::rules::game_rules::{GameRules, Handicaps};
 use score::NationScore;
 mod turn;
-mod united_nations;
 use climate::{ClimatePressure, ClimateState};
 pub use pillage::PillageTarget;
 pub use pollution::Contamination;
@@ -86,7 +79,6 @@ mod military_research;
 mod offense;
 #[cfg(test)]
 mod roster_actions_tests;
-mod verdict;
 pub use verdict::{GameResult, VictoryKind};
 use volcanoes::VolcanoState;
 mod workers;
@@ -98,6 +90,7 @@ pub(in crate::sim) use environment::terrain_work;
 mod finance;
 mod military;
 mod mobility;
+mod politics;
 mod state;
 mod unit;
 mod urban;
@@ -129,6 +122,12 @@ pub(in crate::sim) use mobility::pf_actions;
 #[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use mobility::route_preview;
 pub use model::*;
+pub(in crate::sim) use politics::diplomacy;
+pub(in crate::sim) use politics::government;
+pub use politics::religion;
+pub(in crate::sim) use politics::score;
+pub(in crate::sim) use politics::united_nations;
+pub(in crate::sim) use politics::verdict;
 pub(in crate::sim) use state::caches;
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;

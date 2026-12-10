@@ -2,24 +2,24 @@
 
 use super::{BARBARIANS, Simulation, percent_of};
 
-pub(super) const TURN_LIMIT: i32 = 540;
+pub(in crate::sim) const TURN_LIMIT: i32 = 540;
 /// Percent of the world's land and of its people that dominates it.
-pub(super) const DOMINATION_PERCENT: i64 = 66;
+pub(in crate::sim) const DOMINATION_PERCENT: i64 = 66;
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct NationScore {
-    pub(super) units_built: i32,
-    pub(super) units_killed: i32,
+pub(in crate::sim) struct NationScore {
+    pub(in crate::sim) units_built: i32,
+    pub(in crate::sim) units_killed: i32,
     /// Freeciv achievement rule names are stable save identities; the source
     /// supports up to 40 configured achievements.
-    pub(super) achievements: std::collections::BTreeSet<String>,
+    pub(in crate::sim) achievements: std::collections::BTreeSet<String>,
     /// Freeciv refreshes score.culture, literacy and the cached score inputs
     /// at begin_turn, then reads them after the player phase. Keep those
     /// boundary values across saves made mid-turn.
-    pub(super) score_culture: i64,
-    pub(super) score_literacy: i32,
+    pub(in crate::sim) score_culture: i64,
+    pub(in crate::sim) score_literacy: i32,
     /// Points scored on every turn so far, summed by `ScorePart`.
-    pub(super) totals: [i64; 4],
+    pub(in crate::sim) totals: [i64; 4],
     /// One record for each turn scored, oldest first.
     pub history: Vec<HistoryRecord>,
 }
@@ -35,7 +35,7 @@ pub struct HistoryRecord {
 impl Simulation {
     /// Rebuild the subset of Freeciv's begin-turn score cache consumed by
     /// culture victory and the Literate achievement.
-    pub(super) fn refresh_score_snapshot(&mut self) {
+    pub(in crate::sim) fn refresh_score_snapshot(&mut self) {
         for owner in 0..self.players.len() {
             let culture = self.civilization_culture(owner);
             let literacy = self.literacy_score(owner);
@@ -46,7 +46,7 @@ impl Simulation {
 
     /// Port of common/achievements.c::get_literacy over the inputs built by
     /// server/score.c::calc_civ_score.
-    pub(super) fn literacy_score(&self, owner: usize) -> i32 {
+    pub(in crate::sim) fn literacy_score(&self, owner: usize) -> i32 {
         if owner == BARBARIANS {
             // calc_civ_score initializes these fields, then returns early for
             // barbarian players.
@@ -70,7 +70,7 @@ impl Simulation {
     /// What `owner` scores this turn, as Civ III counts it: happy citizens
     /// twice, other citizens once, territory and future technology, all
     /// multiplied by the difficulty level.
-    pub(super) fn turn_score_parts(&self, owner: usize) -> [i64; 4] {
+    pub(in crate::sim) fn turn_score_parts(&self, owner: usize) -> [i64; 4] {
         let (mut happy, mut others) = (0, 0);
         for city in self.cities_owned_by(owner) {
             let luxury = self.city_forecast(city).luxury;
@@ -109,7 +109,7 @@ impl Simulation {
     }
 
     /// Adds this turn to every nation's running score and history.
-    pub(super) fn record_turn_score(&mut self) {
+    pub(in crate::sim) fn record_turn_score(&mut self) {
         let year = self.year;
         for owner in 0..self.players.len() {
             if owner == BARBARIANS {
@@ -179,7 +179,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn check_domination_victory(&mut self) -> bool {
+    pub(in crate::sim) fn check_domination_victory(&mut self) -> bool {
         if !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::Domination) {
             return false;
         }
@@ -199,7 +199,7 @@ impl Simulation {
         winner.is_some()
     }
 
-    pub(super) fn check_turn_limit(&mut self) -> bool {
+    pub(in crate::sim) fn check_turn_limit(&mut self) -> bool {
         if self.turn > TURN_LIMIT {
             let (winner, score) = self.score_standings()[0];
             self.finish_game(

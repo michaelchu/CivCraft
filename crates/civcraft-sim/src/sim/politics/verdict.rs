@@ -40,7 +40,7 @@ pub struct VerdictView {
 
 impl Simulation {
     /// Ends the game, unless it has ended already.
-    pub(super) fn finish_game(
+    pub(in crate::sim) fn finish_game(
         &mut self,
         kind: VictoryKind,
         winner: Option<usize>,
@@ -52,7 +52,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn retire(&mut self) -> bool {
+    pub(in crate::sim) fn retire(&mut self) -> bool {
         let ends = self.game_over.is_none();
         self.finish_game(VictoryKind::Retired, None, "You have retired.".to_owned());
         ends

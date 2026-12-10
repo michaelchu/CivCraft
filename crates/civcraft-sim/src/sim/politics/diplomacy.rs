@@ -381,7 +381,7 @@ impl TreatyOffer {
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) enum WarReason {
+pub(in crate::sim) enum WarReason {
     Spoils,
     Hatred,
     Excuse,
@@ -391,12 +391,12 @@ pub(super) enum WarReason {
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct WarPlan {
-    pub(super) countdown: i32,
-    pub(super) reason: WarReason,
-    pub(super) objective: Option<WarObjective>,
+pub(in crate::sim) struct WarPlan {
+    pub(in crate::sim) countdown: i32,
+    pub(in crate::sim) reason: WarReason,
+    pub(in crate::sim) objective: Option<WarObjective>,
     #[serde(default)]
-    pub(super) readiness_waited: u16,
+    pub(in crate::sim) readiness_waited: u16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -423,19 +423,19 @@ fn aggression_war_threshold(value: i32) -> i32 {
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-pub(super) struct DiplomaticIntel {
+pub(in crate::sim) struct DiplomaticIntel {
     allied_with_enemy: Option<usize>,
     at_war_with_ally: Option<usize>,
     allied_with_ally: Option<usize>,
 }
 
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct DiplomaticMemory {
-    pub(super) spam: i32,
-    pub(super) asked_peace: i32,
+pub(in crate::sim) struct DiplomaticMemory {
+    pub(in crate::sim) spam: i32,
+    pub(in crate::sim) asked_peace: i32,
     #[serde(default)]
-    pub(super) asked_clause_after: i32,
-    pub(super) strongest_pact: Pact,
+    pub(in crate::sim) asked_clause_after: i32,
+    pub(in crate::sim) strongest_pact: Pact,
 }
 
 impl DiplomaticMemory {
@@ -452,7 +452,7 @@ impl DiplomaticMemory {
 // currently grant a casus belli for that action.
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
-pub(super) enum DiplomaticIncident {
+pub(in crate::sim) enum DiplomaticIncident {
     Snooping,
     Theft,
     UnitWeakening,
@@ -467,12 +467,12 @@ pub(super) enum DiplomaticIncident {
 }
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct Relation {
-    pub(super) pact: Pact,
-    pub(super) first_contact: Option<i32>,
+pub(in crate::sim) struct Relation {
+    pub(in crate::sim) pact: Pact,
+    pub(in crate::sim) first_contact: Option<i32>,
     cause_until: [i32; 2],
-    pub(super) trust: [i32; 2],
-    pub(super) offer: Option<TreatyOffer>,
+    pub(in crate::sim) trust: [i32; 2],
+    pub(in crate::sim) offer: Option<TreatyOffer>,
     embassy: [bool; 2],
     #[serde(default)]
     spy: [Option<espionage::SpyAsset>; 2],
@@ -484,10 +484,10 @@ pub(super) struct Relation {
     offer_after: i32,
     /// Turn the current war began, if it began by a recorded transition.
     #[serde(default)]
-    pub(super) war_since: Option<i32>,
+    pub(in crate::sim) war_since: Option<i32>,
     /// Nation that declared the current war; `None` for a war it was drawn into.
     #[serde(default)]
-    pub(super) war_aggressor: Option<usize>,
+    pub(in crate::sim) war_aggressor: Option<usize>,
 }
 
 impl crate::sim::diplomacy::DiplomacyState {
@@ -550,7 +550,7 @@ impl Simulation {
     }
 
     /// Whether an embassy or planted spy tells `owner` of `other`'s dealings.
-    pub(super) fn informed_about(&self, owner: usize, other: usize) -> bool {
+    pub(in crate::sim) fn informed_about(&self, owner: usize, other: usize) -> bool {
         self.has_embassy(owner, other)
             || self
                 .diplomacy
@@ -559,15 +559,15 @@ impl Simulation {
                 .is_some_and(|relation| relation.spy[usize::from(owner > other)].is_some())
     }
 
-    pub(super) fn grant_scenario_embassy(&mut self, holder: usize, host: usize) {
+    pub(in crate::sim) fn grant_scenario_embassy(&mut self, holder: usize, host: usize) {
         self.scenario_contact_mut(holder, host).embassy[usize::from(holder > host)] = true;
     }
 
-    pub(super) fn relation_key(a: usize, b: usize) -> (usize, usize) {
+    pub(in crate::sim) fn relation_key(a: usize, b: usize) -> (usize, usize) {
         DiplomacyState::relation_key(a, b)
     }
 
-    pub(super) fn record_diplomatic_incident(
+    pub(in crate::sim) fn record_diplomatic_incident(
         &mut self,
         violator: usize,
         victim: Option<usize>,
@@ -674,7 +674,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn record_provocation(&mut self, victim: usize, offender: usize) {
+    pub(in crate::sim) fn record_provocation(&mut self, victim: usize, offender: usize) {
         if victim != offender && victim != BARBARIANS && offender != BARBARIANS {
             self.initialize_diplomatic_contact(victim, offender);
             let relation = self
@@ -710,7 +710,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn action_success_casus_belli(
+    pub(in crate::sim) fn action_success_casus_belli(
         &mut self,
         actor: &Unit,
         action: &str,
@@ -729,7 +729,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn action_caught_casus_belli(
+    pub(in crate::sim) fn action_caught_casus_belli(
         &mut self,
         actor: &Unit,
         action: &str,
@@ -772,14 +772,14 @@ impl Simulation {
         }
     }
 
-    pub(super) fn begin_diplomatic_phase(&mut self) {
+    pub(in crate::sim) fn begin_diplomatic_phase(&mut self) {
         // daidata.c runs phase-begin love against the preceding intelligence,
         // then refreshes intelligence before unit activities progress.
         self.advance_ai_love();
         self.refresh_diplomatic_intelligence();
     }
 
-    pub(super) fn run_begin_phase_diplomacy(&mut self) {
+    pub(in crate::sim) fn run_begin_phase_diplomacy(&mut self) {
         // srv_main.c:begin_phase runs each player's complete diplomacy action
         // pass after unit activities and revolutions, before unit planning.
         for owner in self.campaign_civilizations() {
@@ -788,7 +788,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn treaty_blocks_move(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn treaty_blocks_move(&self, unit: &Unit, x: i32, y: i32) -> bool {
         let blocked = |owner| {
             !self.diplomacy.military_access(unit.owner, owner) && !self.at_war(unit.owner, owner)
         };

@@ -2,7 +2,7 @@
 use super::{Pact, Simulation, TreatyOffer, VassalKind, VassalTerms, policy};
 
 impl Simulation {
-    pub(in crate::sim::diplomacy) fn ai_accepts_vassalage(
+    pub(in crate::sim::politics::diplomacy) fn ai_accepts_vassalage(
         &self,
         a: usize,
         b: usize,
@@ -52,7 +52,10 @@ impl Simulation {
     /// Consider both submitting and requesting an enemy's surrender before
     /// routine peace offers can remove the reason for capitulation. The same
     /// legality and valuation apply in either player-slot ordering.
-    pub(in crate::sim::diplomacy) fn advance_vassal_negotiations_for(&mut self, owner: usize) {
+    pub(in crate::sim::politics::diplomacy) fn advance_vassal_negotiations_for(
+        &mut self,
+        owner: usize,
+    ) {
         self.advance_vassal_offers_for(owner);
         if owner >= self.civilization_count
             || !self.players[owner].ai
@@ -68,7 +71,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim::diplomacy) fn advance_vassal_offers_for(&mut self, vassal: usize) {
+    pub(in crate::sim::politics::diplomacy) fn advance_vassal_offers_for(&mut self, vassal: usize) {
         if vassal >= self.civilization_count
             || !self.players[vassal].ai
             || self.vassal_master(vassal).is_some()

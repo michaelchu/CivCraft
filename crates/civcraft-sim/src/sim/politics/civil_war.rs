@@ -9,7 +9,7 @@ use crate::rules::engine_rules::RulesetData;
 impl Simulation {
     /// Civ III: Conquests does not trigger Freeciv capital-loss civil war splits.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn capital_loss_triggers_civil_war(&mut self, _owner: usize) -> bool {
+    pub(in crate::sim) fn capital_loss_triggers_civil_war(&mut self, _owner: usize) -> bool {
         false
     }
 
@@ -45,7 +45,7 @@ impl Simulation {
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn split_civil_war(&mut self, owner: usize) {
+    pub(in crate::sim) fn split_civil_war(&mut self, owner: usize) {
         let settings = crate::rules::engine_rules::CivilWarRulesetSettings::CAMPAIGN;
         let normal_player_count = self.players.len().saturating_sub(1);
         let playable_nations = crate::rules::civilizations::all().len();
@@ -216,7 +216,7 @@ impl Simulation {
             .any(|unit| unit.owner == owner && super::native_unit_rules::get(unit.kind).game_loss)
     }
 
-    pub(super) fn resolve_split_stacks(&mut self, original: usize, rebel: usize) {
+    pub(in crate::sim) fn resolve_split_stacks(&mut self, original: usize, rebel: usize) {
         let mut relocations = Vec::new();
         for unit in &self.units {
             if unit.owner != rebel && unit.owner != original {

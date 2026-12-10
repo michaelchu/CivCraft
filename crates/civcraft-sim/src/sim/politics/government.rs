@@ -36,10 +36,10 @@ impl<'de> serde::Deserialize<'de> for Government {
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct GovernmentAdvisorCache {
-    pub(super) evaluated_turn: i32,
-    pub(super) next_evaluation: i32,
-    pub(super) scores: Vec<f64>,
+pub(in crate::sim) struct GovernmentAdvisorCache {
+    pub(in crate::sim) evaluated_turn: i32,
+    pub(in crate::sim) next_evaluation: i32,
+    pub(in crate::sim) scores: Vec<f64>,
 }
 
 #[allow(dead_code)]
@@ -126,11 +126,11 @@ impl Government {
         self.base_effect(EffectKind::MaxRates)
     }
 
-    pub(super) fn empire_size(self) -> i32 {
+    pub(in crate::sim) fn empire_size(self) -> i32 {
         self.base_effect(EffectKind::EmpireSizeBase)
     }
 
-    pub(super) fn civil_war_chance(self) -> i32 {
+    pub(in crate::sim) fn civil_war_chance(self) -> i32 {
         self.base_effect(EffectKind::CivilWarChance)
     }
 
@@ -159,7 +159,7 @@ impl Simulation {
             && self.has_tech(owner, Tech::NATIONALISM)
     }
 
-    pub(super) fn mobilize(&mut self, owner: usize) -> bool {
+    pub(in crate::sim) fn mobilize(&mut self, owner: usize) -> bool {
         if !self.can_mobilize(owner) {
             return false;
         }
@@ -168,7 +168,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn government_center_distance(&self, city: &City) -> Option<i32> {
+    pub(in crate::sim) fn government_center_distance(&self, city: &City) -> Option<i32> {
         let communism = self.players[city.owner].government == Government::COMMUNISM;
         let is_center = |candidate: &City| {
             candidate.has_building(Building::PALACE)
@@ -187,7 +187,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn government_output_waste(
+    pub(in crate::sim) fn government_output_waste(
         &self,
         city: &City,
         shields: i32,
@@ -203,7 +203,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn government_output_waste_under(
+    pub(in crate::sim) fn government_output_waste_under(
         &self,
         city: &City,
         shields: i32,
@@ -217,7 +217,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn has_active_wonder(&self, owner: usize, building: Building) -> bool {
+    pub(in crate::sim) fn has_active_wonder(&self, owner: usize, building: Building) -> bool {
         self.cities.iter().any(|city| {
             city.owner == owner
                 && city.has_building(building)
@@ -225,7 +225,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn handle_government_tech_loss(&mut self, owner: usize, lost: Tech) {
+    pub(in crate::sim) fn handle_government_tech_loss(&mut self, owner: usize, lost: Tech) {
         let player = &self.players[owner];
         let current = player.government;
         let pending = player.revolution_target;
@@ -251,7 +251,10 @@ impl Simulation {
         }
     }
 
-    pub(super) fn random_available_government(&mut self, owner: usize) -> Option<Government> {
+    pub(in crate::sim) fn random_available_government(
+        &mut self,
+        owner: usize,
+    ) -> Option<Government> {
         let available: Vec<_> = Government::targets()
             .iter()
             .copied()
@@ -261,7 +264,7 @@ impl Simulation {
     }
 
     #[cfg(any(test, feature = "scenarios"))]
-    pub(super) fn set_scenario_government(&mut self, owner: usize, government: Government) {
+    pub(in crate::sim) fn set_scenario_government(&mut self, owner: usize, government: Government) {
         assert!(
             Government::targets().contains(&government)
                 && self.government_requirements_met(owner, government),
@@ -291,7 +294,7 @@ impl Simulation {
             .is_none_or(|technology| self.has_tech(owner, technology))
     }
 
-    pub(super) fn change_government(&mut self, owner: usize, target: Government) -> bool {
+    pub(in crate::sim) fn change_government(&mut self, owner: usize, target: Government) -> bool {
         if !self.can_change_government(owner, target) {
             return false;
         }
@@ -319,7 +322,7 @@ impl Simulation {
                 .any(|&target| self.can_change_government(owner, target))
     }
 
-    pub(super) fn begin_revolution(&mut self, owner: usize) -> bool {
+    pub(in crate::sim) fn begin_revolution(&mut self, owner: usize) -> bool {
         if !self.can_revolt(owner) {
             return false;
         }
@@ -434,7 +437,7 @@ impl Simulation {
         self.rand_below(max_turns) + 1
     }
 
-    pub(super) fn finish_revolutions(&mut self) {
+    pub(in crate::sim) fn finish_revolutions(&mut self) {
         // city_refresh_for_player() has no cached-output equivalent here:
         // city forecasts read government and rates directly. Freeciv's worker
         // auto-arrangement is conditional on a city-radius tile-count change,

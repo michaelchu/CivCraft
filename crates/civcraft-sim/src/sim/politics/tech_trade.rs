@@ -15,7 +15,10 @@ impl Simulation {
     /// the campaign's resolved chance (currently Freeciv's default of zero).
     /// Keep the draw here so successful trades preserve the shared gameplay
     /// random stream.
-    pub(super) fn technology_transfer_succeeds(&mut self, receiver_loss_chance: i32) -> bool {
+    pub(in crate::sim) fn technology_transfer_succeeds(
+        &mut self,
+        receiver_loss_chance: i32,
+    ) -> bool {
         self.rand_below(100) >= receiver_loss_chance.clamp(0, 100)
     }
 
@@ -126,11 +129,16 @@ impl Simulation {
         (3 * bulbs + want) / 2
     }
 
-    pub(super) fn tech_sell_price(&self, seller: usize, buyer: usize, tech: Tech) -> Option<i32> {
+    pub(in crate::sim) fn tech_sell_price(
+        &self,
+        seller: usize,
+        buyer: usize,
+        tech: Tech,
+    ) -> Option<i32> {
         self.tech_sell_price_with_advisor(seller, buyer, tech, true)
     }
 
-    pub(super) fn tech_sell_price_with_advisor(
+    pub(in crate::sim) fn tech_sell_price_with_advisor(
         &self,
         seller: usize,
         buyer: usize,
@@ -141,7 +149,7 @@ impl Simulation {
             .and_then(|(price, danger)| (!danger).then_some(price))
     }
 
-    pub(super) fn tech_trade_quote(
+    pub(in crate::sim) fn tech_trade_quote(
         &self,
         seller: usize,
         buyer: usize,
@@ -192,7 +200,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn ai_treaty_clause_balance(
+    pub(in crate::sim) fn ai_treaty_clause_balance(
         &self,
         owner: usize,
         other: usize,
@@ -281,7 +289,7 @@ impl Simulation {
         ))
     }
 
-    pub(super) fn ai_treaty_map_clause_value(
+    pub(in crate::sim) fn ai_treaty_map_clause_value(
         &self,
         owner: usize,
         other: usize,
@@ -332,7 +340,7 @@ impl Simulation {
         love_limit.min(-base_cost)
     }
 
-    pub(super) fn ai_accepts_treaty_exchange(
+    pub(in crate::sim) fn ai_accepts_treaty_exchange(
         &self,
         a: usize,
         b: usize,
