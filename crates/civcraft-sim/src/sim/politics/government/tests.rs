@@ -1,6 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Command, Pact, Terrain, UnitKind};
+use super::super::{Command, HUMAN, Pact, Terrain, UnitKind};
 use super::*;
 
 #[test]
@@ -270,6 +270,28 @@ fn a_new_government_keeps_the_rates_because_none_caps_them() {
 
     assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
     assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
+}
+
+/// The rate cap follows control (Freeciv `is_human`), the announcement
+/// follows the viewer: an AI-controlled viewer seat still hears of it.
+#[test]
+fn an_ai_controlled_viewer_still_hears_of_its_new_government() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.enable_all_civilizations_as_ai();
+    game.players[HUMAN].government = Government::during_revolution();
+    game.players[HUMAN].revolution_target = Some(Government::DESPOTISM);
+    game.players[HUMAN].revolution_turn = Some(game.turn);
+    game.players[HUMAN].rates = [20, 80, 0];
+
+    game.finish_revolutions();
+
+    assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
+    assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
+    assert!(
+        game.events()
+            .iter()
+            .any(|event| event == "Despotism is now your government.")
+    );
 }
 
 #[test]
