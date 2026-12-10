@@ -247,10 +247,10 @@ impl Simulation {
                 .any(|(x, y)| self.pf_native_tile(kind, x, y))
     }
 
-    fn offensive_can_attack(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        kind.stats().attack > 0
-            && (self.pf_native_tile(kind, x, y)
-                || kind.is_naval() && !matches!(kind, UnitKind::Galley | UnitKind::Submarine))
+    /// The PF/executor destination rule (`pf_attack_destination_possible`)
+    /// for a unit with an attack.
+    pub(in crate::sim) fn offensive_can_attack(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+        kind.attack_strength() > 0 && self.pf_attack_destination_possible(kind, x, y)
     }
 
     /// daiunit.c:find_beachhead; strict lower movement cost retains the
@@ -511,9 +511,7 @@ impl Simulation {
                     kind.has_marine_attack(),
                     kind.is_naval(),
                     caps.one_attack,
-                    kind.is_naval()
-                        && !matches!(kind, UnitKind::Galley | UnitKind::Submarine)
-                        && kind.attack_strength() > 0,
+                    super::native_unit_rules::can_attack_non_native(kind),
                     kind.can_attack_aircraft(),
                 );
                 let threshold = if missing.is_empty() {

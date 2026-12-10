@@ -1238,10 +1238,9 @@ impl Simulation {
                     MoveResult::Blocked
                 };
             }
-            // Sea-class warships may attack a non-native tile without entering it.
-            None if unit.kind.is_naval()
-                && unit.kind != UnitKind::Submarine
-                && unit.kind.is_military()
+            // Units that may attack non-native tiles (Sea-class warships;
+            // `can_attack_non_native`) attack without entering the tile.
+            None if super::native_unit_rules::can_attack_non_native(unit.kind)
                 && self.best_defender_id(&unit, nx, ny).is_some() =>
             {
                 MovementRules::campaign().move_fragments()
@@ -1262,7 +1261,6 @@ impl Simulation {
             }
             if self.unit_attack_strength(&unit) <= 0
                 || unit.kind.is_nuclear_weapon()
-                || (unit.kind == UnitKind::Submarine && !self.tile(nx, ny).terrain.is_water())
                 || (unit.transport.is_some()
                     && !(unit.kind.is_missile() || unit.kind.has_marine_attack()))
             {

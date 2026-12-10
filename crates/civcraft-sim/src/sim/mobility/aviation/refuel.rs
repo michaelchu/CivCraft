@@ -235,6 +235,7 @@ mod tests {
                 "agents/ai/planning.rs",
                 include_str!("../../agents/ai/planning.rs"),
             ),
+            ("pf_actions.rs", include_str!("../pf_actions.rs")),
         ] {
             for copy in [
                 "Airstrip | Base::Airbase",

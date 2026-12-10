@@ -4,7 +4,7 @@ mod cache;
 pub(in crate::sim) use cache::MovementCache;
 
 use super::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
-use super::{Base, Simulation, Tile, Unit, UnitKind};
+use super::{Simulation, Tile, Unit, UnitKind};
 
 impl UnitKind {
     // IgZOC and absence of UCF_ZOC are separate native exemptions.
@@ -177,33 +177,36 @@ impl Simulation {
         self.has_main_sight_at(observer, x, y)
     }
 
+    /// `common/aicore/pf_tools.c::pf_attack_possible`, decided by the combat
+    /// executor's own rules: the destination test (`attack_destination_allowed`
+    /// plus an attack action, i.e. `can_attack_non_native`) and, for a seen
+    /// stack, the executor's whole-stack reachability policy
+    /// (`physical_attack_stack_allowed_for_kind`: target classes, native
+    /// bases, cities, `unreachable_protects` and NeverProtects).
     fn pf_attack_possible(&self, kind: UnitKind, owner: usize, x: i32, y: i32, seen: bool) -> bool {
-        // can_attack_non_native checks actual action capabilities as well
-        // as Sea's flag. Carrier attack0 does NOT permit shore attacks,
-        // even though the PF default flags can attack native sea targets.
-        let shore = kind.is_naval()
-            && !matches!(kind, UnitKind::Galley | UnitKind::Submarine)
-            && kind.attack_strength() > 0;
-        if !shore && !self.pf_native_tile(kind, x, y) {
+        if !self.pf_attack_destination_possible(kind, x, y) {
             return false;
         }
         if !seen {
             return true;
         }
-        let city = self
-            .city_at_cached(x, y)
-            .is_some_and(|city| owner != city.owner);
         if self.any_unit_at(x, y, |unit| !self.at_war(owner, unit.owner)) {
             return false;
         }
-        self.any_unit_at(x, y, |unit| {
-            let native_base = unit.kind.is_aircraft()
-                && matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase));
-            !unit.kind.unit_class().is_unreachable()
-                || kind.can_attack_aircraft()
-                || native_base
-                || city
-        })
+        self.physical_attack_stack_allowed_for_kind(kind, x, y)
+    }
+
+    /// Freeciv `can_attack_non_native(utype) || is_native_tile(utype, ptile)`
+    /// with the executor's nativity and class flags. A zero-attack unit
+    /// (Carrier) has no attack action, so it cannot shore-attack.
+    pub(in crate::sim) fn pf_attack_destination_possible(
+        &self,
+        kind: UnitKind,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        self.combat_unit_is_native_at(kind, x, y)
+            || super::native_unit_rules::can_attack_non_native(kind)
     }
 
     pub(in crate::sim) fn pf_default_action(
@@ -299,6 +302,10 @@ impl Simulation {
         }
     }
 
+    /// Whether `enemy` can physically attack a `target` unit at `(x, y)`, as
+    /// AI danger and hunting predict it: the enemy can launch an attack from
+    /// where it stands, and the executor's per-defender rule
+    /// (`attack_physically_possible`) allows the target.
     pub(in crate::sim) fn pf_physical_attack(
         &self,
         enemy: &Unit,
@@ -306,20 +313,9 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        if enemy.kind.attack_strength() <= 0
-            || !self.pf_action_step_possible(enemy, PfAction::Attack)
-        {
-            return false;
-        }
-        let shore =
-            enemy.kind.is_naval() && !matches!(enemy.kind, UnitKind::Submarine | UnitKind::Galley);
-        if !shore && !self.pf_native_tile(enemy.kind, x, y) {
-            return false;
-        }
-        !target.is_aircraft()
-            || enemy.kind.can_attack_aircraft()
-            || self.any_city_at_cached(x, y)
-            || matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase))
+        enemy.kind.attack_strength() > 0
+            && self.pf_action_step_possible(enemy, PfAction::Attack)
+            && self.attack_physically_possible(enemy.kind, target, x, y)
     }
 
     pub(in crate::sim) fn pf_action_move_cost(kind: UnitKind, action: PfAction, rate: i32) -> i32 {
@@ -341,8 +337,144 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::super::movement_rules::{RoadMoveMode, RoadType};
-    use super::super::{HUMAN, Terrain};
+    use super::super::{Base, HUMAN, Terrain};
     use super::*;
+
+    /// AI and PF attack predictions read the executor's rules, so for every
+    /// attacker that can make a move-attack, each target class and each kind
+    /// of destination (open land, an airbase, open sea, an enemy city), they
+    /// agree with what the move executor actually does. A hand-written copy
+    /// (say `is_naval() && !matches!(Galley | Submarine)`, or an
+    /// `Airstrip | Airbase` list) disagrees on at least one cell.
+    #[test]
+    fn ai_and_pf_attack_legality_agree_with_the_executor() {
+        use crate::sim::{MoveResult, Pact};
+        let source = (10, 20);
+        let target = (11, 20);
+        let mut base = Simulation::flat_world(Terrain::Grassland);
+        let direction = (0..8)
+            .find(|&d| base.map_wrap.eight_way_neighbor(source.0, source.1, d) == Some(target))
+            .unwrap();
+        base.sign_pact(HUMAN, 1, Pact::War);
+        for x in 8..16 {
+            for y in 16..25 {
+                base.tile_mut(x, y).known_by.set(HUMAN, true);
+            }
+        }
+        let attackers: Vec<_> = UnitKind::all()
+            .filter(|kind| {
+                kind.attack_strength() > 0
+                    && !kind.is_nuclear_weapon()
+                    && !kind.is_fixed_wing_aircraft()
+                    && *kind != UnitKind::Army
+            })
+            .collect();
+        let defenders = [
+            UnitKind::Warrior,
+            UnitKind::Worker,
+            UnitKind::Galley,
+            UnitKind::Destroyer,
+            UnitKind::Submarine,
+            UnitKind::Carrier,
+            UnitKind::Helicopter,
+            UnitKind::CruiseMissile,
+        ];
+        #[derive(Clone, Copy, Debug)]
+        enum Destination {
+            Land,
+            Airbase,
+            Sea,
+            City,
+        }
+        let mut disagreements = Vec::new();
+        let mut outcomes = std::collections::HashMap::new();
+        for destination in [
+            Destination::Land,
+            Destination::Airbase,
+            Destination::Sea,
+            Destination::City,
+        ] {
+            let mut world = base.clone();
+            match destination {
+                Destination::Land => {}
+                Destination::Airbase => {
+                    world.tile_mut(target.0, target.1).base = Some(Base::Airbase)
+                }
+                Destination::Sea => world.tile_mut(target.0, target.1).terrain = Terrain::Sea,
+                Destination::City => {
+                    world.create_city(1, target.0, target.1);
+                }
+            }
+            for &attacker in &attackers {
+                let mut staged = world.clone();
+                if attacker.is_naval() {
+                    staged.tile_mut(source.0, source.1).terrain = Terrain::Sea;
+                }
+                if !staged.pf_native_tile(attacker, source.0, source.1) {
+                    continue;
+                }
+                let attacker_id = staged.spawn_unit(HUMAN, attacker, source.0, source.1);
+                for defender in defenders {
+                    // Skip placements the game never produces: a unit off its
+                    // native terrain, or a ship in this inland city.
+                    let placeable = if matches!(destination, Destination::City) {
+                        !defender.is_naval()
+                    } else {
+                        staged.pf_native_tile(defender, target.0, target.1)
+                    };
+                    if !placeable {
+                        continue;
+                    }
+                    let mut game = staged.clone();
+                    let defender_id = game.spawn_unit(1, defender, target.0, target.1);
+                    let actor = game.unit_by_id(attacker_id).unwrap().clone();
+                    let pf = game.pf_action_step_possible(&actor, PfAction::Attack)
+                        && game.pf_default_action(attacker, HUMAN, target, true, true, true)
+                            == PfAction::Attack;
+                    let danger = game.pf_physical_attack(&actor, defender, target.0, target.1);
+                    let offense = game.offensive_can_attack(attacker, target.0, target.1);
+                    let result = game.try_move_unit(attacker_id, direction);
+                    let executed = result == MoveResult::Fought
+                        || (result == MoveResult::Moved && game.unit_by_id(defender_id).is_none());
+                    outcomes.insert((attacker, defender, format!("{destination:?}")), executed);
+                    if pf != executed || danger != executed || (executed && !offense) {
+                        disagreements.push(format!(
+                            "{} vs {} on {destination:?}: executor {result:?}, pf {pf}, \
+                             danger {danger}, offense {offense}",
+                            attacker.name(),
+                            defender.name(),
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
+        // Cells the old hand-written copies got wrong, pinned to the executor:
+        // a Galley may shore-attack (Sea/Trireme `AttackNonNative`), the
+        // Submarine may not (`Only_Native_Attack`), and air-type targets
+        // (Helicopter, Cruise Missile) are reachable without `AttackAir` only
+        // in a city or on a base native to their class.
+        for (attacker, defender, destination, expected) in [
+            (UnitKind::Galley, UnitKind::Warrior, "Land", true),
+            (UnitKind::Battleship, UnitKind::Warrior, "Land", true),
+            (UnitKind::Submarine, UnitKind::Warrior, "Land", false),
+            (UnitKind::NuclearSubmarine, UnitKind::Warrior, "Land", true),
+            (UnitKind::Warrior, UnitKind::CruiseMissile, "Land", false),
+            (UnitKind::Warrior, UnitKind::CruiseMissile, "Airbase", true),
+            (UnitKind::Warrior, UnitKind::Helicopter, "Land", false),
+            (UnitKind::Warrior, UnitKind::Helicopter, "Airbase", true),
+            (UnitKind::Warrior, UnitKind::Helicopter, "City", true),
+        ] {
+            assert_eq!(
+                outcomes.get(&(attacker, defender, destination.to_owned())),
+                Some(&expected),
+                "{} vs {} on {destination}",
+                attacker.name(),
+                defender.name()
+            );
+        }
+        assert!(outcomes.len() > 500, "{} cells", outcomes.len());
+    }
 
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]

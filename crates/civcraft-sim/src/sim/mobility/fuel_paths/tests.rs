@@ -208,10 +208,12 @@ fn initialized_action_nodes_retain_native_cached_endpoints_when_the_live_stack_c
     let target = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(target.0, target.1).terrain = Terrain::Sea;
     let ship = sim.spawn_unit(1, UnitKind::Carrier, target.0, target.1);
-    sim.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
+    let fighter = sim.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
+    assert!(sim.board_specific_ship(fighter, ship));
     let mut cached = FuelPaths::new(&sim, &plane, true).unwrap();
     assert!(cached.initialize(&sim, Simulation::idx(target.0, target.1)));
-    sim.units.retain(|unit| unit.id != ship);
+    sim.units
+        .retain(|unit| unit.id != ship && unit.id != fighter);
     let mut fresh = FuelPaths::new(&sim, &plane, true).unwrap();
     assert_eq!(fresh.movement_cost(&sim, target.0, target.1), None);
     let index = Simulation::idx(target.0, target.1);
@@ -230,8 +232,14 @@ fn initialized_action_nodes_retain_native_cached_endpoints_when_the_live_stack_c
     );
 }
 
+/// The PF attack test follows the combat executor's stack rule
+/// (`physical_attack_stack_allowed`): a Fighter aboard the enemy Carrier is
+/// transported and does not shield it, while a Fighter standing on the tile
+/// is unreachable to a Bomber and, under C2C3 `unreachable_protects`, does.
+/// This test used to expect a loose Fighter not to shield the ship, which the
+/// executor (and Freeciv `pf_attack_possible`) never allowed.
 #[test]
-fn full_allied_carrier_is_a_possible_refuel_point_and_unreachable_aircraft_do_not_shield_a_ship() {
+fn full_allied_carrier_is_a_possible_refuel_point_and_only_loose_aircraft_shield_a_ship() {
     let mut sim = world();
     sim.sign_pact(HUMAN, 1, Pact::War);
     sim.tile_mut(10, 20).terrain = Terrain::Sea;
@@ -252,10 +260,17 @@ fn full_allied_carrier_is_a_possible_refuel_point_and_unreachable_aircraft_do_no
     let target = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(target.0, target.1).terrain = Terrain::Sea;
     let ship = sim.spawn_unit(1, UnitKind::Carrier, target.0, target.1);
-    sim.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
-    assert_eq!(map.attack_at(&sim, target.0, target.1, true), Ok(true));
-    sim.units.retain(|unit| unit.id != ship);
+    let fighter = sim.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
+    let loose = sim.unit_by_id(fighter).unwrap().clone();
+    let bomber = sim.unit_by_id(plane.id).unwrap().clone();
+    assert!(!sim.physical_attack_stack_allowed(&bomber, target.0, target.1));
     assert_eq!(map.attack_at(&sim, target.0, target.1, true), Err(()));
+    assert!(sim.board_specific_ship(loose.id, ship));
+    assert!(sim.physical_attack_stack_allowed(&bomber, target.0, target.1));
+    assert_eq!(map.attack_at(&sim, target.0, target.1, true), Ok(true));
+    sim.units
+        .retain(|unit| unit.id != ship && unit.id != fighter);
+    assert_eq!(map.attack_at(&sim, target.0, target.1, true), Ok(false));
 }
 
 #[test]

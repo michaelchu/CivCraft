@@ -321,7 +321,7 @@ impl Simulation {
             .expect("campaign C2C3 combat-bonus total fits in i32")
     }
 
-    fn combat_unit_is_native_at(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn combat_unit_is_native_at(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
     }
 
@@ -378,33 +378,68 @@ impl Simulation {
         })
     }
 
+    /// The destination half of `unit_attack_unit_at_tile_result`: the target
+    /// tile is native to the attacker, or the attacker may attack non-native
+    /// tiles (`can_attack_non_native_hard_reqs`).
+    pub(in crate::sim) fn attack_destination_allowed(
+        &self,
+        attacker: UnitKind,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        self.combat_unit_is_native_at(attacker, x, y)
+            || super::super::native_unit_rules::can_attack_non_native_hard_reqs(attacker)
+    }
+
     fn physical_attack_result(
         &self,
-        attacker: &Unit,
-        defender: &Unit,
+        attacker: UnitKind,
+        defender: UnitKind,
         x: i32,
         y: i32,
     ) -> PhysicalAttackResult {
-        let destination_native = self.combat_unit_is_native_at(attacker.kind, x, y);
-        let capabilities = super::super::native_unit_rules::get(attacker.kind);
-        let (attack_non_native, only_native_attack) = (
-            capabilities
-                .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::AttackNonNative),
-            capabilities.only_native_attack,
-        );
-        if !destination_native && (!attack_non_native || only_native_attack) {
+        if !self.attack_destination_allowed(attacker, x, y) {
             return PhysicalAttackResult::NonNativeTarget;
         }
 
-        if !self.combat_target_reachable(attacker.kind, defender.kind, x, y) {
+        if !self.combat_target_reachable(attacker, defender, x, y) {
             return PhysicalAttackResult::Unreachable;
         }
         PhysicalAttackResult::Allowed
     }
 
+    /// Whether an `attacker` unit type may physically attack one `defender`
+    /// unit type at `(x, y)`: the executor's per-defender rule, shared by AI
+    /// danger and hunter predictions.
+    pub(in crate::sim) fn attack_physically_possible(
+        &self,
+        attacker: UnitKind,
+        defender: UnitKind,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        self.physical_attack_result(attacker, defender, x, y) == PhysicalAttackResult::Allowed
+    }
+
+    /// The executor's whole-stack rule for an attacker type, read by both
+    /// the move executor and the PF default action.
+    pub(in crate::sim) fn physical_attack_stack_allowed_for_kind(
+        &self,
+        attacker: UnitKind,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        self.physical_attack_stack_allowed_with_policy(
+            attacker,
+            x,
+            y,
+            super::super::combat_rules::selected().unreachable_protects,
+        )
+    }
+
     fn physical_attack_stack_allowed_with_policy(
         &self,
-        attacker: &Unit,
+        attacker: UnitKind,
         x: i32,
         y: i32,
         unreachable_protects: bool,
@@ -418,7 +453,7 @@ impl Simulation {
             .filter(|unit| unit.transport.is_none())
         {
             any_untransported_unit = true;
-            let result = self.physical_attack_result(attacker, defender, x, y);
+            let result = self.physical_attack_result(attacker, defender.kind, x, y);
             if unreachable_protects {
                 if result == PhysicalAttackResult::Unreachable
                     && super::super::native_unit_rules::get(defender.kind).never_protects
@@ -454,12 +489,7 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        self.physical_attack_stack_allowed_with_policy(
-            attacker,
-            x,
-            y,
-            super::super::combat_rules::selected().unreachable_protects,
-        )
+        self.physical_attack_stack_allowed_for_kind(attacker.kind, x, y)
     }
 
     pub(in crate::sim) fn combat_action_for_unit(&self, attacker: &Unit) -> &'static str {
@@ -574,8 +604,7 @@ impl Simulation {
             self.at_war(unit.owner, attacker.owner)
                 && (!unit.kind.is_fixed_wing_aircraft() || attacker.kind.is_fixed_wing_aircraft())
                 && self.combat_unit_can_defend_here(unit)
-                && self.physical_attack_result(attacker, unit, x, y)
-                    == PhysicalAttackResult::Allowed
+                && self.attack_physically_possible(attacker.kind, unit.kind, x, y)
         }) {
             let rank = self.defender_rank(attacker, defender, x, y);
             if best_rank.is_none() || best_rank.is_some_and(|current| rank > current) {
@@ -1360,12 +1389,18 @@ mod tests {
         game.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
         let attacker = game.unit_by_id(attacker_id).unwrap().clone();
 
-        assert!(
-            !game.physical_attack_stack_allowed_with_policy(&attacker, target.0, target.1, true)
-        );
-        assert!(
-            game.physical_attack_stack_allowed_with_policy(&attacker, target.0, target.1, false)
-        );
+        assert!(!game.physical_attack_stack_allowed_with_policy(
+            attacker.kind,
+            target.0,
+            target.1,
+            true
+        ));
+        assert!(game.physical_attack_stack_allowed_with_policy(
+            attacker.kind,
+            target.0,
+            target.1,
+            false
+        ));
 
         let transported_fighter = game
             .units
@@ -1373,9 +1408,59 @@ mod tests {
             .find(|unit| unit.kind == UnitKind::Fighter)
             .unwrap();
         transported_fighter.transport = Some(999);
-        assert!(
-            game.physical_attack_stack_allowed_with_policy(&attacker, target.0, target.1, true)
-        );
+        assert!(game.physical_attack_stack_allowed_with_policy(
+            attacker.kind,
+            target.0,
+            target.1,
+            true
+        ));
+    }
+
+    /// AI and PF attack legality hold no private copy of the executor's
+    /// class-flag rules: no hand-picked shore-attack ship list and no
+    /// hardcoded airfield pair. The behavioral matrix lives in
+    /// `pf_actions::tests::ai_and_pf_attack_legality_agree_with_the_executor`.
+    #[test]
+    fn attack_predictions_hold_no_private_copy_of_executor_rules() {
+        let galley_pair = ["UnitKind::Galley | UnitKind::", "Submarine"].concat();
+        let submarine_pair = ["UnitKind::Submarine | UnitKind::", "Galley"].concat();
+        let submarine_check = ["kind != UnitKind::", "Submarine"].concat();
+        let airfields = ["Airstrip | Base::", "Airbase"].concat();
+        for (file, source) in [
+            ("pf_actions.rs", include_str!("../pf_actions.rs")),
+            ("movement.rs", include_str!("../movement.rs")),
+            ("agents/offense.rs", include_str!("../../agents/offense.rs")),
+            (
+                "agents/offense/targeting.rs",
+                include_str!("../../agents/offense/targeting.rs"),
+            ),
+        ] {
+            for copy in [&galley_pair, &submarine_pair, &submarine_check, &airfields] {
+                assert!(!source.contains(copy.as_str()), "{file} copies `{copy}`");
+            }
+        }
+    }
+
+    /// Only `Only_Native_Attack` (Freeciv civ2civ3 [unit_submarine]) stops a
+    /// Sea- or Trireme-class unit from attacking a non-native tile.
+    #[test]
+    fn non_native_attack_reads_class_and_type_flags() {
+        for kind in UnitKind::all() {
+            let capabilities = super::super::super::native_unit_rules::get(kind);
+            assert_eq!(
+                super::super::super::native_unit_rules::can_attack_non_native_hard_reqs(kind),
+                kind.is_naval() && kind != UnitKind::Submarine,
+                "{}",
+                kind.name()
+            );
+            assert_eq!(
+                capabilities.only_native_attack,
+                kind == UnitKind::Submarine,
+                "{}",
+                kind.name()
+            );
+        }
+        assert!(super::super::super::native_unit_rules::can_attack_non_native(UnitKind::Galley));
     }
 
     #[test]

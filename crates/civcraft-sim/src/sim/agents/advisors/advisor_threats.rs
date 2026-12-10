@@ -672,7 +672,7 @@ impl Simulation {
             enemy.veteran_attack_power() * enemy.hp * stats.firepower / ADVISOR_POWER_DIVIDER;
         // Only_Native_Attack cannot attack a land city. Zero-attack
         // occupation carriers still require any protector.
-        if enemy.kind == UnitKind::Submarine {
+        if crate::sim::native_unit_rules::get(enemy.kind).only_native_attack {
             danger = 0;
         }
         danger = danger * 100 / (100 + city_defend_bonus).max(1);

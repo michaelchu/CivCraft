@@ -47,6 +47,23 @@ impl UnitCapabilities {
     }
 }
 
+/// Freeciv `common/movement.c::can_attack_non_native_hard_reqs`: the class
+/// has `AttackNonNative` and the type lacks `Only_Native_Attack`. The combat
+/// executor (`physical_attack_result`) and every AI/PF attack prediction read
+/// this one definition.
+pub(in crate::sim) fn can_attack_non_native_hard_reqs(kind: UnitKind) -> bool {
+    let capabilities = get(kind);
+    capabilities.has_class_flag(UnitClassFlag::AttackNonNative) && !capabilities.only_native_attack
+}
+
+/// Freeciv `can_attack_non_native`: the hard requirements plus an attack
+/// action. CivCraft's Attack action needs attack strength (the move executor
+/// refuses `unit_attack_strength <= 0`), so a zero-attack Carrier cannot
+/// shore-attack even though its class may.
+pub(in crate::sim) fn can_attack_non_native(kind: UnitKind) -> bool {
+    can_attack_non_native_hard_reqs(kind) && kind.attack_strength() > 0
+}
+
 pub(in crate::sim) fn get(kind: UnitKind) -> &'static UnitCapabilities {
     static RULES: OnceLock<Vec<UnitCapabilities>> = OnceLock::new();
     let table = RULES.get_or_init(|| UnitKind::all().map(derive).collect());
@@ -95,6 +112,12 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         ),
         ("Paratroopers", rule.has_capability(Capability::Paradrop)),
         ("Cant_Fortify", kind.has_flag(UnitFlag::CantFortify)),
+        // Freeciv civ2civ3 `units.ruleset` [unit_submarine] flags
+        // "Only_Native_Attack": the Submarine cannot attack a non-native
+        // (land) tile. Conquests PRTO has no such field, so the Freeciv rule
+        // stands (AGENTS.md authority order 3). The Nuclear Submarine has no
+        // civ2civ3 counterpart and keeps ordinary Sea-class shore attacks.
+        ("Only_Native_Attack", kind == UnitKind::Submarine),
     ] {
         if enabled {
             flags.push(name.to_owned());
