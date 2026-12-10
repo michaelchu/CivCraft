@@ -395,7 +395,9 @@ mod tests {
         for tile in &mut game.tiles {
             tile.terrain = Terrain::Grassland;
             tile.known_by = [true; PLAYER_SLOTS].into();
-            tile.visible = true;
+        }
+        for index in 0..game.tiles.len() {
+            game.set_human_visible(index, true);
         }
         let city_position = (10, 20);
         game.create_city(HUMAN, city_position.0, city_position.1);

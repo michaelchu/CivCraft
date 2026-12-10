@@ -11,10 +11,11 @@
 //! both together; [`Simulation::grant_human_sight`] also sets `seen`, because
 //! current sight implies the tile is known.
 //!
-//! The raw fields may still be touched directly only by state/model/terrain.rs
-//! (the struct and its memory-snapshot helpers), this file, io/save.rs (the
-//! serialization owner), sim/ui_review* fixtures and `#[cfg(test)]` code;
-//! `raw_human_view_fields_stay_behind_the_seam` enforces the list.
+//! The raw fields are touched directly only by state/model/terrain.rs (the
+//! struct and its memory-snapshot helpers), this file and io/save.rs (the
+//! serialization owner). Tests and sim/ui_review* fixtures use the fixture
+//! setters below; `raw_human_view_fields_stay_behind_the_seam` enforces the
+//! list for production code.
 use super::{HUMAN, Simulation};
 
 impl Simulation {
@@ -92,6 +93,86 @@ impl Simulation {
     #[inline]
     pub(in crate::sim) fn set_human_last_seen_owner(&mut self, index: usize, owner: Option<usize>) {
         self.tiles[index].last_seen_owner = owner;
+    }
+}
+
+/// Fixture setters for tests and UI-review scenes. They write one view fact
+/// at a time, so a fixture can build states the live refresh never produces.
+#[cfg(any(test, feature = "desktop"))]
+#[cfg_attr(not(test), allow(dead_code))]
+impl Simulation {
+    /// Current sight of this tile also detects stealth units.
+    pub(in crate::sim) fn human_detects_stealth(&self, index: usize) -> bool {
+        self.tiles[index].stealth_visible
+    }
+
+    /// Set whether the human has seen this tile.
+    pub(in crate::sim) fn set_human_seen(&mut self, index: usize, seen: bool) {
+        self.tiles[index].seen = seen;
+    }
+
+    /// Set current human sight of this tile, without touching `seen`.
+    pub(in crate::sim) fn set_human_visible(&mut self, index: usize, visible: bool) {
+        self.tiles[index].visible = visible;
+    }
+
+    /// Set current human stealth detection on this tile.
+    pub(in crate::sim) fn set_human_stealth_visible(&mut self, index: usize, stealth: bool) {
+        self.tiles[index].stealth_visible = stealth;
+    }
+
+    pub(in crate::sim) fn set_human_seen_at(&mut self, x: i32, y: i32, seen: bool) {
+        let index = self.map_wrap.index(x, y);
+        self.set_human_seen(index, seen);
+    }
+
+    pub(in crate::sim) fn set_human_visible_at(&mut self, x: i32, y: i32, visible: bool) {
+        let index = self.map_wrap.index(x, y);
+        self.set_human_visible(index, visible);
+    }
+
+    /// Set both `seen` and current sight of one tile.
+    pub(in crate::sim) fn set_human_view_at(&mut self, x: i32, y: i32, seen: bool, visible: bool) {
+        let index = self.map_wrap.index(x, y);
+        self.set_human_seen(index, seen);
+        self.set_human_visible(index, visible);
+    }
+
+    pub(in crate::sim) fn set_human_last_seen_owner_at(
+        &mut self,
+        x: i32,
+        y: i32,
+        owner: Option<usize>,
+    ) {
+        let index = self.map_wrap.index(x, y);
+        self.set_human_last_seen_owner(index, owner);
+    }
+
+    /// Set `seen` and current sight on every tile. Stealth detection and
+    /// last-seen owners are left alone.
+    pub(in crate::sim) fn set_human_view_everywhere(&mut self, seen: bool, visible: bool) {
+        for index in 0..self.tiles.len() {
+            self.set_human_seen(index, seen);
+            self.set_human_visible(index, visible);
+        }
+    }
+
+    /// Forget every border owner the human remembers.
+    pub(in crate::sim) fn clear_human_last_seen_owners(&mut self) {
+        for index in 0..self.tiles.len() {
+            self.set_human_last_seen_owner(index, None);
+        }
+    }
+
+    /// Forget everything the human view holds: nothing seen, nothing in
+    /// sight, no stealth detection and no remembered border owners.
+    pub(in crate::sim) fn clear_human_view(&mut self) {
+        for index in 0..self.tiles.len() {
+            self.set_human_seen(index, false);
+            self.set_human_visible(index, false);
+            self.set_human_stealth_visible(index, false);
+            self.set_human_last_seen_owner(index, None);
+        }
     }
 }
 

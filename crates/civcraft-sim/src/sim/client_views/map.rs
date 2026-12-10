@@ -537,10 +537,8 @@ mod tests {
         sim.create_city(1, x, y);
         assert_eq!(sim.tile(x, y).owner, Some(1));
 
-        let tile = sim.tile_mut(x, y);
-        tile.seen = true;
-        tile.visible = false;
-        tile.last_seen_owner = Some(1);
+        sim.set_human_view_at(x, y, true, false);
+        sim.set_human_last_seen_owner_at(x, y, Some(1));
 
         assert_eq!(sim.territory_border_owner_view(x, y), Some(1));
 
@@ -555,10 +553,8 @@ mod tests {
     fn territory_border_owner_hides_never_seen_tiles() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (20, 20);
-        let tile = sim.tile_mut(x, y);
-        tile.seen = false;
-        tile.visible = false;
-        tile.owner = Some(1);
+        sim.set_human_view_at(x, y, false, false);
+        sim.tile_mut(x, y).owner = Some(1);
 
         assert_eq!(sim.territory_border_owner_view(x, y), None);
     }

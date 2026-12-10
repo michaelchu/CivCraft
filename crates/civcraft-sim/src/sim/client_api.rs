@@ -772,11 +772,8 @@ mod cache_tests {
     fn cached_render_tiles_follow_every_change_to_the_campaign() {
         let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         assert_render_tiles_match(&client);
-        let hidden = client
-            .simulation
-            .tiles
-            .iter()
-            .filter(|tile| !tile.seen)
+        let hidden = (0..client.simulation.tiles.len())
+            .filter(|&index| !client.simulation.human_has_seen(index))
             .count();
         assert!(hidden > 0);
         client.review_fixture().reveal_all_tiles();
@@ -896,11 +893,10 @@ mod cache_tests {
         simulation.units.clear();
         for tile in &mut simulation.tiles {
             tile.terrain = super::super::Terrain::Grassland;
-            tile.visible = true;
-            tile.seen = true;
             tile.road = false;
             tile.railroad = false;
         }
+        simulation.set_human_view_everywhere(true, true);
         let id = UnitId::new(simulation.spawn_unit(
             super::super::HUMAN,
             super::super::UnitKind::Warrior,

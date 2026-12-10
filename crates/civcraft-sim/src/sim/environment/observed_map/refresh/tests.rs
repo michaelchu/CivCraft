@@ -51,9 +51,10 @@ fn movement_game() -> (Simulation, u32) {
         tile.mine = false;
         tile.irrigation = false;
         tile.known_by.fill(false);
-        tile.seen = false;
-        tile.visible = false;
-        tile.stealth_visible = false;
+    }
+    game.set_human_view_everywhere(false, false);
+    for index in 0..game.tiles.len() {
+        game.set_human_stealth_visible(index, false);
     }
     let unit = game.spawn_unit(1, UnitKind::Horseman, 10, 24);
     game.sync_list_order();

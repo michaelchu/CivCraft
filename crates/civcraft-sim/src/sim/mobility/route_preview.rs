@@ -90,10 +90,9 @@ mod tests {
             tile.railroad = false;
             tile.base = None;
             tile.owner = None;
-            tile.last_seen_owner = None;
-            tile.visible = true;
-            tile.seen = true;
         }
+        sim.set_human_view_everywhere(true, true);
+        sim.clear_human_last_seen_owners();
         let id = sim.spawn_unit(HUMAN, kind, 10, 24);
         sim.remember_visible_human_tiles();
         (sim, id)
@@ -150,10 +149,12 @@ mod tests {
         let rng = sim.random.legacy;
         let native = sim.random.native.clone();
         for tile in &mut sim.tiles {
-            tile.visible = false;
             tile.terrain = Terrain::Sea;
             tile.road = true;
             tile.railroad = true;
+        }
+        for index in 0..sim.tiles.len() {
+            sim.set_human_visible(index, false);
         }
         // The actor's tile is observed in actual games; preserve it here too.
         sim.tile_mut(10, 24).terrain = Terrain::Grassland;
@@ -290,16 +291,18 @@ mod tests {
             sim.remember_render_map(&[vec![true; sim.tiles.len()]]);
             let before = sim.preview_goto(id, target.0, target.1).unwrap();
             for tile in &mut sim.tiles {
-                tile.visible = false;
                 tile.base = None;
                 tile.owner = Some(1);
                 tile.road = false;
                 tile.railroad = false;
             }
+            for index in 0..sim.tiles.len() {
+                sim.set_human_visible(index, false);
+            }
             // The actor remains visible: hidden mutations affect only the
             // upcoming path, not the actor's current movement allowance.
+            sim.set_human_visible_at(10, 24, true);
             let tile = sim.tile_mut(10, 24);
-            tile.visible = true;
             tile.base = Some(Base::Fortress);
             tile.owner = None;
             tile.road = true;
@@ -338,8 +341,10 @@ mod tests {
             for tile in &mut sim.tiles {
                 tile.river = true;
                 tile.owner = Some(1);
-                tile.last_seen_owner = Some(1);
                 tile.base = Some(Base::Fortress);
+            }
+            for index in 0..sim.tiles.len() {
+                sim.set_human_last_seen_owner(index, Some(1));
             }
             sim.remembered_route_test();
         }

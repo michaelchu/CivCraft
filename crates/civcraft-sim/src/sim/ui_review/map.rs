@@ -25,10 +25,9 @@ impl ReviewFixture<'_> {
             tile.river = false;
             tile.base = None;
             tile.owner = None;
-            tile.seen = false;
-            tile.visible = false;
             tile.known_by.fill(false);
         }
+        sim.set_human_view_everywhere(false, false);
         sim.players[1].known.clear();
         sim.create_city(1, 20, 24);
         let c = sim.cities.last_mut().unwrap();
@@ -78,8 +77,8 @@ impl ReviewFixture<'_> {
         }
         for tile in &mut sim.tiles {
             tile.owner = None;
-            tile.last_seen_owner = None;
         }
+        sim.clear_human_last_seen_owners();
         for dy in -4..=4 {
             for dx in -4..=4 {
                 let (x, y) = offset_native_by_map(20, 24, dx, dy);
@@ -87,10 +86,9 @@ impl ReviewFixture<'_> {
                 tile.terrain = Terrain::Grassland;
                 tile.river = false;
                 tile.owner = Some(if dx <= 0 { HUMAN } else { 1 });
-                tile.last_seen_owner = tile.owner;
-                tile.seen = true;
-                tile.visible = true;
                 tile.known_by.fill(true);
+                sim.set_human_last_seen_owner_at(x, y, Some(if dx <= 0 { HUMAN } else { 1 }));
+                sim.set_human_view_at(x, y, true, true);
             }
         }
     }
@@ -117,22 +115,17 @@ impl ReviewFixture<'_> {
             tile.mine = false;
             tile.oil_well = false;
             tile.oil_platform = false;
-            tile.seen = false;
-            tile.visible = false;
             tile.owner = None;
             tile.border_city = None;
-            tile.last_seen_owner = None;
-            tile.stealth_visible = false;
         }
+        sim.clear_human_view();
         let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
         sim.refresh_visibility();
         for y in 0..sim.map_wrap.height() {
             for x in 0..sim.map_wrap.width() {
                 let distance = sim.map_wrap.step_distance(x, y, 20, 24);
-                let tile = sim.tile_mut(x, y);
-                tile.seen = distance <= 6;
-                tile.visible = distance <= 3;
-                tile.known_by.set(HUMAN, tile.seen);
+                sim.tile_mut(x, y).known_by.set(HUMAN, distance <= 6);
+                sim.set_human_view_at(x, y, distance <= 6, distance <= 3);
             }
         }
         UnitId::new(id)
@@ -144,9 +137,8 @@ impl ReviewFixture<'_> {
         let sim = &mut *self.0;
         let visible: Vec<Vec<bool>> = (0..sim.players.len())
             .map(|owner| {
-                sim.tiles
-                    .iter()
-                    .map(|tile| owner == HUMAN && tile.seen)
+                (0..sim.tiles.len())
+                    .map(|index| owner == HUMAN && sim.human_has_seen(index))
                     .collect()
             })
             .collect();
@@ -156,10 +148,9 @@ impl ReviewFixture<'_> {
     pub fn remember_all_tiles(&mut self) {
         let sim = &mut *self.0;
         for tile in &mut sim.tiles {
-            tile.seen = true;
-            tile.visible = false;
             tile.known_by.set(HUMAN, true);
         }
+        sim.set_human_view_everywhere(true, false);
         ReviewFixture::new(sim).record_knowledge();
     }
 
@@ -177,10 +168,9 @@ impl ReviewFixture<'_> {
     pub fn reveal_all_tiles(&mut self) {
         let sim = &mut *self.0;
         for tile in &mut sim.tiles {
-            tile.seen = true;
-            tile.visible = true;
             tile.known_by.set(HUMAN, true);
         }
+        sim.set_human_view_everywhere(true, true);
         ReviewFixture::new(sim).record_knowledge();
     }
 
@@ -201,14 +191,15 @@ impl ReviewFixture<'_> {
         for y in 0..sim.map_wrap.height() {
             for x in 0..sim.map_wrap.width() {
                 let distance = sim.map_wrap.step_distance(x, y, 20, 24);
+                let seen = distance <= 6;
                 let tile = sim.tile_mut(x, y);
-                tile.seen = distance <= 6;
-                tile.visible = distance <= 2;
                 tile.known_by.fill(false);
-                tile.known_by.set(HUMAN, tile.seen);
+                tile.known_by.set(HUMAN, seen);
                 tile.owner = ((16..=29).contains(&x) && (20..=28).contains(&y))
                     .then_some(if x <= 20 { HUMAN } else { 1 });
-                tile.last_seen_owner = if tile.seen { tile.owner } else { None };
+                let owner = tile.owner;
+                sim.set_human_view_at(x, y, seen, distance <= 2);
+                sim.set_human_last_seen_owner_at(x, y, if seen { owner } else { None });
             }
         }
         ReviewFixture::new(sim).record_knowledge();

@@ -117,8 +117,11 @@ fn entering_a_village_resolves_every_reference_roll_once() {
             }
             _ => {
                 let (nx, ny) = offset_native_by_map(x, y, 5, 0);
-                let tile = game.tile(nx, ny);
-                assert!(tile.seen && tile.known_by[HUMAN] && !tile.visible);
+                assert!(
+                    game.human_has_seen_at(nx, ny)
+                        && game.tile(nx, ny).known_by[HUMAN]
+                        && !game.human_sees_at(nx, ny)
+                );
                 let rendered = game.render_tile_view(nx, ny);
                 assert!(rendered.seen && !rendered.visible);
                 assert_eq!(

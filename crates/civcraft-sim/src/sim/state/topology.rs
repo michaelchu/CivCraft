@@ -39,14 +39,13 @@ mod campaign_boundary_tests {
                 tile.base = None;
                 tile.hut = false;
                 tile.owner = None;
-                tile.seen = false;
-                tile.visible = false;
                 tile.known_by.fill(false);
             }
+            sim.set_human_view_everywhere(false, false);
             let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 10, 0);
             sim.refresh_visibility();
             let other = (10, wrap.height() - 1);
-            assert!(!sim.tile(other.0, other.1).visible);
+            assert!(!sim.human_sees_at(other.0, other.1));
             assert!(!sim.map_wrap.eight_way_neighbors(10, 0).any(|p| p == other));
             let actor = sim.units[0].clone();
             let path = sim.plan_route(&actor, other.0, other.1, true);

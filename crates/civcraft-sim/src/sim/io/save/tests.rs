@@ -18,9 +18,11 @@ fn large_explored_campaign_saves_reloads_and_advances(dimension: i32) {
         let wrap = MapWrap::with_dimensions(dimension, dimension).unwrap();
         let mut game = Simulation::new(crate::mapgen::generate_with_wrap(42, wrap));
         for tile in &mut game.tiles {
-            tile.seen = true;
             tile.known_by.set(HUMAN, true);
             tile.known_by.set(PLAYER_SLOTS - 1, true);
+        }
+        for index in 0..game.tiles.len() {
+            game.set_human_seen(index, true);
         }
         game.remember_render_map(&[vec![true; wrap.tile_count()]]);
         let path = temporary_save("large-map");
@@ -29,11 +31,10 @@ fn large_explored_campaign_saves_reloads_and_advances(dimension: i32) {
         let mut loaded = Simulation::load_campaign(&path).unwrap();
         fs::remove_file(path).unwrap();
         assert_eq!(loaded.map_wrap, wrap);
-        assert!(
-            loaded.tiles.iter().all(|tile| {
-                tile.seen && tile.known_by[HUMAN] && tile.known_by[PLAYER_SLOTS - 1]
-            })
-        );
+        assert!((0..loaded.tiles.len()).all(|index| {
+            let tile = &loaded.tiles[index];
+            loaded.human_has_seen(index) && tile.known_by[HUMAN] && tile.known_by[PLAYER_SLOTS - 1]
+        }));
         assert!((0..wrap.tile_count()).all(|index| {
             let (x, y) = wrap.position(index);
             loaded.observed_route_tile(x, y).is_some()
