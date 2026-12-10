@@ -1,6 +1,7 @@
 //! Unit tests spanning simulation subsystems; local rules are tested beside their modules.
 
 mod gameplay;
+pub(in crate::sim) mod source_scan;
 
 #[test]
 fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
