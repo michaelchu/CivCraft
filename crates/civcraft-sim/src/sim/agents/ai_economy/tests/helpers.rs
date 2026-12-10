@@ -75,7 +75,8 @@ impl super::Simulation {
         self.players[1].researching = Tech::FUTURE;
         self.players[1].rates = [60, 40, 0];
         self.choose_ai_rates(1);
-        let future = self.players[1].rates == [0, 60, 40];
+        // With nothing left to research and no rate cap, all of it goes to tax.
+        let future = self.players[1].rates == [0, 100, 0];
         let saved = self.players[1].rates;
         self.players[1].government = Government::ANARCHY;
         self.choose_ai_rates(1);
@@ -91,7 +92,7 @@ impl super::Simulation {
     pub fn ai_tax_phase_test(&mut self) -> (bool, bool) {
         // Ten homed units create the same upkeep bill under the Civ III
         // Despotism allowance; the native manager
-        // raises tax from 40 to 60. With a scientist already assigned, Library
+        // raises tax from 40 to 70. With a scientist already assigned, Library
         // initially wins, but higher tax makes Marketplace win city advice.
         // Running advice first would leave Library in the production queue.
         // Cover the one-unit upkeep cushion so emergency Coinage cannot
@@ -120,7 +121,7 @@ impl super::Simulation {
                     && choice.want > old_choice.unwrap().want
             })
             && self.players[1].government == Government::DESPOTISM
-            && self.players[1].rates == [40, 60, 0]
+            && self.players[1].rates == [30, 70, 0]
             && self.cities[0].production == Production::Building(Building::MARKETPLACE);
 
         // Removing luxury creates disorder. Emergency citizen rearrangement
@@ -143,7 +144,7 @@ impl super::Simulation {
         let cm_before_advice = no_cm_disorder
             && no_cm_advice
             && self.players[1].government == Government::DESPOTISM
-            && self.players[1].rates == [60, 40, 0]
+            && self.players[1].rates == [100, 0, 0]
             && !self.city_forecast(&self.cities[0]).disorder
             && self.cities[0].specialists.iter().sum::<i32>() > 0
             && self.cities[0].production == expected_production;

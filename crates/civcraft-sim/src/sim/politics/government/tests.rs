@@ -239,13 +239,13 @@ fn an_ai_government_change_is_committed_when_the_anarchy_ends() {
     game.turn = finish;
     game.finish_revolutions();
     assert_eq!(game.players[1].government, Government::MONARCHY);
-    // Default Freeciv AI has no H_RATES handicap and keeps its rates above
-    // the government maximum.
+    // Default Freeciv AI has no H_RATES handicap, and no government caps a
+    // rate, so its rates carry over unchanged.
     assert_eq!(game.players[1].rates, [20, 80, 0]);
 }
 
 #[test]
-fn human_rate_reallocation_preserves_luxury_then_maximizes_science() {
+fn a_new_government_keeps_the_rates_because_none_caps_them() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].government = Government::during_revolution();
     game.players[HUMAN].revolution_target = Some(Government::DESPOTISM);
@@ -255,7 +255,25 @@ fn human_rate_reallocation_preserves_luxury_then_maximizes_science() {
     game.finish_revolutions();
 
     assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
-    assert_eq!(game.players[HUMAN].rates, [60, 40, 0]);
+    assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
+}
+
+#[test]
+fn a_rate_cap_would_preserve_luxury_then_maximize_science() {
+    // No ruleset government caps a rate now, but the adjustment still serves
+    // a ruleset that sets one.
+    assert_eq!(
+        super::rates_after_government_change([20, 80, 0], 60),
+        [60, 40, 0]
+    );
+    assert_eq!(
+        super::rates_after_government_change([0, 80, 20], 60),
+        [60, 20, 20]
+    );
+    assert_eq!(
+        super::rates_after_government_change([30, 60, 10], 60),
+        [30, 60, 10]
+    );
 }
 
 #[test]
@@ -478,8 +496,14 @@ fn retained_government_base_values_match_the_effects_used_by_gameplay() {
     assert_eq!(Government::FEUDALISM.max_rate(), 100);
     assert_eq!(Government::FEUDALISM.empire_size(), 14);
     assert_eq!(Government::FEUDALISM.civil_war_chance(), 20);
-    assert_eq!(Government::DESPOTISM.max_rate(), 60);
-    assert_eq!(Government::MONARCHY.max_rate(), 70);
+    // Civ III has no government rate caps: every government may fund a rate in full.
+    for government in Government::targets()
+        .iter()
+        .copied()
+        .chain([Government::ANARCHY])
+    {
+        assert_eq!(government.max_rate(), 100, "{government:?}");
+    }
     assert_eq!(Government::COMMUNISM.max_rate(), 100);
     assert_eq!(Government::REPUBLIC.max_rate(), 100);
     assert_eq!(Government::DEMOCRACY.max_rate(), 100);
@@ -563,15 +587,26 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
 }
 
 #[test]
-fn set_rates_accepts_only_valid_splits_within_the_government_cap() {
+fn set_rates_accepts_any_valid_split_up_to_the_full_hundred_percent() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].government = Government::DESPOTISM;
-    let max = Government::DESPOTISM.max_rate();
-    assert_eq!(max, 60);
+    assert_eq!(Government::DESPOTISM.max_rate(), 100);
     assert!(game.apply(Command::SetRates([30, 60, 10])));
     assert_eq!(game.players[HUMAN].rates, [30, 60, 10]);
+    // Civ III lets any government fund a rate in full.
+    assert!(game.apply(Command::SetRates([0, 100, 0])));
+    assert_eq!(game.players[HUMAN].rates, [0, 100, 0]);
+    assert!(game.apply(Command::SetRates([100, 0, 0])));
+    assert_eq!(game.players[HUMAN].rates, [100, 0, 0]);
+    assert!(game.apply(Command::SetRates([30, 60, 10])));
     // Each of these must leave the rates unchanged.
-    for bad in [[30, 70, 0], [30, 50, 10], [35, 55, 10], [-10, 60, 50]] {
+    for bad in [
+        [30, 50, 10],
+        [35, 55, 10],
+        [-10, 60, 50],
+        [0, 110, -10],
+        [0, 0, 110],
+    ] {
         assert!(!game.apply(Command::SetRates(bad)), "{bad:?}");
         assert_eq!(game.players[HUMAN].rates, [30, 60, 10]);
     }
