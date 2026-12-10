@@ -169,16 +169,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
-        "mobility",
-        "advisors",
-        "aircraft_ai is AI code under mobility/aviation; removed by B5 step 8",
-    ),
-    (
-        "mobility",
-        "ai_traits",
-        "aircraft_ai is AI code under mobility/aviation; removed by B5 step 8",
-    ),
-    (
         "politics",
         "ai_strategy",
         "AI code outside agents/; deferred: move it into agents/ (B5 follow-up 5)",

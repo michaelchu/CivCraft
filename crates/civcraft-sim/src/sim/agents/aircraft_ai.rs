@@ -1,15 +1,16 @@
 //! AI planning for aircraft missions and refueling.
 
-use super::super::normal_paths::{GotoTask, NormalPaths};
-use super::super::{EIGHT_WAY_DIRS, Production, combat_win_chance};
-use super::bombard::{
-    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
-};
+use super::normal_paths::{GotoTask, NormalPaths};
 use super::{
-    City, MoveResult, Simulation, Unit, UnitKind, UnitOrder, is_air_superiority_unit,
-    military_observation,
+    City, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Unit, UnitKind, UnitOrder,
+    combat_win_chance, military_observation,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::mobility::aviation::{
+    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
+    is_air_superiority_unit,
+};
+use crate::sim::mobility::fuel_paths::FuelPaths;
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
 type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
@@ -509,7 +510,7 @@ impl Simulation {
         best
     }
 
-    pub(super) fn aircraft_attack_path(&self, plane: &Unit) -> Option<AircraftAttackPath> {
+    pub(in crate::sim) fn aircraft_attack_path(&self, plane: &Unit) -> Option<AircraftAttackPath> {
         let max_output = self.aircraft_production_denominator(plane);
         self.aircraft_attack_path_with_output(plane, max_output)
     }
@@ -519,7 +520,7 @@ impl Simulation {
         plane: &Unit,
         max_output: i32,
     ) -> Option<AircraftAttackPath> {
-        let mut map = super::fuel_paths::FuelPaths::new(self, plane, true)?;
+        let mut map = FuelPaths::new(self, plane, true)?;
         let (_, war_mask, _) = self.pact_masks(plane.owner);
         let mut best = None;
         let mut best_value = 0.0;
@@ -540,7 +541,7 @@ impl Simulation {
         Some((map.path(self, target.0, target.1)?, target, best_value))
     }
 
-    pub(super) fn aircraft_best_target(&self, plane: &Unit) -> Option<(i32, i32, f64)> {
+    pub(in crate::sim) fn aircraft_best_target(&self, plane: &Unit) -> Option<(i32, i32, f64)> {
         if plane.kind.fuel_capacity() > 0 {
             return self
                 .aircraft_attack_path(plane)
@@ -568,7 +569,7 @@ impl Simulation {
         if (attacker.x, attacker.y) == (defender.x, defender.y) {
             return false;
         }
-        let cost = if let Some(mut map) = super::fuel_paths::FuelPaths::new(self, attacker, true) {
+        let cost = if let Some(mut map) = FuelPaths::new(self, attacker, true) {
             map.movement_cost(self, defender.x, defender.y)
         } else {
             super::normal_paths::NormalPaths::enemy_map(self, attacker)
@@ -632,7 +633,7 @@ impl Simulation {
                 // Native deboard passes the hunter's id as actor, targeting
                 // itself. It is illegal for the supported naval hunters and
                 // does not unload the missile; normal GOTO performs departure.
-                self.goto_orders.set(id, target);
+                self.set_goto_order(id, target);
                 let result = self.ai_goto_unit(id, target, super::normal_paths::GotoTask::None);
                 if result.alive {
                     let live = self
@@ -678,11 +679,11 @@ impl Simulation {
         }
     }
 
-    pub(super) fn aircraft_repair_gain(&self, plane: &Unit, x: i32, y: i32) -> i32 {
+    pub(in crate::sim) fn aircraft_repair_gain(&self, plane: &Unit, x: i32, y: i32) -> i32 {
         self.stationary_unit_hp_recovery_at(plane, x, y)
     }
 
-    pub(super) fn aircraft_regen_turns(&self, plane: &Unit, x: i32, y: i32) -> i32 {
+    pub(in crate::sim) fn aircraft_regen_turns(&self, plane: &Unit, x: i32, y: i32) -> i32 {
         let lost = plane.max_hit_points() - plane.hp;
         if lost <= 0 {
             return 0;
@@ -691,7 +692,7 @@ impl Simulation {
         if gain <= 0 { i32::MAX } else { 1 + lost / gain }
     }
 
-    pub(super) fn aircraft_city_needs_defender(
+    pub(in crate::sim) fn aircraft_city_needs_defender(
         &self,
         plane: &Unit,
         x: i32,
@@ -712,12 +713,12 @@ impl Simulation {
         danger > defenders * 2
     }
 
-    pub(super) fn aircraft_refuel_route(
+    pub(in crate::sim) fn aircraft_refuel_route(
         &self,
         plane: &Unit,
         bases: &[(i32, i32)],
     ) -> Option<AircraftBaseRoute> {
-        let mut map = super::fuel_paths::FuelPaths::new(self, plane, true)?;
+        let mut map = FuelPaths::new(self, plane, true)?;
         let mut best = None;
         let mut best_regen = i32::MAX;
         for (x, y, _) in map.reachable_within(self, plane.moves_left, false, true) {
@@ -740,12 +741,12 @@ impl Simulation {
 
     /// Rebase a strike aircraft to a refueling site from which it can bombard
     /// a valuable hostile target, then use the normal bombard selector there.
-    pub(super) fn aircraft_bombard_base_route(
+    pub(in crate::sim) fn aircraft_bombard_base_route(
         &self,
         plane: &Unit,
         bases: &[(i32, i32)],
     ) -> Option<AircraftBaseRoute> {
-        let mut map = super::fuel_paths::FuelPaths::new(self, plane, true)?;
+        let mut map = FuelPaths::new(self, plane, true)?;
         let mut best: Option<(f64, i32, (i32, i32))> = None;
         for &(x, y) in bases {
             let Some(cost) = map.movement_cost(self, x, y) else {
@@ -780,7 +781,7 @@ impl Simulation {
         Some((map.path(self, destination.0, destination.1)?, destination))
     }
 
-    pub(super) fn strategic_airbase(
+    pub(in crate::sim) fn strategic_airbase(
         &self,
         plane: &Unit,
         bases: &[(i32, i32)],
@@ -808,7 +809,7 @@ impl Simulation {
             self.aircraft_best_target(&virtual_plane)
                 .map_or(0.0, |t| t.2)
         };
-        let mut map = super::fuel_paths::FuelPaths::new(self, plane, true)?;
+        let mut map = FuelPaths::new(self, plane, true)?;
         let mut best = None;
         for (x, y, _) in map.reachable_within(self, plane.moves_left, true, false) {
             if !bases.contains(&(x, y)) {
@@ -952,7 +953,7 @@ impl Simulation {
                 .filter(|goal| *goal != position && bases.contains(goal));
             let route = old_goal
                 .and_then(|goal| {
-                    let mut map = super::fuel_paths::FuelPaths::new(self, aircraft, true)?;
+                    let mut map = FuelPaths::new(self, aircraft, true)?;
                     Some((map.path(self, goal.0, goal.1)?, goal))
                 })
                 .or_else(|| self.aircraft_refuel_route(aircraft, &bases));
@@ -967,11 +968,11 @@ impl Simulation {
                 })
                 .flatten();
             if bases.contains(&destination) {
-                self.goto_orders.set(aircraft.id, destination);
+                self.set_goto_order(aircraft.id, destination);
             }
             let movement = self.follow_source_ai_path(aircraft.id, path);
             if movement.at_goal {
-                self.goto_orders.cancel(aircraft.id);
+                self.cancel_goto_order(aircraft.id);
             }
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
@@ -1565,7 +1566,12 @@ impl Simulation {
 
     /// The bombard attack strength and shot count the AI expects `attacker`
     /// to bring against (x, y).
-    pub(super) fn ai_bombard_attack_and_rate(&self, attacker: &Unit, x: i32, y: i32) -> (i32, i32) {
+    pub(in crate::sim) fn ai_bombard_attack_and_rate(
+        &self,
+        attacker: &Unit,
+        x: i32,
+        y: i32,
+    ) -> (i32, i32) {
         let attack = self.attack_power_against_with_base_for_action(
             attacker,
             x,
@@ -1583,7 +1589,7 @@ impl Simulation {
         (attack, rate)
     }
 
-    pub(super) fn ai_bombard_tile_value(&self, attacker: &Unit, x: i32, y: i32) -> f64 {
+    pub(in crate::sim) fn ai_bombard_tile_value(&self, attacker: &Unit, x: i32, y: i32) -> f64 {
         let hostile_city = self
             .city_at(x, y)
             .filter(|city| city.owner != attacker.owner && self.at_war(attacker.owner, city.owner));

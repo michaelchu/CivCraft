@@ -1,18 +1,22 @@
 //! Aircraft, fuel, airlift, and paradrop rules.
 //!
 //! Bombardment by any unit (aircraft, artillery, ships) lives in `bombard`;
-//! AI aircraft, bombard and air-ferry planning lives in `aircraft_ai`.
+//! AI aircraft, bombard and air-ferry planning lives in `agents/aircraft_ai`.
 
 use super::{
     Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
-    VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation, normal_paths,
-    presentation,
+    VisualEvent, lifecycle, military_observation, presentation,
 };
 
-mod aircraft_ai;
 mod bombard;
 mod paradrop;
 mod refuel;
+
+// What the AI aircraft planner (`agents/aircraft_ai.rs`) reads from the
+// bombard rules.
+pub(in crate::sim) use bombard::{
+    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
+};
 
 #[cfg(test)]
 fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
@@ -20,7 +24,7 @@ fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
 }
 
 /// Fighter-class air superiority per Civ III Conquests aircraft rules.
-fn is_air_superiority_unit(kind: UnitKind) -> bool {
+pub(in crate::sim) fn is_air_superiority_unit(kind: UnitKind) -> bool {
     matches!(
         kind,
         UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15 | UnitKind::StealthFighter

@@ -14,7 +14,7 @@ pub(super) enum CityBombardTarget {
     Building(u32, crate::rules::Building),
 }
 
-pub(super) fn bombardable_terrain_improvements(
+pub(in crate::sim) fn bombardable_terrain_improvements(
     sim: &Simulation,
     x: i32,
     y: i32,
@@ -101,7 +101,7 @@ fn city_size_bombard_defense_pct(size: i32) -> i32 {
 /// targets, not bonuses added to the city (AGENTS.md "Bombardment defence").
 /// Walls answer only the BIQ's non-naval `bombardDefence`, which covers land
 /// artillery and aircraft alike.
-pub(super) fn city_bombard_fortification(
+pub(in crate::sim) fn city_bombard_fortification(
     city: &City,
     attacker: UnitKind,
 ) -> Option<(crate::rules::Building, i32)> {
@@ -154,7 +154,7 @@ fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: Pil
 }
 
 /// Actions that take precedence over a bombardment of the same tile.
-pub(super) const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
+pub(in crate::sim) const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
 
 impl Simulation {
     /// Civ III Conquests bombard range.
@@ -168,7 +168,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn bombard_blocked_by_action(
+    pub(in crate::sim) fn bombard_blocked_by_action(
         &self,
         actor: &Unit,
         x: i32,
@@ -196,7 +196,12 @@ impl Simulation {
                 || self.aboard_refueling_transport(unit))
     }
 
-    pub(super) fn bombard_action_available_at_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn bombard_action_available_at_tile(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+    ) -> bool {
         let city_action = self.city_at(x, y).is_some_and(|city| {
             self.tile(x, y).known_by[unit.owner]
                 && city.owner != unit.owner
