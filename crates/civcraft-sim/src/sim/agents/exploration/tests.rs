@@ -224,15 +224,7 @@ fn explorer_and_ferries_cross_peace_borders_but_warriors_and_carriers_do_not() {
 }
 
 #[test]
-fn native_heap_ties_and_unsigned_short_extra_cost_are_preserved() {
-    let mut queue = ExplorerQueue::default();
-    for tile in 0..4 {
-        queue.put(10, tile);
-    }
-    assert_eq!(
-        (0..4).map(|_| queue.pop().unwrap().1).collect::<Vec<_>>(),
-        vec![0, 3, 2, 1]
-    );
+fn unsigned_short_extra_cost_is_preserved() {
     let mut game = world();
     let id = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
     let actor = game

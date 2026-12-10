@@ -93,7 +93,6 @@ pub(in crate::sim) use agents::ai;
 pub(in crate::sim) use agents::ai_memory;
 pub(in crate::sim) use agents::ai_strategy;
 pub(in crate::sim) use agents::ai_traits;
-pub(in crate::sim) use agents::exploration;
 pub(in crate::sim) use agents::ferries;
 pub(in crate::sim) use agents::guards;
 pub(in crate::sim) use agents::offense;
@@ -132,6 +131,7 @@ pub(in crate::sim) use mobility::pathfinding;
 pub(in crate::sim) use mobility::pf_actions;
 #[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use mobility::route_preview;
+pub(in crate::sim) use mobility::search_queue;
 pub use model::*;
 pub(in crate::sim) use politics::diplomacy;
 pub(in crate::sim) use politics::government;

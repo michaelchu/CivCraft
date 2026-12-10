@@ -1,7 +1,7 @@
 //! Unit checks and fixtures for private simulation behavior.
 
-use super::super::exploration::ExploreResult;
 use super::*;
+use crate::sim::agents::exploration::ExploreResult;
 
 impl Simulation {
     pub fn ai_reserve_test(&mut self) {

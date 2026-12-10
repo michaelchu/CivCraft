@@ -98,7 +98,7 @@ const GLOB_GROUPS: &[&str] = &[
 ];
 
 /// Known back edges: (from node, name as resolved, why it stays). The name is
-/// the sim-wide name (`Government`, `exploration`) or a folder-qualified path
+/// the sim-wide name (`Government`, `ferries`) or a folder-qualified path
 /// (`agents::turn`).
 const BACK_EDGES: &[(&str, &str, &str)] = &[
     (
@@ -190,11 +190,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "mobility",
         "combat_win_chance",
         "combat rule tables sit in military/; removed by B5 step 4",
-    ),
-    (
-        "mobility",
-        "exploration",
-        "path search queues live in agents/exploration; removed by B5 step 3",
     ),
     (
         "politics",
@@ -792,7 +787,7 @@ fn the_folder_scanner_reads_what_it_claims_to() {
         ("VisualEvent", "events"),
         ("turn", "root"),
         ("advisors", "agents"),
-        ("exploration", "agents"),
+        ("ferries", "agents"),
     ] {
         assert_eq!(
             layout.names.get(name).map(String::as_str),
@@ -801,8 +796,8 @@ fn the_folder_scanner_reads_what_it_claims_to() {
         );
     }
     let source = "\
-// super::exploration::ExplorerQueue in a comment
-use super::exploration::ExplorerQueue;
+// super::ferries::BoatRecord in a comment
+use super::ferries::BoatRecord;
 use super::movement::step;
 const TEXT: &str = \"super::super::Government\";
 pub(in crate::sim::agents) fn f() {
@@ -816,7 +811,7 @@ pub(in crate::sim::agents) fn f() {
 use crate::sim::{Government as G, trace::emit, self};
 #[cfg(test)]
 mod tests {
-    use super::super::exploration::Hidden;
+    use super::super::ferries::Hidden;
 }
 ";
     let text = production_text_keeping_lines(source);
@@ -828,7 +823,7 @@ mod tests {
     assert_eq!(
         found,
         vec![
-            (2, "exploration", "agents"),
+            (2, "ferries", "agents"),
             (3, "movement", "mobility"),
             (6, "Government", "politics"),
             (8, "turn", "root"),
