@@ -132,7 +132,14 @@ impl ScenarioRun for Audit {
             let before = game.ai_projected_income(OWNER);
             let gold = game.players()[OWNER].gold;
             game.remove_city_because(self.revenue, CityRemoval::Disaster, None);
-            self.shock = Some((before, game.ai_projected_income(OWNER), gold));
+            let after = game.ai_projected_income(OWNER);
+            self.shock = Some((before, after, gold));
+            // The loss itself can push the standing rates into deficit; the
+            // AI may rebalance within the same turn, before the end-of-turn
+            // observation below ever sees a negative projection.
+            if after < 0 {
+                self.deficit = Some((completed + 1, after));
+            }
         }
     }
 
