@@ -44,21 +44,23 @@ fn selected_veteran_level(unit: &Unit) -> &'static VeteranLevel {
         .expect("selected C2C3 veteran system has at least one level")
 }
 
-pub(in crate::sim) fn combat_veterancy_chances(
-    attacker_strength: i64,
-    defender_strength: i64,
-    scaled: bool,
-) -> (i32, i32) {
-    if !scaled {
-        return (100, 100);
-    }
-    let total = attacker_strength + defender_strength;
-    if total <= 0 {
-        return (0, 0);
-    }
-    let attacker = (200 * defender_strength / total).clamp(0, 200) as i32;
-    let defender = (200 * attacker_strength / total).clamp(0, 200) as i32;
-    (attacker, defender)
+pub(in crate::sim) fn promotion_chance_denominator(
+    veteran_level: usize,
+    is_militaristic: bool,
+    vs_barbarian: bool,
+) -> Option<i32> {
+    let base = match veteran_level {
+        0 => 2, // Conscript -> Regular: 1/2 (50%)
+        1 => 4, // Regular -> Veteran: 1/4 (25%)
+        2 => 8, // Veteran -> Elite: 1/8 (12.5%)
+        _ => return None,
+    };
+    let with_trait = if is_militaristic { base / 2 } else { base };
+    Some(if vs_barbarian {
+        with_trait * 2
+    } else {
+        with_trait
+    })
 }
 
 impl Unit {
@@ -125,8 +127,6 @@ impl Simulation {
         attacker_id: u32,
         defender_id: u32,
         powerless: bool,
-        attacker_base_chance: i32,
-        defender_base_chance: i32,
     ) {
         let settings = super::combat_rules::selected();
         if powerless && settings.only_real_fight_makes_veteran {
@@ -144,14 +144,14 @@ impl Simulation {
             return;
         }
         if attacker.hp > 0 {
-            self.promote_unit_after_combat(attacker.id, attacker_base_chance);
+            self.promote_unit_after_combat(attacker.id, defender.owner == super::BARBARIANS);
         }
         if defender.hp > 0 {
-            self.promote_unit_after_combat(defender.id, defender_base_chance);
+            self.promote_unit_after_combat(defender.id, attacker.owner == super::BARBARIANS);
         }
     }
 
-    fn promote_unit_after_combat(&mut self, id: u32, base_chance: i32) {
+    fn promote_unit_after_combat(&mut self, id: u32, vs_barbarian: bool) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -159,9 +159,6 @@ impl Simulation {
             return;
         }
         let system = selected_veteran_system(unit.kind);
-        let Some(level) = system.level(unit.veteran_level) else {
-            return;
-        };
         if unit.veteran_level + 1 >= system.levels.len()
             || !self
                 .action_available_for_unit(&unit, "Gain Veterancy", (unit.x, unit.y))
@@ -169,12 +166,15 @@ impl Simulation {
         {
             return;
         }
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, &unit);
-        let bonus = context.effect(EffectKind::VeteranCombat);
-        let modifier =
-            base_chance + i32::try_from(bonus).expect("campaign C2C3 Veteran_Combat fits in i32");
-        let chance = level.base_raise_chance * modifier / 100;
-        if self.rand_below(100) >= chance {
+        let is_militaristic = self
+            .ai_civilization(unit.owner)
+            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Militaristic));
+        let Some(denom) =
+            promotion_chance_denominator(unit.veteran_level, is_militaristic, vs_barbarian)
+        else {
+            return;
+        };
+        if self.rand_below(denom) != 0 {
             return;
         }
 
@@ -282,13 +282,48 @@ mod tests {
     }
 
     #[test]
-    fn combat_veterancy_odds_scale_with_opponent_strength() {
-        assert_eq!(combat_veterancy_chances(10, 10, true), (100, 100));
-        assert_eq!(combat_veterancy_chances(10, 30, true), (150, 50));
-        assert_eq!(combat_veterancy_chances(30, 10, true), (50, 150));
-        assert_eq!(combat_veterancy_chances(0, 10, true), (200, 0));
-        assert_eq!(combat_veterancy_chances(0, 0, true), (0, 0));
-        assert_eq!(combat_veterancy_chances(10, 30, false), (100, 100));
+    fn civ3_promotion_odds_match_conquests_table() {
+        // Base (non-Militaristic, non-Barbarian): 1/2, 1/4, 1/8, Elite None
+        assert_eq!(promotion_chance_denominator(0, false, false), Some(2));
+        assert_eq!(promotion_chance_denominator(1, false, false), Some(4));
+        assert_eq!(promotion_chance_denominator(2, false, false), Some(8));
+        assert_eq!(promotion_chance_denominator(3, false, false), None);
+
+        // Militaristic (non-Barbarian): 1/1, 1/2, 1/4, Elite None
+        assert_eq!(promotion_chance_denominator(0, true, false), Some(1));
+        assert_eq!(promotion_chance_denominator(1, true, false), Some(2));
+        assert_eq!(promotion_chance_denominator(2, true, false), Some(4));
+        assert_eq!(promotion_chance_denominator(3, true, false), None);
+
+        // Fighting Barbarians (non-Militaristic): 1/4, 1/8, 1/16, Elite None
+        assert_eq!(promotion_chance_denominator(0, false, true), Some(4));
+        assert_eq!(promotion_chance_denominator(1, false, true), Some(8));
+        assert_eq!(promotion_chance_denominator(2, false, true), Some(16));
+        assert_eq!(promotion_chance_denominator(3, false, true), None);
+
+        // Fighting Barbarians (Militaristic): 1/2, 1/4, 1/8, Elite None
+        assert_eq!(promotion_chance_denominator(0, true, true), Some(2));
+        assert_eq!(promotion_chance_denominator(1, true, true), Some(4));
+        assert_eq!(promotion_chance_denominator(2, true, true), Some(8));
+        assert_eq!(promotion_chance_denominator(3, true, true), None);
+    }
+
+    #[test]
+    fn elite_unit_does_not_promote_further_and_barbarian_halves_odds() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.players[HUMAN].civilization_id = Some("rome".into()); // Militaristic
+        let elite_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+        game.units
+            .iter_mut()
+            .find(|u| u.id == elite_id)
+            .unwrap()
+            .veteran_level = 3;
+        let barb_id = game.spawn_unit(super::super::BARBARIANS, UnitKind::Warrior, 11, 24);
+
+        game.promote_combat_veterans(elite_id, barb_id, false);
+        assert_eq!(game.unit_by_id(elite_id).unwrap().veteran_level, 3);
     }
 
     /// Mirrors Civ III behavior.
@@ -297,12 +332,15 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
+        // Militaristic civs promote Conscript -> Regular with 1/1 (100%) probability.
+        game.players[HUMAN].civilization_id = Some("rome".into());
+        game.players[1].civilization_id = Some("germany".into());
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
         let defender_id = game.spawn_unit(1, UnitKind::Warrior, 11, 24);
         let original_attacker = game.unit_by_id(attacker_id).unwrap().clone();
         let original_defender = game.unit_by_id(defender_id).unwrap().clone();
 
-        game.promote_combat_veterans(attacker_id, defender_id, false, 200, 200);
+        game.promote_combat_veterans(attacker_id, defender_id, false);
 
         let attacker = game.unit_by_id(attacker_id).unwrap();
         let defender = game.unit_by_id(defender_id).unwrap();
@@ -330,6 +368,7 @@ mod tests {
             tile.base = None;
             tile.hut = false;
         }
+        game.players[HUMAN].civilization_id = Some("france".into()); // non-Militaristic
         game.players[HUMAN].government = super::super::Government::DESPOTISM;
         game.players[1].government = super::super::Government::DESPOTISM;
         game.sign_pact(HUMAN, 1, super::super::Pact::War);
@@ -340,22 +379,10 @@ mod tests {
 
         let attack_power = game.attack_power_against(&attacker, tx, ty);
         let defense_power = game.defense_power_against(&defender, tx, ty, attacker.kind);
-        let (attacker_vet_base_chance, _) = combat_veterancy_chances(
-            i64::from(attack_power) * i64::from(attacker.hp),
-            i64::from(defense_power) * i64::from(defender.hp),
-            super::super::combat_rules::selected().combat_odds_scaled_veterancy,
-        );
-        let attacker_level = selected_veteran_system(attacker.kind)
-            .level(attacker.veteran_level)
-            .expect("Warrior starts below the selected veteran cap");
-        let veteran_bonus =
-            crate::sim::action_rules::SimulationRequirementContext::for_unit(&game, &attacker)
-                .effect(EffectKind::VeteranCombat);
-        let attacker_promotion_chance = attacker_level.base_raise_chance
-            * (attacker_vet_base_chance
-                + i32::try_from(veteran_bonus).expect("Veteran_Combat fits in i32"))
-            / 100;
-        assert!((1..100).contains(&attacker_promotion_chance));
+        let attacker_promotion_denom =
+            promotion_chance_denominator(attacker.veteran_level, false, false)
+                .expect("Conscript promotes to Regular");
+        assert_eq!(attacker_promotion_denom, 2);
         assert_eq!(super::super::combat_rules::selected().occupychance, 100);
 
         // common/unittools.c::unit_versus_unit consumes combat-round draws;
@@ -379,10 +406,10 @@ mod tests {
                 if attacker_hp <= 0 || defender_hp > 0 {
                     return None;
                 }
-                let veteran_roll = probe.rand_below(100);
+                let veteran_roll = probe.rand_below(attacker_promotion_denom);
                 let occupation_roll = probe.rand_below(100);
-                let promotion = veteran_roll < attacker_promotion_chance;
-                (promotion != (occupation_roll < attacker_promotion_chance)).then_some((
+                let promotion = veteran_roll == 0;
+                (promotion != (occupation_roll == 0)).then_some((
                     seed,
                     promotion,
                     probe.random_snapshot(),
@@ -413,7 +440,7 @@ mod tests {
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
         let defender_id = game.spawn_unit(1, UnitKind::Warrior, 11, 24);
 
-        game.promote_combat_veterans(attacker_id, defender_id, true, 200, 200);
+        game.promote_combat_veterans(attacker_id, defender_id, true);
 
         assert_eq!(game.unit_by_id(attacker_id).unwrap().veteran_level, 0);
         assert_eq!(game.unit_by_id(defender_id).unwrap().veteran_level, 0);

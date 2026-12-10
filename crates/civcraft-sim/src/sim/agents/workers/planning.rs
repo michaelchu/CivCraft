@@ -620,7 +620,7 @@ impl Simulation {
             let build_time = self
                 .work_activity_time(target_activity, tile.terrain)
                 .unwrap_or(0);
-            is_slow[index] = build_time == 0 || build_time > 5;
+            is_slow[index] = build_time == 0 || tile.terrain.movement_cost() >= 3;
         }
 
         let bonus = square_road_connector_bonus(&real_road, &potential_road, &is_slow);

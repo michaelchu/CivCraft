@@ -172,8 +172,8 @@ impl Simulation {
         self.conquests.ruins.remove(&(x, y));
         let tile = self.tile_mut(x, y);
         tile.base = None;
-        self.refresh_visibility();
         self.rebuild_city_ownership_for_city_event(id);
+        self.refresh_visibility();
         self.refresh_diplomatic_contact_at(owner, x, y);
         name
     }

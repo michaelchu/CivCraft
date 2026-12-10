@@ -386,23 +386,24 @@ fn native_submarines_are_hidden_but_stealth_aircraft_use_main_sight() {
 }
 
 #[test]
-fn mapped_hidden_layers_need_short_range_detection_inside_main_sight() {
-    for hidden_kind in [UnitKind::Submarine] {
+fn submarines_are_invisible_except_to_detectors_and_collision() {
+    for hidden_kind in [UnitKind::Submarine, UnitKind::NuclearSubmarine] {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
+            tile.terrain = Terrain::Ocean;
             tile.base = None;
+            tile.owner = None;
+            tile.border_city = None;
             tile.seen = false;
             tile.visible = false;
             tile.stealth_visible = false;
             tile.known_by.fill(false);
         }
 
-        // The Explorer sees the target tile at distance two, while its
-        // Freeciv invisible/subsurface detection radius is capped at two
-        // squared movement points (only distance one on this grid).
+        // Non-detecting units (even adjacent) and cities cannot spot a Submarine.
+        game.spawn_unit(HUMAN, UnitKind::Battleship, 11, 20);
         game.spawn_unit(HUMAN, UnitKind::RadarArtillery, 10, 20);
         let target_id = game.spawn_unit(1, hidden_kind, 12, 20);
         game.refresh_visibility();
@@ -412,17 +413,41 @@ fn mapped_hidden_layers_need_short_range_detection_inside_main_sight() {
         );
         assert!(
             !game.unit_visible_to_human(game.unit_by_id(target_id).unwrap()),
-            "{hidden_kind:?} remains hidden outside layer detection range"
+            "{hidden_kind:?} remains invisible to non-detecting units even at distance 1"
+        );
+        assert!(
+            !game.unit_is_visible_from_sources(HUMAN, game.unit_by_id(target_id).unwrap()),
+            "{hidden_kind:?} remains invisible via direct source check"
         );
 
-        // Any main-vision source also supplies the C2C3 short-range detector
-        // for both Freeciv hidden layers.
-        game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
+        // Collision (same tile) reveals the submarine.
+        let collider_id = game.spawn_unit(HUMAN, UnitKind::Transport, 12, 20);
         game.refresh_visibility();
         assert!(
             game.unit_visible_to_human(game.unit_by_id(target_id).unwrap()),
-            "{hidden_kind:?} is detected within radius-squared 2"
+            "{hidden_kind:?} is revealed on collision"
         );
+        game.units.retain(|u| u.id != collider_id);
+
+        // Detectors: Destroyer, AEGIS Cruiser, Submarine, and Air units reveal it.
+        for detector in [
+            UnitKind::Destroyer,
+            UnitKind::AegisCruiser,
+            UnitKind::Submarine,
+            UnitKind::Fighter,
+        ] {
+            let det_id = game.spawn_unit(HUMAN, detector, 11, 20);
+            game.refresh_visibility();
+            assert!(
+                game.unit_visible_to_human(game.unit_by_id(target_id).unwrap()),
+                "{detector:?} must detect {hidden_kind:?}"
+            );
+            assert!(
+                game.unit_is_visible_from_sources(HUMAN, game.unit_by_id(target_id).unwrap()),
+                "{detector:?} must detect {hidden_kind:?} via source check"
+            );
+            game.units.retain(|u| u.id != det_id);
+        }
     }
 }
 
@@ -471,11 +496,22 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
 
     game.create_city(HUMAN, 15, 20);
     let city = game.cities.len() - 1;
-    assert_eq!(game.city_vision_radius_sq(HUMAN), 5);
+    // Newly founded city has border radius 1, so borders + 1 ring reaches (17, 20)
+    // but not (17, 21) or (18, 20).
+    assert!(game.pf_main_sight(HUMAN, 17, 20));
+    assert!(!game.pf_main_sight(HUMAN, 17, 21));
     assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    // Electricity no longer expands city vision.
     game.players[HUMAN].known.push(Tech::ELECTRICITY);
-    assert_eq!(game.city_vision_radius_sq(HUMAN), 10);
-    assert!(game.pf_main_sight(HUMAN, 18, 20));
+    assert_eq!(game.city_vision_radius_sq(HUMAN), 0);
+    assert!(!game.pf_main_sight(HUMAN, 17, 21));
+    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    // Expanding cultural borders (10+ culture -> radius 2) expands vision to borders + 1.
+    game.cities[city].history = 10;
+    game.rebuild_city_ownership();
+    game.refresh_visibility();
+    assert!(game.pf_main_sight(HUMAN, 17, 21));
+    assert!(!game.pf_main_sight(HUMAN, 18, 20));
 
     game.cities[city].buildings.push(Building::APOLLO_PROGRAM);
     assert!(game.reveals_map(HUMAN));

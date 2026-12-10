@@ -23,13 +23,11 @@ struct ArmyVisualExchange {
     combat: super::super::presentation::CombatVisual,
 }
 
-/// Powers and veteran odds of one fight, fixed before the first round.
+/// Powers of one fight, fixed before the first round.
 #[derive(Clone, Copy)]
 struct CombatPowers {
     attack_power: i32,
     defense_power: i32,
-    attacker_veteran_chance: i32,
-    defender_veteran_chance: i32,
 }
 
 /// Hit points left and rounds fought when a fight ends.
@@ -941,7 +939,7 @@ impl Simulation {
         })
     }
 
-    /// Attack and defense power for the fight, and veteran odds.
+    /// Attack and defense power for the fight.
     fn combat_powers(&self, attacker: &Unit, defender: &Unit, nx: i32, ny: i32) -> CombatPowers {
         let air_to_air = attacker.kind.is_aircraft() && defender.kind.is_aircraft();
         let attack_power = if air_to_air {
@@ -960,19 +958,9 @@ impl Simulation {
                     .map_or(attacker.kind, |u| u.kind),
             )
         };
-        let attacker_strength = i64::from(attack_power) * i64::from(attacker.hp);
-        let defender_strength = i64::from(defense_power) * i64::from(defender.hp);
-        let (attacker_veteran_chance, defender_veteran_chance) =
-            super::super::veterancy::combat_veterancy_chances(
-                attacker_strength,
-                defender_strength,
-                super::super::combat_rules::selected().combat_odds_scaled_veterancy,
-            );
         CombatPowers {
             attack_power,
             defense_power,
-            attacker_veteran_chance,
-            defender_veteran_chance,
         }
     }
 
@@ -1166,9 +1154,6 @@ impl Simulation {
         let CombatPowers {
             attack_power,
             defense_power,
-            attacker_veteran_chance,
-            defender_veteran_chance,
-            ..
         } = *powers;
         // Judged on the units as they entered the fight, so a promotion earned
         // in this fight does not make the winner eligible.
@@ -1186,8 +1171,6 @@ impl Simulation {
             experienced_attacker,
             experienced_defender,
             attack_power <= 0 || defense_power <= 0,
-            attacker_veteran_chance,
-            defender_veteran_chance,
         );
         // Only a real kill can create a Great Leader, never a powerless attack.
         let powerless_combat = attack_power <= 0 || defense_power <= 0;

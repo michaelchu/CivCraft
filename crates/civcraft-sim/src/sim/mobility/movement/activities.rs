@@ -6,9 +6,18 @@ use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecy
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
         let mut rate = unit.activity_rate();
-        if unit.kind == UnitKind::Worker && unit.nationality != unit.owner {
+        let is_foreign = unit.kind == UnitKind::Worker && unit.nationality != unit.owner;
+        if is_foreign {
             let strength = unit.kind.conquests_rule().worker_strength;
             rate = ((rate as f32 * strength / 2.0).round() as i32).max(1);
+        } else if self
+            .ai_civilization(unit.owner)
+            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Industrious))
+        {
+            rate = rate * 150 / 100;
+        }
+        if self.has_tech(unit.owner, crate::rules::Tech::REPLACEABLE_PARTS) {
+            rate *= 2;
         }
         let gov_percent = self.players[unit.owner].government.worker_speed_percent();
         (rate * gov_percent / 100).max(1)
