@@ -2,7 +2,7 @@
 
 ## Scope and verdict
 
-Compared CivCraft's `FreecivFractalMapGenerator` and `freeciv_fractal_height_field` in `../src/mapgen.rs` with Freeciv's `make_pseudofractal1_hmap` / `gen5rec` in `../reference/freeciv/server/generator/height_map.c` and its orchestration in `../reference/freeciv/server/generator/mapgen.c`.
+Compared CivCraft's `FreecivFractalMapGenerator` and `freeciv_fractal_height_field` in `../crates/civcraft-mapgen/src/mapgen.rs` with Freeciv's `make_pseudofractal1_hmap` / `gen5rec` in `../reference/freeciv/server/generator/height_map.c` and its orchestration in `../reference/freeciv/server/generator/mapgen.c`.
 
 **Verdict:** the recursive midpoint-displacement idea and much of the subdivision order are ported. This is an adaptation of Freeciv's FRACTAL height-field algorithm, not a full or seed-compatible port of Freeciv map generation. It is now CivCraft's default landmass-field source, but should not be described as complete Freeciv terrain generation or as reproducing Freeciv maps.
 
@@ -22,7 +22,7 @@ runtime comparison against Freeciv.
 
 1. **Subdivision count is different.** Freeciv uses `xdiv = ydiv = 5 + extra_div`, where the default/all start-position modes use `extra_div = 1`; other start-position modes add player count. CivCraft uses 2 divisions for Pangaea, Freeciv's count for Continents, and five times that count for Archipelago. This is a CivCraft feature-size mapping, not Freeciv behavior.
 
-   Player-chosen worlds also reroll the landmass (up to 16 candidates, `../src/mapgen/shape.rs`) until it matches the landform: Pangaea's largest mass holds at least 80% of the land; Continents' largest at most 70% and second at least 15%; Archipelago's largest at most 35%. If none fits, the closest is used, which mostly happens at 60% ocean. The fixed `mapgen::generate` preset is not rerolled.
+   Player-chosen worlds also reroll the landmass (up to 16 candidates, `../crates/civcraft-mapgen/src/mapgen/shape.rs`) until it matches the landform: Pangaea's largest mass holds at least 80% of the land; Continents' largest at most 70% and second at least 15%; Archipelago's largest at most 35%. If none fits, the closest is used, which mostly happens at 60% ocean. The fixed `mapgen::generate` preset is not rerolled.
 2. **Random stream and draw sequence differ.** Freeciv uses `fc_rand` from its map-generation RNG and shares the map seed stream with later passes (`height_map_to_map` reseeds from the map seed). CivCraft uses its own `MapRng`, per-field seed offsets (`0xfeed`, `0xdad`, and separate retry seeds), and ranks fields before terrain classification. Even where formulas look similar, output and downstream draws cannot match Freeciv.
 3. **Initial edge/pole treatment differs.** Freeciv subtracts `avoidedge` at actual topological singularities, applies a random pole adjustment based on `flatpoles`, and has special midpoint handling near singularities and poles. CivCraft applies edge avoidance to a row band (`y <= 2` or `y >= height - 3`) only for the water field; its midpoint setter uses generic unset-point behavior. CivCraft's height-field variants for relief and biome omit this edge treatment.
 4. **Pole lowering is deliberately non-equivalent.** The Civ2Civ3 ruleset in this checkout sets `flatpoles` to 0. CivCraft instead lowers the water field with a hard-coded 100% factor taper and later forces the outer row to ocean. This follows CivCraft's polar-ocean policy, not the checked Freeciv ruleset.
@@ -41,7 +41,7 @@ runtime comparison against Freeciv.
 
 ## Source pointers
 
-- CivCraft: `../src/mapgen.rs`, especially `Landform::fractal_divisions`, `Generator::generate_with_landmass`, `freeciv_fractal_height_field`, `freeciv_fractal_subdivide`, and `lower_freeciv_poles`.
+- CivCraft: `../crates/civcraft-mapgen/src/mapgen.rs`, especially `Landform::fractal_divisions`, `Generator::generate_with_landmass`, `freeciv_fractal_height_field`, `freeciv_fractal_subdivide`, and `lower_freeciv_poles`.
 - Freeciv fractal algorithm: `../reference/freeciv/server/generator/height_map.c`, `make_pseudofractal1_hmap` and `gen5rec`.
 - Freeciv generator orchestration: `../reference/freeciv/server/generator/mapgen.c`, including `height_map_to_map` and the FRACTAL branch.
 - Checked ruleset value: `../reference/freeciv/data/civ2civ3/game.ruleset` (`generator = FRACTAL`, `flatpoles = 0`).
