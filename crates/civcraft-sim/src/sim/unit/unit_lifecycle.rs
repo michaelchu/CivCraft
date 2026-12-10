@@ -185,6 +185,13 @@ impl Simulation {
                 "Disbanded {} for {shields} shields in {name}.",
                 unit.kind.name()
             ));
+            self.in_script_words(
+                "DISBANDSHIELDS",
+                &[
+                    ("$UNIT0", unit.kind.name().to_owned()),
+                    ("$NUM0", shields.to_string()),
+                ],
+            );
         } else {
             self.add_event(format!("Disbanded {}.", unit.kind.name()));
         }

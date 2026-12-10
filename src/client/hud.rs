@@ -13,13 +13,16 @@ pub(super) use minimap::MinimapCache;
 pub(super) fn new_important_toast(
     notifications: &[crate::sim::Notification],
     last_seen_id: u64,
+    say: &dyn Fn(&crate::sim::Notification) -> String,
 ) -> (u64, Option<String>) {
     let mut newest_seen = last_seen_id;
     let mut toast = None;
     for item in notifications.iter().filter(|item| item.id > last_seen_id) {
         newest_seen = newest_seen.max(item.id);
-        if item.priority == crate::sim::NotificationPriority::Important {
-            toast = Some(item.text.clone());
+        if item.priority == crate::sim::NotificationPriority::Important
+            && !crate::client::reports::notices::is_news(item)
+        {
+            toast = Some(say(item));
         }
     }
     (newest_seen, toast)
@@ -40,7 +43,7 @@ impl Game {
         self.presentation.hud_elements_drawn += 1;
         let between = screen_width() - 2.0 * (Self::info_box_rect().w + HUD_MARGIN);
         self.draw_action_strip(&assets.console, &mut actions, between);
-        self.draw_messages(&mut actions, screen_width() - 2.0 * HUD_MARGIN);
+        self.draw_messages(assets, &mut actions, screen_width() - 2.0 * HUD_MARGIN);
         self.draw_nav_buttons(&assets.menu, &mut actions);
         self.presentation.hud_elements_drawn += 1;
         self.presentation.hud_elements_drawn += 1;
@@ -96,15 +99,32 @@ impl Game {
         vec![(button, UiAction::DismissIntro)]
     }
 
-    fn draw_messages(&mut self, actions: &mut Vec<(Rect, UiAction)>, available: f32) {
+    fn draw_messages(
+        &mut self,
+        assets: &Assets,
+        actions: &mut Vec<(Rect, UiAction)>,
+        available: f32,
+    ) {
+        // Notices are said in Civ III's words where `script.txt` has them.
+        let standings = assets.standings();
+        let ruler = self.ruler_title().into_owned();
+        let say = |notice: &crate::sim::Notification| {
+            crate::client::reports::notices::notice_words(
+                |tag| standings.popup(tag),
+                notice,
+                &ruler,
+            )
+            .into_owned()
+        };
         let notifications = self.sim.campaign_notifications_view();
         self.shell.toast.refresh(
             notifications,
             &mut self.shell.notices,
             macroquad::time::get_time(),
+            &say,
         );
         let width = (screen_width() * 0.65).min(620.0).min(available);
-        let routine = self.shell.notices.newest_routine(notifications, 2);
+        let routine = self.shell.notices.newest_routine(notifications, 2, &say);
         let toast_visible = self.shell.toast.message().is_some();
         if let Some(message) = self.shell.toast.message() {
             let clipped = fit_text(message, 15.0, width - 16.0);
@@ -184,6 +204,7 @@ mod tests {
                 related_city: None,
                 related_civilization: None,
                 read: false,
+                script: None,
             },
             Notification {
                 id: 4,
@@ -194,6 +215,7 @@ mod tests {
                 related_city: None,
                 related_civilization: None,
                 read: false,
+                script: None,
             },
             Notification {
                 id: 5,
@@ -204,13 +226,17 @@ mod tests {
                 related_city: None,
                 related_civilization: Some(1),
                 read: false,
+                script: None,
             },
         ];
 
         assert_eq!(
-            new_important_toast(&items, 4),
+            new_important_toast(&items, 4, &|item| item.text.clone()),
             (5, Some("New important item".to_owned()))
         );
-        assert_eq!(new_important_toast(&items, 5), (5, None));
+        assert_eq!(
+            new_important_toast(&items, 5, &|item| item.text.clone()),
+            (5, None)
+        );
     }
 }

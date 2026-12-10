@@ -12,6 +12,10 @@ use serde::Deserialize;
 pub struct CivilizationCatalog {
     pub schema_version: u32,
     pub source: String,
+    /// The tribes villages belong to (Civ III's `$BARBARIAN`): conquests.biq
+    /// RACE 0, the Barbarian Chiefdom's city names.
+    #[serde(default)]
+    pub barbarian_tribes: Vec<String>,
     pub civilizations: Vec<NativeCivilization>,
 }
 

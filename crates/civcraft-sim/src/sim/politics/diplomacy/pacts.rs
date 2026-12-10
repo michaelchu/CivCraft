@@ -255,6 +255,16 @@ impl Simulation {
                 self.players[other].name,
                 proposed.name().to_lowercase()
             ));
+            if proposed == Pact::Peace {
+                let us = self.viewer();
+                self.in_script_words(
+                    "MAKEPEACE",
+                    &[
+                        ("$CIVNAME0", self.civilization_name(us)),
+                        ("$CIVNAME1", self.civilization_name(other)),
+                    ],
+                );
+            }
         }
         if withdraw {
             self.withdraw_units_after_peace(a, b);

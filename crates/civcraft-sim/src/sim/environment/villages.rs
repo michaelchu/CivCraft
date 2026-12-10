@@ -46,11 +46,19 @@ impl Simulation {
                 }
             })
             .expect("eligible village roll must be below total eligible weight");
-        let message = match reward {
-            NativeVillageReward::Gold { amount } => self.village_gold(owner, *amount),
+        let (message, tag, values): (String, &str, Vec<(&str, String)>) = match reward {
+            NativeVillageReward::Gold { amount } => (
+                self.village_gold(owner, *amount),
+                "GOODY_MONEY",
+                vec![("$NUM0", amount.to_string())],
+            ),
             NativeVillageReward::Technology => {
                 let tech = self.village_tech(owner);
-                format!("The village shared ancient knowledge of {}.", tech.name())
+                (
+                    format!("The village shared ancient knowledge of {}.", tech.name()),
+                    "GOODY_TECH",
+                    vec![("$LINK0", tech.name().to_owned())],
+                )
             }
             NativeVillageReward::Reinforcements => {
                 let kind = if self.has_tech(owner, Tech::CHIVALRY) {
@@ -61,9 +69,22 @@ impl Simulation {
                     UnitKind::Archer
                 };
                 self.spawn_unit(owner, kind, x, y);
-                format!("Friendly {} joined your expedition.", kind.name())
+                (
+                    format!("Friendly {} joined your expedition.", kind.name()),
+                    "GOODY_MERCENARIES",
+                    vec![("$UNIT1", kind.name().to_owned())],
+                )
             }
-            NativeVillageReward::Barbarians => self.village_barbarians(x, y),
+            NativeVillageReward::Barbarians => match self.village_barbarians(x, y) {
+                (message, VillageBarbarians::Raiders(raider)) => (
+                    message,
+                    "GOODY_BARBARIANS",
+                    vec![("$UNIT1", raider.name().to_owned())],
+                ),
+                (message, VillageBarbarians::Deserted) => (message, "GOODY_NOTHING", vec![]),
+                // Civ III's line names the raider; there is none to name.
+                (message, VillageBarbarians::Ambush) => (message, "", vec![]),
+            },
             NativeVillageReward::Settlement if self.can_found_at(x, y) => {
                 let city_id = self.create_city(owner, x, y);
                 let name = self
@@ -71,19 +92,45 @@ impl Simulation {
                     .expect("create_city adds the city it returns")
                     .name
                     .clone();
-                format!("The friendly city of {name} joined your civilization.")
+                (
+                    format!("The friendly city of {name} joined your civilization."),
+                    "GOODY_CITY",
+                    vec![],
+                )
             }
             NativeVillageReward::Settlement => {
                 self.spawn_unit(owner, UnitKind::Settler, x, y);
-                "Friendly nomads joined your expedition as Settlers.".into()
+                (
+                    "Friendly nomads joined your expedition as Settlers.".into(),
+                    "GOODY_SETTLERS",
+                    vec![
+                        ("$UNIT1", UnitKind::Settler.name().to_owned()),
+                        (
+                            "$GOVERNMENT2",
+                            self.players[owner].government.name().to_owned(),
+                        ),
+                    ],
+                )
             }
             NativeVillageReward::Map => {
                 self.reveal_map_circle(owner, x, y, villages.map_reveal_radius_squared);
-                "The village shared a map of the surrounding terrain.".into()
+                (
+                    "The village shared a map of the surrounding terrain.".into(),
+                    "GOODY_MAPS",
+                    vec![],
+                )
             }
         };
+        // Civ III says which tribe a village belongs to ($BARBARIAN0). Drawn
+        // after the reward so the reward's own draws are unchanged.
+        let tribe = self.village_tribe();
         if self.is_viewer(owner) {
             self.add_event(message);
+            let mut values = values;
+            if !tag.is_empty() {
+                values.insert(0, ("$BARBARIAN0", tribe));
+                self.in_script_words(tag, &values);
+            }
         }
         self.check_game_over();
     }
@@ -184,18 +231,37 @@ impl Simulation {
         tech
     }
 
-    fn village_barbarians(&mut self, x: i32, y: i32) -> String {
+    /// A tribe for a village, drawn at random from Civ III's Barbarian
+    /// Chiefdom names (script.txt's `$BARBARIAN` comment). Owner decision
+    /// (AGENTS.md): no source says how Civ III picks one.
+    pub(in crate::sim) fn village_tribe(&mut self) -> String {
+        let tribes = &crate::rules::native::civilizations().barbarian_tribes;
+        if tribes.is_empty() {
+            return String::new();
+        }
+        tribes[self.rand_below(tribes.len() as i32) as usize].clone()
+    }
+
+    /// What became of the expedition at a village of angry barbarians.
+    fn village_barbarians(&mut self, x: i32, y: i32) -> (String, VillageBarbarians) {
         if self
             .cities
             .iter()
             .any(|city| self.map_distance(x, y, city.x, city.y) <= 1)
         {
-            return "The village was abandoned.".into();
+            return (
+                "The village was abandoned.".into(),
+                VillageBarbarians::Deserted,
+            );
         }
         if self.game_rules.barbarians == crate::rules::game_rules::Barbarians::None {
-            return "The village was abandoned.".into();
+            return (
+                "The village was abandoned.".into(),
+                VillageBarbarians::Deserted,
+            );
         }
 
+        let mut first = None;
         if self.turn
             >= crate::rules::native::settlements()
                 .villages
@@ -237,12 +303,13 @@ impl Simulation {
                 &advanced
             };
             let count = 3 + self.rand_below(4);
-            let raiders: Vec<_> = (0..count)
+            let raiders: Vec<(UnitId, UnitKind)> = (0..count)
                 .map(|_| {
                     let kind = roster[self.rand_below(roster.len() as i32) as usize];
-                    self.spawn_unit(BARBARIANS, kind, x, y)
+                    (self.spawn_unit(BARBARIANS, kind, x, y), kind)
                 })
                 .collect();
+            first = raiders.first().map(|&(_, kind)| kind);
 
             let boat = if land.len() < 3 && !water.is_empty() {
                 let (nx, ny) = water[self.rand_below(water.len() as i32) as usize];
@@ -253,7 +320,7 @@ impl Simulation {
             };
             let mut loaded = 0;
             let mut stayed = false;
-            for id in raiders {
+            for (id, _) in raiders {
                 let raider = self.unit_by_id(id).unwrap();
                 if let Some((boat_id, kind, nx, ny)) = boat
                     && loaded < kind.transport_capacity()
@@ -286,11 +353,13 @@ impl Simulation {
                 stayed |= !escaped;
             }
             if !stayed {
-                return if loaded > 0 {
-                    "The village unleashed barbarians, some aboard a transport!".into()
+                let message = if loaded > 0 {
+                    "The village unleashed barbarians, some aboard a transport!"
                 } else {
-                    "The village unleashed a horde of barbarians!".into()
+                    "The village unleashed a horde of barbarians!"
                 };
+                let raider = first.expect("an uprising draws at least three raiders");
+                return (message.into(), VillageBarbarians::Raiders(raider));
             }
         }
         let losses = self
@@ -300,8 +369,19 @@ impl Simulation {
             .map(|unit| unit.id)
             .collect();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::HutBarbarians);
-        "Barbarians killed your expedition.".into()
+        let outcome = first.map_or(VillageBarbarians::Ambush, VillageBarbarians::Raiders);
+        ("Barbarians killed your expedition.".into(), outcome)
     }
+}
+
+/// How a village of angry barbarians turned out.
+enum VillageBarbarians {
+    /// Nobody was home (a city stands close, or barbarians are off).
+    Deserted,
+    /// Raiders of this kind came out.
+    Raiders(UnitKind),
+    /// The expedition was lost before raiders could be drawn.
+    Ambush,
 }
 
 #[cfg(test)]

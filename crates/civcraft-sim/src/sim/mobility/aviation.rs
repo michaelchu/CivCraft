@@ -593,6 +593,12 @@ impl Simulation {
                         self.players[attacker.owner].name,
                         attacker.kind.name()
                     ));
+                    let tag = if self.is_viewer(attacker.owner) {
+                        "AIRFLAKINTERCEPTED"
+                    } else {
+                        "AIRINTERCEPTSUCCESS"
+                    };
+                    self.in_script_words(tag, &[]);
                 }
                 return Some("intercepted_aa");
             }

@@ -24,6 +24,15 @@ pub enum NotificationCategory {
     Religion,
 }
 
+/// The Civ III `script.txt` section that says a notice, with the value for
+/// each of its `$` names ("$CITY0"), so the client can show it in Civ III's
+/// words. The notice's `text` stays ours, for when the section is missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScriptLine {
+    pub tag: String,
+    pub values: Vec<(String, String)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Notification {
     pub id: u64,
@@ -34,6 +43,7 @@ pub struct Notification {
     pub related_city: Option<CityId>,
     pub related_civilization: Option<usize>,
     pub read: bool,
+    pub script: Option<ScriptLine>,
 }
 
 impl Simulation {
@@ -83,6 +93,7 @@ impl Simulation {
             related_city,
             related_civilization,
             read: false,
+            script: None,
         };
         #[cfg(test)]
         self.events.push(notification.text.clone());
@@ -91,6 +102,42 @@ impl Simulation {
         if self.notifications.len() > 500 {
             self.notifications.remove(0);
         }
+    }
+
+    /// Names the `script.txt` section, and its values, that says the notice
+    /// just added.
+    pub(in crate::sim) fn in_script_words(&mut self, tag: &str, values: &[(&str, String)]) {
+        let id = self.last_notification_id();
+        self.in_script_words_at(id, tag, values);
+    }
+
+    /// As `in_script_words`, for the notice `id`.
+    pub(in crate::sim) fn in_script_words_at(
+        &mut self,
+        id: u64,
+        tag: &str,
+        values: &[(&str, String)],
+    ) {
+        if let Some(notice) = self.notifications.iter_mut().find(|notice| notice.id == id) {
+            notice.script = Some(ScriptLine {
+                tag: tag.to_owned(),
+                values: values
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), value.clone()))
+                    .collect(),
+            });
+        }
+    }
+
+    /// The `script.txt` sections of the notices after `last_id`, for tests.
+    #[cfg(test)]
+    pub(in crate::sim) fn script_tags_since(&self, last_id: u64) -> Vec<&str> {
+        self.notifications
+            .iter()
+            .filter(|notice| notice.id > last_id)
+            .filter_map(|notice| notice.script.as_ref())
+            .map(|line| line.tag.as_str())
+            .collect()
     }
 
     #[cfg(test)]
@@ -161,6 +208,25 @@ mod tests {
         related_city: Option<u32>,
         related_civilization: Option<usize>,
         read: bool,
+        script: Option<ScriptLine>,
+    }
+
+    #[test]
+    fn a_notice_names_its_script_section_and_keeps_it_when_saved() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.clear_notifications();
+        game.add_event("Pollution appeared near Rome.");
+        game.in_script_words("POLLUTION", &[("$CITY0", "Rome".to_owned())]);
+        game.add_event("Untagged.");
+
+        let line = game.notifications[0].script.clone().unwrap();
+        assert_eq!(line.tag, "POLLUTION");
+        assert_eq!(line.values, [("$CITY0".to_owned(), "Rome".to_owned())]);
+        assert_eq!(game.notifications[1].script, None);
+        // Saves are bincode.
+        let encoded = bincode::serialize(&game.notifications).unwrap();
+        let decoded: Vec<Notification> = bincode::deserialize(&encoded).unwrap();
+        assert_eq!(decoded, game.notifications);
     }
 
     #[test]
@@ -175,6 +241,7 @@ mod tests {
                 related_city: related_city.map(CityId::new),
                 related_civilization: Some(2),
                 read: true,
+                script: None,
             };
             let raw = RawNotification {
                 id: 9,
@@ -185,6 +252,7 @@ mod tests {
                 related_city,
                 related_civilization: Some(2),
                 read: true,
+                script: None,
             };
             assert_eq!(
                 bincode::serialize(&typed).unwrap(),

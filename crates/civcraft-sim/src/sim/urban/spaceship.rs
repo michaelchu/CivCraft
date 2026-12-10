@@ -120,17 +120,59 @@ impl Simulation {
     /// Records a finished part. A computer player launches with its tenth.
     pub(in crate::sim) fn complete_space_part(&mut self, owner: usize, part: usize) {
         self.space_race.add_part(owner, part);
+        // Civ III's SUMMARY_THEIR_SPACESHIP_PART, for a rival we have met.
+        let viewer = self.viewer();
+        if owner != viewer && self.has_contact(viewer, owner) {
+            let name = SPACE_PART_PROJECTS[part].0.data().name;
+            let noun = self.civilization_noun(owner);
+            self.add_event(format!("The {noun} have added {name} to their ship."));
+            self.in_script_words(
+                "SUMMARY_THEIR_SPACESHIP_PART",
+                &[("$CIVNOUN0", noun), ("$SPACESHIP_PART1", name.to_owned())],
+            );
+        }
         if self.is_ai_controlled(owner) {
             self.launch_spaceship(owner);
         }
     }
 
-    /// Scraps every part built so far.
-    pub(in crate::sim) fn destroy_spaceship(&mut self, owner: usize) {
-        if self.space_race.ship(owner).started() && self.is_viewer(owner) {
-            self.add_event("Our spaceship was destroyed with our capital.".to_owned());
+    /// Scraps every part built so far, as `taker` captures the capital.
+    pub(in crate::sim) fn destroy_spaceship(&mut self, owner: usize, taker: usize) {
+        if self.space_race.ship(owner).started() {
+            // Civ III's LOSTSPACESHIP and DESTROYEDSPACESHIP.
+            if self.is_viewer(owner) {
+                let noun = self.civilization_noun(taker);
+                self.add_event(format!("The {noun} have destroyed our spaceship!"));
+                self.in_script_words("LOSTSPACESHIP", &[("$CIVNOUN0", noun)]);
+            } else if self.is_viewer(taker) {
+                let adjective = self.civilization_adjective(owner);
+                self.add_event(format!("We have destroyed the {adjective} spaceship!"));
+                self.in_script_words("DESTROYEDSPACESHIP", &[("$CIVADJ0", adjective)]);
+            }
         }
         self.space_race.scrap(owner);
+    }
+
+    /// What `owner`'s people are called, "the Romans": the civilization's
+    /// noun, or the player's name without one.
+    pub(in crate::sim) fn civilization_noun(&self, owner: usize) -> String {
+        self.ai_civilization(owner)
+            .map_or_else(|| self.players[owner].name.clone(), |civ| civ.noun.clone())
+    }
+
+    /// `owner`'s civilization, "Rome" (Civ III's `$CIVNAME`), or the player's
+    /// name without one.
+    pub(in crate::sim) fn civilization_name(&self, owner: usize) -> String {
+        self.ai_civilization(owner)
+            .map_or_else(|| self.players[owner].name.clone(), |civ| civ.name.clone())
+    }
+
+    /// `owner`'s adjective, "Roman", or the player's name without one.
+    pub(in crate::sim) fn civilization_adjective(&self, owner: usize) -> String {
+        self.ai_civilization(owner).map_or_else(
+            || self.players[owner].name.clone(),
+            |civ| civ.adjective.clone(),
+        )
     }
 
     /// Sends a finished ship on its way, which wins the space race.
@@ -218,7 +260,57 @@ mod capture_tests {
             game.capture_city_if_needed(attacker, x, y);
 
             assert_eq!(game.space_race.ship(HUMAN).parts_built(), 0, "size {size}");
+            let noun = game.civilization_noun(1);
+            assert!(
+                game.notification_texts_since(0)
+                    .contains(&format!("The {noun} have destroyed our spaceship!")),
+                "size {size}"
+            );
+            let tags = game.script_tags_since(0);
+            assert!(tags.contains(&"LOSTSPACESHIP"), "size {size}: {tags:?}");
+            // The loser hears of the city once, in Civ III's words for its fate.
+            let fate = if size == 1 {
+                &["THEY_DESTROY_CITY_GOLD"][..]
+            } else {
+                &["THEY_CAPTURE_CITY_GOLD", "THEY_RAZE_CITY_GOLD"][..]
+            };
+            assert_eq!(
+                tags.iter().filter(|tag| fate.contains(tag)).count(),
+                1,
+                "size {size}: {tags:?}"
+            );
         }
+    }
+
+    #[test]
+    fn taking_a_rival_capital_tells_us_we_destroyed_their_ship() {
+        let mut game = war_planning_game();
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.complete_space_part(1, 0);
+        let theirs = game.cities.iter().position(|c| c.owner == 1).unwrap();
+        game.cities[theirs].size = 3;
+        let (x, y) = (game.cities[theirs].x, game.cities[theirs].y);
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
+
+        game.capture_city_if_needed(attacker, x, y);
+
+        let adjective = game.civilization_adjective(1);
+        assert!(
+            game.notification_texts_since(0)
+                .contains(&format!("We have destroyed the {adjective} spaceship!"))
+        );
+    }
+
+    #[test]
+    fn a_rival_we_know_adding_a_part_is_news() {
+        let mut game = war_planning_game();
+        let before = game.last_notification_id();
+        game.complete_space_part(1, 0);
+        let noun = game.civilization_noun(1);
+        assert_eq!(
+            game.notification_texts_since(before),
+            [format!("The {noun} have added SS Thrusters to their ship.")]
+        );
     }
 }
 

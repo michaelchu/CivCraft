@@ -27,7 +27,8 @@ pub(in crate::client) struct StandingsArt {
     labels: Vec<String>,
     /// The United Nations, capture, outbreak and advisor question popups, by
     /// their `script.txt` tags.
-    popups: HashMap<&'static str, script_text::Popup>,
+    /// Every `script.txt` section, by tag.
+    popups: HashMap<String, script_text::Popup>,
 }
 
 impl StandingsArt {
@@ -44,21 +45,7 @@ impl StandingsArt {
         };
         let script = script_text::read(media, "script.txt")?;
         Ok(Self {
-            popups: [
-                "DIPLOVICTORYVOTEOPTION",
-                "DIPLOVICTORYVOTE",
-                "DIPLOVICTORYVOTERESULTS",
-                "NODIPLOVICTORY",
-                "WE_CAPTURE_CITY_GOLD",
-                "SEIZE_CITY_WITH_WONDER",
-                "VERBOSE_DISEASE_TERRAIN",
-                super::advisor_prompts::PROMPT_TAGS[0],
-                super::advisor_prompts::PROMPT_TAGS[1],
-                super::advisor_prompts::PROMPT_TAGS[2],
-                super::advisor_prompts::PROMPT_TAGS[3],
-            ]
-            .map(|tag| (tag, script_text::popup(&script, tag)))
-            .into(),
+            popups: script_text::popups(&script),
             histograph: art("histograph-top5_final")?,
             victory: art("histograph-win5_final")?,
             exit: chrome.exit.clone(),

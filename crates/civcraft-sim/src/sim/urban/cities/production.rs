@@ -369,6 +369,13 @@ impl Simulation {
                 }
                 if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("{} completed {}.", snapshot.name, target.name()));
+                    self.in_script_words(
+                        "CITYPRODUCE",
+                        &[
+                            ("$CITY0", snapshot.name.clone()),
+                            ("$IMPROVEMENT_WONDER_OR_UNIT1", target.name().to_owned()),
+                        ],
+                    );
                     match target {
                         Production::Unit(_) => {
                             self.built_units_for_human.push(crate::sim::BuiltUnit {
@@ -520,6 +527,7 @@ impl Simulation {
                 self.remove_city_because(city_id, lifecycle::CityRemoval::Famine, None);
                 if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("Famine destroyed {} entirely.", snapshot.name));
+                    self.in_script_words("STARVE", &[("$CITY0", snapshot.name.clone())]);
                 }
                 continue;
             }
@@ -532,6 +540,7 @@ impl Simulation {
             }
             if growth == Growth::Starved && self.is_viewer(snapshot.owner) {
                 self.add_event(format!("{} lost population to famine.", snapshot.name));
+                self.in_script_words("STARVE", &[("$CITY0", snapshot.name.clone())]);
             }
             self.cities[index].bought_production = false;
             self.cities[index].sold_building = false;

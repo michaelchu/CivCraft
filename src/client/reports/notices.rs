@@ -1,0 +1,216 @@
+//! Campaign notices in Civ III's words. A notice the sim tags with a
+//! `script.txt` section is said with that section's text and its values put
+//! in; any other, or one whose section the install lacks, keeps our wording.
+//! The sections Civ III has an advisor speak as a popup of their own come up
+//! as one here too (`NEWS_TAGS`), and so do a village's results, spoken by
+//! the Domestic Advisor where their section names no advisor.
+
+use std::borrow::Cow;
+
+use super::advisor_popup::rows;
+use super::script_text::Popup;
+use crate::sim::{Notification, ScriptLine};
+
+/// The tagged sections that come up as a popup, as in Civ III; every other
+/// tagged section is a line among the turn's messages. The `GOODY_*`
+/// popups are an owner decision (AGENTS.md, "Village tribes").
+pub(in crate::client) const NEWS_TAGS: [&str; 19] = [
+    "REVOLUTION",
+    "GOODY_MONEY",
+    "GOODY_MAPS",
+    "GOODY_CITY",
+    "GOODY_NOTHING",
+    "GOODY_SETTLERS",
+    "GOODY_MERCENARIES",
+    "GOODY_BARBARIANS",
+    "GOODY_TECH",
+    "THEY_CAPTURE_CITY_GOLD",
+    "CITY_LOST_WITH_WONDER",
+    "THEY_DESTROY_CITY_GOLD",
+    "THEY_RAZE_CITY_GOLD",
+    "CITY_RAZED_WITH_WONDER",
+    "MILITARYALLIANCEOURWAR",
+    "MUTUALPROTECTIONOURWAR",
+    "OURNUKEFAILED",
+    "THEIRNUKEFAILEDBYUS",
+    "NOSUPPORT",
+];
+
+/// Whether `notice` comes up as an advisor's popup.
+pub(in crate::client) fn is_news(notice: &Notification) -> bool {
+    notice
+        .script
+        .as_ref()
+        .is_some_and(|line| NEWS_TAGS.contains(&line.tag.as_str()))
+}
+
+/// Picks each `$<#n:one:many>` by `$NUMn`, as in `$NUM0 $<#0:shield:shields>`.
+pub(in crate::client) fn plurals(words: &str, line: &ScriptLine) -> String {
+    let mut text = String::with_capacity(words.len());
+    let mut rest = words;
+    while let Some(start) = rest.find("$<#") {
+        text.push_str(&rest[..start]);
+        let after = &rest[start + 3..];
+        let Some(end) = after.find('>') else {
+            text.push_str(&rest[start..]);
+            return text;
+        };
+        let mut parts = after[..end].split(':');
+        let number = parts.next().unwrap_or_default();
+        let (one, many) = (
+            parts.next().unwrap_or_default(),
+            parts.next().unwrap_or_default(),
+        );
+        let count = line
+            .values
+            .iter()
+            .find(|(name, _)| *name == format!("$NUM{number}"))
+            .and_then(|(_, value)| value.parse::<i64>().ok());
+        text.push_str(if count == Some(1) { one } else { many });
+        rest = &after[end + 1..];
+    }
+    text.push_str(rest);
+    text
+}
+
+/// `popup`'s words for `line` on one line of text: its values put in, the
+/// ruler addressed as `ruler`, and Civ III's breaks and emphasis dropped.
+pub(in crate::client) fn script_words(popup: &Popup, line: &ScriptLine, ruler: &str) -> String {
+    let words = plurals(&popup.words, line);
+    let mut values: Vec<(&str, &str)> = line
+        .values
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    values.push(("$RULER_TITLE0", ruler));
+    values.push(("$RULER_TITLE1", ruler));
+    let link = values
+        .iter()
+        .find(|(name, _)| *name == "$LINK0")
+        .map_or("", |(_, value)| *value);
+    rows(&words, &values, link)
+        .iter()
+        .flat_map(|row| row.spans.iter())
+        .filter_map(|span| match span {
+            super::advisor_popup::Span::Words(words) | super::advisor_popup::Span::Link(words) => {
+                Some(words.trim())
+            }
+            super::advisor_popup::Span::Pulldown => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// What `notice` says: Civ III's section when it has one in `script`, else
+/// our own text.
+pub(in crate::client) fn notice_words<'a>(
+    script: impl Fn(&str) -> Option<&'a Popup>,
+    notice: &'a Notification,
+    ruler: &str,
+) -> Cow<'a, str> {
+    notice
+        .script
+        .as_ref()
+        .and_then(|line| {
+            let popup = script(&line.tag).filter(|popup| !popup.words.is_empty())?;
+            Some(Cow::Owned(script_words(popup, line, ruler)))
+        })
+        .unwrap_or(Cow::Borrowed(notice.text.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(tag: &str, values: &[(&str, &str)]) -> ScriptLine {
+        ScriptLine {
+            tag: tag.to_owned(),
+            values: values
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_count_of_one_takes_the_singular() {
+        let words = "Our $UNIT0 has been converted into $NUM0 $<#0:shield:shields>.";
+        let one = line("DISBANDSHIELDS", &[("$NUM0", "1")]);
+        let five = line("DISBANDSHIELDS", &[("$NUM0", "5")]);
+        assert_eq!(
+            plurals(words, &one),
+            "Our $UNIT0 has been converted into $NUM0 shield."
+        );
+        assert_eq!(
+            plurals(words, &five),
+            "Our $UNIT0 has been converted into $NUM0 shields."
+        );
+    }
+
+    #[test]
+    fn a_section_is_said_on_one_line_with_its_values() {
+        let popup = Popup {
+            words: "Terrible news, $RULER_TITLE0! ^$CITY1 was captured by the [evil $CIVNOUN2!] \
+                    ^They have stolen [$NUM0 gold] from its vaults."
+                .to_owned(),
+            ..Popup::default()
+        };
+        let captured = line(
+            "THEY_CAPTURE_CITY_GOLD",
+            &[("$CITY1", "Rome"), ("$CIVNOUN2", "Inca"), ("$NUM0", "30")],
+        );
+        assert_eq!(
+            script_words(&popup, &captured, "Master"),
+            "Terrible news, Master! Rome was captured by the evil Inca! \
+             They have stolen 30 gold from its vaults."
+        );
+    }
+
+    #[test]
+    fn a_village_teaching_us_names_the_advance() {
+        let popup = Popup {
+            words: "The $BARBARIAN0 tribe has taught us ^^$LINK0.".to_owned(),
+            ..Popup::default()
+        };
+        let taught = line(
+            "GOODY_TECH",
+            &[("$BARBARIAN0", "Goth"), ("$LINK0", "Bronze Working")],
+        );
+        assert_eq!(
+            script_words(&popup, &taught, "Master"),
+            "The Goth tribe has taught us Bronze Working."
+        );
+    }
+
+    #[test]
+    fn our_words_stand_without_the_section() {
+        let mut notice = Notification {
+            id: 1,
+            turn: 1,
+            category: Default::default(),
+            priority: Default::default(),
+            text: "Pollution appeared near Rome.".to_owned(),
+            related_city: None,
+            related_civilization: None,
+            read: false,
+            script: Some(line("POLLUTION", &[("$CITY0", "Rome")])),
+        };
+        let pollution = Popup {
+            words: "Pollution strikes $CITY0.".to_owned(),
+            ..Popup::default()
+        };
+        assert_eq!(
+            notice_words(|_| None, &notice, ""),
+            "Pollution appeared near Rome."
+        );
+        assert_eq!(
+            notice_words(|_| Some(&pollution), &notice, ""),
+            "Pollution strikes Rome."
+        );
+        notice.script = None;
+        assert_eq!(
+            notice_words(|_| Some(&pollution), &notice, ""),
+            "Pollution appeared near Rome."
+        );
+    }
+}

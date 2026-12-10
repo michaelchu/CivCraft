@@ -560,6 +560,24 @@ fn leader_genders_follow_the_civ3_biq_records() {
     }
 }
 
+/// Villages belong to the Barbarian Chiefdom's tribes, conquests.biq RACE 0
+/// (tests/fixtures/civ3_barbarian_records.json).
+#[test]
+fn barbarian_tribes_follow_the_civ3_biq_record() {
+    let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/civ3_barbarian_records.json"
+    ))
+    .unwrap();
+    let tribes: Vec<&str> = records[0]["tribes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tribe| tribe.as_str().unwrap())
+        .collect();
+    assert_eq!(civilizations().barbarian_tribes, tribes);
+    assert!(tribes.len() > 50);
+}
+
 /// A female leader takes each title's female form, and the shared male
 /// title where the BIQ leaves the female one empty.
 #[test]

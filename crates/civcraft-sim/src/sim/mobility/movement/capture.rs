@@ -52,6 +52,19 @@ impl Simulation {
                 actor.kind.name(),
                 captured_count
             ));
+            // Civ III names a lone unit taken, and speaks of units otherwise.
+            let ours = self.is_viewer(actor.owner);
+            let lone = (captured_count == 1)
+                .then(|| targets.first().map(|unit| unit.kind.name().to_owned()))
+                .flatten();
+            match (ours, lone) {
+                (true, Some(unit)) => {
+                    self.in_script_words("THEIRUNITCAPTURED", &[("$UNIT0", unit)])
+                }
+                (true, None) => self.in_script_words("THEIRUNITSCAPTURED", &[]),
+                (false, Some(unit)) => self.in_script_words("UNITCAPTURED", &[("$UNIT0", unit)]),
+                (false, None) => self.in_script_words("UNITSCAPTURED", &[]),
+            }
         }
         // Action_Success_Actor_Move_Cost is expressed in movement fragments
         // and selected C2C3 charges six fragments for Capture Units.

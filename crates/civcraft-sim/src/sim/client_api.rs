@@ -268,6 +268,11 @@ impl ClientSimulation {
         std::mem::take(&mut self.simulation.population_limits_for_human)
     }
 
+    /// Advances we gained since the last call other than by research.
+    pub fn take_gained_advances(&mut self) -> Vec<super::GainedAdvance> {
+        std::mem::take(&mut self.simulation.advances_gained_for_human)
+    }
+
     pub fn apply(&mut self, command: Command) -> bool {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();
@@ -582,6 +587,14 @@ impl ClientSimulation {
 
     pub fn nation_name(&self, owner: usize) -> String {
         self.simulation.nation_name(owner)
+    }
+
+    /// What `owner`'s people are called, "Romans".
+    pub fn civilization_noun(&self, owner: usize) -> String {
+        if owner >= self.simulation.players.len() {
+            return String::new();
+        }
+        self.simulation.civilization_noun(owner)
     }
 
     pub fn ruler_name(&self, owner: usize) -> String {

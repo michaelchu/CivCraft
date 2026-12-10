@@ -89,6 +89,7 @@ impl Simulation {
             self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::LostAtSea);
             if self.is_viewer(owner) {
                 self.add_event(format!("Your {} was lost at sea.", kind.name()));
+                self.in_script_words("SHIPSUNK", &[("$UNIT0", kind.name().to_owned())]);
             }
         }
     }

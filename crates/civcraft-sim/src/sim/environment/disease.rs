@@ -84,6 +84,7 @@ impl Simulation {
         if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));
+            self.in_script_words("SUMMARY_DISEASE", &[("$CITY0", name)]);
             if self.is_human_controlled(self.viewer()) {
                 self.outbreaks.report(Outbreak { city_id, terrain });
             }
@@ -125,8 +126,13 @@ impl Simulation {
         }
         if self.is_viewer(owner) {
             for &id in &dead {
-                if let Some(name) = self.unit_by_id(id).map(|unit| unit.kind.name()) {
+                if let Some(unit) = self.unit_by_id(id) {
+                    let (name, x, y) = (unit.kind.name(), unit.x, unit.y);
                     self.add_event(format!("Our {name} has died of disease."));
+                    // Civ III names only the jungle's disease.
+                    if self.tile(x, y).terrain == Terrain::Jungle {
+                        self.in_script_words("UNITJUNGLEDISEASE", &[("$UNIT0", name.to_owned())]);
+                    }
                 }
             }
         }

@@ -12,6 +12,7 @@ the civcraft-rules tests compare the native tables against:
     tests/fixtures/civ3_difficulty_records.json  DIFF
     tests/fixtures/civ3_world_size_records.json  WSIZ
     tests/fixtures/civ3_civilization_records.json RACE (names and leader gender)
+    tests/fixtures/civ3_barbarian_records.json   RACE 0 (the barbarian tribe names)
 
 Usage:
 
@@ -690,6 +691,12 @@ def civilization_fixture(decoded: dict) -> list[dict]:
     } for c in decoded["race"][1:]]
 
 
+def barbarian_fixture(decoded: dict) -> list[dict]:
+    # script.txt: "BARBARIAN = a barbarian tribe (See the Races Tab, select
+    # Barbarian Chiefdom, and look at the "city Names" list." That is RACE 0.
+    return [{"tribes": decoded["race"][0]["cityNames"]}]
+
+
 FIXTURES = {
     "civ3_building_records.json": building_fixture,
     "civ3_terrain_records.json": terrain_fixture,
@@ -698,6 +705,7 @@ FIXTURES = {
     "civ3_difficulty_records.json": difficulty_fixture,
     "civ3_world_size_records.json": world_size_fixture,
     "civ3_civilization_records.json": civilization_fixture,
+    "civ3_barbarian_records.json": barbarian_fixture,
 }
 
 

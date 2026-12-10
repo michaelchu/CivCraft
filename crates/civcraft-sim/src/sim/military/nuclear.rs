@@ -336,6 +336,14 @@ impl Simulation {
             self.action_caught_casus_belli(weapon, action, Some(defending_city_owner), (x, y));
             self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Combat);
             self.add_event("SDI Defense intercepted the incoming nuclear attack.");
+            if self.is_viewer(weapon.owner) {
+                self.in_script_words("OURNUKEFAILED", &[]);
+            } else if self.is_viewer(defending_city_owner) {
+                self.in_script_words(
+                    "THEIRNUKEFAILEDBYUS",
+                    &[("$CIVADJ0", self.civilization_adjective(weapon.owner))],
+                );
+            }
             if self
                 .trace
                 .wants::<military_observation::NuclearStrikeEvent>()

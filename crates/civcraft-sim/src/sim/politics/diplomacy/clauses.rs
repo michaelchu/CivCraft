@@ -367,6 +367,15 @@ impl Simulation {
                         self.players[partner].name,
                         self.players[target].name
                     ));
+                    if self.is_viewer(joiner) {
+                        self.in_script_words(
+                            "MILITARYALLIANCEOURWAR",
+                            &[
+                                ("$CIVNAME0", self.civilization_name(partner)),
+                                ("$CIVNAME1", self.civilization_name(target)),
+                            ],
+                        );
+                    }
                 }
             }
         }
@@ -396,6 +405,15 @@ impl Simulation {
                         self.players[victim].name,
                         self.players[aggressor].name
                     ));
+                    if self.is_viewer(protector) {
+                        self.in_script_words(
+                            "MUTUALPROTECTIONOURWAR",
+                            &[
+                                ("$CIVNAME0", self.civilization_name(aggressor)),
+                                ("$CIVNAME1", self.civilization_name(victim)),
+                            ],
+                        );
+                    }
                 }
             }
         }

@@ -312,6 +312,9 @@ impl Simulation {
                     "{} was disbanded because it could not be supported ({reason}).",
                     unit.kind.name()
                 ));
+                if output == UnitUpkeepOutput::Gold {
+                    self.in_script_words("NOSUPPORT", &[("$UNIT1", unit.kind.name().to_owned())]);
+                }
             }
             return true;
         }

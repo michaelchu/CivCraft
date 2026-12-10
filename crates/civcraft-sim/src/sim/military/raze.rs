@@ -64,7 +64,7 @@ impl Simulation {
         Some((city.name.clone(), wonder))
     }
 
-    fn city_is_held_by(&self, city_id: CityId, owner: usize) -> bool {
+    pub(in crate::sim) fn city_is_held_by(&self, city_id: CityId, owner: usize) -> bool {
         self.city_index_by_id(city_id)
             .is_some_and(|index| self.cities[index].owner == owner)
     }
@@ -100,7 +100,7 @@ impl Simulation {
             .find(|other| other.owner == taker && other.has_building(Building::PALACE))
             .map(|capital| self.map_distance(capital.x, capital.y, city.x, city.y));
         if rival_razes(city.size, wonder, foreigners, distance) {
-            self.raze_city(city_id, taker, former);
+            self.raze_city(city_id, taker, former, loot);
         }
     }
 
@@ -112,7 +112,7 @@ impl Simulation {
             .waiting
             .retain(|waiting| waiting.city_id != decision.city_id);
         if raze {
-            self.raze_city(decision.city_id, HUMAN, decision.former);
+            self.raze_city(decision.city_id, HUMAN, decision.former, decision.loot);
             self.check_game_over();
         }
         true
@@ -120,11 +120,16 @@ impl Simulation {
 
     /// Burns a city its holder has taken: its people are marched off as
     /// Workers, and everyone who knows the razer thinks the worse of them.
-    fn raze_city(&mut self, city_id: CityId, razer: usize, former: usize) {
+    fn raze_city(&mut self, city_id: CityId, razer: usize, former: usize, loot: i32) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };
         let city = &self.cities[index];
+        let wonder = city
+            .buildings
+            .iter()
+            .copied()
+            .find(|building| building.data().genus == Genus::GreatWonder);
         let (x, y, size, name) = (city.x, city.y, city.size, city.name.clone());
         let mut people: Vec<usize> = city
             .foreign_citizens
@@ -153,6 +158,18 @@ impl Simulation {
                 None,
                 None,
             );
+            let mut values = vec![
+                ("$CITY1", name),
+                ("$CIVNOUN2", self.civilization_noun(razer)),
+                ("$NUM0", loot.to_string()),
+            ];
+            let tag = if let Some(wonder) = wonder {
+                values.push(("$WONDER3", wonder.data().name.to_owned()));
+                "CITY_RAZED_WITH_WONDER"
+            } else {
+                "THEY_RAZE_CITY_GOLD"
+            };
+            self.in_script_words(tag, &values);
         }
     }
 }
@@ -249,7 +266,7 @@ mod tests {
 
         // A rival burns a city taken from us, whatever its people were.
         let (mut game, id) = captured(6);
-        game.raze_city(id, 1, HUMAN);
+        game.raze_city(id, 1, HUMAN, 0);
         assert!(told_of_a_burning(&game));
     }
 

@@ -241,6 +241,16 @@ pub struct PopulationLimit {
     pub building: Building,
 }
 
+/// An advance we gained other than by our own research, for the Science
+/// Advisor's notice: Civ III's `TECH_FREE` when `from` is empty, else
+/// `TECH_ACQUIRED_ONE_SOURCE` or, with two civilizations, `_TWO_SOURCES`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GainedAdvance {
+    pub tech: crate::rules::Tech,
+    /// The civilizations it came from, at most two.
+    pub from: Vec<usize>,
+}
+
 /// One of our cities finishing a Great or Small Wonder, reported to the client once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltWonder {
@@ -281,6 +291,7 @@ pub struct Simulation {
     built_improvements_for_human: Vec<BuiltImprovement>,
     /// Our cities held at their size cap this turn. Not saved.
     population_limits_for_human: Vec<PopulationLimit>,
+    advances_gained_for_human: Vec<GainedAdvance>,
     /// The foreign combat units near each of our ordered units when its
     /// orders were last checked; a new one stops it. Not saved.
     order_threats: std::collections::BTreeMap<UnitId, std::collections::BTreeSet<UnitId>>,
@@ -577,6 +588,7 @@ impl Simulation {
             built_wonders_for_human: Vec::new(),
             built_improvements_for_human: Vec::new(),
             population_limits_for_human: Vec::new(),
+            advances_gained_for_human: Vec::new(),
             order_threats: Default::default(),
             human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),

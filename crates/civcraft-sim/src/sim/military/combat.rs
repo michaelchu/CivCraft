@@ -1278,6 +1278,9 @@ impl Simulation {
                 self.add_event(format!(
                     "{attacker_name} defeated {defender_name} after {rounds} combat rounds."
                 ));
+                if self.is_viewer(defender_owner) {
+                    self.in_script_words("UNITDESTROYED", &[("$UNIT0", defender_name.to_owned())]);
+                }
             }
         } else if att_hp <= 0 {
             self.remove_combat_losses(attacker, defender);
@@ -1285,6 +1288,9 @@ impl Simulation {
                 self.add_event(format!(
                     "{defender_name} held the tile against {attacker_name}."
                 ));
+                if self.is_viewer(attacker_owner) {
+                    self.in_script_words("UNITDESTROYED", &[("$UNIT0", attacker_name.to_owned())]);
+                }
             }
         }
         (attacker_occupied_tile, missile_expended)

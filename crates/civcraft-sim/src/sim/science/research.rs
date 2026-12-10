@@ -780,7 +780,29 @@ impl Simulation {
         // project after any newly discovered technology.
         self.players[owner].researching_saved = None;
         self.players[owner].research_saved = 0;
-        if tech == Tech::FUTURE || !self.players[owner].known.contains(&tech) {
+        let newly_known = tech == Tech::FUTURE || !self.players[owner].known.contains(&tech);
+        let obsoleted = if newly_known && self.is_viewer(owner) {
+            self.wonders_obsoleted_by(owner, tech)
+        } else {
+            Vec::new()
+        };
+        if newly_known && self.is_viewer(owner) {
+            use research_observation::TechnologySource as Source;
+            if matches!(
+                source,
+                Source::Trade
+                    | Source::Conquest
+                    | Source::FreeAdvance
+                    | Source::FirstDiscoveryBonus
+            ) {
+                self.advances_gained_for_human
+                    .push(crate::sim::GainedAdvance {
+                        tech,
+                        from: other_owner.into_iter().collect(),
+                    });
+            }
+        }
+        if newly_known {
             self.trace.technology_changed(
                 self.turn,
                 owner,
@@ -817,6 +839,27 @@ impl Simulation {
                 None,
                 None,
             );
+            // Civ III's SUMMARY_WONDER_OBSOLETE.
+            for wonder in obsoleted {
+                self.add_contextual_notification(
+                    format!(
+                        "The discovery of {} has rendered {} obsolete.",
+                        tech.name(),
+                        wonder.data().name
+                    ),
+                    notifications::NotificationCategory::Research,
+                    notifications::NotificationPriority::Routine,
+                    None,
+                    None,
+                );
+                self.in_script_words(
+                    "SUMMARY_WONDER_OBSOLETE",
+                    &[
+                        ("$TECH0", tech.name().to_owned()),
+                        ("$WONDER1", wonder.data().name.to_owned()),
+                    ],
+                );
+            }
         }
         // techtools.c:found_new_tech clears a completed goal for every
         // research owner, regardless of whether the discovery was the
@@ -830,6 +873,27 @@ impl Simulation {
             self.choose_research_tech(owner, next, free);
         }
         self.grant_scientific_era_advance(owner, era_before);
+    }
+
+    /// Our wonders that learning `tech` makes obsolete, each named once.
+    fn wonders_obsoleted_by(&self, owner: usize, tech: Tech) -> Vec<crate::sim::Building> {
+        let mut obsoleted = Vec::new();
+        for city in self.cities.iter().filter(|city| city.owner == owner) {
+            for &building in &city.buildings {
+                let wonder = matches!(
+                    building.data().genus,
+                    crate::rules::Genus::GreatWonder | crate::rules::Genus::SmallWonder
+                );
+                if wonder
+                    && !obsoleted.contains(&building)
+                    && !self.building_is_obsolete(city, building, None)
+                    && self.building_is_obsolete(city, building, Some(tech))
+                {
+                    obsoleted.push(building);
+                }
+            }
+        }
+        obsoleted
     }
 
     /// Civ III: a Scientific civilization "receives a free Civilization
@@ -969,12 +1033,30 @@ impl Simulation {
             .collect();
         for tech in granted {
             let was_researching = self.players[owner].researching == tech;
+            let sources: Vec<usize> = (0..self.civilization_count)
+                .filter(|&other| {
+                    other != owner
+                        && self.player_alive(other)
+                        && self.has_contact(owner, other)
+                        && self.has_tech(other, tech)
+                })
+                .take(2)
+                .collect();
             self.discover_with_source(
                 owner,
                 tech,
                 research_observation::TechnologySource::FreeAdvance,
                 None,
             );
+            // Civ III names the two civilizations the Great Library learned
+            // it from (`TECH_ACQUIRED_TWO_SOURCES`).
+            let ours = self.is_viewer(owner);
+            if let Some(gained) = self.advances_gained_for_human.last_mut()
+                && gained.tech == tech
+                && ours
+            {
+                gained.from = sources;
+            }
             if was_researching && !self.is_ai_controlled(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);

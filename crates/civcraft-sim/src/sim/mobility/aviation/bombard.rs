@@ -765,6 +765,30 @@ impl Simulation {
                 .iter()
                 .any(|(_, owner)| self.is_viewer(*owner))
         {
+            // Civ III's bombardment and bombing run results, ours or theirs.
+            let ours = self.is_viewer(attacker.owner);
+            let air = attacker.kind.is_aircraft();
+            let tag = match (terrain_damage.is_empty(), observed_targets.is_empty()) {
+                (false, _) => match (air, ours) {
+                    (false, true) => "BOMBARDSUCCEEDED",
+                    (false, false) => "THEIRBOMBARDSUCCEEDED",
+                    (true, true) => "BOMBSUCCEEDED",
+                    (true, false) => "THEIRBOMBSUCCEEDED",
+                },
+                (true, true) => match (air, ours) {
+                    (false, true) => "BOMBARDFAILED",
+                    (false, false) => "THEIRBOMBARDFAILED",
+                    (true, true) => "BOMBFAILED",
+                    (true, false) => "THEIRBOMBFAILED",
+                },
+                (true, false) => match (air, ours) {
+                    (false, true) => "UNITBOMBARDSUCEEDED",
+                    (false, false) => "THEIRUNITBOMBARDSUCEEDED",
+                    (true, true) => "UNITBOMBSUCEEDED",
+                    (true, false) => "THEIRUNITBOMBSUCEEDED",
+                },
+            };
+            let before = self.last_notification_id();
             if !terrain_damage.is_empty() {
                 let names = terrain_damage
                     .iter()
@@ -793,6 +817,9 @@ impl Simulation {
                     "A {} dealt {total_damage} damage to {names}.",
                     attacker.kind.name(),
                 ));
+            }
+            if self.last_notification_id() != before {
+                self.in_script_words(tag, &[]);
             }
         }
         MoveResult::Fought

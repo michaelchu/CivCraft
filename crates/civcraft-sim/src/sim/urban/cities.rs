@@ -137,6 +137,13 @@ impl Simulation {
             self.add_event(format!(
                 "{name} founded. Its people begin training Warriors."
             ));
+            self.in_script_words(
+                "SETTLEMENT_FOUNDED",
+                &[
+                    ("$CITY0", name.clone()),
+                    ("$DATE1", crate::sim::year_label(self.year)),
+                ],
+            );
         }
         self.trace.emit(
             self.turn,
@@ -246,6 +253,9 @@ impl Simulation {
         self.reduce_city_population(index);
         if self.is_viewer(attacker_owner) || self.is_viewer(self.cities[index].owner) {
             self.add_event(format!("{city_name} lost one citizen during bombardment."));
+            if self.is_viewer(self.cities[index].owner) {
+                self.in_script_words("POPDESTROYED", &[("$CITY0", city_name)]);
+            }
         }
         true
     }
@@ -511,7 +521,7 @@ impl Simulation {
         let had_palace = self.cities[city_index].has_building(Building::PALACE);
         // As in Civ III, the ship under construction is lost with the capital.
         if had_palace {
-            self.destroy_spaceship(old_owner);
+            self.destroy_spaceship(old_owner, unit.owner);
         }
 
         // citytools.c destroys a size-one city before transferring it or
@@ -528,6 +538,16 @@ impl Simulation {
                     Some(city_id),
                     None,
                 );
+                if self.is_viewer(old_owner) {
+                    self.in_script_words(
+                        "THEY_DESTROY_CITY_GOLD",
+                        &[
+                            ("$CITY1", city_name),
+                            ("$CIVNOUN2", self.civilization_noun(unit.owner)),
+                            ("$NUM0", "0".to_owned()),
+                        ],
+                    );
+                }
             }
             return;
         }
@@ -651,7 +671,28 @@ impl Simulation {
                 None,
             );
         }
+        let notice = self.last_notification_id();
+        let wonder = self.cities[city_index]
+            .buildings
+            .iter()
+            .copied()
+            .find(|building| building.data().genus == Genus::GreatWonder);
         self.dispose_of_captured_city(city_id, unit.owner, old_owner, loot);
+        // Civ III tells the loser once: a razed city has its own words.
+        if self.is_viewer(old_owner) && self.city_is_held_by(city_id, unit.owner) {
+            let mut values = vec![
+                ("$CITY1", city_name),
+                ("$CIVNOUN2", self.civilization_noun(unit.owner)),
+                ("$NUM0", loot.to_string()),
+            ];
+            let tag = if let Some(wonder) = wonder {
+                values.push(("$WONDER3", wonder.data().name.to_owned()));
+                "CITY_LOST_WITH_WONDER"
+            } else {
+                "THEY_CAPTURE_CITY_GOLD"
+            };
+            self.in_script_words_at(notice, tag, &values);
+        }
     }
 
     fn transfer_conquered_city_units(

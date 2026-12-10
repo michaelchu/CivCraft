@@ -151,11 +151,13 @@ impl Presentation {
                 capture_choice: 0,
                 outbreak_choice: 1,
                 city_notices: Default::default(),
+                city_notice_choice: 0,
                 build_order_cities: Default::default(),
                 prompts: Default::default(),
                 prompt: Default::default(),
                 population_asked: Default::default(),
                 population_quiet: Default::default(),
+                news_seen: None,
                 city_states: None,
             },
             unit_audio: Default::default(),
@@ -229,6 +231,8 @@ pub(super) struct Ceremonies {
     pub(super) outbreak_choice: usize,
     /// Disorder and Great Wonder notices from the Domestic Advisor, oldest first.
     pub(super) city_notices: std::collections::VecDeque<super::city_notices::CityNotice>,
+    /// The round button picked in the open city notice.
+    pub(super) city_notice_choice: usize,
     /// Cities that finished a unit and are waiting for their build orders to be set.
     pub(super) build_order_cities: std::collections::VecDeque<CityId>,
     /// The advisors' questions about research and production, oldest first.
@@ -239,6 +243,9 @@ pub(super) struct Ceremonies {
     /// cities whose answer was "don't ask me again".
     pub(super) population_asked: std::collections::BTreeSet<(CityId, &'static str)>,
     pub(super) population_quiet: std::collections::BTreeSet<CityId>,
+    /// The newest notice already looked at for an advisor's news popup; unset
+    /// until the first look, so older news stays quiet.
+    pub(super) news_seen: Option<u64>,
     /// Each city's state when the last turn ended, to tell what has changed since.
     pub(super) city_states:
         Option<std::collections::BTreeMap<CityId, super::city_notices::CityState>>,
@@ -303,25 +310,37 @@ impl ClientNotices {
 
     /// The `count` newest routine lines from the campaign and the client,
     /// oldest first.
-    pub(super) fn newest_routine<'a>(
-        &'a self,
-        notifications: &'a [crate::sim::Notification],
+    pub(super) fn newest_routine(
+        &self,
+        notifications: &[crate::sim::Notification],
         count: usize,
-    ) -> Vec<&'a str> {
+        say: &dyn Fn(&crate::sim::Notification) -> String,
+    ) -> Vec<String> {
         let campaign = notifications
             .iter()
             .filter(|item| item.priority == crate::sim::NotificationPriority::Routine)
-            .map(|item| ((item.id, 0), item.text.as_str()));
+            // An advisor brings these up as a popup instead.
+            .filter(|item| !crate::client::reports::notices::is_news(item))
+            .map(|item| ((item.id, 0), item));
         let client = self.routine.iter().map(|notice| {
             (
                 (notice.after_notification, notice.order),
-                notice.text.as_str(),
+                Err(notice.text.as_str()),
             )
         });
+        let campaign = campaign.map(|(key, item)| (key, Ok(item)));
         let mut lines: Vec<_> = campaign.chain(client).collect();
         lines.sort_by_key(|&(key, _)| key);
         let skip = lines.len().saturating_sub(count);
-        lines.into_iter().skip(skip).map(|(_, text)| text).collect()
+        // Only the lines shown are said, so the rest cost nothing.
+        lines
+            .into_iter()
+            .skip(skip)
+            .map(|(_, line)| match line {
+                Ok(item) => say(item),
+                Err(text) => text.to_owned(),
+            })
+            .collect()
     }
 
     #[cfg(test)]
@@ -355,9 +374,10 @@ impl Toast {
         notifications: &[crate::sim::Notification],
         notices: &mut ClientNotices,
         now: f64,
+        say: &dyn Fn(&crate::sim::Notification) -> String,
     ) {
         let (newest_seen, toast) =
-            super::hud::new_important_toast(notifications, self.last_notification_id);
+            super::hud::new_important_toast(notifications, self.last_notification_id, say);
         if let Some(message) = notices.toasts.drain(..).next_back().or(toast) {
             self.active = Some((message, now + 6.0));
         }

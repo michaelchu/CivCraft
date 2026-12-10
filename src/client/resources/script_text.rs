@@ -176,6 +176,21 @@ fn mood(word: Option<&str>) -> usize {
     }
 }
 
+/// Every section of `text`, by tag.
+pub(in crate::client) fn popups(text: &str) -> HashMap<String, Popup> {
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| line.strip_prefix('#'))
+        .filter(|tag| {
+            !tag.is_empty()
+                && tag
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+        })
+        .map(|tag| (tag.to_owned(), popup(text, tag)))
+        .collect()
+}
+
 pub(in crate::client) fn popup(text: &str, tag: &str) -> Popup {
     let heading = format!("#{tag}");
     let mut popup = Popup::default();

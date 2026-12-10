@@ -234,6 +234,10 @@ impl Simulation {
         player.revolution_turn = Some(finish);
         if self.is_viewer(owner) && turns > 0 {
             self.add_event(format!("Revolution! Anarchy for {turns} turns."));
+            self.in_script_words(
+                "REVOLUTION",
+                &[("$GOVERNMENT0", previous.name().to_owned())],
+            );
         }
         self.trace_government_change(owner, previous, "revolution_started");
     }
@@ -269,6 +273,10 @@ impl Simulation {
                 target.name(),
                 finish - self.turn
             ));
+            self.in_script_words(
+                "REVOLUTION",
+                &[("$GOVERNMENT0", previous.name().to_owned())],
+            );
         }
         self.trace_government_change(owner, previous, "revolution_started");
         true

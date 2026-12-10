@@ -44,6 +44,20 @@ impl ReviewFixture<'_> {
             .collect();
     }
 
+    /// A village gave the player 25 gold, as `enter_village` says it.
+    pub fn village_gold(&mut self) {
+        let sim = &mut self.0;
+        sim.players[HUMAN].gold += 25;
+        sim.add_event("The village gave your expedition 25 gold.");
+        sim.in_script_words(
+            "GOODY_MONEY",
+            &[
+                ("$BARBARIAN0", "Goth".to_owned()),
+                ("$NUM0", "25".to_owned()),
+            ],
+        );
+    }
+
     /// The player knows no advance yet and has no research goal, as at the
     /// start of a game.
     pub fn opening_research(&mut self) {

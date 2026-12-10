@@ -973,6 +973,10 @@ impl Simulation {
                 None,
                 Some(owner),
             );
+            self.in_script_words(
+                "SUMMARY_THEY_DECLARE_WAR_ON_US",
+                &[("$CIVNOUN0", self.civilization_noun(owner))],
+            );
         }
         self.refresh_visibility();
     }

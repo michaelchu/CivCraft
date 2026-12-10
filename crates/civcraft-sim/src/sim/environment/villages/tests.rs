@@ -431,3 +431,28 @@ fn barbarians_require_city_military_unit_and_no_city_within_one_tile() {
     game.create_city(1, nx, ny);
     assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
 }
+
+/// Every village says Civ III's GOODY_ line, naming the tribe it belongs to.
+#[test]
+fn a_village_names_its_tribe_in_civ_iii_words() {
+    for (roll, tag) in [(0, "GOODY_MONEY"), (5, "GOODY_TECH")] {
+        let (mut game, id, _) = approach(roll);
+        let last = game.notifications.last().map_or(0, |notice| notice.id);
+        let gold = game.players[HUMAN].gold;
+        assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
+        assert_eq!(game.script_tags_since(last), [tag], "roll {roll}");
+        let line = game.notifications.last().unwrap().script.clone().unwrap();
+        let (name, tribe) = &line.values[0];
+        assert_eq!(name, "$BARBARIAN0");
+        assert!(
+            crate::rules::native::civilizations()
+                .barbarian_tribes
+                .contains(tribe),
+            "{tribe}"
+        );
+        if roll == 0 {
+            let gift = game.players[HUMAN].gold - gold;
+            assert_eq!(line.values[1], ("$NUM0".into(), gift.to_string()));
+        }
+    }
+}

@@ -644,6 +644,16 @@ Further owner decisions (2026-12-10, after waves 1–4):
   plea for funds; ahead, 50% or more gives the generous-funding line. No Civ III
   source defines these thresholds. Implementation: `science_rank` and `rank_tag`
   in `src/client/screens/research_view.rs`.
+- **Village tribes.** A village's result names its tribe (`script.txt`
+  `$BARBARIAN0` in the `#GOODY_*` lines), drawn at random from conquests.biq
+  RACE 0's (Barbarian Chiefdom) city names each time a village is entered.
+  `script.txt` names the list; no source says how Civ III picks from it.
+  Implementation: `village_tribe` in
+  `crates/civcraft-sim/src/sim/environment/villages.rs`. Every village
+  result comes up as a popup with OK, from the owner's memory of Civ III
+  (`script.txt` files these lines under console messages): `GOODY_TECH` from
+  the Science Advisor, the rest from the Domestic Advisor, at the top right
+  like every advisor popup (`NEWS_TAGS` in `src/client/reports/notices.rs`).
 
 ## Comparison source checkout
 

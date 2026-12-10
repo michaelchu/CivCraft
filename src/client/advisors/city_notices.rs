@@ -1,12 +1,13 @@
 //! The Domestic Advisor's notices that a city fell into civil disorder or began
 //! a Great Wonder, as the Show Civil Disorder and Show Wonder Initiation
-//! Pop-Up preferences ask for.
+//! Pop-Up preferences ask for. Disorder is told in Civ III's words
+//! (`DISORDER_REPORT`), with its choice to leave the city or go to it.
 
 use std::collections::BTreeMap;
 
 use crate::sim::CityId;
 
-use super::advisor_popup::{Advisor, AdvisorPopup, Row, Span};
+use super::advisor_popup::{Advisor, AdvisorPopup, Row, Span, rows, speaker_of};
 use super::preferences_screen::Toggle;
 use super::script_text::{ANGRY, HAPPY};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
@@ -15,9 +16,22 @@ use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
 /// angry at disorder as in Civ III's `DISORDER_REPORT_*` popups.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::client) struct CityNotice {
+    /// Our own words, used when `script.txt` lacks the section.
     pub(in crate::client) words: String,
     pub(in crate::client) mood: usize,
+    /// The city in disorder, for Civ III's report and its "Zoom to" choice.
+    pub(in crate::client) disorder: Option<(CityId, String)>,
 }
+
+/// Civ III's disorder report, and our words for it if `script.txt` lacks it.
+const DISORDER_REPORT: (&str, &str, [&str; 2]) = (
+    "DISORDER_REPORT",
+    "$CITY1 has basically [Shut Down]. ^The people are rioting! ^What shall we do?",
+    [
+        "Don't worry about it. I'll tend to $CITY1 later.",
+        "Zoom to $CITY1.",
+    ],
+);
 
 /// A city's state as the notices compare it: its name, whether it is in
 /// disorder, and the Great Wonder it is building, if any.
@@ -65,6 +79,7 @@ impl Game {
                     .push_back(CityNotice {
                         words: format!("Civil disorder has broken out in {}.", now.name),
                         mood: ANGRY,
+                        disorder: Some((*id, now.name.clone())),
                     });
             }
             if let Some(wonder) = now.wonder
@@ -77,6 +92,7 @@ impl Game {
                     .push_back(CityNotice {
                         words: format!("{} has begun work on {wonder}.", now.name),
                         mood: HAPPY,
+                        disorder: None,
                     });
             }
         }
@@ -90,7 +106,21 @@ impl Game {
             && !self.presentation.playback.pending()
             && !self.presentation.ceremonies.city_notices.is_empty()
         {
+            // Civ III starts on "Don't worry about it" (`#active 0`).
+            self.presentation.ceremonies.city_notice_choice = 0;
             self.screens.overlay = Overlay::CityNotice;
+        }
+    }
+
+    /// Closes the notice, going to the city in disorder if that was picked.
+    pub(in crate::client) fn close_city_notice(&mut self) {
+        let notice = self.presentation.ceremonies.city_notices.pop_front();
+        self.screens.overlay.close(Overlay::CityNotice);
+        if self.presentation.ceremonies.city_notice_choice == 1
+            && let Some((city, _)) = notice.and_then(|notice| notice.disorder)
+            && self.sim.city_name_view(city).is_some()
+        {
+            self.show_city_info(city);
         }
     }
 
@@ -124,6 +154,44 @@ impl Game {
         let Some(notice) = self.presentation.ceremonies.city_notices.front() else {
             return vec![];
         };
+        let era = self.human_era().index();
+        if let Some((_, city)) = &notice.disorder {
+            let popup = assets
+                .standings()
+                .popup(DISORDER_REPORT.0)
+                .filter(|popup| !popup.words.is_empty());
+            let (advisor, mood) = speaker_of(popup, Advisor::Domestic);
+            let mood = if popup.is_some() { mood } else { notice.mood };
+            let words = popup.map_or(DISORDER_REPORT.1, |popup| &popup.words);
+            let values = [("$CITY1", city.as_str())];
+            let rows = rows(words, &values, "");
+            let items: Vec<String> = (0..DISORDER_REPORT.2.len())
+                .map(|index| {
+                    popup
+                        .and_then(|popup| popup.items.get(index))
+                        .map_or(DISORDER_REPORT.2[index], String::as_str)
+                        .replace(['[', ']'], "")
+                        .replace("$CITY1", city)
+                })
+                .collect();
+            let labels: Vec<&str> = items.iter().map(String::as_str).collect();
+            return AdvisorPopup {
+                advisor,
+                mood,
+                era,
+                rows: &rows,
+                pulldown: None,
+                labels: &labels,
+                picked: self.presentation.ceremonies.city_notice_choice,
+            }
+            .draw(
+                assets,
+                UiAction::CityNoticeChoice,
+                UiAction::CloseCityNotice,
+                UiAction::BlockMapClick,
+                |_| UiAction::BlockMapClick,
+            );
+        }
         let rows = [Row {
             centred: false,
             spans: vec![Span::Words(notice.words.clone())],
@@ -131,7 +199,7 @@ impl Game {
         AdvisorPopup {
             advisor: Advisor::Domestic,
             mood: notice.mood,
-            era: self.human_era().index(),
+            era,
             rows: &rows,
             pulldown: None,
             labels: &[],
@@ -196,6 +264,43 @@ mod tests {
         game.presentation.ceremonies.city_notices.clear();
         game.queue_city_notices(&after, &after);
         assert!(game.presentation.ceremonies.city_notices.is_empty());
+    }
+
+    #[test]
+    fn zoom_to_the_city_in_disorder_opens_it() {
+        let mut game = game();
+        let settler = game
+            .sim
+            .review_simulation()
+            .units()
+            .iter()
+            .find(|unit| unit.owner == HUMAN && unit.kind == crate::sim::UnitKind::Settler)
+            .map(|unit| unit.unit_id())
+            .expect("human settler");
+        game.set_unit_selection(vec![settler], Some(settler));
+        game.perform_action(UiAction::FoundCity);
+        // Founding opens the new city; close it.
+        game.play.city_panel.pending_city_view = None;
+        game.play.selection.city = None;
+        game.screens.overlay = Overlay::None;
+        let (id, name) = {
+            let view = game.sim.domestic_view(HUMAN);
+            let row = view.cities.first().expect("the seeded map has a city");
+            (row.id, row.name.clone())
+        };
+        let before = BTreeMap::from([(id, city(&name, false, None))]);
+        let after = BTreeMap::from([(id, city(&name, true, None))]);
+        for (choice, opens) in [(0, None), (1, Some(id))] {
+            game.presentation.ceremonies.city_notices.clear();
+            game.queue_city_notices(&before, &after);
+            game.open_city_notice();
+            assert_eq!(game.screens.overlay, Overlay::CityNotice);
+            game.perform_action(UiAction::CityNoticeChoice(choice));
+            game.perform_action(UiAction::CloseCityNotice);
+            assert_eq!(game.play.selection.city, opens, "choice {choice}");
+            game.play.selection.city = None;
+            game.screens.overlay = Overlay::None;
+        }
     }
 
     #[test]

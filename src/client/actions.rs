@@ -111,6 +111,8 @@ pub(crate) enum UiAction {
     AnswerOutbreak(bool),
     CloseCelebration,
     CloseCityNotice,
+    /// The round button picked in a city notice that offers a choice.
+    CityNoticeChoice(usize),
     /// The round button picked in an advisor's question.
     PromptChoice(usize),
     /// Open or close the question's pull-down.
@@ -912,9 +914,9 @@ impl Game {
             UiAction::TogglePromptList => self.toggle_prompt_list(),
             UiAction::PickPromptOption(index) => self.pick_prompt_option(index),
             UiAction::AnswerPrompt => self.answer_prompt(),
-            UiAction::CloseCityNotice => {
-                self.presentation.ceremonies.city_notices.pop_front();
-                self.screens.overlay.close(Overlay::CityNotice);
+            UiAction::CloseCityNotice => self.close_city_notice(),
+            UiAction::CityNoticeChoice(index) => {
+                self.presentation.ceremonies.city_notice_choice = index;
             }
             UiAction::AnswerOutbreak(zoom) => {
                 let outbreak = self.sim.outbreak();

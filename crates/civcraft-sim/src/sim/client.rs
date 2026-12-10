@@ -21,7 +21,7 @@ pub use super::client_views::{
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};
 pub use super::movement::TransportAction;
-pub use super::notifications::{Notification, NotificationPriority};
+pub use super::notifications::{Notification, NotificationPriority, ScriptLine};
 pub use super::observed_map::ObservedCity;
 pub use super::presentation::{
     AirMissionPresentationKind, AirMissionPresentationView, COMBAT_CLIP_SECONDS,
@@ -41,8 +41,8 @@ pub use super::worklist::WORKLIST_LIMIT;
 // `Simulation` does not become desktop API by accident.
 pub use super::{
     Base, BuiltUnit, BuiltWonder, CityId, Command, Contamination, EspionageMission, EspionageRisk,
-    FaithPolicy, Frequency, GeneralOrder, Government, GovernorScopes, GovernorSetting,
-    GovernorSheet, HUMAN, HumanBuildPreferences, Pact, PillageTarget, PopulationLimit, Production,
-    ProductionKind, Resource, Scope, Terrain, TreatyMap, TreatyOffer, UnitId, UnitKind, UnitState,
-    VictoryKind, VisualEvent, WorkKind, WorklistEdit, year_label,
+    FaithPolicy, Frequency, GainedAdvance, GeneralOrder, Government, GovernorScopes,
+    GovernorSetting, GovernorSheet, HUMAN, HumanBuildPreferences, Pact, PillageTarget,
+    PopulationLimit, Production, ProductionKind, Resource, Scope, Terrain, TreatyMap, TreatyOffer,
+    UnitId, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind, WorklistEdit, year_label,
 };

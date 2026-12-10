@@ -646,3 +646,80 @@ fn a_human_redirecting_overflow_after_a_discovery_keeps_every_bulb() {
     assert_eq!(sim.players[HUMAN].researching, other);
     assert_eq!(sim.players[HUMAN].research, overflow);
 }
+
+#[test]
+fn advances_gained_without_research_are_kept_for_the_science_advisor() {
+    use crate::sim::GainedAdvance;
+    use research_observation::TechnologySource;
+
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.players[HUMAN].known.clear();
+    game.discover_with_source(HUMAN, Tech::POTTERY, TechnologySource::Research, None);
+    game.discover_with_source(HUMAN, Tech::ALPHABET, TechnologySource::Trade, Some(2));
+    game.discover_with_source(HUMAN, Tech::MASONRY, TechnologySource::FreeAdvance, None);
+    // Learned twice, told once; a rival's gains are not ours to hear.
+    game.discover_with_source(HUMAN, Tech::ALPHABET, TechnologySource::Trade, Some(3));
+    game.discover_with_source(1, Tech::CEREMONIAL_BURIAL, TechnologySource::Trade, Some(0));
+
+    assert_eq!(
+        game.advances_gained_for_human,
+        [
+            GainedAdvance {
+                tech: Tech::ALPHABET,
+                from: vec![2],
+            },
+            GainedAdvance {
+                tech: Tech::MASONRY,
+                from: vec![],
+            },
+        ]
+    );
+}
+
+#[test]
+fn the_great_library_names_two_civilizations_it_learned_from() {
+    use crate::sim::Building;
+
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.diplomacy.relations.clear();
+    for owner in 0..game.civilization_count {
+        game.players[owner].known.clear();
+    }
+    game.create_city(HUMAN, 10, 10);
+    let city_id = game.cities[0].id;
+    for other in 1..=3 {
+        game.make_diplomatic_contact(HUMAN, other);
+        game.players[other].known.push(Tech::POTTERY);
+    }
+    game.finish_building(city_id, HUMAN, Building::GREAT_LIBRARY, 300);
+    game.resolve_research_turn(HUMAN, 0);
+
+    let gained = &game.advances_gained_for_human;
+    assert_eq!(gained.len(), 1);
+    assert_eq!(gained[0].tech, Tech::POTTERY);
+    assert_eq!(gained[0].from, [1, 2]);
+}
+
+#[test]
+fn a_discovery_that_retires_our_wonder_says_so() {
+    use crate::sim::Building;
+
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 10);
+    let city_id = game.cities[0].id;
+    game.finish_building(city_id, HUMAN, Building::GREAT_LIBRARY, 300);
+    game.players[HUMAN]
+        .known
+        .retain(|&tech| tech != Tech::EDUCATION);
+    let before = game.last_notification_id();
+
+    game.discover(HUMAN, Tech::EDUCATION);
+
+    let texts = game.notification_texts_since(before);
+    assert!(
+        texts
+            .iter()
+            .any(|text| text == "The discovery of Education has rendered Great Library obsolete."),
+        "{texts:?}"
+    );
+}

@@ -5,7 +5,10 @@
 //! what can come next, and the Domestic Advisor's question when a city's size
 //! cap stops it growing (`POPULATION_LIMIT`). The Foreign Advisor's "The …
 //! have requested an audience. Will you see them?" (`CONFIRMDIPLOMACY`) comes
-//! first when an AI leader brings a proposal.
+//! first when an AI leader brings a proposal. An advance gained without
+//! research is announced too: free (`TECH_FREE`), or learned from one or two
+//! civilizations (`TECH_ACQUIRED_ONE_SOURCE`, `_TWO_SOURCES`) with the next
+//! subject to pick.
 
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
@@ -24,6 +27,11 @@ pub(in crate::client) enum Prompt {
     Audience { leader: usize },
     /// `city` is held at its size cap until it builds `building`.
     PopulationLimit { city: CityId, building: Building },
+    /// We gained `tech` without researching it: free when `from` is empty,
+    /// else from those civilizations.
+    AdvanceGained { tech: Tech, from: Vec<usize> },
+    /// An advisor brings the campaign notice `id`, in Civ III's words.
+    News { id: u64 },
 }
 
 /// One entry of the pull-down.
@@ -111,14 +119,23 @@ const POPULATION_LIMIT: (&str, &str, [&str; 4]) = (
     ],
 );
 
-/// The `script.txt` tags of these questions, for the art that loads them.
-pub(in crate::client) const PROMPT_TAGS: [&str; 5] = [
-    TECH_FIRST.0,
-    TECH_ADVANCED.0,
-    IMPROVEMENT_COMPLETE.0,
-    CONFIRM_DIPLOMACY.0,
-    POPULATION_LIMIT.0,
-];
+const TECH_FREE: (&str, &str, [&str; 0]) = (
+    "TECH_FREE",
+    "$RULER_TITLE0, our $WISEMEN1 have mastered the secret of $LINK0.",
+    [],
+);
+const TECH_ACQUIRED_ONE_SOURCE: (&str, &str, [&str; 1]) = (
+    "TECH_ACQUIRED_ONE_SOURCE",
+    "$RULER_TITLE0, we learned the secrets of $TECH3 from the $CIVNOUN_OR_BARBARIAN2. \
+     ^So what should our $WISEMEN1 look into next? ^^$DROPLINK0",
+    ["OK."],
+);
+const TECH_ACQUIRED_TWO_SOURCES: (&str, &str, [&str; 1]) = (
+    "TECH_ACQUIRED_TWO_SOURCES",
+    "$RULER_TITLE0, we learned the secrets of $TECH4 from the $CIVNOUN_OR_BARBARIAN2 and the \
+     $CIVNOUN_OR_BARBARIAN3. ^So what should our $WISEMEN1 look into next? ^^$DROPLINK0",
+    ["OK."],
+);
 
 /// "Pottery (4 turns)": what is left of `cost` at `rate` a turn.
 fn timed(name: &str, cost: i32, rate: i32) -> String {
@@ -244,8 +261,39 @@ impl Game {
             })
     }
 
+    /// Queues a notice for each advance gained without research since the
+    /// last look: by trade or conquest, from the Great Library, or for free.
+    /// Queues an advisor's popup for each new notice Civ III has one speak.
+    fn queue_news(&mut self) {
+        let newest = self.sim.last_notification_id();
+        let Some(seen) = self.presentation.ceremonies.news_seen.replace(newest) else {
+            return;
+        };
+        let news: Vec<u64> = self
+            .sim
+            .campaign_notifications_view()
+            .iter()
+            .filter(|notice| notice.id > seen && super::notices::is_news(notice))
+            .map(|notice| notice.id)
+            .collect();
+        for id in news {
+            self.queue_prompt(Prompt::News { id });
+        }
+    }
+
+    fn queue_gained_advances(&mut self) {
+        for gained in self.sim.take_gained_advances() {
+            self.queue_prompt(Prompt::AdvanceGained {
+                tech: gained.tech,
+                from: gained.from,
+            });
+        }
+    }
+
     /// Brings up the next question once nothing else holds the screen.
     pub(in crate::client) fn open_advisor_prompt(&mut self) {
+        self.queue_gained_advances();
+        self.queue_news();
         if self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || self.turn_busy()
@@ -290,6 +338,35 @@ impl Game {
                 self.screens.overlay = Overlay::AdvisorPrompt;
                 return;
             }
+            if let Prompt::News { id } = prompt {
+                let known = self
+                    .sim
+                    .campaign_notifications_view()
+                    .iter()
+                    .any(|notice| notice.id == id);
+                if !known {
+                    // Pushed out of the bounded history before it was shown.
+                    self.presentation.ceremonies.prompts.pop_front();
+                    continue;
+                }
+                self.presentation.ceremonies.prompt = PromptState::default();
+                self.roll_ruler_title();
+                self.screens.overlay = Overlay::AdvisorPrompt;
+                return;
+            }
+            if let Prompt::AdvanceGained { from, .. } = &prompt
+                && from.is_empty()
+            {
+                // A free advance is news only: no choices, just "OK".
+                self.presentation.ceremonies.prompt = PromptState {
+                    wise_men: crate::client::popups::random_roll() as usize,
+                    choices: 0,
+                    ..PromptState::default()
+                };
+                self.roll_ruler_title();
+                self.screens.overlay = Overlay::AdvisorPrompt;
+                return;
+            }
             let (options, current) = self.prompt_options(&prompt);
             if options.is_empty() {
                 // Nothing left to choose between, or the city is gone.
@@ -309,7 +386,11 @@ impl Game {
                 first: option.saturating_sub(PULLDOWN_ROWS / 2),
                 wise_men: crate::client::popups::random_roll() as usize,
                 nation: String::new(),
-                choices: 2,
+                choices: if matches!(prompt, Prompt::AdvanceGained { .. }) {
+                    1
+                } else {
+                    2
+                },
             };
             self.roll_ruler_title();
             self.screens.overlay = Overlay::AdvisorPrompt;
@@ -323,7 +404,7 @@ impl Game {
         prompt: &Prompt,
     ) -> (Vec<(PromptOption, String)>, Option<PromptOption>) {
         match prompt {
-            Prompt::Research { .. } => {
+            Prompt::Research { .. } | Prompt::AdvanceGained { .. } => {
                 let Some(progress) = self.sim.research_progress_view(HUMAN) else {
                     return (Vec::new(), None);
                 };
@@ -342,7 +423,7 @@ impl Game {
                 options.sort_by(|a, b| a.1.cmp(&b.1));
                 (options, Some(PromptOption::Research(progress.researching)))
             }
-            Prompt::Audience { .. } => (Vec::new(), None),
+            Prompt::Audience { .. } | Prompt::News { .. } => (Vec::new(), None),
             Prompt::PopulationLimit { .. } => (Vec::new(), None),
             Prompt::Production { city, .. } => {
                 let Some(view) = self.sim.city_manager_view(*city) else {
@@ -428,7 +509,10 @@ impl Game {
         }
         let picked = state.options.get(state.option).map(|(option, _)| *option);
         match (prompt, picked) {
-            (Prompt::Research { .. }, Some(PromptOption::Research(tech))) => {
+            (
+                Prompt::Research { .. } | Prompt::AdvanceGained { .. },
+                Some(PromptOption::Research(tech)),
+            ) => {
                 self.sim.apply(Command::Research(tech));
                 if state.choice == 1 {
                     self.perform_action(UiAction::OpenResearch);
@@ -448,6 +532,44 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    /// The advisor's popup for notice `id`: its section's words, or ours.
+    fn draw_news(&self, assets: &Assets, id: u64) -> Vec<(Rect, UiAction)> {
+        let Some(notice) = self
+            .sim
+            .campaign_notifications_view()
+            .iter()
+            .find(|notice| notice.id == id)
+        else {
+            return vec![];
+        };
+        let standings = assets.standings();
+        let popup = notice
+            .script
+            .as_ref()
+            .and_then(|line| standings.popup(&line.tag))
+            .filter(|popup| !popup.words.is_empty());
+        let (advisor, mood) = speaker_of(popup, Advisor::Domestic);
+        let ruler = self.ruler_title();
+        let words = super::notices::notice_words(|tag| standings.popup(tag), notice, &ruler);
+        let rows = rows(&words, &[], "");
+        AdvisorPopup {
+            advisor,
+            mood,
+            era: self.human_era().index(),
+            rows: &rows,
+            pulldown: None,
+            labels: &[],
+            picked: 0,
+        }
+        .draw(
+            assets,
+            UiAction::PromptChoice,
+            UiAction::AnswerPrompt,
+            UiAction::TogglePromptList,
+            UiAction::PickPromptOption,
+        )
     }
 
     pub(in crate::client) fn pick_prompt_option(&mut self, index: usize) {
@@ -513,6 +635,9 @@ impl Game {
         let Some(prompt) = self.presentation.ceremonies.prompts.front() else {
             return vec![];
         };
+        if let Prompt::News { id } = prompt {
+            return self.draw_news(assets, *id);
+        }
         let state = &self.presentation.ceremonies.prompt;
         let era = self.human_era().index();
         let ruler = self.ruler_title();
@@ -561,7 +686,45 @@ impl Game {
                 "",
                 city_name(city),
             ),
+            Prompt::News { .. } => return vec![],
+            Prompt::AdvanceGained { tech, from } => match from.len() {
+                0 => (
+                    TECH_FREE.0,
+                    TECH_FREE.1,
+                    &TECH_FREE.2,
+                    Advisor::Science,
+                    tech.name(),
+                    String::new(),
+                ),
+                1 => (
+                    TECH_ACQUIRED_ONE_SOURCE.0,
+                    TECH_ACQUIRED_ONE_SOURCE.1,
+                    &TECH_ACQUIRED_ONE_SOURCE.2,
+                    Advisor::Science,
+                    "",
+                    String::new(),
+                ),
+                _ => (
+                    TECH_ACQUIRED_TWO_SOURCES.0,
+                    TECH_ACQUIRED_TWO_SOURCES.1,
+                    &TECH_ACQUIRED_TWO_SOURCES.2,
+                    Advisor::Science,
+                    "",
+                    String::new(),
+                ),
+            },
         };
+        // Who an advance came from, and its name said in passing.
+        let (learned, sources) = match prompt {
+            Prompt::AdvanceGained { tech, from } => (
+                tech.name(),
+                from.iter()
+                    .map(|&owner| self.sim.civilization_noun(owner))
+                    .collect(),
+            ),
+            _ => ("", Vec::new()),
+        };
+        let source = |index: usize| sources.get(index).map_or("", String::as_str);
         // The size cap question names the building it needs and what the
         // city is on now.
         let (needed, current) = match prompt {
@@ -587,6 +750,10 @@ impl Game {
             ("$CIVNOUN0", state.nation.as_str()),
             ("$IMPROVEMENT_WONDER_OR_UNIT3", current.as_str()),
             ("$IMPROVEMENT2", needed),
+            ("$TECH3", learned),
+            ("$TECH4", learned),
+            ("$CIVNOUN_OR_BARBARIAN2", source(0)),
+            ("$CIVNOUN_OR_BARBARIAN3", source(1)),
         ];
         let rows = rows(words, &values, link);
         let items: Vec<String> = (0..our_items.len())
@@ -610,7 +777,7 @@ impl Game {
         let pulldown = (!matches!(
             prompt,
             Prompt::PopulationLimit { .. } | Prompt::Audience { .. }
-        ))
+        ) && !state.options.is_empty())
         .then(|| Pulldown {
             options: &options,
             picked: state.option,
@@ -643,6 +810,100 @@ mod tests {
 
     fn game() -> Game {
         Game::new(Simulation::new(crate::test_support::seeded_map()))
+    }
+
+    #[test]
+    fn a_revolution_is_brought_by_an_advisor_once() {
+        let mut game = game();
+        // Knowing other governments lets a revolution begin.
+        game.sim.review_fixture().modern_era();
+        game.open_advisor_prompt();
+        game.presentation.ceremonies.prompts.clear();
+        game.screens.overlay = Overlay::None;
+        assert!(game.sim.apply(Command::Revolution));
+        let id = game.sim.last_notification_id();
+        let tag = game
+            .sim
+            .campaign_notifications_view()
+            .last()
+            .unwrap()
+            .script
+            .clone();
+        assert_eq!(tag.map(|line| line.tag), Some("REVOLUTION".to_owned()));
+
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::AdvisorPrompt);
+        assert_eq!(
+            game.presentation.ceremonies.prompts.front(),
+            Some(&Prompt::News { id })
+        );
+        game.perform_action(UiAction::AnswerPrompt);
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(game.presentation.ceremonies.prompts.is_empty());
+    }
+
+    #[test]
+    fn a_village_gift_comes_up_as_a_popup_and_stays_off_the_messages() {
+        let mut game = game();
+        game.open_advisor_prompt();
+        game.presentation.ceremonies.prompts.clear();
+        game.screens.overlay = Overlay::None;
+        game.sim.review_fixture().village_gold();
+        let id = game.sim.last_notification_id();
+
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::AdvisorPrompt);
+        assert_eq!(
+            game.presentation.ceremonies.prompts.front(),
+            Some(&Prompt::News { id })
+        );
+        let notice = game.sim.campaign_notifications_view().last().unwrap();
+        assert!(crate::client::reports::notices::is_news(notice));
+    }
+
+    #[test]
+    fn a_free_advance_is_news_with_nothing_to_choose() {
+        let mut game = game();
+        game.queue_prompt(Prompt::AdvanceGained {
+            tech: Tech::POTTERY,
+            from: Vec::new(),
+        });
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::AdvisorPrompt);
+        let state = &game.presentation.ceremonies.prompt;
+        assert_eq!((state.choices, state.options.len()), (0, 0));
+        let researching = game.sim.research_progress_view(HUMAN).unwrap().researching;
+        game.perform_action(UiAction::AnswerPrompt);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(game.presentation.ceremonies.prompts.is_empty());
+        assert_eq!(
+            game.sim.research_progress_view(HUMAN).unwrap().researching,
+            researching
+        );
+    }
+
+    #[test]
+    fn an_advance_from_another_civilization_asks_what_to_study_next() {
+        let mut game = game();
+        game.queue_prompt(Prompt::AdvanceGained {
+            tech: Tech::POTTERY,
+            from: vec![1],
+        });
+        game.open_advisor_prompt();
+        let last = game.presentation.ceremonies.prompt.options.len() - 1;
+        assert_eq!(game.presentation.ceremonies.prompt.choices, 1);
+        game.perform_action(UiAction::PickPromptOption(last));
+        let PromptOption::Research(tech) = game.presentation.ceremonies.prompt.options[last].0
+        else {
+            panic!("an acquired advance offers advances");
+        };
+        game.perform_action(UiAction::AnswerPrompt);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert_eq!(
+            game.sim.research_progress_view(HUMAN).unwrap().researching,
+            tech
+        );
     }
 
     #[test]

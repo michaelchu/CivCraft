@@ -1086,7 +1086,9 @@ mod tests {
         // The HUD still shows the newest lines and the toast.
         let notifications = game.sim.campaign_notifications_view();
         assert_eq!(
-            game.shell.notices.newest_routine(notifications, 2),
+            game.shell
+                .notices
+                .newest_routine(notifications, 2, &|item| item.text.clone()),
             ["notice 9", "notice 10"]
         );
         assert_eq!(game.shell.notices.pending_toasts(), ["Save failed."]);
@@ -1105,12 +1107,13 @@ mod tests {
             related_city: None,
             related_civilization: None,
             read: false,
+            script: None,
         };
         let mut notices = game_state::ClientNotices::default();
         notices.post(1, "saved".to_owned(), false);
         let campaign = [routine(1, "first"), routine(2, "second")];
         assert_eq!(
-            notices.newest_routine(&campaign, 3),
+            notices.newest_routine(&campaign, 3, &|item| item.text.clone()),
             ["first", "saved", "second"]
         );
     }
