@@ -99,7 +99,7 @@ fn acquire_fuel_paths_scratch(tile_count: usize) -> FuelPathsScratch {
     })
 }
 
-pub(super) struct FuelPaths {
+pub(in crate::sim) struct FuelPaths {
     map_wrap: MapWrap,
     actor: Unit,
     rate: i32,
@@ -155,11 +155,11 @@ fn required_field(value: i32) -> i32 {
 }
 
 impl FuelPaths {
-    pub(super) fn new(sim: &Simulation, unit: &Unit, omniscient: bool) -> Option<Self> {
+    pub(in crate::sim) fn new(sim: &Simulation, unit: &Unit, omniscient: bool) -> Option<Self> {
         Self::with_actions(sim, unit, omniscient, true)
     }
 
-    pub(super) fn attack_sanity(sim: &Simulation, unit: &Unit) -> Option<Self> {
+    pub(in crate::sim) fn attack_sanity(sim: &Simulation, unit: &Unit) -> Option<Self> {
         Self::with_actions(sim, unit, false, false)
     }
 
@@ -595,7 +595,12 @@ impl FuelPaths {
         }
     }
 
-    pub(super) fn movement_cost(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<i32> {
+    pub(in crate::sim) fn movement_cost(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+    ) -> Option<i32> {
         let target = self.map_wrap.index(x, y);
         if target == self.start {
             return Some(0);
@@ -618,7 +623,12 @@ impl FuelPaths {
 
     // pf_fuel_map_construct_path retains the selected immutable segments,
     // including repeated visits and duplicate refuel positions (waiting).
-    pub(super) fn path(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
+    pub(in crate::sim) fn path(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+    ) -> Option<Vec<(i32, i32)>> {
         self.movement_cost(sim, x, y)?;
         let mut index = self.map_wrap.index(x, y);
         if index == self.start {
@@ -650,7 +660,7 @@ impl FuelPaths {
 
     // A fresh map's native iteration order, including its fuel/slack tie
     // priorities. Air advisors stop at the first out-of-budget position.
-    pub(super) fn reachable_within<'a>(
+    pub(in crate::sim) fn reachable_within<'a>(
         &'a mut self,
         sim: &'a Simulation,
         limit: i32,

@@ -15,7 +15,7 @@ const TRANSPORT: u8 = 4;
 const TURN_FACTOR: i32 = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum GotoTask {
+pub(in crate::sim) enum GotoTask {
     None,
     Attack,
     Defend,
@@ -26,10 +26,10 @@ pub(super) enum GotoTask {
     Hunter,
 }
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AiGotoResult {
-    pub(super) alive: bool,
-    pub(super) moved: bool,
-    pub(super) at_goal: bool,
+pub(in crate::sim) struct AiGotoResult {
+    pub(in crate::sim) alive: bool,
+    pub(in crate::sim) moved: bool,
+    pub(in crate::sim) at_goal: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Style {
@@ -174,28 +174,33 @@ impl Drop for NormalPaths {
 }
 
 impl NormalPaths {
-    pub(super) fn enemy_map(sim: &Simulation, unit: &Unit) -> Self {
+    pub(in crate::sim) fn enemy_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(sim, unit, Style::Default, TilePolicy::Default, true, false)
     }
-    pub(super) fn attack_map(sim: &Simulation, unit: &Unit) -> Self {
+    pub(in crate::sim) fn attack_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(sim, unit, Style::Attack, TilePolicy::Default, true, false)
     }
-    pub(super) fn goto_sanity_map(sim: &Simulation, unit: &Unit) -> Self {
+    pub(in crate::sim) fn goto_sanity_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(sim, unit, Style::Attack, TilePolicy::Default, false, false)
     }
-    pub(super) fn goto_map(sim: &Simulation, unit: &Unit, task: GotoTask) -> Self {
+    pub(in crate::sim) fn goto_map(sim: &Simulation, unit: &Unit, task: GotoTask) -> Self {
         let (style, policy, risk, _) = sim.source_goto_profile(unit, task);
         Self::new(sim, unit, style, policy, true, risk)
     }
-    pub(super) fn overlap_map(sim: &Simulation, unit: &Unit) -> Self {
+    pub(in crate::sim) fn overlap_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(sim, unit, Style::Overlap, TilePolicy::Default, true, false)
     }
-    pub(super) fn position_turn(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<i32> {
+    pub(in crate::sim) fn position_turn(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+    ) -> Option<i32> {
         let goal = self.reach(sim, x, y)?;
         Some(self.nodes[goal].cost / self.rate)
     }
 
-    pub(super) fn position_turn_within(
+    pub(in crate::sim) fn position_turn_within(
         &mut self,
         sim: &Simulation,
         x: i32,
@@ -214,12 +219,17 @@ impl NormalPaths {
     /// selected C2C3 map every represented normal-movement edge costs at
     /// least one move fragment, so Civ III's exact neighbor-graph distance is
     /// an admissible and consistent lower bound.
-    pub(super) fn position_turn_astar(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<i32> {
+    pub(in crate::sim) fn position_turn_astar(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+    ) -> Option<i32> {
         let goal = self.reach_astar(sim, x, y)?;
         Some(self.nodes[goal].cost / self.rate)
     }
 
-    pub(super) fn position_turn_astar_within(
+    pub(in crate::sim) fn position_turn_astar_within(
         &mut self,
         sim: &Simulation,
         x: i32,
@@ -247,7 +257,7 @@ impl NormalPaths {
     /// independent of the predecessor, so the goal and heap order cannot
     /// change which tiles are reachable. Use the result only for reachability;
     /// A*'s route costs and tie-breaking still belong to its original goal.
-    pub(super) fn probe_goto_reachability(
+    pub(in crate::sim) fn probe_goto_reachability(
         sim: &Simulation,
         unit: &Unit,
         (x, y): (i32, i32),
@@ -275,7 +285,7 @@ impl NormalPaths {
             .count_operation("normal_paths.astar_query_expansions", self.expanded);
         reached
     }
-    pub(super) fn ferry_search_map(sim: &Simulation, unit: &Unit) -> Self {
+    pub(in crate::sim) fn ferry_search_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(
             sim,
             unit,
@@ -359,7 +369,10 @@ impl NormalPaths {
     /// `pf_map_*_iterate` macros. Keeping this incremental lets callers stop
     /// once they have found a sufficient destination instead of eagerly
     /// expanding and allocating an entry for every reachable map tile.
-    pub(super) fn next_position(&mut self, sim: &Simulation) -> Option<(i32, i32, i32, u32)> {
+    pub(in crate::sim) fn next_position(
+        &mut self,
+        sim: &Simulation,
+    ) -> Option<(i32, i32, i32, u32)> {
         if !self.yielded_start {
             self.yielded_start = true;
             return Some((self.actor.x, self.actor.y, 0, 0));
@@ -839,7 +852,12 @@ impl NormalPaths {
         (self.nodes[goal].cost <= max_raw_cost).then_some(goal)
     }
 
-    pub(super) fn movement_cost(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<i32> {
+    pub(in crate::sim) fn movement_cost(
+        &mut self,
+        sim: &Simulation,
+        x: i32,
+        y: i32,
+    ) -> Option<i32> {
         let goal = self.reach(sim, x, y)?;
         Some(
             self.nodes[goal]
@@ -849,7 +867,7 @@ impl NormalPaths {
         )
     }
 
-    pub(super) fn movement_cost_within(
+    pub(in crate::sim) fn movement_cost_within(
         &mut self,
         sim: &Simulation,
         x: i32,
@@ -867,7 +885,7 @@ impl NormalPaths {
                 .wrapping_add(self.actor.moves_left),
         )
     }
-    pub(super) fn reachable_within<'a>(
+    pub(in crate::sim) fn reachable_within<'a>(
         &'a mut self,
         sim: &'a Simulation,
         limit: i32,
@@ -885,7 +903,7 @@ impl NormalPaths {
         })
         .take_while(move |&(_, _, cost)| cost <= limit)
     }
-    pub(super) fn path(
+    pub(in crate::sim) fn path(
         &mut self,
         sim: &Simulation,
         x: i32,
@@ -943,7 +961,7 @@ impl Simulation {
         (style, policy, risk, ferry)
     }
 
-    pub(super) fn ai_goto_is_sane(&self, unit: &Unit, goal: (i32, i32)) -> bool {
+    pub(in crate::sim) fn ai_goto_is_sane(&self, unit: &Unit, goal: (i32, i32)) -> bool {
         let _profile = self.trace.profiler().scope("ai.goto.sanity");
         self.trace.count_operation("ai.goto.sanity_checks", 1);
         if let Some(mut map) = super::fuel_paths::FuelPaths::attack_sanity(self, unit) {
@@ -962,7 +980,7 @@ impl Simulation {
         map.movement_cost(self, goal.0, goal.1).is_some()
     }
 
-    pub(super) fn ai_goto_path(
+    pub(in crate::sim) fn ai_goto_path(
         &self,
         unit: &Unit,
         goal: (i32, i32),
@@ -991,7 +1009,7 @@ impl Simulation {
         NormalPaths::goto_map(self, unit, task).path(self, goal.0, goal.1)
     }
 
-    pub(super) fn ai_goto_unit(
+    pub(in crate::sim) fn ai_goto_unit(
         &mut self,
         id: u32,
         goal: (i32, i32),
@@ -1002,7 +1020,7 @@ impl Simulation {
 
     /// `sanity_checked` lets a caller that has just run `ai_goto_is_sane` for
     /// this unit and goal avoid repeating the identical search.
-    pub(super) fn ai_goto_unit_checked(
+    pub(in crate::sim) fn ai_goto_unit_checked(
         &mut self,
         id: u32,
         goal: (i32, i32),
@@ -1045,7 +1063,11 @@ impl Simulation {
         }
     }
 
-    pub(super) fn follow_source_ai_path(&mut self, id: u32, path: Vec<(i32, i32)>) -> AiGotoResult {
+    pub(in crate::sim) fn follow_source_ai_path(
+        &mut self,
+        id: u32,
+        path: Vec<(i32, i32)>,
+    ) -> AiGotoResult {
         let Some(initial) = self.unit_by_id(id).cloned() else {
             return AiGotoResult {
                 alive: false,

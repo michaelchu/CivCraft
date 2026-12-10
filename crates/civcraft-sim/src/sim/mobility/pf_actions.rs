@@ -9,20 +9,20 @@ use super::{Base, Simulation, Tile, Unit, UnitKind};
 impl UnitKind {
     // IgZOC and absence of UCF_ZOC are separate native exemptions.
     #[cfg(test)]
-    pub(super) fn ignores_zoc(self) -> bool {
+    pub(in crate::sim) fn ignores_zoc(self) -> bool {
         super::native_unit_rules::get(self).ignores_zoc
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PfAction {
+pub(in crate::sim) enum PfAction {
     None,
     Attack,
     Impossible,
 }
 
 impl Simulation {
-    pub(super) fn cached_movement_native_to_class(
+    pub(in crate::sim) fn cached_movement_native_to_class(
         &self,
         tile: MovementTile,
         class: super::unit_catalog::UnitClass,
@@ -37,14 +37,14 @@ impl Simulation {
     }
 
     // tile_move_cost_ptrs: cost only; scopes/action callbacks decide legality.
-    pub(super) fn raw_move_cost_for(&self, unit: &Unit, x: i32, y: i32) -> i32 {
+    pub(in crate::sim) fn raw_move_cost_for(&self, unit: &Unit, x: i32, y: i32) -> i32 {
         let kind = unit.kind;
         let class = MovementRules::campaign_unit_class(kind);
         let ignores = super::native_unit_rules::get(kind).ignores_terrain;
         self.raw_move_cost_for_class(unit, x, y, class, ignores)
     }
 
-    pub(super) fn raw_move_cost_for_class(
+    pub(in crate::sim) fn raw_move_cost_for_class(
         &self,
         unit: &Unit,
         x: i32,
@@ -69,7 +69,7 @@ impl Simulation {
 
     /// The cost of a step whose tile indices and direction the caller already
     /// has, as a path search does.
-    pub(super) fn raw_move_cost_for_step_with_war_mask(
+    pub(in crate::sim) fn raw_move_cost_for_step_with_war_mask(
         &self,
         from: usize,
         to: usize,
@@ -116,11 +116,11 @@ impl Simulation {
         )
     }
 
-    pub(super) fn pf_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn pf_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         self.pf_native_tile_data(kind, self.tile(x, y))
     }
 
-    pub(super) fn pf_native_tile_data(&self, kind: UnitKind, tile: &Tile) -> bool {
+    pub(in crate::sim) fn pf_native_tile_data(&self, kind: UnitKind, tile: &Tile) -> bool {
         let rules = MovementRules::campaign();
         let class = MovementRules::campaign_unit_class(kind);
         match rules.tile_native_to_class(
@@ -142,7 +142,7 @@ impl Simulation {
     /// Movement scope uses its explicit Volcano→Mountains adapter; generic PF
     /// action/native requirements continue to use `pf_native_tile` above.
     #[cfg(test)]
-    pub(super) fn pf_movement_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn pf_movement_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         let rules = MovementRules::campaign();
         let class = rules
             .unit_class_for_kind(kind)
@@ -150,7 +150,7 @@ impl Simulation {
         self.pf_movement_native_to_class(class, x, y)
     }
 
-    pub(super) fn pf_movement_native_to_class(
+    pub(in crate::sim) fn pf_movement_native_to_class(
         &self,
         class: super::unit_catalog::UnitClass,
         x: i32,
@@ -176,7 +176,7 @@ impl Simulation {
         self.movement_is_cardinal(from, to)
     }
 
-    pub(super) fn pf_main_sight(&self, observer: usize, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn pf_main_sight(&self, observer: usize, x: i32, y: i32) -> bool {
         self.has_main_sight_at(observer, x, y)
     }
 
@@ -209,7 +209,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn pf_default_action(
+    pub(in crate::sim) fn pf_default_action(
         &self,
         kind: UnitKind,
         owner: usize,
@@ -271,7 +271,7 @@ impl Simulation {
         action
     }
 
-    pub(super) fn pf_action_step_possible(&self, actor: &Unit, action: PfAction) -> bool {
+    pub(in crate::sim) fn pf_action_step_possible(&self, actor: &Unit, action: PfAction) -> bool {
         if action == PfAction::Attack {
             self.pf_native_tile(actor.kind, actor.x, actor.y)
                 || actor.kind.has_marine_attack()
@@ -287,7 +287,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn pf_extra_class_defense(&self, kind: UnitKind, x: i32, y: i32) -> i32 {
+    pub(in crate::sim) fn pf_extra_class_defense(&self, kind: UnitKind, x: i32, y: i32) -> i32 {
         // Forts/bases use Defend_Bonus effects, NOT extra.defense_bonus.
         // River is the only provided extra with that attribute.
         if self.tile(x, y).river
@@ -300,7 +300,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn pf_physical_attack(
+    pub(in crate::sim) fn pf_physical_attack(
         &self,
         enemy: &Unit,
         target: UnitKind,
@@ -323,7 +323,7 @@ impl Simulation {
             || matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase))
     }
 
-    pub(super) fn pf_action_move_cost(kind: UnitKind, action: PfAction, rate: i32) -> i32 {
+    pub(in crate::sim) fn pf_action_move_cost(kind: UnitKind, action: PfAction, rate: i32) -> i32 {
         let fragments = campaign_move_fragments();
         let (_, class) = MovementRules::campaign_unit_movement_data(kind);
         let one_attack = super::native_unit_rules::get(kind).one_attack;

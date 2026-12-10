@@ -118,7 +118,7 @@ impl Simulation {
     /// rate, and a tile or aircraft operational range.
     ///
     /// Civ III Conquests bombard capability.
-    pub(super) fn has_bombard_capability(&self, kind: UnitKind) -> bool {
+    pub(in crate::sim) fn has_bombard_capability(&self, kind: UnitKind) -> bool {
         kind.bombard_strength() > 0
             && kind.bombard_rate() > 0
             && Self::fixed_wing_bombard_range(kind) > 0
@@ -152,7 +152,7 @@ impl Simulation {
             .map(|ship| ship.id)
     }
 
-    pub(super) fn aircraft_base_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn aircraft_base_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if !(0..self.map_wrap.width()).contains(&x) || !(0..self.map_wrap.height()).contains(&y) {
             return false;
         }
@@ -219,7 +219,7 @@ impl Simulation {
         bases
     }
 
-    pub(super) fn rebase_aircraft(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn rebase_aircraft(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -308,7 +308,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(super) fn recon_aircraft(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn recon_aircraft(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -402,7 +402,7 @@ impl Simulation {
             && self.can_begin_bombard(unit)
     }
 
-    pub(super) fn start_air_superiority(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn start_air_superiority(&mut self, id: u32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -424,7 +424,7 @@ impl Simulation {
     /// Resolve Conquests-style Air Superiority detection for a mission target.
     /// The manual gives the defensive radius but not detection odds; the PTW
     /// guide's 50% normal / 5% stealth values are used as supplementary data.
-    pub(super) fn try_air_superiority_interceptions(
+    pub(in crate::sim) fn try_air_superiority_interceptions(
         &mut self,
         attacking_id: u32,
         target: (i32, i32),
@@ -769,7 +769,12 @@ impl Simulation {
         unit.moves_left >= 1 && self.bombard_target_available_for_order(unit, x, y)
     }
 
-    pub(super) fn repeated_bombard_target_remains(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn repeated_bombard_target_remains(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+    ) -> bool {
         (if unit.owner == HUMAN {
             self.tile(x, y).visible
         } else {
@@ -777,7 +782,7 @@ impl Simulation {
         }) && self.bombard_target_available_for_order(unit, x, y)
     }
 
-    pub(super) fn repeated_precision_bombard_target_remains(
+    pub(in crate::sim) fn repeated_precision_bombard_target_remains(
         &self,
         unit: &Unit,
         x: i32,
@@ -819,7 +824,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(super) fn start_repeated_bombard(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_repeated_bombard(&mut self, id: u32, x: i32, y: i32) -> bool {
         if self.try_ranged_bombard(id, x, y) == MoveResult::Blocked {
             return false;
         }
@@ -830,7 +835,12 @@ impl Simulation {
         true
     }
 
-    pub(super) fn start_repeated_precision_bombard(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_repeated_precision_bombard(
+        &mut self,
+        id: u32,
+        x: i32,
+        y: i32,
+    ) -> bool {
         if self.try_precision_bombard(id, x, y) == MoveResult::Blocked {
             return false;
         }
@@ -876,7 +886,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn try_precision_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_precision_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
         let Some(attacker) = self.unit_by_id(id).cloned() else {
             return MoveResult::Blocked;
         };
@@ -886,7 +896,7 @@ impl Simulation {
         self.try_bombard_mode(&attacker, x, y, true)
     }
 
-    pub(super) fn try_ranged_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_ranged_bombard(&mut self, id: u32, x: i32, y: i32) -> MoveResult {
         let Some(attacker) = self.unit_by_id(id).cloned() else {
             return MoveResult::Blocked;
         };
@@ -900,7 +910,7 @@ impl Simulation {
     /// evaluating a reachable attack tile. Civ III bombard ranges exceed the
     /// adjacent C2C3 action range, so scan the unit's legal firing radius
     /// before its normal movement/guard task consumes the turn.
-    pub(super) fn run_ai_bombard(&mut self, unit: &Unit) -> bool {
+    pub(in crate::sim) fn run_ai_bombard(&mut self, unit: &Unit) -> bool {
         if !self.players.get(unit.owner).is_some_and(|player| player.ai)
             || !self.can_begin_bombard(unit)
         {
@@ -977,7 +987,7 @@ impl Simulation {
     /// current shot is available. Re-evaluate the visible targets each turn;
     /// this deliberately does not turn an aircraft into a ground-style
     /// artillery unit.
-    pub(super) fn run_ai_bombard_approach(&mut self, unit: &Unit) -> bool {
+    pub(in crate::sim) fn run_ai_bombard_approach(&mut self, unit: &Unit) -> bool {
         if !self.players.get(unit.owner).is_some_and(|player| player.ai)
             || unit.kind.fuel_capacity() > 0
             || !self.can_begin_bombard(unit)
@@ -1214,7 +1224,7 @@ impl Simulation {
         Some(CityBombardTarget::Building(city.id, buildings[index]))
     }
 
-    pub(super) fn record_air_threat_contact(
+    pub(in crate::sim) fn record_air_threat_contact(
         &mut self,
         victim_owner: usize,
         attacker_owner: usize,
@@ -1399,7 +1409,7 @@ impl Simulation {
         value
     }
 
-    pub(super) fn refuel_site(&self, owner: usize, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn refuel_site(&self, owner: usize, x: i32, y: i32) -> bool {
         self.city_at_cached(x, y)
             .is_some_and(|city| owner == city.owner)
             || (matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase))
@@ -1415,7 +1425,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<u32>) {
+    pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<u32>) {
         let mut done = Vec::new();
         if carrier.moves_left <= 0 {
             return (true, done);
@@ -1484,7 +1494,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn try_bombard(&mut self, attacker: &Unit, x: i32, y: i32) -> MoveResult {
+    pub(in crate::sim) fn try_bombard(&mut self, attacker: &Unit, x: i32, y: i32) -> MoveResult {
         self.try_bombard_mode(attacker, x, y, false)
     }
 
@@ -1848,7 +1858,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn restore_aircraft(&mut self) {
+    pub(in crate::sim) fn restore_aircraft(&mut self) {
         for owner in 0..self.players.len() {
             let ids: Vec<_> = self
                 .player_units_ordered(owner)
@@ -1862,7 +1872,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn finish_aircraft_fuel_deaths(&mut self, owner: usize) {
+    pub(in crate::sim) fn finish_aircraft_fuel_deaths(&mut self, owner: usize) {
         let dead: Vec<_> = self
             .player_units_ordered(owner)
             .filter(|unit| {
@@ -1883,7 +1893,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn restore_aircraft_unit(&mut self, id: u32) {
+    pub(in crate::sim) fn restore_aircraft_unit(&mut self, id: u32) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };

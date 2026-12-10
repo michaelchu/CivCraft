@@ -29,7 +29,7 @@ use std::{cmp::Reverse, collections::BinaryHeap, sync::OnceLock};
 pub use transports::TransportAction;
 
 #[allow(dead_code)]
-pub(super) struct WorkerRouteZoneCache {
+pub(in crate::sim) struct WorkerRouteZoneCache {
     city_owners: Vec<Option<usize>>,
     city_indices: Vec<Option<usize>>,
     enemy_zoc: Vec<Option<bool>>,
@@ -52,7 +52,7 @@ struct RouteStacks {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct StepMovementProfile {
+pub(in crate::sim) struct StepMovementProfile {
     class: super::unit_catalog::UnitClass,
     ignores_terrain: bool,
     coast_strict: bool,
@@ -82,28 +82,28 @@ impl StepMovementProfile {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct WorkerRouteMovementProfile {
-    pub(super) step: StepMovementProfile,
+pub(in crate::sim) struct WorkerRouteMovementProfile {
+    pub(in crate::sim) step: StepMovementProfile,
     #[allow(dead_code)]
     ignores_zoc: bool,
-    pub(super) unknown_tile_cost: i32,
+    pub(in crate::sim) unknown_tile_cost: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum PathZone {
+pub(in crate::sim) enum PathZone {
     Unrestricted,
     AlliedStack,
     Hostile,
 }
 
 impl PathZone {
-    pub(super) fn blocks_entry_from(self, _source: Self) -> bool {
+    pub(in crate::sim) fn blocks_entry_from(self, _source: Self) -> bool {
         false
     }
 }
 
 impl WorkerRouteZoneCache {
-    pub(super) fn new(sim: &Simulation) -> Self {
+    pub(in crate::sim) fn new(sim: &Simulation) -> Self {
         let mut city_owners = vec![None; sim.tiles.len()];
         let mut city_indices = vec![None; sim.tiles.len()];
         for (city_index, city) in sim.cities.iter().enumerate() {
@@ -151,32 +151,42 @@ impl WorkerRouteZoneCache {
         self.stacks.as_ref().expect("route stacks were just built")
     }
 
-    pub(super) fn cache_hits(&self) -> (u64, u64) {
+    pub(in crate::sim) fn cache_hits(&self) -> (u64, u64) {
         (self.enemy_zoc_hits, self.allied_unit_hits)
     }
 
-    pub(super) fn city_at<'a>(&self, sim: &'a Simulation, x: i32, y: i32) -> Option<&'a City> {
+    pub(in crate::sim) fn city_at<'a>(
+        &self,
+        sim: &'a Simulation,
+        x: i32,
+        y: i32,
+    ) -> Option<&'a City> {
         self.city_indices[sim.map_wrap.index(x, y)].and_then(|index| sim.cities.get(index))
     }
 
-    pub(super) fn foreign_city_at(&self, sim: &Simulation, owner: usize, index: usize) -> bool {
+    pub(in crate::sim) fn foreign_city_at(
+        &self,
+        sim: &Simulation,
+        owner: usize,
+        index: usize,
+    ) -> bool {
         self.city_owners[index]
             .is_some_and(|city_owner| !sim.diplomacy.military_access(owner, city_owner))
     }
 }
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-pub(super) struct RouteTile {
-    pub(super) terrain: Terrain,
-    pub(super) road: bool,
-    pub(super) railroad: bool,
-    pub(super) river: bool,
-    pub(super) city_owner: Option<usize>,
+pub(in crate::sim) struct RouteTile {
+    pub(in crate::sim) terrain: Terrain,
+    pub(in crate::sim) road: bool,
+    pub(in crate::sim) railroad: bool,
+    pub(in crate::sim) river: bool,
+    pub(in crate::sim) city_owner: Option<usize>,
 }
 
 #[cfg(test)]
 impl RouteTile {
-    pub(super) fn is_water(self) -> bool {
+    pub(in crate::sim) fn is_water(self) -> bool {
         self.terrain.is_water()
     }
 }
@@ -198,7 +208,7 @@ impl Unit {
         self.work_kind.map(|kind| (self.x, self.y, kind))
     }
 
-    pub(super) fn clear_work(&mut self) {
+    pub(in crate::sim) fn clear_work(&mut self) {
         self.work_kind = None;
         self.work_left = 0;
         self.work_done = 0;
@@ -206,7 +216,12 @@ impl Unit {
 }
 
 impl Simulation {
-    pub(super) fn transfer_unit(&mut self, victim: &Unit, owner: usize, home: Option<u32>) -> u32 {
+    pub(in crate::sim) fn transfer_unit(
+        &mut self,
+        victim: &Unit,
+        owner: usize,
+        home: Option<u32>,
+    ) -> u32 {
         self.refresh_diplomatic_contact_at(owner, victim.x, victim.y);
         self.units.retain(|unit| unit.id != victim.id);
         self.trace
@@ -264,13 +279,13 @@ impl Simulation {
         rate.max(minimum)
     }
 
-    pub(super) fn live_route_tile(&self, x: i32, y: i32) -> RouteTile {
+    pub(in crate::sim) fn live_route_tile(&self, x: i32, y: i32) -> RouteTile {
         let mut tile = RouteTile::from(self.tile(x, y));
         tile.city_owner = self.city_at(x, y).map(|city| city.owner);
         tile
     }
 
-    pub(super) fn observed_route_tile(&self, x: i32, y: i32) -> Option<RouteTile> {
+    pub(in crate::sim) fn observed_route_tile(&self, x: i32, y: i32) -> Option<RouteTile> {
         self.route_tile_for(HUMAN, x, y)
     }
 
@@ -280,7 +295,7 @@ impl Simulation {
         Some(route)
     }
 
-    pub(super) fn observed_move_cost_with_profile(
+    pub(in crate::sim) fn observed_move_cost_with_profile(
         &self,
         unit: &Unit,
         x: i32,
@@ -389,7 +404,7 @@ impl Simulation {
         Some(cost)
     }
 
-    pub(super) fn river_crossing_penalty_applies(
+    pub(in crate::sim) fn river_crossing_penalty_applies(
         &self,
         unit: &Unit,
         from: (i32, i32),
@@ -426,16 +441,16 @@ impl Simulation {
         !(!restricted && connected_by_road && has_engineering)
     }
 
-    pub(super) fn movement_cost_for(&self, unit: &Unit, nx: i32, ny: i32) -> Option<i32> {
+    pub(in crate::sim) fn movement_cost_for(&self, unit: &Unit, nx: i32, ny: i32) -> Option<i32> {
         self.movement_cost_for_step(unit, nx, ny, None)
     }
 
-    pub(super) fn step_movement_profile(&self, kind: UnitKind) -> StepMovementProfile {
+    pub(in crate::sim) fn step_movement_profile(&self, kind: UnitKind) -> StepMovementProfile {
         let (class, data) = MovementRules::campaign_unit_movement_data(kind);
         StepMovementProfile::new(kind, *class, data.can_occupy_city)
     }
 
-    pub(super) fn movement_cost_with_profile(
+    pub(in crate::sim) fn movement_cost_with_profile(
         &self,
         unit: &Unit,
         nx: i32,
@@ -445,7 +460,7 @@ impl Simulation {
         self.movement_cost_for_step(unit, nx, ny, Some(profile))
     }
 
-    pub(super) fn raw_move_cost_with_profile(
+    pub(in crate::sim) fn raw_move_cost_with_profile(
         &self,
         unit: &Unit,
         nx: i32,
@@ -455,7 +470,7 @@ impl Simulation {
         self.raw_move_cost_for_class(unit, nx, ny, profile.class, profile.ignores_terrain)
     }
 
-    pub(super) fn worker_route_destination_accessible(
+    pub(in crate::sim) fn worker_route_destination_accessible(
         &self,
         unit: &Unit,
         nx: i32,
@@ -473,7 +488,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn worker_route_step_cost(
+    pub(in crate::sim) fn worker_route_step_cost(
         &self,
         from: usize,
         to: usize,
@@ -588,7 +603,7 @@ impl Simulation {
         destination_native || city_access
     }
 
-    pub(super) fn worker_route_movement_profile(
+    pub(in crate::sim) fn worker_route_movement_profile(
         &self,
         kind: UnitKind,
     ) -> WorkerRouteMovementProfile {
@@ -603,7 +618,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn movement_is_cardinal(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+    pub(in crate::sim) fn movement_is_cardinal(&self, from: (i32, i32), to: (i32, i32)) -> bool {
         super::topology::EIGHT_WAY_DIRS
             .iter()
             .enumerate()
@@ -613,14 +628,14 @@ impl Simulation {
             })
     }
 
-    pub(super) fn movement_direction_is_cardinal(direction: usize) -> bool {
+    pub(in crate::sim) fn movement_direction_is_cardinal(direction: usize) -> bool {
         !matches!(direction, 2 | 6)
     }
 
     /// Freeciv `is_safe_ocean`: an adjacent known tile must not carry the
     /// selected C2C3 UnsafeCoast terrain flag. `observer=None` uses live map
     /// state; observer-scoped checks use that player's stored observation.
-    pub(super) fn safe_ocean_at(&self, x: i32, y: i32, observer: Option<usize>) -> bool {
+    pub(in crate::sim) fn safe_ocean_at(&self, x: i32, y: i32, observer: Option<usize>) -> bool {
         let rules = MovementRules::campaign();
         self.map_wrap
             .eight_way_neighbors(x, y)
@@ -651,7 +666,7 @@ impl Simulation {
             .can_occupy_city
     }
 
-    pub(super) fn under_foreign_control(
+    pub(in crate::sim) fn under_foreign_control(
         &self,
         owner: usize,
         x: i32,
@@ -661,7 +676,7 @@ impl Simulation {
         self.enemy_zoc_controls_tile(owner, x, y, observed)
     }
 
-    pub(super) fn enemy_zoc_controls_tile(
+    pub(in crate::sim) fn enemy_zoc_controls_tile(
         &self,
         owner: usize,
         x: i32,
@@ -750,7 +765,7 @@ impl Simulation {
         Self::unit_class_uses_zoc(kind) && !super::native_unit_rules::get(kind).has_no_zoc
     }
 
-    pub(super) fn terrain_has_no_zoc(terrain: Terrain) -> bool {
+    pub(in crate::sim) fn terrain_has_no_zoc(terrain: Terrain) -> bool {
         const TERRAIN_COUNT: usize = Terrain::GrasslandShield as usize + 1;
         static NO_ZOC: [OnceLock<bool>; TERRAIN_COUNT] = [const { OnceLock::new() }; TERRAIN_COUNT];
         *NO_ZOC[terrain as usize].get_or_init(|| {
@@ -777,11 +792,11 @@ impl Simulation {
         })
     }
 
-    pub(super) fn unit_ignores_zoc(kind: UnitKind) -> bool {
+    pub(in crate::sim) fn unit_ignores_zoc(kind: UnitKind) -> bool {
         !Self::unit_class_uses_zoc(kind) || super::native_unit_rules::get(kind).ignores_zoc
     }
 
-    pub(super) fn live_path_zone(&self, owner: usize, x: i32, y: i32) -> PathZone {
+    pub(in crate::sim) fn live_path_zone(&self, owner: usize, x: i32, y: i32) -> PathZone {
         if self.city_at_cached(x, y).is_some()
             || Self::terrain_has_no_zoc(self.tile(x, y).terrain)
             || !self.enemy_zoc_controls_tile(owner, x, y, false)
@@ -806,7 +821,12 @@ impl Simulation {
         false
     }
 
-    pub(super) fn zone_blocks_step(&self, unit: &Unit, from: (i32, i32), to: (i32, i32)) -> bool {
+    pub(in crate::sim) fn zone_blocks_step(
+        &self,
+        unit: &Unit,
+        from: (i32, i32),
+        to: (i32, i32),
+    ) -> bool {
         self.zone_blocks_step_with_observation(unit, from, to, false)
     }
 
@@ -843,7 +863,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn zone_blocks_worker_route_step(
+    pub(in crate::sim) fn zone_blocks_worker_route_step(
         &self,
         unit: &Unit,
         from: (i32, i32),
@@ -854,7 +874,7 @@ impl Simulation {
         self.zone_blocks_worker_route_step_with_profile(unit, from, to, cache, &profile)
     }
 
-    pub(super) fn zone_blocks_worker_route_step_with_profile(
+    pub(in crate::sim) fn zone_blocks_worker_route_step_with_profile(
         &self,
         _unit: &Unit,
         _from: (i32, i32),
@@ -865,7 +885,7 @@ impl Simulation {
         false
     }
 
-    pub(super) fn zone_blocks_route(
+    pub(in crate::sim) fn zone_blocks_route(
         &self,
         unit: &Unit,
         from: (i32, i32),
@@ -982,7 +1002,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn bounce_unit(&mut self, id: u32) {
+    pub(in crate::sim) fn bounce_unit(&mut self, id: u32) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -1037,13 +1057,18 @@ impl Simulation {
         self.move_cargo(id, x, y);
     }
 
-    pub(super) fn unit_is_nonallied_to(&self, unit: &Unit, owner: usize) -> bool {
+    pub(in crate::sim) fn unit_is_nonallied_to(&self, unit: &Unit, owner: usize) -> bool {
         unit.owner != owner
             && (!self.diplomacy.military_access(owner, unit.owner)
                 || super::native_unit_rules::get(unit.kind).flagless)
     }
 
-    pub(super) fn try_capture_units_by_id(&mut self, actor_id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn try_capture_units_by_id(
+        &mut self,
+        actor_id: u32,
+        x: i32,
+        y: i32,
+    ) -> bool {
         let Some(actor) = self.unit_by_id(actor_id).cloned() else {
             return false;
         };
@@ -1282,7 +1307,7 @@ impl Simulation {
         owner != HUMAN || self.players[HUMAN].ai
     }
 
-    pub(super) fn enter_tile(
+    pub(in crate::sim) fn enter_tile(
         &mut self,
         unit_id: u32,
         nx: i32,
@@ -1293,7 +1318,7 @@ impl Simulation {
         self.enter_tile_with_conquest_action(unit_id, nx, ny, cost, facing, None)
     }
 
-    pub(super) fn enter_tile_with_conquest_action(
+    pub(in crate::sim) fn enter_tile_with_conquest_action(
         &mut self,
         unit_id: u32,
         nx: i32,
@@ -1407,7 +1432,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn issue_player_goto(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn issue_player_goto(&mut self, id: u32, x: i32, y: i32) -> bool {
         if !(0..self.map_wrap.width()).contains(&x) || !(0..self.map_wrap.height()).contains(&y) {
             return false;
         }
@@ -1431,7 +1456,12 @@ impl Simulation {
         true
     }
 
-    pub(super) fn issue_player_goto_group(&mut self, ids: Vec<u32>, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn issue_player_goto_group(
+        &mut self,
+        ids: Vec<u32>,
+        x: i32,
+        y: i32,
+    ) -> bool {
         if !(0..self.map_wrap.width()).contains(&x) || !(0..self.map_wrap.height()).contains(&y) {
             return false;
         }
@@ -1478,7 +1508,7 @@ impl Simulation {
         succeeded
     }
 
-    pub(super) fn player_goto(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn player_goto(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id) else {
             return false;
         };
@@ -1510,14 +1540,14 @@ impl Simulation {
         moved
     }
 
-    pub(super) fn can_start_connect(&self, unit: &Unit) -> bool {
+    pub(in crate::sim) fn can_start_connect(&self, unit: &Unit) -> bool {
         unit.kind.stats().can_work
             && unit.order.is_none()
             && unit.transport.is_none()
             && unit.work_left == 0
     }
 
-    pub(super) fn can_start_patrol(&self, unit: &Unit) -> bool {
+    pub(in crate::sim) fn can_start_patrol(&self, unit: &Unit) -> bool {
         unit.kind.is_military()
             && !unit.kind.is_fixed_wing_aircraft()
             && unit.order.is_none()
@@ -1535,7 +1565,7 @@ impl Simulation {
         (!path.is_empty()).then_some(path)
     }
 
-    pub(super) fn start_connect_order(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_connect_order(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -1548,7 +1578,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn start_patrol_order(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_patrol_order(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -1578,7 +1608,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn cancel_unit_order(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn cancel_unit_order(&mut self, id: u32) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -1733,7 +1763,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn continue_player_gotos(&mut self) {
+    pub(in crate::sim) fn continue_player_gotos(&mut self) {
         let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<u32>> = BTreeMap::new();
         for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self.unit_by_id(id).filter(|unit| unit.owner == HUMAN) else {
@@ -1794,7 +1824,7 @@ impl Simulation {
     }
 
     /// Follows a path over Civ III's eight-direction grid.
-    pub(super) fn follow_grid_path(
+    pub(in crate::sim) fn follow_grid_path(
         &mut self,
         unit_id: u32,
         path: impl IntoIterator<Item = (i32, i32)>,

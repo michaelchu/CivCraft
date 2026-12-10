@@ -17,29 +17,29 @@ const MOVE_FRAGMENTS: i32 = 6;
 /// `igter_cost`: the cost of a step for a unit that ignores terrain.
 const IGTER_COST: i32 = 2;
 
-pub(super) const fn campaign_move_fragments() -> i32 {
+pub(in crate::sim) const fn campaign_move_fragments() -> i32 {
     MOVE_FRAGMENTS
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct MovementRules;
+pub(in crate::sim) struct MovementRules;
 
 impl MovementRules {
-    pub(super) fn campaign() -> Self {
+    pub(in crate::sim) fn campaign() -> Self {
         Self
     }
 
-    pub(super) fn campaign_class_data(class: UnitClass) -> &'static UnitClassMovementData {
+    pub(in crate::sim) fn campaign_class_data(class: UnitClass) -> &'static UnitClassMovementData {
         static CLASSES: [OnceLock<UnitClassMovementData>; UnitClass::Missile as usize + 1] =
             [const { OnceLock::new() }; UnitClass::Missile as usize + 1];
         CLASSES[class as usize].get_or_init(|| Self::campaign().unit_class_movement_data(class))
     }
 
-    pub(super) fn campaign_unit_class(kind: UnitKind) -> UnitClass {
+    pub(in crate::sim) fn campaign_unit_class(kind: UnitKind) -> UnitClass {
         Self::campaign_unit_movement_data(kind).0
     }
 
-    pub(super) fn campaign_unit_movement_data(
+    pub(in crate::sim) fn campaign_unit_movement_data(
         kind: UnitKind,
     ) -> &'static (UnitClass, UnitClassMovementData) {
         type UnitMovement = (UnitClass, UnitClassMovementData);
@@ -56,7 +56,7 @@ impl MovementRules {
 
     /// A lower bound for any allowed step, including moves that use only the
     /// remaining fragments this turn. Zero-cost terrain or roads disable it.
-    pub(super) fn campaign_steps_cost_at_least_one() -> bool {
+    pub(in crate::sim) fn campaign_steps_cost_at_least_one() -> bool {
         static POSITIVE: OnceLock<bool> = OnceLock::new();
         *POSITIVE.get_or_init(|| {
             let rules = Self::campaign();
@@ -78,7 +78,7 @@ impl MovementRules {
 
     /// Resolve all movement and worker activity times for the C2C3 terrain
     /// corresponding to a Civ III terrain identity.
-    pub(super) fn terrain_data(
+    pub(in crate::sim) fn terrain_data(
         &self,
         terrain: Terrain,
     ) -> Result<TerrainMovementData, MovementRulesError> {
@@ -113,11 +113,14 @@ impl MovementRules {
 
     /// Resolve a result name read from a selected C2C3 terrain record back to
     /// CivCraft's stable terrain enum. C2C3-only names are rejected explicitly.
-    pub(super) fn terrain_result(&self, rule_name: &str) -> Result<Terrain, MovementRulesError> {
+    pub(in crate::sim) fn terrain_result(
+        &self,
+        rule_name: &str,
+    ) -> Result<Terrain, MovementRulesError> {
         terrain_result_to_native(rule_name)
     }
 
-    pub(super) fn terrain_movement_cost(
+    pub(in crate::sim) fn terrain_movement_cost(
         &self,
         terrain: Terrain,
     ) -> Result<i32, MovementRulesError> {
@@ -128,16 +131,16 @@ impl MovementRules {
 
     /// Movement-point fragments per whole movement point; road `move_cost`
     /// values are already expressed in these fragments.
-    pub(super) const fn move_fragments(&self) -> i32 {
+    pub(in crate::sim) const fn move_fragments(&self) -> i32 {
         MOVE_FRAGMENTS
     }
 
     /// Cost applied to unit types that ignore terrain movement costs.
-    pub(super) const fn igter_cost(&self) -> i32 {
+    pub(in crate::sim) const fn igter_cost(&self) -> i32 {
         IGTER_COST
     }
 
-    pub(super) fn terrain_activity_times(
+    pub(in crate::sim) fn terrain_activity_times(
         &self,
         terrain: Terrain,
     ) -> Result<TerrainActivityTimes, MovementRulesError> {
@@ -148,7 +151,7 @@ impl MovementRules {
     /// A positive extra-level removal time overrides terrain settings;
     /// otherwise the selected terrain table value is scaled by the extra's
     /// removal-time factor.
-    pub(super) fn terrain_extra_removal_time(
+    pub(in crate::sim) fn terrain_extra_removal_time(
         &self,
         terrain: Terrain,
         extra_rule_name: &str,
@@ -171,7 +174,7 @@ impl MovementRules {
     }
 
     /// Freeciv `terrain_extra_removal_time(..., ACTIVITY_PILLAGE, extra)`.
-    pub(super) fn terrain_pillage_time(
+    pub(in crate::sim) fn terrain_pillage_time(
         &self,
         terrain: Terrain,
         extra_rule_name: &str,
@@ -204,7 +207,7 @@ impl MovementRules {
     /// names, preserving entries such as `Merchant` that have no Civ III
     /// runtime class equivalent.
     #[cfg(test)]
-    pub(super) fn terrain_native_classes(
+    pub(in crate::sim) fn terrain_native_classes(
         &self,
         terrain: Terrain,
     ) -> Result<Vec<String>, MovementRulesError> {
@@ -214,7 +217,7 @@ impl MovementRules {
         Ok(spec.native_to.iter().map(|s| (*s).to_owned()).collect())
     }
 
-    pub(super) fn terrain_has_flag(
+    pub(in crate::sim) fn terrain_has_flag(
         &self,
         terrain: Terrain,
         flag: TerrainFlag,
@@ -222,7 +225,7 @@ impl MovementRules {
         self.terrain_has_named_flag(terrain, flag.rule_name())
     }
 
-    pub(super) fn terrain_has_named_flag(
+    pub(in crate::sim) fn terrain_has_named_flag(
         &self,
         terrain: Terrain,
         flag: &str,
@@ -237,7 +240,7 @@ impl MovementRules {
         Ok(spec.has_flag(flag))
     }
 
-    pub(super) fn terrain_class(
+    pub(in crate::sim) fn terrain_class(
         &self,
         terrain: Terrain,
     ) -> Result<&'static str, MovementRulesError> {
@@ -246,14 +249,14 @@ impl MovementRules {
 
     /// Freeciv `common/combat.c::get_defense_power` terrain stage, using the
     /// Conquests terrain defense bonus (`rules::civ3_terrain`).
-    pub(super) fn terrain_defense_bonus(
+    pub(in crate::sim) fn terrain_defense_bonus(
         &self,
         terrain: Terrain,
     ) -> Result<i32, MovementRulesError> {
         Ok(terrain.defense_bonus())
     }
 
-    pub(super) fn terrain_is_native_to_class(
+    pub(in crate::sim) fn terrain_is_native_to_class(
         &self,
         terrain: Terrain,
         class: UnitClass,
@@ -285,7 +288,7 @@ impl MovementRules {
 
     /// Check tile nativity from selected terrain and extra records while
     /// retaining Civ III terrain and base IDs at the call boundary.
-    pub(super) fn tile_native_to_class(
+    pub(in crate::sim) fn tile_native_to_class(
         &self,
         terrain: Terrain,
         road: bool,
@@ -358,7 +361,7 @@ impl MovementRules {
     /// Movement-only nativity uses the closest C2C3 rugged terrain for
     /// Civ III Volcano. Generic terrain identity, worker/action, and flag
     /// lookups intentionally continue to reject Volcano.
-    pub(super) fn movement_tile_native_to_class(
+    pub(in crate::sim) fn movement_tile_native_to_class(
         &self,
         terrain: Terrain,
         road: bool,
@@ -377,7 +380,7 @@ impl MovementRules {
     /// Pure PF-style step cost over observed/source tile data. Road costs are
     /// already in `move_fragments`; terrain costs are whole movement points.
     /// Legality, city access, and transport scopes stay with the caller.
-    pub(super) fn step_cost(
+    pub(in crate::sim) fn step_cost(
         &self,
         source: MovementTile,
         destination: MovementTile,
@@ -445,7 +448,10 @@ impl MovementRules {
     /// access penalty and selected movement fragments. Action-success move
     /// cost effects are not included: evaluating them requires the unit-type
     /// action-enabler cache, which this ruleset-only adapter does not model.
-    pub(super) fn unknown_tile_move_cost(&self, kind: UnitKind) -> Result<i32, MovementRulesError> {
+    pub(in crate::sim) fn unknown_tile_move_cost(
+        &self,
+        kind: UnitKind,
+    ) -> Result<i32, MovementRulesError> {
         let class = self.unit_class_for_kind(kind)?;
         let class_data = self.unit_class_movement_data(class);
         let fragments = self.move_fragments();
@@ -517,14 +523,17 @@ impl MovementRules {
 
     /// The movement-relevant behavior of a Freeciv unit class. Civ III unit
     /// identity and class membership remain source-catalog inputs.
-    pub(super) fn unit_class_movement_data(&self, class: UnitClass) -> UnitClassMovementData {
+    pub(in crate::sim) fn unit_class_movement_data(
+        &self,
+        class: UnitClass,
+    ) -> UnitClassMovementData {
         UnitClassMovementData::campaign(class)
     }
 
     /// Resolve the Freeciv class for a retained Civ III unit identity. Mapped
     /// C2C3 unit records supply the class; the explicit no-record ledger uses
     /// the Civ III class crosswalk.
-    pub(super) fn unit_class_for_kind(
+    pub(in crate::sim) fn unit_class_for_kind(
         &self,
         kind: UnitKind,
     ) -> Result<UnitClass, MovementRulesError> {
@@ -544,7 +553,7 @@ impl MovementRules {
         })
     }
 
-    pub(super) fn unit_class_movement_data_for_kind(
+    pub(in crate::sim) fn unit_class_movement_data_for_kind(
         &self,
         kind: UnitKind,
     ) -> Result<UnitClassMovementData, MovementRulesError> {
@@ -557,7 +566,7 @@ impl MovementRules {
     /// Combine the selected ruleset's class behavior with an individual
     /// unit-level ZOC exemption from Civ III's source catalog. Freeciv's
     /// `IgZOC` is a unit-type flag, not a unit-class flag.
-    pub(super) fn unit_movement_data(
+    pub(in crate::sim) fn unit_movement_data(
         &self,
         kind: UnitKind,
     ) -> Result<UnitMovementData, MovementRulesError> {
@@ -578,7 +587,7 @@ impl MovementRules {
     /// selected ruleset's stable extra rule name (for example `Road`,
     /// `Railroad`, `River`, `Fort`, or `Airbase`).
     #[cfg(test)]
-    pub(super) fn extra_native_classes(
+    pub(in crate::sim) fn extra_native_classes(
         &self,
         extra_rule_name: &str,
     ) -> Result<Vec<String>, MovementRulesError> {
@@ -589,7 +598,7 @@ impl MovementRules {
         Ok(native_to.iter().map(|class| (*class).to_owned()).collect())
     }
 
-    pub(super) fn extra_is_native_to_class(
+    pub(in crate::sim) fn extra_is_native_to_class(
         &self,
         extra_rule_name: &str,
         class: UnitClass,
@@ -605,7 +614,7 @@ impl MovementRules {
 
     /// Read a selected extra's defender bonus after checking its native unit
     /// classes, as `tile_extras_class_defense_bonus` does for natural extras.
-    pub(super) fn extra_class_defense_bonus(
+    pub(in crate::sim) fn extra_class_defense_bonus(
         &self,
         extra_rule_name: &str,
         class: UnitClass,
@@ -638,11 +647,11 @@ impl MovementRules {
         if cost >= 0 { cost } else { i32::MAX }
     }
 
-    pub(super) fn road_move_cost(&self, road: RoadType) -> Result<i32, MovementRulesError> {
+    pub(in crate::sim) fn road_move_cost(&self, road: RoadType) -> Result<i32, MovementRulesError> {
         Ok(campaign_road(road.rule_name())?.move_cost)
     }
 
-    pub(super) fn road_move_mode(
+    pub(in crate::sim) fn road_move_mode(
         &self,
         road: RoadType,
     ) -> Result<RoadMoveMode, MovementRulesError> {
@@ -655,24 +664,24 @@ impl MovementRules {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct TerrainMovementData {
-    pub(super) rule_name: String,
+pub(in crate::sim) struct TerrainMovementData {
+    pub(in crate::sim) rule_name: String,
     /// C2C3 whole movement points, before conversion to simulation fragments.
-    pub(super) movement_cost: i32,
-    pub(super) activity_times: TerrainActivityTimes,
+    pub(in crate::sim) movement_cost: i32,
+    pub(in crate::sim) activity_times: TerrainActivityTimes,
     /// C2C3 output identity from the selected terrain record; "no" is None.
-    pub(super) cultivate_result: Option<String>,
-    pub(super) plant_result: Option<String>,
-    pub(super) transform_result: Option<String>,
+    pub(in crate::sim) cultivate_result: Option<String>,
+    pub(in crate::sim) plant_result: Option<String>,
+    pub(in crate::sim) transform_result: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct MovementTile {
-    pub(super) terrain: Terrain,
-    pub(super) road: bool,
-    pub(super) railroad: bool,
-    pub(super) river: bool,
-    pub(super) base: Option<Base>,
+pub(in crate::sim) struct MovementTile {
+    pub(in crate::sim) terrain: Terrain,
+    pub(in crate::sim) road: bool,
+    pub(in crate::sim) railroad: bool,
+    pub(in crate::sim) river: bool,
+    pub(in crate::sim) base: Option<Base>,
 }
 
 impl From<&super::Tile> for MovementTile {
@@ -688,9 +697,9 @@ impl From<&super::Tile> for MovementTile {
 }
 
 impl MovementTile {
-    pub(super) const CACHE_BITS: u32 = 11;
+    pub(in crate::sim) const CACHE_BITS: u32 = 11;
 
-    pub(super) const fn new(
+    pub(in crate::sim) const fn new(
         terrain: Terrain,
         road: bool,
         railroad: bool,
@@ -706,7 +715,7 @@ impl MovementTile {
         }
     }
 
-    pub(super) fn cache_index(self) -> u32 {
+    pub(in crate::sim) fn cache_index(self) -> u32 {
         const TERRAIN_BITS: u32 = 5;
         const BASE_BITS: u32 = 3;
         const EXTRA_BITS: u32 = 3;
@@ -725,14 +734,14 @@ impl MovementTile {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct TerrainActivityTimes {
-    pub(super) base: i32,
-    pub(super) road: i32,
-    pub(super) irrigation: i32,
-    pub(super) mining: i32,
-    pub(super) cultivate: i32,
-    pub(super) plant: i32,
-    pub(super) transform: i32,
+pub(in crate::sim) struct TerrainActivityTimes {
+    pub(in crate::sim) base: i32,
+    pub(in crate::sim) road: i32,
+    pub(in crate::sim) irrigation: i32,
+    pub(in crate::sim) mining: i32,
+    pub(in crate::sim) cultivate: i32,
+    pub(in crate::sim) plant: i32,
+    pub(in crate::sim) transform: i32,
 }
 
 #[allow(
@@ -740,7 +749,7 @@ pub(super) struct TerrainActivityTimes {
     reason = "complete Freeciv terrain-flag vocabulary; the rules read a subset"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum TerrainFlag {
+pub(in crate::sim) enum TerrainFlag {
     CanHaveRiver,
     FreshWater,
     Frozen,
@@ -791,20 +800,20 @@ impl TerrainFlag {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct UnitClassMovementData {
-    pub(super) rule_name: String,
+pub(in crate::sim) struct UnitClassMovementData {
+    pub(in crate::sim) rule_name: String,
     /// Minimum speed in whole movement points after damage and effects.
-    pub(super) min_speed: i32,
+    pub(in crate::sim) min_speed: i32,
     /// Selected class defense percentage while defending off native terrain.
-    pub(super) non_native_def_pct: i32,
-    pub(super) build_anywhere: bool,
-    pub(super) can_occupy_city: bool,
-    pub(super) kills_citizens: bool,
-    pub(super) missile: bool,
-    pub(super) terrain_defense: bool,
-    pub(super) terrain_speed: bool,
-    pub(super) zoc: bool,
-    pub(super) damage_slows: bool,
+    pub(in crate::sim) non_native_def_pct: i32,
+    pub(in crate::sim) build_anywhere: bool,
+    pub(in crate::sim) can_occupy_city: bool,
+    pub(in crate::sim) kills_citizens: bool,
+    pub(in crate::sim) missile: bool,
+    pub(in crate::sim) terrain_defense: bool,
+    pub(in crate::sim) terrain_speed: bool,
+    pub(in crate::sim) zoc: bool,
+    pub(in crate::sim) damage_slows: bool,
 }
 
 impl UnitClassMovementData {
@@ -882,10 +891,10 @@ impl UnitClassMovementData {
 
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct UnitMovementData {
-    pub(super) class: UnitClassMovementData,
+pub(in crate::sim) struct UnitMovementData {
+    pub(in crate::sim) class: UnitClassMovementData,
     /// Selected C2C3 unit-type `IgZOC` flag.
-    pub(super) ignores_zoc: bool,
+    pub(in crate::sim) ignores_zoc: bool,
 }
 
 #[allow(
@@ -901,7 +910,7 @@ pub(in crate::sim) enum RoadType {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RoadMoveMode {
+pub(in crate::sim) enum RoadMoveMode {
     Cardinal,
     Relaxed,
     FastAlways,
@@ -952,7 +961,7 @@ fn road_move_mode_applies(mode: RoadMoveMode, cardinal: bool) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum MovementRulesError {
+pub(in crate::sim) enum MovementRulesError {
     UnsupportedTerrain(Terrain),
     MissingRecord {
         namespace: String,

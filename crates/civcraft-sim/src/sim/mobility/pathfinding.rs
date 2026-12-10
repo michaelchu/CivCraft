@@ -2,7 +2,7 @@
 
 /// Reconstruct a forward path from predecessor links, returning `None` when a
 /// reachable destination has a broken link before the start node.
-pub(super) fn reconstruct_path(
+pub(in crate::sim) fn reconstruct_path(
     previous: &[Option<(usize, (i32, i32))>],
     start: usize,
     cursor: usize,
@@ -12,7 +12,7 @@ pub(super) fn reconstruct_path(
 }
 
 /// Reconstruct a forward path by following predecessor links to its root.
-pub(super) fn reconstruct_path_to_root(
+pub(in crate::sim) fn reconstruct_path_to_root(
     previous: &[Option<(usize, (i32, i32))>],
     mut cursor: usize,
 ) -> Option<(usize, Vec<(i32, i32)>)> {
