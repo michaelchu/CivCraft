@@ -1,6 +1,6 @@
 //! Unit support and upkeep calculations.
 
-use super::{City, EffectKind, Government, HUMAN, Simulation, Unit, lifecycle, trace};
+use super::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
 use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
 use crate::sim::action_rules::SimulationRequirementContext;
 use std::sync::OnceLock;
@@ -296,7 +296,7 @@ impl Simulation {
                 vec![unit_id],
                 lifecycle::UnitRemoval::UpkeepDisbanded,
             );
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 let reason = match output {
                     UnitUpkeepOutput::Food => "famine",
                     UnitUpkeepOutput::Shield => "shield upkeep",
@@ -315,7 +315,7 @@ impl Simulation {
                 vec![unit_id],
                 lifecycle::UnitRemoval::UpkeepDisbanded,
             );
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 let reason = match output {
                     UnitUpkeepOutput::Food => "famine",
                     UnitUpkeepOutput::Shield => "shield upkeep",
@@ -423,6 +423,7 @@ impl Simulation {
 mod tests {
     use super::super::UnitKind;
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn native_support_is_national_gold_and_independent_of_home_city() {

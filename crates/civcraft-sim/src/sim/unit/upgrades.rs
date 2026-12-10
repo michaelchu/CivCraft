@@ -1,6 +1,6 @@
 //! Unit upgrade eligibility and costs.
 
-use super::{Building, HUMAN, Simulation, Unit, UnitKind};
+use super::{Building, Simulation, Unit, UnitKind};
 
 impl Simulation {
     pub(in crate::sim) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
@@ -73,6 +73,7 @@ impl Simulation {
     }
 
     fn transform_upgraded_unit(&mut self, index: usize, target: UnitKind, price: i32) {
+        let viewer = self.viewer();
         let unit = &mut self.units[index];
         let original = unit.kind;
         self.trace.unit_upgraded(self.turn, unit, target);
@@ -89,7 +90,7 @@ impl Simulation {
         let new_max_hp = unit.max_hit_points();
         unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
         unit.moves_left = unit.moves_left * to.moves / from.moves;
-        if unit.owner == HUMAN {
+        if unit.owner == viewer {
             let message = format!(
                 "{} upgraded to {} for {price} gold.",
                 original.name(),
@@ -104,6 +105,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Production, Tech, Terrain, lifecycle};
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn paid_upgrades_preserve_veteran_rank_and_require_own_city() {
