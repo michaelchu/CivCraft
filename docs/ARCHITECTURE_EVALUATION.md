@@ -63,7 +63,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
   - **29 files ≥ 1,000 LOC** (25 production, 4 test), led by: [`sim/aviation/tests.rs`](../crates/civcraft-sim/src/sim/aviation/tests.rs) (3,044), [`sim/movement/tests.rs`](../crates/civcraft-sim/src/sim/movement/tests.rs) (2,001), [`sim/aviation.rs`](../crates/civcraft-sim/src/sim/aviation.rs) (1,994), [`sim/action_rules/requirements.rs`](../crates/civcraft-sim/src/sim/action_rules/requirements.rs) (1,979), [`src/client/presentation.rs`](../src/client/presentation.rs) (1,923), [`mapgen/tests.rs`](../crates/civcraft-mapgen/src/mapgen/tests.rs) (1,827), [`sim/movement_rules.rs`](../crates/civcraft-sim/src/sim/movement_rules.rs) (1,808), [`sim/movement.rs`](../crates/civcraft-sim/src/sim/movement.rs) (1,805), [`sim/movement/combat.rs`](../crates/civcraft-sim/src/sim/movement/combat.rs) (1,625), [`sim/economy/city_manager.rs`](../crates/civcraft-sim/src/sim/economy/city_manager.rs) (1,400), [`src/client.rs`](../src/client.rs) (1,390), [`sim/advisors/advisor_production.rs`](../crates/civcraft-sim/src/sim/advisors/advisor_production.rs) (1,331).
   - [`crates/civcraft-sim/src/sim/`](../crates/civcraft-sim/src/sim/) has **104 top-level `.rs` files + 36 subdirectories** (140 flat peers) mixing core engine, AI, pathfinding, and client projections; [`src/client/`](../src/client/) has **73 top-level `.rs` files + 8 subdirectories** mixing media decoders, map rendering, advisor screens, and popups.
 - **Impact:** Medium | **Effort:** Medium–Large
-- **Status (2026-12-09, Batch 3):** Planned, not started. Grouping the flat `sim/*.rs` files into subsystem folders is step 3 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md), best done when few other branches are open.
+- **Status (2026-12-09, Batch 3):** Planned, not started. Grouping the flat `sim/*.rs` files into subsystem folders is step 2 of the revised [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md) (step 3 of the first version), best done when few other branches are open.
 
 #### A3. Mixed module layouts (`mod.rs` vs `foo.rs + foo/`), 5 test conventions, and stray test-only files
 - **Locations:**
@@ -351,13 +351,24 @@ Four items run in parallel and merged into `main`; workspace and doc tests pass 
 
 Review follow-up (Batch 5): the headless build (`--no-default-features --features scenarios`) failed on `main` after Batch 5 because `presentation.rs` re-exported desktop-only `views` constants ungated; it is gated on `desktop` again, the six desktop-only `clippy.toml` paths take `allow-invalid`, and `.githooks/pre-commit` and `scripts/check-rust.sh` now run headless clippy (CI already built that configuration).
 
-Still open after Batch 5:
+### Batch 6 Follow-up: B2 and the C1 tail (2026-12-09)
 
-- **A1:** steps 2–5 of [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md); the `Game` decomposition.
-- **A2, D9:** subsystem folders and the `civcraft-sim` crate split ([`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)).
-- **B2:** a generic pathfinder (the shared helpers are done; the Dijkstra loops differ in cost, heuristic and tie-breaks).
-- **C1:** `client_views`/`ui_review` still in the sim crate; the diplomacy meeting's `attitude` and `workers` text.
-- **C2:** the crate-wide `allow(dead_code)` until the desktop views leave the crate.
+Two items run in parallel and merged into `main`. fmt, clippy (desktop and headless), workspace and doc tests pass on the merge. A release `headless_sim` built before and after gives byte-identical sidecars and reports that differ only in `elapsed_seconds` and `git_commit`, at seeds 42, 7 and 99 (60 turns, lean) plus `army-combat`, `air-warfare` and `nuclear-warfare`. `--ui-review` was run by the C1 session only.
+
+| Finding | Status | Commit(s) | Summary |
+| :---: | :---: | :---: | :--- |
+| **B2** | Partial | `b99dc9b0` | The last inline turn-boundary clamps use `remaining_moves_after`; the transport-boarding fallback is shared. A generic pathfinder is not planned: the Dijkstra loops differ in cost, heuristic and tie-breaks. |
+| **C1** | Partial | `b44ee62a` | Attitude, treaty worker, leader and luxury text moved to the client's `view_text`. `client_views` still lives in the sim crate. |
+
+The split plan was reviewed and rewritten (see [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)): a baseline and compile-time measurement first, directory grouping, a `civcraft-sim-client` crate for `client_api`/`client_views` (a leaf; `ui_review` stays in core by default), optional sub-states, an explicit AI boundary inside the crate, and a `civcraft-ai` crate only if the measurement shows a payoff. It also records that a separate AI crate needs the turn pipeline and AI state placed so there is no crate cycle.
+
+Still open after Batch 6:
+
+- **A1:** the plan's steps 4 (optional sub-states) and 5 (explicit AI boundary), and the `Game` decomposition.
+- **A2:** subsystem folders (plan step 2).
+- **C1 and C2:** `client_views` moves in plan step 3, which also shrinks the crate-wide `allow(dead_code)`; `ui_review` stays in core, so a narrower `cfg_attr` remains.
+- **D9:** the `civcraft-ai` crate (plan step 6), gated on step 0 timings.
+- **B2:** a generic pathfinder is deliberately not planned.
 - **C4:** event-based notices need an owner decision; the `city_screen.rs` cost still reads the raw building cost.
 
 ---
