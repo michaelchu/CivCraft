@@ -667,6 +667,7 @@ pub struct CityManagerView {
     pub growth_box: i32,
     pub growth_limited: bool,
     pub rush_cost: Option<i32>,
+    pub pop_rush_cost: Option<i32>,
     pub can_draft: bool,
     pub treasury: i32,
     pub luxuries: Vec<CityLuxury>,

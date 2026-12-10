@@ -229,6 +229,7 @@ fn production_compares_domestic_and_military_wants_on_one_scale() {
 fn routine_rush_preserves_reserve_and_requires_invested_shields() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
+    game.players[1].government = crate::Government::MONARCHY;
     game.players[1].known.push(Tech::POTTERY);
     game.create_city(1, 20, 20);
     game.turn += 1;
@@ -254,6 +255,7 @@ fn routine_rush_preserves_reserve_and_requires_invested_shields() {
 fn routine_settler_rush_requires_no_war_preparation_and_enough_population() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
+    game.players[1].government = crate::Government::MONARCHY;
     game.create_city(1, 20, 20);
     game.cities[0].buildings.push(Building::HANGING_GARDENS);
     game.turn += 1;

@@ -84,10 +84,14 @@ impl TradeNetworkComponents {
 }
 
 impl Simulation {
-    /// Establishes routes between cities joined by a road, railroad, or
-    /// Harbor-linked water network. This is CivCraft's explicit actor-free
-    /// adapter for the C2C3 Caravan/Freight delivery action.
-    pub(in crate::sim) fn establish_connected_trade_routes(&mut self) {
+    /// Per-city trade-route creation is disabled; CivCraft uses Civ III
+    /// resource and diplomatic network trade instead.
+    #[allow(dead_code)]
+    pub(in crate::sim) fn establish_connected_trade_routes(&mut self) {}
+
+    /// Original Freeciv connected-route establishment (disabled).
+    #[allow(dead_code)]
+    fn establish_connected_trade_routes_disabled(&mut self) {
         if self.cities.len() < 2 {
             return;
         }
@@ -313,7 +317,14 @@ impl Simulation {
 
     /// Adds route trade to the city's gross trade output before city bonuses,
     /// waste, and the science/luxury/gold split are applied.
-    pub fn trade_route_income(&self, city: &City, granted: Option<crate::rules::Tech>) -> i32 {
+    /// Per-city trade-route revenue is disabled; CivCraft uses Civ III
+    /// resource and diplomatic network trade instead.
+    pub fn trade_route_income(&self, _city: &City, _granted: Option<crate::rules::Tech>) -> i32 {
+        0
+    }
+
+    #[allow(dead_code)]
+    fn trade_route_income_disabled(&self, city: &City, granted: Option<crate::rules::Tech>) -> i32 {
         if !self
             .trade_routes
             .iter()
@@ -512,7 +523,13 @@ impl Simulation {
             .collect()
     }
 
+    #[allow(dead_code)]
     pub(in crate::sim) fn reconcile_trade_routes(&mut self) {
+        self.trade_routes.clear();
+    }
+
+    #[allow(dead_code)]
+    fn reconcile_trade_routes_disabled(&mut self) {
         if self.trade_routes.is_empty() {
             return;
         }
@@ -778,23 +795,15 @@ mod tests {
             goods_rule_name: "Goods".to_owned(),
         });
 
-        // C2C3 uses world-relative 100: distance * 40 / max(36, 48), then
-        // adds both sizes, applies the 100% IN route rate, then divides by 12.
-        let distance = game.map_wrap.step_distance(5, 20, 20, 20);
-        let expected = (distance * 40 / 48 + 10 + 10) / 12;
-        assert_eq!(
-            campaign_settings().revenue_style,
-            TradeRevenueStyle::Classic
-        );
-        assert_eq!(game.trade_route_income(&game.cities[0], None), expected);
-        assert_eq!(game.trade_route_income(&game.cities[1], None), expected);
-        assert!(expected > 0);
+        // Per-city trade-route revenue is disabled in CivCraft.
+        assert_eq!(game.trade_route_income(&game.cities[0], None), 0);
+        assert_eq!(game.trade_route_income(&game.cities[1], None), 0);
         let baseline = {
             let mut baseline = game.clone();
             baseline.trade_routes.clear();
             baseline.city_yields(&baseline.cities[0]).2
         };
-        assert!(game.city_yields(&game.cities[0]).2 > baseline);
+        assert_eq!(game.city_yields(&game.cities[0]).2, baseline);
     }
 
     #[test]
@@ -829,7 +838,7 @@ mod tests {
             to_city_id: to,
             goods_rule_name: "Goods".to_owned(),
         });
-        assert!(game.trade_route_income(&game.cities[0], None) > 0);
+        assert_eq!(game.trade_route_income(&game.cities[0], None), 0);
 
         game.make_diplomatic_contact(0, 1);
         game.sign_pact(0, 1, Pact::War);
@@ -982,121 +991,47 @@ mod tests {
     }
 
     #[test]
-    fn road_connectivity_establishes_one_persistent_route_without_rng_or_delivery_bonus() {
+    fn per_city_trade_routes_are_disabled_across_roads_harbors_and_end_turn() {
         let mut game = route_test_game();
-        let from = game.cities[0].id;
-        let to = game.cities[1].id;
-        game.establish_connected_trade_routes();
-        assert!(game.trade_routes.is_empty());
-
         for tile in &mut game.tiles {
             tile.road = true;
-        }
-        for (x, y) in [(5, 20), (20, 20)] {
-            game.tile_mut(x, y).road = false;
         }
         let random = game.random_snapshot();
         let gold = [game.players[0].gold, game.players[1].gold];
         game.establish_connected_trade_routes();
         assert_eq!(game.random_snapshot(), random);
         assert_eq!([game.players[0].gold, game.players[1].gold], gold);
-        assert_eq!(game.trade_routes.len(), 1);
-        assert_eq!(game.trade_routes[0].unordered_city_pair(), (from, to));
-
-        // Roads trigger creation; once established, Freeciv route lifecycle
-        // rules keep the route even if the connecting road is later removed.
-        for tile in &mut game.tiles {
-            tile.road = false;
-        }
-        game.establish_connected_trade_routes();
-        game.reconcile_trade_routes();
-        assert_eq!(game.trade_routes.len(), 1);
-    }
-
-    #[test]
-    fn end_turn_establishes_connected_routes_before_city_output() {
-        let mut game = route_test_game();
-        let expected_pair = (game.cities[0].id, game.cities[1].id);
-        for tile in &mut game.tiles {
-            tile.road = true;
-        }
-
-        game.end_turn();
-
-        assert!(
-            game.trade_routes
-                .iter()
-                .any(|route| { route.unordered_city_pair() == expected_pair })
-        );
-    }
-
-    #[test]
-    fn harbor_connectivity_joins_coastal_ports_without_joining_unported_cities() {
-        let mut game = route_test_game();
-        let first_id = game.cities[0].id;
-        let second_id = game.cities[1].id;
-        for x in 0..game.map_wrap.width() {
-            game.tile_mut(x, 19).terrain = Terrain::Sea;
-        }
-        game.establish_connected_trade_routes();
         assert!(game.trade_routes.is_empty());
 
-        game.cities
-            .iter_mut()
-            .find(|city| city.id == first_id)
-            .unwrap()
-            .buildings
-            .push(Building::HARBOR);
-        game.cities
-            .iter_mut()
-            .find(|city| city.id == second_id)
-            .unwrap()
-            .buildings
-            .push(Building::HARBOR);
-        // Harbors link across Sea only after Astronomy.
-        for owner in game
+        game.end_turn();
+        assert!(game.trade_routes.is_empty());
+
+        // Harbor connectivity also does not create per-city TradeRoute records.
+        let mut harbor_game = route_test_game();
+        let first_id = harbor_game.cities[0].id;
+        let second_id = harbor_game.cities[1].id;
+        for x in 0..harbor_game.map_wrap.width() {
+            harbor_game.tile_mut(x, 19).terrain = Terrain::Sea;
+        }
+        for id in [first_id, second_id] {
+            harbor_game
+                .cities
+                .iter_mut()
+                .find(|city| city.id == id)
+                .unwrap()
+                .buildings
+                .push(Building::HARBOR);
+        }
+        for owner in harbor_game
             .cities
             .iter()
             .map(|city| city.owner)
             .collect::<Vec<_>>()
         {
-            game.players[owner].known.push(Tech::ASTRONOMY);
+            harbor_game.players[owner].known.push(Tech::ASTRONOMY);
         }
-        game.establish_connected_trade_routes();
-        assert_eq!(game.trade_routes.len(), 1);
-        assert_eq!(
-            game.trade_routes[0].unordered_city_pair(),
-            (first_id, second_id)
-        );
-    }
-
-    #[test]
-    fn connected_network_route_creation_obeys_city_capacity_deterministically() {
-        let mut game = route_test_game();
-        for (owner, x) in [(2, 10), (3, 16), (4, 2)] {
-            game.create_city(owner, x, 20);
-        }
-        for city in &mut game.cities {
-            city.size = 10;
-        }
-        for tile in &mut game.tiles {
-            tile.road = true;
-        }
-        let random = game.random_snapshot();
-        game.establish_connected_trade_routes();
-        let first = game.trade_routes.clone();
-        assert!(!first.is_empty());
-        for city in &game.cities {
-            let routes = game
-                .trade_routes
-                .iter()
-                .filter(|route| route.from_city_id == city.id || route.to_city_id == city.id)
-                .count();
-            assert!(routes <= game.city_route_capacity(city) as usize);
-        }
-        assert_eq!(game.random_snapshot(), random);
-        game.establish_connected_trade_routes();
-        assert_eq!(game.trade_routes, first);
+        harbor_game.establish_connected_trade_routes();
+        assert!(harbor_game.trade_routes.is_empty());
     }
 }
 

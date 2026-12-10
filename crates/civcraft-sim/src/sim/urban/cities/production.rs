@@ -152,36 +152,9 @@ impl Simulation {
         if !self.can_change_production(&self.cities[index], target) {
             return false;
         }
+        // Civ III: 0% shield penalty when switching between items (supporting prebuilds).
         let city = &mut self.cities[index];
-        let (original, shields) = *city
-            .production_before_switch
-            .get_or_insert((city.production, city.shields));
-        let regular = shields;
-        let protected = city.protected_shields.min(regular);
-        let mut unpenalized = protected;
-        let mut penalized = 0;
-        if original.class() == target.class() {
-            unpenalized += regular - protected;
-        } else {
-            penalized += regular - protected;
-        }
-        let before = city.shields;
-        city.shields = unpenalized + penalized / 2;
         city.production = target;
-        // Waste accounting: a class switch forfeits shields and switching back
-        // within the turn restores them, so net loss is lost - restored.
-        if city.shields < before {
-            self.trace.count_operation(
-                "production.shields_lost_to_switch",
-                (before - city.shields) as u64,
-            );
-            self.trace.count_operation("production.class_switches", 1);
-        } else if city.shields > before {
-            self.trace.count_operation(
-                "production.shields_restored_by_switch",
-                (city.shields - before) as u64,
-            );
-        }
         true
     }
 
@@ -252,8 +225,6 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn process_cities(&mut self) {
-        self.reconcile_trade_routes();
-        self.establish_connected_trade_routes();
         for owner in 0..self.players.len() {
             // Match end_turn: unused civilization slots have no active
             // research target and must not receive national activities.
@@ -278,7 +249,6 @@ impl Simulation {
                 self.convert_city_citizen_for_turn(index);
             }
         }
-        self.reconcile_trade_routes();
         self.reconcile_city_workers();
         if owner == HUMAN {
             self.refresh_city_governors();
@@ -667,7 +637,8 @@ impl City {
         if self.shields < cost || (population > 0 && self.size <= population) {
             return None;
         }
-        self.shields -= cost;
+        // Civ III: excess shields on completion are wasted.
+        self.shields = 0;
         self.size -= population;
         if population > 0 {
             self.food = self.food.min(Simulation::growth_box(self.size));
@@ -817,5 +788,27 @@ mod upkeep_tests {
             supported_before
         );
         assert!(game.cities[0].food >= 0);
+    }
+
+    #[test]
+    fn production_switching_has_zero_shield_penalty_and_wastes_excess_on_completion() {
+        let mut game = flat_game();
+        game.players[HUMAN].known.push(Tech::POTTERY);
+        let city_id = game.cities[0].id;
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = 35;
+
+        // Switching between Building -> Unit -> Building loses 0 shields.
+        assert!(game.change_production(city_id, Production::Unit(UnitKind::Warrior)));
+        assert_eq!(game.cities[0].shields, 35);
+        assert!(game.change_production(city_id, Production::Building(Building::GRANARY)));
+        assert_eq!(game.cities[0].shields, 35);
+
+        // Completing an item with excess shields wastes the surplus (resets to 0).
+        game.cities[0].production = Production::Unit(UnitKind::Warrior);
+        let cost = UnitKind::Warrior.stats().cost;
+        game.cities[0].shields = cost + 25;
+        game.process_player_cities(HUMAN);
+        assert_eq!(game.cities[0].shields, 0);
     }
 }

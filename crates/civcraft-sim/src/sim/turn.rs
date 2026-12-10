@@ -86,11 +86,6 @@ impl Simulation {
         let _profile = profiler.scope("turn.prune_and_trade_routes");
         self.ai.memory.free_bulbs.clear();
         self.prune_ai_player_units();
-        // Route connectivity is an actor-free CivCraft adapter for C2C3's
-        // Caravan/Freight delivery step. Resolve it globally after all worker
-        // and last-activity changes, before any city calculates output.
-        self.reconcile_trade_routes();
-        self.establish_connected_trade_routes();
         drop(_profile);
         self.trace.phase(trace::Phase::CityProcessing);
         for owner in 0..self.players.len() {
@@ -134,9 +129,6 @@ impl Simulation {
         // Refresh here so effects such as Apollo's Reveal_Map are reflected
         // before Freeciv's post-disaster achievement check.
         self.refresh_visibility();
-        // srv_main.c::end_turn evaluates achievement cohorts after disasters
-        // and before the global-warming/nuclear-winter phase.
-        self.check_achievements();
         self.update_climate();
         // srv_main.c::end_turn advances diplomacy and the calendar after
         // migrations, disasters, achievements, climate, and other world
