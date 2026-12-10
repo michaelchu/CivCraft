@@ -1,0 +1,7 @@
+[
+{"name": "Tiny", "optimal_number_of_cities": 14, "tech_rate": 160, "width": 60, "height": 60, "number_of_civs": 4, "distance_between_civs": 11},
+{"name": "Small", "optimal_number_of_cities": 17, "tech_rate": 200, "width": 80, "height": 80, "number_of_civs": 6, "distance_between_civs": 11},
+{"name": "Standard", "optimal_number_of_cities": 20, "tech_rate": 240, "width": 100, "height": 100, "number_of_civs": 8, "distance_between_civs": 12},
+{"name": "Large", "optimal_number_of_cities": 28, "tech_rate": 320, "width": 130, "height": 130, "number_of_civs": 12, "distance_between_civs": 18},
+{"name": "Huge", "optimal_number_of_cities": 36, "tech_rate": 400, "width": 160, "height": 160, "number_of_civs": 16, "distance_between_civs": 24}
+]

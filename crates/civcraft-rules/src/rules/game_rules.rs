@@ -100,6 +100,46 @@ impl Difficulty {
     }
 }
 
+/// One Conquests world size: a `WSIZ` record of conquests.biq, checked
+/// against tests/fixtures/civ3_world_size_records.json.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Civ3WorldSize {
+    pub name: &'static str,
+    /// Optimal number of cities, the base of corruption and waste.
+    pub optimal_cities: i32,
+    pub tech_rate: i32,
+    pub width: i32,
+    pub height: i32,
+    pub civilizations: usize,
+}
+
+/// The five Conquests `WSIZ` records, smallest first.
+pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
+    const fn size(
+        name: &'static str,
+        optimal_cities: i32,
+        tech_rate: i32,
+        dimension: i32,
+        civilizations: usize,
+    ) -> Civ3WorldSize {
+        Civ3WorldSize {
+            name,
+            optimal_cities,
+            tech_rate,
+            width: dimension,
+            height: dimension,
+            civilizations,
+        }
+    }
+    [
+        size("Tiny", 14, 160, 60, 4),
+        size("Small", 17, 200, 80, 6),
+        size("Standard", 20, 240, 100, 8),
+        size("Large", 28, 320, 130, 12),
+        size("Huge", 36, 400, 160, 16),
+    ]
+};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Barbarians {
     None,
@@ -209,4 +249,86 @@ pub struct GameRules {
     pub barbarians: Barbarians,
     pub aggression: Aggression,
     pub victories: Victories,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The difficulty table restates the conquests.biq DIFF records
+    /// (tests/fixtures/civ3_difficulty_records.json) relative to Regent.
+    #[test]
+    fn difficulties_follow_the_civ3_biq_records() {
+        let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/civ3_difficulty_records.json"
+        ))
+        .unwrap();
+        assert_eq!(records.len(), Difficulty::ALL.len());
+        let regent = &records[Difficulty::Regent as usize];
+        let int = |record: &serde_json::Value, field: &str| record[field].as_i64().unwrap() as i32;
+        for (difficulty, record) in Difficulty::ALL.into_iter().zip(&records) {
+            let name = difficulty.name();
+            assert_eq!(record["name"], name);
+            let handicaps = difficulty.handicaps();
+            assert_eq!(
+                handicaps.human_content,
+                int(record, "content_citizens") - int(regent, "content_citizens"),
+                "{name} content citizens"
+            );
+            assert_eq!(
+                handicaps.ai_cost_percent,
+                int(record, "cost_factor") * 100 / int(regent, "cost_factor"),
+                "{name} cost factor"
+            );
+            let start = |field: &str| usize::try_from(int(record, field)).unwrap();
+            assert_eq!(handicaps.ai_defenders, start("ai_defence_start"), "{name}");
+            assert_eq!(handicaps.ai_attackers, start("ai_offence_start"), "{name}");
+            assert_eq!(
+                handicaps.ai_settlers,
+                start("extra_start_settlers"),
+                "{name}"
+            );
+            assert_eq!(handicaps.ai_workers, start("extra_start_workers"), "{name}");
+            assert_eq!(
+                handicaps.ai_free_support,
+                int(record, "additional_free_support"),
+                "{name}"
+            );
+            assert_eq!(
+                handicaps.ai_free_support_per_city,
+                int(record, "bonus_for_each_city"),
+                "{name}"
+            );
+            // Above Regent the DIFF bonus is below Regent's; the table gives the
+            // human no penalty there rather than a negative bonus.
+            assert_eq!(
+                handicaps.barbarian_attack_bonus,
+                (int(record, "attack_barbarians_bonus") - int(regent, "attack_barbarians_bonus"))
+                    .max(0),
+                "{name} barbarian bonus"
+            );
+            assert_eq!(
+                difficulty.optimal_city_percent(),
+                int(record, "percent_optimal"),
+                "{name} optimal cities"
+            );
+        }
+    }
+
+    #[test]
+    fn world_sizes_follow_the_civ3_biq_records() {
+        let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/civ3_world_size_records.json"
+        ))
+        .unwrap();
+        assert_eq!(records.len(), CIV3_WORLD_SIZES.len());
+        for (record, size) in records.iter().zip(CIV3_WORLD_SIZES) {
+            let int = |field: &str| record[field].as_i64().unwrap() as i32;
+            assert_eq!(record["name"], size.name);
+            assert_eq!(size.optimal_cities, int("optimal_number_of_cities"));
+            assert_eq!(size.tech_rate, int("tech_rate"));
+            assert_eq!((size.width, size.height), (int("width"), int("height")));
+            assert_eq!(size.civilizations, int("number_of_civs") as usize);
+        }
+    }
 }

@@ -15,6 +15,31 @@ fn generate_opensimplex(seed: u64, wrap: MapWrap, settings: WorldSettings) -> Ge
     generate_with_map_generator(&OpenSimplexMapGenerator, request)
 }
 
+/// The named presets are the conquests.biq WSIZ records.
+#[test]
+fn named_map_sizes_match_the_civ3_world_size_records() {
+    let named = [
+        MapSize::Tiny,
+        MapSize::Small,
+        MapSize::Standard,
+        MapSize::Large,
+        MapSize::Huge,
+    ];
+    for (size, record) in named
+        .into_iter()
+        .zip(civcraft_rules::rules::game_rules::CIV3_WORLD_SIZES)
+    {
+        assert!(size.to_string().eq_ignore_ascii_case(record.name));
+        let topology = size.topology().unwrap();
+        assert_eq!(
+            (topology.width(), topology.height()),
+            (record.width, record.height),
+            "{size}"
+        );
+        assert_eq!(size.civilization_count(), record.civilizations, "{size}");
+    }
+}
+
 /// Mirrors Civ III behavior.
 #[test]
 fn native_map_sizes_select_their_rosters_and_generate_matching_starts() {

@@ -422,3 +422,54 @@ fn rules_requirements(
         )
     })
 }
+
+/// The native government table follows the conquests.biq GOVT records
+/// (tests/fixtures/civ3_government_records.json, written by
+/// scripts/civ3_biq_extract.py).
+#[test]
+fn governments_follow_the_civ3_biq_records() {
+    let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/civ3_government_records.json"
+    ))
+    .unwrap();
+    assert_eq!(governments().governments.len(), records.len());
+    for record in &records {
+        let name = record["name"].as_str().unwrap();
+        let int = |field: &str| record[field].as_i64().unwrap() as i32;
+        let government = governments()
+            .get(name)
+            .unwrap_or_else(|| panic!("no native government for GOVT {name}"));
+        let prerequisite = record["prerequisite_technology"].as_str().unwrap();
+        let expected_tech = if prerequisite.is_empty() {
+            None
+        } else {
+            Some(crate::rules::Tech::from_name(prerequisite).unwrap())
+        };
+        assert_eq!(government.technology, expected_tech, "{name} prerequisite");
+        assert_eq!(
+            (
+                government.town_free_units,
+                government.city_free_units,
+                government.metropolis_free_units,
+            ),
+            (
+                int("free_units_per_town"),
+                int("free_units_per_city"),
+                int("free_units_per_metropolis"),
+            ),
+            "{name} free units"
+        );
+        assert_eq!(
+            government.cost_per_excess_unit_gold,
+            int("cost_per_unit"),
+            "{name} unit cost"
+        );
+        assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
+        // Civilopedia "Worker efficiency" is workerRate x 50%.
+        assert_eq!(
+            government.worker_speed_percent,
+            int("worker_rate") * 50,
+            "{name} worker rate"
+        );
+    }
+}
