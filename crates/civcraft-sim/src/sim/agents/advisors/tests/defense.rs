@@ -236,10 +236,7 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
 
 #[test]
 fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Grassland);
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.players[1].known.push(Tech::MASONRY);
     game.cities[0].size = 3;
@@ -271,10 +268,7 @@ fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
 
 #[test]
 fn defender_choice_counts_any_certain_city_defense_effect_as_walls() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Grassland);
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].size = 3;
     assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));

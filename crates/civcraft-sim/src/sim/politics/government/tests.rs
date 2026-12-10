@@ -32,10 +32,7 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
 
 #[test]
 fn barbarians_keep_the_current_government_output_waste_rules() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Grassland);
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.players[BARBARIANS].government = Government::DESPOTISM;
     game.players[BARBARIANS].known.clear();
     game.create_city(BARBARIANS, 12, 24);
