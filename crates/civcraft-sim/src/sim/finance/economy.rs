@@ -17,6 +17,7 @@ mod observation;
 
 mod city_manager;
 mod city_mood;
+mod worker_assignment;
 #[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use city_mood::luxury_faces;
 pub(in crate::sim) mod ruleset;
@@ -506,5 +507,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "economy/city_manager_tests.rs"]
 mod city_manager_tests;

@@ -304,5 +304,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "villages/tests.rs"]
 mod tests;

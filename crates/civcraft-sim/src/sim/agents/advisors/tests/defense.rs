@@ -178,10 +178,23 @@ fn quiet_empty_city_has_no_defense_bid_but_entertainer_can_request_police() {
     let (choice, martial) = game.native_city_defense_choice(&game.cities[0]);
     assert_eq!(martial, 35.0);
     assert_eq!(choice.unwrap().want, 35.0);
+    // Civ III martial law quells one citizen per unit under every
+    // government that has it; only the unit cap (BIQ GOVT
+    // `militaryPoliceLimit`) differs.
     game.players[1].government = Government::COMMUNISM;
-    assert_eq!(game.city_martial_law_want(&game.cities[0]), 70.0);
-    // Native unit_list_size counts civilians too for the maximum check.
-    for _ in 0..3 {
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 35.0);
+    game.players[1].government = Government::REPUBLIC;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
+    // Native unit_list_size counts civilians too for the maximum check:
+    // Despotism's limit is 2 and Communism's 4.
+    for _ in 0..2 {
+        game.spawn_unit(1, UnitKind::Worker, 10, 24);
+    }
+    game.players[1].government = Government::DESPOTISM;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
+    game.players[1].government = Government::COMMUNISM;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 35.0);
+    for _ in 0..2 {
         game.spawn_unit(1, UnitKind::Worker, 10, 24);
     }
     assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
@@ -219,6 +232,51 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
         Production::Building(Building::CITY_WALLS)
     );
     assert!(choice.want > 0.0);
+}
+
+#[test]
+fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.players[1].known.push(Tech::MASONRY);
+    game.cities[0].size = 3;
+    let city = game.cities[0].clone();
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Warrior)),
+        Some(Building::CITY_WALLS)
+    );
+    // An inland city cannot build Coastal Defense, and Walls do nothing
+    // against ships, so nothing answers a naval attacker.
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Ironclad)),
+        None
+    );
+    // effect_table `city_walls_0`: Walls give no DefendBonus past size 6,
+    // where the city-size bonus takes over.
+    game.cities[0].size = 7;
+    let city = game.cities[0].clone();
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Warrior)),
+        None
+    );
+    // A NULL attacker still skips class requirements (native FIXME).
+    assert_eq!(
+        game.defense_building_provider(&city, None),
+        Some(Building::CITY_WALLS)
+    );
+}
+
+#[test]
+fn defender_choice_counts_any_certain_city_defense_effect_as_walls() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.cities[0].size = 3;
+    assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
+    // effect_table `civil_defense` has no unit requirement, so Freeciv's
+    // city_got_defense_effect(pcity, NULL) counts it although the private
+    // base list this replaced (Fortress or Airbase) did not.
+    game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
+    assert!(game.advisor_city_has_defense_effect(&game.cities[0]));
 }
 
 #[test]

@@ -765,5 +765,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "guards/tests.rs"]
 mod tests;

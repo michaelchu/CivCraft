@@ -4,6 +4,10 @@ use super::super::{
     Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
     offset_native_by_map,
 };
+use super::bombard::{
+    BOMBARD_BLOCKED_BY, CityBombardTarget, city_bombard_fortification, city_object_bombard_defense,
+    terrain_bombard_defense,
+};
 use super::*;
 use crate::rules::engine_rules::ActionId;
 
@@ -148,6 +152,50 @@ fn ai_bombard_scoring_prefers_a_high_value_target_over_a_cheap_casualty() {
         game.ai_bombard_tile_value(artillery, valuable_x, valuable_y)
             > game.ai_bombard_tile_value(artillery, cheap_x, cheap_y)
     );
+}
+
+#[test]
+fn ai_bombard_scoring_discounts_a_walled_town_by_the_chance_to_breach_the_walls() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (sx, sy) = (10, 20);
+    let (tx, ty) = game.map_wrap.offset(sx, sy, 2, 0).unwrap();
+    for (x, y) in [(sx, sy), (tx, ty)] {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).river = false;
+        game.tile_mut(x, y).base = None;
+        game.tile_mut(x, y).hut = false;
+    }
+    game.create_city(1, sx, sy);
+    game.create_city(HUMAN, tx, ty);
+    game.cities[1].size = 4;
+    game.cities[1].buildings.push(Building::TEMPLE);
+    game.sign_pact(1, HUMAN, Pact::War);
+    let artillery = game.spawn_unit(1, UnitKind::Artillery, sx, sy);
+    game.spawn_unit(HUMAN, UnitKind::Spearman, tx, ty);
+    game.refresh_visibility();
+    let artillery = game.unit_by_id(artillery).unwrap().clone();
+    let open = game.ai_bombard_tile_value(&artillery, tx, ty);
+    assert!(open > 0.0);
+
+    // Walls in a town take every non-naval shot until they fall (AGENTS.md
+    // "Bombardment defence"), so the rest of the city is worth only the
+    // chance that this volley breaches them: one hit in `rate` shots with
+    // B / (B + D) against the Walls' bombard defence.
+    game.cities[1].buildings.push(Building::CITY_WALLS);
+    let walled = game.ai_bombard_tile_value(&artillery, tx, ty);
+    let (attack, rate) = game.ai_bombard_attack_and_rate(&artillery, tx, ty);
+    let (_, defense) = city_bombard_fortification(&game.cities[1], artillery.kind).unwrap();
+    let breach = 1.0 - (f64::from(defense) / f64::from(attack + defense)).powi(rate);
+    assert!(breach > 0.0 && breach < 1.0);
+    // Compare with an unwalled town holding the same number of ordinary
+    // building targets.
+    game.cities[1].buildings.pop();
+    game.cities[1].buildings.push(Building::BARRACKS);
+    let unwalled_same_buildings = game.ai_bombard_tile_value(&artillery, tx, ty);
+    assert!(walled < unwalled_same_buildings);
+    assert!((walled - unwalled_same_buildings * breach).abs() < 1e-9);
 }
 
 #[test]

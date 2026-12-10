@@ -2,10 +2,92 @@
 
 use super::super::Simulation;
 use super::super::worklist::WORKLIST_LIMIT;
-use super::{
-    Building, BuildingProductionView, CityManagerView, CityMapTileView, CityWorklistItemView,
-    Production, Resource, UnitKind, UnitProductionView,
-};
+use super::{Building, CityGovernor, Production, Resource, UnitKind};
+
+/// One luxury reaching a city.
+#[derive(Clone)]
+pub struct CityLuxury {
+    pub resource: Resource,
+    pub copies: i32,
+    /// Citizens this one adds, which grows down the list with a Marketplace.
+    pub faces: i32,
+}
+
+/// City management data with all model lookups and production rules resolved.
+pub struct CityManagerView {
+    pub id: u32,
+    pub name: String,
+    pub owner: usize,
+    pub x: i32,
+    pub y: i32,
+    pub era_index: usize,
+    /// 0 to 4: American, European, Roman, Mideast, Asian.
+    pub culture_group: usize,
+    pub size: i32,
+    pub culture: i64,
+    pub culture_per_turn: i64,
+    pub next_border_threshold: Option<i64>,
+    pub food: i32,
+    pub shields: i32,
+    pub production_name: String,
+    pub production_cost: i32,
+    pub bought_production: bool,
+    pub governor: CityGovernor,
+    /// The governor's orders.
+    pub sheet: super::super::GovernorSheet,
+    pub worklist: Vec<CityWorklistItemView>,
+    pub food_net: i32,
+    pub shield_net: i32,
+    pub disorder: bool,
+    pub growth_box: i32,
+    pub growth_limited: bool,
+    pub rush_cost: Option<i32>,
+    pub pop_rush_cost: Option<i32>,
+    pub can_draft: bool,
+    pub treasury: i32,
+    pub luxuries: Vec<CityLuxury>,
+    pub buildings: Vec<BuildingProductionView>,
+    pub units: Vec<UnitProductionView>,
+    pub map_tiles: Vec<CityMapTileView>,
+}
+
+pub struct CityWorklistItemView {
+    pub production: Production,
+    pub name: String,
+    pub target: Production,
+    pub target_name: String,
+    pub available: bool,
+}
+
+pub struct BuildingProductionView {
+    pub building: Building,
+    pub name: &'static str,
+    pub blocker: Option<String>,
+    pub built: bool,
+    pub can_change: bool,
+    pub can_queue: bool,
+    pub sale_price: Option<i32>,
+}
+
+pub struct UnitProductionView {
+    pub kind: UnitKind,
+    pub cost: i32,
+    pub available: bool,
+    pub can_change: bool,
+    pub can_queue: bool,
+}
+
+pub struct CityMapTileView {
+    pub dx: i32,
+    pub dy: i32,
+    pub x: i32,
+    pub y: i32,
+    pub is_city: bool,
+    pub seen: bool,
+    pub worked: bool,
+    pub can_assign: bool,
+    pub yields: (i32, i32, i32),
+}
 
 impl Simulation {
     pub fn city_has_resource_view(&self, city_id: u32, resource: Resource) -> bool {
@@ -127,7 +209,7 @@ impl Simulation {
         .into_iter()
         .filter(|&resource| self.resource_connected_to_city(city, resource))
         .zip(1..)
-        .map(|(resource, nth)| super::CityLuxury {
+        .map(|(resource, nth)| CityLuxury {
             resource,
             // An import is not on the network's own tiles.
             copies: copies

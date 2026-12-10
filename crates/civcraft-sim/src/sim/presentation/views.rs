@@ -2,11 +2,173 @@
 
 use super::{AirMissionVisualKind, VisualEvent};
 use crate::sim::Simulation;
-use crate::sim::client_views::{
-    AirMissionPresentationKind, AirMissionPresentationView, CombatPresentationView,
-    PresentationEventView, ShotPresentationView,
-};
+use crate::sim::WorkKind;
+use crate::sim::client_views::{RenderedCityView, RenderedUnitView};
 use std::collections::VecDeque;
+
+/// Render-ready copy of a transient simulation event. It replaces campaign
+/// entity records with the same projections used by the normal world painter.
+#[derive(Clone)]
+pub enum PresentationEventView {
+    Eruption {
+        x: i32,
+        y: i32,
+        duration: f64,
+    },
+    Celebration {
+        x: i32,
+        y: i32,
+        city: String,
+        ended: bool,
+        duration: f64,
+    },
+    Move {
+        unit: RenderedUnitView,
+        from: (i32, i32),
+        to: (i32, i32),
+        duration: f64,
+    },
+    Capture {
+        unit: RenderedUnitView,
+        duration: f64,
+    },
+    FoundCity {
+        unit: RenderedUnitView,
+        duration: f64,
+    },
+    WorkStarted {
+        unit: RenderedUnitView,
+        kind: WorkKind,
+        duration: f64,
+    },
+    Fortify {
+        unit: RenderedUnitView,
+        duration: f64,
+    },
+    EnterHut {
+        unit: RenderedUnitView,
+        duration: f64,
+    },
+    Combat(Box<CombatPresentationView>),
+    Shot(Box<ShotPresentationView>),
+    AirMission(Box<AirMissionPresentationView>),
+}
+
+#[derive(Clone)]
+pub enum AirMissionPresentationKind {
+    Bombard {
+        defender: Option<(RenderedUnitView, i32, i32)>,
+        city: Option<RenderedCityView>,
+    },
+    CruiseMissileStrike {
+        defender: Option<(RenderedUnitView, i32, i32)>,
+        city: Option<RenderedCityView>,
+    },
+    NuclearStrike {
+        intercepted_by_sdi: bool,
+    },
+    Recon,
+    Rebase,
+    SamIntercept {
+        shot_down: bool,
+    },
+    AaUnitIntercept {
+        aa_unit: RenderedUnitView,
+        shot_down: bool,
+    },
+}
+
+#[derive(Clone)]
+pub struct AirMissionPresentationView {
+    pub aircraft: RenderedUnitView,
+    pub from: (i32, i32),
+    pub to: (i32, i32),
+    pub outbound_facing: u8,
+    pub return_facing: u8,
+    pub kind: AirMissionPresentationKind,
+    /// Duration of each flight leg (`from -> to` and, when applicable, `to -> from`).
+    pub fly_duration: f64,
+    /// Duration of the target-tile action (bombing run, SAM strike, AA fire).
+    pub action_duration: f64,
+    /// Duration of the post-action crash clip when shot down.
+    pub outcome_duration: f64,
+    pub duration: f64,
+}
+
+#[derive(Clone)]
+pub struct CombatPresentationView {
+    pub attacker: RenderedUnitView,
+    pub defender: RenderedUnitView,
+    pub hp: Vec<(i32, i32)>,
+    pub battle_ended: bool,
+    pub city: Option<RenderedCityView>,
+    pub trajectory: Option<crate::sim::presentation::Trajectory>,
+    /// Client may replace these defaults with the resolved source clip timings.
+    pub round_durations: Vec<f64>,
+    pub result_duration: f64,
+    pub impact_duration: f64,
+    pub duration: f64,
+}
+
+#[derive(Clone)]
+pub struct ShotPresentationView {
+    pub attacker: RenderedUnitView,
+    pub target: (i32, i32),
+    pub city: Option<RenderedCityView>,
+    pub trajectory: Option<crate::sim::presentation::Trajectory>,
+    /// Client may replace these defaults with the resolved source clip timings.
+    pub attack_duration: f64,
+    pub impact_duration: f64,
+    pub duration: f64,
+}
+
+impl PresentationEventView {
+    pub fn duration(&self) -> f64 {
+        match self {
+            Self::Eruption { duration, .. }
+            | Self::Celebration { duration, .. }
+            | Self::Move { duration, .. }
+            | Self::Capture { duration, .. }
+            | Self::FoundCity { duration, .. }
+            | Self::WorkStarted { duration, .. }
+            | Self::Fortify { duration, .. }
+            | Self::EnterHut { duration, .. } => *duration,
+            Self::Combat(combat) => combat.duration,
+            Self::Shot(shot) => shot.duration,
+            Self::AirMission(mission) => mission.duration,
+        }
+    }
+
+    pub fn actors(&self) -> impl Iterator<Item = &RenderedUnitView> {
+        match self {
+            Self::Eruption { .. } | Self::Celebration { .. } => [None, None],
+            Self::Move { unit, .. }
+            | Self::Capture { unit, .. }
+            | Self::FoundCity { unit, .. }
+            | Self::WorkStarted { unit, .. }
+            | Self::Fortify { unit, .. }
+            | Self::EnterHut { unit, .. } => [Some(unit), None],
+            Self::Combat(combat) => [Some(&combat.attacker), Some(&combat.defender)],
+            Self::Shot(shot) => [Some(&shot.attacker), None],
+            Self::AirMission(mission) => match &mission.kind {
+                AirMissionPresentationKind::Bombard {
+                    defender: Some((defender, _, _)),
+                    ..
+                }
+                | AirMissionPresentationKind::CruiseMissileStrike {
+                    defender: Some((defender, _, _)),
+                    ..
+                } => [Some(&mission.aircraft), Some(defender)],
+                AirMissionPresentationKind::AaUnitIntercept { aa_unit, .. } => {
+                    [Some(&mission.aircraft), Some(aa_unit)]
+                }
+                _ => [Some(&mission.aircraft), None],
+            },
+        }
+        .into_iter()
+        .flatten()
+    }
+}
 
 /// Fallback clip lengths in seconds, used until the client measures the art's
 /// own clips; the client shares these rather than keeping copies.

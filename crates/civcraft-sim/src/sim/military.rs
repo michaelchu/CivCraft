@@ -11,6 +11,7 @@ use super::*;
 
 pub(in crate::sim) mod armies;
 pub(in crate::sim) mod bases;
+pub(in crate::sim) mod combat;
 pub(in crate::sim) mod combat_rules;
 pub(in crate::sim) mod draft;
 pub(in crate::sim) mod great_leader;

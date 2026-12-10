@@ -383,5 +383,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "ai/hunter_tests.rs"]
 mod hunter_tests;

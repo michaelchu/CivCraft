@@ -2,11 +2,167 @@
 
 use super::super::{HUMAN, Simulation, Unit, UnitOrder};
 use super::{
-    AirStatus, Base, Contamination, MovePoints, PillageTarget, RenderedUnitView,
-    SelectableUnitView, UnitActionView, UnitActivity, UnitCityActionView, UnitContextView,
-    UnitDress, UnitFidgetView, UnitKind, UnitLook, UnitState, WorkKind,
+    Base, Contamination, PillageTarget, RenderedUnitView, TransportAction, UnitKind, UnitState,
+    WorkKind,
 };
 use crate::rules::engine_rules::ActionId;
+
+/// A unit whose art differs from the usual one for its kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum UnitLook {
+    #[default]
+    Plain,
+    /// A Worker serving a civilization other than its own.
+    Enslaved,
+    /// A Scientific Great Leader.
+    Scientist,
+}
+
+/// What picks a unit's art and sounds, besides its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UnitDress {
+    pub era: usize,
+    pub look: UnitLook,
+}
+
+/// The values needed to draw the selected unit's context card, without
+/// exposing player, tile, transport, or movement-rule lookups to that view.
+#[derive(Clone)]
+pub struct UnitContextView {
+    pub kind: UnitKind,
+    pub owner: usize,
+    pub dress: UnitDress,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub terrain_name: &'static str,
+    pub activity: UnitActivity,
+    /// Range or fuel, for aircraft only.
+    pub air: Option<AirStatus>,
+    pub moves_left: i32,
+    pub rank: &'static str,
+    pub attack: i32,
+    pub defense: i32,
+    /// Movement as the info box shows it: points left and a full turn's.
+    pub moves: MovePoints,
+    /// Free to join a stack move.
+    pub can_march: bool,
+    /// Fortifying, fortified or on sentry duty.
+    pub resting: bool,
+}
+
+/// What a unit is doing, as its context card describes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitActivity {
+    /// Building a terrain improvement; `work` is `None` when it is unknown.
+    Working {
+        work: Option<WorkKind>,
+        turns_left: i32,
+    },
+    /// Carried by a transport; `carrier` is `None` when it cannot be seen.
+    Aboard {
+        carrier: Option<UnitKind>,
+    },
+    /// A transport with its cargo count and capacity.
+    Carrying {
+        cargo: usize,
+        capacity: usize,
+    },
+    Automated,
+    /// Not otherwise busy: idle, fortifying, fortified or on sentry.
+    Standing(UnitState),
+}
+
+/// An aircraft's reach, shown beside its activity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AirStatus {
+    /// A fixed-wing aircraft's operational range, and whether it is flying
+    /// an air-superiority patrol.
+    Range { range: i32, air_superiority: bool },
+    /// A helicopter or missile's fuel left and capacity.
+    Fuel { left: u8, capacity: u8 },
+}
+
+/// Movement points left in a turn, counted in road fragments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MovePoints {
+    /// Fragments left this turn, never negative.
+    pub left: i32,
+    /// Fragments in one whole movement point.
+    pub fragments: i32,
+    /// Whole points in a full turn.
+    pub full: i32,
+}
+
+#[derive(Clone)]
+pub struct UnitActionView {
+    pub unit_kind: UnitKind,
+    /// A Leader that rushes Great Wonders instead of fighting.
+    pub scientific: bool,
+    pub owner: usize,
+    pub x: i32,
+    pub y: i32,
+    pub work_left: i32,
+    pub upgrade: Option<(UnitKind, i32, bool)>,
+    pub paradrop: bool,
+    pub bombard: bool,
+    pub precision_bombard: bool,
+    pub air_superiority: bool,
+    pub rebase: bool,
+    pub recon: bool,
+    pub has_order: bool,
+    pub capture_units: bool,
+    pub form_army: bool,
+    pub cities: Vec<UnitCityActionView>,
+    pub nuclear_weapon: bool,
+    pub nuclear_strike: bool,
+    pub transport_action: Option<TransportAction>,
+    pub unload_all: bool,
+    pub can_connect: bool,
+    pub can_patrol: bool,
+    pub found_city: Option<bool>,
+    /// Offered with `road_work`; `true` when it can start now.
+    pub road_action: Option<bool>,
+    pub road_work: WorkKind,
+    /// Offered with `irrigation_work`; `true` when it can start now.
+    pub irrigation_action: Option<bool>,
+    pub irrigation_work: WorkKind,
+    /// Offered with `mine_work`; `true` when it can start now.
+    pub mine_action: Option<bool>,
+    pub mine_work: WorkKind,
+    pub terrain_work: Vec<WorkKind>,
+    pub clean_targets: Vec<Contamination>,
+    pub base_work: Vec<Base>,
+    pub pillage_targets: Vec<PillageTarget>,
+    pub fortify: bool,
+    pub set_home_city: bool,
+    pub automate: bool,
+    /// Automation explores rather than improving terrain.
+    pub automate_explores: bool,
+    pub can_disband: bool,
+    pub disband_cities: Vec<(u32, String)>,
+}
+
+#[derive(Clone)]
+pub struct UnitCityActionView {
+    pub id: u32,
+    pub name: String,
+    pub can_airlift: bool,
+    pub can_join: bool,
+    pub can_complete_production: bool,
+}
+
+pub struct SelectableUnitView {
+    pub id: u32,
+    pub transported: bool,
+}
+
+pub struct UnitFidgetView {
+    pub id: u32,
+    pub kind: UnitKind,
+    pub dress: UnitDress,
+    pub state: UnitState,
+    pub working: bool,
+}
 
 impl Simulation {
     pub fn unit_action_view(&self, id: u32) -> Option<UnitActionView> {

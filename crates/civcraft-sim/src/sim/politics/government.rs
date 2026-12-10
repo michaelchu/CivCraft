@@ -118,6 +118,14 @@ impl Government {
             .map_or(100, |record| record.worker_speed_percent)
     }
 
+    /// Most military units that each make one unhappy citizen content
+    /// (martial law): BIQ GOVT `militaryPoliceLimit` from the native
+    /// government table (0 where the government has no martial law).
+    pub(crate) fn military_police_limit(self) -> i32 {
+        self.native_record()
+            .map_or(0, |record| record.military_police_limit.max(0))
+    }
+
     fn native_record(self) -> Option<&'static crate::rules::native::NativeGovernment> {
         crate::rules::native::governments().governments.get(self.0)
     }
@@ -512,7 +520,6 @@ fn rates_after_government_change(rates: [i32; 3], cap: i32) -> [i32; 3] {
 }
 
 #[cfg(test)]
-#[path = "government/tests.rs"]
 mod tests;
 
 #[cfg(test)]

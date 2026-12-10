@@ -1,13 +1,11 @@
 //! Combat outcome calculation and the state changes caused by attacks.
 
+use super::super::movement_rules::{MovementRules, campaign_move_fragments};
 use super::super::{
     BARBARIANS, Base, Building, POWER_FACTOR, apply_percent_bonus, combat_win_chance,
     military_observation, percent_of,
 };
-use super::{
-    EffectKind, HUMAN, MovementRules, Simulation, Unit, UnitKind, VisualEvent,
-    campaign_move_fragments, lifecycle,
-};
+use super::{EffectKind, HUMAN, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 use crate::rules::engine_rules::ActionId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,9 +24,9 @@ struct ArmyVisualExchange {
 
 /// Powers of one fight, fixed before the first round.
 #[derive(Clone, Copy)]
-pub(super) struct CombatPowers {
-    pub(super) attack_power: i32,
-    pub(super) defense_power: i32,
+pub(in crate::sim) struct CombatPowers {
+    pub(in crate::sim) attack_power: i32,
+    pub(in crate::sim) defense_power: i32,
 }
 
 /// Hit points left and rounds fought when a fight ends.
@@ -919,7 +917,7 @@ impl Simulation {
     }
 
     /// Attack and defense power for the fight.
-    pub(super) fn combat_powers(
+    pub(in crate::sim) fn combat_powers(
         &self,
         attacker: &Unit,
         defender: &Unit,
@@ -1445,12 +1443,30 @@ mod tests {
         let submarine_check = ["kind != UnitKind::", "Submarine"].concat();
         let airfields = ["Airstrip | Base::", "Airbase"].concat();
         for (file, source) in [
-            ("pf_actions.rs", include_str!("../pf_actions.rs")),
-            ("movement.rs", include_str!("../movement.rs")),
-            ("agents/offense.rs", include_str!("../../agents/offense.rs")),
+            (
+                "mobility/pf_actions.rs",
+                include_str!("../mobility/pf_actions.rs"),
+            ),
+            (
+                "mobility/movement.rs",
+                include_str!("../mobility/movement.rs"),
+            ),
+            (
+                "mobility/movement/capture.rs",
+                include_str!("../mobility/movement/capture.rs"),
+            ),
+            (
+                "mobility/movement/orders.rs",
+                include_str!("../mobility/movement/orders.rs"),
+            ),
+            (
+                "mobility/movement/zoc.rs",
+                include_str!("../mobility/movement/zoc.rs"),
+            ),
+            ("agents/offense.rs", include_str!("../agents/offense.rs")),
             (
                 "agents/offense/targeting.rs",
-                include_str!("../../agents/offense/targeting.rs"),
+                include_str!("../agents/offense/targeting.rs"),
             ),
         ] {
             for copy in [&galley_pair, &submarine_pair, &submarine_check, &airfields] {

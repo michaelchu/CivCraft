@@ -18,7 +18,10 @@ use crate::world::Resource;
 pub(in crate::sim) struct CityOutputRuleCache {
     bonuses: [i32; 3],
     waste_fraction: [f64; 3],
-    is_anarchy: bool,
+    /// The government's corruption class lets waste take a city's last point
+    /// of an output (`CorruptionClassWaste::wastes_everything`, the
+    /// Catastrophic class); not a test for Anarchy itself.
+    wastes_everything: bool,
     pub(in crate::sim) trade: CityTradeRuleCache,
 }
 
@@ -199,7 +202,7 @@ impl Simulation {
         CityOutputRuleCache {
             bonuses,
             waste_fraction,
-            is_anarchy: class_waste(government).wastes_everything,
+            wastes_everything: class_waste(government).wastes_everything,
             trade,
         }
     }
@@ -221,7 +224,7 @@ impl Simulation {
                 produced,
                 index,
                 cache.waste_fraction[index],
-                cache.is_anarchy,
+                cache.wastes_everything,
             )
         });
         (result[0], result[1], result[2])
@@ -710,7 +713,7 @@ impl Simulation {
         produced: i32,
         output_index: usize,
         waste_fraction: f64,
-        is_anarchy: bool,
+        wastes_everything: bool,
     ) -> i32 {
         let settings = CityEconomySettings::campaign();
         let (size_penalty, remaining) = if output_index == 2 {
@@ -736,7 +739,7 @@ impl Simulation {
             let raw_waste =
                 ((f64::from(remaining) * waste_fraction).round() as i32).clamp(0, remaining);
             let reduced_waste = (raw_waste - city.policemen()).max(0);
-            let max_waste = if is_anarchy {
+            let max_waste = if wastes_everything {
                 remaining
             } else {
                 (remaining - 1).max(0)

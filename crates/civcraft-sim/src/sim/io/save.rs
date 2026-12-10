@@ -459,5 +459,4 @@ fn invalid(message: impl Into<String>) -> io::Error {
 }
 
 #[cfg(test)]
-#[path = "save/tests.rs"]
 pub(in crate::sim) mod tests;

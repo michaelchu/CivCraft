@@ -310,4 +310,24 @@ impl Simulation {
         game.flatten_terrain(terrain);
         game
     }
+
+    /// The shared empty world for movement and AI tests: [`Self::flat_world`]
+    /// on Grassland, with the cleared units' AI state pruned and every tile
+    /// known to every player.
+    pub(in crate::sim) fn empty_grassland_world() -> Self {
+        let mut game = Self::flat_world(Terrain::Grassland);
+        game.prune_unit_ai_state();
+        for tile in &mut game.tiles {
+            tile.known_by.fill(true);
+        }
+        game
+    }
+
+    /// Steps `tiles` tiles east (direction 2) on Civ III's eight-direction
+    /// grid. Panics if the step would leave the map.
+    pub(in crate::sim) fn east_by(&self, point: (i32, i32), tiles: usize) -> (i32, i32) {
+        (0..tiles).fold(point, |(x, y), _| {
+            self.map_wrap.eight_way_neighbor(x, y, 2).unwrap()
+        })
+    }
 }

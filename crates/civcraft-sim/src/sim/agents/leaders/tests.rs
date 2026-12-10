@@ -8,42 +8,18 @@ use super::*;
 
 mod helpers;
 
-fn world() -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.prune_unit_ai_state();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-        tile.owner = None;
-        tile.hut = false;
-        tile.known_by.fill(true);
-    }
-    game
-}
-
-/// Steps east on Civ III's eight-direction grid.
-fn east_by(game: &Simulation, point: (i32, i32), tiles: usize) -> (i32, i32) {
-    (0..tiles).fold(point, |(x, y), _| {
-        game.map_wrap.eight_way_neighbor(x, y, 2).unwrap()
-    })
-}
-
 #[test]
 fn carrier_path_fixture_uses_imported_attack_capability() {
-    world().ai_zero_attack_carrier_path_test();
+    Simulation::empty_grassland_world().ai_zero_attack_carrier_path_test();
 }
 
 #[test]
 fn attack_sanity_omits_empty_city_attack_flag_but_default_map_treats_it_as_an_endpoint() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     game.sign_pact(HUMAN, 1, Pact::War);
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    let city = east_by(&game, (10, 20), 1);
-    let beyond = east_by(&game, (10, 20), 2);
+    let city = game.east_by((10, 20), 1);
+    let beyond = game.east_by((10, 20), 2);
     game.create_city(1, city.0, city.1);
     let actor = game.unit_by_id(id).unwrap();
     let index = Simulation::idx(beyond.0, beyond.1);
@@ -59,7 +35,7 @@ fn attack_sanity_omits_empty_city_attack_flag_but_default_map_treats_it_as_an_en
 
 #[test]
 fn sanity_pf_assumes_unknown_source_scope_is_native_even_for_zero_attack_carrier() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     game.tile_mut(10, 20).terrain = Terrain::Sea;
     let bridge = offset_native_by_map(10, 20, 1, 0);
     let target = offset_native_by_map(10, 20, 2, 0);
@@ -78,7 +54,7 @@ fn sanity_pf_assumes_unknown_source_scope_is_native_even_for_zero_attack_carrier
 
 #[test]
 fn explorer_hostile_endpoint_uses_imported_terrain_movement_cost() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     let id = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
     let target = offset_native_by_map(10, 20, 1, 0);
     game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
@@ -93,7 +69,7 @@ fn explorer_hostile_endpoint_uses_imported_terrain_movement_cost() {
 
 #[test]
 fn refuge_sanity_gate_is_optimistic_about_unknown_non_native_terrain() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     for tile in &mut game.tiles {
         tile.known_by.set(BARBARIANS, false);
     }
@@ -108,7 +84,7 @@ fn refuge_sanity_gate_is_optimistic_about_unknown_non_native_terrain() {
 
 #[test]
 fn damaged_enemy_reverse_horizon_uses_its_current_rate_not_full_health_type_speed() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     let id = game.spawn_unit(HUMAN, UnitKind::Horseman, 10, 20);
     let mut actor = game
         .units
@@ -134,7 +110,7 @@ fn damaged_enemy_reverse_horizon_uses_its_current_rate_not_full_health_type_spee
 
 #[test]
 fn tactical_nuke_uses_its_imported_movement_rate_in_reverse_paths() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     game.players[HUMAN].known.clear();
     let id = game.spawn_unit(HUMAN, UnitKind::TacticalNuke, 10, 20);
     let actor = game.unit_by_id(id).unwrap();
@@ -153,7 +129,7 @@ fn tactical_nuke_uses_its_imported_movement_rate_in_reverse_paths() {
 
 #[test]
 fn reverse_query_assumes_full_moves_and_rejects_four_complete_turns() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     let enemy = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
     let mut actor = game
         .units
@@ -180,7 +156,7 @@ fn reverse_query_assumes_full_moves_and_rejects_four_complete_turns() {
 
 #[test]
 fn reverse_query_keeps_the_native_permissive_unarmed_and_nonnative_target_quirks() {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     let enemy = game.spawn_unit(HUMAN, UnitKind::Settler, 10, 20);
     let actor = game
         .units
@@ -199,7 +175,7 @@ fn reverse_query_keeps_the_native_permissive_unarmed_and_nonnative_target_quirks
 }
 
 fn army_empire(owner: usize, count: usize) -> (Simulation, u32) {
-    let mut game = world();
+    let mut game = Simulation::empty_grassland_world();
     for index in 0..count {
         game.create_city(
             owner,

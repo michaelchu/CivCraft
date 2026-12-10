@@ -1,9 +1,7 @@
 //! Advisor scoring of city production choices.
 
 use super::super::workers::WorkMap;
-use super::super::{
-    EffectKind, Government, Unit, buildings, combat_win_chance, military_observation,
-};
+use super::super::{EffectKind, Unit, buildings, combat_win_chance, military_observation};
 use super::{
     AiBuildChoice, BARBARIANS, Building, City, DOMESTIC_WANT_MAX, FOOD_WEIGHT, Genus,
     GuardCityAssessment, MILITARY_EMERGENCY_WANT, Production, Simulation, UnitKind,
@@ -348,17 +346,19 @@ impl Simulation {
     }
 
     pub(super) fn city_martial_law_want(&self, city: &City) -> f64 {
-        let amount = match self.players[city.owner].government {
-            Government::ANARCHY | Government::DESPOTISM | Government::MONARCHY => 1,
-            Government::COMMUNISM => 2,
-            _ => 0,
-        };
-        if amount == 0
+        // daimilitary.c: martial law is wanted while the tile holds fewer
+        // units than the government's limit. Civ III martial law is one
+        // content citizen per unit up to BIQ GOVT `militaryPoliceLimit`, so
+        // both the per-unit amount and the cap come from the government table.
+        const CITIZENS_PER_POLICE_UNIT: i32 = 1;
+        let limit = self.players[city.owner].government.military_police_limit();
+        if limit <= 0
             || city.has_building(Building::SHAKESPEARES_THEATER)
-            || self.tile_units_ordered(city.x, city.y).count() >= 3
+            || self.tile_units_ordered(city.x, city.y).count() >= limit as usize
         {
             return 0.0;
         }
+        let amount = CITIZENS_PER_POLICE_UNIT;
         // FEELING_FINAL is the sole happiness step used by the military
         // advisor. An entertainer also justifies a police unit even when the
         // present assignment has already removed the city's unhappiness.
@@ -393,10 +393,15 @@ impl Simulation {
         city: &City,
         attacker: Option<UnitKind>,
     ) -> Option<Building> {
-        // dai_find_source_building picks the greatest single effect, with
-        // strict greater-than preserving ruleset order on ties. All three
-        // Defend_Bonus providers have value100. A NULL type deliberately
-        // skips class requirements, matching the native advisor's FIXME.
+        // dai_find_source_building walks the Defend_Bonus providers in
+        // ruleset order. A NULL type deliberately skips class requirements,
+        // matching the native advisor's FIXME. For a known attacker, the
+        // effect table decides whether the building would raise the city's
+        // DefendBonus against it (so Walls stop counting past size 6, or
+        // where the Great Wall already acts as Walls), instead of a private
+        // copy of each building's unit classes.
+        let current =
+            attacker.map(|kind| self.defend_bonus_against(city.owner, kind, city.x, city.y, None));
         [
             Building::CITY_WALLS,
             Building::COASTAL_DEFENSE,
@@ -405,11 +410,9 @@ impl Simulation {
         .into_iter()
         .find(|&building| {
             self.building_blocker(city, building).is_none()
-                && attacker.is_none_or(|kind| match building {
-                    Building::CITY_WALLS => !kind.is_aircraft() && !kind.is_naval(),
-                    Building::COASTAL_DEFENSE => kind.is_naval(),
-                    Building::SAM_BATTERY => kind.is_aircraft() && !kind.is_missile(),
-                    _ => false,
+                && attacker.zip(current).is_none_or(|(kind, current)| {
+                    self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
+                        > current
                 })
         })
     }

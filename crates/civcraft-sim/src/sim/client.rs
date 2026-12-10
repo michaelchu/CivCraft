@@ -8,14 +8,12 @@
 
 pub use super::client_api::{ClientSimulation, CompletedTurn};
 pub use super::client_views::{
-    AirMissionPresentationKind, AirMissionPresentationView, AirStatus, ArmyView, Attitude,
-    BestCity, Citizen, CityGrowth, CityListRow, CityManagerView, CityProduction,
-    CombatPresentationView, CultureCity, CultureView, DealItem, DemographicsView,
-    DiplomacyMeetingView, DiplomacyRivalView, DomesticView, ForeignLeader, ForeignView,
-    GovernmentView, LeaderRole, ListedUnit, MilitaryView, MinimapCityView, MinimapTileView,
-    MovePoints, MusicCueView, Nation, NationStanding, PresentationEventView, Race, RenderTileView,
-    RenderedCityView, RenderedUnitView, ResearchProgressView, SelectableUnitView,
-    ShotPresentationView, SpaceshipAssemblyView, SpaceshipPartView, StandingsView, Statistic,
+    AirStatus, ArmyView, Attitude, BestCity, Citizen, CityGrowth, CityListRow, CityManagerView,
+    CityProduction, CultureCity, CultureView, DealItem, DemographicsView, DiplomacyMeetingView,
+    DiplomacyRivalView, DomesticView, ForeignLeader, ForeignView, GovernmentView, LeaderRole,
+    ListedUnit, MilitaryView, MinimapCityView, MinimapTileView, MovePoints, MusicCueView, Nation,
+    NationStanding, Race, RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView,
+    SelectableUnitView, SpaceshipAssemblyView, SpaceshipPartView, StandingsView, Statistic,
     TechnologyResearchView, TileFeature, TileInfoView, TopBarView, TradeAdvice, TradePartner,
     TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView, UnitActivity, UnitContextView,
     UnitDress, UnitFidgetView, UnitGroup, UnitLook,
@@ -25,7 +23,11 @@ pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, Vas
 pub use super::movement::TransportAction;
 pub use super::notifications::{Notification, NotificationPriority};
 pub use super::observed_map::ObservedCity;
-pub use super::presentation::{COMBAT_CLIP_SECONDS, COMBAT_IMPACT_SECONDS, Trajectory};
+pub use super::presentation::{
+    AirMissionPresentationKind, AirMissionPresentationView, COMBAT_CLIP_SECONDS,
+    COMBAT_IMPACT_SECONDS, CombatPresentationView, PresentationEventView, ShotPresentationView,
+    Trajectory,
+};
 pub use super::raze::CaptureDecision;
 pub use super::route_preview::{GotoPoint, GotoPreview};
 pub use super::save::SaveSummary;

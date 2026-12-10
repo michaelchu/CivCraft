@@ -325,7 +325,7 @@ mod tests {
             delta: -1
         }));
 
-        settings.minimum[5] = 20;
+        settings.minimum[crate::sim::output_slot::SCIENCE] = 20;
         let state = CityGovernor {
             active: true,
             settings,
@@ -677,7 +677,7 @@ mod tests {
                 };
                 for (name, mut preset) in comparison_settings() {
                     let mut oracle = preset;
-                    oracle.minimum[0] = required;
+                    oracle.minimum[crate::sim::output_slot::FOOD] = required;
                     preset.fastest_growth = true;
                     let label = format!(
                         "{name} with fastest growth at size {size}, seed {seed} (needs +{required} food)"

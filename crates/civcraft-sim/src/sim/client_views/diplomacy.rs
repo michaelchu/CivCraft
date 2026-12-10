@@ -2,10 +2,129 @@
 
 use super::super::diplomacy::Concessions;
 use super::super::{HUMAN, Simulation, UnitKind};
-use super::{
-    Attitude, DealItem, DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact,
-    TreatyOffer, TreatySideView, TreatyWorker,
-};
+use super::{Pact, Resource, Tech, TreatyOffer};
+
+pub struct DiplomacyRivalView {
+    pub owner: usize,
+    pub has_embassy: bool,
+    pub vassal_status: Option<String>,
+    pub treaty_offer: Option<TreatyOffer>,
+}
+
+pub struct DiplomacyMeetingView {
+    pub can_negotiate: bool,
+    pub ai_offer: Option<TreatyOffer>,
+    pub pact: Pact,
+    pub next_pact: Option<Pact>,
+    /// A Military Alliance with the human is running.
+    pub allied: bool,
+    pub offer: TreatyOffer,
+    pub sides: [TreatySideView; 2],
+    pub vassal_offer: Result<TreatyOffer, String>,
+    pub civilization_id: Option<String>,
+    pub leader_name: String,
+    pub civ_name: String,
+    /// How they feel about us.
+    pub attitude: Attitude,
+    /// Their age, which dresses the leader: 0 ancient to 3 modern.
+    pub era_index: usize,
+    pub can_cancel_pact: bool,
+    pub can_release: bool,
+    /// Whether a Mutual Protection pact could be signed now.
+    pub can_protect: bool,
+    /// Whom the two could go to war with together.
+    pub alliance_targets: Vec<(usize, String)>,
+    /// Every leader the arrows step through, in order.
+    pub others: Vec<usize>,
+    pub deals: Vec<DealView>,
+    pub them: Nation,
+    pub us: Nation,
+    /// Their army against ours: 0 weaker, 1 a match, 2 stronger.
+    pub power: usize,
+    /// A broken deal makes them refuse to rely on our promises.
+    pub distrusts_us: bool,
+    pub turn: i32,
+}
+
+/// How a civilization and its leader are named in speech.
+#[derive(Debug, Clone, Default)]
+pub struct Nation {
+    pub leader: String,
+    pub name: String,
+    pub noun: String,
+    pub adjective: String,
+}
+
+/// How a leader feels about the human, from their side of the relationship.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attitude {
+    Furious,
+    Annoyed,
+    Cautious,
+    Polite,
+    Gracious,
+}
+
+impl Attitude {
+    /// The bucket for their side of the relationship, in tenths of attitude points.
+    pub fn from_love(love: i32) -> Self {
+        match love {
+            ..-500 => Self::Furious,
+            -500..-100 => Self::Annoyed,
+            -100..=100 => Self::Cautious,
+            101..=500 => Self::Polite,
+            _ => Self::Gracious,
+        }
+    }
+}
+
+/// A worker one side could hand over in a treaty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreatyWorker {
+    pub id: u32,
+    pub kind: UnitKind,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// One term of a running deal, as the client words it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DealItem {
+    Resource(Resource),
+    GoldPerTurn(i32),
+    RightOfPassage,
+    MutualProtection,
+    /// A military alliance against this nation.
+    AllianceAgainst(String),
+    /// An embargo against this nation.
+    EmbargoAgainst(String),
+}
+
+pub struct DealView {
+    pub id: u32,
+    pub ours: Vec<DealItem>,
+    pub theirs: Vec<DealItem>,
+    /// Turns until either side may cancel; 0 once it may.
+    pub turns_left: i32,
+}
+
+pub struct TreatySideView {
+    pub gold: i32,
+    pub technologies: Vec<(Tech, String)>,
+    pub cities: Vec<(u32, String)>,
+    /// Gold per turn this side can still promise.
+    pub spare_income: i32,
+    /// Spare copies it could send; empty unless the capitals are connected.
+    pub luxuries: Vec<Resource>,
+    pub strategics: Vec<Resource>,
+    /// Whether this side could grant Right of Passage now.
+    pub can_grant_passage: bool,
+    pub workers: Vec<TreatyWorker>,
+    /// Civilizations this side could introduce to the other.
+    pub contacts: Vec<(usize, String)>,
+    /// Civilizations this side could promise to stop trading with.
+    pub embargo_targets: Vec<(usize, String)>,
+}
 
 impl Simulation {
     pub fn diplomacy_meeting_view(

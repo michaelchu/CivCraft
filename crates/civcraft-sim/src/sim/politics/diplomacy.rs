@@ -40,7 +40,6 @@ pub use espionage::{EspionageMission, EspionageRisk};
 #[cfg(test)]
 pub(in crate::sim) use war_planning::war_planning_game;
 #[cfg(test)]
-#[path = "diplomacy/contact_tests.rs"]
 mod contact_tests;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

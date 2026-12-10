@@ -178,9 +178,10 @@ impl Simulation {
                 * 10)
                 .min(native_rates[TradeShare::Science]);
         let mut maximum_tax = native_rates;
-        let available = maximum_tax[0].min(maxrate - maximum_tax[1]);
-        maximum_tax[0] -= available;
-        maximum_tax[1] += available;
+        let available =
+            maximum_tax[TradeShare::Science].min(maxrate - maximum_tax[TradeShare::Tax]);
+        maximum_tax[TradeShare::Science] -= available;
+        maximum_tax[TradeShare::Tax] += available;
         let maximum_income = self.ai_projected_income_at_rates(owner, maximum_tax);
         let urgent_purchase_affordable =
             military.urgent_purchase > 0 && gold.saturating_add(maximum_income) >= urgent_target;

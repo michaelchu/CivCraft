@@ -615,6 +615,19 @@ because `--all-targets` does not run documentation tests. Nextest is for CI:
 CI runs `cargo nextest run --workspace --profile ci --all-targets` using
 `.config/nextest.toml`, followed by `cargo test --workspace --doc`.
 
+### Where Rust unit tests live
+
+- Up to about 300 lines of tests: an inline `#[cfg(test)] mod tests { ... }` at
+  the end of `foo.rs`.
+- Longer: `foo/tests.rs`, declared from `foo.rs` as a plain `#[cfg(test)] mod tests;`.
+  Do not add `#[path]` attributes; use the default `foo.rs` + `foo/` layout so a
+  module's tests sit next to the module they test.
+- `crates/civcraft-sim/src/sim/tests/gameplay/` only for checks that span
+  subsystems; root `tests/` only for executable/CLI contracts.
+- Build test worlds from `crates/civcraft-sim/src/sim/fixtures` (for example
+  `Simulation::flat_world`, `Simulation::empty_grassland_world` and
+  `Simulation::east_by`) instead of copying local setup helpers.
+
 Run headless simulations in release mode: use
 `cargo run --offline --release --bin headless_sim -- ...` or a freshly built
 `target/release/headless_sim`. This applies to simulation analysis, scenario

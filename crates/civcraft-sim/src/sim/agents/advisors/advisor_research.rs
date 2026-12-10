@@ -219,8 +219,18 @@ impl Simulation {
         value += (FOOD_WEIGHT * forecast.food) as f32;
         if forecast.shields != 0 {
             value += (SHIELD_WEIGHT * forecast.shields) as f32;
-            value -= (self.pollution_risk(city) * 20) as f32;
         }
+        // Freeciv gates this on shields because its pollution came from
+        // production. Civ III pollution comes from the city's improvements
+        // (BIQ BLDG `pollution`) and citizens above 12, not from the
+        // forecast, so the penalty is charged whatever the shield output.
+        // Within one city it is a common offset that cancels when two
+        // forecasts of the same city are compared (technology and
+        // government previews). It only moves a score when the scored city
+        // itself differs: a candidate that adds a polluting improvement
+        // (Factory, Power Plant) scores lower, and Mass Transit or a
+        // Recycling Center earns credit for the pollution it removes.
+        value -= (self.pollution_risk(city) * 20) as f32;
         value += (luxury_weight * forecast.luxury) as f32;
         value += (science_weight * forecast.gross_science) as f32;
         let gold = forecast.gross_gold - forecast.building_upkeep;

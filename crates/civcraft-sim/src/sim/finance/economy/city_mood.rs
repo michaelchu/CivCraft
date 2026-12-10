@@ -560,7 +560,6 @@ pub(in crate::sim) fn luxury_faces(luxuries: i32, marketplace: bool) -> i32 {
 }
 
 #[cfg(test)]
-#[path = "luxury_tests.rs"]
 mod luxury_tests;
 
 #[cfg(test)]
