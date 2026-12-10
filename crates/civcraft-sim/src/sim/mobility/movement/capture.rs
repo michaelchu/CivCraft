@@ -1,6 +1,6 @@
 //! Capture Units and the bounce of units left on a tile they may not hold.
 
-use super::{ActionId, EffectKind, HUMAN, Simulation, Unit, VisualEvent};
+use super::{ActionId, EffectKind, Simulation, Unit, VisualEvent};
 
 impl Simulation {
     fn try_capture_units(&mut self, actor: &Unit, x: i32, y: i32) -> bool {
@@ -45,7 +45,7 @@ impl Simulation {
                 self.bounce_captured_unit_if_needed(captured_id, &target_ids[index + 1..]);
             }
         }
-        if actor.owner == HUMAN || targets.iter().any(|unit| unit.owner == HUMAN) {
+        if self.is_viewer(actor.owner) || targets.iter().any(|unit| self.is_viewer(unit.owner)) {
             self.add_event(format!(
                 "{} captured {} units.",
                 actor.kind.name(),

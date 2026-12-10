@@ -779,7 +779,7 @@ impl Simulation {
         }
         let _profile = profiler.scope("movement.execute.blocking_checks");
         if self.treaty_blocks_move(&unit, nx, ny) {
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event("A treaty prevents entry to that tile.");
             }
             return MoveResult::Blocked;

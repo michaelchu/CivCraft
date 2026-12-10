@@ -624,7 +624,7 @@ impl Simulation {
                                 city.forget_culture_building(building);
                                 building_destroyed = Some(building.data().name);
                             }
-                            if attacker.owner == HUMAN || city.owner == HUMAN {
+                            if self.is_viewer(attacker.owner) || self.is_viewer(city.owner) {
                                 self.add_event(format!(
                                     "{}'s {} was destroyed by bombardment.",
                                     city.name,
@@ -749,7 +749,11 @@ impl Simulation {
                 missile_expended,
             });
         }
-        if attacker.owner == HUMAN || observed_targets.iter().any(|(_, owner)| *owner == HUMAN) {
+        if self.is_viewer(attacker.owner)
+            || observed_targets
+                .iter()
+                .any(|(_, owner)| self.is_viewer(*owner))
+        {
             if !terrain_damage.is_empty() {
                 let names = terrain_damage
                     .iter()

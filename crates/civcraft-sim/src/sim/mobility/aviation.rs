@@ -283,7 +283,7 @@ impl Simulation {
                 },
             )));
         }
-        if unit.owner == HUMAN {
+        if self.is_viewer(unit.owner) {
             self.add_event(format!("{} completed a recon mission.", unit.kind.name()));
         }
         if self.trace.wants::<military_observation::AirMissionEvent>() {
@@ -425,7 +425,7 @@ impl Simulation {
             if let Some((owner, kind, from, _)) = interceptor_info {
                 self.record_air_threat_contact(owner, incoming.owner, None);
                 self.record_air_threat_contact(incoming.owner, owner, None);
-                if owner == HUMAN || incoming.owner == HUMAN {
+                if self.is_viewer(owner) || self.is_viewer(incoming.owner) {
                     let message = if shot_down {
                         format!(
                             "{} {} shot down {} {} during interception!",
@@ -522,7 +522,7 @@ impl Simulation {
                         },
                     )));
                 }
-                if attacker.owner == HUMAN || city_owner == HUMAN {
+                if self.is_viewer(attacker.owner) || self.is_viewer(city_owner) {
                     let message = if shot_down {
                         format!(
                             "{}'s SAM Battery shot down {} {}!",
@@ -581,7 +581,7 @@ impl Simulation {
                         },
                     )));
                 }
-                if attacker.owner == HUMAN || aa_owner == HUMAN {
+                if self.is_viewer(attacker.owner) || self.is_viewer(aa_owner) {
                     self.add_event(format!(
                         "{} {} shot down {} {} with anti-aircraft fire!",
                         self.players[aa_owner].name,
@@ -643,7 +643,7 @@ impl Simulation {
                 continue;
             }
             self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::FuelExhausted);
-            if owner == HUMAN {
+            if self.is_viewer(owner) {
                 self.add_event(format!("Your {} crashed.", kind.name()));
             }
         }
@@ -683,7 +683,7 @@ impl Simulation {
         }
         if hp <= 0 {
             self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::Attrition);
-            if unit.owner == HUMAN {
+            if self.is_viewer(unit.owner) {
                 self.add_event(format!("Your {} crashed.", unit.kind.name()));
             }
             return;
