@@ -1,6 +1,6 @@
 //! The City Governor's orders and what it builds, as Civ III defines them.
 
-use super::{Building, CityGovernor, GovernorOrders, HUMAN, Production, Simulation, UnitKind};
+use super::{Building, CityGovernor, GovernorOrders, Production, Simulation, UnitKind};
 use crate::rules::Genus;
 
 /// An order on the governor's General page.
@@ -424,7 +424,10 @@ impl Simulation {
         scopes: GovernorScopes,
         default_for_new: bool,
     ) -> bool {
-        let Some(city) = self.city_by_id(id).filter(|city| city.owner == HUMAN) else {
+        let Some(city) = self
+            .city_by_id(id)
+            .filter(|city| self.is_viewer(city.owner))
+        else {
             return false;
         };
         let land = self.continent_labels();
@@ -432,7 +435,7 @@ impl Simulation {
         let others: Vec<_> = self
             .cities
             .iter()
-            .filter(|other| other.owner == HUMAN && other.id != id)
+            .filter(|other| self.is_viewer(other.owner) && other.id != id)
             .map(|other| {
                 let near = land[self.map_wrap.index(other.x, other.y)] == home;
                 (other.id, near)
@@ -541,6 +544,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Terrain};
     use super::*;
+    use crate::sim::HUMAN;
     use GeneralOrder as G;
     use GovernorSetting::{General, Produce};
     use ProductionKind as K;

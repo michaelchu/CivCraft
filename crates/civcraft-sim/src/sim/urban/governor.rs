@@ -134,7 +134,11 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn set_city_governor(&mut self, id: u32, state: CityGovernor) -> bool {
-        if !state.settings.valid() || self.city_by_id(id).is_none_or(|city| city.owner != HUMAN) {
+        if !state.settings.valid()
+            || self
+                .city_by_id(id)
+                .is_none_or(|city| !self.is_viewer(city.owner))
+        {
             return false;
         }
         self.governors.cities.insert(id, state);
@@ -143,7 +147,9 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn city_governor_preview(&self, id: u32) -> Option<[i32; 6]> {
-        let city = self.city_by_id(id).filter(|city| city.owner == HUMAN)?;
+        let city = self
+            .city_by_id(id)
+            .filter(|city| self.is_viewer(city.owner))?;
         let state = self.governors.cities.get(&id).copied().unwrap_or_default();
         if state.active {
             return Some(self.city_manager_surplus(city, &self.city_forecast(city)));

@@ -2,6 +2,7 @@
 
 use super::super::{Command, Pact, offset_native_by_map};
 use super::*;
+use crate::sim::HUMAN;
 
 fn world() -> Simulation {
     let mut game = Simulation::flat_world(Terrain::Grassland);

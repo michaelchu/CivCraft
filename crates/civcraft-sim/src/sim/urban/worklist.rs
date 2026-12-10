@@ -1,6 +1,6 @@
 //! City production queues and their editing rules.
 
-use super::{City, HUMAN, Production, Simulation, Tech};
+use super::{City, Production, Simulation, Tech};
 use crate::rules::{Genus, Requirement};
 
 pub const WORKLIST_LIMIT: usize = 64;
@@ -16,7 +16,7 @@ impl Simulation {
         let Some(index) = self
             .cities
             .iter()
-            .position(|city| city.id == city_id && city.owner == HUMAN)
+            .position(|city| city.id == city_id && self.is_viewer(city.owner))
         else {
             return false;
         };
@@ -72,13 +72,14 @@ impl Simulation {
                 remaining.push(entry);
             }
         }
+        let viewer = self.viewer();
         let city = &mut self.cities[index];
         city.worklist = remaining;
         let Some(target) = next else {
             return false;
         };
         city.production = target;
-        if city.owner == HUMAN {
+        if city.owner == viewer {
             let message = format!("{} began {} from its worklist.", city.name, target.name());
             self.add_event(message);
         }
@@ -90,6 +91,7 @@ impl Simulation {
 mod tests {
     use super::super::{Building, Command, Terrain, UnitKind};
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn worklist_skips_unavailable_items_and_preserves_order_and_shields() {

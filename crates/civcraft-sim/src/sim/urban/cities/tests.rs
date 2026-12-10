@@ -5,6 +5,7 @@ use super::super::{
     guards, offset_native_by_map,
 };
 use super::*;
+use crate::sim::HUMAN;
 
 #[test]
 fn lost_worker_assignment_is_replaced_using_production_yields() {

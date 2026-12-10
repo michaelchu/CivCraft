@@ -1,7 +1,7 @@
 //! Revolt risk and uprising resolution.
 
 use super::villages::BARBARIAN_ONSET;
-use super::{BARBARIANS, HUMAN, Simulation, Terrain, UnitKind};
+use super::{BARBARIANS, Simulation, Terrain, UnitKind};
 use crate::rules::game_rules::Barbarians;
 
 #[derive(Clone, Copy)]
@@ -190,7 +190,7 @@ impl Simulation {
                 }
             }
         }
-        if victim == HUMAN && (!sea || seen) {
+        if self.is_viewer(victim) && (!sea || seen) {
             self.add_event(if sea {
                 format!("Sea raiders spotted near {city_name}!")
             } else {

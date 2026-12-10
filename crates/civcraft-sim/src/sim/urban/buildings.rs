@@ -1,7 +1,7 @@
 //! Building completion, availability, and effects.
 
 use super::{
-    BARBARIANS, Building, City, Government, HUMAN, Production, Resource, Simulation, Tech, Terrain,
+    BARBARIANS, Building, City, Government, Production, Resource, Simulation, Tech, Terrain,
     UnitKind, spaceship, trace,
 };
 use crate::rules::native::{HurryMethod, LABOR_RULES};
@@ -153,7 +153,7 @@ impl Simulation {
                 city.name,
                 city.production.name()
             );
-            if owner == HUMAN {
+            if self.is_viewer(owner) {
                 self.add_event(message);
             }
             return true;
@@ -187,7 +187,7 @@ impl Simulation {
             city.production.name(),
             if citizens == 1 { "" } else { "s" }
         );
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(message);
         }
         true
@@ -226,7 +226,7 @@ impl Simulation {
             city.name,
             building.data().name
         );
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(message);
         }
         true
@@ -752,6 +752,7 @@ pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize
 mod tests {
     use super::super::Command;
     use super::*;
+    use crate::sim::HUMAN;
 
     fn building(name: &str) -> Building {
         Building::all()
@@ -974,6 +975,7 @@ mod tests {
 mod transaction_tests {
     use super::super::Command;
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn foreign_nationality_preserves_rush_cost_and_command_effects() {

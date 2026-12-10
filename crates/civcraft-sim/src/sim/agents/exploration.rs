@@ -5,8 +5,8 @@ use super::action_rules;
 use super::movement_rules::MovementRules;
 use super::pathfinding::reconstruct_path;
 use super::{
-    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, HUMAN, MoveResult, Simulation, Terrain, Unit,
-    UnitKind, UnitState, campaign_move_fragments,
+    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, MoveResult, Simulation, Terrain, Unit, UnitKind,
+    UnitState, campaign_move_fragments,
 };
 
 const BEST_NORMAL: i32 = 60_900;
@@ -605,7 +605,7 @@ impl Simulation {
         };
         self.set_unit_state(id, UnitState::Idle);
         let _profile = profiler.scope("exploration.follow_goal.steps");
-        let visibility_batch = self.begin_visibility_batch(unit.owner != HUMAN);
+        let visibility_batch = self.begin_visibility_batch(!self.is_viewer(unit.owner));
         for (dx, dy) in path {
             let Some(actor) = self.unit_by_id(id).cloned() else {
                 break;
@@ -737,6 +737,7 @@ mod tests;
 #[cfg(test)]
 mod selected_unknown_cost_tests {
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn human_exploration_uses_ruleset_unknown_cost_in_move_fragments() {
