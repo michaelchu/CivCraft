@@ -104,7 +104,8 @@ pub fn civilizations() -> &'static CivilizationCatalog {
 }
 
 /// The eight Conquests civilization traits, named as in `civilizations.toml`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum CivTrait {
     Agricultural,
     Commercial,
@@ -149,7 +150,88 @@ impl CivTrait {
     }
 }
 
+/// Rules advantages of the civilization traits (Conquests Civilopedia
+/// `GCON_Strengths`). The Civilopedia states the Agricultural food and the
+/// Scientific era advance but gives no amount for the rest, which Civ III
+/// hardcodes. The amounts are owner decisions of 2026-12-10, taken from
+/// community testing (CivFanatics: the Civ III FAQ, "The exact meaning of
+/// commercial and industrial", "Everything About Corruption: C3C Edition").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TraitAdvantages {
+    /// Percent of the normal cost a civilization pays for a regular
+    /// improvement flagged with one of its building-discount traits.
+    pub building_cost_percent: i32,
+    /// Agricultural: extra food on the city-centre tile and on irrigated
+    /// desert (Civilopedia: "one more food").
+    pub agricultural_food: i32,
+    /// Commercial: extra city-centre commerce per size tier above a town
+    /// (Civilopedia: "all cities and metros"), so +1 for a city, +2 for a
+    /// metropolis.
+    pub commercial_center_commerce_per_tier: i32,
+    /// Commercial: percentage points added to the difficulty's percentage of
+    /// optimal cities in the corruption formula.
+    pub commercial_optimal_city_percent: i32,
+    /// Industrious: extra city-centre shields per size tier above a town.
+    pub industrious_center_shields_per_tier: i32,
+    /// Seafaring: extra commerce on the centre tile of a coastal city of any
+    /// size.
+    pub seafaring_center_commerce: i32,
+    /// Seafaring: extra moves for every ship.
+    pub seafaring_ship_moves: i32,
+}
+
+pub const TRAIT_ADVANTAGES: TraitAdvantages = TraitAdvantages {
+    building_cost_percent: 50,
+    agricultural_food: 1,
+    commercial_center_commerce_per_tier: 1,
+    commercial_optimal_city_percent: 25,
+    industrious_center_shields_per_tier: 1,
+    seafaring_center_commerce: 1,
+    seafaring_ship_moves: 1,
+};
+
+/// Conquests `RULE` section: the largest town is size 6 (`maxCity1Size`) and
+/// the largest city size 12 (`maxCity2Size`); anything bigger is a
+/// metropolis.
+pub const TOWN_MAX_SIZE: i32 = 6;
+pub const CITY_MAX_SIZE: i32 = 12;
+
+/// 0 for a town, 1 for a city, 2 for a metropolis.
+pub const fn city_size_tier(size: i32) -> i32 {
+    if size <= TOWN_MAX_SIZE {
+        0
+    } else if size <= CITY_MAX_SIZE {
+        1
+    } else {
+        2
+    }
+}
+
+impl CivTrait {
+    /// Whether this trait makes its flagged improvements "easier to build".
+    /// The Civilopedia says so for these five traits only, so Commercial,
+    /// Expansionist and Industrious flags on a building do not discount it.
+    pub fn discounts_buildings(self) -> bool {
+        matches!(
+            self,
+            Self::Agricultural
+                | Self::Militaristic
+                | Self::Religious
+                | Self::Scientific
+                | Self::Seafaring
+        )
+    }
+}
+
 impl NativeCivilization {
+    /// Whether this civilization pays the trait price for a building with
+    /// these `BLDG` trait flags.
+    pub fn builds_cheaply(&self, building_traits: &[CivTrait]) -> bool {
+        building_traits
+            .iter()
+            .any(|&civ_trait| civ_trait.discounts_buildings() && self.has_trait(civ_trait))
+    }
+
     pub fn has_trait(&self, civ_trait: CivTrait) -> bool {
         match civ_trait {
             CivTrait::Agricultural => self.agricultural,

@@ -85,6 +85,20 @@ impl Difficulty {
         }
     }
 
+    /// Conquests `DIFF` maximum government transition time: the longest
+    /// anarchy a computer player sits through at this difficulty. The record
+    /// holds 0 for Chieftain, Warlord and Regent, read as no limit, since a
+    /// zero-turn AI anarchy would favour the AI most at the easiest levels.
+    pub const fn ai_max_anarchy_turns(self) -> Option<i32> {
+        match self {
+            Self::Chieftain | Self::Warlord | Self::Regent => None,
+            Self::Monarch => Some(4),
+            Self::Emperor => Some(3),
+            Self::Demigod | Self::Deity => Some(2),
+            Self::Sid => Some(1),
+        }
+    }
+
     /// Conquests `DIFF` percentage of optimal cities for corruption/waste.
     pub const fn optimal_city_percent(self) -> i32 {
         match self {

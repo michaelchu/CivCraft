@@ -48,6 +48,8 @@ pub struct BuildingData {
     pub pollution: i32,
     pub requirements: &'static [(Requirement, bool)],
     pub obsolete: &'static [(Requirement, bool)],
+    /// Trait flags of the Conquests `BLDG` record.
+    pub traits: &'static [crate::rules::native::CivTrait],
 }
 
 #[allow(dead_code)] // The catalog includes entries reserved for the Civ III ruleset.
@@ -191,6 +193,7 @@ fn native_building_data(rule: &crate::rules::native::NativeBuildingRule) -> Buil
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
         ),
+        traits: Box::leak(rule.traits.clone().into_boxed_slice()),
     }
 }
 

@@ -733,6 +733,12 @@ impl Simulation {
                 }
             }
         };
+        self.grant_free_advance(owner, advance);
+    }
+
+    /// Gives `owner` a free `advance` and moves research on if it was the
+    /// current project.
+    fn grant_free_advance(&mut self, owner: usize, advance: Tech) {
         self.discover_with_source(
             owner,
             advance,
@@ -767,6 +773,7 @@ impl Simulation {
             return;
         }
         self.invalidate_stable_city_advice_for_owner(owner);
+        let era_before = self.research_era(owner);
         let was_researching = self.players[owner].researching == tech;
         if self.players[owner].ai && was_researching {
             self.ai
@@ -826,6 +833,61 @@ impl Simulation {
             let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
             let next = self.post_discovery_ai_target(owner);
             self.choose_research_tech(owner, next, free);
+        }
+        self.grant_scientific_era_advance(owner, era_before);
+    }
+
+    /// Civ III: a Scientific civilization "receives a free Civilization
+    /// Advance at the start of every era" (Conquests Civilopedia
+    /// `GCON_Strengths`). Which advance follows community testing (owner
+    /// decision 2026-12-10; CivFanatics "How 'Random' free Tech advances are
+    /// determined for scientific civilizations"): an even random pick among
+    /// the new era's first-tier advances, those needing nothing from that era;
+    /// failing those, among its other available advances.
+    fn grant_scientific_era_advance(&mut self, owner: usize, era_before: TechEra) {
+        let era = self.research_era(owner);
+        if era <= era_before
+            || !self
+                .ai_civilization(owner)
+                .is_some_and(|civ| civ.scientific)
+        {
+            return;
+        }
+        if self.is_viewer(owner) {
+            self.add_contextual_notification(
+                format!(
+                    "A new era, the {}: our scientists make a free discovery.",
+                    era.name()
+                ),
+                notifications::NotificationCategory::Research,
+                notifications::NotificationPriority::Important,
+                None,
+                None,
+            );
+        }
+        let available: Vec<_> = Tech::all()
+            .filter(|&tech| tech.era() == era && self.tech_available(owner, tech))
+            .collect();
+        let first_tier: Vec<_> = available
+            .iter()
+            .copied()
+            .filter(|tech| {
+                tech.catalog_prerequisites()
+                    .unwrap_or(&[])
+                    .iter()
+                    .all(|req| req.era() < era)
+            })
+            .collect();
+        let pool = if first_tier.is_empty() {
+            available
+        } else {
+            first_tier
+        };
+        if pool.is_empty() {
+            self.grant_cheapest_advance(owner);
+        } else {
+            let advance = pool[self.rand_below(pool.len() as i32) as usize];
+            self.grant_free_advance(owner, advance);
         }
     }
 

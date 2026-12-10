@@ -294,16 +294,15 @@ impl Simulation {
                 Production::Unit(kind) => self.unit_buildable(&snapshot, kind),
                 target => self.can_produce(&snapshot, target),
             };
-            let cost_percent = self
-                .ai_handicaps(snapshot.owner)
-                .map_or(100, |handicaps| handicaps.ai_cost_percent);
+            let cost = self.production_cost(snapshot.owner, snapshot.production);
             let city = &mut self.cities[index];
+            debug_assert_eq!(city.production, snapshot.production);
             city.production_before_switch = None;
             city.protected_shields = 0;
             city.shields += shield_surplus;
             let surplus = shield_surplus.max(0);
             let finished = if can_produce {
-                city.resolve_production(self.map_wrap, cost_percent)
+                city.resolve_production(self.map_wrap, cost)
             } else {
                 None
             };
@@ -610,7 +609,7 @@ impl City {
     pub(super) fn resolve_production(
         &mut self,
         wrap: MapWrap,
-        cost_percent: i32,
+        production_cost: i32,
     ) -> Option<(Production, i32)> {
         let population = match self.production {
             Production::Unit(kind) => kind.stats().pop_cost,
@@ -620,7 +619,7 @@ impl City {
         {
             self.shields
         } else {
-            (self.production.cost() * cost_percent / 100).max(1)
+            production_cost
         };
         if self.shields < cost || (population > 0 && self.size <= population) {
             return None;

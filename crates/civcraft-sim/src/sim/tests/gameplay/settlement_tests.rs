@@ -147,11 +147,13 @@ impl Simulation {
             tile.pollution = false;
             tile.fallout = false;
         }
+        self.use_output_neutral_civilization(1);
         self.players[1].government = Government::COMMUNISM;
         self.players[1].researching = Tech::BRONZE_WORKING;
         let home = (10, 24);
         let baseline = self.city_site_value(1, home.0, home.1);
-        // Source: center115*2 (2food/2shield/1trade) + best68
+        // Source: center98*2 (2food/1shield/1trade: no flat Civ III centre
+        // shield, see `city_center_minimum`) + best68
         // +19 individually truncated contributions for the surrounding BFC.
         // The selected balance tuning controls how strongly room to grow is
         // valued; keep the known tile outputs and rounding oracle explicit.
@@ -160,7 +162,7 @@ impl Simulation {
         let remaining = 19 * (68 / deemphasis);
         // Defense tie-breaker: 100 / (10 + 10% Conquests Plains / 10) = 9
         // (integer), times the defense emphasis of 20.
-        let expected = f64::from(298.0_f32 + 100.0_f32 / 299.0 * 180.0 + remaining as f32);
+        let expected = f64::from(264.0_f32 + 100.0_f32 / 265.0 * 180.0 + remaining as f32);
         let rounded = baseline.is_some_and(|value| (value - expected).abs() < 0.0001);
         let mut reservations = vec![0; self.tiles.len()];
         let reserved_tile = self

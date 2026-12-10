@@ -327,7 +327,10 @@ impl Simulation {
             city.id,
             tile_xy.0,
             tile_xy.1,
-            u8::from(is_center) | (u8::from(celebrating) << 1),
+            // A centre tile's Seafaring commerce depends on its neighbours.
+            u8::from(is_center)
+                | (u8::from(celebrating) << 1)
+                | (u8::from(is_center && self.city_on_sea_coast(city)) << 2),
             granted.map(|tech| tech.0),
             government.0,
         );
@@ -407,12 +410,20 @@ impl Simulation {
             output[1] += resource.shield;
             output[2] += resource.trade;
         }
-        if terrain.irrigation != 0 {
-            output[0] += terrain.irrigation * context.effect_i32(EffectKind::IrrigationPct) / 100;
-        }
+        let irrigation_percent = if terrain.irrigation != 0 {
+            context.effect_i32(EffectKind::IrrigationPct)
+        } else {
+            0
+        };
+        output[0] += terrain.irrigation * irrigation_percent / 100;
         if terrain.mining != 0 {
             output[1] += terrain.mining * context.effect_i32(EffectKind::MiningPct) / 100;
         }
+
+        // Trait yields join the tile's own output, so the Despotism penalty
+        // and the city-centre minimum apply to them as in Civ III.
+        let irrigated_desert = tile.terrain == Terrain::Desert && irrigation_percent > 0;
+        let trait_yields = self.trait_tile_yields(city, is_center, irrigated_desert);
 
         // Railroads remain independent extras in CivCraft's tile state.
         let roads = [tile.road, tile.railroad, tile.river];
@@ -426,7 +437,7 @@ impl Simulation {
                 }
             }
             let base = output[index] + constant + increment * terrain.road_percent[index] / 100;
-            let base = base + base * bonus / 100;
+            let base = base + base * bonus / 100 + trait_yields[index];
             context = context.with_output_type(output_type);
             let effect = |kind| context.effect_i32(kind);
             let mut value = base + effect(EffectKind::OutputAddTile);
@@ -455,6 +466,48 @@ impl Simulation {
         }
 
         (output[0], output[1], output[2])
+    }
+
+    /// Civ III trait yields (Conquests Civilopedia `GCON_Strengths`), as
+    /// food, shields and commerce: an Agricultural city centre and irrigated
+    /// desert give one more food (once, for a desert city centre); Commercial
+    /// and Industrious city centres give commerce and shields per size tier
+    /// above a town; a coastal Seafaring city centre gives commerce.
+    fn trait_tile_yields(&self, city: &City, is_center: bool, irrigated_desert: bool) -> [i32; 3] {
+        let mut yields = [0; 3];
+        let Some(civ) = self.ai_civilization(city.owner) else {
+            return yields;
+        };
+        let amounts = crate::rules::native::TRAIT_ADVANTAGES;
+        if civ.agricultural && (is_center || irrigated_desert) {
+            yields[0] += amounts.agricultural_food;
+        }
+        if !is_center {
+            return yields;
+        }
+        let tier = crate::rules::native::city_size_tier(city.size);
+        if civ.commercial {
+            yields[2] += amounts.commercial_center_commerce_per_tier * tier;
+        }
+        if civ.industrious {
+            yields[1] += amounts.industrious_center_shields_per_tier * tier;
+        }
+        if civ.seafaring && self.city_on_sea_coast(city) {
+            yields[2] += amounts.seafaring_center_commerce;
+        }
+        yields
+    }
+
+    /// A city beside Coast, Sea or Ocean (the Harbor's coastal test).
+    pub(in crate::sim) fn city_on_sea_coast(&self, city: &City) -> bool {
+        std::iter::once((city.x, city.y))
+            .chain(self.map_wrap.eight_way_neighbors(city.x, city.y))
+            .any(|(x, y)| {
+                matches!(
+                    self.tile(x, y).terrain,
+                    Terrain::Coast | Terrain::Sea | Terrain::Ocean
+                )
+            })
     }
 
     /// Science, gold, and luxury are assigned from trade, but C2C3 may add
@@ -616,7 +669,18 @@ impl Simulation {
         // human (AGENTS.md, "Recorded exceptions: Conquests mechanics without
         // a definite number", Corruption and waste).
         let diff_pct = f64::from(self.game_rules.difficulty.optimal_city_percent());
-        let base_ocn = self.map_optimal_city_number() * diff_pct / 100.0;
+        // Civ III: Commercial civilizations experience less corruption
+        // (Civilopedia `GCON_Strengths`); the trait adds to the percentage of
+        // optimal cities (an owner decision from community testing).
+        let commercial_pct = if self
+            .ai_civilization(city.owner)
+            .is_some_and(|civ| civ.commercial)
+        {
+            f64::from(crate::rules::native::TRAIT_ADVANTAGES.commercial_optimal_city_percent)
+        } else {
+            0.0
+        };
+        let base_ocn = self.map_optimal_city_number() * (diff_pct + commercial_pct) / 100.0;
         let mut n_opt = base_ocn;
         if has_fp {
             n_opt += base_ocn * rules.forbidden_palace_optimal_bonus;

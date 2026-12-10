@@ -62,6 +62,8 @@ pub struct CityWorklistItemView {
 pub struct BuildingProductionView {
     pub building: Building,
     pub name: &'static str,
+    /// Shields this city's owner pays, after trait and difficulty discounts.
+    pub cost: i32,
     pub blocker: Option<String>,
     pub built: bool,
     pub can_change: bool,
@@ -134,6 +136,7 @@ impl Simulation {
                 BuildingProductionView {
                     building,
                     name: data.name,
+                    cost: self.production_cost(city.owner, production),
                     built: city.buildings.contains(&building),
                     can_change: blocker.is_none() && self.can_change_production(city, production),
                     can_queue: city.worklist.len() < WORKLIST_LIMIT

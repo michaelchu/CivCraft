@@ -329,6 +329,7 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         culture: i32,
         /// BIQ BLDG `pollution`.
         pollution: i32,
+        traits: Vec<super::CivTrait>,
     }
     let records: Vec<BiqBuilding> = serde_json::from_str(include_str!(
         "../../../../../tests/fixtures/civ3_building_records.json"
@@ -433,6 +434,7 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                     "{name} culture per turn"
                 );
                 assert_eq!(rule.pollution, record.pollution, "{name} pollution");
+                assert_eq!(rule.traits, record.traits, "{name} traits");
             }
             None => without_rule.push(record.name.as_str()),
         }

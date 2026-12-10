@@ -222,7 +222,8 @@ fn campaign_enablers_name_known_actions() {
 #[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.len(), 361);
+    // C2C3's `city_shield` gave way to the Civ III one-shield minimum.
+    assert_eq!(effects.len(), 360);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

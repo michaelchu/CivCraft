@@ -364,7 +364,10 @@ when its biased score beats the current biased score by the retention margin
 (prevents Democracy/Feudalism style flip-flops). A government whose city is about
 to trigger the disorder revolution is dropped in favor of governments without
 revolution unhappiness. The biased scores also set the research goal. AI
-revolutions still skip Anarchy (shared with Freeciv). Legality, availability and
+revolutions go through Civ III anarchy like the human's, capped by the
+difficulty's `DIFF` maximum government transition time (Monarch 4, Emperor 3,
+Demigod and Deity 2, Sid 1; the record's 0 for Chieftain to Regent is read as
+no cap) in `Difficulty::ai_max_anarchy_turns`. Legality, availability and
 the `ai.better` supersession rule are unchanged. This adds no saved state.
 Validate with the `government` unit tests and the `government-situation-war`
 (8 turns), `government-situation-peace` (8) and `government-situation-cycle`
@@ -515,6 +518,45 @@ time. Freeciv still supplies nativity, terrain flags other than city
 founding, terrain-change results, climate and the fractal map generator's
 start-site scoring. Validate with the `civ3_terrain`, `terrain_catalog` and
 `terrain_work` tests.
+
+### Civilization traits (Conquests Civilopedia `GCON_Strengths` and `conquests.biq`)
+
+Applied 2026-12-10. Each trait's rules advantage follows the Civilopedia.
+Which buildings a trait makes "easier to build" comes from the trait flags
+of the 83 `BLDG` records ("other characteristics", byte 236), kept as
+`traits` in `buildings.toml` and in `tests/fixtures/civ3_building_records.json`,
+and checked by `matched_buildings_follow_the_civ3_biq_records`. The
+Civilopedia names five discount traits (Agricultural, Militaristic,
+Religious, Scientific, Seafaring); the Commercial, Expansionist and
+Industrious flags discount nothing, and wonders are never discounted (their
+flags are kept for Golden Ages). The Agricultural food and the Scientific
+free advance at each new era are stated in the Civilopedia. Civ III
+hardcodes the other amounts. On 2026-12-10 the owner adopted the values
+from community testing (CivFanatics: the Civ III FAQ, "The exact meaning of
+commercial and industrial", "Everything About Corruption: C3C Edition", "How
+'Random' free Tech advances are determined for scientific civilizations"):
+- flagged improvements cost 50%;
+- Commercial and Industrious city centres give +1 commerce or shield per
+  size tier: nothing for a town, +1 for a city, +2 for a metropolis (tiers
+  from the `RULE` section: towns up to 6, cities up to 12);
+- a coastal (salt-water) Seafaring city centre gives +1 commerce at any size;
+- Commercial adds 25 points to the difficulty's percentage of optimal cities
+  in the corruption formula;
+- Seafaring ships get +1 move;
+- the Scientific era advance is an even random pick among the new era's
+  first-tier advances (those needing nothing from that era), else among its
+  other available ones.
+Trait yields join the tile's own output before government effects, so the
+Despotism penalty takes back the Agricultural centre food. The same decision
+replaced C2C3's flat +1 city-centre shield (`city_shield`) with Civ III's
+one-shield minimum (`city_center_minimum`), which hides a city-size
+Industrious shield on a 0-shield tile. All trait amounts live in
+`TRAIT_ADVANTAGES` (`crates/civcraft-rules/src/rules/native/civilizations.rs`).
+The discount applies through `Simulation::production_cost`, so completion,
+rush prices and the city screen agree. Golden Ages are not
+implemented. Tests pinned to reference output formulas use
+`use_output_neutral_civilization` (Japan) so trait bonuses stay out of their
+numbers. Covered by `tests/gameplay/trait_tests.rs`.
 
 ### Recorded exception: volcanic eruptions (Civ III Conquests)
 

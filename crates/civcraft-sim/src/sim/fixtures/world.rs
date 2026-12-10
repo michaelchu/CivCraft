@@ -299,6 +299,13 @@ impl Simulation {
         }
     }
 
+    /// Makes `owner` Japan (Militaristic, Religious). Neither trait changes
+    /// tile yields, corruption, ship speed or free advances, so tests pinned
+    /// to reference output formulas keep trait bonuses out of their numbers.
+    pub(in crate::sim) fn use_output_neutral_civilization(&mut self, owner: usize) {
+        self.players[owner].civilization_id = Some("japan".into());
+    }
+
     /// A seeded campaign with no units or cities on a uniform map of `terrain`.
     pub(in crate::sim) fn flat_world(terrain: Terrain) -> Self {
         let mut game = Self::new(crate::test_support::seeded_map());

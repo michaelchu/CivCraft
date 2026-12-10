@@ -281,6 +281,15 @@ impl Simulation {
         let effect_bonus = context.move_bonus(unit.kind);
         rate += i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32")
             * fragments;
+        // Civ III: Seafaring ships move faster (Civilopedia `GCON_Strengths`;
+        // the amount is an owner decision).
+        if unit.kind.is_naval()
+            && self
+                .ai_civilization(unit.owner)
+                .is_some_and(|civ| civ.seafaring)
+        {
+            rate += crate::rules::native::TRAIT_ADVANTAGES.seafaring_ship_moves * fragments;
+        }
         let minimum = (class.min_speed * fragments).min(base);
         rate.max(minimum)
     }

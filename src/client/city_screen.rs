@@ -242,7 +242,7 @@ fn build_choices(city: &CityManagerView) -> Vec<(Production, &str, i32, bool, bo
             (
                 Production::Building(item.building),
                 item.name,
-                item.building.data().cost,
+                item.cost,
                 item.can_change,
                 item.can_queue,
             )

@@ -441,7 +441,9 @@ impl Simulation {
 
     /// Civ III: Conquests anarchy length: 0 with `NoAnarchy`, flat 2 turns for
     /// Religious civilizations, and 3–9 turns (`2` base + `1..=4` random +
-    /// `0..=3` scaled by city count) for non-Religious civilizations.
+    /// `0..=3` scaled by city count) for non-Religious civilizations. A
+    /// computer player's anarchy is capped by the difficulty's `DIFF` maximum
+    /// government transition time.
     fn anarchy_length(&mut self, owner: usize) -> i32 {
         if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
             return 0;
@@ -449,17 +451,26 @@ impl Simulation {
         let is_religious = self
             .ai_civilization(owner)
             .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious));
-        if is_religious {
-            return 2;
+        let turns = if is_religious {
+            2
+        } else {
+            let city_count = self
+                .cities
+                .iter()
+                .filter(|city| city.owner == owner)
+                .count() as i32;
+            let size_penalty = (city_count / 4).min(3);
+            let random_turns = self.rand_below(4) + 1;
+            (2 + random_turns + size_penalty).clamp(3, 9)
+        };
+        match self.ai_handicaps(owner) {
+            Some(_) => self
+                .game_rules
+                .difficulty
+                .ai_max_anarchy_turns()
+                .map_or(turns, |cap| turns.min(cap)),
+            None => turns,
         }
-        let city_count = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == owner)
-            .count() as i32;
-        let size_penalty = (city_count / 4).min(3);
-        let random_turns = self.rand_below(4) + 1;
-        (2 + random_turns + size_penalty).clamp(3, 9)
     }
 
     pub(in crate::sim) fn finish_revolutions(&mut self) {
