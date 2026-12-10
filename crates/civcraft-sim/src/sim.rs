@@ -182,9 +182,9 @@ const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
 use combat_rules::{POWER_FACTOR, combat_win_chance, unit_rating};
 use movement_rules::campaign_move_fragments;
 use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
-// Historical movement fixtures use the original six-fragment scale.
+// Movement fixtures are written in the campaign's move-fragment scale.
 #[cfg(test)]
-const MOVE_FRAGMENTS: i32 = 6;
+use crate::rules::engine_rules::MOVE_FRAGMENTS;
 const ACTIVITY_FACTOR: i32 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

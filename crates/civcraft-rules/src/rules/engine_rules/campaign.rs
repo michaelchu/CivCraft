@@ -26,6 +26,18 @@ pub const INITIAL_CITY_RADIUS_SQ: i64 = 5;
 /// given to a city's culture.
 pub const MIGRATION_PML: i32 = 50;
 
+/// `terrain.ruleset [parameters] move_fragments`: the fragments in one whole
+/// movement point. Road `move_cost` values are already in these fragments.
+pub const MOVE_FRAGMENTS: i32 = 6;
+
+/// `terrain.ruleset [parameters] igter_cost`: the move fragments one step
+/// costs a unit that ignores terrain (`IgTer`).
+pub const IGTER_COST: i32 = 2;
+
+/// `POWER_FACTOR` in `common/combat.h`: the scale Freeciv multiplies attack
+/// and defense strengths by. An engine constant, not a ruleset setting.
+pub const POWER_FACTOR: i32 = 10;
+
 impl CalendarSettings {
     /// `game.ruleset [calendar]`.
     pub fn campaign() -> &'static Self {

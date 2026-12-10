@@ -22,8 +22,8 @@ mod settlement_ai;
 mod trade_routes;
 mod veterancy;
 pub use campaign::{
-    CivilWarRulesetSettings, DISASTER_FREQUENCY, INITIAL_CITY_RADIUS_SQ, MIGRATION_PML,
-    VeterancySettings,
+    CivilWarRulesetSettings, DISASTER_FREQUENCY, IGTER_COST, INITIAL_CITY_RADIUS_SQ,
+    MIGRATION_PML, MOVE_FRAGMENTS, POWER_FACTOR, VeterancySettings,
 };
 pub use combat::{
     BombardDefense, CombatBonusKind, CombatRulesetSettings, TransportDefense, UnitCombatBonus,

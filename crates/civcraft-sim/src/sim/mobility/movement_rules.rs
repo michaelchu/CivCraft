@@ -6,16 +6,12 @@
 
 use std::sync::OnceLock;
 
-use crate::rules::engine_rules::{ExtraRule, RoadRule, extra_by_name, road_by_name};
+use crate::rules::engine_rules::{
+    ExtraRule, IGTER_COST, MOVE_FRAGMENTS, RoadRule, extra_by_name, road_by_name,
+};
 
 use super::unit_catalog::UnitClass;
 use super::{Base, Terrain, UnitKind};
-
-/// `move_fragments`: fragments in one movement point.
-const MOVE_FRAGMENTS: i32 = 6;
-
-/// `igter_cost`: the cost of a step for a unit that ignores terrain.
-const IGTER_COST: i32 = 2;
 
 pub(in crate::sim) const fn campaign_move_fragments() -> i32 {
     MOVE_FRAGMENTS
