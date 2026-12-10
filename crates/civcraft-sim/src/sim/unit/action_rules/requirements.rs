@@ -6,7 +6,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::rules::engine_rules::effect_value;
-use crate::rules::engine_rules::{ActionId, RequirementKind};
+use crate::rules::engine_rules::{ActionId, ExtraFlag, RequirementKind, TechFlag};
 use crate::rules::engine_rules::{
     EffectContext, EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
     RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
@@ -661,7 +661,7 @@ impl<'a> SimulationRequirementContext<'a> {
 
     fn player_has_technology_flag(
         &self,
-        flag: &str,
+        flag: TechFlag,
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
         let mut found_flag = false;
@@ -669,7 +669,7 @@ impl<'a> SimulationRequirementContext<'a> {
             if !record
                 .flags
                 .iter()
-                .any(|candidate| candidate.eq_ignore_ascii_case(flag))
+                .any(|candidate| candidate.eq_ignore_ascii_case(flag.name()))
             {
                 continue;
             }
@@ -708,7 +708,7 @@ impl<'a> SimulationRequirementContext<'a> {
         // ruleset's tech binding resolves which Civ III tech grants that flag.
         for bridged_extra in extra.record.bridged_over {
             if self.extra_present(bridged_extra, tile)
-                && !self.player_has_technology_flag("Bridge", requirement)?
+                && !self.player_has_technology_flag(TechFlag::Bridge, requirement)?
             {
                 return Ok(false);
             }
@@ -720,7 +720,10 @@ impl<'a> SimulationRequirementContext<'a> {
         &self,
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
-        let flag = Self::string_name(requirement)?;
+        // The loader accepts only known flag names, so an unknown one here is
+        // an unsupported requirement, never a silent false.
+        let flag = ExtraFlag::parse(Self::string_name(requirement)?)
+            .ok_or_else(|| Self::unsupported(requirement))?;
         let positions = self.tile_positions(requirement)?;
         let positions = positions.as_slice();
         let mut known_flag = false;

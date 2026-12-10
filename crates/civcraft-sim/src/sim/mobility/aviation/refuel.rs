@@ -84,7 +84,7 @@ mod tests {
         for base in Base::ALL {
             let record = crate::rules::engine_rules::extra_by_name(base.extra_rule_name()).unwrap();
             for &(class, name) in &UnitClass::RULE_NAMES {
-                let expected = record.has_flag("Refuel")
+                let expected = record.has_flag(crate::rules::engine_rules::ExtraFlag::Refuel)
                     && record
                         .native_to
                         .unwrap_or_default()

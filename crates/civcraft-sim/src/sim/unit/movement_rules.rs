@@ -604,7 +604,10 @@ impl MovementRules {
         class: UnitClass,
     ) -> Result<bool, MovementRulesError> {
         let extra = campaign_extra(extra_rule_name)?;
-        Ok(extra.has_flag("Refuel") && self.extra_is_native_to_class(extra_rule_name, class)?)
+        Ok(
+            extra.has_flag(crate::rules::engine_rules::ExtraFlag::Refuel)
+                && self.extra_is_native_to_class(extra_rule_name, class)?,
+        )
     }
 
     /// Cached [`Self::extra_refuels_class`] for a CivCraft tile base.

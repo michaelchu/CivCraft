@@ -40,7 +40,7 @@ pub use extras::{
     ExtraRule, RoadRule, campaign_extras, extra_by_any_name, extra_by_name, road_by_name,
 };
 pub use great_leader::GreatLeaderSettings;
-pub use identifiers::{ActionId, EffectKind, RequirementKind, TerrainFlag};
+pub use identifiers::{ActionId, EffectKind, ExtraFlag, RequirementKind, TechFlag, TerrainFlag};
 pub use settlement_ai::SettlementAiSettings;
 pub use trade_routes::{
     CaravanBonusStyle, GoodsSelection, TradeGoodFlag, TradeGoodRulesetRecord, TradeRevenueStyle,

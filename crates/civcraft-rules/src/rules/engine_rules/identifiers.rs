@@ -537,29 +537,43 @@ pub(super) const TOPOLOGY_NAMES: &[&str] = &["ISO", "Hex", "WrapX", "WrapY"];
 
 pub(super) const WRAP_NAMES: &[&str] = &["WrapX", "WrapY"];
 
-pub(super) const TECH_FLAG_NAMES: &[&str] = &["Bonus_Tech", "Bridge", "Build_Airborne"];
+identifier_enum! {
+    /// Technology flags (Freeciv `tech_flag_id`, gen_headers/enums/tech_enums.def).
+    /// The flag strings in tech records stay data; code names a flag by this type.
+    pub enum TechFlag, names = TECH_FLAG_NAMES {
+        BonusTech => "Bonus_Tech",
+        Bridge => "Bridge",
+        BuildAirborne => "Build_Airborne",
+    }
+}
 
 pub(super) const ROAD_FLAG_NAMES: &[&str] = &["River", "UnrestrictedInfra", "JumpFrom", "JumpTo"];
 
-pub(super) const EXTRA_FLAG_NAMES: &[&str] = &[
-    "NativeTile",
-    "Refuel",
-    "TerrChangeRemoves",
-    "AutoOnCityCenter",
-    "AlwaysOnCityCenter",
-    "ConnectLand",
-    "GlobalWarming",
-    "NuclearWinter",
-    "ShowFlag",
-    "NaturalDefense",
-    "NoStackDeath",
-    "CauseZoC",
-    // Flags the campaign defines itself.
-    "ParadropFrom",
-    "DiplomatDefense",
-    "IrrigationSource",
-    "AllowsFarmlandOnDesert",
-];
+identifier_enum! {
+    /// Extra flags: Freeciv's built-in `extra_flag_id` values
+    /// (gen_headers/enums/terrain_enums.def), then the flags the campaign
+    /// defines itself. Extra records keep their flag strings as data; code
+    /// names a flag by this type.
+    pub enum ExtraFlag, names = EXTRA_FLAG_NAMES {
+        NativeTile => "NativeTile",
+        Refuel => "Refuel",
+        TerrChangeRemoves => "TerrChangeRemoves",
+        AutoOnCityCenter => "AutoOnCityCenter",
+        AlwaysOnCityCenter => "AlwaysOnCityCenter",
+        ConnectLand => "ConnectLand",
+        GlobalWarming => "GlobalWarming",
+        NuclearWinter => "NuclearWinter",
+        ShowFlag => "ShowFlag",
+        NaturalDefense => "NaturalDefense",
+        NoStackDeath => "NoStackDeath",
+        CauseZoC => "CauseZoC",
+        // Flags the campaign defines itself.
+        ParadropFrom => "ParadropFrom",
+        DiplomatDefense => "DiplomatDefense",
+        IrrigationSource => "IrrigationSource",
+        AllowsFarmlandOnDesert => "AllowsFarmlandOnDesert",
+    }
+}
 
 pub(super) const UNIT_TYPE_FLAG_NAMES: &[&str] = &[
     "HasNoZOC",
