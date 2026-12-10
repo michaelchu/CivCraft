@@ -1,5 +1,8 @@
-# Culture points per turn are audited from the Civilization III Complete
-# manual (p. 147); nonlisted content has an explicit zero rate.
+# culture_per_turn is the only source of building culture (the engine effect
+# table has none). It matches the conquests.biq BLDG `culture` field except for
+# the owner-authorized rates audited from the Civilization III Complete manual
+# (p. 147), listed in CULTURE_RATE_DEVIATIONS_FROM_BIQ and checked by
+# matched_buildings_follow_the_civ3_biq_records. Omitted means zero.
 schema_version = 1
 source = "Civilization III: Conquests"
 

@@ -230,7 +230,15 @@ fn campaign_enablers_name_known_actions() {
 #[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.len(), 468);
+    assert_eq!(effects.len(), 435);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
+}
+
+/// Building culture lives only in the native building data (BIQ BLDG
+/// `culture`); the Freeciv `History` rows disagreed with it and had no reader.
+#[test]
+fn building_culture_is_not_duplicated_as_history_effects() {
+    let effects = &RulesetData::campaign_default().effects;
+    assert_eq!(effects.of_kind(EffectKind::History).count(), 0);
 }
