@@ -121,13 +121,16 @@ impl Simulation {
         self.units.remove(index);
         self.discard_unit_ai(unit_id);
         self.ai.memory.settlement_targets.remove(&unit_id);
-        let name = self.create_city(unit.owner, unit.x, unit.y);
-        let city = self.cities.last_mut().unwrap();
+        let city_id = self.create_city(unit.owner, unit.x, unit.y);
+        let city_index = self
+            .city_index_by_id(city_id)
+            .expect("create_city adds the city it returns");
+        let city = &mut self.cities[city_index];
+        let name = city.name.clone();
         city.add_citizen_nationality(unit.nationality, 1);
         if unit.owner == HUMAN {
             if !self.players[HUMAN].ai {
-                let id = city.id;
-                self.found_governor(id);
+                self.found_governor(city_id);
             }
             self.add_event(format!(
                 "{name} founded. Its people begin training Warriors."
@@ -138,7 +141,7 @@ impl Simulation {
             || {
                 vec![
                     trace::Entity::Unit(unit_id),
-                    trace::Entity::City(self.ids.city - 1),
+                    trace::Entity::City(city_id),
                     trace::Entity::Civilization(unit.owner),
                 ]
             },
@@ -154,13 +157,13 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> String {
+    /// Founds a city row for `owner` at `(x, y)` and returns its new id.
+    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> u32 {
         let name = self.city_name(owner);
-        let id = self.ids.city;
-        self.ids.city += 1;
+        let id = self.ids.next_city_id();
         self.city_records.record_founder(id, owner);
         let first_city = !self.cities.iter().any(|city| city.owner == owner);
-        let mut city = City::new(id, owner, x, y, name.clone(), self.turn);
+        let mut city = City::new(id, owner, x, y, name, self.turn);
         city.specialists = [0, 0, 1];
         if first_city && owner != BARBARIANS {
             city.buildings.push(Building::PALACE);
@@ -176,7 +179,7 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_visibility();
         self.refresh_diplomatic_contact_at(owner, x, y);
-        name
+        id
     }
 
     pub(crate) fn can_join_city(&self, unit: &Unit, city: &City) -> bool {
@@ -203,7 +206,7 @@ impl Simulation {
         let city = &mut self.cities[index];
         city.size += population;
         city.add_citizen_nationality(unit.nationality, population);
-        city.specialists[2] += population;
+        *city.entertainers_mut() += population;
         city.food = city
             .food
             .max(percent_of(Self::growth_box(city.size), retained));
@@ -620,13 +623,8 @@ impl Simulation {
         self.cities[city_index].shields = 0;
         self.cities[city_index].production_before_switch = None;
         self.cities[city_index].protected_shields = 0;
-        self.cities[city_index].ai_building_choice = None;
-        self.cities[city_index].ai_building_next = self.turn;
-        self.cities[city_index].ai_settlement_choice = None;
-        self.cities[city_index].ai_settlement_next = self.turn;
-        self.cities[city_index].ai_domestic_tech_wants = None;
-        self.cities[city_index].ai_domestic_tech_next = self.turn;
         let city_id = self.cities[city_index].id;
+        self.refresh_city_advice(city_id);
         self.reduce_city_population(city_index);
         let Some(city_index) = self.city_index_by_id(city_id) else {
             return;
@@ -738,8 +736,7 @@ impl Simulation {
             }) {
                 if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
                     unit.home_city = Some(home.id);
-                    unit.home_order = self.ids.unit;
-                    self.ids.unit += 1;
+                    unit.home_order = self.ids.next_home_order();
                 }
             } else {
                 lost.push(id);
@@ -788,8 +785,7 @@ impl Simulation {
             transferred.owner = new_owner;
             transferred.home_city = rehome.then_some(city_id);
             if rehome {
-                transferred.home_order = self.ids.unit;
-                self.ids.unit += 1;
+                transferred.home_order = self.ids.next_home_order();
             }
             self.list_order.unit(transferred);
         }

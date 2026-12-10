@@ -261,12 +261,12 @@ impl Simulation {
                         intrinsic + rules().devout_content,
                     );
                     let mut relief = (without.0 - with.0).max(0);
-                    if relief == 0 && city.specialists[2] > 0 {
+                    if relief == 0 && city.entertainers() > 0 {
                         // Governors often hide unrest with entertainers before
                         // religion runs. Value a worker this content could free,
                         // using the same citizen/luxury pipeline, not a flat bonus.
                         let mut employed = city.clone();
-                        employed.specialists[2] -= 1;
+                        *employed.entertainers_mut() -= 1;
                         let luxury = self.city_forecast(&employed).luxury;
                         let unrest =
                             self.city_mood_with_religious_content(&employed, luxury, intrinsic);

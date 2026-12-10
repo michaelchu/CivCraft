@@ -84,7 +84,7 @@ impl Simulation {
     }
 
     fn ai_sell_for_solvency(&mut self, owner: usize) -> bool {
-        if self.players[owner].rates[1] < 30
+        if self.players[owner].rates[crate::sim::TradeShare::Tax] < 30
             || self.ai_projected_income(owner) >= -self.players[owner].gold
         {
             return false;
@@ -786,7 +786,7 @@ mod city_sale_tests {
         assert!(!game.ai_sell_for_solvency(1));
         assert!(game.cities[0].buildings.contains(&candidate));
 
-        game.players[1].rates[1] = 30;
+        game.players[1].rates[crate::sim::TradeShare::Tax] = 30;
         game.players[1].gold = 1_000;
         assert!(game.ai_projected_income(1) >= -game.players[1].gold);
         assert!(!game.ai_sell_for_solvency(1));

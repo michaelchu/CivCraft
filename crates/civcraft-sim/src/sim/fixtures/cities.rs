@@ -45,7 +45,7 @@ impl WorldBuilder<'_> {
         self.game.create_city(owner, position.0, position.1);
         let city = self.game.cities.last_mut().expect("city was just created");
         city.size = size;
-        city.specialists[2] = size;
+        *city.entertainers_mut() = size;
         city.id
     }
 

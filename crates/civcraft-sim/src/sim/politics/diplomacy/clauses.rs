@@ -9,33 +9,11 @@ use super::{
     BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer, Unit,
 };
 
-/// What the AI will not do for an embargo it has no quarrel with.
-const EMBARGO_BASE_COST: i64 = 80;
-const EMBARGO_ROUTE_COST: i64 = 30;
-/// What the AI asks for letting another nation's army cross its land.
-const PASSAGE_COST: i64 = 60;
-const PASSAGE_VALUE: i64 = 30;
-/// Love at which an exchange of passage costs a nation nothing.
-const PASSAGE_FRIEND_LOVE: i64 = 100;
-/// What going to war for an ally is worth: to one already fighting, to one
-/// who dislikes the target anyway, and to anyone else.
-const ALLY_GAINED_VALUE: i64 = 120;
-const WILLING_WAR_COST: i64 = 60;
-const WAR_COST: i64 = 600;
-/// Love below which the AI will not go to war beside another nation: the
-/// threshold the former alliance pact asked for ("We simply do not trust you
-/// with an alliance yet").
-const ALLIANCE_TRUST_LOVE: i32 = 100;
-/// Turns before a computer player raises these pacts with someone again.
-const CLAUSE_ASK_TURNS: i32 = 30;
-/// What an introduction is worth to either side.
-const CONTACT_COST: i64 = 50;
-const CONTACT_VALUE: i64 = 40;
-/// Mutual Protection needs real friendship: love at which it breaks even.
-const PROTECTION_BREAK_EVEN_LOVE: i64 = 150;
-const PROTECTION_LOVE_WEIGHT: i64 = 3;
-/// A worker is worth this many gold per shield it cost.
-const WORKER_GOLD_PER_SHIELD: i64 = 2;
+/// The AI's clause valuations, kept with the other diplomacy policy in
+/// `civcraft-rules/src/rules/policies.rs`.
+fn clause_policy() -> &'static crate::rules::native::ClausePolicy {
+    &crate::rules::native::diplomacy().clauses
+}
 
 impl Simulation {
     /// Worker units `giver` could hand to `receiver`.
@@ -186,7 +164,7 @@ impl Simulation {
 
     fn worker_worth(&self, unit_id: u32) -> i64 {
         self.unit_by_id(unit_id).map_or(0, |unit| {
-            i64::from(unit.kind.stats().cost) * WORKER_GOLD_PER_SHIELD
+            i64::from(unit.kind.stats().cost) * clause_policy().worker_gold_per_shield
         })
     }
 
@@ -205,27 +183,35 @@ impl Simulation {
             if hostile {
                 return None;
             }
-            values.push(-PASSAGE_COST);
+            values.push(-clause_policy().passage_cost);
         }
         if receive.passage() {
             // Between friends, an exchange of passage pays for itself.
             let friends = give.passage()
-                && i64::from(self.diplomatic_love(owner, other)) >= PASSAGE_FRIEND_LOVE;
-            values.push(if friends { PASSAGE_COST } else { PASSAGE_VALUE });
+                && i64::from(self.diplomatic_love(owner, other))
+                    >= clause_policy().passage_friend_love;
+            values.push(if friends {
+                clause_policy().passage_cost
+            } else {
+                clause_policy().passage_value
+            });
         }
         if give.protection() && receive.protection() {
             let love = i64::from(self.diplomatic_love(owner, other));
             if hostile || love <= 0 {
                 return None;
             }
-            values.push(PROTECTION_LOVE_WEIGHT * (love - PROTECTION_BREAK_EVEN_LOVE));
+            values.push(
+                clause_policy().protection_love_weight
+                    * (love - clause_policy().protection_break_even_love),
+            );
         }
         for &target in give.alliances() {
             // The trust the AI used to ask of the former alliance pact: no
             // recent breach, enough love, and no ally among its enemies.
             if hostile
                 || self.relationship_caution(owner, other)
-                || self.diplomatic_love(owner, other) < ALLIANCE_TRUST_LOVE
+                || self.diplomatic_love(owner, other) < clause_policy().alliance_trust_love
                 || self
                     .diplomatic_intel(owner, other)
                     .allied_with_enemy
@@ -234,13 +220,13 @@ impl Simulation {
                 return None;
             }
             values.push(if self.at_war(owner, target) {
-                ALLY_GAINED_VALUE
+                clause_policy().ally_gained_value
             } else if self.diplomatic_love(owner, target) < 0
                 && self.diplomatic_love(owner, other) > 0
             {
-                -WILLING_WAR_COST
+                -clause_policy().willing_war_cost
             } else {
-                -WAR_COST
+                -clause_policy().war_cost
             });
         }
         for &target in give.embargoes() {
@@ -248,7 +234,8 @@ impl Simulation {
             values.push(if self.at_war(owner, target) {
                 0
             } else {
-                -(EMBARGO_BASE_COST + EMBARGO_ROUTE_COST * self.trade_routes_between(owner, target))
+                -(clause_policy().embargo_base_cost
+                    + clause_policy().embargo_route_cost * self.trade_routes_between(owner, target))
             });
         }
         for &target in receive.embargoes() {
@@ -259,9 +246,18 @@ impl Simulation {
             if hostile {
                 return None;
             }
-            values.extend(give.contacts().iter().map(|_| -CONTACT_COST));
+            values.extend(
+                give.contacts()
+                    .iter()
+                    .map(|_| -clause_policy().contact_cost),
+            );
         }
-        values.extend(receive.contacts().iter().map(|_| CONTACT_VALUE));
+        values.extend(
+            receive
+                .contacts()
+                .iter()
+                .map(|_| clause_policy().contact_value),
+        );
         values.extend(give.workers().iter().map(|&id| -self.worker_worth(id)));
         values.extend(receive.workers().iter().map(|&id| self.worker_worth(id)));
         Some(values)
@@ -300,7 +296,7 @@ impl Simulation {
                 let price = if self.at_war(other, target) {
                     0
                 } else {
-                    WILLING_WAR_COST
+                    clause_policy().willing_war_cost
                 };
                 let gold = i32::try_from(price).ok()?;
                 (gold <= self.players[owner].gold).then(|| {
@@ -322,8 +318,9 @@ impl Simulation {
                     let price = if self.at_war(other, target) {
                         0
                     } else {
-                        EMBARGO_BASE_COST
-                            + EMBARGO_ROUTE_COST * self.trade_routes_between(other, target)
+                        clause_policy().embargo_base_cost
+                            + clause_policy().embargo_route_cost
+                                * self.trade_routes_between(other, target)
                     };
                     let gold = i32::try_from(price).ok()?;
                     (gold <= self.players[owner].gold).then(|| {
@@ -344,7 +341,7 @@ impl Simulation {
             return false;
         };
         if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(owner, other)) {
-            memory.asked_clause_after = self.turn.saturating_add(CLAUSE_ASK_TURNS);
+            memory.asked_clause_after = self.turn.saturating_add(clause_policy().ask_turns);
         }
         self.send_ai_negotiated_offer(owner, other, &offer, "treaty_clause");
         true

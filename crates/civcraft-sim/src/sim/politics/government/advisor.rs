@@ -100,7 +100,7 @@ impl super::Simulation {
         // unhappy and earlier-unhappy reads; do not evaluate it twice.
         let earlier_unhappy = unhappy;
         let content =
-            |amount: i32| amount.min(unhappy.min(earlier_unhappy) + city.specialists[2]) * 35;
+            |amount: i32| amount.min(unhappy.min(earlier_unhappy) + city.entertainers()) * 35;
         let supported = facts.supported_by_city.get(&city.id).copied().unwrap_or(0);
         let military_content = |amount: i32| unhappy * amount * supported * 2 + (amount + 2).max(1);
         // adv_want is float. Each source += rounds separately, including

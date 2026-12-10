@@ -51,8 +51,7 @@ mod campaign_boundary_tests {
             let path = sim.plan_route(&actor, other.0, other.1, true);
             assert!(path.len() > 20);
             assert!(!sim.apply(Command::move_by_offset(&sim, id, 0, -1)));
-            let city = sim.create_city(HUMAN, 10, 0);
-            let _ = city;
+            sim.create_city(HUMAN, 10, 0);
             let radius: Vec<_> = sim.map_city_radius(sim.cities.last().unwrap()).collect();
             assert!(!radius.iter().any(|p| p.3 >= wrap.height() - 2));
             assert!(radius.iter().all(|p| (0..wrap.height()).contains(&p.3)));

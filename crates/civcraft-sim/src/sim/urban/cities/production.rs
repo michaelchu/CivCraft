@@ -314,12 +314,8 @@ impl Simulation {
                 // Match Freeciv's forced advisor refresh after a city finishes
                 // production; the next choice must see the newly completed
                 // unit/building rather than a scheduled stable want.
-                self.cities[index].ai_building_choice = None;
-                self.cities[index].ai_building_next = self.turn;
-                self.cities[index].ai_settlement_choice = None;
-                self.cities[index].ai_settlement_next = self.turn;
-                self.cities[index].ai_domestic_tech_wants = None;
-                self.cities[index].ai_domestic_tech_next = self.turn;
+                let advised_city = self.cities[index].id;
+                self.refresh_city_advice(advised_city);
                 self.trace.emit(
                     self.turn,
                     || {
@@ -579,7 +575,7 @@ impl City {
             let previous_food = self.food;
             let overflow = (self.food - capacity).max(0);
             self.size += 1;
-            self.specialists[2] += 1; // Native default specialist before growth CM.
+            *self.entertainers_mut() += 1; // Native default specialist before growth CM.
             let new_capacity = Simulation::growth_box(self.size);
             self.food = if rapture_growth {
                 // city_increase_size() retains the old food stock on rapture,

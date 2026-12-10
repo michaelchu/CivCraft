@@ -60,24 +60,25 @@ fn stable_city_advice_is_reused_until_its_persisted_schedule_is_due() {
     game.create_city(1, 10, 24);
     let city_id = game.cities[0].id;
     game.prepare_ai_city_defenses(1);
-    let first = game.city_by_id(city_id).unwrap().clone();
-    assert!(first.ai_building_next >= game.turn + 5);
-    assert!(first.ai_settlement_next >= game.turn + 5);
+    let first = game.city_advice(city_id).unwrap().clone();
+    assert!(first.building_next >= game.turn + 5);
+    assert!(first.settlement_next >= game.turn + 5);
 
     game.prepare_ai_city_defenses(1);
-    let reused = game.city_by_id(city_id).unwrap();
-    assert_eq!(reused.ai_building_next, first.ai_building_next);
-    assert_eq!(reused.ai_settlement_next, first.ai_settlement_next);
+    let reused = game.city_advice(city_id).unwrap();
+    assert_eq!(reused.building_next, first.building_next);
+    assert_eq!(reused.settlement_next, first.settlement_next);
 
     let path = crate::sim::save::tests::temporary_save("city-advice");
     game.save_campaign(&path).unwrap();
     let mut loaded = Simulation::load_campaign(&path).unwrap();
     std::fs::remove_file(path).unwrap();
-    assert_eq!(loaded.cities[0].ai_building_next, first.ai_building_next);
-    loaded.turn = first.ai_building_next.max(first.ai_settlement_next);
+    assert_eq!(loaded.city_advice(city_id), Some(&first));
+    loaded.turn = first.building_next.max(first.settlement_next);
     loaded.prepare_ai_city_defenses(1);
-    assert!(loaded.cities[0].ai_building_next > loaded.turn);
-    assert!(loaded.cities[0].ai_settlement_next > loaded.turn);
+    let refreshed = loaded.city_advice(city_id).unwrap();
+    assert!(refreshed.building_next > loaded.turn);
+    assert!(refreshed.settlement_next > loaded.turn);
 }
 
 #[test]

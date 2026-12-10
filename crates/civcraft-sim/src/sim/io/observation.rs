@@ -266,9 +266,9 @@ impl Simulation {
                     support_food: forecast.support.food,
                     disorder: forecast.disorder,
                     specialists: Specialists {
-                        scientists: city.specialists[0],
-                        taxmen: city.specialists[1],
-                        entertainers: city.specialists[2],
+                        scientists: city.specialist(super::super::Specialist::Scientist),
+                        taxmen: city.specialist(super::super::Specialist::Taxman),
+                        entertainers: city.entertainers(),
                         policemen: city.policemen(),
                         civil_engineers: city.civil_engineers(),
                     },

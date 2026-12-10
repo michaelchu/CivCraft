@@ -8,8 +8,8 @@
 
 pub use super::{
     BARBARIANS, City, CityGovernor, Command, FaithPolicy, Government, GovernorSettings, HUMAN,
-    MoveResult, Pact, Production, Simulation, TreatyOffer, Unit, UnitKind, UnitOrder, UnitState,
-    lifecycle, military_observation, observation, research_observation, trace,
+    MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer, Unit, UnitKind, UnitOrder,
+    UnitState, lifecycle, military_observation, observation, research_observation, trace,
 };
 
 #[cfg(any(test, feature = "scenarios"))]

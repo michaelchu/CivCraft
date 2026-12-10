@@ -31,16 +31,59 @@ impl UnitVisionLayer {
     }
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone)]
 pub struct ObservedCity {
     pub city: City,
-    /// City art style; the alias reads campaigns saved under the old field name.
-    #[serde(alias = "civ3_style")]
+    /// City art style.
     pub art_style: u8,
-    #[serde(alias = "civ3_era")]
     pub art_era: u8,
     pub disorder: bool,
     pub remembered: bool,
+    /// The AI's advice memo for the city when the snapshot was taken. Nothing
+    /// reads it: the snapshot used to copy it with the `City` record, and the
+    /// save layout still carries it.
+    advice: crate::sim::advisors::CityAdvisorMemo,
+}
+
+/// The saved layout of an [`ObservedCity`].
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedObservedCity<'a> {
+    city: crate::sim::io::save::city_record::SavedCity<'a>,
+    /// The alias reads campaigns saved under the old field name.
+    #[serde(alias = "civ3_style")]
+    art_style: u8,
+    #[serde(alias = "civ3_era")]
+    art_era: u8,
+    disorder: bool,
+    remembered: bool,
+}
+
+impl serde::Serialize for ObservedCity {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        SavedObservedCity {
+            city: crate::sim::io::save::city_record::SavedCity::new(&self.city, &self.advice),
+            art_style: self.art_style,
+            art_era: self.art_era,
+            disorder: self.disorder,
+            remembered: self.remembered,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ObservedCity {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let saved = SavedObservedCity::deserialize(deserializer)?;
+        let (city, advice) = saved.city.into_parts();
+        Ok(Self {
+            city,
+            art_style: saved.art_style,
+            art_era: saved.art_era,
+            disorder: saved.disorder,
+            remembered: saved.remembered,
+            advice,
+        })
+    }
 }
 
 pub(in crate::sim) type PartialCitySites = BTreeMap<(usize, usize), usize>;
@@ -743,6 +786,7 @@ impl Simulation {
             art_era,
             disorder,
             remembered: false,
+            advice: self.ai.memory.city_advice.saved(city.id).clone(),
         }
     }
 
@@ -1126,7 +1170,7 @@ impl Simulation {
                         && city.owner < self.players.len()
                         && id == city.id
                         && id > 0
-                        && id < self.ids.city
+                        && id < self.ids.city_bound()
                         && (0..self.map_wrap.width()).contains(&city.x)
                         && (0..self.map_wrap.height()).contains(&city.y)
                         && city.size > 0

@@ -404,7 +404,7 @@ impl Simulation {
         {
             let destination = &mut self.cities[destination_index];
             destination.size += 1;
-            destination.specialists[2] += 1;
+            *destination.entertainers_mut() += 1;
             destination.food = destination.food.max(percent_of(
                 Self::growth_box(destination.size),
                 growth_retained,

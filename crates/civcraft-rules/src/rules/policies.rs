@@ -63,6 +63,50 @@ pub struct NegotiationPolicy {
     pub peace_visible_force_ratio: i64,
     pub peace_force_value: i64,
     pub maximum_peace_value: i64,
+    /// Trust (love) lost for a demand, granted or not.
+    pub demand_resentment: i32,
+}
+
+/// AI valuation of the Civ III treaty clauses beyond gold, technology, maps and
+/// cities (contacts, workers, Right of Passage, Mutual Protection, Trade
+/// Embargo and Military Alliance). The Conquests Civilopedia (`GCON_Agreements`)
+/// defines the clauses but gives no values; these are the AI's own pricing,
+/// covered by the AGENTS.md recorded exception "Civ III treaty clauses and
+/// espionage unlock". The valuation logic that reads them lives in
+/// `civcraft-sim/src/sim/politics/diplomacy/clauses.rs`.
+pub struct ClausePolicy {
+    /// What the AI will not do for an embargo it has no quarrel with.
+    pub embargo_base_cost: i64,
+    /// Extra embargo cost per trade route with the target.
+    pub embargo_route_cost: i64,
+    /// What the AI asks for letting another nation's army cross its land.
+    pub passage_cost: i64,
+    /// What the AI gains from passage through another nation's land.
+    pub passage_value: i64,
+    /// Love at which an exchange of passage costs a nation nothing.
+    pub passage_friend_love: i64,
+    /// What going to war for an ally is worth to one already fighting.
+    pub ally_gained_value: i64,
+    /// What it costs one who dislikes the target anyway.
+    pub willing_war_cost: i64,
+    /// What it costs anyone else.
+    pub war_cost: i64,
+    /// Love below which the AI will not go to war beside another nation
+    /// (`ALLIANCE_TRUST_LOVE` in AGENTS.md): the threshold the former alliance
+    /// pact asked for ("We simply do not trust you with an alliance yet").
+    pub alliance_trust_love: i32,
+    /// Turns before a computer player raises these pacts with someone again.
+    pub ask_turns: i32,
+    /// What giving an introduction costs.
+    pub contact_cost: i64,
+    /// What receiving an introduction is worth.
+    pub contact_value: i64,
+    /// Mutual Protection needs real friendship: love at which it breaks even.
+    pub protection_break_even_love: i64,
+    /// Value per point of love above (or below) the break-even love.
+    pub protection_love_weight: i64,
+    /// A worker is worth this many gold per shield it cost.
+    pub worker_gold_per_shield: i64,
 }
 
 pub struct DiplomacyCatalog {
@@ -81,6 +125,7 @@ pub struct DiplomacyCatalog {
     pub interests: BTreeMap<String, Vec<String>>,
     pub relationships: RelationshipPolicy,
     pub negotiations: NegotiationPolicy,
+    pub clauses: ClausePolicy,
 }
 
 /// Situational AI government bias (custom, owner-authorized). No
@@ -362,6 +407,24 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
             peace_visible_force_ratio: 2,
             peace_force_value: 10,
             maximum_peace_value: 500,
+            demand_resentment: 3000,
+        },
+        clauses: ClausePolicy {
+            embargo_base_cost: 80,
+            embargo_route_cost: 30,
+            passage_cost: 60,
+            passage_value: 30,
+            passage_friend_love: 100,
+            ally_gained_value: 120,
+            willing_war_cost: 60,
+            war_cost: 600,
+            alliance_trust_love: 100,
+            ask_turns: 30,
+            contact_cost: 50,
+            contact_value: 40,
+            protection_break_even_love: 150,
+            protection_love_weight: 3,
+            worker_gold_per_shield: 2,
         },
     }
 }
@@ -534,5 +597,38 @@ mod technology_name_tests {
                 .unwrap_or_else(|| panic!("{name:?} is not a Civ III advance"));
             assert_eq!(tech.name(), name, "use the advance's display name");
         }
+    }
+}
+
+#[cfg(test)]
+mod clause_policy_tests {
+    use super::*;
+
+    /// Pins the treaty-clause valuations moved here from the simulation's
+    /// `clauses.rs`/`offers.rs` constants, so the move changes no AI pricing.
+    #[test]
+    fn clause_valuations_keep_their_recorded_exception_values() {
+        let policy = default_diplomacy();
+        let c = &policy.clauses;
+        assert_eq!(
+            [
+                c.embargo_base_cost,
+                c.embargo_route_cost,
+                c.passage_cost,
+                c.passage_value,
+                c.passage_friend_love,
+                c.ally_gained_value,
+                c.willing_war_cost,
+                c.war_cost,
+                c.contact_cost,
+                c.contact_value,
+                c.protection_break_even_love,
+                c.protection_love_weight,
+                c.worker_gold_per_shield,
+            ],
+            [80, 30, 60, 30, 100, 120, 60, 600, 50, 40, 150, 3, 2]
+        );
+        assert_eq!((c.alliance_trust_love, c.ask_turns), (100, 30));
+        assert_eq!(policy.negotiations.demand_resentment, 3000);
     }
 }

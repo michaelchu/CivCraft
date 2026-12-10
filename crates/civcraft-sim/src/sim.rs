@@ -505,11 +505,7 @@ impl Simulation {
             turn: 1,
             year: start_year,
             year_0_hack: false,
-            ids: ids::Ids {
-                unit: 1,
-                city: 1,
-                notification: 1,
-            },
+            ids: ids::Ids::new(),
             random: random_state::RandomState {
                 legacy: 0x9e37_79b9_7f4a_7c15,
                 native: Some(game_random),
@@ -566,10 +562,10 @@ impl Simulation {
                     )
                 });
                 for _ in 0..count {
-                    let mut unit = Unit::new(game.ids.unit, owner, kind, start.0, start.1);
+                    let id = game.ids.next_unit_id();
+                    let mut unit = Unit::new(id, owner, kind, start.0, start.1);
                     unit.moves_left = kind.stats().moves * campaign_move_fragments();
                     game.units.push(unit);
-                    game.ids.unit += 1;
                 }
             }
         }

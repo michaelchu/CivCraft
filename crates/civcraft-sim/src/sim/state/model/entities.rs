@@ -207,6 +207,104 @@ impl Production {
     }
 }
 
+/// One share of a nation's trade: the slots of `Player::rates`, of the
+/// `[science, tax, luxury]` trade split, and of the AI's cached rates. The
+/// order is Freeciv's `O_SCIENCE, O_GOLD, O_LUXURY` rate order and is part of
+/// the save layout, so the discriminants must not change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TradeShare {
+    Science = 0,
+    Tax = 1,
+    Lux = 2,
+}
+
+impl TradeShare {
+    pub const ALL: [Self; 3] = [Self::Science, Self::Tax, Self::Lux];
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+impl std::ops::Index<TradeShare> for [i32; 3] {
+    type Output = i32;
+
+    fn index(&self, share: TradeShare) -> &i32 {
+        &self[share.index()]
+    }
+}
+
+impl std::ops::IndexMut<TradeShare> for [i32; 3] {
+    fn index_mut(&mut self, share: TradeShare) -> &mut i32 {
+        &mut self[share.index()]
+    }
+}
+
+/// Slots of the six-element city output vectors (production, surplus, CM
+/// weights and minima), in Freeciv's `enum output_type_id` order.
+pub mod output_slot {
+    use super::TradeShare;
+
+    pub const FOOD: usize = 0;
+    pub const SHIELD: usize = 1;
+    pub const TRADE: usize = 2;
+    pub const GOLD: usize = 3;
+    pub const LUXURY: usize = 4;
+    pub const SCIENCE: usize = 5;
+    pub const COUNT: usize = 6;
+
+    /// The output slot a trade share is paid into.
+    pub const fn of_trade_share(share: TradeShare) -> usize {
+        match share {
+            TradeShare::Science => SCIENCE,
+            TradeShare::Tax => GOLD,
+            TradeShare::Lux => LUXURY,
+        }
+    }
+}
+
+/// A Conquests specialist. The first three are stored in `City::specialists`
+/// (whose order is part of the save layout) and the Conquests additions in
+/// `City::extra_specialists`; `index` is the governor's 0..5 specialist slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Specialist {
+    Scientist = 0,
+    Taxman = 1,
+    /// Freeciv's "Elvis".
+    Entertainer = 2,
+    Policeman = 3,
+    CivilEngineer = 4,
+}
+
+impl Specialist {
+    pub const ALL: [Self; 5] = [
+        Self::Scientist,
+        Self::Taxman,
+        Self::Entertainer,
+        Self::Policeman,
+        Self::CivilEngineer,
+    ];
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn from_index(index: usize) -> Option<Self> {
+        Self::ALL.get(index).copied()
+    }
+
+    /// The trade share a base specialist adds to (scientists science,
+    /// taxmen tax, entertainers luxury); `None` for the Conquests additions.
+    pub const fn trade_share(self) -> Option<TradeShare> {
+        match self {
+            Self::Scientist => Some(TradeShare::Science),
+            Self::Taxman => Some(TradeShare::Tax),
+            Self::Entertainer => Some(TradeShare::Lux),
+            Self::Policeman | Self::CivilEngineer => None,
+        }
+    }
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct City {
     pub id: u32,
@@ -242,24 +340,9 @@ pub struct City {
     pub(in crate::sim) protected_shields: i32,
     pub(in crate::sim) production_before_switch: Option<(Production, i32)>,
     pub buildings: Vec<Building>,
-    /// Slow-changing production-advisor results. Freeciv persists the
-    /// equivalent building/founder wants and their next evaluation turns so
-    /// loading a campaign neither causes a CPU spike nor changes AI cadence.
-    #[serde(default)]
-    pub(in crate::sim) ai_building_choice: Option<(Production, f64)>,
-    #[serde(default)]
-    pub(in crate::sim) ai_building_next: i32,
-    #[serde(default)]
-    pub(in crate::sim) ai_settlement_choice: Option<(Production, f64)>,
-    #[serde(default)]
-    pub(in crate::sim) ai_settlement_next: i32,
-    /// Per-city Freeciv-style cached domestic building tech feedback.
-    #[serde(default)]
-    pub(in crate::sim) ai_domestic_tech_wants: Option<Vec<(Tech, i32)>>,
-    #[serde(default)]
-    pub(in crate::sim) ai_domestic_tech_rates: [i32; 3],
-    #[serde(default)]
-    pub(in crate::sim) ai_domestic_tech_next: i32,
+    // The AI's stable advice for this city lives in `ai::AiState` (see
+    // `agents/advisors/city_advice.rs`); the save writes it between
+    // `buildings` and `drafts`, where it used to be a field.
     /// Turns on which citizens were drafted, while still resented.
     #[serde(default)]
     pub(in crate::sim) drafts: Vec<i32>,
@@ -313,14 +396,33 @@ impl City {
             protected_shields: 0,
             production_before_switch: None,
             buildings: Vec::new(),
-            ai_building_choice: None,
-            ai_building_next: 0,
-            ai_settlement_choice: None,
-            ai_settlement_next: 0,
-            ai_domestic_tech_wants: None,
-            ai_domestic_tech_rates: [0; 3],
-            ai_domestic_tech_next: 0,
         }
+    }
+
+    /// How many citizens work as `specialist`.
+    pub fn specialist(&self, specialist: Specialist) -> i32 {
+        let index = specialist.index();
+        match index.checked_sub(3) {
+            None => self.specialists[index],
+            Some(extra) => self.extra_specialists[extra],
+        }
+    }
+
+    pub(in crate::sim) fn specialist_mut(&mut self, specialist: Specialist) -> &mut i32 {
+        let index = specialist.index();
+        match index.checked_sub(3) {
+            None => &mut self.specialists[index],
+            Some(extra) => &mut self.extra_specialists[extra],
+        }
+    }
+
+    /// Entertainers, the specialist every unassigned citizen defaults to.
+    pub fn entertainers(&self) -> i32 {
+        self.specialist(Specialist::Entertainer)
+    }
+
+    pub(in crate::sim) fn entertainers_mut(&mut self) -> &mut i32 {
+        self.specialist_mut(Specialist::Entertainer)
     }
 
     pub(in crate::sim) fn record_culture_building(
@@ -400,10 +502,67 @@ impl Player {
     }
 }
 
-impl City {
-    /// Read-only advisor cache diagnostics for deterministic scenario checks.
-    #[cfg(any(test, feature = "scenarios"))]
-    pub fn settlement_advice_cache(&self) -> (i32, Option<(Production, f64)>) {
-        (self.ai_settlement_next, self.ai_settlement_choice)
+#[cfg(test)]
+mod slot_tests {
+    use super::{City, Specialist, TradeShare, output_slot};
+
+    /// The named slots must keep the positional layout saves and the trade
+    /// split were written with: `[science, tax, luxury]`.
+    #[test]
+    fn trade_shares_keep_the_saved_rate_order() {
+        let rates = [10, 20, 70];
+        assert_eq!(rates[TradeShare::Science], 10);
+        assert_eq!(rates[TradeShare::Tax], 20);
+        assert_eq!(rates[TradeShare::Lux], 70);
+        assert_eq!(
+            TradeShare::ALL.map(output_slot::of_trade_share),
+            [output_slot::SCIENCE, output_slot::GOLD, output_slot::LUXURY]
+        );
+        assert_eq!(
+            [
+                output_slot::FOOD,
+                output_slot::SHIELD,
+                output_slot::TRADE,
+                output_slot::GOLD,
+                output_slot::LUXURY,
+                output_slot::SCIENCE,
+            ],
+            [0, 1, 2, 3, 4, 5]
+        );
+    }
+
+    #[test]
+    fn specialists_map_onto_the_saved_arrays() {
+        let mut city = City::new(1, 0, 0, 0, "Test".into(), 1);
+        city.specialists = [1, 2, 3];
+        city.extra_specialists = [4, 5];
+        assert_eq!(
+            Specialist::ALL.map(|specialist| city.specialist(specialist)),
+            [1, 2, 3, 4, 5]
+        );
+        assert_eq!(city.entertainers(), 3);
+        for (index, specialist) in Specialist::ALL.into_iter().enumerate() {
+            assert_eq!(specialist.index(), index);
+            assert_eq!(Specialist::from_index(index), Some(specialist));
+            assert_eq!(city.specialist_count(index), city.specialist(specialist));
+        }
+        assert_eq!(Specialist::from_index(5), None);
+        assert_eq!(city.specialist_count(5), 0);
+        *city.specialist_mut(Specialist::CivilEngineer) += 1;
+        *city.entertainers_mut() -= 1;
+        assert_eq!(
+            (city.specialists, city.extra_specialists),
+            ([1, 2, 2], [4, 6])
+        );
+        assert_eq!(
+            Specialist::ALL.map(Specialist::trade_share),
+            [
+                Some(TradeShare::Science),
+                Some(TradeShare::Tax),
+                Some(TradeShare::Lux),
+                None,
+                None,
+            ]
+        );
     }
 }

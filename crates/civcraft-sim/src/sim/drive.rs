@@ -214,11 +214,11 @@ mod tests {
         world.city_population(city_id, 4, Some([0; 3]));
         Drive::reconcile_city_workers(&mut game);
         let city = game.cities()[0].clone();
-        assert_eq!(city.settlement_advice_cache().1, None);
+        assert_eq!(game.settlement_advice_cache(city.id).1, None);
 
         let choice = Drive::cached_settlement_choice(&mut game, &city, None);
         assert!(choice.is_some(), "a young empire wants another city");
-        let (next, cached) = game.cities()[0].settlement_advice_cache();
+        let (next, cached) = game.settlement_advice_cache(city.id);
         assert!(next > game.turn, "the advice is cached for later turns");
         assert_eq!(
             cached.map(|(production, _)| production),

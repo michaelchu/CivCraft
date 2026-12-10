@@ -1,10 +1,10 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
 use super::super::{
-    Building, City, CityGovernor, ClimatePressure, ClimateState, GameRng, Government,
-    GovernorSheet, MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace,
-    Spaceship, Tech, Tile, Unit, diplomacy, ferries, government, guards, list_order, notifications,
-    observed_map, religion, settlement, trade_routes,
+    Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
+    MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile,
+    Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
+    religion, settlement, trade_routes,
 };
 use super::super::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
@@ -24,7 +24,7 @@ struct SavedCore<'a> {
     map_wrap: MapWrap,
     tiles: Cow<'a, [Tile]>,
     units: Cow<'a, [Unit]>,
-    cities: Cow<'a, [City]>,
+    cities: Vec<super::city_record::SavedCity<'a>>,
     trade_routes: Cow<'a, [trade_routes::TradeRoute]>,
     completed_wonders: Cow<'a, [Building]>,
     spaceships: Cow<'a, [Spaceship]>,
@@ -111,7 +111,16 @@ impl<'a> SavedCampaign<'a> {
                 map_wrap: game.map_wrap,
                 tiles: Cow::Borrowed(&game.tiles),
                 units: Cow::Borrowed(&game.units),
-                cities: Cow::Borrowed(&game.cities),
+                cities: game
+                    .cities
+                    .iter()
+                    .map(|city| {
+                        super::city_record::SavedCity::new(
+                            city,
+                            game.ai.memory.city_advice.saved(city.id),
+                        )
+                    })
+                    .collect(),
                 trade_routes: Cow::Borrowed(&game.trade_routes),
                 completed_wonders: Cow::Borrowed(&game.completed_wonders),
                 spaceships: Cow::Borrowed(game.space_race.ships()),
@@ -140,11 +149,11 @@ impl<'a> SavedCampaign<'a> {
                 turn: game.turn,
                 year: game.year,
                 year_0_hack: game.year_0_hack,
-                next_unit_id: game.ids.unit,
-                next_city_id: game.ids.city,
+                next_unit_id: game.ids.unit_bound(),
+                next_city_id: game.ids.city_bound(),
                 rng: game.random.legacy,
                 notifications: Cow::Borrowed(&game.notifications),
-                next_notification_id: game.ids.notification,
+                next_notification_id: game.ids.notification_bound(),
                 game_over: Cow::Borrowed(&game.game_over),
                 game_result: game.game_result,
                 conquests: Cow::Borrowed(&game.conquests),
@@ -185,7 +194,20 @@ impl<'a> SavedCampaign<'a> {
     }
 
     pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
-        let Self { core, ai, world } = self;
+        let Self {
+            mut core,
+            ai,
+            world,
+        } = self;
+        let mut city_advice = super::super::advisors::CityAdvice::default();
+        let cities = std::mem::take(&mut core.cities)
+            .into_iter()
+            .map(|saved| {
+                let (city, advice) = saved.into_parts();
+                city_advice.restore(city.id, advice);
+                city
+            })
+            .collect();
         let game = Simulation {
             world_seed: core.world_seed,
             map_seed: core.map_seed,
@@ -194,7 +216,7 @@ impl<'a> SavedCampaign<'a> {
             map_wrap: core.map_wrap,
             tiles: core.tiles.into_owned(),
             units: core.units.into_owned(),
-            cities: core.cities.into_owned(),
+            cities,
             trade_routes: core.trade_routes.into_owned(),
             completed_wonders: core.completed_wonders.into_owned(),
             space_race: SpaceRace::restore(core.spaceships.into_owned(), core.apollo_completed),
@@ -216,11 +238,11 @@ impl<'a> SavedCampaign<'a> {
             turn: core.turn,
             year: core.year,
             year_0_hack: core.year_0_hack,
-            ids: Ids {
-                unit: core.next_unit_id,
-                city: core.next_city_id,
-                notification: core.next_notification_id,
-            },
+            ids: Ids::restore(
+                core.next_unit_id,
+                core.next_city_id,
+                core.next_notification_id,
+            ),
             random: RandomState {
                 legacy: core.rng,
                 native: world.native_random,
@@ -277,6 +299,7 @@ impl<'a> SavedCampaign<'a> {
                     city_bombed_turn: ai.ai_city_bombed_turn.into_owned(),
                     guard_targets: world.ai_guard_targets.into_owned(),
                     unit_guards: world.ai_unit_guards.into_owned(),
+                    city_advice,
                     ..Default::default()
                 },
                 hunter_targets: core.hunter_targets.into_iter().collect(),

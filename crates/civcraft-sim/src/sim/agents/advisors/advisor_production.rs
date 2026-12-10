@@ -32,17 +32,17 @@ impl Simulation {
 
     pub(in crate::sim) fn invalidate_stable_city_advice_for_owner(&mut self, owner: usize) {
         let mut invalidated = 0;
-        for city in &mut self.cities {
-            if city.owner != owner {
+        for city in self.cities.iter().filter(|city| city.owner == owner) {
+            let Some(memo) = self.ai.memory.city_advice.get_mut(city.id) else {
                 continue;
-            }
-            let building = city.ai_building_choice.take().is_some();
-            let settlement = city.ai_settlement_choice.take().is_some();
-            let domestic_tech = city.ai_domestic_tech_wants.take().is_some();
+            };
+            let building = memo.building_choice.take().is_some();
+            let settlement = memo.settlement_choice.take().is_some();
+            let domestic_tech = memo.domestic_tech_wants.take().is_some();
             if building || settlement || domestic_tech {
-                city.ai_building_next = self.turn;
-                city.ai_settlement_next = self.turn;
-                city.ai_domestic_tech_next = self.turn;
+                memo.building_next = self.turn;
+                memo.settlement_next = self.turn;
+                memo.domestic_tech_next = self.turn;
                 invalidated += 1;
             }
         }
@@ -57,9 +57,9 @@ impl Simulation {
         city: &City,
         wonder_city: Option<u32>,
     ) -> Option<AiBuildChoice> {
-        let cached = self.city_by_id(city.id).and_then(|current| {
-            (self.turn < current.ai_settlement_next)
-                .then_some(current.ai_settlement_choice)
+        let cached = self.city_advice(city.id).and_then(|memo| {
+            (self.turn < memo.settlement_next)
+                .then_some(memo.settlement_choice)
                 .flatten()
         });
         if let Some((production, want)) = cached
@@ -93,11 +93,10 @@ impl Simulation {
         });
         let interval = self.stable_advice_interval(city.id, 0x5345_5454_4c45);
         let turn = self.turn;
-        if let Some(index) = self.city_index_by_id(city.id) {
-            self.cities[index].ai_settlement_choice =
-                choice.map(|value| (value.production, value.want));
-            self.cities[index].ai_settlement_next = turn + interval;
-        }
+        self.update_city_advice(city.id, |memo| {
+            memo.settlement_choice = choice.map(|value| (value.production, value.want));
+            memo.settlement_next = turn + interval;
+        });
         choice.and_then(|choice| self.price_settlement_expansion(city, choice))
     }
 
@@ -182,9 +181,9 @@ impl Simulation {
                 || !matches!(production, Production::Building(building)
                 if building == Building::APOLLO_PROGRAM || buildings::spaceship_part(building).is_some())
         };
-        let cached = self.city_by_id(city.id).and_then(|current| {
-            (self.turn < current.ai_building_next)
-                .then_some(current.ai_building_choice)
+        let cached = self.city_advice(city.id).and_then(|memo| {
+            (self.turn < memo.building_next)
+                .then_some(memo.building_choice)
                 .flatten()
         });
         if let Some((production, want)) = cached
@@ -221,11 +220,10 @@ impl Simulation {
         }
         let interval = self.stable_advice_interval(city.id, 0x4255_494c_4449_4e47);
         let turn = self.turn;
-        if let Some(index) = self.city_index_by_id(city.id) {
-            self.cities[index].ai_building_choice =
-                best.map(|value| (value.production, value.want));
-            self.cities[index].ai_building_next = turn + interval;
-        }
+        self.update_city_advice(city.id, |memo| {
+            memo.building_choice = best.map(|value| (value.production, value.want));
+            memo.building_next = turn + interval;
+        });
         best
     }
 
@@ -365,7 +363,7 @@ impl Simulation {
         // advisor. An entertainer also justifies a police unit even when the
         // present assignment has already removed the city's unhappiness.
         let (_, unhappy, _) = self.city_feelings(city, self.city_forecast(city).luxury);
-        f64::from(amount.min(unhappy + city.specialists[2]) * 35)
+        f64::from(amount.min(unhappy + city.entertainers()) * 35)
     }
 
     pub(super) fn native_city_defense_danger(assessment: GuardCityAssessment, surplus: i32) -> i32 {
@@ -1245,14 +1243,12 @@ impl Simulation {
     pub(in crate::sim) fn ai_build_choice_mut(&mut self, city: &City) -> Option<AiBuildChoice> {
         let already_active = self.ai.advisor_cache.active();
         let saved_trace = std::mem::take(&mut self.trace);
-        let saved_city_advice = self.city_index_by_id(city.id).map(|index| {
-            let slot = &self.cities[index];
+        let saved_city_advice = self.city_advice(city.id).map(|memo| {
             (
-                index,
-                slot.ai_settlement_choice,
-                slot.ai_settlement_next,
-                slot.ai_building_choice,
-                slot.ai_building_next,
+                memo.settlement_choice,
+                memo.settlement_next,
+                memo.building_choice,
+                memo.building_next,
             )
         });
         if !already_active {
@@ -1267,14 +1263,13 @@ impl Simulation {
         if !already_active {
             self.end_ai_advisor_cache();
         }
-        if let Some((index, settle_choice, settle_next, build_choice, build_next)) =
-            saved_city_advice
-        {
-            let slot = &mut self.cities[index];
-            slot.ai_settlement_choice = settle_choice;
-            slot.ai_settlement_next = settle_next;
-            slot.ai_building_choice = build_choice;
-            slot.ai_building_next = build_next;
+        if let Some((settle_choice, settle_next, build_choice, build_next)) = saved_city_advice {
+            self.update_city_advice(city.id, |memo| {
+                memo.settlement_choice = settle_choice;
+                memo.settlement_next = settle_next;
+                memo.building_choice = build_choice;
+                memo.building_next = build_next;
+            });
         }
         self.trace = saved_trace;
         choice

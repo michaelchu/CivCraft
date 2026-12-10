@@ -354,11 +354,11 @@ mod tests {
     #[test]
     fn ai_culture_leader_wins_at_the_normal_turn_boundary() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        let city_name = game.create_city(1, 10, 20);
+        let city_id = game.create_city(1, 10, 20);
         let city = game
             .cities
             .iter_mut()
-            .find(|city| city.name == city_name)
+            .find(|city| city.id == city_id)
             .unwrap();
         city.history = CULTURE_VICTORY_CITY_POINTS as i32;
         game.refresh_score_snapshot();

@@ -3,6 +3,12 @@ use super::super::{Building, City, UnitKind};
 use super::{BARBARIANS, Concessions, HUMAN, Pact, Resource, Simulation, Tech, TreatyOffer};
 
 /// A deal cannot be cancelled before it has run this long.
+///
+/// Source: Civ III's minimum term for ongoing agreements (docs/DEALS.md, "Term
+/// and endings"). Neither `conquests.biq` RULE nor the Conquests Civilopedia
+/// (`GCON_Agreements`) states the number, so it is part of the AGENTS.md
+/// recorded exception "Civ III treaty clauses and espionage unlock", which
+/// names `DEAL_TURNS` as the term of every ongoing clause.
 pub const DEAL_TURNS: i32 = 20;
 
 /// One agreement's per-turn items. The arrays are indexed like

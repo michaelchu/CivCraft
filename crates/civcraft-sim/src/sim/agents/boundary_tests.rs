@@ -119,51 +119,7 @@ const AI_FILES_OUTSIDE_AGENTS: &[&str] = &[
 
 /// Deliberate direct writes: (file under `src/sim`, text the flagged statement
 /// must contain, why it stays).
-const ALLOWED: &[(&str, &str, &str)] = &[
-    // The `ai_*` slots on `City` are the AI's own stable-advice memo. They live
-    // on the record because they are saved with the city, but no rule reads or
-    // writes them; they are AI state in a world-shaped container.
-    (
-        "agents/advisors/advisor_production.rs",
-        "&mut self.cities",
-        "invalidate_stable_city_advice_for_owner clears, and ai_build_choice_mut restores after its in-place preview, the AI's advice slots on City",
-    ),
-    (
-        "agents/advisors/advisor_production.rs",
-        "ai_settlement_choice",
-        "stores the AI's settlement advice slot on City",
-    ),
-    (
-        "agents/advisors/advisor_production.rs",
-        "ai_building_choice",
-        "stores the AI's building advice slot on City",
-    ),
-    (
-        "agents/advisors/advisor_production.rs",
-        "ai_settlement_next",
-        "stores when the AI's settlement advice is next due, on City",
-    ),
-    (
-        "agents/advisors/advisor_production.rs",
-        "ai_building_next",
-        "stores when the AI's building advice is next due, on City",
-    ),
-    (
-        "agents/advisors/advisor_research.rs",
-        "ai_domestic_tech_wants",
-        "stores the AI's domestic technology wants on City",
-    ),
-    (
-        "agents/advisors/advisor_research.rs",
-        "ai_domestic_tech_rates",
-        "stores the AI's domestic technology rates on City",
-    ),
-    (
-        "agents/advisors/advisor_research.rs",
-        "ai_domestic_tech_next",
-        "stores the AI's next domestic technology review turn on City",
-    ),
-];
+const ALLOWED: &[(&str, &str, &str)] = &[];
 
 /// Replaces comments and string and char literals with spaces, keeping
 /// newlines, so delimiters and `crate::` inside them are not counted.
