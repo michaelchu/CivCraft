@@ -216,6 +216,11 @@ impl ReviewFixture<'_> {
 }
 
 impl ReviewState<'_> {
+    /// Real simulation fallout, independent of what the human currently sees.
+    pub fn tile_has_fallout(self, x: i32, y: i32) -> bool {
+        self.0.tile(x, y).fallout
+    }
+
     pub fn observed_map_valid(self, reobserved: bool) -> bool {
         let sim = self.0;
         let city = sim
