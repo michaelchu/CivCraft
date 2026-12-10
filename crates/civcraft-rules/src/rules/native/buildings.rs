@@ -41,6 +41,9 @@ pub struct NativeBuildingRule {
     pub upkeep: i32,
     #[serde(default)]
     pub culture_per_turn: i32,
+    /// BIQ BLDG `pollution`: pollution points this improvement adds to its city.
+    #[serde(default)]
+    pub pollution: i32,
     #[serde(default)]
     pub requirements: Vec<NativeBuildingRequirement>,
     #[serde(default)]
