@@ -314,9 +314,7 @@ impl Simulation {
         let direction = EIGHT_WAY_DIRS.iter().position(|&(dx, dy)| {
             self.map_wrap.eight_way_offset(guard.x, guard.y, dx, dy) == Some((actor.x, actor.y))
         });
-        if let Some(unit) = self.units.iter_mut().find(|u| u.id == id) {
-            unit.state = UnitState::Idle;
-        }
+        self.set_unit_state(id, UnitState::Idle);
         if let Some(direction) = direction {
             self.try_move_unit(id, direction);
         }
@@ -669,7 +667,7 @@ impl Simulation {
             };
             if !keep {
                 self.clear_ai_charge(id);
-                self.goto_orders.cancel(id);
+                self.cancel_goto_order(id);
             }
         }
         if !self.ai.memory.guard_targets.contains_key(&id)
@@ -684,7 +682,7 @@ impl Simulation {
                 GuardTarget::City(city) => self.city_by_id(city).map(|c| (c.x, c.y)),
             };
             if let Some(goal) = goal {
-                self.goto_orders.set(id, goal);
+                self.set_goto_order(id, goal);
             }
         }
         let Some(target) = self.ai.memory.guard_targets.get(&id).copied() else {
@@ -700,7 +698,7 @@ impl Simulation {
         if (actor.x, actor.y) != destination {
             if self.ai_goto_is_sane(&actor, destination) {
                 self.ai_guard_for_destination(id, destination.0, destination.1);
-                self.goto_orders.set(id, destination);
+                self.set_goto_order(id, destination);
                 let result = self.ai_goto_unit_checked(id, destination, GotoTask::Escort, true);
                 // dai_gothere also returns false for a living guard which
                 // has not reached the rendezvous or an adjacent tile yet.
@@ -715,7 +713,7 @@ impl Simulation {
                 }
             } else {
                 self.clear_ai_charge(id);
-                self.goto_orders.cancel(id);
+                self.cancel_goto_order(id);
                 return false;
             }
         }

@@ -4,6 +4,8 @@
 //! an order ends, so callers state intent instead of editing a map.
 use std::collections::BTreeMap;
 
+use crate::sim::Simulation;
+
 type Tile = (i32, i32);
 
 #[derive(Clone, Debug, Default)]
@@ -51,5 +53,20 @@ impl GotoOrders {
     /// Every order as `(unit, destination)`, in unit ID order.
     pub(in crate::sim) fn iter(&self) -> impl Iterator<Item = (u32, Tile)> + '_ {
         self.destinations.iter().map(|(&unit, &tile)| (unit, tile))
+    }
+}
+
+/// Rule operations on a unit's goto order. Computer players go through these
+/// instead of editing `goto_orders` (the step 5 boundary in
+/// `docs/SIM_SPLIT_PLAN.md`).
+impl Simulation {
+    /// Orders a unit to travel to `destination`, replacing any earlier order.
+    pub(in crate::sim) fn set_goto_order(&mut self, unit: u32, destination: Tile) {
+        self.goto_orders.set(unit, destination);
+    }
+
+    /// Ends a unit's goto order, if it has one.
+    pub(in crate::sim) fn cancel_goto_order(&mut self, unit: u32) {
+        self.goto_orders.cancel(unit);
     }
 }

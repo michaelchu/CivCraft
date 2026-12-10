@@ -57,6 +57,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Impact:** High | **Effort:** Medium (Small for `ui_review` & nested `UiAction` sub-enums; Large for `Simulation`/`Game` decomposition)
 - **Status (2026-12-09, Batch 3):** Partial for `Simulation`. `d8ce2adb` makes every `Simulation` field private: scenarios and the headless runner use `world_seed()`, `map_seed()`, `civilization_count()`, `game_rules()`, `map_wrap()` and `trace()`/`trace_mut()`/`set_trace()`. `5bdae49d` is the first split step (the root keeps only wiring, the struct, its constructor and accessors). The remaining steps (owned sub-states, subsystem folders, a read-only `WorldView` for the AI, then crates) are in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md). `UiAction` and `Game` were not touched in this batch.
 - **Status (2026-12-09, Batch 4):** Client part done (`2ba91326`). `2fd1cc08` had already folded the `perform_*_action` chain into one `dispatch_action` match with no wildcard arm, so a new `UiAction` variant already fails to compile until handled; nested sub-enums were not added (they would rewrite ~670 `UiAction::` sites for no extra checking). `ui_review.rs` already used named `scenes::` constants; this batch replaces the last raw scene indices (`13`, `14 | 15`, `31 | 32`, `13..=15`) in `src/desktop/review.rs` with those constants. `Simulation`/`Game` decomposition remains open.
+- **Status (2026-12-09, step 5):** Done for the AI boundary inside `civcraft-sim` (`c1bfd3dd`..`7e6dc54f`): AI world writes go through named rule methods, `agents::turn` is the turn-to-AI entry point, `agents/boundary_tests.rs` enforces it, reports and saves unchanged. Left: the AI's advice slots on `City`, core's back edges into `self.ai.*`, the governor's own state; see [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md) "Step 5 results". `Game` decomposition remains open.
 
 #### A2. Oversized modules (>1,000 LOC) and flat directory sprawl
 - **Locations:**
@@ -369,7 +370,7 @@ Split plan outcome: steps 0 (baselines) and 2 (eleven group folders; the `sim/` 
 
 Still open after the split plan:
 
-- **A1:** the plan's step 5 (an explicit AI boundary inside the crate; optional) and the `Game` decomposition (`src/client.rs`, 32 fields).
+- **A1:** the `Game` decomposition (`src/client.rs`, 32 fields).
 - **C1:** `client_views` and `ui_review` stay in the sim crate by decision; no display text remains to move except what the plan's Step 3 notes list.
 - **C2:** the crate-wide `allow(dead_code)` stays (the desktop views did not leave the crate).
 - **D9:** no crate split; compile time is unchanged by decision.

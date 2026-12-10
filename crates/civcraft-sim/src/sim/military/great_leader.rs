@@ -2,9 +2,10 @@
 //! combat by killing. See `docs/superpowers/specs/2026-11-17-great-leader-design.md`.
 
 use super::{
-    BARBARIANS, Building, HUMAN, Simulation, Tech, Unit, UnitKind, lifecycle, military_observation,
-    veterancy,
+    BARBARIANS, Building, City, HUMAN, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
+    military_observation, veterancy,
 };
+use crate::rules::Genus;
 use crate::rules::engine_rules::GreatLeaderSettings;
 
 impl Simulation {
@@ -281,6 +282,169 @@ impl Simulation {
         if !lost.is_empty() {
             self.remove_units_with_cargo_because(lost, lifecycle::UnitRemoval::CityLost);
         }
+    }
+}
+
+/// Great Leader commands: forming an Army and completing production. The
+/// Leader AI (path search and target choice) stays in `agents/leaders.rs`.
+impl Simulation {
+    /// A combat-earned Great Leader can form an Army in an owned city,
+    /// provided the empire can support another one (one Army per four cities).
+    pub fn can_form_army(&self, unit: &Unit) -> bool {
+        unit.kind == UnitKind::Leader
+            && !unit.scientific
+            && unit.moves_left > 0
+            && unit.transport.is_none()
+            && self
+                .cities
+                .iter()
+                .any(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))
+            && self
+                .cities
+                .iter()
+                .filter(|city| city.owner == unit.owner)
+                .count()
+                / crate::rules::engine_rules::GreatLeaderSettings::campaign().cities_per_army
+                > self
+                    .units
+                    .iter()
+                    .filter(|army| army.owner == unit.owner && army.kind == UnitKind::Army)
+                    .count()
+    }
+
+    pub(in crate::sim) fn form_army(&mut self, unit_id: u32) -> bool {
+        let Some(leader) = self
+            .unit_by_id(unit_id)
+            .filter(|unit| self.can_form_army(unit))
+            .cloned()
+        else {
+            return false;
+        };
+        let city_id = self
+            .cities
+            .iter()
+            .find(|city| city.owner == leader.owner && (city.x, city.y) == (leader.x, leader.y))
+            .unwrap()
+            .id;
+        self.remove_units_with_cargo_because(vec![unit_id], lifecycle::UnitRemoval::Expended);
+        let army_id = self.spawn_unit_with_origin(
+            leader.owner,
+            UnitKind::Army,
+            leader.x,
+            leader.y,
+            lifecycle::UnitOrigin::ArmyFormed {
+                leader_id: unit_id,
+                city_id,
+            },
+        );
+        assert!(
+            self.settle_formed_army(army_id, city_id, leader.moves_left),
+            "army exists"
+        );
+        if leader.owner == HUMAN {
+            self.add_event("A Great Leader formed an Army.");
+        }
+        if self.trace.wants::<military_observation::LeaderEvent>() {
+            let capacity = self
+                .unit_by_id(army_id)
+                .map(|army| self.unit_transport_capacity(army));
+            self.trace_leader_event(military_observation::LeaderEvent {
+                owner: leader.owner,
+                action: "formed_army",
+                unit_id: Some(unit_id),
+                leader_id: Some(unit_id),
+                army_id: Some(army_id),
+                city_id: Some(city_id),
+                kind: Some(UnitKind::Army.name()),
+                building: None,
+                attacked: None,
+                denominator: None,
+                heroic_epic: None,
+                shields_saved: None,
+                can_form_army: Some(true),
+                members_now: Some(0),
+                capacity,
+            });
+        }
+        true
+    }
+
+    /// Whether a Great Leader may complete `city`'s current production: it must
+    /// be in its owner's city, and that city must be building an improvement,
+    /// small wonder or (for a Scientific Leader) Great Wonder it can legally build. Coinage, spaceship
+    /// parts and units are excluded, and so is production already completed or
+    /// bought this turn.
+    pub fn can_complete_production(&self, unit: &Unit, city: &City) -> bool {
+        unit.kind == UnitKind::Leader
+            && unit.moves_left > 0
+            && unit.owner == city.owner
+            && (unit.x, unit.y) == (city.x, city.y)
+            && self.leader_can_complete_in(unit, city)
+    }
+
+    /// Whether `leader` may complete the city's current production. Any Leader
+    /// finishes improvements and Small Wonders; only a Scientific Great Leader
+    /// finishes Great Wonders (Conquests: military leaders no longer can).
+    pub(in crate::sim) fn leader_can_complete_in(&self, leader: &Unit, city: &City) -> bool {
+        !city.bought_production
+            && matches!(city.production, Production::Building(building)
+            if match building.data().genus {
+                Genus::Improvement | Genus::SmallWonder => true,
+                Genus::GreatWonder => leader.scientific,
+                _ => false,
+            })
+            && self.can_produce(city, city.production)
+            && city.shields < self.production_cost(city.owner, city.production)
+    }
+
+    /// Sets the city's stock to the item's cost and consumes the Leader. The
+    /// production is then locked for the turn exactly as a purchase locks it,
+    /// so the stock cannot be moved to a different item.
+    pub(in crate::sim) fn complete_production(&mut self, unit_id: u32, city_id: u32) -> bool {
+        let Some(unit) = self.unit_by_id(unit_id).cloned() else {
+            return false;
+        };
+        let Some(city_index) = self
+            .cities
+            .iter()
+            .position(|city| city.id == city_id && self.can_complete_production(&unit, city))
+        else {
+            return false;
+        };
+        let can_form_army = self.can_form_army(&unit);
+        let target = &self.cities[city_index];
+        let needed = self.production_cost(target.owner, target.production);
+        let city = &mut self.cities[city_index];
+        let shields_saved = (needed - city.shields).max(0);
+        let building = match city.production {
+            Production::Building(building) => Some(building.data().name),
+            Production::Unit(_) => None,
+        };
+        city.shields = needed;
+        city.bought_production = true;
+        let city_name = city.name.clone();
+        self.remove_units_with_cargo_because(vec![unit_id], lifecycle::UnitRemoval::Expended);
+        self.add_event(format!("A Leader completed production in {city_name}."));
+        if self.trace.wants::<military_observation::LeaderEvent>() {
+            self.trace_leader_event(military_observation::LeaderEvent {
+                owner: unit.owner,
+                action: "rushed_building",
+                unit_id: Some(unit_id),
+                leader_id: Some(unit_id),
+                army_id: None,
+                city_id: Some(city_id),
+                kind: None,
+                building,
+                attacked: None,
+                denominator: None,
+                heroic_epic: None,
+                shields_saved: Some(shields_saved),
+                can_form_army: Some(can_form_army),
+                members_now: None,
+                capacity: None,
+            });
+        }
+        true
     }
 }
 

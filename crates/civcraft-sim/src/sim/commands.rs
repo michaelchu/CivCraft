@@ -253,7 +253,7 @@ impl Simulation {
                     unit.state = UnitState::Idle;
                 }
                 if now_automated && has_moves {
-                    self.run_automated_unit(id);
+                    super::agents::turn::run_automated_unit(self, id);
                 }
                 true
             }

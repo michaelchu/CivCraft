@@ -192,7 +192,7 @@ impl Simulation {
             return Production::Unit(UnitKind::Warrior);
         };
         if self.players[owner].ai {
-            if let Some(choice) = self.ai_build_choice_mut(&city) {
+            if let Some(choice) = super::super::agents::turn::build_advice(self, &city) {
                 return choice.production;
             }
         } else {

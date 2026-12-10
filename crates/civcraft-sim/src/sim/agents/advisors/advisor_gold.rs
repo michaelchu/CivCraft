@@ -456,9 +456,7 @@ impl Simulation {
             .diplomacy
             .gold_promised(owner)
             .min(self.players[owner].gold.max(0));
-        self.players[owner].gold -= held;
-        self.spend_ai_free_gold(owner, choices);
-        self.players[owner].gold += held;
+        self.with_gold_held(owner, held, |sim| sim.spend_ai_free_gold(owner, choices));
     }
 
     fn spend_ai_free_gold(

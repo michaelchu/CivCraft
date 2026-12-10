@@ -28,6 +28,28 @@ pub(in crate::sim) fn requirement_resource(id: usize) -> Option<Resource> {
 }
 
 impl Simulation {
+    /// Runs `evaluate` with `building` added to the city at `city_index` (and
+    /// to the completed wonders, for a great wonder), then takes it out again.
+    /// The advisor values an option this way instead of cloning the world; no
+    /// completion callback or random draw runs.
+    pub(in crate::sim) fn with_hypothetical_building<R>(
+        &mut self,
+        city_index: usize,
+        building: Building,
+        evaluate: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.cities[city_index].buildings.push(building);
+        if building.data().genus == Genus::GreatWonder {
+            self.completed_wonders.push(building);
+        }
+        let result = evaluate(self);
+        self.cities[city_index].buildings.pop();
+        if building.data().genus == Genus::GreatWonder {
+            self.completed_wonders.pop();
+        }
+        result
+    }
+
     pub(crate) fn great_wonder_available(&self, building: Building) -> bool {
         building.data().genus == Genus::GreatWonder && !self.completed_wonders.contains(&building)
     }

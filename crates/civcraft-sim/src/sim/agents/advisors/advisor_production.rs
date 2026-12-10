@@ -300,6 +300,8 @@ impl Simulation {
 
     #[cfg(test)]
     pub(super) fn worker_production_choice(&self, city: &City) -> Option<(UnitKind, f64)> {
+        // Whole-world clone on purpose: a test-only preview. The runtime path is
+        // `worker_production_choice_in_place` (step 5, SIM_SPLIT_PLAN.md).
         let mut preview = self.clone();
         preview.worker_production_choice_in_place(city, &mut Default::default())
     }
@@ -1215,6 +1217,9 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn ai_build_choice(&self, city: &City) -> Option<AiBuildChoice> {
+        // Whole-world clone on purpose: a test-only preview. The runtime path is
+        // `ai_build_choice_mut`, which evaluates in place and restores the city's
+        // advice slots and the trace (step 5, SIM_SPLIT_PLAN.md).
         let mut preview = self.clone();
         // City-turn production completion can request advice outside the
         // owner's normal last-activities pass. Give that isolated preview the

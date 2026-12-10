@@ -254,6 +254,25 @@ impl Simulation {
         valid
     }
 
+    /// Runs `spend` with `held` gold set aside from the treasury, then puts it back.
+    pub(in crate::sim) fn with_gold_held<R>(
+        &mut self,
+        owner: usize,
+        held: i32,
+        spend: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.players[owner].gold -= held;
+        let result = spend(self);
+        self.players[owner].gold += held;
+        result
+    }
+
+    /// Stores the rates a computer player's funding decision chose. The funding
+    /// policy bounds them already, so unlike `set_rates` they are not re-checked.
+    pub(in crate::sim) fn apply_funded_rates(&mut self, owner: usize, rates: [i32; 3]) {
+        self.players[owner].rates = rates;
+    }
+
     pub(crate) fn city_trade(&self, city: &City, trade: i32) -> [i32; 3] {
         self.split_city_trade(city, trade, self.players[city.owner].rates)
     }

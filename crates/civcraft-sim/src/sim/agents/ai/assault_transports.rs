@@ -231,7 +231,7 @@ impl Simulation {
             };
             assigned.insert(boat.id);
             assigned.extend(plan.troops.iter().copied());
-            self.goto_orders.set(boat.id, plan.position);
+            self.set_goto_order(boat.id, plan.position);
             self.ai_goto_unit(boat.id, plan.position, GotoTask::None);
             if let Some(staged) = self
                 .units
@@ -241,13 +241,10 @@ impl Simulation {
             {
                 for id in plan.troops {
                     if self.board_specific_ship(id, boat.id) {
-                        let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
-                        if unit.home_city.is_none() {
-                            unit.home_city = Some(plan.port);
-                        }
+                        assert!(self.adopt_unit_home_city(id, plan.port), "troop exists");
                         if let Some(destination) = plan.reinforcement {
-                            self.goto_orders.set(id, destination);
-                            self.goto_orders.set(boat.id, destination);
+                            self.set_goto_order(id, destination);
+                            self.set_goto_order(boat.id, destination);
                             self.ai.memory.ground_targets.remove(&id);
                         }
                     }
@@ -327,7 +324,7 @@ impl Simulation {
             .any(|city| (city.x, city.y) == destination)
         {
             for id in passengers {
-                self.goto_orders.cancel(id);
+                self.cancel_goto_order(id);
             }
             return false;
         }
@@ -339,11 +336,11 @@ impl Simulation {
         {
             for id in passengers {
                 if self.board_or_deboard(id) {
-                    self.goto_orders.cancel(id);
+                    self.cancel_goto_order(id);
                 }
             }
             if self.cargo_count(boat.id) == 0 {
-                self.goto_orders.cancel(boat.id);
+                self.cancel_goto_order(boat.id);
             }
         }
         true
@@ -550,7 +547,7 @@ impl Simulation {
                     break;
                 }
                 if sim.board_specific_ship(troop_id, boat_id) {
-                    sim.goto_orders.cancel(troop_id);
+                    sim.cancel_goto_order(troop_id);
                 }
             }
         };
@@ -568,7 +565,7 @@ impl Simulation {
 
         if !attacking {
             if offensive_cargo.is_empty() && (boat.x, boat.y) != port {
-                self.goto_orders.set(boat.id, port);
+                self.set_goto_order(boat.id, port);
                 self.ai_goto_unit(boat.id, port, GotoTask::None);
                 board_at_port(self, boat.id);
                 offensive_cargo = self
@@ -588,7 +585,7 @@ impl Simulation {
             let ready_to_stage = !offensive_cargo.is_empty()
                 && (full || offensive_cargo.len() >= 2 || (current_boat.x, current_boat.y) != port);
             if ready_to_stage && (current_boat.x, current_boat.y) != objective.staging {
-                self.goto_orders.set(boat.id, objective.staging);
+                self.set_goto_order(boat.id, objective.staging);
                 self.ai_goto_unit(boat.id, objective.staging, GotoTask::None);
             }
             return true;
@@ -596,7 +593,7 @@ impl Simulation {
 
         if offensive_cargo.is_empty() {
             if (boat.x, boat.y) != port {
-                self.goto_orders.set(boat.id, port);
+                self.set_goto_order(boat.id, port);
                 self.ai_goto_unit(boat.id, port, GotoTask::None);
                 board_at_port(self, boat.id);
                 offensive_cargo = self
@@ -647,7 +644,7 @@ impl Simulation {
                         .is_some_and(|unit| Self::can_join_ground_offensive(unit.kind))
                     {
                         self.ai.memory.ground_targets.insert(id, objective.city);
-                        self.goto_orders.set(id, goal);
+                        self.set_goto_order(id, goal);
                     }
                 }
             }

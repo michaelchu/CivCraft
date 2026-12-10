@@ -199,6 +199,20 @@ pub(in crate::sim) struct ObservedMap {
 }
 
 impl Simulation {
+    /// Defers visibility refreshes while a computer player walks a path;
+    /// `end_visibility_batch` restores the enclosing batch state.
+    pub(in crate::sim) fn begin_visibility_batch(
+        &mut self,
+        defer: bool,
+    ) -> refresh::VisibilityBatch {
+        self.visibility_refresh.begin_batch(defer)
+    }
+
+    /// Ends a batch; true when the caller must flush the deferred refresh.
+    pub(in crate::sim) fn end_visibility_batch(&mut self, batch: refresh::VisibilityBatch) -> bool {
+        self.visibility_refresh.end_batch(batch)
+    }
+
     pub(crate) fn reveals_cities(&self, owner: usize) -> bool {
         self.effect_value_for_player(owner, EffectKind::RevealCities) > 0
     }

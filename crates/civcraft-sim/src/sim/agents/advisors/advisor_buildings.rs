@@ -398,26 +398,21 @@ impl Simulation {
         // daicity.c:base_want adds the building, recomputes outputs in its
         // entire effect range, and restores it. Mutating in place avoids
         // cloning the entire Simulation while preserving exact live state.
-        self.cities[city_index].buildings.push(building);
-        if building.data().genus == Genus::GreatWonder {
-            self.completed_wonders.push(building);
-        }
-        let mut want = 0.0;
-        for (&idx, &baseline) in owned_indices.iter().zip(baseline_outputs) {
-            want += self.advisor_city_output_exact(&self.cities[idx], None) - baseline;
-        }
-        // Reference Move_Bonus uses the number of affected units. Compare the
-        // actual rules-driven allowances instead of assigning a fixed ship bonus.
-        let move_bonus = baseline_move_rates
-            .iter()
-            .filter(|&&(u_idx, base_rate)| self.unit_move_rate(&self.units[u_idx]) > base_rate)
-            .count() as f64;
-        // Remove the exact hypothetical addition; no completion callbacks or
-        // random draws run while evaluating an option.
-        self.cities[city_index].buildings.pop();
-        if building.data().genus == Genus::GreatWonder {
-            self.completed_wonders.pop();
-        }
+        // The building is removed again after the closure; no completion
+        // callbacks or random draws run while evaluating an option.
+        let (mut want, move_bonus) = self.with_hypothetical_building(city_index, building, |sim| {
+            let mut want = 0.0;
+            for (&idx, &baseline) in owned_indices.iter().zip(baseline_outputs) {
+                want += sim.advisor_city_output_exact(&sim.cities[idx], None) - baseline;
+            }
+            // Reference Move_Bonus uses the number of affected units. Compare the
+            // actual rules-driven allowances instead of assigning a fixed ship bonus.
+            let move_bonus = baseline_move_rates
+                .iter()
+                .filter(|&&(u_idx, base_rate)| sim.unit_move_rate(&sim.units[u_idx]) > base_rate)
+                .count() as f64;
+            (want, move_bonus)
+        });
         let count = owned_indices.len() as i32;
         want += self.building_happiness_want(city, building);
         let owned_units = || self.units_owned_by(city.owner);

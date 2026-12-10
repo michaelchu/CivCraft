@@ -29,6 +29,16 @@ pub(in crate::sim) struct CitySiteSearchContext<'a> {
 }
 
 impl Simulation {
+    /// Starts a founder-planning pass: settlement maps are cached until
+    /// `end_founder_phase`, even outside the advisor cache.
+    pub(in crate::sim) fn begin_founder_phase(&mut self) {
+        self.founder_phase = true;
+    }
+
+    pub(in crate::sim) fn end_founder_phase(&mut self) {
+        self.founder_phase = false;
+    }
+
     pub(in crate::sim) fn advisor_city_site_result_with_threat_map(
         &self,
         founder: &Unit,

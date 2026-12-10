@@ -387,8 +387,7 @@ impl Simulation {
             if relation.offer_after > self.turn || relation.offer.is_some() {
                 continue;
             }
-            self.diplomacy.relations.get_mut(&key).unwrap().offer_after =
-                self.turn.saturating_add(policy().cadence_turns);
+            self.schedule_trade_review(key, self.turn.saturating_add(policy().cadence_turns));
             if self.advance_need_negotiation(owner, other, false) || self.at_war(owner, other) {
                 continue;
             }

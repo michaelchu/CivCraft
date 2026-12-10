@@ -603,11 +603,9 @@ impl Simulation {
         let Some(path) = reconstruct_path(&routes.previous, start, cursor) else {
             return;
         };
-        if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
-            actor.state = UnitState::Idle;
-        }
+        self.set_unit_state(id, UnitState::Idle);
         let _profile = profiler.scope("exploration.follow_goal.steps");
-        let visibility_batch = self.visibility_refresh.begin_batch(unit.owner != HUMAN);
+        let visibility_batch = self.begin_visibility_batch(unit.owner != HUMAN);
         for (dx, dy) in path {
             let Some(actor) = self.unit_by_id(id).cloned() else {
                 break;
@@ -647,14 +645,12 @@ impl Simulation {
                 break;
             }
         }
-        if self.visibility_refresh.end_batch(visibility_batch) {
+        if self.end_visibility_batch(visibility_batch) {
             let _profile = profiler.scope("exploration.follow_goal.flush_visibility");
             self.flush_deferred_visibility();
         }
         // adv_follow_path restores the caller's activity after temporary GOTO.
-        if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
-            actor.state = unit.state;
-        }
+        self.set_unit_state(id, unit.state);
     }
 
     pub(in crate::sim) fn run_idle_ai_ferry(&mut self, id: u32) {
@@ -720,7 +716,7 @@ impl Simulation {
             };
             // autoexplorer.c:explorer_goto sets this before the temporary
             // adv_follow_path activity, which restores this same destination.
-            self.goto_orders.set(id, goal);
+            self.set_goto_order(id, goal);
             self.follow_explorer_goal(&unit, goal);
             let Some(actor) = self.unit_by_id(id) else {
                 return ExploreResult::Dead;

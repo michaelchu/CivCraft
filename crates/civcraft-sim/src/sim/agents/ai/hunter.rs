@@ -86,6 +86,8 @@ impl Simulation {
 
     #[cfg(test)]
     pub(crate) fn normal_hunter_production_test(&self) -> (bool, bool, bool) {
+        // Whole-world clone on purpose: a test-only fixture that spawns units and
+        // runs production checks on a private copy (step 5, SIM_SPLIT_PLAN.md).
         let mut game = self.clone();
         let (port, target) = game.hunter_production_fixture();
         let city = game.city_by_id(port).unwrap().clone();
@@ -109,6 +111,8 @@ impl Simulation {
     #[allow(dead_code)]
     pub(crate) fn native_hunter_tactics_test(&self) -> (bool, bool, bool, bool) {
         use crate::sim::unit_catalog::UnitFlag;
+        // Whole-world clone on purpose: a test-only fixture that rewrites units,
+        // cities and terrain on a private copy (step 5, SIM_SPLIT_PLAN.md).
         let mut sim = self.clone();
         sim.units.clear();
         sim.cities.clear();
@@ -171,6 +175,7 @@ impl Simulation {
                 .iter()
                 .any(|u| u.id == hunter_id && (u.x, u.y) != start);
 
+        // Same test-only fixture, a second private copy for the Leader stack.
         let mut stack = self.clone();
         stack.units.clear();
         stack.cities.clear();
@@ -191,6 +196,7 @@ impl Simulation {
                     * 9
                     + cost;
 
+        // Same test-only fixture, a third copy to compare movement rates.
         let mut speed = sim.clone();
         let target = speed.spawn_unit(HUMAN, UnitKind::Cavalry, far.0, far.1);
         let mut fast = speed.units.iter().find(|u| u.id == target).unwrap().clone();
@@ -256,14 +262,14 @@ impl Simulation {
     ) -> i32 {
         let Some((target, x, y)) = self.hunter_target(hunter, claimed) else {
             if self.ai.hunter_targets.remove(&hunter.id).is_some() {
-                self.goto_orders.cancel(hunter.id);
+                self.cancel_goto_order(hunter.id);
             }
             return 0;
         };
         self.ai.hunter_targets.insert(hunter.id, target);
         claimed.insert(target);
         self.clear_ai_charge(hunter.id);
-        self.goto_orders.set(hunter.id, (x, y));
+        self.set_goto_order(hunter.id, (x, y));
         // dai_unit_new_task(AIUNIT_HUNTER) grabs eligible missiles in native
         // tile-list order wherever the hunt begins, not only in a home port.
         let missiles: Vec<_> = self
@@ -294,7 +300,7 @@ impl Simulation {
         }
         if !self.units.iter().any(|unit| unit.id == target) {
             self.ai.hunter_targets.remove(&hunter.id);
-            self.goto_orders.cancel(hunter.id);
+            self.cancel_goto_order(hunter.id);
             claimed.remove(&target);
             return -1;
         }

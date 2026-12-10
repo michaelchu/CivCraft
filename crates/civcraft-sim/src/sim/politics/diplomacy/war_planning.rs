@@ -700,13 +700,7 @@ impl Simulation {
                         .unwrap_or(0)
                         == 0
                     {
-                        let side = usize::from(owner > target);
-                        let relation = self
-                            .diplomacy
-                            .relations
-                            .get_mut(&Self::relation_key(owner, target))
-                            .unwrap();
-                        relation.trust[side] = (relation.trust[side] - 1000).max(-10_000);
+                        self.lower_trust(owner, target, 1000, -10_000);
                         let delay = 10 + self.rand_below(6);
                         self.ai.memory.space_warnings.insert((owner, target), delay);
                         if target == HUMAN {
@@ -948,15 +942,7 @@ impl Simulation {
                 return;
             }
         }
-        let relation = self
-            .diplomacy
-            .relations
-            .get_mut(&Self::relation_key(owner, target))
-            .unwrap();
-        let trust = &mut relation.trust[usize::from(owner > target)];
-        let love = *trust / 10;
-        *trust = (if love > 0 { -1 } else { love } - 125) * 10;
-        relation.offer = None;
+        self.reset_trust_for_declared_war(owner, target);
         self.trace_diplomacy(
             owner,
             target,

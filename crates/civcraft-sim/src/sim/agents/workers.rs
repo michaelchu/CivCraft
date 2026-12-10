@@ -278,7 +278,7 @@ impl Simulation {
                         .eight_way_offset(x, y, dx, dy)
                         .expect("planned step is real")
                 });
-                self.goto_orders.set(actor.id, destination);
+                self.set_goto_order(actor.id, destination);
             }
             self.follow_grid_path(actor.id, path);
         }
@@ -298,7 +298,7 @@ impl Simulation {
             state.orders.remove(&id);
             state.reservations.retain(|_, (worker, _)| *worker != id);
             self.ai.memory.worker_tasks.remove(&id);
-            self.goto_orders.cancel(id);
+            self.cancel_goto_order(id);
             return;
         }
         if actor.transport.is_some() {
@@ -308,21 +308,17 @@ impl Simulation {
             if self.worker_safe_tile(actor.owner, actor.x, actor.y) {
                 return;
             }
-            self.units
-                .iter_mut()
-                .find(|u| u.id == id)
-                .unwrap()
-                .clear_work();
+            assert!(self.clear_unit_work(id), "worker exists");
             actor.clear_work();
         }
         if actor.state == UnitState::Sentry {
-            self.units.iter_mut().find(|u| u.id == id).unwrap().state = UnitState::Idle;
+            assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         if matches!(actor.state, UnitState::Fortifying | UnitState::Fortified) {
             if self.worker_safe_tile(actor.owner, actor.x, actor.y) {
                 return;
             }
-            self.units.iter_mut().find(|u| u.id == id).unwrap().state = UnitState::Idle;
+            assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         let Some(plan) = self.worker_plan(&actor, state, requests) else {
             if self.players[actor.owner].ai && depth == 0 {
@@ -330,21 +326,19 @@ impl Simulation {
                 // displaced FindWork callback: no seek-shelter here.
                 if actor.kind.stats().can_found {
                     self.ai.memory.worker_tasks.remove(&id);
-                    self.goto_orders.cancel(id);
+                    self.cancel_goto_order(id);
                     if matches!(self.ai_guard_state(id), guards::GuardState::Assigned(_)) {
                         self.clear_ai_guard(id);
                     }
                 } else if self.ai.memory.worker_tasks.insert(id) {
-                    self.goto_orders.cancel(id); // first AUTO task, NULL target
+                    self.cancel_goto_order(id); // first AUTO task, NULL target
                 }
             } else {
                 if actor.automated && actor.owner == HUMAN {
                     // An automated worker with no terrain work ends its
                     // automation, so it becomes Ready for the player.
-                    if let Some(live) = self.units.iter_mut().find(|u| u.id == id) {
-                        live.automated = false;
-                    }
-                    self.goto_orders.cancel(id);
+                    self.end_unit_automation(id);
+                    self.cancel_goto_order(id);
                 }
                 self.worker_shelter(&actor);
             }
@@ -352,9 +346,9 @@ impl Simulation {
         };
         if self.ai.memory.worker_tasks.insert(id) {
             if actor.owner == HUMAN && plan.request.is_some() {
-                self.goto_orders.cancel(id); // native generic request's best_tile is NULL
+                self.cancel_goto_order(id); // native generic request's best_tile is NULL
             } else {
-                self.goto_orders.set(id, plan.destination);
+                self.set_goto_order(id, plan.destination);
             }
         }
         state.reservations.retain(|_, (worker, _)| *worker != id);
@@ -366,7 +360,7 @@ impl Simulation {
         state.orders.insert(id, (plan.destination, plan.activity));
         if let Some(displaced) = displaced {
             state.orders.remove(&displaced);
-            self.goto_orders.cancel(displaced); // native clears goto before FindWork recursion
+            self.cancel_goto_order(displaced); // native clears goto before FindWork recursion
             self.run_worker(displaced, state, requests, depth + 1);
             if state.orders.get(&id) != Some(&(plan.destination, plan.activity))
                 || self
@@ -411,7 +405,7 @@ impl Simulation {
             .map(|u| u.id)
             .collect();
         let mut state = WorkMap::default();
-        self.founder_phase = true;
+        self.begin_founder_phase();
         let mut city_count = self.cities.len();
         for &id in &workers {
             if self.cities.len() != city_count {
@@ -451,7 +445,7 @@ impl Simulation {
             }
             self.run_worker(id, &mut state, requests, 0);
         }
-        self.founder_phase = false;
+        self.end_founder_phase();
         self.clear_founder_phase_maps();
         workers.into_iter().collect()
     }

@@ -169,7 +169,7 @@ impl Simulation {
                     self.ai.memory.settlement_targets.remove(&id);
                     self.ai.hunter_targets.remove(&id);
                     self.ai.memory.worker_tasks.remove(&id);
-                    self.goto_orders.cancel(id);
+                    self.cancel_goto_order(id);
                     self.release_ai_ferry(id);
                     let passenger =
                         self.ai
@@ -214,7 +214,7 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
-        self.goto_orders.set(id, home);
+        self.set_goto_order(id, home);
         if (unit.x, unit.y) != home && unit.moves_left > 0 {
             self.ai_goto_unit(id, home, GotoTask::Defend);
         }
@@ -522,7 +522,7 @@ impl Simulation {
                     .unit_by_id(id)
                     .and_then(|u| self.city_at(u.x, u.y))
                     .map(|c| c.id);
-                self.goto_orders.set(id, target);
+                self.set_goto_order(id, target);
                 self.ai_guard_for_destination(id, target.0, target.1);
                 if self.ai_goto_unit(id, target, GotoTask::Defend).moved {
                     dispatched.insert(id);

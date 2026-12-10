@@ -1,8 +1,68 @@
 //! Unit creation, loss, capture, and state cleanup.
 
-use super::{City, Simulation, Unit, UnitKind, ferries, lifecycle};
+use super::{City, Simulation, Unit, UnitKind, UnitState, ferries, lifecycle};
 
+/// Unit-record edits that computer players make. The step 5 boundary in
+/// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` from writing `units` directly. Each
+/// returns whether the unit exists; callers that required it assert that.
 impl Simulation {
+    pub(in crate::sim) fn set_unit_state(&mut self, id: u32, state: UnitState) -> bool {
+        self.units
+            .iter_mut()
+            .find(|unit| unit.id == id)
+            .map(|unit| unit.state = state)
+            .is_some()
+    }
+
+    /// Ends a unit's automation, so it becomes Ready for its owner.
+    pub(in crate::sim) fn end_unit_automation(&mut self, id: u32) -> bool {
+        self.units
+            .iter_mut()
+            .find(|unit| unit.id == id)
+            .map(|unit| unit.automated = false)
+            .is_some()
+    }
+
+    pub(in crate::sim) fn clear_unit_work(&mut self, id: u32) -> bool {
+        self.units
+            .iter_mut()
+            .find(|unit| unit.id == id)
+            .map(Unit::clear_work)
+            .is_some()
+    }
+
+    /// Gives a unit with no home city `city` as its home.
+    pub(in crate::sim) fn adopt_unit_home_city(&mut self, id: u32, city: u32) -> bool {
+        self.units
+            .iter_mut()
+            .find(|unit| unit.id == id)
+            .map(|unit| {
+                if unit.home_city.is_none() {
+                    unit.home_city = Some(city);
+                }
+            })
+            .is_some()
+    }
+
+    /// Homes a freshly formed Army in its city; it keeps no more movement
+    /// than the Leader that formed it had left.
+    pub(in crate::sim) fn settle_formed_army(
+        &mut self,
+        army_id: u32,
+        city_id: u32,
+        leader_moves_left: i32,
+    ) -> bool {
+        self.units
+            .iter_mut()
+            .find(|unit| unit.id == army_id)
+            .map(|army| {
+                army.home_city = Some(city_id);
+                army.home_order = army_id;
+                army.moves_left = army.moves_left.min(leader_moves_left);
+            })
+            .is_some()
+    }
+
     pub(in crate::sim) fn prune_unit_ai_state(&mut self) {
         let ids: std::collections::BTreeSet<_> = self
             .ai
