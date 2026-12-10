@@ -440,7 +440,7 @@ mod tests {
     fn assert_government_runtimes_pass_at_seed(seed: u64) {
         for (scenario, turns) in [
             ("government-situation-war", 8),
-            ("government-situation-peace", 8),
+            ("government-situation-peace", 12),
             ("government-situation-cycle", 24),
             ("government-situation-disorder", 4),
             ("government-situation-locked", 6),

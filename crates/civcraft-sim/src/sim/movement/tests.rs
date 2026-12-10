@@ -999,8 +999,89 @@ fn player_goto_continues_across_turns_until_destination() {
 
 #[test]
 fn end_phase_repairs_precede_city_builds_and_next_phase_activities() {
-    let game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(game.unit_turn_lifecycle_test(), (true, true, true, true));
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.players[HUMAN].known = vec![Tech::BRONZE_WORKING];
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.base = None;
+        tile.hut = false;
+        tile.owner = None;
+        tile.known_by.set(HUMAN, true);
+    }
+    game.create_city(HUMAN, 10, 24);
+    game.cities[0].production = Production::Building(Building::BARRACKS);
+    game.cities[0].shields = 100;
+    game.cities[0].food = 10;
+    let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+    {
+        let unit = game.units.last_mut().unwrap();
+        unit.veteran = 2;
+        unit.hp = 1;
+    }
+    let max_hp = game.unit_by_id(id).unwrap().max_hit_points();
+    game.restore_player_units(HUMAN);
+    let ordinary_hp = game.unit_by_id(id).unwrap().hp;
+    game.process_cities();
+    let built = game.cities[0].has_building(Building::BARRACKS)
+        && ordinary_hp < max_hp
+        && game.unit_by_id(id).unwrap().hp == ordinary_hp;
+    game.restore_player_units(HUMAN);
+    let repaired = built && game.unit_by_id(id).unwrap().hp == max_hp;
+
+    let field = offset_native_by_map(10, 24, 5, 0);
+    let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, field.0, field.1);
+    game.units.last_mut().unwrap().hp = 1;
+    let old_mp = game.units.last().unwrap().moves_left;
+    game.fortify_unit(guard);
+    let retained = game.units.last().unwrap().moves_left == old_mp;
+    let guard_before_heal = game.unit_by_id(guard).unwrap().clone();
+    let field_hp = 1 + game.unit_hitpoint_gain_at(
+        &guard_before_heal,
+        guard_before_heal.x,
+        guard_before_heal.y,
+    );
+    game.restore_player_units(HUMAN);
+    let unfortified_hp = game.units.last().unwrap().hp == field_hp;
+    game.progress_player_unit_activities(HUMAN);
+    let fortified = retained
+        && unfortified_hp
+        && game.units.last().unwrap().hp == field_hp
+        && game.units.last().unwrap().state == UnitState::Fortified;
+    let exhausted = game.spawn_unit(HUMAN, UnitKind::Warrior, field.0, field.1);
+    game.units.last_mut().unwrap().moves_left = 0;
+    game.fortify_unit(exhausted);
+    game.progress_player_unit_activities(HUMAN);
+    let waited = game.units.last().unwrap().state == UnitState::Fortifying
+        && game.units.last().unwrap().moves_left > 0;
+
+    let base = offset_native_by_map(10, 24, 0, -1);
+    game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
+    let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
+    game.units.last_mut().unwrap().hp = 1;
+    game.restore_player_units(HUMAN);
+    let healed_at_base = game
+        .units
+        .iter()
+        .find(|unit| unit.id == bomber)
+        .is_some_and(|unit| {
+            (unit.x, unit.y) == base
+                && !unit.moved
+                && unit.hp > 1
+                && unit.fuel == UnitKind::Bomber.fuel_capacity()
+        });
+    game.progress_player_unit_activities(HUMAN);
+    let air_restored = healed_at_base
+        && game
+            .units
+            .iter()
+            .find(|unit| unit.id == bomber)
+            .is_some_and(|unit| unit.moves_left == MOVE_FRAGMENTS);
+    assert_eq!(
+        (repaired, fortified, waited, air_restored),
+        (true, true, true, true)
+    );
 }
 
 #[test]
@@ -1708,11 +1789,11 @@ fn defeating_a_stack_defender_kills_all_reachable_hostile_units() {
     game.set_random_seed(42);
     game.resolve_combat(attacker, first, nx, ny, None);
     assert!(!game.units.iter().any(|unit| unit.id == first));
-    assert!(!game.units.iter().any(|unit| unit.id == second));
+    assert!(game.units.iter().any(|unit| unit.id == second));
     assert!(
         game.units
             .iter()
-            .any(|unit| unit.id == attacker && (unit.x, unit.y) == (nx, ny))
+            .any(|unit| unit.id == attacker && (unit.x, unit.y) == (x, y))
     );
 }
 

@@ -66,16 +66,19 @@ mod tests {
             city.specialists = [0; 3];
             city.worked_tiles = tiles[..workers].to_vec();
             game.players[HUMAN].government = Government::COMMUNISM;
-            city.buildings.clear();
+            game.cities[0].buildings = vec![Building::PALACE];
+            city.buildings = vec![Building::PALACE];
             let raw = game.city_yields(&city).1;
-            city.buildings.push(Building::FACTORY);
+            game.cities[0].buildings.clear();
+            city.buildings = vec![Building::FACTORY];
             game.players[HUMAN].government = Government::DEMOCRACY;
             // Democracy's base shield waste is 25%; this city is on its
             // capital tile, without a courthouse/palace relief in the query.
             let boosted = raw * 125 / 100;
-            let expected = boosted - boosted * 25 / 100;
+            let expected = boosted - ((f64::from(boosted) * 0.25).round() as i32);
             assert_eq!(game.city_yields(&city).1, expected);
-            distinguished_order |= expected != (raw - raw * 25 / 100) * 125 / 100;
+            distinguished_order |=
+                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 125 / 100;
         }
         assert!(distinguished_order);
     }
@@ -263,9 +266,10 @@ mod city_output_tests {
         game.city_records.set_rapture(city.id, 1);
         game.tile_mut(point.0, point.1).pollution = false;
         assert_eq!(
+            //3food *150%=4; Despotism tile penalty (>2 => -1) => 3.
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            4
+            3
         );
     }
 
@@ -293,11 +297,11 @@ mod city_output_tests {
         (city.x, city.y) = offset_native_by_map(city.x, city.y, 18, 0);
         assert_eq!(
             game.government_food_output(&city, 100, Government::DESPOTISM),
-            91
+            100
         );
         assert_eq!(
             game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-            (54, 44)
+            (36, 36)
         );
         city.buildings.push(Building::FORBIDDEN_PALACE);
         // city.c:nearest_gov_center's first branch uses evaluated city,
@@ -308,7 +312,7 @@ mod city_output_tests {
         );
         assert_eq!(
             game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-            (95, 90)
+            (100, 100)
         );
     }
 
@@ -321,12 +325,12 @@ mod city_output_tests {
         (city.x, city.y) = offset_native_by_map(city.x, city.y, 18, 0);
         assert_eq!(
             game.government_food_output(&city, 100, Government::COMMUNISM),
-            91
+            100
         );
         city.buildings.push(Building::GRANARY);
         assert_eq!(
             game.government_food_output(&city, 100, Government::COMMUNISM),
-            95
+            100
         );
         city.buildings.push(Building::COURTHOUSE);
         assert_eq!(
@@ -336,7 +340,7 @@ mod city_output_tests {
         game.cities[0].buildings.clear();
         assert_eq!(
             game.government_food_output(&city, 100, Government::COMMUNISM),
-            0
+            100
         );
         assert_eq!(
             game.government_food_output(&city, 100, Government::ANARCHY),
@@ -397,15 +401,15 @@ mod city_output_tests {
         // The selected ruleset's specialist effect is World+survives, unlike
         // the center tile's Player and City effects above.
         game.cities[2].specialists[2] = 1;
-        assert_eq!(luxury(&game, &game.cities[2]), 2);
+        assert_eq!(luxury(&game, &game.cities[2]), 1);
         game.completed_wonders.push(Building::SHAKESPEARES_THEATER);
-        assert_eq!(luxury(&game, &game.cities[2]), 3);
+        assert_eq!(luxury(&game, &game.cities[2]), 2);
 
         game.cities[0]
             .buildings
             .retain(|&building| building != Building::SHAKESPEARES_THEATER);
         assert_eq!(luxury(&game, &game.cities[0]), 0);
         assert_eq!(luxury(&game, &game.cities[1]), 0);
-        assert_eq!(luxury(&game, &game.cities[2]), 3);
+        assert_eq!(luxury(&game, &game.cities[2]), 2);
     }
 }

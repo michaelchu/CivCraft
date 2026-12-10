@@ -294,7 +294,6 @@ mod tests {
                 tile.owner = Some(1);
                 tile.road = false;
                 tile.railroad = false;
-                tile.river = false;
             }
             // The actor remains visible: hidden mutations affect only the
             // upcoming path, not the actor's current movement allowance.

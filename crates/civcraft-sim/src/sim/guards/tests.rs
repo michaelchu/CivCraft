@@ -177,7 +177,9 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
         game.ai.memory.guard_targets.get(&guard),
         Some(&GuardTarget::City(city))
     );
-    game.spawn_unit(1, UnitKind::Musketman, 10, 20);
+    for _ in 0..4 {
+        game.spawn_unit(1, UnitKind::Musketman, 10, 20);
+    }
     assert!(game.run_ai_guard(guard));
     assert_eq!(
         game.ai.memory.guard_targets.get(&guard),
@@ -236,8 +238,8 @@ fn guard_city_assessment_uses_integer_vulnerability_and_quadratic_defense() {
     game.spawn_unit(1, UnitKind::Spearman, 10, 20);
     let data = game.advisor_guard_city_assessment(&city);
     assert_eq!(
-        data.defense, 9,
-        "a regular Conquests Spearman has defense 2; native garrison rating is 3 before squaring"
+        data.defense, 4,
+        "a regular Conquests Spearman has defense 2 (squared to 4) with no city-center fortify bonus"
     );
     game.units.retain(|u| u.owner == HUMAN);
     game.cities

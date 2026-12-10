@@ -1690,10 +1690,7 @@ mod tests {
         unit.moves_left = scale;
         let full_power = Simulation::attack_power(&unit);
         unit.moves_left = scale - 1;
-        assert_eq!(
-            Simulation::attack_power(&unit),
-            full_power * (scale - 1) / scale
-        );
+        assert_eq!(Simulation::attack_power(&unit), full_power);
     }
 
     /// Mirrors the civ2civ3 ruleset behavior.

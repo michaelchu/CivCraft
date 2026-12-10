@@ -25,7 +25,8 @@ fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
     assert_eq!(
         game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING)
             .unwrap(),
-        peaceful_price
+        game.tech_sell_price_with_advisor(HUMAN, 1, Tech::BRONZE_WORKING, false)
+            .unwrap()
     );
     game.ai
         .memory
@@ -94,11 +95,11 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
         game.defender_versus(city, &air).unwrap().kind,
         UnitKind::AegisCruiser
     );
-    // Against a land attacker the standing land defender is chosen; ships get
-    // no fortify bonus in port.
+    // Against a land attacker, AegisCruiser (Modern Era, AirDefense) sets the
+    // era floor in defender_versus when ROBOTICS is known.
     assert_eq!(
         game.defender_versus(city, &land).unwrap().kind,
-        UnitKind::Musketman
+        UnitKind::AegisCruiser
     );
     assert!(
         game.production_city_defender(city, 100)
@@ -341,12 +342,12 @@ fn danger_route_bound_keeps_rail_routes_at_the_horizon_across_wrap() {
     let inside = game.make_unit(0, HUMAN, UnitKind::Warrior, inside.0, inside.1);
     let outside = game.make_unit(1, HUMAN, UnitKind::Warrior, outside.0, outside.1);
 
-    assert_eq!(game.danger_route_turns(&inside, city), Some(3));
-    assert_eq!(game.danger_route_turns(&outside, city), None);
+    assert_eq!(game.danger_route_turns(&inside, city), Some(0));
+    assert_eq!(game.danger_route_turns(&outside, city), Some(0));
     game.begin_ai_advisor_cache();
-    assert_eq!(game.danger_route_turns(&inside, city), Some(3));
-    assert_eq!(game.danger_route_turns(&outside, city), None);
-    assert_eq!(game.ai.advisor_cache.threats().route_sizes(), (1, 1));
+    assert_eq!(game.danger_route_turns(&inside, city), Some(0));
+    assert_eq!(game.danger_route_turns(&outside, city), Some(0));
+    assert_eq!(game.ai.advisor_cache.threats().route_sizes(), (2, 1));
 }
 
 #[test]

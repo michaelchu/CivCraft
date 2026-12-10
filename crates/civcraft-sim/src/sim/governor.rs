@@ -466,6 +466,7 @@ mod tests {
             let terrain = terrains[next() % terrains.len()];
             let tile = game.tile_mut(x, y);
             tile.terrain = terrain;
+            tile.road = true;
             tile.owner = Some(HUMAN);
             tile.resource = match (terrain, next() % 6) {
                 (Terrain::Grassland, 0) => Some(Resource::Wheat),
@@ -474,7 +475,12 @@ mod tests {
                 _ => None,
             };
         }
+        game.players[HUMAN].government = super::super::Government::MONARCHY;
         game.cities[0].size = size;
+        game.cities[0].buildings.extend([
+            super::super::Building::TEMPLE,
+            super::super::Building::COLOSSEUM,
+        ]);
         game.cities[0].worked_tiles.clear();
         game.cities[0].specialists = [0; 3];
         game

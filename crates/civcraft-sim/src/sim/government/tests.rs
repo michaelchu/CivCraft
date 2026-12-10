@@ -33,23 +33,35 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
 #[test]
 fn barbarians_keep_the_current_government_output_waste_rules() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.barbarian_output_waste_test();
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    game.players[BARBARIANS].government = Government::DESPOTISM;
+    game.players[BARBARIANS].known.clear();
+    game.create_city(BARBARIANS, 12, 24);
     let mut city = game.cities[0].clone();
+    assert!(!city.has_building(Building::PALACE));
+    // Under Conquests, a city without a Palace in Despotism (dist factor 1.5)
+    // suffers 0.5 * 1.5 = 75% distance corruption/waste on shields and trade.
+    assert_eq!(
+        game.government_output_waste(&city, 100, 100, None),
+        (25, 25)
+    );
     assert_eq!(
         game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (90, 80)
+        (25, 25)
     );
     game.players[BARBARIANS]
         .known
         .extend([Tech::ECONOMICS, Tech::THE_CORPORATION]);
     assert_eq!(
         game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (90, 80)
+        (25, 25)
     );
     city.buildings.push(Building::PALACE);
     assert_eq!(
         game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (95, 90)
+        (100, 100)
     );
 }
 
@@ -352,9 +364,10 @@ fn republic_content_turn_resets_disorder_revolution_counter() {
     }
     assert_eq!(game.cities[0].anarchy, 2);
 
-    // Two Elvis specialists provide enough luxury to make the sole unhappy
-    // citizen content, producing a non-disorder city turn.
-    game.cities[0].specialists = [0, 0, 2];
+    // Three Elvis specialists (1 luxury each) provide enough luxury to make
+    // one of the two remaining working citizens happy, producing a non-disorder
+    // city turn.
+    game.cities[0].specialists = [0, 0, 3];
     assert!(!game.city_forecast(&game.cities[0]).disorder);
     game.update_city_disorder_revolution(city_id);
 

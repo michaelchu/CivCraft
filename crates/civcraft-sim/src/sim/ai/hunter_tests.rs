@@ -320,7 +320,60 @@ fn peace_and_defensive_reservations_cancel_ground_missions() {
 #[test]
 fn defended_overseas_force_keeps_its_invasion_until_capture() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    let result = game.overseas_assault_test(true);
+    game.sign_pact(1, HUMAN, Pact::War);
+    game.units.clear();
+    game.flatten_terrain(Terrain::Sea);
+    let home = (10, 24);
+    let point = |step| offset_native_by_map(home.0, home.1, step, 0);
+    let target = point(9);
+    for (x, y) in [home, point(8), target] {
+        let tile = game.tile_mut(x, y);
+        tile.terrain = Terrain::Grassland;
+        tile.known_by.set(1, true);
+    }
+    game.create_city(1, home.0, home.1);
+    game.create_city(HUMAN, target.0, target.1);
+    game.cities.last_mut().unwrap().size = 2;
+    game.spawn_unit(1, UnitKind::Marine, home.0, home.1);
+    game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
+    game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
+    let (x, y) = point(-1);
+    let boat = game.spawn_unit(1, UnitKind::Galleon, x, y);
+    for _ in 0..2 {
+        game.spawn_unit(HUMAN, UnitKind::Spearman, target.0, target.1);
+    }
+    let rejected = !game.assault_transport_test_has_orders(1);
+    game.set_random_seed(1);
+    for _ in 0..3 {
+        game.spawn_unit(1, UnitKind::Marine, home.0, home.1);
+    }
+    game.run_ai_player(1);
+    let embarked = game
+        .units
+        .iter()
+        .any(|unit| unit.owner == 1 && unit.transport == Some(boat));
+    for _ in 0..7 {
+        game.update_activities_and_restore();
+        game.run_ai_player(1);
+        if game
+            .cities
+            .iter()
+            .any(|city| city.owner == 1 && (city.x, city.y) == target)
+        {
+            break;
+        }
+    }
+    let guarded = game.units.iter().any(|unit| {
+        unit.owner == 1
+            && unit.kind == UnitKind::Marine
+            && unit.transport.is_none()
+            && (unit.x, unit.y) == home
+    });
+    let captured = game
+        .cities
+        .iter()
+        .any(|city| city.owner == 1 && (city.x, city.y) == target);
+    let result = (embarked && rejected, guarded, captured);
     assert_eq!(
         result,
         (true, true, true),

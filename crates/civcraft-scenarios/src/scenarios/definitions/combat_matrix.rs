@@ -57,7 +57,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         WorldBuilder::new(game).terrain((tx, ty), terrain);
         game.sign_pact(HUMAN, 1, Pact::War);
         if city {
-            WorldBuilder::new(game).founding_city(1, (tx, ty));
+            WorldBuilder::new(game).city(1, (tx, ty), 7);
         }
         let attacker_id = WorldBuilder::new(game).unit(HUMAN, attacker_kind, (x, y));
         let defender_id = WorldBuilder::new(game).unit(1, defender_kind, (tx, ty));

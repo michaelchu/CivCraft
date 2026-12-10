@@ -23,6 +23,7 @@ fn small_wonder_projects_government_center_effects_across_empire() {
     game.players[1].rates = [80, 20, 0];
     for city in &mut game.cities {
         city.size = 4;
+        city.buildings.push(Building::COLOSSEUM);
     }
     game.reconcile_city_workers();
     game.cities[1].production = Production::Building(Building::FORBIDDEN_PALACE);

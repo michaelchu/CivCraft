@@ -30,9 +30,9 @@ impl Simulation {
         let paratrooper = self.spawn_unit(1, UnitKind::Paratrooper, home.0, home.1);
         give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
         let unit = self.unit_by_id(paratrooper).unwrap().clone();
-        for _ in 0..2 {
-            self.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-        }
+        let defender = self.units.iter_mut().find(|u| u.owner == HUMAN).unwrap();
+        defender.veteran = 3;
+        defender.hp = defender.max_hit_points();
         self.refresh_visibility();
         capture_known_tiles(self, 1);
         self.set_random_seed(1);

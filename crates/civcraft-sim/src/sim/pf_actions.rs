@@ -480,7 +480,7 @@ mod tests {
         let road_cost = rules.road_move_cost(RoadType::Road).unwrap();
         assert_eq!(
             rules.road_move_mode(RoadType::River).unwrap(),
-            RoadMoveMode::Cardinal
+            RoadMoveMode::FastAlways
         );
         assert_eq!(
             rules.road_move_mode(RoadType::Road).unwrap(),
@@ -492,9 +492,10 @@ mod tests {
         sim.tile_mut(from.0, from.1).river = true;
         sim.tile_mut(cardinal.0, cardinal.1).river = true;
         assert!(sim.pf_move_is_cardinal(from, cardinal));
+        assert_eq!(river_cost, -1);
         assert_eq!(
             sim.raw_move_cost_for(&actor, cardinal.0, cardinal.1),
-            base_cost.min(river_cost)
+            base_cost
         );
         sim.spawn_unit(HUMAN, UnitKind::Chariot, from.0, from.1);
         let big_land_actor = sim.units[1].clone();

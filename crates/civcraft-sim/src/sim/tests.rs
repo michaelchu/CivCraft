@@ -14,11 +14,14 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
     let (x, y) = (worker.x, worker.y);
     let (nx, ny) = offset_native_by_map(x, y, 1, 0);
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
+    game.tile_mut(nx, ny).river = false;
+    game.tile_mut(nx, ny).river_edges = 0;
     game.create_city(HUMAN, nx, ny);
     let tile = game.tile_mut(x, y);
     tile.terrain = Terrain::Hills;
     tile.road = true;
     tile.river = false;
+    tile.river_edges = 0;
     tile.mine = true;
     let initial = tile.yields();
     assert!(!game.apply(Command::Work(worker.id, WorkKind::Railroad)));
@@ -35,7 +38,7 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
         game.tile(x, y).yields(),
         (initial.0, initial.1 + initial.1 / 2, initial.2)
     );
-    assert_eq!(game.movement_cost_for(&worker, nx, ny), Some(1));
+    assert_eq!(game.movement_cost_for(&worker, nx, ny), Some(0));
 }
 
 use super::*;
@@ -347,14 +350,14 @@ fn healing_uses_city_minimum_and_fortified_regeneration() {
     unit.moved = false;
     unit.state = UnitState::Idle;
     assert_eq!(unit.max_hit_points(), 5);
-    // The imported Conquests rank table gives an Elite 5 HP. C2C3's generic
-    // HP_Regen_2 rounds base/10 up to one HP; a city adds its 33% minimum, and
-    // Fortified adds another HP_Regen_2 effect.
+    // The imported Conquests rank table gives an Elite 5 HP. Civ III healing
+    // restores 1 HP on neutral ground and 2 HP in a city without Barracks;
+    // fortifying does not add extra regeneration.
     assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 1);
     game.create_city(HUMAN, x, y);
     assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 2);
     unit.state = UnitState::Fortified;
-    assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 3);
+    assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 2);
     unit.moved = true;
     assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 0);
 }
@@ -443,18 +446,22 @@ fn defense_stages_and_research_costs_match_ruleset() {
     defender.moves_left = MOVE_FRAGMENTS;
 
     // Forest first: 10 * 125% = 12. Field fortification is a later
-    // stage: 12 * 150% = 18.
+    // stage: 12 * 125% = 15 (Civ III +25% fortify bonus).
     assert_eq!(game.defense_power(&defender, x, y), 12);
     defender.state = UnitState::Fortified;
-    assert_eq!(game.defense_power(&defender, x, y), 18);
+    assert_eq!(game.defense_power(&defender, x, y), 15);
 
-    // A city adds a 50% Defend_Bonus and gives can-fortify ground units
-    // an automatic 50% Fortify_Defense_Bonus. Integer stages are
-    // 12 * 150% = 18, then 18 * 150% = 27.
+    // A Town (size <= 6) adds no city defense bonus and no automatic
+    // fortification bonus. A City (size 7..=12) adds +50% Defend_Bonus:
+    // 12 * 150% = 18, and fortifying adds +25%: 18 * 125% = 22.
     defender.state = UnitState::Idle;
     game.cities
         .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
-    assert_eq!(game.defense_power(&defender, x, y), 27);
+    assert_eq!(game.defense_power(&defender, x, y), 12);
+    game.cities.last_mut().unwrap().size = 7;
+    assert_eq!(game.defense_power(&defender, x, y), 18);
+    defender.state = UnitState::Fortified;
+    assert_eq!(game.defense_power(&defender, x, y), 22);
 
     // Conquests costs: map_tech_rate * tech.cost() / 10 (Tiny = 160).
     game.players[HUMAN].known.clear();
@@ -526,9 +533,11 @@ fn combat_win_chance_matches_civ3_binomial_vectors() {
 fn granary_formula_uses_ruleset_initial_values_and_foodbox() {
     assert_eq!(Simulation::growth_box(0), 0);
     assert_eq!(Simulation::growth_box(1), 20);
-    assert_eq!(Simulation::growth_box(6), 30);
+    assert_eq!(Simulation::growth_box(6), 20);
+    assert_eq!(Simulation::growth_box(7), 40);
     assert_eq!(Simulation::growth_box(8), 40);
-    assert_eq!(Simulation::growth_box(20), 40);
+    assert_eq!(Simulation::growth_box(13), 60);
+    assert_eq!(Simulation::growth_box(20), 60);
 }
 
 #[test]

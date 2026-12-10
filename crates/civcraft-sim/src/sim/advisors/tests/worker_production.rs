@@ -107,6 +107,7 @@ fn city_production_shares_worker_values_with_exact_uncached_results() {
     shared.create_city(1, 26, 24);
     for city in &mut shared.cities {
         city.size = 3;
+        city.buildings.push(Building::TEMPLE);
         city.worked_tiles.clear();
         city.specialists = [0; 3];
     }

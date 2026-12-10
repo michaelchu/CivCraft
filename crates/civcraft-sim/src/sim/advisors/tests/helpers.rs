@@ -14,7 +14,7 @@ impl super::Simulation {
         self.players[1].government = Government::MONARCHY;
         self.players[1].known.push(Tech::MYSTICISM);
         let independent = self.building_happiness_want(&self.cities[0], Building::TEMPLE) > 0.0;
-        self.cities[0].size = 4;
+        self.cities[0].size = 2;
         self.players[1].government = Government::REPUBLIC;
         let id = self.cities[0].id;
         let field = offset_native_by_map(10, 24, 8, 0);
@@ -74,7 +74,7 @@ impl super::Simulation {
             let (x, y) = offset_native_by_map(10, 24, dx, dy);
             self.create_city(1, x, y);
             let city = self.cities.last_mut().unwrap();
-            city.size = 5;
+            city.size = 4;
             city.buildings.extend([Building::LIBRARY, Building::TEMPLE]);
             self.spawn_unit(1, UnitKind::Warrior, x, y);
         }

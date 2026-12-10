@@ -265,10 +265,9 @@ fn distant_goto_does_not_route_through_an_enemy_zone_of_control() {
         .movement_cost(&sim, goal.0, goal.1)
         .is_some()
     );
-    // PF_NORMAL cannot model the enemy ZOC disappearing after an attack in
-    // the intermediate tile, so it must not route through the controlled
-    // corridor to a more distant goal.
-    assert!(sim.ai_goto_path(&actor, goal, GotoTask::Attack).is_none());
+    // In Civ III, enemy ZOC is non-blocking (it triggers a ZOC potshot instead
+    // of blocking movement), so ai_goto_path can route through the corridor.
+    assert!(sim.ai_goto_path(&actor, goal, GotoTask::Attack).is_some());
 }
 
 #[test]

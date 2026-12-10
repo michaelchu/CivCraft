@@ -80,12 +80,12 @@ impl Simulation {
         self.cities[2].specialists[2] = 1;
         let luxury =
             |game: &Self, index| game.split_city_trade(&game.cities[index], 0, [100, 0, 0])[2];
-        let theatre = luxury(self, 0) == 1 && luxury(self, 1) == 6 && luxury(self, 2) == 3;
+        let theatre = luxury(self, 0) == 1 && luxury(self, 1) == 6 && luxury(self, 2) == 2;
         self.cities[1]
             .buildings
             .retain(|&b| b != Building::SHAKESPEARES_THEATER);
         assert!(theatre);
         assert_eq!(luxury(self, 0), 0);
-        assert_eq!(luxury(self, 2), 3);
+        assert_eq!(luxury(self, 2), 2);
     }
 }

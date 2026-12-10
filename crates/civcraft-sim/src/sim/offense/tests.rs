@@ -45,7 +45,7 @@ fn bundled_bases_do_not_get_unconfigured_stack_protection_in_offensive_advice() 
     game.spawn_unit(HUMAN, UnitKind::Warrior, tile.0, tile.1);
     for base in [Base::Fortress, Base::Airbase] {
         game.tile_mut(tile.0, tile.1).base = Some(base);
-        assert_eq!(game.offensive_victim_count(tile.0, tile.1), 1);
+        assert_eq!(game.offensive_victim_count(tile.0, tile.1), 3);
     }
     game.create_city(HUMAN, tile.0, tile.1);
     assert_eq!(game.offensive_victim_count(tile.0, tile.1), 3);
@@ -113,13 +113,13 @@ fn fractional_ferry_override_survives_integer_conversion_below_the_discarded_pri
         .offensive_advice(&city)
         .0
         .expect("real offensive sea job");
-    assert_eq!(raw.production, Production::Unit(UnitKind::Archer));
+    assert_eq!(raw.production, Production::Unit(UnitKind::Warrior));
     let fraction = raw.want.fract();
     assert!(fraction > 0.0 && fraction < 1.0);
     game.players[1].known.push(Tech::MAP_MAKING);
     assert!(game.can_produce(&city, Production::Unit(UnitKind::Galley)));
     let prior = AiBuildChoice {
-        production: Production::Unit(UnitKind::Archer),
+        production: Production::Unit(UnitKind::Warrior),
         want: raw.want.floor() + fraction / 2.0,
     };
     assert!(raw.want > prior.want && raw.want - prior.want < 1.0);

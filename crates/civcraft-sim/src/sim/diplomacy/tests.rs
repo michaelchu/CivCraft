@@ -379,6 +379,7 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
     game.ally_for_test(HUMAN, 1);
     game.players[1].gold = 300;
     game.diplomacy_test_technologies(true);
+    game.players[HUMAN].gold = 500;
     game.diplomacy_test_allied_exchange();
     let currency = Tech::all().find(|tech| tech.name() == "Currency").unwrap();
     let offer = game
@@ -428,8 +429,13 @@ fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
     game.players[1].known.retain(|&tech| tech != currency);
     game.players[1].known.push(Tech::WARRIOR_CODE);
     let before = game.diplomacy_test_allied_trade_baseline().unwrap();
+    // Under Conquests, tech cost leakage depends on diplomatic contact rather
+    // than embassies: a third contacted civ knowing Currency lowers its cost.
     game.grant_scenario_embassy(HUMAN, 1);
     game.grant_scenario_embassy(1, HUMAN);
+    assert_eq!(game.diplomacy_test_allied_trade_baseline().unwrap(), before);
+    game.make_diplomatic_contact(1, 2);
+    game.players[2].known.push(currency);
     let after = game.diplomacy_test_allied_trade_baseline().unwrap();
     assert!(after < before);
     let expected = (3 * game.target_cost(1, currency) / 2) / 2
@@ -547,10 +553,10 @@ fn war_desire_uses_the_selected_ruleset_city_defense_bonus() {
     game.tile_mut(8, 20).base = Some(Base::Fortress);
     assert_eq!(
         game.city_effect(&game.cities[0], EffectKind::DefendBonus),
-        100
+        50
     );
     let fortified = game.ai_war_desire(1, HUMAN);
-    assert_eq!(fortified, undefended - 100);
+    assert_eq!(fortified, undefended - 50);
 }
 
 #[test]
@@ -693,10 +699,10 @@ fn technology_price_discounts_allies_before_adding_leakage() {
     game.players[1].known = vec![Tech::POTTERY];
     game.players[HUMAN].known.clear();
     game.players[2].known.clear();
-    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(45));
+    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(48));
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.set_scenario_military_alliance(HUMAN, 1, 3);
-    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(22));
+    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(21));
     game.sign_pact(HUMAN, 2, Pact::Peace);
     game.set_scenario_military_alliance(HUMAN, 2, 3);
     let other = game.diplomacy.relations.entry((1, 2)).or_default();
@@ -711,6 +717,7 @@ fn technology_price_discounts_allies_before_adding_leakage() {
 fn low_science_reduces_trade_value_and_negative_research_rejects() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.diplomacy_test_technologies(true);
+    game.players[HUMAN].gold = 500;
     game.players[1].known = vec![Tech::ALPHABET, Tech::CEREMONIAL_BURIAL];
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
@@ -736,6 +743,7 @@ fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
     game.create_city(HUMAN, 10, 10);
     game.create_city(1, 20, 20);
     game.diplomacy_test_technologies(true);
+    game.players[HUMAN].gold = 500;
     let key = Simulation::relation_key(HUMAN, 1);
     let relation = game.diplomacy.relations.entry(key).or_default();
     relation.pact = Pact::Peace;

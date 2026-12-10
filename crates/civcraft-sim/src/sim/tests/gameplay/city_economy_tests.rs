@@ -154,9 +154,8 @@ impl Simulation {
             .buildings
             .retain(|&building| building != Building::PALACE);
         (remote.x, remote.y) = offset_native_by_map(12, 24, 18, 0);
-        // C2C3 applies 50% food-waste relief; Communism does not cancel the
-        // distance component. At distance 18, 9% of gross food is wasted.
-        let waste = self.government_food_output(&remote, 100, Government::COMMUNISM) == 91;
+        // Conquests has zero food waste.
+        let waste = self.government_food_output(&remote, 100, Government::COMMUNISM) == 100;
         self.players[1].government = Government::REPUBLIC;
         city.size = 6;
         city.was_happy = false;
@@ -195,7 +194,7 @@ impl Simulation {
             .take(6)
             .map(|(_, _, x, y)| (x, y))
             .collect();
-        city.buildings.clear();
+        city.buildings = vec![Building::PALACE];
         let baseline = self.city_yields(&city).1;
         city.buildings.push(Building::FACTORY);
         let factory = self.city_yields(&city).1 == baseline * 125 / 100;

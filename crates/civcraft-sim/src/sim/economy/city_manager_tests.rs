@@ -115,12 +115,12 @@ fn martial_law_caps_follow_the_selected_ruleset() {
     game.create_city(HUMAN, 10, 24);
     let city = game.cities[0].clone();
     for government in [
-        (Government::ANARCHY, 3),
-        (Government::DESPOTISM, 3),
+        (Government::ANARCHY, 0),
+        (Government::DESPOTISM, 2),
         (Government::MONARCHY, 3),
-        (Government::COMMUNISM, 3),
-        (Government::FASCISM, 3),
-        (Government::FEUDALISM, 3),
+        (Government::COMMUNISM, 4),
+        (Government::FASCISM, 4),
+        (Government::FEUDALISM, 2),
         (Government::REPUBLIC, 0),
         (Government::DEMOCRACY, 0),
     ] {

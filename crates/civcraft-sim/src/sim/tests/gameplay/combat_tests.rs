@@ -67,9 +67,8 @@ impl Simulation {
             && self.cities[target].food == Self::growth_box(4)
             // Native CM follows citizen removal. With a full granary and
             // plain Grassland, three workers feed size four and the last
-            // citizen becomes a Taxman (the Palace boosts gold) rather than
-            // staying an entertainer.
-            && self.cities[target].specialists == [0, 1, 0]
+            // citizen becomes an Entertainer under Civ III base_content=2.
+            && self.cities[target].specialists == [0, 0, 1]
             && self.cities[target].worked_tiles.len() == 3;
         self.cities[target].size = 1;
         self.cities[target].specialists = [0; 3];

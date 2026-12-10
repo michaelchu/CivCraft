@@ -620,17 +620,17 @@ fn cruise_missile_uses_missile_class_city_defense_and_sdi_bonus() {
         |game: &Simulation| game.defense_power_against(&target, target.x, target.y, attacker.kind);
     // The imported Mech Infantry has 12 defense. C2C3 maps Cruise Missile to
     // the Aerial Missile class, so it receives neither the SAM Air nor
-    // Helicopter effect. Only Conquests Grassland's +10% and the city-center
-    // fortification stage apply: 12 * 15 * 110% * 150% = 297. SDI also adds
-    // its selected +100% Missile-class Defend_Bonus, bringing the result to
-    // 594; its Nuke_Proof effect is a separate nuclear-action rule.
-    assert_eq!(defense(&game), 297);
+    // Helicopter effect. Only Conquests Grassland's +10% applies (no
+    // city-center fortification stage in Civ III): 12 * 15 * 110% = 198.
+    // SDI also adds its selected +100% Missile-class Defend_Bonus, bringing
+    // the result to 396; its Nuke_Proof effect is a separate nuclear-action rule.
+    assert_eq!(defense(&game), 198);
     game.cities
         .last_mut()
         .unwrap()
         .buildings
         .push(Building::SDI_DEFENSE);
-    assert_eq!(defense(&game), 594);
+    assert_eq!(defense(&game), 396);
     assert_eq!(attacker.kind.fuel_capacity(), 1);
 }
 
@@ -723,15 +723,15 @@ fn city_defenses_use_the_attacking_units_class_with_imported_defender_stats() {
     // power factor of 15, plus Conquests Grassland's +10% (198). C2C3
     // evaluates these defense effects against the
     // attacking unit class: SAM and Coastal Defense each add 100%; Ground
-    // attackers also receive city defense (+50%), City Walls (+100%), and
-    // Great Wall (+50%). The city-center fortification stage adds 50%.
-    assert_eq!(defense(&game, UnitKind::Bomber), 594);
-    assert_eq!(defense(&game, UnitKind::Helicopter), 594);
-    assert_eq!(defense(&game, UnitKind::Caravel), 594);
-    assert_eq!(defense(&game, UnitKind::Musketman), 891);
+    // attackers also receive City Walls / Great Wall (+100%). Civ III has
+    // no city-center fortification stage.
+    assert_eq!(defense(&game, UnitKind::Bomber), 396);
+    assert_eq!(defense(&game, UnitKind::Helicopter), 396);
+    assert_eq!(defense(&game, UnitKind::Caravel), 396);
+    assert_eq!(defense(&game, UnitKind::Musketman), 396);
     // Cruise Missiles belong to the Aerial Missile class, not Ground, Air,
-    // Helicopter, Sea, or Trireme, so only the city-center bonus applies.
-    assert_eq!(defense(&game, UnitKind::CruiseMissile), 297);
+    // Helicopter, Sea, or Trireme, so no building bonus applies here.
+    assert_eq!(defense(&game, UnitKind::CruiseMissile), 198);
 }
 
 #[test]
@@ -2110,14 +2110,11 @@ mod stealth_tests {
         let hp = plane.max_hit_points();
         assert_eq!(
             game.aircraft_repair_gain(&plane, home.0, home.1),
-            hp * 33 / 100,
-            "ordinary cities contribute Min_HP_Pct"
+            2,
+            "ordinary cities contribute Civ III base 2 HP recovery"
         );
         assert_eq!(game.aircraft_repair_gain(&plane, airport.0, airport.1), hp);
-        assert_eq!(
-            game.aircraft_repair_gain(&plane, airfield.0, airfield.1),
-            hp * 34 / 100
-        );
+        assert_eq!(game.aircraft_repair_gain(&plane, airfield.0, airfield.1), 2);
 
         let carrier_id = game.spawn_unit(HUMAN, UnitKind::Carrier, 18, 20);
         let mut aboard = plane.clone();

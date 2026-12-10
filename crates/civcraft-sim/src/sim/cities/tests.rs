@@ -696,6 +696,7 @@ fn founding_consumes_the_unit_and_releases_its_guard_and_task_state() {
 #[test]
 fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.players[HUMAN].government = Government::MONARCHY;
     let (x, y) = (10, 20);
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.create_city(HUMAN, x, y);

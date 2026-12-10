@@ -33,7 +33,7 @@ impl Simulation {
         if let Some(city) = self.cities.iter_mut().find(|city| city.id == city_id) {
             city.size = 4;
             city.specialists = [0; 3];
-            city.food = 0;
+            city.food = 10;
             city.was_happy = false;
         }
         self.reconcile_city_workers();
