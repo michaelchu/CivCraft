@@ -55,3 +55,48 @@ pub struct CombatRulesetSettings {
     pub savepalace: bool,
     pub homecaughtunits: bool,
 }
+
+/// Civ III Conquests bombardment defence (AGENTS.md recorded exception
+/// "Bombardment defence"). Every value is a conquests.biq field; how they
+/// compose is the recorded community model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BombardDefense {
+    /// RULE `buildingDefensiveBonus`: base defence of a building, and of a
+    /// terrain improvement outside a city.
+    pub building: i32,
+    /// RULE `citizenDefensiveBonus`: base defence of a citizen.
+    pub citizen: i32,
+    /// RULE `townDefenceBonus`, `cityDefenceBonus`, `metropolisDefenceBonus`
+    /// (percent), by city size step.
+    pub town_pct: i32,
+    pub city_pct: i32,
+    pub metropolis_pct: i32,
+    /// RULE `riverDefensiveBonus` (percent), part of the tile's terrain
+    /// defence.
+    pub river_pct: i32,
+    /// BLDG Walls `bombardDefence` (Civilopedia BLDG_Walls: "a land
+    /// bombardment defense of eight"). Walls are a separate target in towns.
+    pub walls: i32,
+    /// BLDG Coastal Fortress `navalBombardDefence` (Civilopedia
+    /// BLDG_Coastal_Fortress: "a naval bombardment defense of eight").
+    pub coastal_fortress_naval: i32,
+}
+
+impl BombardDefense {
+    pub const CAMPAIGN: Self = Self {
+        building: 16,
+        citizen: 16,
+        town_pct: 0,
+        city_pct: 50,
+        metropolis_pct: 100,
+        river_pct: 25,
+        walls: 8,
+        coastal_fortress_naval: 8,
+    };
+
+    /// `base` × (1 + terrain defence + city-size defence), all percentages,
+    /// in integer arithmetic.
+    pub fn scaled(base: i32, terrain_pct: i32, size_pct: i32) -> i32 {
+        base * (100 + terrain_pct + size_pct) / 100
+    }
+}

@@ -1,10 +1,12 @@
 //! Aircraft, fuel, airlift, and paradrop rules.
 
 use super::normal_paths::{GotoTask, NormalPaths};
+use crate::rules::engine_rules::BombardDefense;
+
 use super::{
-    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Terrain, Unit, UnitKind, UnitOrder,
-    UnitState, VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation,
-    normal_paths, presentation,
+    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitKind, UnitOrder, UnitState,
+    VisualEvent, advisors, ai_traits, fuel_paths, lifecycle, military_observation, normal_paths,
+    presentation,
 };
 
 mod aircraft_ai;
@@ -69,44 +71,100 @@ fn bombardable_terrain_improvements(sim: &Simulation, x: i32, y: i32) -> Vec<Pil
     other
 }
 
-fn terrain_bombard_defense(sim: &Simulation, x: i32, y: i32) -> i32 {
+/// Terrain defence percent a bombard target on (x, y) gets: the conquests.biq
+/// TERR `defenseBonus` of the tile (Volcano 80, Marsh 20, ...) plus RULE
+/// `riverDefensiveBonus` on a river. Bases add nothing to bombard defence.
+fn bombard_terrain_defense_pct(sim: &Simulation, x: i32, y: i32) -> i32 {
     let tile = sim.tile(x, y);
-    let terrain_bonus = match tile.terrain {
-        Terrain::Forest | Terrain::Jungle => 25,
-        Terrain::Hills => 50,
-        Terrain::Mountains | Terrain::Volcano => 100,
-        _ => 10,
-    };
-    16 + 16 * terrain_bonus / 100
-        + if tile.base == Some(Base::Fortress) {
-            16 * 25 / 100
+    tile.terrain.defense_bonus()
+        + if tile.river {
+            BombardDefense::CAMPAIGN.river_pct
         } else {
             0
         }
 }
 
-fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: PillageTarget) {
-    sim.tile_mut(x, y).remove_improvement(target);
+/// A terrain improvement outside a city defends as a building: RULE
+/// `buildingDefensiveBonus` 16 × (1 + terrain defence).
+fn terrain_bombard_defense(sim: &Simulation, x: i32, y: i32) -> i32 {
+    BombardDefense::scaled(
+        BombardDefense::CAMPAIGN.building,
+        bombard_terrain_defense_pct(sim, x, y),
+        0,
+    )
 }
 
-fn city_object_bombard_defense(sim: &Simulation, city: &City, attacker: &Unit) -> i32 {
-    let mut defense = terrain_bombard_defense(sim, city.x, city.y)
-        - if sim.tile(city.x, city.y).base == Some(Base::Fortress) {
-            4
-        } else {
-            0
-        };
-    defense += if city.size >= 13 {
-        16
-    } else if city.size >= 7 || city.has_building(crate::rules::Building::CITY_WALLS) {
-        8
+/// RULE town/city/metropolis defence percent for a city of this size; the
+/// steps fall after RULE `maxCity1Size` and `maxCity2Size`.
+fn city_size_bombard_defense_pct(size: i32) -> i32 {
+    let economy = &crate::rules::native::economy().city;
+    let rules = BombardDefense::CAMPAIGN;
+    if size <= economy.town_max_size {
+        rules.town_pct
+    } else if size <= economy.city_max_size {
+        rules.city_pct
     } else {
-        0
-    };
-    if attacker.kind.is_naval() && city.has_building(crate::rules::Building::COASTAL_DEFENSE) {
-        defense += 8;
+        rules.metropolis_pct
     }
-    defense
+}
+
+/// The fortification a bombard against `city` must destroy first, and its
+/// own bombard defence: Walls (BLDG `bombardDefence` 8) only in a town and
+/// only against non-naval bombard, Coastal Fortress (BLDG
+/// `navalBombardDefence` 8) only against naval bombard. They are separate
+/// targets, not bonuses added to the city (AGENTS.md "Bombardment defence").
+/// Walls answer only the BIQ's non-naval `bombardDefence`, which covers land
+/// artillery and aircraft alike.
+fn city_bombard_fortification(
+    city: &City,
+    attacker: UnitKind,
+) -> Option<(crate::rules::Building, i32)> {
+    let rules = BombardDefense::CAMPAIGN;
+    if attacker.is_naval() {
+        city.has_building(crate::rules::Building::COASTAL_DEFENSE)
+            .then_some((
+                crate::rules::Building::COASTAL_DEFENSE,
+                rules.coastal_fortress_naval,
+            ))
+    } else {
+        (city.size <= crate::rules::native::economy().city.town_max_size
+            && city.has_building(crate::rules::Building::CITY_WALLS))
+        .then_some((crate::rules::Building::CITY_WALLS, rules.walls))
+    }
+}
+
+/// Bombard defence of a city's citizen or building target. Walls and Coastal
+/// Fortress defend with their own value; citizens and other buildings with
+/// RULE `citizenDefensiveBonus` / `buildingDefensiveBonus` 16 × (1 + terrain
+/// defence + city-size defence). A shot hits with B / (B + D).
+fn city_object_bombard_defense(
+    sim: &Simulation,
+    city: &City,
+    attacker: UnitKind,
+    target: &CityBombardTarget,
+) -> i32 {
+    let rules = BombardDefense::CAMPAIGN;
+    let base = match *target {
+        CityBombardTarget::Building(_, building) => {
+            if let Some((fortification, defense)) = city_bombard_fortification(city, attacker)
+                && fortification == building
+            {
+                return defense;
+            }
+            rules.building
+        }
+        CityBombardTarget::Population(_) => rules.citizen,
+        CityBombardTarget::Unit(_) => unreachable!("units defend with their combat strength"),
+    };
+    BombardDefense::scaled(
+        base,
+        bombard_terrain_defense_pct(sim, city.x, city.y),
+        city_size_bombard_defense_pct(city.size),
+    )
+}
+
+fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: PillageTarget) {
+    sim.tile_mut(x, y).remove_improvement(target);
 }
 
 /// Actions that take precedence over a bombardment of the same tile.
@@ -1544,6 +1602,10 @@ impl Simulation {
         let city_target = city.as_ref().and_then(|city| {
             if precision {
                 self.choose_precision_city_bombard_target(city)
+            } else if let Some((walls, _)) = city_bombard_fortification(city, attacker.kind) {
+                // Walls or Coastal Fortress stand in front of everything
+                // else in the city until they fall.
+                Some(CityBombardTarget::Building(city.id, walls))
             } else {
                 self.choose_city_bombard_target(city, &raw_targets)
             }
@@ -1659,7 +1721,7 @@ impl Simulation {
             let Some(city) = city.as_ref() else {
                 unreachable!("city bombard target requires its city");
             };
-            let defense = city_object_bombard_defense(self, city, &attacker);
+            let defense = city_object_bombard_defense(self, city, attacker.kind, target);
             for _ in 0..rate {
                 if attack + defense > 0 && self.rand_below(attack + defense) < attack {
                     match *target {

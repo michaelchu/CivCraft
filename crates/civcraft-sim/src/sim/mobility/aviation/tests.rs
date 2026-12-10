@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::super::{
-    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, diplomacy,
+    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
     offset_native_by_map,
 };
 use super::*;
@@ -3030,4 +3030,166 @@ fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
                     && shot.city.is_some() == ((x, y) == (cx, cy))
         )));
     }
+}
+
+/// R2: terrain-improvement bombard defence is RULE `buildingDefensiveBonus`
+/// 16 × (1 + TERR defence + RULE river 25%). TERR gives Grassland 10,
+/// Marsh 20, Volcano 80, Hills 50; a Fortress adds nothing.
+#[test]
+fn terrain_bombard_defense_reads_terr_and_river() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (x, y) = (10, 20);
+    let cases = [
+        (Terrain::Grassland, false, None, 16 * 110 / 100),
+        (Terrain::Marsh, false, None, 16 * 120 / 100),
+        (Terrain::Volcano, false, None, 16 * 180 / 100),
+        (Terrain::Hills, true, None, 16 * 175 / 100),
+        (
+            Terrain::Grassland,
+            false,
+            Some(Base::Fortress),
+            16 * 110 / 100,
+        ),
+    ];
+    for (terrain, river, base, expected) in cases {
+        let tile = game.tile_mut(x, y);
+        tile.terrain = terrain;
+        tile.river = river;
+        tile.base = base;
+        assert_eq!(
+            terrain_bombard_defense(&game, x, y),
+            expected,
+            "{terrain:?} river={river} {base:?}"
+        );
+        assert_eq!(
+            terrain_bombard_defense(&game, x, y),
+            16 * (100 + terrain.defense_bonus() + if river { 25 } else { 0 }) / 100
+        );
+    }
+}
+
+/// R2: city targets follow the recorded separate-target model. Walls
+/// (bombardDefence 8) stand only in towns and only against non-naval
+/// bombard; Coastal Fortress (navalBombardDefence 8) only against naval
+/// bombard. Citizens and other buildings defend at 16 × (1 + terrain +
+/// RULE size defence 0/50/100).
+#[test]
+fn city_bombard_targets_use_the_separate_target_model() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (x, y) = (10, 20);
+    let tile = game.tile_mut(x, y);
+    tile.terrain = Terrain::Grassland;
+    tile.river = false;
+    tile.base = None;
+    game.create_city(1, x, y);
+    let id = game.cities[0].id;
+    let set = |game: &mut Simulation, size: i32, buildings: &[Building]| {
+        let city = game.cities.last_mut().unwrap();
+        city.size = size;
+        city.buildings.clear();
+        city.buildings.extend(buildings.iter().copied());
+        city.clone()
+    };
+    let walls = CityBombardTarget::Building(id, Building::CITY_WALLS);
+    let coastal = CityBombardTarget::Building(id, Building::COASTAL_DEFENSE);
+    let citizen = CityBombardTarget::Population(id);
+    let land = UnitKind::Artillery;
+    let air = UnitKind::Bomber;
+    let sea = UnitKind::Frigate;
+
+    // Town with Walls and Coastal Fortress.
+    let town = set(
+        &mut game,
+        3,
+        &[Building::CITY_WALLS, Building::COASTAL_DEFENSE],
+    );
+    assert_eq!(
+        city_bombard_fortification(&town, land),
+        Some((Building::CITY_WALLS, 8))
+    );
+    assert_eq!(
+        city_bombard_fortification(&town, air),
+        Some((Building::CITY_WALLS, 8))
+    );
+    assert_eq!(
+        city_bombard_fortification(&town, sea),
+        Some((Building::COASTAL_DEFENSE, 8))
+    );
+    assert_eq!(city_object_bombard_defense(&game, &town, land, &walls), 8);
+    assert_eq!(city_object_bombard_defense(&game, &town, sea, &coastal), 8);
+    // Each fortification is an ordinary building to the other kind of fire.
+    assert_eq!(city_object_bombard_defense(&game, &town, sea, &walls), 17);
+    assert_eq!(
+        city_object_bombard_defense(&game, &town, land, &coastal),
+        17
+    );
+    // Town citizens: 16 × (1 + 10% Grassland + 0% town).
+    assert_eq!(
+        city_object_bombard_defense(&game, &town, land, &citizen),
+        17
+    );
+
+    // City (size 7-12): Walls are no longer a target; +50% size defence.
+    let city = set(&mut game, 8, &[Building::CITY_WALLS]);
+    assert_eq!(city_bombard_fortification(&city, land), None);
+    assert_eq!(city_bombard_fortification(&city, sea), None);
+    assert_eq!(
+        city_object_bombard_defense(&game, &city, land, &walls),
+        16 * 160 / 100
+    );
+    assert_eq!(
+        city_object_bombard_defense(&game, &city, sea, &citizen),
+        16 * 160 / 100
+    );
+
+    // Metropolis (13+): +100% size defence; Volcano TERR 80 and river 25.
+    let tile = game.tile_mut(x, y);
+    tile.terrain = Terrain::Volcano;
+    tile.river = true;
+    let metropolis = set(&mut game, 13, &[]);
+    assert_eq!(
+        city_object_bombard_defense(&game, &metropolis, air, &citizen),
+        16 * (100 + 80 + 25 + 100) / 100
+    );
+}
+
+/// R2: a non-precision bombard of a town with Walls hits the Walls before its
+/// garrison, citizens or other buildings.
+#[test]
+fn bombard_destroys_town_walls_before_anything_else() {
+    let (game, artillery, (x, y)) = empty_terrain_bombard_setup();
+    let mut game = game;
+    game.create_city(1, x, y);
+    {
+        let city = game.cities.last_mut().unwrap();
+        city.size = 3;
+        city.buildings
+            .extend([Building::CITY_WALLS, Building::BARRACKS]);
+    }
+    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    let defender_hp = game.unit_by_id(defender).unwrap().hp;
+    let mut walls_fell = false;
+    for seed in 0..200 {
+        let mut probe = game.clone();
+        probe.random.native = None;
+        probe.random.legacy = seed;
+        assert!(probe.apply(Command::Bombard(artillery, x, y)));
+        let city = probe.city_at(x, y).unwrap();
+        assert_eq!(city.size, 3, "seed {seed}");
+        assert!(city.has_building(Building::BARRACKS), "seed {seed}");
+        assert_eq!(
+            probe.unit_by_id(defender).unwrap().hp,
+            defender_hp,
+            "seed {seed}"
+        );
+        walls_fell |= !city.has_building(Building::CITY_WALLS);
+        if walls_fell {
+            break;
+        }
+    }
+    assert!(walls_fell, "some bombard should breach the walls");
 }

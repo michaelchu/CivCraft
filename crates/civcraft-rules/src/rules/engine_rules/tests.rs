@@ -364,3 +364,29 @@ fn great_wall_acts_as_walls_on_its_continent() {
         1
     );
 }
+
+/// R2: every bombard-defence value is the conquests.biq field it names
+/// (AGENTS.md recorded exception "Bombardment defence").
+#[test]
+fn bombard_defense_matches_the_conquests_biq() {
+    let rule = &biq_records(include_str!(
+        "../../../../../tests/fixtures/civ3_rule_records.json"
+    ))[0];
+    let int = |value: &serde_json::Value| i32::try_from(value.as_i64().unwrap()).unwrap();
+    let rules = super::BombardDefense::CAMPAIGN;
+    assert_eq!(rules.building, int(&rule["building_defensive_bonus"]));
+    assert_eq!(rules.citizen, int(&rule["citizen_defensive_bonus"]));
+    assert_eq!(rules.town_pct, int(&rule["town_defence_bonus"]));
+    assert_eq!(rules.city_pct, int(&rule["city_defence_bonus"]));
+    assert_eq!(rules.metropolis_pct, int(&rule["metropolis_defence_bonus"]));
+    assert_eq!(rules.river_pct, int(&rule["river_defensive_bonus"]));
+    let walls = biq_building("Walls");
+    assert_eq!(rules.walls, int(&walls["bombard_defence"]));
+    assert_eq!(int(&walls["naval_bombard_defence"]), 0);
+    let coastal = biq_building("Coastal Fortress");
+    assert_eq!(
+        rules.coastal_fortress_naval,
+        int(&coastal["naval_bombard_defence"])
+    );
+    assert_eq!(int(&coastal["bombard_defence"]), 0);
+}
