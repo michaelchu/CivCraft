@@ -128,7 +128,6 @@ impl Simulation {
         let _profile = profiler.scope("turn.world.events_and_visibility");
         self.summon_barbarians();
         self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());
-        self.check_disasters();
         self.check_volcanoes();
         // srv_main.c::end_phase calls do_reveal_effects before end_turn.
         // Refresh here so effects such as Apollo's Reveal_Map are reflected

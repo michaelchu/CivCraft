@@ -3,6 +3,49 @@
 use super::super::{Command, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 use super::*;
 
+fn set_non_expansionist(game: &mut Simulation, owner: usize) {
+    let civ_id = crate::rules::native::civilizations()
+        .civilizations
+        .iter()
+        .find(|civ| !civ.has_trait(CivTrait::Expansionist))
+        .expect("catalog has a non-Expansionist civilization")
+        .id
+        .clone();
+    game.players[owner].civilization_id = Some(civ_id);
+}
+
+fn set_expansionist(game: &mut Simulation, owner: usize) {
+    let civ_id = crate::rules::native::civilizations()
+        .civilizations
+        .iter()
+        .find(|civ| civ.has_trait(CivTrait::Expansionist))
+        .expect("catalog has an Expansionist civilization")
+        .id
+        .clone();
+    game.players[owner].civilization_id = Some(civ_id);
+}
+
+fn setup_all_eligible_hut(game: &mut Simulation, hut_x: i32, hut_y: i32) {
+    set_non_expansionist(game, HUMAN);
+    game.tile_mut(hut_x, hut_y).resource = None;
+    // Give HUMAN 1 city far from the hut (to the west, away from the +5 east map-reveal check)
+    // and 1 military unit (for Barbarians).
+    let (city_x, city_y) = offset_native_by_map(hut_x, hut_y, -6, 0);
+    game.tile_mut(city_x, city_y).terrain = Terrain::Plains;
+    game.create_city(HUMAN, city_x, city_y);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, city_x, city_y);
+    // Give another active civ enough cities that HUMAN has fewer than total_cities / active_players.
+    let active_players = (0..game.civilization_count)
+        .filter(|&player| game.player_alive(player))
+        .count()
+        .max(1);
+    for idx in 0..(active_players * 3) {
+        let (ax, ay) = (5 + idx as i32, 35);
+        game.tile_mut(ax, ay).terrain = Terrain::Plains;
+        game.create_city(1, ax, ay);
+    }
+}
+
 fn approach(roll: i32) -> (Simulation, u32, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     // Explorer is not a starting unit; turn a guaranteed founder into an
@@ -25,6 +68,7 @@ fn approach(roll: i32) -> (Simulation, u32, (i32, i32)) {
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).terrain = Terrain::Plains;
     game.tile_mut(nx, ny).hut = true;
+    setup_all_eligible_hut(&mut game, nx, ny);
     game.refresh_visibility();
     let seed = (1..)
         .find(|&seed| {
@@ -88,20 +132,52 @@ fn entering_a_village_resolves_every_reference_roll_once() {
 }
 
 #[test]
-fn villages_offer_nomads_or_leave_a_city_nearby_unharmed() {
-    for roll in [10, 11] {
-        let (mut game, id, (x, y)) = approach(roll);
-        let (cx, cy) = offset_native_by_map(x, y, 0, 1);
-        game.create_city(HUMAN, cx, cy);
-        let before = game.units.len();
-        assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
-        assert_eq!(game.cities.len(), 1);
-        assert!(game.units.iter().any(|unit| unit.id == id));
-        assert_eq!(game.units.len(), before + usize::from(roll == 11));
-        if roll == 11 {
-            assert_eq!(game.units.last().unwrap().kind, UnitKind::Settler);
-        }
-    }
+fn villages_offer_nomads_when_city_is_adjacent_and_exclude_barbarians() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let explorer = game
+        .units
+        .iter()
+        .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
+        .unwrap()
+        .id;
+    game.units
+        .iter_mut()
+        .find(|unit| unit.id == explorer)
+        .unwrap()
+        .kind = UnitKind::Explorer;
+    let (x, y) = (10, 20);
+    let unit = game
+        .units
+        .iter_mut()
+        .find(|unit| unit.id == explorer)
+        .unwrap();
+    (unit.x, unit.y) = (x, y);
+    let (nx, ny) = offset_native_by_map(x, y, 0, -1);
+    game.tile_mut(x, y).terrain = Terrain::Grassland;
+    game.tile_mut(nx, ny).terrain = Terrain::Plains;
+    game.tile_mut(nx, ny).hut = true;
+    setup_all_eligible_hut(&mut game, nx, ny);
+    let (cx, cy) = offset_native_by_map(nx, ny, 0, 1);
+    game.create_city(HUMAN, cx, cy);
+    // City within 1 tile excludes Barbarians from the eligible pool.
+    assert!(!game.village_reward_eligible(HUMAN, nx, ny, &NativeVillageReward::Barbarians));
+    // Settlement is eligible (player has 2 cities, AI has 16) and spawns a Settler
+    // because can_found_at(nx, ny) is false next to the adjacent city.
+    assert!(game.village_reward_eligible(HUMAN, nx, ny, &NativeVillageReward::Settlement));
+    let before_cities = game.cities.len();
+    let before_units = game.units.len();
+    // Roll 10 in the 13-weight pool (Barbarians removed) selects Settlement.
+    let seed = (1..)
+        .find(|&seed| {
+            game.set_random_seed(seed);
+            game.rand_below(13) == 10
+        })
+        .unwrap();
+    game.set_random_seed(seed);
+    assert!(game.apply(Command::move_by_offset(&game, explorer, 0, -1)));
+    assert_eq!(game.cities.len(), before_cities);
+    assert_eq!(game.units.len(), before_units + 1);
+    assert_eq!(game.units.last().unwrap().kind, UnitKind::Settler);
 }
 
 #[test]
@@ -253,4 +329,100 @@ fn island_transport_loads_cargo_and_carries_it_to_a_landing() {
         let unit = game.unit_by_id(id).unwrap();
         assert_eq!((unit.x, unit.y, unit.transport), (lx, ly, None));
     }
+}
+
+#[test]
+fn expansionist_civilizations_cannot_pop_hostile_barbarians() {
+    let (mut game, _id, (x, y)) = approach(10);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
+    set_expansionist(&mut game, HUMAN);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
+}
+
+#[test]
+fn technologies_can_only_be_popped_in_the_ancient_era() {
+    let (mut game, _id, (x, y)) = approach(5);
+    assert_eq!(game.research_era(HUMAN), TechEra::Ancient);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Technology));
+    for tech in Tech::all() {
+        if tech.era() == TechEra::Ancient
+            && tech.is_required_for_era()
+            && !game.players[HUMAN].known.contains(&tech)
+        {
+            game.players[HUMAN].known.push(tech);
+        }
+    }
+    assert_ne!(game.research_era(HUMAN), TechEra::Ancient);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Technology));
+}
+
+#[test]
+fn settlers_require_no_active_or_producing_settler_and_fewer_cities_than_average() {
+    let (mut game, _id, (x, y)) = approach(11);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Settlement));
+
+    // Active Settler blocks Settlement.
+    let settler_id = game.spawn_unit(HUMAN, UnitKind::Settler, x, y);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Settlement));
+    game.units.retain(|unit| unit.id != settler_id);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Settlement));
+
+    // Settler in production blocks Settlement.
+    let city_idx = game
+        .cities
+        .iter()
+        .position(|city| city.owner == HUMAN)
+        .unwrap();
+    game.cities[city_idx].production = Production::Unit(UnitKind::Settler);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Settlement));
+    game.cities[city_idx].production = Production::Unit(UnitKind::Warrior);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Settlement));
+
+    // Having >= total_cities / active_players blocks Settlement.
+    game.cities.retain(|city| city.owner == HUMAN);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Settlement));
+}
+
+#[test]
+fn gold_is_ineligible_on_tiles_with_bonus_or_luxury_resources() {
+    let (mut game, _id, (x, y)) = approach(0);
+    game.tile_mut(x, y).terrain = Terrain::Plains;
+    game.tile_mut(x, y).resource = None;
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
+
+    // Bonus resource (Wheat on Plains) blocks Gold.
+    game.tile_mut(x, y).resource = Some(super::super::Resource::Wheat);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
+
+    // Luxury resource (Ivory on Plains) blocks Gold.
+    game.tile_mut(x, y).resource = Some(super::super::Resource::Ivory);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
+
+    // Strategic resource (Horses on Plains) still allows Gold.
+    game.tile_mut(x, y).resource = Some(super::super::Resource::Horses);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
+}
+
+#[test]
+fn barbarians_require_city_military_unit_and_no_city_within_one_tile() {
+    let (mut game, _id, (x, y)) = approach(10);
+    assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
+
+    // No military unit -> ineligible.
+    let saved_units = game.units.clone();
+    game.units
+        .retain(|unit| unit.owner != HUMAN || !unit.kind.is_military());
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
+    game.units = saved_units;
+
+    // No city -> ineligible.
+    let saved_cities = game.cities.clone();
+    game.cities.retain(|city| city.owner != HUMAN);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
+    game.cities = saved_cities;
+
+    // City within 1 tile -> ineligible.
+    let (nx, ny) = offset_native_by_map(x, y, 1, 0);
+    game.create_city(1, nx, ny);
+    assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Barbarians));
 }

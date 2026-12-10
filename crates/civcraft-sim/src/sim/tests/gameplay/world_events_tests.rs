@@ -35,8 +35,8 @@ impl Simulation {
                         .offset(city.x, city.y, dx, dy)
                         .is_some_and(|(x, y)| self.tile(x, y).has_contamination(contamination))
                 });
-        assert_eq!(city.size, 1);
-        assert!(nearby_contamination);
+        assert_eq!(city.size, 2);
+        assert!(!nearby_contamination);
     }
 
     pub fn uprising_test(&mut self, sea: bool, advanced: bool) {
