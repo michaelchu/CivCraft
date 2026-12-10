@@ -37,7 +37,7 @@ impl City {
 
 impl Simulation {
     /// Rolls each foreign citizen of a newly captured city.
-    pub(super) fn start_resistance(&mut self, index: usize) {
+    pub(in crate::sim) fn start_resistance(&mut self, index: usize) {
         let owner = self.cities[index].owner;
         if owner == BARBARIANS {
             return;
@@ -62,7 +62,7 @@ impl Simulation {
 
     /// A turn of resistance: peace ends it, and each military unit in the city
     /// may put down one resister.
-    pub(super) fn quell_resistance(&mut self, index: usize) {
+    pub(in crate::sim) fn quell_resistance(&mut self, index: usize) {
         let city = &self.cities[index];
         let before = city.resisting();
         if before == 0 {

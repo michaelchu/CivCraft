@@ -23,7 +23,7 @@ impl Base {
     /// The tile model stores one base even though C2C3's Fortress and Airbase
     /// extras sit on top of Fort and Airstrip. Preserve that underlay when the
     /// higher extra is pillaged.
-    pub(super) fn underlying_after_removal(self) -> Option<Self> {
+    pub(in crate::sim) fn underlying_after_removal(self) -> Option<Self> {
         match self {
             Self::Fortress => Some(Self::Fort),
             Self::Airbase => Some(Self::Airstrip),
@@ -31,7 +31,7 @@ impl Base {
         }
     }
 
-    pub(super) fn defense_bonus(self) -> i32 {
+    pub(in crate::sim) fn defense_bonus(self) -> i32 {
         match self {
             Self::Fort => 50,
             Self::Fortress => 50,

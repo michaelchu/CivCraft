@@ -2,26 +2,26 @@
 
 use crate::rules::engine_rules::CombatRulesetSettings;
 
-pub(super) fn selected() -> &'static CombatRulesetSettings {
+pub(in crate::sim) fn selected() -> &'static CombatRulesetSettings {
     &CombatRulesetSettings::CAMPAIGN
 }
 
 /// Freeciv combat power scale (`POWER_FACTOR` in common/combat.h).
-pub(super) const POWER_FACTOR: i32 = 10;
-pub(super) const CITY_DEFEND_BONUS: i32 = 50;
-pub(super) const LARGE_CITY_DEFEND_BONUS: i32 = 50;
-pub(super) const LARGE_CITY_SIZE: i32 = 7;
-pub(super) const FORTIFY_DEFENSE_BONUS: i32 = 25;
+pub(in crate::sim) const POWER_FACTOR: i32 = 10;
+pub(in crate::sim) const CITY_DEFEND_BONUS: i32 = 50;
+pub(in crate::sim) const LARGE_CITY_DEFEND_BONUS: i32 = 50;
+pub(in crate::sim) const LARGE_CITY_SIZE: i32 = 7;
+pub(in crate::sim) const FORTIFY_DEFENSE_BONUS: i32 = 25;
 
 /// The AI's rating of a unit (Freeciv daiunit.c): power × hit points ×
 /// firepower, over `POWER_FACTOR * 3`.
-pub(super) fn unit_rating(power: i32, hp: i32, firepower: i32) -> i32 {
+pub(in crate::sim) fn unit_rating(power: i32, hp: i32, firepower: i32) -> i32 {
     power * hp * firepower / (POWER_FACTOR * 3)
 }
 
 /// Exact binomial probability that the attacker wins a Civ III combat
 /// (`P(attacker hit) = A / (A + D)`, 1 HP lost per hit).
-pub(super) fn combat_win_chance(
+pub(in crate::sim) fn combat_win_chance(
     attack_strength: i32,
     attacker_hp: i32,
     defense_strength: i32,

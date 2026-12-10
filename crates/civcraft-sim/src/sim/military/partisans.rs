@@ -72,7 +72,7 @@ fn selected_partisan_unit() -> UnitKind {
 impl Simulation {
     /// Civ III: Conquests does not spawn Freeciv post-conquest partisans.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn inspire_partisans(&mut self, _index: usize, _defender: usize) -> usize {
+    pub(in crate::sim) fn inspire_partisans(&mut self, _index: usize, _defender: usize) -> usize {
         0
     }
 }

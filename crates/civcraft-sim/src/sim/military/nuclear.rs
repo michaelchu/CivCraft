@@ -16,7 +16,7 @@ fn nuclear_action_consumes_weapon(action: &str) -> bool {
 }
 
 impl Simulation {
-    pub(super) fn manhattan_project_completed(&self) -> bool {
+    pub(in crate::sim) fn manhattan_project_completed(&self) -> bool {
         self.completed_wonders
             .contains(&Building::MANHATTAN_PROJECT)
     }
@@ -39,7 +39,7 @@ impl Simulation {
         unit.owner < self.players.len() && unit.kind.is_nuclear_weapon()
     }
 
-    pub(super) fn run_ai_nuclear_strike(&mut self, id: u32) {
+    pub(in crate::sim) fn run_ai_nuclear_strike(&mut self, id: u32) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -150,7 +150,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn launch_nuclear_strike(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn launch_nuclear_strike(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(unit) = self.units.iter().find(|unit| unit.id == id).cloned() else {
             return false;
         };
@@ -175,7 +175,7 @@ impl Simulation {
     }
 
     /// Removes `loss` citizens, which must leave the city at least one.
-    pub(super) fn reduce_city_by(&mut self, city_id: u32, loss: i32) {
+    pub(in crate::sim) fn reduce_city_by(&mut self, city_id: u32, loss: i32) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };
@@ -191,7 +191,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn strip_improvements(&mut self, x: i32, y: i32) {
+    pub(in crate::sim) fn strip_improvements(&mut self, x: i32, y: i32) {
         let tile = self.tile_mut(x, y);
         tile.road = false;
         tile.railroad = false;
@@ -299,7 +299,7 @@ impl Simulation {
         self.tile_mut(x, y).fallout = true;
     }
 
-    pub(super) fn nuclear_strike(&mut self, weapon: &Unit, action: &str, x: i32, y: i32) {
+    pub(in crate::sim) fn nuclear_strike(&mut self, weapon: &Unit, action: &str, x: i32, y: i32) {
         let target_city = self.city_at(x, y).map(|city| (city.id, city.owner));
         let initial_target_owner = target_city
             .map(|(_, owner)| owner)

@@ -15,13 +15,13 @@ pub struct CaptureDecision {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(super) struct Conquests {
+pub(in crate::sim) struct Conquests {
     /// Where a city was burned, and how big it was: 0, 1 or 2.
-    pub(super) ruins: BTreeMap<(i32, i32), u8>,
+    pub(in crate::sim) ruins: BTreeMap<(i32, i32), u8>,
     waiting: Vec<CaptureDecision>,
 }
 
-pub(super) fn ruin_size(population: i32) -> u8 {
+pub(in crate::sim) fn ruin_size(population: i32) -> u8 {
     match population {
         ..=6 => 0,
         7..=12 => 1,
@@ -68,7 +68,7 @@ impl Simulation {
     }
 
     /// Settles what becomes of a city that has just fallen to `taker`.
-    pub(super) fn dispose_of_captured_city(
+    pub(in crate::sim) fn dispose_of_captured_city(
         &mut self,
         city_id: u32,
         taker: usize,
@@ -102,7 +102,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn answer_capture(&mut self, raze: bool) -> bool {
+    pub(in crate::sim) fn answer_capture(&mut self, raze: bool) -> bool {
         let Some(decision) = self.capture_decision() else {
             return false;
         };

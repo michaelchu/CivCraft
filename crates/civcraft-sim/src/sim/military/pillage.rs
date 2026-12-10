@@ -70,7 +70,13 @@ impl Simulation {
         }
     }
 
-    pub(super) fn finish_pillage(&mut self, owner: usize, x: i32, y: i32, target: PillageTarget) {
+    pub(in crate::sim) fn finish_pillage(
+        &mut self,
+        owner: usize,
+        x: i32,
+        y: i32,
+        target: PillageTarget,
+    ) {
         if !self.pillage_target_present(x, y, target) {
             return;
         }

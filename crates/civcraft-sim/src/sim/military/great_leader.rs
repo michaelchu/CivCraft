@@ -9,7 +9,7 @@ use crate::rules::engine_rules::GreatLeaderSettings;
 
 impl Simulation {
     /// True when the unit sits at the top level of its veteran system.
-    pub(super) fn unit_is_elite(&self, unit: &Unit) -> bool {
+    pub(in crate::sim) fn unit_is_elite(&self, unit: &Unit) -> bool {
         let levels = veterancy::selected_veteran_system(unit.kind).levels.len();
         levels > 1 && unit.veteran_level + 1 == levels
     }
