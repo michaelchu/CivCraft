@@ -1,7 +1,7 @@
 //! City worker allocation uses the main map's terrain renderer and projection.
 use super::{
-    Assets, CityManagerView, Color, GOLD, Game, Rect, TILE_W, UiAction, Vec2, WHITE, city_screen,
-    draw_diamond, draw_line, get_internal_gl, screen_dpi_scale, ui_pointer, vec2, world,
+    Assets, CityManagerView, Color, Game, Rect, TILE_W, UiAction, Vec2, WHITE, city_screen,
+    draw_diamond, draw_line, get_internal_gl, screen_dpi_scale, vec2, world,
 };
 
 pub(in crate::client) struct CityMapLayout {
@@ -33,24 +33,23 @@ pub(in crate::client) fn tile_hit(rect: Rect, point: Vec2) -> bool {
 }
 
 // Integer half-tile vertices give adjacent diamonds identical edge keys, even
-// when the view is scaled. Hover wins if both tiles contribute the same edge.
+// when the view is scaled. An edge shared by two workable tiles is interior,
+// so only edges contributed once form the workable-area outline.
 type TileEdge = ((i32, i32), (i32, i32));
-fn city_tile_edges(
-    tiles: impl IntoIterator<Item = (i32, i32, bool)>,
-) -> std::collections::BTreeMap<TileEdge, bool> {
-    let mut edges = std::collections::BTreeMap::new();
-    for (dx, dy, hovered) in tiles {
+fn workable_area_outline(tiles: impl IntoIterator<Item = (i32, i32)>) -> Vec<TileEdge> {
+    let mut edges = std::collections::BTreeMap::<TileEdge, u8>::new();
+    for (dx, dy) in tiles {
         let vertices = [(dx, dy - 1), (dx + 1, dy), (dx, dy + 1), (dx - 1, dy)];
         for index in 0..4 {
             let (a, b) = (vertices[index], vertices[(index + 1) % 4]);
             let key = if a < b { (a, b) } else { (b, a) };
-            edges
-                .entry(key)
-                .and_modify(|highlight| *highlight |= hovered)
-                .or_insert(hovered);
+            *edges.entry(key).or_default() += 1;
         }
     }
     edges
+        .into_iter()
+        .filter_map(|(edge, count)| (count == 1).then_some(edge))
+        .collect()
 }
 
 /// A row of food, shields and trade on a worked tile.
@@ -115,8 +114,7 @@ impl Game {
         layout: &CityMapLayout,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
-        let mouse = ui_pointer();
-        let mut outlined_tiles = Vec::new();
+        let mut workable_tiles = Vec::new();
         for tile in &city.map_tiles {
             if !tile.seen {
                 continue;
@@ -125,9 +123,8 @@ impl Game {
             let worked = tile.worked;
             let rect = layout.tile_rect(tile.dx, tile.dy);
             let center = layout.center(tile.dx, tile.dy);
-            let hovered = tile.can_assign && tile_hit(rect, mouse);
-            if worked || is_city || hovered {
-                outlined_tiles.push((tile.dx, tile.dy, hovered));
+            if tile.workable {
+                workable_tiles.push((tile.dx, tile.dy));
             }
             if is_city {
                 continue;
@@ -139,10 +136,10 @@ impl Game {
                 actions.push((rect, UiAction::WorkCityTile(city.id, tile.x, tile.y)));
             }
         }
-        // Share worked-tile edges so the yellow outline has one consistent width.
-        for (((ax, ay), (bx, by)), hovered) in city_tile_edges(outlined_tiles) {
+        // Civ III draws one white line around the whole workable area.
+        for ((ax, ay), (bx, by)) in workable_area_outline(workable_tiles) {
             let (a, b) = (layout.center(ax, ay), layout.center(bx, by));
-            draw_line(a.x, a.y, b.x, b.y, 1.0, if hovered { GOLD } else { WHITE });
+            draw_line(a.x, a.y, b.x, b.y, 1.0, WHITE);
         }
     }
 }
@@ -152,18 +149,13 @@ mod tests {
     use super::super::MapWrap;
     use super::*;
     #[test]
-    fn adjacent_worked_tiles_share_one_edge() {
-        let edges = city_tile_edges([(0, 0, false), (1, 1, false)]);
-        assert_eq!(edges.len(), 7);
-        assert_eq!(edges.get(&((0, 1), (1, 0))), Some(&false));
-        // Tiles in the same staggered row meet at a tip.
-        assert_eq!(city_tile_edges([(0, 0, false), (2, 0, false)]).len(), 8);
-    }
-    #[test]
-    fn hover_highlight_owns_shared_edge_regardless_of_tile_order() {
-        let edges = city_tile_edges([(0, 0, false), (1, 1, true)]);
-        assert_eq!(edges.get(&((0, 1), (1, 0))), Some(&true));
-        assert_eq!(edges, city_tile_edges([(1, 1, true), (0, 0, false)]));
+    fn workable_outline_drops_edges_shared_by_adjacent_tiles() {
+        let outline = workable_area_outline([(0, 0), (1, 1)]);
+        assert_eq!(outline.len(), 6);
+        assert!(!outline.contains(&((0, 1), (1, 0))));
+        assert_eq!(outline, workable_area_outline([(1, 1), (0, 0)]));
+        // Tiles in the same staggered row meet only at a tip.
+        assert_eq!(workable_area_outline([(0, 0), (2, 0)]).len(), 8);
     }
     #[test]
     fn worked_tiles_match_world_positions_and_clicks_across_seams_and_poles() {

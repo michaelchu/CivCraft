@@ -3,10 +3,10 @@
 use super::super::tileset::{CityIcon, CityMarker, city_picture};
 use super::super::{
     Assets, BLACK, Color, DrawTextureParams, Game, RenderedCityView, TextDimensions, WHITE,
-    draw_diamond_lines, draw_ellipse, draw_ellipse_lines, draw_line, draw_rectangle,
-    draw_rectangle_lines, draw_text, draw_texture_ex, get_time, measure_cached, player_color,
+    draw_ellipse, draw_ellipse_lines, draw_line, draw_rectangle, draw_rectangle_lines, draw_text,
+    draw_texture_ex, get_time, measure_cached, player_color,
 };
-use super::{Rect, RenderedUnitView, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, vec2};
+use super::{Rect, RenderedUnitView, Vec2, WORLD_ART_SCALE, vec2};
 
 /// Civ III FLIC direction row 2 faces southeast, toward the lower right.
 const FORTIFY_FACING: u8 = 2;
@@ -250,15 +250,6 @@ impl Game {
                     .espionage
                     .add_badge(Rect::new(box_left, top, side_width, height), city.owner);
             }
-        }
-        if self.play.selection.city == Some(city.id) {
-            draw_diamond_lines(
-                center,
-                TILE_W * zoom * 0.88,
-                TILE_H * zoom * 0.82,
-                3.0,
-                Color::from_rgba(255, 234, 119, 255),
-            );
         }
     }
 

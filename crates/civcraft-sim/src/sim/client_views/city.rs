@@ -87,6 +87,9 @@ pub struct CityMapTileView {
     pub is_city: bool,
     pub seen: bool,
     pub worked: bool,
+    /// Inside the city's workable area: its own tile, a worked tile, or a
+    /// tile of the owner's territory without another city on it.
+    pub workable: bool,
     pub can_assign: bool,
     pub yields: (i32, i32, i32),
 }
@@ -175,6 +178,11 @@ impl Simulation {
                     is_city,
                     seen: tile.is_some(),
                     worked,
+                    workable: is_city
+                        || worked
+                        || (tile.is_some()
+                            && self.tile(x, y).owner == Some(city.owner)
+                            && !self.any_city_at_cached(x, y)),
                     can_assign: !governor.active
                         && !is_city
                         && (worked
