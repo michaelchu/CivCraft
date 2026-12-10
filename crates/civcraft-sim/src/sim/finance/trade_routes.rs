@@ -503,11 +503,33 @@ impl Simulation {
     /// Established pairs currently active under the route cancellation policy.
     /// Consumers must still apply their own diplomatic restrictions.
     pub(in crate::sim) fn active_trade_city_pairs(&self) -> BTreeSet<(u32, u32)> {
-        if self.trade_routes.is_empty() {
-            return BTreeSet::new();
-        }
         let settings = campaign_settings();
         let continents = self.continent_labels();
+        if self.trade_routes.is_empty() {
+            if self.cities.len() < 2 {
+                return BTreeSet::new();
+            }
+            let components = self.connected_trade_city_components();
+            let mut pairs = BTreeSet::new();
+            for (index, from) in self.cities.iter().enumerate() {
+                let Some(&from_component) = components.get(&from.id) else {
+                    continue;
+                };
+                for to in &self.cities[index + 1..] {
+                    if components.get(&to.id) != Some(&from_component) {
+                        continue;
+                    }
+                    let kind = self.trade_route_type(from, to, &continents);
+                    let Some(route_settings) = settings.route_type(kind) else {
+                        continue;
+                    };
+                    if self.cities_can_trade(from, to, route_settings, settings) {
+                        pairs.insert((from.id.min(to.id), from.id.max(to.id)));
+                    }
+                }
+            }
+            return pairs;
+        }
         self.trade_routes
             .iter()
             .filter_map(|route| {

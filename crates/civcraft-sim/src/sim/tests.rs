@@ -28,7 +28,7 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
     game.discover(HUMAN, Tech::STEAM_POWER);
     assert!(game.tile(nx, ny).railroad);
     assert!(game.apply(Command::Work(worker.id, WorkKind::Railroad)));
-    for _ in 0..2 {
+    for _ in 0..11 {
         game.update_activities_and_restore();
         assert!(!game.tile(x, y).railroad);
     }

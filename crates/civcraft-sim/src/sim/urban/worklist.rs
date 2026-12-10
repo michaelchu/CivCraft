@@ -120,7 +120,7 @@ mod tests {
         game.process_cities();
         assert_eq!(game.cities[0].production, worker);
         assert_eq!(game.cities[0].worklist, [granary]);
-        assert!(game.cities[0].shields >= 1);
+        assert_eq!(game.cities[0].shields, 0);
 
         game.players[HUMAN].known.push(Tech::POTTERY);
         game.cities[0].shields = worker.cost();

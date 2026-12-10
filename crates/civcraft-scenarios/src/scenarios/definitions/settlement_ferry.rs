@@ -35,7 +35,12 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             },
             CivPreset {
                 id: "inca",
-                technologies: Some(&[Tech::ALPHABET, Tech::BRONZE_WORKING, Tech::MAP_MAKING]),
+                technologies: Some(&[
+                    Tech::ALPHABET,
+                    Tech::BRONZE_WORKING,
+                    Tech::MAP_MAKING,
+                    Tech::MONARCHY,
+                ]),
             },
         ],
     );
@@ -79,6 +84,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.city_food(city, 20);
     // Normal AI purchases may fund the expedition; no shields or worklist are preset.
     world.treasury(1, 5000);
+    world.government(1, crate::sim::Government::MONARCHY);
     world.reconcile_workers();
     world.finish();
     let worked = game.city_by_id(city).unwrap().worked_tiles.clone();

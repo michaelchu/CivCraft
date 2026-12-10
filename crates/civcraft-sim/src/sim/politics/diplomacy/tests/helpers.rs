@@ -142,7 +142,6 @@ impl Simulation {
         self.turn = 30;
         let distant = self.spawn_unit(HUMAN, UnitKind::Warrior, 2, 24);
         self.tile_mut(2, 24).known_by.set(1, true);
-        self.tile_mut(2, 24).owner = Some(1);
         let fogged = !self.unit_visible_to(1, self.unit_by_id(distant).unwrap());
         let hidden = self.spawn_unit(HUMAN, UnitKind::Submarine, 22, 24);
         let stealth = !self.unit_visible_to(1, self.unit_by_id(hidden).unwrap());

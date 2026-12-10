@@ -100,13 +100,14 @@ mod tests {
         assert!(!game.apply(build(Base::Fortress)));
         game.tile_mut(x, y).river = false;
         assert!(game.apply(build(Base::Fortress)));
-        for _ in 0..2 {
+        for _ in 0..16 {
             game.update_activities_and_restore();
         }
         assert_eq!(game.defense_power(&game.units[1], x, y), initial * 3 / 2);
         game.units[1].hp = 1;
         game.update_activities_and_restore();
         assert_eq!(game.units[1].hp, 2);
+        game.update_activities_and_restore();
         assert!(game.apply(Command::Work(
             warrior,
             WorkKind::Pillage(PillageTarget::Base(Base::Fortress))

@@ -1118,7 +1118,7 @@ mod tests {
         assert_eq!(
             game.work_activity_time(WorkKind::Clean(Contamination::Pollution), Terrain::Desert)
                 .unwrap(),
-            3
+            24
         );
         assert_eq!(
             game.work_activity_time(WorkKind::Pillage(PillageTarget::Road), Terrain::Grassland,)

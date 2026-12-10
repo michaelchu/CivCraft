@@ -687,7 +687,9 @@ mod celebration_tests {
                 }
             }
         }
+        game.cities[0].food = 15;
         game.players[HUMAN].rates = [40, 0, 60];
+        game.reconcile_city_workers();
         game.enable_visual_events();
         let reports = |game: &mut Simulation| -> Vec<bool> {
             game.take_visual_events()

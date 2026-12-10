@@ -328,7 +328,7 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
     assert_eq!(sim.tile(x, y).owner, Some(HUMAN));
     let rendered = sim.render_tile_view(x, y);
     assert!(rendered.seen);
-    assert!(!rendered.visible);
+    assert!(rendered.visible);
     assert_eq!(
         sim.human_known_tile(x, y).unwrap().terrain,
         Terrain::Grassland

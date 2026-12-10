@@ -308,7 +308,7 @@ mod tests {
             worker,
             WorkKind::Clean(Contamination::Pollution)
         )));
-        for _ in 0..2 {
+        for _ in 0..23 {
             game.update_activities_and_restore();
         }
         assert!(game.tile(x, y).pollution);
