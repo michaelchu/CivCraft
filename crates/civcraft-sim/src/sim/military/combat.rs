@@ -1451,6 +1451,18 @@ mod tests {
                 "mobility/movement.rs",
                 include_str!("../mobility/movement.rs"),
             ),
+            (
+                "mobility/movement/capture.rs",
+                include_str!("../mobility/movement/capture.rs"),
+            ),
+            (
+                "mobility/movement/orders.rs",
+                include_str!("../mobility/movement/orders.rs"),
+            ),
+            (
+                "mobility/movement/zoc.rs",
+                include_str!("../mobility/movement/zoc.rs"),
+            ),
             ("agents/offense.rs", include_str!("../agents/offense.rs")),
             (
                 "agents/offense/targeting.rs",
