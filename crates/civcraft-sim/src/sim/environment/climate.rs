@@ -9,18 +9,34 @@ pub(in crate::sim) struct ClimatePressure {
 }
 
 const MAP_AREA: i32 = MAP_W * MAP_H;
+const GLOBAL_WARMING_SUSTAINED_TURNS: i32 = 3;
 
 /// Environmental upset state, indexed by pollution then fallout.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(in crate::sim) struct ClimateState {
     pressure: [ClimatePressure; 2],
     /// Contaminated tiles counted by the last environmental update.
     current: [i32; 2],
 }
 
+impl Default for ClimateState {
+    fn default() -> Self {
+        Self::new(MAP_AREA as usize)
+    }
+}
+
 impl ClimateState {
     pub(in crate::sim) fn new(area: usize) -> Self {
-        Self::restore([ClimatePressure::new(area); 2], [0; 2])
+        Self::restore(
+            [
+                ClimatePressure {
+                    accumulated: 0,
+                    level: 1,
+                },
+                ClimatePressure::new(area),
+            ],
+            [0; 2],
+        )
     }
     /// Rebuilds the state from the two parts the save format stores apart.
     pub(in crate::sim) fn restore(pressure: [ClimatePressure; 2], current: [i32; 2]) -> Self {
@@ -64,35 +80,65 @@ impl Simulation {
         50 * self.climate.current[index] / ((pressure.level + 1) / 2).max(1) + pressure.accumulated
     }
 
-    pub(in crate::sim) fn update_climate(&mut self) {
-        for (index, contamination) in [Contamination::Pollution, Contamination::Fallout]
-            .into_iter()
-            .enumerate()
-        {
-            let count = self
-                .tiles
-                .iter()
-                .filter(|tile| tile.has_contamination(contamination))
-                .count() as i32;
-            // srv_main.c:update_environmental_upset, default percent=100.
-            self.climate.current[index] = count;
-            let mut pressure = self.climate.pressure[index];
-            pressure.accumulated += count;
-            if pressure.accumulated < pressure.level {
-                pressure.accumulated = 0;
-            } else {
-                pressure.accumulated -= pressure.level;
-                if self.rand_below((self.tiles.len() as i32 + 19) / 20) < pressure.accumulated {
-                    let strength = self.map_wrap.width() / 10
-                        + self.map_wrap.height() / 10
-                        + pressure.accumulated * 5;
-                    self.change_climate(contamination == Contamination::Pollution, strength);
-                    pressure.accumulated = 0;
-                    pressure.level += (self.tiles.len() as i32 + 999) / 1000;
-                }
-            }
-            self.climate.pressure[index] = pressure;
+    pub(in crate::sim) fn global_warming_threshold(bout: i32) -> i32 {
+        8 + 2 * (bout.max(1) - 1)
+    }
+
+    fn global_warming_target(terrain: Terrain) -> Option<Terrain> {
+        match terrain {
+            Terrain::Forest | Terrain::Jungle => Some(Terrain::Grassland),
+            Terrain::Grassland | Terrain::GrasslandShield => Some(Terrain::Plains),
+            Terrain::Plains => Some(Terrain::Desert),
+            _ => None,
         }
+    }
+
+    pub(in crate::sim) fn update_climate(&mut self) {
+        let pollution_count = self
+            .tiles
+            .iter()
+            .filter(|tile| tile.has_contamination(Contamination::Pollution))
+            .count() as i32;
+        self.climate.current[0] = pollution_count;
+        let mut warming = self.climate.pressure[0];
+        let bout = warming.level.max(1);
+        if pollution_count >= Self::global_warming_threshold(bout) {
+            warming.accumulated += 1;
+            if warming.accumulated >= GLOBAL_WARMING_SUSTAINED_TURNS {
+                let strength =
+                    (self.map_wrap.width() / 10 + self.map_wrap.height() / 10).max(1) + bout * 2;
+                self.change_climate(true, strength);
+                warming.accumulated = 0;
+                warming.level = bout + 1;
+            }
+        } else {
+            warming.accumulated = 0;
+        }
+        self.climate.pressure[0] = warming;
+
+        let fallout_count = self
+            .tiles
+            .iter()
+            .filter(|tile| tile.has_contamination(Contamination::Fallout))
+            .count() as i32;
+        // srv_main.c:update_environmental_upset, default percent=100.
+        self.climate.current[1] = fallout_count;
+        let mut pressure = self.climate.pressure[1];
+        pressure.accumulated += fallout_count;
+        if pressure.accumulated < pressure.level {
+            pressure.accumulated = 0;
+        } else {
+            pressure.accumulated -= pressure.level;
+            if self.rand_below((self.tiles.len() as i32 + 19) / 20) < pressure.accumulated {
+                let strength = self.map_wrap.width() / 10
+                    + self.map_wrap.height() / 10
+                    + pressure.accumulated * 5;
+                self.change_climate(false, strength);
+                pressure.accumulated = 0;
+                pressure.level += (self.tiles.len() as i32 + 999) / 1000;
+            }
+        }
+        self.climate.pressure[1] = pressure;
     }
 
     fn climate_target(&self, x: i32, y: i32, warming: bool) -> Option<Terrain> {
@@ -222,7 +268,12 @@ impl Simulation {
                 }
             };
             used[index] = true;
-            if let Some(target) = self.climate_target(x, y, warming) {
+            let target = if warming {
+                Self::global_warming_target(self.tiles[index].terrain)
+            } else {
+                self.climate_target(x, y, false)
+            };
+            if let Some(target) = target {
                 if self.tiles[index].terrain != target {
                     self.alter_terrain(x, y, target);
                 }
@@ -352,5 +403,92 @@ mod tests {
         // 30% land requirement. A six-slot Freeciv denominator would reject
         // the same neighborhood (only one of its six slots is non-ocean).
         assert!(game.climate_change_allowed(x, y, Terrain::Grassland));
+    }
+
+    #[test]
+    fn global_warming_uses_civ_iii_threshold_sustained_turns_and_terrain_degradation() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for tile in &mut game.tiles {
+            tile.pollution = false;
+            tile.fallout = false;
+        }
+        assert_eq!(Simulation::global_warming_threshold(1), 8);
+        assert_eq!(Simulation::global_warming_threshold(2), 10);
+        assert_eq!(Simulation::global_warming_threshold(3), 12);
+
+        // Below threshold (7 < 8) never triggers warming.
+        for tile in game.tiles.iter_mut().take(7) {
+            tile.pollution = true;
+        }
+        for _ in 0..5 {
+            game.update_climate();
+        }
+        assert_eq!(game.climate.pressure()[0].level, 1);
+        assert_eq!(game.climate.pressure()[0].accumulated, 0);
+
+        // Meet bout 1 threshold (8 polluted tiles) for 2 turns, then drop below
+        // threshold -> sustained counter resets without triggering warming.
+        game.tiles[7].pollution = true;
+        game.update_climate();
+        game.update_climate();
+        assert_eq!(game.climate.pressure()[0].accumulated, 2);
+        assert_eq!(game.climate.pressure()[0].level, 1);
+
+        game.tiles[7].pollution = false;
+        game.update_climate();
+        assert_eq!(game.climate.pressure()[0].accumulated, 0);
+        assert_eq!(game.climate.pressure()[0].level, 1);
+
+        // Sustain 8 polluted tiles for 3 consecutive turns -> triggers bout 1
+        // and advances threshold to bout 2 (10 tiles).
+        game.tiles[7].pollution = true;
+        for _ in 0..GLOBAL_WARMING_SUSTAINED_TURNS {
+            game.update_climate();
+        }
+        assert_eq!(game.climate.pressure()[0].level, 2);
+        assert_eq!(game.climate.pressure()[0].accumulated, 0);
+        assert!(
+            game.events
+                .iter()
+                .any(|event| event == "Global warming has occurred.")
+        );
+
+        // Bout 2 requires 10 polluted tiles; 9 polluted tiles does not advance.
+        game.tiles[8].pollution = true;
+        for _ in 0..GLOBAL_WARMING_SUSTAINED_TURNS {
+            game.update_climate();
+        }
+        assert_eq!(game.climate.pressure()[0].level, 2);
+        assert_eq!(game.climate.pressure()[0].accumulated, 0);
+
+        // 10 polluted tiles for 3 turns triggers bout 2 -> advances to bout 3.
+        game.tiles[9].pollution = true;
+        for _ in 0..GLOBAL_WARMING_SUSTAINED_TURNS {
+            game.update_climate();
+        }
+        assert_eq!(game.climate.pressure()[0].level, 3);
+
+        // Verify Civ III terrain degradation mapping.
+        assert_eq!(
+            Simulation::global_warming_target(Terrain::Forest),
+            Some(Terrain::Grassland)
+        );
+        assert_eq!(
+            Simulation::global_warming_target(Terrain::Jungle),
+            Some(Terrain::Grassland)
+        );
+        assert_eq!(
+            Simulation::global_warming_target(Terrain::Grassland),
+            Some(Terrain::Plains)
+        );
+        assert_eq!(
+            Simulation::global_warming_target(Terrain::GrasslandShield),
+            Some(Terrain::Plains)
+        );
+        assert_eq!(
+            Simulation::global_warming_target(Terrain::Plains),
+            Some(Terrain::Desert)
+        );
+        assert_eq!(Simulation::global_warming_target(Terrain::Desert), None);
     }
 }

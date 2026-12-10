@@ -1,10 +1,11 @@
 //! Village discovery outcomes and rewards.
 
 use super::{
-    BARBARIANS, EIGHT_WAY_DIRS, HUMAN, MoveResult, Simulation, Tech, UnitKind, VisualEvent,
-    lifecycle, research_observation,
+    BARBARIANS, EIGHT_WAY_DIRS, HUMAN, MoveResult, Production, Simulation, Tech, UnitKind,
+    VisualEvent, lifecycle, research_observation,
 };
-use crate::rules::native::NativeVillageReward;
+use crate::rules::TechEra;
+use crate::rules::native::{CivTrait, NativeVillageReward};
 
 // Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override
 // the engine setting, so both hut barbarians and uprisings start on turn 60.
@@ -26,7 +27,25 @@ impl Simulation {
         self.publish_visual_event(VisualEvent::EnterHut { unit });
 
         let villages = &crate::rules::native::settlements().villages;
-        let message = match villages.reward_at(self.rand_below(villages.total_weight())) {
+        let eligible: Vec<_> = villages
+            .outcomes
+            .iter()
+            .filter(|outcome| self.village_reward_eligible(owner, x, y, &outcome.reward))
+            .collect();
+        let total_weight: i32 = eligible.iter().map(|outcome| outcome.weight).sum();
+        let mut roll = self.rand_below(total_weight);
+        let reward = eligible
+            .iter()
+            .find_map(|outcome| {
+                if roll < outcome.weight {
+                    Some(&outcome.reward)
+                } else {
+                    roll -= outcome.weight;
+                    None
+                }
+            })
+            .expect("eligible village roll must be below total eligible weight");
+        let message = match reward {
             NativeVillageReward::Gold { amount } => self.village_gold(owner, *amount),
             NativeVillageReward::Technology => {
                 let tech = self.village_tech(owner);
@@ -61,6 +80,60 @@ impl Simulation {
             self.add_event(message);
         }
         self.check_game_over();
+    }
+
+    fn village_reward_eligible(
+        &self,
+        owner: usize,
+        x: i32,
+        y: i32,
+        reward: &NativeVillageReward,
+    ) -> bool {
+        let is_expansionist = self
+            .ai_civilization(owner)
+            .is_some_and(|civ| civ.has_trait(CivTrait::Expansionist));
+        match reward {
+            NativeVillageReward::Gold { .. } => self
+                .tile(x, y)
+                .active_resource()
+                .is_none_or(|resource| resource.is_strategic()),
+            NativeVillageReward::Technology => self.research_era(owner) == TechEra::Ancient,
+            NativeVillageReward::Settlement => {
+                let has_active_settler = self
+                    .units
+                    .iter()
+                    .any(|unit| unit.owner == owner && unit.kind == UnitKind::Settler);
+                let has_settler_in_production = self.cities.iter().any(|city| {
+                    city.owner == owner && city.production == Production::Unit(UnitKind::Settler)
+                });
+                let active_players = (0..self.civilization_count)
+                    .filter(|&player| self.player_alive(player))
+                    .count()
+                    .max(1);
+                let player_cities = self
+                    .cities
+                    .iter()
+                    .filter(|city| city.owner == owner)
+                    .count();
+                let total_cities = self.cities.len();
+                !has_active_settler
+                    && !has_settler_in_production
+                    && player_cities < total_cities / active_players
+            }
+            NativeVillageReward::Barbarians => {
+                let has_city = self.cities.iter().any(|city| city.owner == owner);
+                let has_military = self
+                    .units
+                    .iter()
+                    .any(|unit| unit.owner == owner && unit.kind.is_military());
+                let city_within_one = self
+                    .cities
+                    .iter()
+                    .any(|city| self.map_distance(x, y, city.x, city.y) <= 1);
+                !is_expansionist && has_city && has_military && !city_within_one
+            }
+            NativeVillageReward::Reinforcements | NativeVillageReward::Map => true,
+        }
     }
 
     fn village_gold(&mut self, owner: usize, gold: i32) -> String {
@@ -109,7 +182,7 @@ impl Simulation {
         if self
             .cities
             .iter()
-            .any(|city| self.map_distance(x, y, city.x, city.y) <= 5)
+            .any(|city| self.map_distance(x, y, city.x, city.y) <= 1)
         {
             return "The village was abandoned.".into();
         }
