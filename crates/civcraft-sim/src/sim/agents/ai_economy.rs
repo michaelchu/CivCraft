@@ -198,7 +198,7 @@ impl Simulation {
             war_footing: false,
         });
         let funding = self.ai_funding_decision(owner, decision.rates, &strategy, military);
-        self.players[owner].rates = funding.rates;
+        self.apply_funded_rates(owner, funding.rates);
         self.trace.emit(
             self.turn,
             || vec![trace::Entity::Civilization(owner)],

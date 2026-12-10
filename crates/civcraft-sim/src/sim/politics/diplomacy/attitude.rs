@@ -295,8 +295,7 @@ impl Simulation {
                     love += self.relationship_attitude_bonus(owner, other);
                 }
                 love = (f64::from(love) * 0.96) as i32;
-                self.diplomacy.relations.get_mut(&(a, b)).unwrap().trust[side] =
-                    love.clamp(-1000, 1000) * 10;
+                self.set_relation_trust((a, b), side, love.clamp(-1000, 1000) * 10);
             }
         }
     }

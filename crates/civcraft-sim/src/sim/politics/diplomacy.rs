@@ -804,6 +804,62 @@ impl Simulation {
     }
 }
 
+/// Relation edits that computer players make. The step 5 boundary in
+/// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` and the AI diplomacy files from
+/// writing `diplomacy` directly.
+impl Simulation {
+    /// Sets one side's trust in the pair `key` (`relation_key` order).
+    pub(in crate::sim) fn set_relation_trust(
+        &mut self,
+        key: (usize, usize),
+        side: usize,
+        trust: i32,
+    ) {
+        self.diplomacy.relations.get_mut(&key).unwrap().trust[side] = trust;
+    }
+
+    /// Lowers `owner`'s trust in `target` by `amount`, down to `floor` at most.
+    pub(in crate::sim) fn lower_trust(
+        &mut self,
+        owner: usize,
+        target: usize,
+        amount: i32,
+        floor: i32,
+    ) {
+        let side = usize::from(owner > target);
+        let relation = self
+            .diplomacy
+            .relations
+            .get_mut(&Self::relation_key(owner, target))
+            .unwrap();
+        relation.trust[side] = (relation.trust[side] - amount).max(floor);
+    }
+
+    /// Drops `owner`'s trust in `target` for a war it prepared and withdraws
+    /// the treaty offer pending between them.
+    pub(in crate::sim) fn reset_trust_for_declared_war(&mut self, owner: usize, target: usize) {
+        let relation = self
+            .diplomacy
+            .relations
+            .get_mut(&Self::relation_key(owner, target))
+            .unwrap();
+        let trust = &mut relation.trust[usize::from(owner > target)];
+        let love = *trust / 10;
+        *trust = (if love > 0 { -1 } else { love } - 125) * 10;
+        relation.offer = None;
+    }
+
+    /// Leaves a treaty offer pending for the other nation to answer.
+    pub(in crate::sim) fn post_treaty_offer(&mut self, key: (usize, usize), offer: TreatyOffer) {
+        self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer);
+    }
+
+    /// Sets the earliest turn for the pair's next proactive economic review.
+    pub(in crate::sim) fn schedule_trade_review(&mut self, key: (usize, usize), after: i32) {
+        self.diplomacy.relations.get_mut(&key).unwrap().offer_after = after;
+    }
+}
+
 #[cfg(test)]
 mod tests;
 
