@@ -8,22 +8,22 @@ use std::collections::HashMap;
 
 pub(crate) struct ResearchArt {
     /// One background per era, with the prerequisite arrows painted on.
-    pub(super) screens: [Texture2D; 4],
+    pub(in crate::client) screens: [Texture2D; 4],
     /// `techboxes.pcx`: card frames by era, size and research state.
-    pub(super) boxes: Texture2D,
-    pub(super) icons: HashMap<usize, Texture2D>,
+    pub(in crate::client) boxes: Texture2D,
+    pub(in crate::client) icons: HashMap<usize, Texture2D>,
     /// Small unit and building icons by `icon_key` of their names.
-    pub(super) unlocks: HashMap<String, Texture2D>,
+    pub(in crate::client) unlocks: HashMap<String, Texture2D>,
     /// Where each unit's icon sits on `unit_sheet`.
-    pub(super) unit_cells: HashMap<String, Rect>,
-    pub(super) unit_sheet: std::path::PathBuf,
+    pub(in crate::client) unit_cells: HashMap<String, Rect>,
+    pub(in crate::client) unit_sheet: std::path::PathBuf,
     /// Science advisor portraits: eras are rows, moods are columns.
-    pub(super) advisor: Texture2D,
-    pub(super) speech: Texture2D,
+    pub(in crate::client) advisor: Texture2D,
+    pub(in crate::client) speech: Texture2D,
     /// `scienceNAV.pcx`: era buttons in three states, then the two arrows.
-    pub(super) button: Texture2D,
-    pub(super) exit: Texture2D,
-    pub(super) optional: Texture2D,
+    pub(in crate::client) button: Texture2D,
+    pub(in crate::client) exit: Texture2D,
+    pub(in crate::client) optional: Texture2D,
 }
 
 /// Catalog names that `PediaIcons.txt` files under another name.
@@ -88,7 +88,7 @@ const EXPANSION_CELLS: [(&str, usize); 26] = [
 ];
 
 /// Matches catalog names against `PediaIcons.txt` entry names.
-pub(super) fn icon_key(name: &str) -> String {
+pub(in crate::client) fn icon_key(name: &str) -> String {
     let name = ICON_ALIASES
         .iter()
         .find(|(catalog, _)| *catalog == name)
@@ -108,7 +108,7 @@ pub(super) fn icon_key(name: &str) -> String {
 }
 
 impl ResearchArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let screen = |names: &[&str]| -> AssetResult<Texture2D> {
             let names: Vec<_> = names
                 .iter()

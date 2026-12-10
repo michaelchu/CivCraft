@@ -91,7 +91,7 @@ struct Layer {
     at: Vec2,
 }
 
-pub(super) struct SpaceshipArt {
+pub(in crate::client) struct SpaceshipArt {
     background: Texture2D,
     layers: HashMap<&'static str, Layer>,
     bar: Texture2D,
@@ -124,7 +124,7 @@ fn covered(image: &Image) -> Rect {
 }
 
 impl SpaceshipArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -183,7 +183,7 @@ impl SpaceshipArt {
 }
 
 impl Game {
-    pub(super) fn draw_spaceship(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_spaceship(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.spaceship();
         let view = self.sim.spaceship_assembly_view(HUMAN);
         let mouse = ui_pointer();
@@ -357,7 +357,7 @@ impl Game {
     }
 
     /// Civ III brings the screen up as each component is finished.
-    pub(super) fn show_new_spaceship_parts(&mut self) {
+    pub(in crate::client) fn show_new_spaceship_parts(&mut self) {
         let built = self
             .sim
             .spaceship_assembly_view(HUMAN)

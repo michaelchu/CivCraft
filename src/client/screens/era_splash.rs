@@ -10,7 +10,7 @@ use super::{
 use crate::rules::TechEra;
 use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex, get_time};
 
-pub(super) const ERA_FANFARE: &str = "Sounds/Era Change.wav";
+pub(in crate::client) const ERA_FANFARE: &str = "Sounds/Era Change.wav";
 
 /// The choices, in Civ III's order.
 const BIG_PICTURE: usize = 0;
@@ -24,14 +24,14 @@ const LINE: f32 = 19.0;
 const HOLD: f64 = 0.5;
 const FADE: f64 = 2.0;
 
-pub(super) struct EraArt {
+pub(in crate::client) struct EraArt {
     pictures: [Texture2D; 4],
     /// `TECH_NEW_ERA1` and `TECH_NEW_ERA2`.
     lines: [String; 2],
 }
 
 impl EraArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let picture = |name: &str| -> AssetResult<Texture2D> {
             let path = media.resolve(&format!("Art/EraSplash/{name}.pcx"))?;
             Ok(super::ui::upload(&super::ui::pcx_image(&path, &[])?))
@@ -51,12 +51,12 @@ impl EraArt {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Splash {
-    pub(super) from: TechEra,
-    pub(super) to: TechEra,
-    pub(super) picked: usize,
+pub(in crate::client) struct Splash {
+    pub(in crate::client) from: TechEra,
+    pub(in crate::client) to: TechEra,
+    pub(in crate::client) picked: usize,
     /// When it came on screen.
-    pub(super) opened_at: f64,
+    pub(in crate::client) opened_at: f64,
 }
 
 /// The historians' words for the first and third advance, the wise men's for
@@ -92,7 +92,7 @@ impl Game {
 
     /// Notes an advance, and brings its splash up once nothing else holds the
     /// screen.
-    pub(super) fn open_era_splash(&mut self, now: f64) {
+    pub(in crate::client) fn open_era_splash(&mut self, now: f64) {
         if self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || self.turn_busy()
@@ -115,13 +115,13 @@ impl Game {
         self.presentation.ceremonies.era_sound_due = true;
     }
 
-    pub(super) fn pick_era_choice(&mut self, choice: usize) {
+    pub(in crate::client) fn pick_era_choice(&mut self, choice: usize) {
         if let Some(splash) = &mut self.presentation.ceremonies.era_splash {
             splash.picked = choice;
         }
     }
 
-    pub(super) fn close_era_splash(&mut self, accept: bool) {
+    pub(in crate::client) fn close_era_splash(&mut self, accept: bool) {
         let picked = self
             .presentation
             .ceremonies
@@ -134,7 +134,7 @@ impl Game {
         }
     }
 
-    pub(super) fn era_splash_keys(&mut self, enter: bool, escape: bool) {
+    pub(in crate::client) fn era_splash_keys(&mut self, enter: bool, escape: bool) {
         if escape {
             self.perform_action(UiAction::CloseEraSplash);
         } else if enter {
@@ -142,7 +142,7 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_era_splash(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_era_splash(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(splash) = self.presentation.ceremonies.era_splash else {
             return vec![];
         };

@@ -14,20 +14,20 @@ use crate::client::ui::{
 
 /// Which era page and technology the research screen is showing.
 #[derive(Default)]
-pub(super) struct ResearchScreen {
-    pub(super) age: usize,
-    pub(super) inspected: Option<crate::rules::Tech>,
+pub(in crate::client) struct ResearchScreen {
+    pub(in crate::client) age: usize,
+    pub(in crate::client) inspected: Option<crate::rules::Tech>,
 }
 
 impl Game {
-    pub(super) fn center_research(&mut self) {
+    pub(in crate::client) fn center_research(&mut self) {
         self.screens.research_screen.inspected = None;
         if let Some(progress) = self.sim.research_progress_view(HUMAN) {
             self.focus_research(progress.goal);
         }
     }
 
-    pub(super) fn focus_research(&mut self, tech: Tech) {
+    pub(in crate::client) fn focus_research(&mut self, tech: Tech) {
         let current = self
             .sim
             .research_progress_view(HUMAN)
@@ -38,7 +38,7 @@ impl Game {
             .age(focused_research_tech(tech, current));
     }
 
-    pub(super) fn handle_research_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
+    pub(in crate::client) fn handle_research_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
         if is_mouse_button_pressed(MouseButton::Left) {
             let (x, y) = mouse_position();
             if let Some((_, action)) = buttons.iter().find(|(r, _)| r.contains(vec2(x, y))) {
@@ -47,7 +47,7 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_research(&self, art: &ResearchArt) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_research(&self, art: &ResearchArt) -> Vec<(Rect, UiAction)> {
         let Some(progress) = self.sim.research_progress_view(HUMAN) else {
             return Vec::new();
         };

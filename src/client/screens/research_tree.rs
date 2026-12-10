@@ -116,7 +116,7 @@ fn catalog_card(tech: Tech) -> TechCard {
     card(tech, size, vec2(x as f32, y as f32))
 }
 
-pub(super) fn shared_tree() -> &'static ResearchTree {
+pub(in crate::client) fn shared_tree() -> &'static ResearchTree {
     static TREE: std::sync::OnceLock<ResearchTree> = std::sync::OnceLock::new();
     TREE.get_or_init(ResearchTree::new)
 }

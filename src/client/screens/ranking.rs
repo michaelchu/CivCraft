@@ -51,7 +51,7 @@ struct Animation {
     columns: usize,
 }
 
-pub(super) struct RankingArt {
+pub(in crate::client) struct RankingArt {
     background: Texture2D,
     banner: Texture2D,
     exit: Texture2D,
@@ -63,7 +63,7 @@ pub(super) struct RankingArt {
 }
 
 impl RankingArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -132,7 +132,7 @@ const NAMES: [&str; TITLES] = [
 ];
 
 impl Game {
-    pub(super) fn draw_ranking_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_ranking_screen(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.ranking();
         let origin = screen_origin();
         let screen = Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y);

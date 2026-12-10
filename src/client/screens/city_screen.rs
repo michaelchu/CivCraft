@@ -20,26 +20,26 @@ use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
 use std::collections::HashMap;
 
-pub(super) struct CityScreenArt {
+pub(in crate::client) struct CityScreenArt {
     background: Texture2D,
     icons: Texture2D,
     /// Previous and next city.
     arrows: Texture2D,
-    pub(super) close: Texture2D,
+    pub(in crate::client) close: Texture2D,
     /// The arrows and thumb of the production panel's lists.
     scroll: Texture2D,
     /// The eight luxuries' small icons.
     luxuries: Texture2D,
     /// The Terrain Info card.
-    pub(super) tile_info: Texture2D,
+    pub(in crate::client) tile_info: Texture2D,
     build: Texture2D,
     queue: Texture2D,
     governor: Texture2D,
     /// The City Governor popup's parchment, arrows, ticks and words.
-    pub(super) governor_back: Texture2D,
-    pub(super) pulldown: Texture2D,
-    pub(super) checks: Texture2D,
-    pub(super) governor_words: super::city_manager::GovernorWords,
+    pub(in crate::client) governor_back: Texture2D,
+    pub(in crate::client) pulldown: Texture2D,
+    pub(in crate::client) checks: Texture2D,
+    pub(in crate::client) governor_words: super::city_manager::GovernorWords,
     hurry: Texture2D,
     draft: Texture2D,
     heads: Texture2D,
@@ -107,12 +107,16 @@ impl CityScreenArt {
     }
 
     /// A wonder's small picture, as on the demographics screen.
-    pub(super) fn draw_wonder(&self, name: &str, at: Vec2) {
+    pub(in crate::client) fn draw_wonder(&self, name: &str, at: Vec2) {
         let look = Look { era: 0, culture: 0 };
         self.draw_building(name, look, at, false);
     }
 
-    pub(super) fn draw_map_yields(&self, center: Vec2, (food, shields, trade): (i32, i32, i32)) {
+    pub(in crate::client) fn draw_map_yields(
+        &self,
+        center: Vec2,
+        (food, shields, trade): (i32, i32, i32),
+    ) {
         let cells = std::iter::repeat_n(icon::MAP_FOOD, food.max(0) as usize)
             .chain(std::iter::repeat_n(
                 icon::MAP_SHIELD,
@@ -132,7 +136,7 @@ impl CityScreenArt {
         }
     }
 
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -283,7 +287,7 @@ mod icon {
 
 impl CityScreenArt {
     /// The beaker and the smiling face, which also knob the advisor's sliders.
-    pub(super) fn draw_rate_knob(&self, luxury: bool, centre: Vec2) {
+    pub(in crate::client) fn draw_rate_knob(&self, luxury: bool, centre: Vec2) {
         // The beaker is drawn a little under its sheet size.
         let (cell, size, middle) = if luxury {
             (icon::HAPPY, 30.0, vec2(15.0, 15.0))
@@ -329,7 +333,7 @@ fn turns_label(verb: &str, turns: Option<i32>) -> String {
 }
 
 impl Game {
-    pub(super) fn city_manager_rect() -> Rect {
+    pub(in crate::client) fn city_manager_rect() -> Rect {
         Rect::new(
             ((screen_width() - SCREEN_SIZE.x) * 0.5).floor().max(0.0),
             ((screen_height() - SCREEN_SIZE.y) * 0.5).floor().max(0.0),
@@ -338,7 +342,11 @@ impl Game {
         )
     }
 
-    pub(super) fn draw_city_manager(&self, assets: &Assets, actions: &mut Vec<(Rect, UiAction)>) {
+    pub(in crate::client) fn draw_city_manager(
+        &self,
+        assets: &Assets,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
         let Some(city) = self
             .play
             .selection
@@ -1065,7 +1073,7 @@ impl Game {
     }
 
     /// The mouse wheel over the production panel scrolls the list under it.
-    pub(super) fn scroll_production_panel(&mut self) {
+    pub(in crate::client) fn scroll_production_panel(&mut self) {
         let (_, wheel) = mouse_wheel();
         let Some(first) = self.play.city_panel.worklist_page else {
             return;
@@ -1192,7 +1200,7 @@ fn draw_city_tip(text: &str, anchor: Rect) {
 
 impl CityMapLayout {
     /// Civ III's own tile size on the city screen.
-    pub(super) fn native(bounds: Rect) -> Self {
+    pub(in crate::client) fn native(bounds: Rect) -> Self {
         Self {
             bounds,
             tile_w: 128.0,

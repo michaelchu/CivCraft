@@ -33,51 +33,51 @@ const RISKS: [EspionageRisk; 3] = [
 
 /// What has been picked so far.
 #[derive(Default)]
-pub(super) struct Choices {
+pub(in crate::client) struct Choices {
     target: Option<usize>,
-    pub(super) spy: bool,
-    pub(super) mission: Option<EspionageMission>,
-    pub(super) city: Option<u32>,
-    pub(super) risk: Option<EspionageRisk>,
-    pub(super) rivals_from: usize,
-    pub(super) cities_from: usize,
+    pub(in crate::client) spy: bool,
+    pub(in crate::client) mission: Option<EspionageMission>,
+    pub(in crate::client) city: Option<u32>,
+    pub(in crate::client) risk: Option<EspionageRisk>,
+    pub(in crate::client) rivals_from: usize,
+    pub(in crate::client) cities_from: usize,
     /// What the last mission reported, shown until dismissed.
-    pub(super) report: Vec<String>,
+    pub(in crate::client) report: Vec<String>,
     /// Where the last map drawn put each espionage shield, and whose it is.
     badges: std::cell::RefCell<Vec<(Rect, usize)>>,
 }
 
 impl Choices {
-    pub(super) fn pick(&mut self, owner: usize) {
+    pub(in crate::client) fn pick(&mut self, owner: usize) {
         self.target = Some(owner);
         self.city = None;
         self.cities_from = 0;
         self.drop_mission();
     }
 
-    pub(super) fn drop_mission(&mut self) {
+    pub(in crate::client) fn drop_mission(&mut self) {
         self.mission = None;
         self.risk = None;
     }
 
     /// Forgets every pick and report; the badges belong to the map drawn last.
-    pub(super) fn reset(&mut self) {
+    pub(in crate::client) fn reset(&mut self) {
         *self = Self {
             badges: std::mem::take(&mut self.badges),
             ..Self::default()
         };
     }
 
-    pub(super) fn clear_badges(&self) {
+    pub(in crate::client) fn clear_badges(&self) {
         self.badges.borrow_mut().clear();
     }
 
-    pub(super) fn add_badge(&self, rect: Rect, owner: usize) {
+    pub(in crate::client) fn add_badge(&self, rect: Rect, owner: usize) {
         self.badges.borrow_mut().push((rect, owner));
     }
 
     /// The civilization whose shield is under `point` on the last map drawn.
-    pub(super) fn badge_owner_at(&self, point: Vec2) -> Option<usize> {
+    pub(in crate::client) fn badge_owner_at(&self, point: Vec2) -> Option<usize> {
         self.badges
             .borrow()
             .iter()
@@ -106,7 +106,7 @@ impl Choices {
     }
 
     /// The mission ready to run, once one and its care have been picked.
-    pub(super) fn order(
+    pub(in crate::client) fn order(
         &self,
         rivals: &[EspionageRivalView],
     ) -> Option<(usize, EspionageMission, Option<u32>, EspionageRisk)> {
@@ -120,7 +120,7 @@ impl Choices {
     }
 }
 
-pub(super) struct EspionageArt {
+pub(in crate::client) struct EspionageArt {
     screen: Texture2D,
     /// Rows, icons and the dark and grey boxes.
     parts: Texture2D,
@@ -132,7 +132,7 @@ pub(super) struct EspionageArt {
 }
 
 impl EspionageArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -198,7 +198,7 @@ impl EspionageArt {
     }
 }
 
-pub(super) fn draw_espionage(
+pub(in crate::client) fn draw_espionage(
     sim: &crate::sim::ClientSimulation,
     picked: &Choices,
     assets: &Assets,
