@@ -68,7 +68,7 @@ mod ui_review;
 pub use commands::Command;
 #[cfg(test)]
 mod roster_actions_tests;
-pub use verdict::{GameResult, VictoryKind};
+pub use verdict::GameResult;
 use volcanoes::VolcanoState;
 pub use worklist::WorklistEdit;
 
@@ -110,7 +110,7 @@ pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
 pub(in crate::sim) use finance::trade_routes;
-pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
+pub use governor::{CityGovernor, GovernorOrders};
 pub use governor_production::{GovernorScopes, GovernorSheet, ProductionOrders};
 // Only the desktop client facade re-exports these governor settings.
 #[cfg(feature = "desktop")]

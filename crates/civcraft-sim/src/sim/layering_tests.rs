@@ -119,11 +119,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "presentation views project events into the client view records; desktop-only",
     ),
     (
-        "finance",
-        "GovernorSettings",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
         "politics",
         "ai_strategy",
         "AI code outside agents/; deferred: move it into agents/ (B5 follow-up 5)",
@@ -152,11 +147,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "unit",
         "ferries",
         "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",
-    ),
-    (
-        "urban",
-        "VictoryKind",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
         "urban",
