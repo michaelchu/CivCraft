@@ -839,6 +839,11 @@ impl Game {
         if phase == 6 {
             if scene == NUKE_FALLOUT {
                 self.presentation.playback.finish();
+                // `render_tile_view` shows the remembered snapshot for tiles the
+                // human cannot currently see, so the ring only counts as fallout if
+                // the fixture keeps all eight tiles in sight (see `nuclear_setup`).
+                // The enemy city tile is never in sight after the strike, so its
+                // "no fallout" half is checked against the real simulation state.
                 let fallout_tiles = self
                     .sim
                     .map_wrap()
@@ -848,7 +853,7 @@ impl Game {
                     .count();
                 sequence.check(
                     "nuclear_fallout_spread_visible",
-                    fallout_tiles == 8 && !self.sim.render_tile_view(22, 24).fallout,
+                    fallout_tiles == 8 && !self.sim.review_state().tile_has_fallout(22, 24),
                 )?;
                 return Ok(true);
             }

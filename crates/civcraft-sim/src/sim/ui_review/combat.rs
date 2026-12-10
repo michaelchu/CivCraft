@@ -182,11 +182,17 @@ impl ReviewFixture<'_> {
             }
         }
         let icbm = sim.spawn_unit(HUMAN, UnitKind::ICBM, base.0, base.1);
-        // Place friendly observers outside the 3x3 blast radius so the entire blast
-        // zone stays brightly visible before and after detonation.
+        // Place friendly observers outside the 3x3 blast radius so the blast ring
+        // stays brightly visible before and after detonation. Civ III Conquests
+        // units and cities see one step, and the target's own neighbours are all
+        // inside the blast, so (20, 23) and (20, 25) are needed to see the two
+        // western diagonal tiles (21, 23) and (21, 25); the enemy city tile itself
+        // can only be observed from inside the blast and stays remembered.
         sim.spawn_unit(HUMAN, UnitKind::Explorer, 24, 24);
         sim.spawn_unit(HUMAN, UnitKind::Explorer, 22, 21);
         sim.spawn_unit(HUMAN, UnitKind::Explorer, 22, 27);
+        sim.spawn_unit(HUMAN, UnitKind::Explorer, 20, 23);
+        sim.spawn_unit(HUMAN, UnitKind::Explorer, 20, 25);
         sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
         sim.random.native = None;
         if with_sdi {
