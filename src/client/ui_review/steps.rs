@@ -732,7 +732,12 @@ impl Game {
     fn review_map_layers(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            self.play.selection.city = self.sim.review_state().cities().first().map(|c| c.id);
+            self.play.selection.city = self
+                .sim
+                .review_state()
+                .cities()
+                .first()
+                .map(|c| c.city_id());
             sequence.check(
                 "layer_order_shared_with_city_map",
                 self.play.selection.city.is_some(),
@@ -1157,11 +1162,11 @@ impl Game {
             });
             sequence.check("worked_tile_available", target.is_some())?;
             let (id, x, y) = target.unwrap();
-            let city = self.sim.review_state().city_by_id(id).unwrap();
+            let city = self.sim.review_state().city(id).unwrap();
             let before = city.specialists;
             sequence.worker = Some((id, x, y, city.worked_tiles.clone(), before));
             sequence.click(self,buttons,"remove_tile_worker",|action|matches!(action,UiAction::WorkCityTile(cid,tx,ty) if (cid,tx,ty)==(id,x,y)))?;
-            let city = self.sim.review_state().city_by_id(id).unwrap();
+            let city = self.sim.review_state().city(id).unwrap();
             sequence.check(
                 "worker_became_entertainer",
                 !city.worked_tiles.contains(&(x, y)) && city.specialists[2] == before[2] + 1,
@@ -1171,7 +1176,7 @@ impl Game {
         if phase == 9 && scene == CAMPAIGN_WORKED_TILES && sequence.worker.is_some() {
             let (id, x, y, worked, before) = sequence.worker.take().unwrap();
             sequence.click(self,buttons,"restore_tile_worker",|action|matches!(action,UiAction::WorkCityTile(cid,tx,ty) if (cid,tx,ty)==(id,x,y)))?;
-            let city = self.sim.review_state().city_by_id(id).unwrap();
+            let city = self.sim.review_state().city(id).unwrap();
             sequence.check(
                 "worker_assignment_restored",
                 city.specialists == before

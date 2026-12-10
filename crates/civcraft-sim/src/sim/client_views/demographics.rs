@@ -251,14 +251,14 @@ mod tests {
         game.cities[2].buildings.push(Building::PYRAMIDS);
         game.cities[2].buildings.push(Building::TEMPLE);
         let view = game.demographics_view(HUMAN);
-        let ids: Vec<u32> = view.cities.iter().map(|city| city.city.id).collect();
-        assert_eq!(ids[0], game.cities[2].id);
+        let ids: Vec<_> = view.cities.iter().map(|city| city.city.id).collect();
+        assert_eq!(ids[0], game.cities[2].city_id());
         assert_eq!(
             view.cities[0].wonders,
             [Production::Building(Building::PYRAMIDS).name()]
         );
         let place = |id| ids.iter().position(|&other| other == id).unwrap();
-        assert!(place(game.cities[1].id) < place(game.cities[0].id));
+        assert!(place(game.cities[1].city_id()) < place(game.cities[0].city_id()));
         assert!(view.cities.len() <= 5);
     }
 }

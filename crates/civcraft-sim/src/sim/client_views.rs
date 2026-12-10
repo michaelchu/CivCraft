@@ -246,7 +246,7 @@ mod tests {
         game.cities.clear();
         game.players[HUMAN].known = Tech::all().collect();
         game.create_city(HUMAN, 20, 24);
-        let city = game.cities[0].id;
+        let city = game.cities[0].city_id();
         let leader = game.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);
         game.units
             .iter_mut()
@@ -300,7 +300,7 @@ mod tests {
 
         assert!(game.apply(Command::CompleteProduction {
             unit_id: UnitId::new(leader),
-            city_id: CityId::new(city),
+            city_id: city,
         }));
         assert!(
             game.unit_action_view(leader).is_none(),
@@ -316,7 +316,7 @@ mod tests {
         let view = sim
             .minimap_city_views()
             .into_iter()
-            .find(|view| view.id == city.id)
+            .find(|view| view.id == city.city_id())
             .unwrap();
         assert_eq!((view.x, view.y, view.owner), (city.x, city.y, city.owner));
         assert_eq!(sim.player_team_palette_view(view.owner), Some(1));
@@ -327,7 +327,7 @@ mod tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         let city = sim.cities.last().unwrap();
-        let city_id = city.id;
+        let city_id = city.city_id();
         let forecast = sim.city_forecast(city);
         let view = sim.city_manager_view(city_id).unwrap();
         assert_eq!(view.name, city.name);
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(view.growth_limited, city.size >= sim.city_size_limit(city));
         assert_eq!(view.map_tiles.len(), sim.map_city_radius(city).count());
         assert!(view.units.iter().any(|unit| unit.kind == UnitKind::Settler));
-        assert!(sim.city_manager_view(u32::MAX).is_none());
+        assert!(sim.city_manager_view(CityId::new(u32::MAX)).is_none());
     }
 
     #[test]
@@ -353,9 +353,9 @@ mod tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
         sim.players[HUMAN].government = Government::DESPOTISM;
-        let city_id = sim.cities.last().unwrap().id;
+        let city_id = sim.cities.last().unwrap().city_id();
         let positions: Vec<_> = sim
-            .map_city_radius(sim.city_by_id(city_id).unwrap())
+            .map_city_radius(sim.city(city_id).unwrap())
             .filter(|&(dx, dy, _, _)| (dx, dy) != (0, 0))
             .take(4)
             .map(|(_, _, x, y)| (x, y))
@@ -377,7 +377,7 @@ mod tests {
             tile.road = index == 2;
             tile.irrigation = index == 2;
         }
-        let city = sim.city_by_id(city_id).unwrap();
+        let city = sim.city(city_id).unwrap();
         let view = sim.city_manager_view(city_id).unwrap();
         let shown_yields = |(x, y)| {
             view.map_tiles
@@ -458,9 +458,9 @@ mod tests {
     fn city_map_updates_on_discovery_and_remembers_tiles_until_seen_again() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);
-        let id = sim.cities.last().unwrap().id;
+        let id = sim.cities.last().unwrap().city_id();
         let (_, _, x, y) = sim
-            .map_city_radius(sim.city_by_id(id).unwrap())
+            .map_city_radius(sim.city(id).unwrap())
             .find(|&(dx, dy, _, _)| (dx, dy) != (0, 0))
             .unwrap();
         let tile = sim.tile_mut(x, y);
@@ -556,7 +556,7 @@ mod tests {
                 t.elapsed().as_secs_f64() * 1e6 / reps as f64
             );
         };
-        let id = sim.cities[0].id;
+        let id = sim.cities[0].city_id();
         time("city_manager_view", &|| {
             std::hint::black_box(sim.city_manager_view(id));
         });

@@ -343,8 +343,8 @@ impl Simulation {
         );
     }
     #[cfg(feature = "desktop")]
-    pub fn city_religion_summary(&self, city: u32) -> String {
-        let Some(c) = self.city_by_id(city).filter(|c| c.owner == HUMAN) else {
+    pub fn city_religion_summary(&self, city: CityId) -> String {
+        let Some(c) = self.city(city).filter(|c| c.owner == HUMAN) else {
             return "Religion: unavailable".into();
         };
         let Some(s) = self.religion.cities.get(&c.id) else {
@@ -428,7 +428,7 @@ pub struct CityFaithShare {
 
 #[cfg(feature = "desktop")]
 pub struct ReligionManagementView {
-    pub cities: Vec<(u32, String)>,
+    pub cities: Vec<(CityId, String)>,
     pub founding: Vec<FoundingOption>,
     pub faiths: Vec<(ReligionId, String)>,
     pub current: NationalFaith,
@@ -437,11 +437,11 @@ pub struct ReligionManagementView {
 #[cfg(feature = "desktop")]
 impl Simulation {
     /// Local influence shares, visible only for the human player's own cities.
-    pub fn city_faith_shares(&self, city: u32) -> Vec<CityFaithShare> {
-        if self.city_by_id(city).is_none_or(|c| c.owner != HUMAN) {
+    pub fn city_faith_shares(&self, city: CityId) -> Vec<CityFaithShare> {
+        if self.city(city).is_none_or(|c| c.owner != HUMAN) {
             return Vec::new();
         }
-        let state = self.religion.cities.get(&city);
+        let state = self.religion.cities.get(&city.get());
         let total =
             rules().unaligned_weight + state.map_or(0, |s| s.influence.values().sum::<i32>());
         let mut shares = Vec::new();
@@ -473,7 +473,7 @@ impl Simulation {
                 .cities
                 .iter()
                 .filter(|c| c.owner == HUMAN)
-                .map(|c| (c.id, c.name.clone()))
+                .map(|c| (c.city_id(), c.name.clone()))
                 .collect(),
             faiths: self
                 .religion

@@ -1,6 +1,6 @@
 //! What a conqueror does with a city: keep it, or raze it and leave ruins.
 
-use super::{BARBARIANS, Building, HUMAN, Simulation, UnitKind, lifecycle, notifications};
+use super::{BARBARIANS, Building, CityId, HUMAN, Simulation, UnitKind, lifecycle, notifications};
 use crate::rules::Genus;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -52,8 +52,8 @@ impl Simulation {
             .find(|waiting| self.city_is_held_by(waiting.city_id, HUMAN))
     }
 
-    pub fn captured_city_view(&self, city_id: u32) -> Option<(String, Option<String>)> {
-        let city = &self.cities[self.city_index_by_id(city_id)?];
+    pub fn captured_city_view(&self, city_id: CityId) -> Option<(String, Option<String>)> {
+        let city = self.city(city_id)?;
         let wonder = city
             .buildings
             .iter()

@@ -1010,7 +1010,7 @@ fn leader_can_never_be_produced_or_queued() {
             "{} must not be able to build a Leader",
             civilization.name
         );
-        let view = game.city_manager_view(city.id).unwrap();
+        let view = game.city_manager_view(city.city_id()).unwrap();
         let leader = view
             .units
             .iter()

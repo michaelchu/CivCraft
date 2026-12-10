@@ -8,7 +8,7 @@ use super::{
     draw_rectangle, draw_text, screen_height, screen_width, ui_pointer, vec2,
 };
 use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, popup_panel, screen_origin, sprite, wrap};
-use crate::sim::EspionageRivalView;
+use crate::sim::{CityId, EspionageRivalView};
 
 const GREYED: Color = Color::new(0.72, 0.7, 0.62, 0.75);
 const RIVAL_ROWS: usize = 10;
@@ -37,7 +37,7 @@ pub(in crate::client) struct Choices {
     target: Option<usize>,
     pub(in crate::client) spy: bool,
     pub(in crate::client) mission: Option<EspionageMission>,
-    pub(in crate::client) city: Option<u32>,
+    pub(in crate::client) city: Option<CityId>,
     pub(in crate::client) risk: Option<EspionageRisk>,
     pub(in crate::client) rivals_from: usize,
     pub(in crate::client) cities_from: usize,
@@ -99,7 +99,7 @@ impl Choices {
         (met, target)
     }
 
-    fn city_of(&self, rival: &EspionageRivalView) -> Option<u32> {
+    fn city_of(&self, rival: &EspionageRivalView) -> Option<CityId> {
         self.city
             .filter(|id| rival.cities.iter().any(|(city, _)| city == id))
             .or_else(|| rival.cities.first().map(|(id, _)| *id))
@@ -109,7 +109,7 @@ impl Choices {
     pub(in crate::client) fn order(
         &self,
         rivals: &[EspionageRivalView],
-    ) -> Option<(usize, EspionageMission, Option<u32>, EspionageRisk)> {
+    ) -> Option<(usize, EspionageMission, Option<CityId>, EspionageRisk)> {
         let rival = self.met(rivals).1?;
         let mission = self.mission?;
         let risk = self.risk?;
@@ -302,7 +302,7 @@ pub(in crate::client) fn draw_espionage(
     };
     write(heading, 711.0, 98.0, 20.0, WHITE);
     let city = target.as_ref().and_then(|rival| picked.city_of(rival));
-    let rows: Vec<(Option<u32>, String)> = match (plans, &target) {
+    let rows: Vec<(Option<CityId>, String)> = match (plans, &target) {
         (Some(rival), _) => rival
             .military_units
             .iter()
@@ -472,7 +472,7 @@ mod tests {
             espionage_ready: true,
             can_establish_embassy: false,
             can_plant_spy: true,
-            cities: vec![(1, String::new())],
+            cities: vec![(CityId::new(1), String::new())],
             military_units: Vec::new(),
             civilization_id: None,
             era: 0,

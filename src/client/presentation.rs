@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 #[cfg(any(test, feature = "ui-review"))]
 use crate::sim::COMBAT_CLIP_SECONDS;
 use crate::sim::COMBAT_IMPACT_SECONDS as COMBAT_EXPLOSION_SECONDS;
+use crate::sim::CityId;
 
 mod draw;
 mod sounds;
@@ -258,7 +259,7 @@ fn combat_phase(
 pub(super) struct Playback {
     events: VecDeque<PresentationEventView>,
     unit_overrides: BTreeMap<u32, RenderedUnitView>,
-    city_overrides: BTreeMap<u32, RenderedCityView>,
+    city_overrides: BTreeMap<CityId, RenderedCityView>,
     started: f64,
     front_sound_started: bool,
     sound_requests: VecDeque<super::unit_sound::UnitSoundRequest>,
@@ -412,7 +413,7 @@ impl Playback {
             }
         }
     }
-    pub(super) fn city_overrides(&self) -> &BTreeMap<u32, RenderedCityView> {
+    pub(super) fn city_overrides(&self) -> &BTreeMap<CityId, RenderedCityView> {
         &self.city_overrides
     }
     pub(super) fn overrides(&self) -> &BTreeMap<u32, RenderedUnitView> {

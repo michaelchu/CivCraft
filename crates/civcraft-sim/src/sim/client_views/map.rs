@@ -1,7 +1,7 @@
 //! Map, minimap, and world rendering projections.
 
 use super::super::observed_map::ObservedCity;
-use super::super::{City, HUMAN, Simulation, Unit};
+use super::super::{City, CityId, HUMAN, Simulation, Unit};
 use super::{
     Base, Building, Production, Resource, Terrain, TerrainBase, UnitContextView, UnitDress,
     UnitKind, UnitState, WorkKind,
@@ -9,7 +9,7 @@ use super::{
 
 /// City identity needed by the minimap, with civilization color already resolved.
 pub struct MinimapCityView {
-    pub id: u32,
+    pub id: CityId,
     pub x: i32,
     pub y: i32,
     pub owner: usize,
@@ -82,7 +82,7 @@ pub struct TileInfoView {
 /// observed city state without exposing a campaign `City` record.
 #[derive(Clone)]
 pub struct RenderedCityView {
-    pub id: u32,
+    pub id: CityId,
     pub name: String,
     pub owner: usize,
     pub x: i32,
@@ -283,7 +283,7 @@ impl Simulation {
     pub fn minimap_city_views(&self) -> Vec<MinimapCityView> {
         self.render_city_markers()
             .into_iter()
-            .map(|city| self.minimap_city_view(city.id, city.x, city.y, city.owner))
+            .map(|city| self.minimap_city_view(city.city_id(), city.x, city.y, city.owner))
             .collect()
     }
 
@@ -296,7 +296,7 @@ impl Simulation {
         }
     }
 
-    fn minimap_city_view(&self, id: u32, x: i32, y: i32, owner: usize) -> MinimapCityView {
+    fn minimap_city_view(&self, id: CityId, x: i32, y: i32, owner: usize) -> MinimapCityView {
         MinimapCityView { id, x, y, owner }
     }
 
@@ -435,7 +435,7 @@ impl Simulation {
             (None, None)
         };
         RenderedCityView {
-            id: city.id,
+            id: city.city_id(),
             name: city.name.clone(),
             owner: city.owner,
             x: city.x,

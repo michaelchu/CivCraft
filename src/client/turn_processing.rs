@@ -125,7 +125,7 @@ impl Game {
             self.presentation
                 .ceremonies
                 .build_order_cities
-                .extend(built.into_iter().map(|built| built.city.get()));
+                .extend(built.into_iter().map(|built| built.city));
         }
         self.flush_pending_notices();
         self.presentation

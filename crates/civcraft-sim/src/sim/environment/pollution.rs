@@ -500,12 +500,15 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.tile_mut(10, 20).terrain = Terrain::Grassland;
         game.create_city(HUMAN, 10, 20);
-        let id = game.cities[0].id;
+        let id = game.cities[0].city_id();
         assert_eq!(game.city_pollution_view(id), 0);
         game.cities[0].size = 14;
         game.cities[0].buildings.push(Building::FACTORY);
         assert_eq!(game.city_pollution_view(id), 4);
-        assert_eq!(game.city_pollution_view(u32::MAX), 0);
+        assert_eq!(
+            game.city_pollution_view(crate::sim::CityId::new(u32::MAX)),
+            0
+        );
     }
 
     /// The reduction buildings are the only BIQ records with the

@@ -4,7 +4,7 @@ use super::{
     Simulation, Tech, Terrain, TerrainBase, TreatyOffer, Unit, UnitKind, UnitState, VisualEvent,
     WorkKind, offset_native_by_map,
 };
-use crate::sim::UnitId;
+use crate::sim::{CityId, UnitId};
 mod campaign;
 mod cities;
 mod combat;
@@ -43,8 +43,8 @@ impl<'a> ReviewState<'a> {
         self.0.cities()
     }
 
-    pub fn city_by_id(self, id: u32) -> Option<&'a City> {
-        self.0.city_by_id(id)
+    pub fn city(self, id: CityId) -> Option<&'a City> {
+        self.0.city(id)
     }
 
     pub fn cities_owned_by(self, owner: usize) -> impl Iterator<Item = &'a City> {

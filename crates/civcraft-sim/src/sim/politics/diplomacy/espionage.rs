@@ -6,6 +6,7 @@
 
 use super::super::{Building, City, Government, lifecycle, research_observation};
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
+use crate::sim::CityId;
 
 const STANDARD_ESPIONAGE_TECH_RATE: i64 = 240;
 
@@ -102,7 +103,7 @@ pub struct EspionageRivalView {
     pub espionage_ready: bool,
     pub can_establish_embassy: bool,
     pub can_plant_spy: bool,
-    pub cities: Vec<(u32, String)>,
+    pub cities: Vec<(CityId, String)>,
     pub military_units: Vec<(String, i32, i32)>,
     pub civilization_id: Option<String>,
     /// The column of the leader's portraits.
@@ -195,7 +196,7 @@ impl Simulation {
                     .cities
                     .iter()
                     .filter(|city| city.owner == owner)
-                    .map(|city| (city.id, city.name.clone()))
+                    .map(|city| (city.city_id(), city.name.clone()))
                     .collect();
                 EspionageRivalView {
                     owner,
@@ -244,10 +245,10 @@ impl Simulation {
         &self,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
-        self.espionage_price(HUMAN, opponent, mission, city_id, risk)
+        self.espionage_price(HUMAN, opponent, mission, city_id.map(CityId::get), risk)
     }
 
     /// City missions are priced by their target, the rest by the capital.

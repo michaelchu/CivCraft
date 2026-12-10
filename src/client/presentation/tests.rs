@@ -57,7 +57,7 @@ fn playback_overrides_follow_queue_append_completion_and_finish() {
         .find(|city| (city.x, city.y) == target)
         .unwrap()
         .clone();
-    let city_id = city.id;
+    let city_id = city.city_id();
     let mut first =
         sim.presentation_event_view_for_test(VisualEvent::Combat(Box::new(CombatVisual {
             attacker,

@@ -517,7 +517,7 @@ impl Game {
             .zip(&row.citizens)
             .enumerate()
         {
-            let person = (city.id as usize + index) % 10;
+            let person = (city.id.get() as usize + index) % 10;
             let specialist = |job: usize| (era + 5 * (person % 2), 16 + job);
             let (column, line, job) = match citizen {
                 Citizen::Content => (person, era * 4, None),

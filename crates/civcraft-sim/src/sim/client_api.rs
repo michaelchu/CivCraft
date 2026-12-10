@@ -15,7 +15,7 @@ use super::client::{
 };
 #[cfg(any(test, feature = "desktop"))]
 use super::ui_review::{ReviewFixture, ReviewState};
-use super::{Command, Pact, Simulation, Tech, TreatyOffer};
+use super::{CityId, Command, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::{EspionageMission, EspionageRisk};
 use crate::world::topology::MapWrap;
 use std::collections::VecDeque;
@@ -96,7 +96,7 @@ pub struct ClientSimulation {
 #[derive(Default)]
 struct ViewCaches {
     unit_actions: ProjectionCache<u32, UnitActionView>,
-    city_manager: ProjectionCache<u32, CityManagerView>,
+    city_manager: ProjectionCache<CityId, CityManagerView>,
     goto_preview: ProjectionCache<(u32, i32, i32), GotoPreview>,
     top_bar: ProjectionCache<usize, TopBarView>,
     domestic: ProjectionCache<usize, DomesticView>,
@@ -118,14 +118,14 @@ impl ClientSimulation {
     pub fn religion_management_view(&self) -> super::religion::ReligionManagementView {
         self.simulation.religion_management_view()
     }
-    pub fn city_religion_summary(&self, city: u32) -> String {
+    pub fn city_religion_summary(&self, city: CityId) -> String {
         self.simulation.city_religion_summary(city)
     }
-    pub fn city_faith_shares(&self, city: u32) -> Vec<super::religion::CityFaithShare> {
+    pub fn city_faith_shares(&self, city: CityId) -> Vec<super::religion::CityFaithShare> {
         self.simulation.city_faith_shares(city)
     }
-    pub fn city_police(&self, city: u32) -> Vec<u32> {
-        self.simulation.city_police(city)
+    pub fn city_police(&self, city: CityId) -> Vec<u32> {
+        self.simulation.city_police(city.get())
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
         self.simulation.public_faith_summary(owner)
@@ -280,8 +280,8 @@ impl ClientSimulation {
         self.simulation.unit_by_id(id).map(|unit| unit.moves_left)
     }
 
-    pub fn city_exists(&self, id: u32) -> bool {
-        self.simulation.city_by_id(id).is_some()
+    pub fn city_exists(&self, id: CityId) -> bool {
+        self.simulation.city(id).is_some()
     }
 
     pub fn take_presentation_event_views(&mut self) -> VecDeque<PresentationEventView> {
@@ -334,15 +334,19 @@ impl ClientSimulation {
         self.simulation.unit_context_view_for_rendered(unit)
     }
 
-    pub fn city_has_resource_view(&self, city_id: u32, resource: crate::world::Resource) -> bool {
+    pub fn city_has_resource_view(
+        &self,
+        city_id: CityId,
+        resource: crate::world::Resource,
+    ) -> bool {
         self.simulation.city_has_resource_view(city_id, resource)
     }
 
-    pub fn city_pollution_view(&self, city_id: u32) -> i32 {
+    pub fn city_pollution_view(&self, city_id: CityId) -> i32 {
         self.simulation.city_pollution_view(city_id)
     }
 
-    pub fn city_manager_view(&self, city_id: u32) -> Option<Rc<CityManagerView>> {
+    pub fn city_manager_view(&self, city_id: CityId) -> Option<Rc<CityManagerView>> {
         cached_projection(&self.views.city_manager, city_id, || {
             self.simulation.city_manager_view(city_id)
         })
@@ -388,7 +392,7 @@ impl ClientSimulation {
         &self,
         opponent: usize,
         mission: EspionageMission,
-        city: Option<u32>,
+        city: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
         self.simulation
@@ -423,7 +427,7 @@ impl ClientSimulation {
         self.simulation.treasury_view(owner)
     }
 
-    pub fn city_name_view(&self, city_id: u32) -> Option<String> {
+    pub fn city_name_view(&self, city_id: CityId) -> Option<String> {
         self.simulation.city_name_view(city_id)
     }
 
@@ -466,7 +470,7 @@ impl ClientSimulation {
         self.simulation.minimap_tile_view(x, y)
     }
 
-    pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<u32> {
+    pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<CityId> {
         self.simulation.human_city_at_view(x, y)
     }
 
@@ -482,7 +486,7 @@ impl ClientSimulation {
         self.simulation.unit_position_view(id)
     }
 
-    pub fn newest_city_id_view(&self) -> Option<u32> {
+    pub fn newest_city_id_view(&self) -> Option<CityId> {
         self.simulation.newest_city_id_view()
     }
 
@@ -503,7 +507,7 @@ impl ClientSimulation {
     }
 
     /// A captured city's name and its first great wonder.
-    pub fn captured_city_view(&self, city_id: u32) -> Option<(String, Option<String>)> {
+    pub fn captured_city_view(&self, city_id: CityId) -> Option<(String, Option<String>)> {
         self.simulation.captured_city_view(city_id)
     }
 
@@ -850,7 +854,7 @@ mod cache_tests {
     fn city_manager_cache_reuses_views_and_refreshes_treasury_and_removed_cities() {
         let mut simulation = Simulation::new(crate::test_support::seeded_map());
         simulation.create_city(super::super::HUMAN, 20, 24);
-        let id = simulation.cities.last().unwrap().id;
+        let id = simulation.cities.last().unwrap().city_id();
         let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.city_manager_view(id).unwrap();
         assert!(Rc::ptr_eq(
@@ -866,7 +870,7 @@ mod cache_tests {
             .review_fixture()
             .0
             .cities
-            .retain(|city| city.id != id);
+            .retain(|city| city.city_id() != id);
         assert!(client.city_manager_view(id).is_none());
     }
 

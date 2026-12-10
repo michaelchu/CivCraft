@@ -1,6 +1,6 @@
 //! Unit action, selection, and context projections.
 
-use super::super::{HUMAN, Simulation, Unit, UnitOrder};
+use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitOrder};
 use super::{
     Base, Contamination, PillageTarget, RenderedUnitView, TransportAction, UnitKind, UnitState,
     WorkKind,
@@ -139,12 +139,12 @@ pub struct UnitActionView {
     /// Automation explores rather than improving terrain.
     pub automate_explores: bool,
     pub can_disband: bool,
-    pub disband_cities: Vec<(u32, String)>,
+    pub disband_cities: Vec<(CityId, String)>,
 }
 
 #[derive(Clone)]
 pub struct UnitCityActionView {
-    pub id: u32,
+    pub id: CityId,
     pub name: String,
     pub can_airlift: bool,
     pub can_join: bool,
@@ -176,7 +176,7 @@ impl Simulation {
             .cities
             .iter()
             .map(|city| UnitCityActionView {
-                id: city.id,
+                id: city.city_id(),
                 name: city.name.clone(),
                 can_airlift: self.can_airlift(unit, city),
                 can_join: self.can_join_city(unit, city),
@@ -278,7 +278,7 @@ impl Simulation {
             .cities
             .iter()
             .filter(|city| self.can_disband(unit, Some(city)))
-            .map(|city| (city.id, city.name.clone()))
+            .map(|city| (city.city_id(), city.name.clone()))
             .collect();
         Some(UnitActionView {
             unit_kind: unit.kind,
@@ -327,11 +327,11 @@ impl Simulation {
         })
     }
 
-    pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<u32> {
+    pub fn human_city_at_view(&self, x: i32, y: i32) -> Option<CityId> {
         self.cities
             .iter()
             .find(|city| city.owner == HUMAN && (city.x, city.y) == (x, y))
-            .map(|city| city.id)
+            .map(City::city_id)
     }
 
     pub fn human_units_at_view(&self, x: i32, y: i32) -> Vec<SelectableUnitView> {
@@ -381,8 +381,8 @@ impl Simulation {
         self.unit_by_id(id).map(|unit| (unit.x, unit.y))
     }
 
-    pub fn newest_city_id_view(&self) -> Option<u32> {
-        self.cities.last().map(|city| city.id)
+    pub fn newest_city_id_view(&self) -> Option<CityId> {
+        self.cities.last().map(City::city_id)
     }
 
     pub fn unit_fidget_view(&self, id: u32) -> Option<UnitFidgetView> {

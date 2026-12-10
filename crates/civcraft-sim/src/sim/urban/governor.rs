@@ -221,30 +221,22 @@ mod tests {
         game.flatten_terrain(Terrain::Grassland);
         let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
         assert!(game.apply(Command::FoundCity(UnitId::new(settler))));
-        let city_id = game.cities[0].id;
+        let city_id = game.cities[0].city_id();
         let governor = game.city_manager_view(city_id).unwrap().governor;
         assert!(governor.active);
         assert_eq!(governor.settings, GovernorSettings::FOUNDING);
-        assert!(game.city_governor_preview(city_id).unwrap()[0] >= 0);
+        assert!(game.city_governor_preview(city_id.get()).unwrap()[0] >= 0);
 
         let (x, y) = game.cities[0].worked_tiles[0];
-        assert!(!game.apply(Command::WorkCityTile {
-            city_id: CityId::new(city_id),
-            x,
-            y
-        }));
+        assert!(!game.apply(Command::WorkCityTile { city_id, x, y }));
         assert!(game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(city_id),
+            city_id,
             state: CityGovernor {
                 active: false,
                 ..governor
             },
         }));
-        assert!(game.apply(Command::WorkCityTile {
-            city_id: CityId::new(city_id),
-            x,
-            y
-        }));
+        assert!(game.apply(Command::WorkCityTile { city_id, x, y }));
     }
 
     #[test]

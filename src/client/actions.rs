@@ -41,7 +41,7 @@ pub(crate) enum UiAction {
     /// A rate slider's track: the same order as `SetRates`, but it also follows
     /// the pointer while the button is held (see `follows_held_pointer`).
     DragRates([i32; 3]),
-    Specialist(u32, usize, i32),
+    Specialist(CityId, usize, i32),
     CityGovernorPage,
     /// Opens the City Governor popup's list on a row, or shuts it.
     GovernorList(Option<(crate::sim::GovernorSetting, bool)>),
@@ -51,20 +51,20 @@ pub(crate) enum UiAction {
     GovernorDefault,
     /// The popup's O (true) or X.
     CloseGovernor(bool),
-    WorkCityTile(u32, i32, i32),
+    WorkCityTile(CityId, i32, i32),
     HomeCity,
     BoardOrDeboard,
     UnloadAll,
-    Disband(Option<u32>),
+    Disband(Option<CityId>),
     BeginNuclearStrike,
     BeginConnect,
     ConnectTo(i32, i32),
     BeginPatrol,
     PatrolTo(i32, i32),
-    CompleteProduction(u32),
+    CompleteProduction(CityId),
     FormArmy,
-    JoinCity(u32),
-    Airlift(u32),
+    JoinCity(CityId),
+    Airlift(CityId),
     BeginParadrop,
     ParadropTo(i32, i32),
     BeginCaptureUnits,
@@ -84,10 +84,10 @@ pub(crate) enum UiAction {
     UpgradeUnit(UnitKind, i32),
     ToggleGovernment,
     ToggleCityList,
-    OpenListedCity(u32),
+    OpenListedCity(CityId),
     ToggleUnitList,
     ToggleCultureList,
-    ShowCityCulture(u32),
+    ShowCityCulture(CityId),
     ToggleForeignList,
     ToggleDemographics,
     CloseVerdict,
@@ -147,7 +147,7 @@ pub(crate) enum UiAction {
     /// Spy missions rather than diplomatic ones.
     EspionageType(bool),
     EspionageMission(EspionageMission),
-    EspionageCity(u32),
+    EspionageCity(CityId),
     EspionageRisk(EspionageRisk),
     /// The first row shown of the civilizations, or of the cities.
     EspionageRivalsFrom(usize),
@@ -175,7 +175,7 @@ pub(crate) enum UiAction {
     /// The previous or next city's screen.
     ViewCity(i32),
     /// Moves one specialist on to the next job.
-    CycleSpecialist(u32, usize),
+    CycleSpecialist(CityId, usize),
     AskSellBuilding(Building),
     CloseSaleQuestion,
     SelectUnit(u32),
@@ -192,22 +192,22 @@ pub(crate) enum UiAction {
     Skip,
     Automate,
     Produce(Production),
-    RushProduction(u32),
-    DraftCitizen(u32),
-    SellBuilding(u32, Building),
+    RushProduction(CityId),
+    DraftCitizen(CityId),
+    SellBuilding(CityId, Building),
     CityBuildingsPage(usize),
     WorklistPage(Option<usize>),
     QueuedPage(usize),
     GovernmentChoice(usize),
     Revolt,
-    EditWorklist(u32, WorklistEdit),
+    EditWorklist(CityId, WorklistEdit),
     OpenResearch,
     CloseResearch,
     ResearchAge(usize),
     ResearchGoal(Tech),
     SelectUnitStack(Vec<u32>),
     SelectSameUnitType(Vec<u32>),
-    ShowCityInfo(u32),
+    ShowCityInfo(CityId),
     ShowTerrainInfo,
     WakeUnit(u32),
     FortifyUnits(Vec<u32>),
@@ -385,7 +385,7 @@ impl Game {
                     && let Some(city_id) = self.play.selection.city
                 {
                     self.sim.apply(Command::OrderGovernor {
-                        city_id: CityId::new(city_id),
+                        city_id,
                         values: draft.values,
                         scopes: draft.scopes,
                         default_for_new: draft.default_for_new,
@@ -396,14 +396,14 @@ impl Game {
             // Unit orders and terrain work.
             UiAction::WorkCityTile(city, x, y) => {
                 self.sim.apply(Command::WorkCityTile {
-                    city_id: CityId::new(city),
+                    city_id: city,
                     x,
                     y,
                 });
             }
             UiAction::Specialist(city, index, delta) => {
                 self.sim.apply(Command::Specialist {
-                    city_id: CityId::new(city),
+                    city_id: city,
                     index,
                     delta,
                 });
@@ -412,7 +412,7 @@ impl Game {
                 if let Some(id) = self.play.selection.unit
                     && self.sim.apply(Command::Disband {
                         unit_id: UnitId::new(id),
-                        city_id: city.map(CityId::new),
+                        city_id: city,
                     })
                 {
                     self.select_next_unit();
@@ -438,7 +438,7 @@ impl Game {
                 if let Some(id) = self.play.selection.unit
                     && self.sim.apply(Command::CompleteProduction {
                         unit_id: UnitId::new(id),
-                        city_id: CityId::new(city),
+                        city_id: city,
                     })
                 {
                     self.select_next_unit();
@@ -456,9 +456,7 @@ impl Game {
             }
             UiAction::Airlift(city) => {
                 if let Some(id) = self.play.selection.unit
-                    && self
-                        .sim
-                        .apply(Command::Airlift(UnitId::new(id), CityId::new(city)))
+                    && self.sim.apply(Command::Airlift(UnitId::new(id), city))
                     && let Some(unit) = self.sim.unit_action_view(id)
                 {
                     self.focus_camera_on(unit.x, unit.y);
@@ -468,7 +466,7 @@ impl Game {
                 if let Some(id) = self.play.selection.unit
                     && self.sim.apply(Command::JoinCity {
                         unit_id: UnitId::new(id),
-                        city_id: CityId::new(city),
+                        city_id: city,
                     })
                 {
                     self.select_next_unit();
@@ -696,18 +694,17 @@ impl Game {
 
             // The city screen, worklists, and purchases.
             UiAction::DraftCitizen(id) => {
-                self.sim.apply(Command::Draft(CityId::new(id)));
+                self.sim.apply(Command::Draft(id));
             }
             UiAction::RushProduction(id) => {
-                self.sim.apply(Command::RushProduction(CityId::new(id)));
+                self.sim.apply(Command::RushProduction(id));
             }
             UiAction::SellBuilding(id, building) => {
-                self.sim
-                    .apply(Command::SellBuilding(CityId::new(id), building));
+                self.sim.apply(Command::SellBuilding(id, building));
             }
             UiAction::Produce(kind) => {
                 if let Some(id) = self.play.selection.city {
-                    self.sim.apply(Command::Produce(CityId::new(id), kind));
+                    self.sim.apply(Command::Produce(id, kind));
                 }
             }
             UiAction::ActionPage(page) => self.play.action_page = page,
@@ -736,10 +733,7 @@ impl Game {
                 if matches!(edit, crate::sim::WorklistEdit::Append(_)) {
                     self.play.city_panel.queued_first = usize::MAX;
                 }
-                self.sim.apply(Command::EditWorklist {
-                    city_id: CityId::new(id),
-                    edit,
-                });
+                self.sim.apply(Command::EditWorklist { city_id: id, edit });
             }
 
             // Espionage and the diplomacy screen.
@@ -904,7 +898,7 @@ impl Game {
                 self.sim.apply(Command::DismissOutbreak);
                 self.screens.overlay.close(Overlay::Outbreak);
                 if zoom && let Some(outbreak) = outbreak {
-                    self.show_city_info(outbreak.city_id);
+                    self.show_city_info(CityId::new(outbreak.city_id));
                 }
             }
             UiAction::AnswerCapture(raze) => {
@@ -1046,12 +1040,9 @@ impl Game {
             .espionage
             .order(&self.sim.espionage_rivals_view())
         {
-            let outcome = self.sim.apply_with_outcome(Command::Espionage(
-                owner,
-                mission,
-                city.map(CityId::new),
-                risk,
-            ));
+            let outcome = self
+                .sim
+                .apply_with_outcome(Command::Espionage(owner, mission, city, risk));
             self.screens.espionage.report = outcome.notifications;
             self.screens.espionage.drop_mission();
         }
@@ -1158,7 +1149,7 @@ impl Game {
                 .min(view.cities.len().saturating_sub(1)),
         ) {
             let ok = self.sim.apply(Command::FoundReligion(
-                CityId::new(*id),
+                *id,
                 view.founding[self.screens.religion.choice % view.founding.len()].id,
             ));
             self.screens.religion.feedback = if ok {

@@ -1,7 +1,7 @@
 //! City management and city context projections.
 
-use super::super::Simulation;
 use super::super::worklist::WORKLIST_LIMIT;
+use super::super::{CityId, Simulation};
 use super::{Building, CityGovernor, Production, Resource, UnitKind};
 
 /// One luxury reaching a city.
@@ -15,7 +15,7 @@ pub struct CityLuxury {
 
 /// City management data with all model lookups and production rules resolved.
 pub struct CityManagerView {
-    pub id: u32,
+    pub id: CityId,
     pub name: String,
     pub owner: usize,
     pub x: i32,
@@ -92,20 +92,20 @@ pub struct CityMapTileView {
 }
 
 impl Simulation {
-    pub fn city_has_resource_view(&self, city_id: u32, resource: Resource) -> bool {
-        self.city_by_id(city_id)
+    pub fn city_has_resource_view(&self, city_id: CityId, resource: Resource) -> bool {
+        self.city(city_id)
             .is_some_and(|city| self.resource_connected_to_city(city, resource))
     }
 
     /// The city's Civ III pollution points (buildings plus population), one
     /// warning sign each.
-    pub fn city_pollution_view(&self, city_id: u32) -> i32 {
-        self.city_by_id(city_id)
+    pub fn city_pollution_view(&self, city_id: CityId) -> i32 {
+        self.city(city_id)
             .map_or(0, |city| Self::city_pollution(city).total())
     }
 
-    pub fn city_manager_view(&self, city_id: u32) -> Option<CityManagerView> {
-        let city = self.city_by_id(city_id)?;
+    pub fn city_manager_view(&self, city_id: CityId) -> Option<CityManagerView> {
+        let city = self.city(city_id)?;
         let forecast = self.city_forecast(city);
         let support = &forecast.support;
         let governor = self
@@ -223,7 +223,7 @@ impl Simulation {
         })
         .collect();
         Some(CityManagerView {
-            id: city.id,
+            id: city.city_id(),
             name: city.name.clone(),
             owner: city.owner,
             x: city.x,
@@ -283,7 +283,7 @@ mod city_luxury_tests {
             tile.road = false;
         }
         sim.create_city(HUMAN, 10, 20);
-        let city_id = sim.cities[0].id;
+        let city_id = sim.cities[0].city_id();
         let (x, y) = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         let tile = sim.tile_mut(x, y);
         tile.terrain = Terrain::Grassland;

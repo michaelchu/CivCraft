@@ -6,6 +6,7 @@ use super::{
     era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
     presentation, research_tree, research_view, saves, turn_processing, unit_sound,
 };
+use crate::sim::CityId;
 
 /// The application shell: menus, settings, the save dialog, the request the
 /// program's loop acts on, and the client's transient messages.
@@ -170,9 +171,9 @@ pub(super) struct TurnFlow {
 pub(super) struct Selection {
     pub(super) unit: Option<u32>,
     pub(super) units: Vec<u32>,
-    pub(super) city: Option<u32>,
+    pub(super) city: Option<CityId>,
     /// The city the arrows above the info box last showed.
-    pub(super) viewed_city: Option<u32>,
+    pub(super) viewed_city: Option<CityId>,
     pub(super) waiting: std::collections::BTreeSet<u32>,
     /// Units dismissed with Skip Turn; they are not offered again until the next turn.
     pub(super) skipped: std::collections::BTreeSet<u32>,
@@ -183,7 +184,7 @@ pub(super) struct Selection {
 /// City-screen paging and the sale, worklist and governor drafts in progress.
 #[derive(Default)]
 pub(super) struct CityPanel {
-    pub(super) pending_city_view: Option<u32>,
+    pub(super) pending_city_view: Option<CityId>,
     pub(super) buildings_page: usize,
     /// The building the player is being asked about selling.
     pub(super) pending_sale: Option<Building>,
@@ -216,9 +217,10 @@ pub(super) struct Ceremonies {
     /// Disorder and Great Wonder notices from the Domestic Advisor, oldest first.
     pub(super) city_notices: std::collections::VecDeque<String>,
     /// Cities that finished a unit and are waiting for their build orders to be set.
-    pub(super) build_order_cities: std::collections::VecDeque<u32>,
+    pub(super) build_order_cities: std::collections::VecDeque<CityId>,
     /// Each city's state when the last turn ended, to tell what has changed since.
-    pub(super) city_states: Option<std::collections::BTreeMap<u32, super::city_notices::CityState>>,
+    pub(super) city_states:
+        Option<std::collections::BTreeMap<CityId, super::city_notices::CityState>>,
 }
 
 /// Unit sound cues and the fortify animation clocks.

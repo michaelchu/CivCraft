@@ -38,7 +38,7 @@ pub(in crate::client) use sound::audio_assets;
 pub(in crate::client) use sound::audio_codecs;
 pub(in crate::client) use sound::unit_sound;
 mod resources;
-use crate::sim::UnitId;
+use crate::sim::{CityId, UnitId};
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::MusicPlayer;
 pub(in crate::client) use resources::asset_error;
@@ -246,7 +246,7 @@ struct StackMenu {
     /// The menu has been swapped for what Terrain Info says.
     terrain_info: bool,
     units: Vec<u32>,
-    city_id: Option<u32>,
+    city_id: Option<CityId>,
     scroll_offset: usize,
 }
 
@@ -415,7 +415,7 @@ impl Game {
             });
     }
 
-    pub(super) fn show_city_info(&mut self, city_id: u32) {
+    pub(super) fn show_city_info(&mut self, city_id: CityId) {
         if let Some(unit_id) = self.play.selection.unit.take() {
             self.play.selection.waiting.insert(unit_id);
         }

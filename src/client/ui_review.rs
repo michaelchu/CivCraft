@@ -6,10 +6,11 @@ use super::{
     TreatyOffer, UiAction, UnitKind, Vec2, ZOOMED_OUT, get_time, map_view, offset_native_by_map,
     screen_height, screen_width, set_review_pointer, vec2,
 };
+use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::Simulation;
 
-type WorkerAssignmentSnapshot = (u32, i32, i32, Vec<(i32, i32)>, [i32; 3]);
+type WorkerAssignmentSnapshot = (CityId, i32, i32, Vec<(i32, i32)>, [i32; 3]);
 pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "world",
     "city-units",
@@ -241,7 +242,7 @@ pub(crate) mod scenes {
 pub(crate) struct UiReviewSources {
     initial: ClientSimulation,
     fixture: ClientSimulation,
-    ids: (u32, u32),
+    ids: (CityId, CityId),
 }
 impl UiReviewSources {
     pub(crate) fn new(initial: &ClientSimulation) -> Self {
@@ -852,13 +853,13 @@ mod tests {
         let buttons = [
             (
                 Rect::new(0.0, 0.0, 96.0, 48.0),
-                UiAction::WorkCityTile(1, 2, 3),
+                UiAction::WorkCityTile(CityId::new(1), 2, 3),
             ),
             (Rect::new(0.0, 0.0, 20.0, 20.0), UiAction::CloseCity),
         ];
         assert!(matches!(
             Game::ui_action_at(vec2(48.0, 24.0), &buttons),
-            Some(UiAction::WorkCityTile(1, 2, 3))
+            Some(UiAction::WorkCityTile(city, 2, 3)) if city == CityId::new(1)
         ));
         assert!(matches!(
             Game::ui_action_at(vec2(1.0, 1.0), &buttons),
