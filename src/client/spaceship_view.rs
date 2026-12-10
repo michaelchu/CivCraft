@@ -367,7 +367,7 @@ impl Game {
             .count();
         let clear = self.screens.overlay == Overlay::None
             && self.play.selection.city.is_none()
-            && !self.playback.pending();
+            && !self.presentation.playback.pending();
         if self.screens.spaceship.note_built(built, clear) {
             self.screens.overlay = Overlay::Spaceship;
         }

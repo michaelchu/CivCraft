@@ -644,18 +644,18 @@ impl Game {
 
             // Dialogs, rankings, foreign lists, and research.
             UiAction::TradeScroll(column, up) => self.step_trade_list(column, up),
-            UiAction::ElectionChoice(index) => self.ceremonies.election_choice = index,
-            UiAction::CaptureChoice(index) => self.ceremonies.capture_choice = index,
-            UiAction::OutbreakChoice(index) => self.ceremonies.outbreak_choice = index,
+            UiAction::ElectionChoice(index) => self.presentation.ceremonies.election_choice = index,
+            UiAction::CaptureChoice(index) => self.presentation.ceremonies.capture_choice = index,
+            UiAction::OutbreakChoice(index) => self.presentation.ceremonies.outbreak_choice = index,
             UiAction::PickEraChoice(choice) => self.pick_era_choice(choice),
             UiAction::AcceptEraSplash => self.close_era_splash(true),
             UiAction::CloseEraSplash => self.close_era_splash(false),
             UiAction::CloseCelebration => {
-                self.ceremonies.celebrations.pop_front();
+                self.presentation.ceremonies.celebrations.pop_front();
                 self.screens.overlay.close(Overlay::Celebration);
             }
             UiAction::CloseCityNotice => {
-                self.ceremonies.city_notices.pop_front();
+                self.presentation.ceremonies.city_notices.pop_front();
                 self.screens.overlay.close(Overlay::CityNotice);
             }
             UiAction::AnswerOutbreak(zoom) => {
@@ -679,17 +679,17 @@ impl Game {
                 self.screens.overlay.close(Overlay::Election);
             }
             UiAction::CloseElection => {
-                self.ceremonies.election_seen =
+                self.presentation.ceremonies.election_seen =
                     self.sim.last_election().map(|election| election.turn);
                 self.screens.overlay.close(Overlay::Election);
             }
             UiAction::CloseVerdict => {
                 self.screens.overlay.close(Overlay::Verdict);
-                self.ceremonies.verdict_seen = true;
+                self.presentation.ceremonies.verdict_seen = true;
             }
             UiAction::CloseRanking => {
                 self.screens.overlay.close(Overlay::Ranking);
-                self.ceremonies.ranking_seen = true;
+                self.presentation.ceremonies.ranking_seen = true;
                 self.shell.app_request = Some(AppRequest::MainMenu);
             }
             UiAction::ToggleDemographics => self.screens.overlay.toggle(Overlay::Demographics),

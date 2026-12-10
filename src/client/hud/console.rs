@@ -267,6 +267,7 @@ impl Game {
             return;
         };
         let animated = self
+            .presentation
             .playback
             .active()
             .into_iter()

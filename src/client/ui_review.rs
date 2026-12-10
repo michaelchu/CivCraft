@@ -488,7 +488,7 @@ impl Game {
             scenes::RANKING | scenes::RANKING_LOW => {
                 self.sim.review_fixture().finished(scene == scenes::RANKING);
                 self.screens.overlay = Overlay::Ranking;
-                self.ceremonies.ranking_opened = get_time() - 100.0;
+                self.presentation.ceremonies.ranking_opened = get_time() - 100.0;
             }
             scenes::SAVE_GAME => {
                 self.open_save_dialog();
@@ -567,7 +567,7 @@ impl Game {
             }
             scenes::ERA_SPLASH => {
                 self.sim.review_fixture().modern_era();
-                self.ceremonies.seen_era = crate::rules::TechEra::Industrial;
+                self.presentation.ceremonies.seen_era = crate::rules::TechEra::Industrial;
                 return;
             }
             scenes::CELEBRATION => {
@@ -605,7 +605,7 @@ impl Game {
                 self.play.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 self.screens.overlay = Overlay::Outbreak;
-                self.ceremonies.outbreak_choice = 1;
+                self.presentation.ceremonies.outbreak_choice = 1;
                 return;
             }
             scenes::CAPTURE_CITY | scenes::RUINS => {
@@ -706,7 +706,7 @@ impl Game {
                 );
                 let (unit, _, _) = self.sim.review_fixture().army_combat_setup(attacking);
                 self.select_unit_group(vec![unit], Some(unit));
-                self.playback.review_progress = Some(0.0);
+                self.presentation.playback.review_progress = Some(0.0);
                 self.play.map_camera.zoom = 1.35;
             }
             scenes::AIR_BOMBARD | scenes::AIR_SAM_INTERCEPT => {
@@ -715,7 +715,7 @@ impl Game {
                     .review_fixture()
                     .air_combat_setup(scene == scenes::AIR_SAM_INTERCEPT);
                 self.select_unit_group(vec![unit], Some(unit));
-                self.playback.review_progress = Some(0.0);
+                self.presentation.playback.review_progress = Some(0.0);
                 self.play.map_camera.zoom = 1.25;
                 self.focus_camera_on((20 + target.0) / 2, target.1);
                 return;
@@ -726,7 +726,7 @@ impl Game {
                     .review_fixture()
                     .nuclear_setup(scene == scenes::NUKE_SDI_INTERCEPT);
                 self.select_unit_group(vec![unit], Some(unit));
-                self.playback.review_progress = Some(0.0);
+                self.presentation.playback.review_progress = Some(0.0);
                 self.play.map_camera.zoom = 1.15;
                 self.focus_camera_on(target.0, target.1);
                 return;
@@ -740,13 +740,14 @@ impl Game {
                     .review_fixture()
                     .animation_setup(scene != scenes::UNIT_MOVEMENT);
                 self.play.selection.unit = Some(unit);
-                self.playback.review_progress = Some(if scene == scenes::CITY_COMBAT_EXPLOSION {
-                    0.999
-                } else if scene == scenes::COMBAT_ANIMATION_FRAMES {
-                    0.0
-                } else {
-                    0.5
-                });
+                self.presentation.playback.review_progress =
+                    Some(if scene == scenes::CITY_COMBAT_EXPLOSION {
+                        0.999
+                    } else if scene == scenes::COMBAT_ANIMATION_FRAMES {
+                        0.0
+                    } else {
+                        0.5
+                    });
                 self.play.map_camera.zoom = 1.35;
             }
             scenes::CITY_APPEARANCE => {

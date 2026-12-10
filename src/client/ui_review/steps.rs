@@ -185,7 +185,7 @@ impl Game {
     fn review_era_splash(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, buttons, .. } = step;
         // The capture is of the new era, so skip the fade to it.
-        if let Some(splash) = &mut self.ceremonies.era_splash {
+        if let Some(splash) = &mut self.presentation.ceremonies.era_splash {
             splash.opened_at = f64::NEG_INFINITY;
         }
         if phase == 6 {
@@ -207,7 +207,7 @@ impl Game {
         sequence: &mut UiReviewSequence,
     ) -> StepResult {
         let Step { phase, buttons, .. } = step;
-        let report = self.ceremonies.celebrations.front();
+        let report = self.presentation.ceremonies.celebrations.front();
         let state = report.map(|report| (report.city.clone(), report.at, report.ended));
         let open = self.screens.overlay == Overlay::Celebration;
         let step = match phase {
@@ -237,7 +237,7 @@ impl Game {
         if phase == 9 {
             sequence.check(
                 "every_report_closed",
-                self.ceremonies.celebrations.is_empty(),
+                self.presentation.ceremonies.celebrations.is_empty(),
             )?;
         }
         Ok(phase == 6)
@@ -647,7 +647,7 @@ impl Game {
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
             )?;
             self.sim.review_fixture().clear_animation_events();
-            self.playback.finish();
+            self.presentation.playback.finish();
             return Ok(true);
         }
         Ok(false)
@@ -782,7 +782,7 @@ impl Game {
                 self.move_selected(Command::GoTo(id, target.0, target.1), id),
             )?;
             self.play.targeting = TargetingMode::None;
-            self.playback.finish();
+            self.presentation.playback.finish();
             set_review_pointer(Some(vec2(-1.0, -1.0)));
             return Ok(true);
         }
@@ -838,7 +838,7 @@ impl Game {
         }
         if phase == 6 {
             if scene == NUKE_FALLOUT {
-                self.playback.finish();
+                self.presentation.playback.finish();
                 let fallout_tiles = self
                     .sim
                     .map_wrap()
@@ -858,11 +858,13 @@ impl Game {
             let fraction = if scene == NUKE_DETONATION { 0.72 } else { 0.48 };
             sequence.check(
                 "nuclear_clip_available",
-                self.playback.review_first_air_mission(fraction),
+                self.presentation
+                    .playback
+                    .review_first_air_mission(fraction),
             )?;
             sequence.check(
                 "nuclear_actors_rendered",
-                !self.playback.active().is_empty(),
+                !self.presentation.playback.active().is_empty(),
             )?;
             return Ok(true);
         }
@@ -886,11 +888,13 @@ impl Game {
             let fraction = if scene == AIR_BOMBARD { 0.48 } else { 0.42 };
             sequence.check(
                 "air_mission_clip_available",
-                self.playback.review_first_air_mission(fraction),
+                self.presentation
+                    .playback
+                    .review_first_air_mission(fraction),
             )?;
             sequence.check(
                 "air_mission_actors_rendered",
-                !self.playback.active().is_empty(),
+                !self.presentation.playback.active().is_empty(),
             )?;
             return Ok(true);
         }
@@ -914,14 +918,16 @@ impl Game {
             let exchange = (scene - ARMY_ATTACK_SWORDSMAN) % 3;
             sequence.check(
                 "army_member_exchange_available",
-                self.playback.review_combat_exchange(exchange, 0.65),
+                self.presentation
+                    .playback
+                    .review_combat_exchange(exchange, 0.65),
             )?;
             let expected = match scene {
                 ARMY_ATTACK_SWORDSMAN | ARMY_DEFEND_SWORDSMAN => UnitKind::Swordsman,
                 ARMY_ATTACK_HORSEMAN | ARMY_DEFEND_HORSEMAN => UnitKind::Horseman,
                 _ => UnitKind::Spearman,
             };
-            let active = self.playback.active();
+            let active = self.presentation.playback.active();
             sequence.check("both_combatants_rendered", active.len() == 2)?;
             let member = &active[usize::from(scene >= ARMY_DEFEND_SWORDSMAN)].0;
             sequence.check("selected_member_sprite", member.kind == expected)?;
@@ -946,19 +952,23 @@ impl Game {
         if phase == 2 {
             sequence.check(
                 "real_simulation_animation_event",
-                self.playback.active().len() == if scene != UNIT_MOVEMENT { 2 } else { 1 },
+                self.presentation.playback.active().len()
+                    == if scene != UNIT_MOVEMENT { 2 } else { 1 },
             )?;
         }
         if phase == 6 {
             if scene == COMBAT_ANIMATION_FRAMES {
                 sequence.check(
                     "advance_within_first_attack_clip",
-                    self.playback.review_first_combat_clip(0.65),
+                    self.presentation.playback.review_first_combat_clip(0.65),
                 )?;
                 return Ok(true);
             }
-            self.playback.finish();
-            sequence.check("animation_finished", self.playback.active().is_empty())?;
+            self.presentation.playback.finish();
+            sequence.check(
+                "animation_finished",
+                self.presentation.playback.active().is_empty(),
+            )?;
             return Ok(true);
         }
         Ok(false)
@@ -1023,7 +1033,7 @@ impl Game {
                 "city_view_waits_for_build_animation",
                 self.play.city_panel.pending_city_view.is_some()
                     && self.play.selection.city.is_none()
-                    && self.playback.pending(),
+                    && self.presentation.playback.pending(),
             )?;
         }
         if phase == 7

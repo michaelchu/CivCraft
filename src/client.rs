@@ -421,12 +421,7 @@ pub(crate) struct Game {
     pub(crate) shell: game_state::Shell,
     screens: game_state::Screens,
     play: game_state::Interaction,
-    minimap_cache: std::cell::RefCell<hud::MinimapCache>,
-    pub(crate) hud_elements_drawn: usize,
-    playback: presentation::Playback,
-    turn_flow: game_state::TurnFlow,
-    ceremonies: game_state::Ceremonies,
-    unit_audio: game_state::UnitAudio,
+    pub(crate) presentation: game_state::Presentation,
 }
 
 struct LeftMapPress {
@@ -476,28 +471,7 @@ impl Game {
             shell: game_state::Shell::starting_after(last_notification_id),
             screens: game_state::Screens::new(),
             play: game_state::Interaction::new(selected_unit, vec2(x as f32, y as f32), START_ZOOM),
-            turn_flow: Default::default(),
-            ceremonies: game_state::Ceremonies {
-                celebrations: Default::default(),
-                seen_era,
-                era_splash: None,
-                era_sound_due: false,
-                election_seen: seen_election,
-                ranking_opened: 0.0,
-                ranking_seen: false,
-                verdict_seen: false,
-                proposals: Default::default(),
-                election_choice: 0,
-                capture_choice: 0,
-                outbreak_choice: 1,
-                city_notices: Default::default(),
-                build_order_cities: Default::default(),
-                city_states: None,
-            },
-            unit_audio: Default::default(),
-            minimap_cache: Default::default(),
-            hud_elements_drawn: 0,
-            playback: Default::default(),
+            presentation: game_state::Presentation::new(seen_era, seen_election),
         }
     }
 
@@ -531,7 +505,10 @@ impl Game {
     /// turn's own news.
     pub(super) fn post_notice(&mut self, message: String, important: bool) {
         if self.turn_busy() {
-            self.turn_flow.pending_notices.push((message, important));
+            self.presentation
+                .turn_flow
+                .pending_notices
+                .push((message, important));
         } else {
             let after = self.sim.last_notification_id();
             self.shell.notices.post(after, message, important);
@@ -541,7 +518,7 @@ impl Game {
     fn found_city(&mut self, id: u32) -> bool {
         if self.sim.apply(Command::FoundCity(id)) {
             if self.play.selection.unit == Some(id) {
-                self.unit_audio.pending_sound_unit = Some(id);
+                self.presentation.unit_audio.pending_sound_unit = Some(id);
             }
             self.set_unit_selection(Vec::new(), None);
             self.play.city_panel.buildings_page = 0;
@@ -662,7 +639,7 @@ impl Game {
         if self.turn_busy()
             || self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
-            || !self.playback.is_idle()
+            || !self.presentation.playback.is_idle()
             || self.sim.is_over()
             || self.sim.capture_decision().is_some()
             || self.sim.outbreak().is_some()
@@ -846,13 +823,14 @@ impl Game {
         let sound_unit = if self.turn_busy() {
             self.play.selection.unit
         } else {
-            self.unit_audio
+            self.presentation
+                .unit_audio
                 .pending_sound_unit
                 .take()
                 .or(self.play.selection.unit)
         };
         // What the turn prepared moved by itself; the rest the player ordered.
-        let mut events = std::mem::take(&mut self.turn_flow.prepared_events);
+        let mut events = std::mem::take(&mut self.presentation.turn_flow.prepared_events);
         let preferences = self.shell.preferences;
         events.retain(|event| animated(preferences, event, true));
         if !self.turn_busy() {
@@ -865,17 +843,22 @@ impl Game {
         let now = get_time();
         for event in &events {
             if let PresentationEventView::Fortify { unit, .. } = event {
-                self.unit_audio.fortify_started_at.insert(unit.id, now);
+                self.presentation
+                    .unit_audio
+                    .fortify_started_at
+                    .insert(unit.id, now);
             }
         }
-        self.playback.update(events, now, sound_unit);
-        self.unit_audio
+        self.presentation.playback.update(events, now, sound_unit);
+        self.presentation
+            .unit_audio
             .sound_requests
-            .extend(self.playback.take_sound_requests());
+            .extend(self.presentation.playback.take_sound_requests());
         self.open_due_popup(now);
-        if std::mem::take(&mut self.ceremonies.era_sound_due) {
+        if std::mem::take(&mut self.presentation.ceremonies.era_sound_due) {
             // The effects player takes unit cues; this one names no real unit.
-            self.unit_audio
+            self.presentation
+                .unit_audio
                 .sound_requests
                 .push_back(unit_sound::UnitSoundRequest {
                     #[cfg(test)]
@@ -895,9 +878,9 @@ impl Game {
         {
             self.queue_fidget_sound(assets);
         } else {
-            self.unit_audio.fidget_cycle = None;
+            self.presentation.unit_audio.fidget_cycle = None;
         }
-        if !self.playback.pending()
+        if !self.presentation.playback.pending()
             && let Some(city) = self.play.city_panel.pending_city_view.take()
         {
             self.play.selection.city = Some(city);
@@ -908,7 +891,7 @@ impl Game {
     /// Draws the current frame and returns the interactive control hit boxes.
     pub(crate) fn draw(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         clear_background(Color::from_rgba(7, 20, 31, 255));
-        self.hud_elements_drawn = 0;
+        self.presentation.hud_elements_drawn = 0;
         match self.screens.overlay {
             Overlay::Spaceship => return self.draw_spaceship(assets),
             Overlay::Standings => return self.draw_standings(assets),
@@ -1013,18 +996,18 @@ impl Game {
 
     fn queue_fidget_sound(&mut self, assets: &Assets) {
         let Some(id) = self.play.selection.unit else {
-            self.unit_audio.fidget_cycle = None;
+            self.presentation.unit_audio.fidget_cycle = None;
             return;
         };
         let Some(unit) = self.sim.unit_fidget_view(id) else {
-            self.unit_audio.fidget_cycle = None;
+            self.presentation.unit_audio.fidget_cycle = None;
             return;
         };
-        if self.playback.is_active(id)
+        if self.presentation.playback.is_active(id)
             || unit.working
             || !matches!(unit.state, UnitState::Idle | UnitState::Sentry)
         {
-            self.unit_audio.fidget_cycle = None;
+            self.presentation.unit_audio.fidget_cycle = None;
             return;
         }
         let pacing = assets.art_tileset.fidget_pacing(unit.kind);
@@ -1036,8 +1019,11 @@ impl Game {
         let cycle = (now / period).floor() as i64;
         let phase = now.rem_euclid(period);
         let cycle_key = (unit.id, cycle);
-        if phase < pacing.play_seconds && self.unit_audio.fidget_cycle != Some(cycle_key) {
-            self.unit_audio
+        if phase < pacing.play_seconds
+            && self.presentation.unit_audio.fidget_cycle != Some(cycle_key)
+        {
+            self.presentation
+                .unit_audio
                 .sound_requests
                 .push_back(unit_sound::UnitSoundRequest {
                     #[cfg(test)]
@@ -1047,12 +1033,16 @@ impl Game {
                     action: "FIDGET".to_owned(),
                     delay_seconds: 0.0,
                 });
-            self.unit_audio.fidget_cycle = Some(cycle_key);
+            self.presentation.unit_audio.fidget_cycle = Some(cycle_key);
         }
     }
 
     pub(crate) fn take_unit_sound_requests(&mut self) -> Vec<unit_sound::UnitSoundRequest> {
-        self.unit_audio.sound_requests.drain(..).collect()
+        self.presentation
+            .unit_audio
+            .sound_requests
+            .drain(..)
+            .collect()
     }
 }
 

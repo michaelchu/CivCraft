@@ -3,8 +3,8 @@
 use super::{
     AppRequest, Building, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree,
     StackMenu, StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen,
-    era_splash, espionage_view, foreign_list, government_view, input, list_state, research_tree,
-    research_view, saves, turn_processing, unit_sound,
+    era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
+    presentation, research_tree, research_view, saves, turn_processing, unit_sound,
 };
 
 /// The application shell: menus, settings, the save dialog, the request the
@@ -111,6 +111,47 @@ impl Interaction {
             },
             city_panel: Default::default(),
             action_page: 0,
+        }
+    }
+}
+
+/// What the player is shown or hears over time: event playback, one-shot
+/// ceremonies, unit sounds, the turn pipeline and per-frame caches.
+pub(crate) struct Presentation {
+    pub(super) playback: presentation::Playback,
+    pub(super) ceremonies: Ceremonies,
+    pub(super) unit_audio: UnitAudio,
+    pub(super) turn_flow: TurnFlow,
+    pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
+    pub(crate) hud_elements_drawn: usize,
+}
+
+impl Presentation {
+    /// Nothing playing; `seen_era` and `seen_election` are already shown.
+    pub(super) fn new(seen_era: crate::rules::TechEra, seen_election: Option<i32>) -> Self {
+        Self {
+            playback: Default::default(),
+            ceremonies: Ceremonies {
+                celebrations: Default::default(),
+                seen_era,
+                era_splash: None,
+                era_sound_due: false,
+                election_seen: seen_election,
+                ranking_opened: 0.0,
+                ranking_seen: false,
+                verdict_seen: false,
+                proposals: Default::default(),
+                election_choice: 0,
+                capture_choice: 0,
+                outbreak_choice: 1,
+                city_notices: Default::default(),
+                build_order_cities: Default::default(),
+                city_states: None,
+            },
+            unit_audio: Default::default(),
+            turn_flow: Default::default(),
+            minimap_cache: Default::default(),
+            hud_elements_drawn: 0,
         }
     }
 }

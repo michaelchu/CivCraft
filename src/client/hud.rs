@@ -35,15 +35,15 @@ impl Game {
     pub(super) fn draw_hud(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let mut actions = Vec::new();
         self.draw_minimap_frame(&assets.console, &mut actions);
-        self.hud_elements_drawn += 1;
+        self.presentation.hud_elements_drawn += 1;
         self.draw_info_box(assets, &mut actions);
-        self.hud_elements_drawn += 1;
+        self.presentation.hud_elements_drawn += 1;
         let between = screen_width() - 2.0 * (Self::info_box_rect().w + HUD_MARGIN);
         self.draw_action_strip(&assets.console, &mut actions, between);
         self.draw_messages(&mut actions, screen_width() - 2.0 * HUD_MARGIN);
         self.draw_nav_buttons(&assets.menu, &mut actions);
-        self.hud_elements_drawn += 1;
-        self.hud_elements_drawn += 1;
+        self.presentation.hud_elements_drawn += 1;
+        self.presentation.hud_elements_drawn += 1;
         actions
     }
 

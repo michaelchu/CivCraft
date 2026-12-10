@@ -9,7 +9,7 @@ impl Game {
     pub(super) fn goto_preview(&self) -> Option<std::rc::Rc<GotoPreview>> {
         if (self.play.targeting != TargetingMode::Goto
             && self.play.pointer.goto_drag_unit.is_none())
-            || self.playback.pending()
+            || self.presentation.playback.pending()
             || self.play.selection.city.is_some()
         {
             return None;

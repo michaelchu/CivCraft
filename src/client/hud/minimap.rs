@@ -72,7 +72,7 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
 impl Game {
     /// Rebuilds the cached map picture after the campaign changes.
     fn refresh_minimap(&self) {
-        let mut cache = self.minimap_cache.borrow_mut();
+        let mut cache = self.presentation.minimap_cache.borrow_mut();
         if cache.revision != Some(self.sim.view_revision()) {
             let image = minimap_image(&self.sim);
             if let Some(texture) = &cache.texture {
@@ -90,7 +90,8 @@ impl Game {
     /// The minimap's terrain picture, for other screens.
     pub(in crate::client) fn minimap_picture(&self) -> Texture2D {
         self.refresh_minimap();
-        self.minimap_cache
+        self.presentation
+            .minimap_cache
             .borrow()
             .texture
             .clone()
@@ -102,7 +103,7 @@ impl Game {
         let scale = self.minimap_scale(rect);
         {
             self.refresh_minimap();
-            let cache = self.minimap_cache.borrow();
+            let cache = self.presentation.minimap_cache.borrow();
             draw_texture_ex(
                 cache.texture.as_ref().unwrap(),
                 rect.x,
@@ -114,12 +115,12 @@ impl Game {
                 },
             );
         }
-        let city_overrides = self.playback.city_overrides();
+        let city_overrides = self.presentation.playback.city_overrides();
         let override_views: Vec<_> = city_overrides
             .values()
             .map(|city| self.sim.minimap_city_override_view(city))
             .collect();
-        let cache = self.minimap_cache.borrow();
+        let cache = self.presentation.minimap_cache.borrow();
         let cities = cache
             .cities
             .iter()

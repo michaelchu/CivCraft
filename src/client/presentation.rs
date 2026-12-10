@@ -719,7 +719,7 @@ fn sound_requests(
 }
 impl Game {
     pub(super) fn draw_playback(&self, assets: &Assets, view: world::WorldMapView) {
-        let Some(event) = self.playback.events.front() else {
+        let Some(event) = self.presentation.playback.events.front() else {
             return;
         };
         if matches!(
@@ -730,7 +730,7 @@ impl Game {
         ) {
             return;
         }
-        let progress = self.playback.progress();
+        let progress = self.presentation.playback.progress();
         if let PresentationEventView::Eruption { x, y, .. } = *event {
             assets.art_tileset.draw_eruption(
                 progress,
@@ -1128,7 +1128,7 @@ impl Game {
         progress: f32,
     ) {
         let project = |x, y| view.project(self.sim.map_wrap(), x, y);
-        for (unit, phase) in self.playback.active() {
+        for (unit, phase) in self.presentation.playback.active() {
             let center = match event {
                 PresentationEventView::Move { from, to, .. } => {
                     let from_center = project(from.0, from.1);
@@ -1229,7 +1229,7 @@ impl Game {
             _ => None,
         };
         if let Some((trajectory, (x, y), impact_duration)) = landing {
-            let elapsed = self.playback.progress() as f64 * event.duration();
+            let elapsed = self.presentation.playback.progress() as f64 * event.duration();
             let explosion_start = event.duration() - impact_duration;
             if elapsed >= explosion_start {
                 let center = project(x, y);
