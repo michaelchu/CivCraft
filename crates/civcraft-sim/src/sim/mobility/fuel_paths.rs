@@ -2,9 +2,7 @@
 //! Parameters are frozen, while node initialization is lazy against the live
 //! world.
 use super::exploration::ExplorerQueue;
-use super::{
-    Base, EIGHT_WAY_DIRS, MapWrap, Pact, Simulation, Unit, UnitKind, campaign_move_fragments,
-};
+use super::{EIGHT_WAY_DIRS, MapWrap, Pact, Simulation, Unit, UnitKind, campaign_move_fragments};
 
 const TURN_FACTOR: i32 = 65_536;
 
@@ -201,22 +199,22 @@ impl FuelPaths {
             is_base[index] = true;
             bases.push((index, pos.0, pos.1));
         };
+        // Refuel points come from the shared predicates in
+        // aviation/refuel.rs: owned cities, refuel bases native to the
+        // actor's class, and carriers whose transport pair accepts it.
         for city in &sim.cities {
-            if owner == city.owner {
+            if sim.refuel_city_at(owner, city.x, city.y) {
                 let idx = sim.map_wrap.index(city.x, city.y);
                 mark_base(idx, (city.x, city.y));
             }
         }
         for (idx, tile) in sim.tiles.iter().enumerate() {
-            if matches!(tile.base, Some(Base::Airstrip | Base::Airbase)) {
+            if Simulation::base_refuels_kind(tile.base, unit.kind) {
                 mark_base(idx, sim.map_wrap.position(idx));
             }
         }
         for carrier in &sim.units {
-            if owner == carrier.owner
-                && carrier.kind != unit.kind
-                && carrier.kind.can_carry(unit.kind)
-                && !unit.kind.can_carry(carrier.kind)
+            if sim.carrier_refuels(carrier, owner, unit.kind)
                 && (omniscient || sim.pf_main_sight(owner, carrier.x, carrier.y))
             {
                 let idx = sim.map_wrap.index(carrier.x, carrier.y);
@@ -268,7 +266,7 @@ impl FuelPaths {
     }
 
     #[cfg(test)]
-    fn possible_base(&self, _sim: &Simulation, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn possible_base(&self, _sim: &Simulation, x: i32, y: i32) -> bool {
         self.is_base[self.map_wrap.index(x, y)]
     }
 

@@ -1,6 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{BARBARIANS, Command, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
+use super::super::{
+    BARBARIANS, Base, Command, HUMAN, MOVE_FRAGMENTS, Terrain, offset_native_by_map,
+};
 use super::*;
 
 fn world() -> Simulation {
@@ -194,7 +196,7 @@ fn refuel_callback_keeps_enemy_base_and_omniscient_known_map_quirks() {
         map.required_moves(&sim, Simulation::idx(10, 20)),
         MOVE_FRAGMENTS
     );
-    assert!(sim.refuel_site(HUMAN, base.0, base.1));
+    assert!(sim.refuel_site(HUMAN, plane.kind, base.0, base.1));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! Derived data with an AI player-planning lifetime, separate from saved AI memory.
 
-use crate::sim::{Base, City, Simulation, Tile, UnitKind, advisors::GuardDangerCache};
+use crate::sim::{City, Simulation, Tile, UnitKind, advisors::GuardDangerCache};
 use crate::world::topology::MapWrap;
 use std::{
     borrow::Cow,
@@ -59,7 +59,13 @@ impl PlanningCaches {
             tiles
                 .iter()
                 .enumerate()
-                .filter(|(_, tile)| matches!(tile.base, Some(Base::Airstrip | Base::Airbase)))
+                // Every tile whose base carries the ruleset `Refuel` flag for
+                // some class; callers filter by the unit through `refuel_site`.
+                .filter(|(_, tile)| {
+                    tile.base.is_some_and(
+                        crate::sim::movement_rules::MovementRules::campaign_base_is_refuel_extra,
+                    )
+                })
                 .map(|(i, _)| map_wrap.position(i))
                 .collect()
         };

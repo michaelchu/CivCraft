@@ -612,6 +612,40 @@ impl MovementRules {
             .any(|candidate| candidate.eq_ignore_ascii_case(class.rule_name())))
     }
 
+    /// Freeciv `common/unittype.c::set_unit_class_caches`: an extra joins a
+    /// class's `cache.refuel_extras` when it carries the `Refuel` flag and is
+    /// native to that class. Both facts are read from the selected extra
+    /// record (C2C3 `[extra_airstrip]`/`[extra_airbase]` today), never from a
+    /// hardcoded base list.
+    pub(in crate::sim) fn extra_refuels_class(
+        &self,
+        extra_rule_name: &str,
+        class: UnitClass,
+    ) -> Result<bool, MovementRulesError> {
+        let extra = campaign_extra(extra_rule_name)?;
+        Ok(extra.has_flag("Refuel") && self.extra_is_native_to_class(extra_rule_name, class)?)
+    }
+
+    /// Cached [`Self::extra_refuels_class`] for a CivCraft tile base.
+    pub(in crate::sim) fn campaign_base_refuels_class(base: Base, class: UnitClass) -> bool {
+        const CLASSES: usize = UnitClass::Missile as usize + 1;
+        static CACHE: [[OnceLock<bool>; CLASSES]; Base::COUNT] =
+            [const { [const { OnceLock::new() }; CLASSES] }; Base::COUNT];
+        *CACHE[base as usize][class as usize].get_or_init(|| {
+            Self::campaign()
+                .extra_refuels_class(base.extra_rule_name(), class)
+                .expect("campaign C2C3 base refuel data is valid")
+        })
+    }
+
+    /// Whether a tile base refuels any unit class (its extra has `Refuel`).
+    /// Used to index candidate airfields once for every class.
+    pub(in crate::sim) fn campaign_base_is_refuel_extra(base: Base) -> bool {
+        UnitClass::RULE_NAMES
+            .iter()
+            .any(|&(class, _)| Self::campaign_base_refuels_class(base, class))
+    }
+
     /// Read a selected extra's defender bonus after checking its native unit
     /// classes, as `tile_extras_class_defense_bonus` does for natural extras.
     pub(in crate::sim) fn extra_class_defense_bonus(

@@ -504,26 +504,16 @@ impl Simulation {
         if !self.combat_unit_can_exist_at_tile(unit, x, y) {
             return false;
         }
+        // Freeciv `can_unit_survive_at_tile` accepts any city tile, not only
+        // an owned one: this is survival, not the refuel point that
+        // `refuel_site` answers for fuel and rebasing.
         if self.city_at(x, y).is_some() {
             return true;
         }
 
-        let base_refuels = self.tile(x, y).base.is_some_and(|base| {
-            let extra_name = base.extra_rule_name();
-            crate::rules::engine_rules::extra_by_name(extra_name).is_some_and(|record| {
-                record.has_flag("Refuel")
-                    && super::super::action_rules::unit_class_rule_name(unit.kind).is_some_and(
-                        |class| {
-                            record
-                                .native_to
-                                .unwrap_or_default()
-                                .iter()
-                                .any(|name| name.eq_ignore_ascii_case(class))
-                        },
-                    )
-            })
-        });
-        if base_refuels {
+        // Freeciv `tile_has_refuel_extra`, shared with every other refuel
+        // check (aviation/refuel.rs).
+        if self.tile_has_refuel_extra(unit.kind, x, y) {
             return true;
         }
 

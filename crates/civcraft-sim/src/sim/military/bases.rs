@@ -11,6 +11,10 @@ pub enum Base {
 }
 
 impl Base {
+    /// Every base kind, in declaration order.
+    pub const ALL: [Self; 4] = [Self::Fort, Self::Fortress, Self::Airstrip, Self::Airbase];
+    pub(in crate::sim) const COUNT: usize = Self::ALL.len();
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Fort => "Fort",

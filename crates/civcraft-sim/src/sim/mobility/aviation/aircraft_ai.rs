@@ -2,8 +2,7 @@
 
 use super::super::{EIGHT_WAY_DIRS, Production, combat_win_chance};
 use super::{
-    Base, City, Simulation, Unit, UnitKind, UnitOrder, is_air_superiority_unit,
-    military_observation,
+    City, Simulation, Unit, UnitKind, UnitOrder, is_air_superiority_unit, military_observation,
 };
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
@@ -744,9 +743,7 @@ impl Simulation {
                 continue;
             };
             let carrier = self.units.iter().find(|ship| {
-                (ship.x, ship.y) == (x, y)
-                    && plane.owner == ship.owner
-                    && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, plane.kind)
+                (ship.x, ship.y) == (x, y) && self.carrier_refuels(ship, plane.owner, plane.kind)
             });
             let mut staged = plane.clone();
             staged.x = x;
@@ -860,7 +857,7 @@ impl Simulation {
             return;
         }
         let position = (aircraft.x, aircraft.y);
-        let on_base = self.refuel_site(aircraft.owner, position.0, position.1)
+        let on_base = self.refuel_site(aircraft.owner, aircraft.kind, position.0, position.1)
             || self.aboard_refueling_transport(aircraft);
         if on_base && self.run_ai_bombard(aircraft) {
             if self.trace.wants::<military_observation::AirMissionEvent>() {
@@ -900,13 +897,14 @@ impl Simulation {
         let mut bases: Vec<_> = self
             .cities
             .iter()
-            .filter(|c| aircraft.owner == c.owner)
+            .filter(|c| self.refuel_city_at(aircraft.owner, c.x, c.y))
             .map(|c| (c.x, c.y))
-            .chain(static_sites.iter().copied().filter(|&(x, y)| {
-                let tile = self.tile(x, y);
-                tile.known_by[aircraft.owner]
-                    && matches!(tile.base, Some(Base::Airstrip | Base::Airbase))
-            }))
+            .chain(
+                static_sites
+                    .iter()
+                    .copied()
+                    .filter(|&(x, y)| self.refuel_site(aircraft.owner, aircraft.kind, x, y)),
+            )
             .filter(|&(x, y)| !self.any_unit_at(x, y, |u| aircraft.owner != u.owner))
             .collect();
         drop(static_sites);
@@ -916,8 +914,7 @@ impl Simulation {
             .units
             .iter()
             .filter(|ship| {
-                ship.kind.can_carry(aircraft.kind)
-                    && aircraft.owner == ship.owner
+                self.carrier_refuels(ship, aircraft.owner, aircraft.kind)
                     && (aircraft.transport == Some(ship.id)
                         || self.cargo_count(ship.id) < ship.kind.transport_capacity())
             })

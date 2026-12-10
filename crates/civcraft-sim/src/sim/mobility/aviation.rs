@@ -9,6 +9,7 @@ use super::{
 
 mod aircraft_ai;
 mod paradrop;
+mod refuel;
 
 enum CityBombardTarget {
     Unit(Unit),
@@ -125,7 +126,8 @@ impl Simulation {
     }
 
     pub fn aircraft_on_base(&self, unit: &Unit) -> bool {
-        self.refuel_site(unit.owner, unit.x, unit.y) || self.aboard_refueling_transport(unit)
+        self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
+            || self.aboard_refueling_transport(unit)
     }
 
     pub fn observed_air_raid_turn(&self, victim: usize, attacker: usize) -> Option<i32> {
@@ -143,9 +145,7 @@ impl Simulation {
     fn rebase_carrier_at(&self, unit: &Unit, x: i32, y: i32) -> Option<u32> {
         self.tile_units_ordered(x, y)
             .find(|ship| {
-                unit.owner == ship.owner
-                    && ship.kind.can_carry(unit.kind)
-                    && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, unit.kind)
+                self.carrier_refuels(ship, unit.owner, unit.kind)
                     && (unit.transport == Some(ship.id)
                         || self.cargo_count(ship.id) < self.unit_transport_capacity(ship))
             })
@@ -159,14 +159,11 @@ impl Simulation {
         if self.any_unit_at(x, y, |other| unit.owner != other.owner) {
             return false;
         }
-        if self
-            .city_at_cached(x, y)
-            .is_some_and(|city| unit.owner == city.owner)
-        {
+        if self.refuel_city_at(unit.owner, x, y) {
             return true;
         }
         let tile = self.tile(x, y);
-        if matches!(tile.base, Some(Base::Airstrip | Base::Airbase))
+        if self.tile_has_refuel_extra(unit.kind, x, y)
             && tile.known_by[unit.owner]
             && !tile
                 .owner
@@ -208,7 +205,7 @@ impl Simulation {
             .chain(
                 self.units
                     .iter()
-                    .filter(|ship| unit.owner == ship.owner && ship.kind.can_carry(unit.kind))
+                    .filter(|ship| self.carrier_refuels(ship, unit.owner, unit.kind))
                     .map(|ship| (ship.x, ship.y)),
             )
             .filter(|&(x, y)| self.can_rebase_to(unit, x, y))
@@ -226,7 +223,7 @@ impl Simulation {
         if !self.can_rebase_to(&unit, x, y) {
             return false;
         }
-        let target_carrier = if self.refuel_site(unit.owner, x, y) {
+        let target_carrier = if self.refuel_site(unit.owner, unit.kind, x, y) {
             None
         } else {
             let Some(carrier_id) = self.rebase_carrier_at(&unit, x, y) else {
@@ -726,7 +723,7 @@ impl Simulation {
             && unit.moves_left > 0
             && (unit.kind == UnitKind::CruiseMissile
                 || unit.kind.fuel_capacity() == 0
-                || self.refuel_site(unit.owner, unit.x, unit.y)
+                || self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
                 || self.aboard_refueling_transport(unit))
     }
 
@@ -1409,22 +1406,6 @@ impl Simulation {
         value
     }
 
-    pub(in crate::sim) fn refuel_site(&self, owner: usize, x: i32, y: i32) -> bool {
-        self.city_at_cached(x, y)
-            .is_some_and(|city| owner == city.owner)
-            || (matches!(self.tile(x, y).base, Some(Base::Airstrip | Base::Airbase))
-                && self.tile(x, y).known_by[owner])
-    }
-
-    fn aboard_refueling_transport(&self, unit: &Unit) -> bool {
-        unit.transport.is_some_and(|id| {
-            self.unit_by_id(id).is_some_and(|ship| {
-                self.ruleset_transport_pair_allowed_fail_closed(ship.kind, unit.kind)
-                    && unit.owner == ship.owner
-            })
-        })
-    }
-
     pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<u32>) {
         let mut done = Vec::new();
         if carrier.moves_left <= 0 {
@@ -1911,7 +1892,7 @@ impl Simulation {
             }
             return;
         }
-        let site = self.refuel_site(unit.owner, unit.x, unit.y);
+        let site = self.refuel_site(unit.owner, unit.kind, unit.x, unit.y);
         let refueled = site || self.aboard_refueling_transport(&unit);
         // player_restore_units calls unit_gain_hitpoints before refueling.
         // The same ruleset effects now drive aircraft and other unit recovery.
@@ -1959,7 +1940,7 @@ impl Simulation {
                     !self
                         .tile_units_ordered(x, y)
                         .any(|other| unit.owner != other.owner)
-                        && (self.refuel_site(unit.owner, x, y)
+                        && (self.refuel_site(unit.owner, unit.kind, x, y)
                             || self.boarding_target(&unit, x, y).is_some())
                 });
             if let Some((x, y, _)) = destination
@@ -1969,7 +1950,7 @@ impl Simulation {
                 if let Some(live) = self.unit_by_id(id).cloned() {
                     if (live.x, live.y) == (x, y)
                         && self.boarding_target(&live, x, y).is_some()
-                        && !self.refuel_site(live.owner, x, y)
+                        && !self.refuel_site(live.owner, live.kind, x, y)
                     {
                         self.board_or_deboard(id);
                     }
@@ -1984,8 +1965,8 @@ impl Simulation {
             return;
         };
         let unit = &self.units[index];
-        let refueled =
-            self.refuel_site(unit.owner, unit.x, unit.y) || self.aboard_refueling_transport(unit);
+        let refueled = self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
+            || self.aboard_refueling_transport(unit);
         let unit = &mut self.units[index];
         unit.fuel = if refueled {
             max_fuel

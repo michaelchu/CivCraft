@@ -1,5 +1,5 @@
 use super::*;
-use crate::sim::{Command, HUMAN, Pact, UnitKind};
+use crate::sim::{Base, Command, HUMAN, Pact, UnitKind};
 use crate::world::{Terrain, topology::offset_native_by_map};
 
 #[test]

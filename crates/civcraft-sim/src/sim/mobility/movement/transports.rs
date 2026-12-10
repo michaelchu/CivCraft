@@ -140,14 +140,16 @@ impl Simulation {
         true
     }
 
+    /// Off the ruleset embark enablers, cargo may board or leave a Helicopter
+    /// where the Helicopter itself can refuel.
     fn helicopter_embark_access(&self, passenger: &Unit, x: i32, y: i32) -> bool {
         self.ruleset_unit_can_embark_fail_closed(passenger.kind, UnitKind::Helicopter)
-            || self.refuel_site(passenger.owner, x, y)
+            || self.refuel_site(passenger.owner, UnitKind::Helicopter, x, y)
     }
 
     fn helicopter_disembark_access(&self, passenger: &Unit, x: i32, y: i32) -> bool {
         self.ruleset_unit_can_disembark_fail_closed(passenger.kind, UnitKind::Helicopter)
-            || self.refuel_site(passenger.owner, x, y)
+            || self.refuel_site(passenger.owner, UnitKind::Helicopter, x, y)
     }
 
     pub(in crate::sim) fn can_leave_transport(&self, passenger: &Unit) -> bool {
@@ -170,7 +172,7 @@ impl Simulation {
     pub fn transport_action(&self, unit: &Unit) -> Option<TransportAction> {
         if unit.transport.is_some() {
             let can_exit = if unit.kind.is_fixed_wing_aircraft() {
-                self.refuel_site(unit.owner, unit.x, unit.y)
+                self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
             } else {
                 unit.kind.is_aircraft() || !self.tile(unit.x, unit.y).terrain.is_water()
             } && self.can_leave_transport(unit);
@@ -369,7 +371,7 @@ impl Simulation {
             return false;
         }
         if passenger.kind.is_fixed_wing_aircraft()
-            && !self.refuel_site(passenger.owner, passenger.x, passenger.y)
+            && !self.refuel_site(passenger.owner, passenger.kind, passenger.x, passenger.y)
         {
             // Civ III rule: fixed-wing aircraft aboard a Carrier sunk at sea
             // are destroyed with the Carrier rather than left hovering over water.

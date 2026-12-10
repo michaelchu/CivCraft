@@ -303,7 +303,7 @@ fn ai_aircraft_cannot_start_a_bombard_mission_away_from_a_refuel_site() {
     let plane = game.unit_by_id(fighter).unwrap().clone();
     let target_unit = game.unit_by_id(target).unwrap();
     assert!(!game.can_bombard_tile(&plane, target_unit.x, target_unit.y));
-    assert!(!game.refuel_site(plane.owner, plane.x, plane.y));
+    assert!(!game.refuel_site(plane.owner, plane.kind, plane.x, plane.y));
 
     let hp_before = target_unit.hp;
     assert!(!game.run_ai_bombard(&plane));
@@ -1168,8 +1168,8 @@ fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
     staged.moves_left = actor.kind.stats().moves * MOVE_FRAGMENTS;
     assert!(game.can_bombard_tile(&staged, target.0, target.1));
     assert!(game.can_rebase_to(&actor, base.0, base.1));
-    assert!(game.refuel_site(1, source.0, source.1));
-    assert!(game.refuel_site(1, base.0, base.1));
+    assert!(game.refuel_site(1, actor.kind, source.0, source.1));
+    assert!(game.refuel_site(1, actor.kind, base.0, base.1));
     assert!(game.can_begin_bombard(&actor));
     let mut probe = game.clone();
     assert!(!probe.run_ai_bombard(&actor));
@@ -1704,7 +1704,7 @@ mod stealth_tests {
         let target = game.unit_by_id(target).unwrap();
         assert_eq!(UnitKind::Fighter.operational_range(), 6);
         assert_eq!(plane.kind.operational_range(), 6);
-        assert!(game.refuel_site(plane.owner, plane.x, plane.y));
+        assert!(game.refuel_site(plane.owner, plane.kind, plane.x, plane.y));
         assert!(
             game.map_wrap
                 .step_distance(plane.x, plane.y, target.x, target.y)
@@ -1954,14 +1954,14 @@ mod stealth_tests {
             .find(|unit| unit.id == id)
             .unwrap()
             .fuel = 1;
-        assert!(game.refuel_site(1, point.0, point.1));
+        assert!(game.refuel_site(1, UnitKind::Fighter, point.0, point.1));
         game.restore_aircraft();
         assert_eq!(
             game.unit_by_id(id).unwrap().fuel,
             UnitKind::Fighter.fuel_capacity()
         );
         game.tile_mut(point.0, point.1).known_by.set(1, false);
-        assert!(!game.refuel_site(1, point.0, point.1));
+        assert!(!game.refuel_site(1, UnitKind::Fighter, point.0, point.1));
     }
 
     #[test]
@@ -2157,8 +2157,8 @@ mod stealth_tests {
         game.tile_mut(field.0, field.1).terrain = Terrain::Grassland;
         game.tile_mut(field.0, field.1).base = Some(Base::Airbase);
         game.tile_mut(field.0, field.1).owner = Some(HUMAN);
-        assert!(game.refuel_site(HUMAN, field.0, field.1));
-        assert!(!game.refuel_site(1, field.0, field.1));
+        assert!(game.refuel_site(HUMAN, UnitKind::Fighter, field.0, field.1));
+        assert!(!game.refuel_site(1, UnitKind::Fighter, field.0, field.1));
     }
     #[test]
     fn airlift_refreshes_contact_but_stationary_bombardment_does_not() {
