@@ -105,7 +105,7 @@ fn city_manager_allocates_all_population_including_foreign_nationalities() {
     );
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
+/// The martial-law cap is conquests.biq GOVT `militaryPoliceLimit` (Feudalism 3).
 #[test]
 fn martial_law_caps_follow_the_selected_ruleset() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -120,7 +120,7 @@ fn martial_law_caps_follow_the_selected_ruleset() {
         (Government::MONARCHY, 3),
         (Government::COMMUNISM, 4),
         (Government::FASCISM, 4),
-        (Government::FEUDALISM, 2),
+        (Government::FEUDALISM, 3),
         (Government::REPUBLIC, 0),
         (Government::DEMOCRACY, 0),
     ] {

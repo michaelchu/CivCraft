@@ -31,6 +31,7 @@ use super::RequirementKind::{
 use super::RequirementRange::{Adjacent, City, Continent, Local, Player, Tile, World};
 use super::action_enablers::{Req, is, not, requirements};
 use super::{EffectKind, EffectRecord};
+use crate::rules::native::military_police_limit_of;
 
 struct Effect {
     rule_name: &'static str,
@@ -193,11 +194,11 @@ static EFFECTS: &[Effect] = &[
     effect("martial_law_each_communism", MartialLawByUnit, 1, None, &[is(Gov, "Communism", Player).quietly()]),
     effect("martial_law_each_fascism", MartialLawByUnit, 1, None, &[is(Gov, "Fascism", Player).quietly()]),
     effect("martial_law_each_feudalism", MartialLawByUnit, 1, None, &[is(Gov, "Feudalism", Player).quietly()]),
-    effect("martial_law_max_despotism", MartialLawMax, 2, None, &[is(Gov, "Despotism", Player).quietly()]),
-    effect("martial_law_max_monarchy", MartialLawMax, 3, None, &[is(Gov, "Monarchy", Player).quietly()]),
-    effect("martial_law_max_communism", MartialLawMax, 4, None, &[is(Gov, "Communism", Player).quietly()]),
-    effect("martial_law_max_fascism", MartialLawMax, 4, None, &[is(Gov, "Fascism", Player).quietly()]),
-    effect("martial_law_max_feudalism", MartialLawMax, 2, None, &[is(Gov, "Feudalism", Player).quietly()]),
+    effect("martial_law_max_despotism", MartialLawMax, military_police_limit_of("Despotism"), None, &[is(Gov, "Despotism", Player).quietly()]),
+    effect("martial_law_max_monarchy", MartialLawMax, military_police_limit_of("Monarchy"), None, &[is(Gov, "Monarchy", Player).quietly()]),
+    effect("martial_law_max_communism", MartialLawMax, military_police_limit_of("Communism"), None, &[is(Gov, "Communism", Player).quietly()]),
+    effect("martial_law_max_fascism", MartialLawMax, military_police_limit_of("Fascism"), None, &[is(Gov, "Fascism", Player).quietly()]),
+    effect("martial_law_max_feudalism", MartialLawMax, military_police_limit_of("Feudalism"), None, &[is(Gov, "Feudalism", Player).quietly()]),
     effect("gov_tile_penalty_anarchy", OutputPenaltyTile, 2, None, &[is(Gov, "Anarchy", Player).quietly(), not(OutputType, "Gold", Local).quietly(), not(OutputType, "Luxury", Local).quietly(), not(OutputType, "Science", Local).quietly()]),
     effect("gov_tile_penalty_despotism", OutputPenaltyTile, 2, None, &[is(Gov, "Despotism", Player).quietly(), not(OutputType, "Gold", Local).quietly(), not(OutputType, "Luxury", Local).quietly(), not(OutputType, "Science", Local).quietly()]),
     effect("gov_tile_bonus_republic", OutputIncTile, 1, None, &[is(Gov, "Republic", Player).quietly(), is(OutputType, "Trade", Local)]),

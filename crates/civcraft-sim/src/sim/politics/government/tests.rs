@@ -567,7 +567,8 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
         }
     }
 
-    // Martial Law limits: Despotism 2, Monarchy 3, Communism 4, Feudalism 2, Fascism 4, Republic/Democracy/Anarchy 0.
+    // Martial Law limits are conquests.biq GOVT `militaryPoliceLimit`: Despotism 2, Monarchy 3,
+    // Communism 4, Feudalism 3, Fascism 4, Republic/Democracy/Anarchy 0.
     for _ in 0..5 {
         game.spawn_unit(HUMAN, UnitKind::Warrior, cx, cy);
     }
@@ -580,7 +581,7 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
     assert_eq!(martial_law_limit(Government::DESPOTISM), 2);
     assert_eq!(martial_law_limit(Government::MONARCHY), 3);
     assert_eq!(martial_law_limit(Government::COMMUNISM), 4);
-    assert_eq!(martial_law_limit(Government::FEUDALISM), 2);
+    assert_eq!(martial_law_limit(Government::FEUDALISM), 3);
     assert_eq!(martial_law_limit(Government::FASCISM), 4);
     assert_eq!(martial_law_limit(Government::REPUBLIC), 0);
     assert_eq!(martial_law_limit(Government::DEMOCRACY), 0);

@@ -390,3 +390,30 @@ fn bombard_defense_matches_the_conquests_biq() {
     );
     assert_eq!(int(&coastal["bombard_defence"]), 0);
 }
+
+/// Martial law's unit limit is conquests.biq GOVT `militaryPoliceLimit`
+/// (Feudalism 3, not the civ2civ3 2), read from the native government table.
+#[test]
+fn martial_law_limit_matches_the_conquests_biq() {
+    let effects = &RulesetData::campaign_default().effects;
+    for record in biq_records(include_str!(
+        "../../../../../tests/fixtures/civ3_government_records.json"
+    )) {
+        let name = record["name"].as_str().unwrap();
+        let limit: i64 = effects
+            .of_kind(EffectKind::MartialLawMax)
+            .filter(|effect| {
+                effect.requirements.iter().any(|requirement| {
+                    requirement.kind == RequirementKind::Gov
+                        && requirement.name == RequirementValue::String(name.into())
+                })
+            })
+            .map(|effect| effect.value)
+            .sum();
+        assert_eq!(
+            limit,
+            record["military_police_limit"].as_i64().unwrap(),
+            "{name}"
+        );
+    }
+}

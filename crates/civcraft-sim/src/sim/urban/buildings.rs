@@ -4,10 +4,17 @@ use super::{
     BARBARIANS, Building, City, Government, HUMAN, Production, Resource, Simulation, Tech, Terrain,
     UnitKind, spaceship, trace,
 };
+use crate::rules::native::{HurryMethod, LABOR_RULES};
 use crate::rules::{Genus, Requirement};
 
-const POP_RUSH_SHIELDS_PER_CITIZEN: i32 = 20;
-const POP_RUSH_UNHAPPY_TURNS: i32 = 20;
+/// How `government` hurries production: `conquests.biq` GOVT `hurrying`, as
+/// recorded in the native government table.
+fn hurry_method(government: Government) -> HurryMethod {
+    crate::rules::native::governments()
+        .governments
+        .get(government.index())
+        .map_or(HurryMethod::None, |record| record.hurry_method)
+}
 
 /// The resource a building `Resource` requirement index names; the order is
 /// `RESOURCE_TARGETS` in `rules/native/buildings.rs`.
@@ -84,39 +91,32 @@ impl Simulation {
         Some(missing)
     }
 
-    /// Gold hurrying. Allowed governments: `conquests.biq` GOVT `hurrying` = 2
-    /// (pay gold) for Monarchy, Republic and Democracy only.
+    /// Gold hurrying, for governments with `conquests.biq` GOVT `hurrying` =
+    /// 2 (Paid Labor: Monarchy, Republic and Democracy). Each missing shield
+    /// costs RULE `shieldCostInGold`; the doubling for an empty production box
+    /// is the AGENTS.md recorded exception "Gold rush at zero shields".
     pub fn rush_cost(&self, city: &City) -> Option<i32> {
-        let gov = self.players[city.owner].government;
-        if !matches!(
-            gov,
-            Government::MONARCHY | Government::REPUBLIC | Government::DEMOCRACY
-        ) {
+        if hurry_method(self.players[city.owner].government) != HurryMethod::Gold {
             return None;
         }
         let missing = self.rush_missing_shields(city)?;
-        let cost = 4 * missing;
+        let cost = LABOR_RULES.shield_cost_in_gold * missing;
         Some(cost * if city.shields == 0 { 2 } else { 1 })
     }
 
-    /// Forced-labor (population) hurrying. Allowed governments:
-    /// `conquests.biq` GOVT `hurrying` = 1 (forced labor) for Despotism,
+    /// Forced-labor (population) hurrying, for governments with
+    /// `conquests.biq` GOVT `hurrying` = 1 (Forced Labor: Despotism,
     /// Communism, Fascism and Feudalism; Conquests Civilopedia
-    /// `GCON_Hurry_Production`, Civilopedia.txt line 1536. Anarchy has
-    /// `hurrying` = 0 and cannot hurry.
+    /// `GCON_Hurry_Production`, Civilopedia.txt line 1536). Anarchy has
+    /// `hurrying` = 0 and cannot hurry. Each citizen is worth RULE
+    /// `citizenValueInShields`.
     pub fn pop_rush_cost(&self, city: &City) -> Option<i32> {
-        let gov = self.players[city.owner].government;
-        if !matches!(
-            gov,
-            Government::DESPOTISM
-                | Government::FEUDALISM
-                | Government::COMMUNISM
-                | Government::FASCISM
-        ) {
+        if hurry_method(self.players[city.owner].government) != HurryMethod::Population {
             return None;
         }
         let missing = self.rush_missing_shields(city)?;
-        let citizens = (missing + POP_RUSH_SHIELDS_PER_CITIZEN - 1) / POP_RUSH_SHIELDS_PER_CITIZEN;
+        let per_citizen = LABOR_RULES.citizen_value_in_shields;
+        let citizens = (missing + per_citizen - 1) / per_citizen;
         if city.size - citizens < 1 {
             return None;
         }
@@ -168,7 +168,7 @@ impl Simulation {
         let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
         city.pop_rushes
-            .retain(|&known| turn - known < POP_RUSH_UNHAPPY_TURNS);
+            .retain(|&known| turn - known < LABOR_RULES.turn_penalty_for_whip);
         city.pop_rushes
             .extend(std::iter::repeat_n(turn, citizens as usize));
         city.shields = needed;
