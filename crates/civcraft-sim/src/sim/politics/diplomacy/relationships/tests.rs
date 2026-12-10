@@ -155,3 +155,28 @@ fn relationship_memory_survives_saves_and_rejects_corrupt_history() {
     assert!(Simulation::load_campaign(&path).is_err());
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn turning_away_an_audience_drops_the_offer_and_leaves_a_small_grievance() {
+    let mut game = war_planning_game();
+    game.make_diplomatic_contact(HUMAN, 1);
+    game.diplomacy
+        .relations
+        .get_mut(&Simulation::relation_key(HUMAN, 1))
+        .expect("contact exists")
+        .offer = Some(TreatyOffer::default());
+    assert!(game.apply(crate::sim::Command::RefuseAudience(1)));
+    assert!(
+        game.diplomacy.relations[&Simulation::relation_key(HUMAN, 1)]
+            .offer
+            .is_none()
+    );
+    let snub = policy().audience_grievance;
+    assert_eq!(game.relationship_memory(1, HUMAN).grievance, snub);
+    assert_eq!(game.relationship_memory(HUMAN, 1).grievance, 0);
+    assert!(snub < policy().breach_grievance);
+    assert!(game.relationship_attitude_bonus(1, HUMAN) < 0);
+    // With nothing on the table there is no audience to refuse.
+    assert!(!game.apply(crate::sim::Command::RefuseAudience(1)));
+    assert_eq!(game.relationship_memory(1, HUMAN).grievance, snub);
+}

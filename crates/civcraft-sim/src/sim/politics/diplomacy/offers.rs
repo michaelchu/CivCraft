@@ -561,6 +561,16 @@ impl Simulation {
         }
         offer.is_some()
     }
+
+    /// "No, not now!": the human turns away a leader who asked for an
+    /// audience. Its proposal lapses and it holds a small grievance.
+    pub(in crate::sim) fn refuse_audience(&mut self, other: usize) -> bool {
+        if !self.decline_offer(other) {
+            return false;
+        }
+        self.remember_relationship(other, HUMAN, "audience_refused");
+        true
+    }
 }
 
 impl Simulation {

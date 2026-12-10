@@ -116,6 +116,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "research-prompt",
     "research-prompt-list",
     "production-prompt",
+    "audience-prompt",
     "preferences-scroll-speed",
 ];
 
@@ -248,6 +249,7 @@ pub(crate) mod scenes {
     pub(crate) const RESEARCH_PROMPT: usize = scene("research-prompt");
     pub(crate) const RESEARCH_PROMPT_LIST: usize = scene("research-prompt-list");
     pub(crate) const PRODUCTION_PROMPT: usize = scene("production-prompt");
+    pub(crate) const AUDIENCE_PROMPT: usize = scene("audience-prompt");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -605,6 +607,11 @@ impl Game {
                     built: "Granary",
                 });
                 self.open_advisor_prompt();
+                return;
+            }
+            scenes::AUDIENCE_PROMPT => {
+                self.sim.review_fixture().proposal_from(1);
+                self.ask_audience(1);
                 return;
             }
             scenes::WONDER_SPLASH => {

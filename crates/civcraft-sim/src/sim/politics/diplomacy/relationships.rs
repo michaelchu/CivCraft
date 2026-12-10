@@ -205,6 +205,10 @@ impl Simulation {
             "city_razed" => {
                 memory.grievance = (memory.grievance + rules.breach_grievance).min(MAX_SCORE);
             }
+            // A small snub, felt each time the leader is turned away.
+            "audience_refused" => {
+                memory.grievance = (memory.grievance + rules.audience_grievance).min(MAX_SCORE);
+            }
             _ => unreachable!("unknown relationship incident"),
         }
         self.ai

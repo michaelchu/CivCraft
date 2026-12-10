@@ -55,6 +55,7 @@ impl StandingsArt {
                 super::advisor_prompts::PROMPT_TAGS[0],
                 super::advisor_prompts::PROMPT_TAGS[1],
                 super::advisor_prompts::PROMPT_TAGS[2],
+                super::advisor_prompts::PROMPT_TAGS[3],
             ]
             .map(|tag| (tag, script_text::popup(&script, tag)))
             .into(),

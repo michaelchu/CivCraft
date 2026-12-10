@@ -2,7 +2,9 @@
 //! asks them: the Science Advisor's "Shall we look into the secrets of…?"
 //! (`TECH_FIRST`, `TECH_ADVANCED`) and the Domestic Advisor's "…has produced…
 //! Shall we begin work on…?" (`IMPROVEMENT_COMPLETE`), each with a pull-down of
-//! what can come next.
+//! what can come next. The Foreign Advisor's "The … have requested an
+//! audience. Will you see them?" (`CONFIRMDIPLOMACY`) comes first when an AI
+//! leader brings a proposal.
 
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
@@ -17,6 +19,8 @@ pub(in crate::client) enum Prompt {
     Research { learned: Option<Tech> },
     /// `city` finished `built` and needs its next build.
     Production { city: CityId, built: &'static str },
+    /// `leader` waits with a proposal: see them, or turn them away.
+    Audience { leader: usize },
 }
 
 /// One entry of the pull-down.
@@ -40,6 +44,8 @@ pub(in crate::client) struct PromptState {
     pub(in crate::client) first: usize,
     /// Which of the era's names the researchers go by in this question.
     pub(in crate::client) wise_men: usize,
+    /// The plural name of the nation asking for an audience.
+    pub(in crate::client) nation: String,
 }
 
 /// What each era calls its researchers: `conquests.biq`, ERAS records, the
@@ -81,9 +87,19 @@ const IMPROVEMENT_COMPLETE: (&str, &str, [&str; 2]) = (
     ["Zoom to [$CITY1].", "OK."],
 );
 
+const CONFIRM_DIPLOMACY: (&str, &str, [&str; 2]) = (
+    "CONFIRMDIPLOMACY",
+    "The $CIVNOUN0 have requested an audience. Will you see them?",
+    ["Sure, we'll listen.", "No, not now!"],
+);
+
 /// The `script.txt` tags of these questions, for the art that loads them.
-pub(in crate::client) const PROMPT_TAGS: [&str; 3] =
-    [TECH_FIRST.0, TECH_ADVANCED.0, IMPROVEMENT_COMPLETE.0];
+pub(in crate::client) const PROMPT_TAGS: [&str; 4] = [
+    TECH_FIRST.0,
+    TECH_ADVANCED.0,
+    IMPROVEMENT_COMPLETE.0,
+    CONFIRM_DIPLOMACY.0,
+];
 
 /// "Pottery (4 turns)": what is left of `cost` at `rate` a turn.
 fn timed(name: &str, cost: i32, rate: i32) -> String {
@@ -100,6 +116,22 @@ impl Game {
     /// Asks for the first subject of research, as a new game does.
     pub(crate) fn ask_first_research(&mut self) {
         self.queue_prompt(Prompt::Research { learned: None });
+    }
+
+    /// Opens the Foreign Advisor's question for `leader`'s waiting proposal
+    /// at once, ahead of any other question.
+    pub(in crate::client) fn ask_audience(&mut self, leader: usize) {
+        let prompts = &mut self.presentation.ceremonies.prompts;
+        prompts.retain(|queued| *queued != Prompt::Audience { leader });
+        prompts.push_front(Prompt::Audience { leader });
+        self.open_advisor_prompt();
+    }
+
+    /// Whether `leader` still has a proposal waiting for us.
+    fn audience_waiting(&self, leader: usize) -> bool {
+        self.sim
+            .diplomacy_meeting_view(leader, None)
+            .is_some_and(|view| view.ai_offer.is_some())
     }
 
     pub(in crate::client) fn queue_prompt(&mut self, prompt: Prompt) {
@@ -154,6 +186,24 @@ impl Game {
             return;
         }
         while let Some(prompt) = self.presentation.ceremonies.prompts.front().cloned() {
+            if let Prompt::Audience { leader } = prompt {
+                let Some(view) = self
+                    .sim
+                    .diplomacy_meeting_view(leader, None)
+                    .filter(|view| view.ai_offer.is_some())
+                else {
+                    // The proposal lapsed before we could be asked.
+                    self.presentation.ceremonies.prompts.pop_front();
+                    continue;
+                };
+                self.presentation.ceremonies.prompt = PromptState {
+                    nation: view.them.noun,
+                    ..PromptState::default()
+                };
+                self.roll_ruler_title();
+                self.screens.overlay = Overlay::AdvisorPrompt;
+                return;
+            }
             let (options, current) = self.prompt_options(&prompt);
             if options.is_empty() {
                 // Nothing left to choose between, or the city is gone.
@@ -172,6 +222,7 @@ impl Game {
                 open: false,
                 first: option.saturating_sub(PULLDOWN_ROWS / 2),
                 wise_men: crate::client::popups::random_roll() as usize,
+                nation: String::new(),
             };
             self.roll_ruler_title();
             self.screens.overlay = Overlay::AdvisorPrompt;
@@ -204,6 +255,7 @@ impl Game {
                 options.sort_by(|a, b| a.1.cmp(&b.1));
                 (options, Some(PromptOption::Research(progress.researching)))
             }
+            Prompt::Audience { .. } => (Vec::new(), None),
             Prompt::Production { city, .. } => {
                 let Some(view) = self.sim.city_manager_view(*city) else {
                     return (Vec::new(), None);
@@ -246,7 +298,8 @@ impl Game {
     }
 
     /// Takes the answer: the pull-down's choice goes ahead, and "What's the
-    /// big picture?" or "Zoom to" open the research or city screen.
+    /// big picture?" or "Zoom to" open the research or city screen. An
+    /// audience granted opens the meeting; one refused turns the leader away.
     pub(in crate::client) fn answer_prompt(&mut self) {
         let Some(prompt) = self.presentation.ceremonies.prompts.pop_front() else {
             self.screens.overlay.close(Overlay::AdvisorPrompt);
@@ -254,6 +307,18 @@ impl Game {
         };
         let state = std::mem::take(&mut self.presentation.ceremonies.prompt);
         self.screens.overlay.close(Overlay::AdvisorPrompt);
+        if let Prompt::Audience { leader } = prompt {
+            if !self.audience_waiting(leader) {
+                return;
+            }
+            if state.choice == 0 {
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy = self.meeting_with(Some(leader));
+            } else {
+                self.sim.apply(Command::RefuseAudience(leader));
+            }
+            return;
+        }
         let picked = state.options.get(state.option).map(|(option, _)| *option);
         match (prompt, picked) {
             (Prompt::Research { .. }, Some(PromptOption::Research(tech))) => {
@@ -345,6 +410,7 @@ impl Game {
         let ruler = self.ruler_title();
         let researchers = wise_men(era, state.wise_men);
         let (question, fallback, link, city) = match prompt {
+            Prompt::Audience { .. } => (CONFIRM_DIPLOMACY, Advisor::Foreign, "", String::new()),
             Prompt::Research { learned: None } => (TECH_FIRST, Advisor::Science, "", String::new()),
             Prompt::Research {
                 learned: Some(tech),
@@ -367,6 +433,7 @@ impl Game {
             ("$RULER_TITLE0", ruler.as_ref()),
             ("$WISEMEN1", researchers),
             ("$CITY1", city.as_str()),
+            ("$CIVNOUN0", state.nation.as_str()),
         ];
         let rows = rows(words, &values, link);
         let items: Vec<String> = (0..2)
@@ -388,7 +455,7 @@ impl Game {
             mood,
             era,
             rows: &rows,
-            pulldown: Some(Pulldown {
+            pulldown: (!matches!(prompt, Prompt::Audience { .. })).then_some(Pulldown {
                 options: &options,
                 picked: state.option,
                 open: state.open,

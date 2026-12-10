@@ -222,6 +222,11 @@ Memory decays and affects AI attitudes, trade margins, sensitive exports,
 alliance caution and optional wars. Supporting an existing ally's war is not an
 unjustified betrayal, even when it ends a peace. Treaty legality and mandatory
 military obligations retain their existing rules.
+As in Civ III (`script.txt` `#CONFIRMDIPLOMACY`), an AI proposal first asks the
+human whether to grant an audience. On 2026-12-10 the owner decided that
+turning one away ("No, not now!") drops the proposal and adds a small grievance
+(`audience_grievance`, a fifth of a pact breach) to that leader's memory; this
+penalty is an owner decision, not a sourced Civ III value.
 Validate with the `relationship-memory` release scenario. Inspect
 `diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
 each pair's directional `relationship_memory`; use event evidence to distinguish

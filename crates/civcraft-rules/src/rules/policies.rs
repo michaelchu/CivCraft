@@ -36,6 +36,8 @@ pub struct RelationshipPolicy {
     pub trade_gain: i32,
     pub support_gain: i32,
     pub breach_grievance: i32,
+    /// Grievance an AI leader holds when the human turns away its audience.
+    pub audience_grievance: i32,
     pub rebuild_gain: i32,
     pub trade_cooldown_turns: i32,
     pub support_cooldown_turns: i32,
@@ -381,6 +383,9 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
             trade_gain: 8,
             support_gain: 20,
             breach_grievance: 50,
+            // Owner decision (2026-12-10): turning away an audience lowers the
+            // leader's attitude a little, a fifth of a broken pact.
+            audience_grievance: 10,
             rebuild_gain: 4,
             trade_cooldown_turns: 6,
             support_cooldown_turns: 12,

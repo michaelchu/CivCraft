@@ -82,6 +82,9 @@ pub enum Command {
     CancelDeal(u32),
     ReleaseVassal(usize),
     DeclineOffer(usize),
+    /// Turns away a leader's request for an audience; see
+    /// `Simulation::refuse_audience`.
+    RefuseAudience(usize),
     AcceptOffer(usize, super::TreatyOffer),
     Specialist {
         city_id: CityId,
@@ -292,6 +295,7 @@ impl Simulation {
             CancelDeal(id) => self.cancel_deal(HUMAN, id),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
+            RefuseAudience(other) => self.refuse_audience(other),
             FoundReligion(city, faith) => self.found_religion(HUMAN, city.get(), faith),
             DeclareFaith(faith, policy) => self.declare_faith(HUMAN, faith, policy),
             Government(target) => self.change_government(HUMAN, target),

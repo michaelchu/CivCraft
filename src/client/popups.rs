@@ -98,13 +98,9 @@ impl Game {
             && !animating
             && let Some(owner) = self.presentation.ceremonies.proposals.pop_front()
         {
-            // The AI's proposal waits at the start of the player's turn.
-            if (self.sim.diplomacy_meeting_view(owner, None))
-                .is_some_and(|view| view.ai_offer.is_some())
-            {
-                self.screens.overlay = Overlay::Diplomacy;
-                self.screens.diplomacy = self.meeting_with(Some(owner));
-            }
+            // The AI's proposal waits at the start of the player's turn, and
+            // as in Civ III the Foreign Advisor first asks whether to see them.
+            self.ask_audience(owner);
         }
     }
 }
@@ -366,8 +362,14 @@ mod tests {
         assert_eq!(opened(&mut game), Overlay::None);
     }
 
+    /// Says "Sure, we'll listen." to the Foreign Advisor's question.
+    fn grant_audience(game: &mut Game) {
+        game.perform_action(UiAction::PromptChoice(0));
+        game.perform_action(UiAction::AnswerPrompt);
+    }
+
     #[test]
-    fn a_new_proposal_opens_the_table_once_the_turn_has_played_out() {
+    fn a_new_proposal_asks_for_an_audience_once_the_turn_has_played_out() {
         let mut game = game();
         game.presentation.ceremonies.seen_era = TechEra::Modern;
         game.sim.review_fixture().proposal_from(1);
@@ -379,27 +381,50 @@ mod tests {
             "a city screen holds it back"
         );
         game.play.selection.city = None;
-        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(opened(&mut game), Overlay::AdvisorPrompt);
+        assert!(game.presentation.ceremonies.proposals.is_empty());
+        grant_audience(&mut game);
+        assert_eq!(game.screens.overlay, Overlay::Diplomacy);
         assert_eq!(game.screens.diplomacy.target, Some(1));
         assert_eq!(game.screens.diplomacy.page, DiplomacyPage::Table);
-        assert!(game.presentation.ceremonies.proposals.is_empty());
+        assert!(game.presentation.ceremonies.prompts.is_empty());
     }
 
     #[test]
-    fn simultaneous_proposals_open_one_after_another() {
+    fn turning_away_an_audience_drops_the_proposal() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
+        game.sim.review_fixture().proposal_from(1);
+        game.presentation.ceremonies.proposals.push_back(1);
+        assert_eq!(opened(&mut game), Overlay::AdvisorPrompt);
+        game.perform_action(UiAction::PromptChoice(1));
+        game.perform_action(UiAction::AnswerPrompt);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(
+            game.sim
+                .diplomacy_meeting_view(1, None)
+                .is_some_and(|view| view.ai_offer.is_none())
+        );
+        assert_eq!(opened(&mut game), Overlay::None);
+    }
+
+    #[test]
+    fn simultaneous_proposals_ask_one_after_another() {
         let mut game = game();
         game.presentation.ceremonies.seen_era = TechEra::Modern;
         for leader in [1, 2] {
             game.sim.review_fixture().proposal_from(leader);
             game.presentation.ceremonies.proposals.push_back(leader);
         }
-        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(opened(&mut game), Overlay::AdvisorPrompt);
+        grant_audience(&mut game);
         assert_eq!(game.screens.diplomacy.target, Some(1));
-        // The second waits while the first is open, then follows it.
+        // The second waits while the first meeting is open, then follows it.
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.screens.diplomacy.target, Some(1));
         game.screens.overlay = Overlay::None;
-        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(opened(&mut game), Overlay::AdvisorPrompt);
+        grant_audience(&mut game);
+        assert_eq!(game.screens.overlay, Overlay::Diplomacy);
         assert_eq!(game.screens.diplomacy.target, Some(2));
         assert!(game.presentation.ceremonies.proposals.is_empty());
     }
