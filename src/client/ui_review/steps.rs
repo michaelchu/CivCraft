@@ -1130,7 +1130,9 @@ impl Game {
                 self,
                 &panel,
                 "tax_control",
-                |action| matches!(action, UiAction::SetRates(new) if new[1] > rates[1]),
+                |action| {
+                    matches!(action, UiAction::SetRates(new) | UiAction::DragRates(new) if new[1] > rates[1])
+                },
             )?;
             sequence.check(
                 "rates_changed_through_ui",

@@ -14,7 +14,7 @@ use super::{
     mouse_wheel, text_in, vec2,
 };
 use crate::client::ui::{
-    INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite,
+    INK, advisor_head, centred, exit_box, measure_cached, screen_origin, speech_bubble, sprite,
 };
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
@@ -93,6 +93,10 @@ const SLIDER_STEP: f32 = 16.0;
 /// Left edges of the minus and plus buttons, which sit between the two tracks.
 const MINUS_LEFT: f32 = 563.0;
 const PLUS_LEFT: f32 = 735.0;
+/// The room inside a slider's percentage box, and the largest font that keeps
+/// "100%" within it, so every slider's value fits however full it is.
+const RATE_BOX_TEXT_WIDTH: f32 = 26.0;
+const RATE_LABEL_MAX_SIZE: u16 = 14;
 
 impl Game {
     pub(super) fn scroll_city_list(&mut self) {
@@ -256,7 +260,7 @@ impl Game {
             centred(
                 &format!("{}%", view.rates[index]),
                 origin + vec2(772.0, track + 4.0),
-                14,
+                rate_label_size(),
                 INK,
             );
             if view.rates_locked {
@@ -389,4 +393,13 @@ fn draw_treasury(view: &DomesticView, origin: Vec2) {
 /// The picture inside the blue frame that marks each icon on the sheet.
 fn icon_source(x: f32, y: f32) -> Rect {
     Rect::new(x + 1.0, y + 1.0, 21.0, 27.0)
+}
+
+/// The font size for a slider's percentage: the largest, up to the usual size,
+/// at which the widest value still fits its box.
+fn rate_label_size() -> u16 {
+    (1..=RATE_LABEL_MAX_SIZE)
+        .rev()
+        .find(|&size| measure_cached("100%", size).width <= RATE_BOX_TEXT_WIDTH)
+        .unwrap_or(1)
 }
