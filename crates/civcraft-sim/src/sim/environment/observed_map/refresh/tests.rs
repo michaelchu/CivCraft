@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::UnitId;
 use crate::sim::{EIGHT_WAY_DIRS, HUMAN, Simulation, UnitKind};
 use crate::world::Terrain;
 
@@ -34,7 +35,7 @@ fn nested_batches_flush_once_and_distinguish_empty_scope_from_full_refresh() {
     refresh.finish_flush();
 }
 
-fn movement_game() -> (Simulation, u32) {
+fn movement_game() -> (Simulation, UnitId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();

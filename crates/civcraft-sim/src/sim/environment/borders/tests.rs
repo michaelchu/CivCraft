@@ -8,7 +8,7 @@ fn ownership_rebuild_prunes_religion_state_of_missing_cities() {
     let mut game = flat_game(Terrain::Grassland);
     game.create_city(HUMAN, 12, 24);
     let live = game.cities.last().unwrap().id;
-    let gone = live + 1_000;
+    let gone = CityId::new(live.get() + 1_000);
     game.religion.cities.insert(live, Default::default());
     game.religion.cities.insert(gone, Default::default());
 
@@ -143,7 +143,7 @@ fn borders_claim_water_as_well_as_land() {
 
 /// Two cities `gap` steps apart along a map axis; returns their ids and the
 /// straight path between them. Both are given enough culture to reach it.
-fn contest(game: &mut Simulation, gap: usize, history: [i32; 2]) -> ([u32; 2], Vec<(i32, i32)>) {
+fn contest(game: &mut Simulation, gap: usize, history: [i32; 2]) -> ([CityId; 2], Vec<(i32, i32)>) {
     let route = straight_path(game, (20, 20), 3, gap);
     game.create_city(HUMAN, route[0].0, route[0].1);
     game.create_city(1, route[gap].0, route[gap].1);
@@ -371,7 +371,7 @@ fn border_source_bounded_scan_matches_border_shape_contains() {
         for (sx, sy) in samples {
             for radius in 0..=6 {
                 let source = BorderSource {
-                    city_id: 1,
+                    city_id: CityId::new(1),
                     owner: HUMAN,
                     tile_index: wrap.index(sx, sy),
                     x: sx,

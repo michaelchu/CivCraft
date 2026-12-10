@@ -1,9 +1,10 @@
 //! Sentry wake-up when a non-allied unit comes into sight.
 
 use super::{Simulation, UnitState};
+use crate::sim::UnitId;
 
 impl Simulation {
-    pub(in crate::sim) fn set_unit_sentry(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn set_unit_sentry(&mut self, unit_id: UnitId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -21,7 +22,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn wake_unit(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn wake_unit(&mut self, unit_id: UnitId) -> bool {
         let Some(unit) = self.units.iter_mut().find(|unit| unit.id == unit_id) else {
             return false;
         };
@@ -32,7 +33,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn wake_neighbor_sentries(&mut self, unit_id: u32) {
+    pub(in crate::sim) fn wake_neighbor_sentries(&mut self, unit_id: UnitId) {
         let Some(moving) = self.unit_by_id(unit_id).cloned() else {
             return;
         };
@@ -98,7 +99,7 @@ mod tests {
         assert!(!game.wake_unit(id));
     }
 
-    fn place_sentry(game: &mut Simulation, at: (i32, i32)) -> u32 {
+    fn place_sentry(game: &mut Simulation, at: (i32, i32)) -> UnitId {
         let id = game.spawn_unit(1, UnitKind::Warrior, at.0, at.1);
         let unit = game.unit_by_id(id).unwrap();
         assert!(unit.moves_left > 0);
@@ -186,7 +187,7 @@ mod tests {
         let unit = game.unit_by_id(fighter).unwrap().clone();
         assert!(!game.unit_can_survive_at_tile(&unit, unit.x, unit.y));
 
-        assert!(!game.apply(crate::sim::Command::Sentry(UnitId::new(fighter))));
+        assert!(!game.apply(crate::sim::Command::Sentry(fighter)));
         let unit = game.unit_by_id(fighter).unwrap();
         assert_eq!(unit.state, UnitState::Idle);
         assert!(unit.moves_left > 0);
@@ -206,7 +207,7 @@ mod tests {
         unit.work_kind = Some(WorkKind::Road);
         unit.work_left = 3;
 
-        assert!(game.apply(crate::sim::Command::Sentry(UnitId::new(worker))));
+        assert!(game.apply(crate::sim::Command::Sentry(worker)));
         let unit = game.unit_by_id(worker).unwrap();
         assert_eq!(unit.state, UnitState::Sentry);
         assert_eq!(unit.moves_left, 0);
@@ -219,7 +220,7 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry = place_sentry(&mut game, (10, 20));
 
-        assert!(!game.apply(crate::sim::Command::Sentry(UnitId::new(sentry))));
+        assert!(!game.apply(crate::sim::Command::Sentry(sentry)));
         assert_eq!(game.unit_by_id(sentry).unwrap().state, UnitState::Sentry);
     }
 }

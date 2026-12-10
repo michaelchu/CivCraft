@@ -6,6 +6,8 @@ use super::super::{
     military_observation, percent_of,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::sim::{EffectKind, HUMAN, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +20,7 @@ enum PhysicalAttackResult {
 /// Individual member identities choose exchange boundaries. Visual proxies keep
 /// the Army's map id so normal playback hides the carrier and restores it later.
 struct ArmyVisualExchange {
-    member_ids: (u32, u32),
+    member_ids: (UnitId, UnitId),
     combat: super::super::presentation::CombatVisual,
 }
 
@@ -38,7 +40,7 @@ struct CombatRounds {
 
 /// Facts about the fight's start that only the combat trace reads.
 struct CombatObservation {
-    city_before: Option<(u32, usize)>,
+    city_before: Option<(CityId, usize)>,
     attacker_elite: bool,
     defender_elite: bool,
     attacker_army_members: usize,
@@ -54,7 +56,7 @@ struct CombatLeaderRoll {
     defender_can_lead: bool,
     powerless_combat: bool,
     denominator: Option<i32>,
-    created_id: Option<u32>,
+    created_id: Option<UnitId>,
 }
 
 /// Everything the combat trace event is built from.
@@ -72,7 +74,7 @@ struct CombatTraceInputs<'a> {
 }
 
 impl Simulation {
-    fn combat_visual_actor(&self, root: &Unit, attacking: bool, hp: i32) -> (u32, Unit) {
+    fn combat_visual_actor(&self, root: &Unit, attacking: bool, hp: i32) -> (UnitId, Unit) {
         if let Some(mut member) = self.army_combat_member(root, attacking) {
             let member_id = member.id;
             member.id = root.id;
@@ -173,7 +175,7 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> i32 {
-        let unit = self.make_unit(0, owner, kind, x, y);
+        let unit = self.make_unit(UnitId::VIRTUAL, owner, kind, x, y);
         self.defense_power_with_attacker(&unit, x, y, None, None)
     }
 
@@ -303,7 +305,7 @@ impl Simulation {
         {
             return 0;
         }
-        let attacker_type = Unit::new(0, defender_owner, attacker, x, y);
+        let attacker_type = Unit::new(UnitId::VIRTUAL, defender_owner, attacker, x, y);
         let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
             self,
             &attacker_type,
@@ -613,7 +615,12 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn best_defender_id(&self, attacker: &Unit, x: i32, y: i32) -> Option<u32> {
+    pub(in crate::sim) fn best_defender_id(
+        &self,
+        attacker: &Unit,
+        x: i32,
+        y: i32,
+    ) -> Option<UnitId> {
         let mut best = None;
         let mut best_rank = None;
         for defender in self.tile_units_ordered(x, y).filter(|unit| {
@@ -656,7 +663,7 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn resolve_zoc_attacks(&mut self, mover_id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn resolve_zoc_attacks(&mut self, mover_id: UnitId, x: i32, y: i32) -> bool {
         let Some(mover) = self.unit_by_id(mover_id).cloned() else {
             return false;
         };
@@ -719,7 +726,7 @@ impl Simulation {
     /// or misses.
     pub(in crate::sim) fn try_defensive_bombard(
         &mut self,
-        attacker_id: u32,
+        attacker_id: UnitId,
         x: i32,
         y: i32,
     ) -> bool {
@@ -799,8 +806,8 @@ impl Simulation {
 
     pub(in crate::sim) fn resolve_combat(
         &mut self,
-        attacker_id: u32,
-        defender_id: u32,
+        attacker_id: UnitId,
+        defender_id: UnitId,
         nx: i32,
         ny: i32,
         facing: Option<u8>,
@@ -810,8 +817,8 @@ impl Simulation {
 
     pub(in crate::sim) fn resolve_combat_inner(
         &mut self,
-        attacker_id: u32,
-        defender_id: u32,
+        attacker_id: UnitId,
+        defender_id: UnitId,
         nx: i32,
         ny: i32,
         facing: Option<u8>,
@@ -1423,7 +1430,7 @@ mod tests {
             .iter_mut()
             .find(|unit| unit.kind == UnitKind::Fighter)
             .unwrap();
-        transported_fighter.transport = Some(999);
+        transported_fighter.transport = Some(UnitId::new(999));
         assert!(game.physical_attack_stack_allowed_with_policy(
             attacker.kind,
             target.0,

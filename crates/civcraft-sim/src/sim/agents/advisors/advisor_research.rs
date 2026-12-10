@@ -10,6 +10,7 @@ use crate::rules::engine_rules::{
     EffectRecord, Requirement as EngineRequirement, RequirementContext, RequirementRange,
     RequirementValue, RulesetData,
 };
+use crate::sim::CityId;
 
 impl Simulation {
     pub(in crate::sim) fn advisor_tech_want(&self, owner: usize, tech: Tech) -> f32 {
@@ -131,7 +132,7 @@ impl Simulation {
     pub(super) fn record_ai_military_tech_wants_for_wonder_city(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("advisor.military_tech.counter_defenders");

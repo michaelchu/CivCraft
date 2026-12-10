@@ -2,7 +2,6 @@
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
 use crate::sim::drive::Drive;
-use crate::sim::{CityId, UnitId};
 use crate::{
     rules::Tech,
     sim::{
@@ -114,7 +113,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         .is_some();
     let mut choices = std::collections::BTreeMap::new();
     choices.insert(
-        CityId::new(home),
+        home,
         AiBuildChoice {
             production: transition.cities()[0].production,
             want: 0.0,
@@ -126,12 +125,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let unit_count = transition.units().len();
     for government in [Government::ANARCHY, Government::DEMOCRACY] {
         WorldBuilder::new(&mut transition).government_state(1, government);
-        let paid: Vec<_> = transition
-            .national_unit_gold_upkeep(1)
-            .paid
-            .into_iter()
-            .map(|(id, cost)| (UnitId::new(id), cost))
-            .collect();
+        let paid = transition.national_unit_gold_upkeep(1).paid;
         let gold = transition.players()[1].gold - paid.iter().map(|(_, cost)| cost).sum::<i32>();
         WorldBuilder::new(&mut transition).treasury(1, gold);
         transition.balance_unit_gold_upkeep(1, &paid);

@@ -8,6 +8,7 @@ use super::search_queue::IndexedExplorerQueue;
 use super::{
     BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
 };
+use crate::sim::UnitId;
 
 const NATIVE: u8 = 1;
 const CITY: u8 = 2;
@@ -1010,7 +1011,7 @@ impl Simulation {
 
     pub(in crate::sim) fn ai_goto_unit(
         &mut self,
-        id: u32,
+        id: UnitId,
         goal: (i32, i32),
         task: GotoTask,
     ) -> AiGotoResult {
@@ -1021,7 +1022,7 @@ impl Simulation {
     /// this unit and goal avoid repeating the identical search.
     pub(in crate::sim) fn ai_goto_unit_checked(
         &mut self,
-        id: u32,
+        id: UnitId,
         goal: (i32, i32),
         task: GotoTask,
         sanity_checked: bool,
@@ -1064,7 +1065,7 @@ impl Simulation {
 
     pub(in crate::sim) fn follow_source_ai_path(
         &mut self,
-        id: u32,
+        id: UnitId,
         path: Vec<(i32, i32)>,
     ) -> AiGotoResult {
         let Some(initial) = self.unit_by_id(id).cloned() else {

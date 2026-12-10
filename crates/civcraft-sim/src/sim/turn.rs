@@ -14,6 +14,7 @@
 use super::agents::turn as ai_turn;
 use super::{BARBARIANS, Building, HUMAN, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
+use crate::sim::UnitId;
 
 impl Simulation {
     pub fn victory_enabled(&self, condition: VictoryCondition) -> bool {
@@ -57,7 +58,7 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("turn.revolutions_and_automation");
         self.finish_revolutions();
-        let automated: Vec<u32> = self
+        let automated: Vec<UnitId> = self
             .player_units_ordered(HUMAN)
             .filter(|u| u.automated && !u.kind.is_worker())
             .map(|u| u.id)

@@ -1,5 +1,6 @@
 //! AI advisor scoring used to choose city improvements, research, defense, and spending.
 
+use crate::sim::CityId;
 mod advisor_buildings;
 mod advisor_defenders;
 mod advisor_gold;
@@ -53,7 +54,7 @@ impl Simulation {
     fn wonder_build_choice_with_wonder_city(
         &mut self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> Option<AiBuildChoice> {
         if wonder_city != Some(city.id) {
             return None;
@@ -117,7 +118,7 @@ impl Simulation {
             .max_by(|a, b| a.want.total_cmp(&b.want))
     }
 
-    pub(in crate::sim) fn ai_wonder_city(&self, owner: usize) -> Option<u32> {
+    pub(in crate::sim) fn ai_wonder_city(&self, owner: usize) -> Option<CityId> {
         self.trace
             .count_operation("advisor.wonder_city_searches", 1);
         let owned: Vec<_> = self
@@ -180,7 +181,7 @@ impl Simulation {
     fn domestic_build_choice_with_wonder_city(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> Option<AiBuildChoice> {
         let wonder_city = wonder_city == Some(city.id);
         let forecast = self.city_forecast(city);
@@ -216,7 +217,7 @@ impl Simulation {
         &self,
         city: &City,
         building: Building,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> f64 {
         if !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace) {
             return 0.0;

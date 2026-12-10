@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn treaty_workers_name_their_kind_and_tile() {
         let worker = TreatyWorker {
-            id: 7,
+            id: UnitId::new(7),
             kind: UnitKind::Worker,
             x: 3,
             y: -2,

@@ -1,4 +1,6 @@
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::world::topology::offset_native_by_map;
 use crate::{
     sim::{HUMAN, Pact, Simulation, UnitKind},
@@ -97,11 +99,11 @@ fn campaign(map: GeneratedMap) -> (Simulation, Assault) {
 struct Assault {
     home: Position,
     island: [Position; 2],
-    target: u32,
-    ship: u32,
+    target: CityId,
+    ship: UnitId,
     ship_start: Position,
-    troops: Vec<u32>,
-    embarked: Vec<u32>,
+    troops: Vec<UnitId>,
+    embarked: Vec<UnitId>,
     departure_turn: Option<u32>,
     landing_turn: Option<u32>,
     capture_turn: Option<u32>,
@@ -243,9 +245,9 @@ fn setup_second_wave(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct SecondWave {
     opening: Assault,
     counterattack: Position,
-    reserves: Vec<u32>,
-    counterattackers: Vec<u32>,
-    embarked: Vec<u32>,
+    reserves: Vec<UnitId>,
+    counterattackers: Vec<UnitId>,
+    embarked: Vec<UnitId>,
     shore_turn: Option<u32>,
     threatened: bool,
     counterattack_losses: usize,
@@ -298,7 +300,7 @@ impl ScenarioRun for SecondWave {
                     && self
                         .counterattackers
                         .iter()
-                        .any(|&id| event.payload["unit"]["id"] == id)
+                        .any(|&id| event.payload["unit"]["id"] == id.get())
             })
             .count();
         if !self.counterattackers.is_empty() {

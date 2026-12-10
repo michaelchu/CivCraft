@@ -2,6 +2,7 @@
 
 use super::super::Production;
 use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
+use crate::sim::CityId;
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
@@ -64,7 +65,7 @@ impl Simulation {
         &self,
         owner: usize,
         target: usize,
-        outputs: &mut std::collections::HashMap<u32, i32>,
+        outputs: &mut std::collections::HashMap<CityId, i32>,
     ) -> i32 {
         // daidiplomacy.c:dai_war_desire. This intentionally uses type power,
         // not current HP, veteran level or battle odds.

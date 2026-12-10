@@ -71,6 +71,6 @@ impl ReviewFixture<'_> {
             tile.known_by.set(HUMAN, true);
         }
         ReviewFixture::new(sim).contacts();
-        (CityId::new(city), CityId::new(rival))
+        (city, rival)
     }
 }

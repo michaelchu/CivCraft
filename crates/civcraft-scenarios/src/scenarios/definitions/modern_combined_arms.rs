@@ -6,6 +6,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Checks, Scenario, ScenarioRun};
+use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -291,8 +292,8 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct ModernCombinedArms {
-    rome_army: u32,
-    germany_army: u32,
+    rome_army: UnitId,
+    germany_army: UnitId,
     rome_army_origin: (i32, i32),
     rome_army_engaged: bool,
     germany_army_loaded: bool,

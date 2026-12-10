@@ -40,13 +40,13 @@ impl Simulation {
         self.players[HUMAN].gold = 100;
 
         self.units.retain(|unit| unit.owner != HUMAN);
-        let supported_units: Vec<u32> = (0..5)
+        let supported_units: Vec<UnitId> = (0..5)
             .map(|_| self.spawn_unit(HUMAN, UnitKind::Warrior, x, y))
             .collect();
         for unit_id in supported_units.iter().rev().take(3) {
             if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == *unit_id) {
                 unit.home_city = Some(city_id);
-                unit.home_order = unit.id;
+                unit.home_order = unit.id.get();
             }
         }
         self.reconcile_city_workers();

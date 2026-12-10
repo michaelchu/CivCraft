@@ -7,10 +7,8 @@ use super::{
 
 impl ReviewFixture<'_> {
     pub fn warrior(&mut self, x: i32, y: i32) -> UnitId {
-        UnitId::new(
-            self.0
-                .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y),
-        )
+        self.0
+            .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)
     }
 
     pub fn leader_army(&mut self) -> UnitId {
@@ -31,7 +29,7 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         sim.refresh_score_snapshot();
         ReviewFixture::new(sim).record_knowledge();
-        UnitId::new(leader)
+        leader
     }
 
     pub fn loaded_army(&mut self) -> UnitId {
@@ -53,7 +51,7 @@ impl ReviewFixture<'_> {
             assert!(sim.board_specific_ship(member, army));
         }
         ReviewFixture::new(sim).record_knowledge();
-        UnitId::new(army)
+        army
     }
 
     pub fn ai_city_garrisons(&mut self) {

@@ -7,6 +7,7 @@ use super::{
     Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
     UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
+use crate::sim::CityId;
 
 mod bombard;
 mod paradrop;
@@ -55,11 +56,11 @@ impl Simulation {
             .copied()
     }
 
-    pub fn city_bombed_turn(&self, city_id: u32) -> Option<i32> {
+    pub fn city_bombed_turn(&self, city_id: CityId) -> Option<i32> {
         self.ai.memory.city_bombed_turn.get(&city_id).copied()
     }
 
-    fn rebase_carrier_at(&self, unit: &Unit, x: i32, y: i32) -> Option<u32> {
+    fn rebase_carrier_at(&self, unit: &Unit, x: i32, y: i32) -> Option<UnitId> {
         self.tile_units_ordered(x, y)
             .find(|ship| {
                 self.carrier_refuels(ship, unit.owner, unit.kind)
@@ -133,7 +134,7 @@ impl Simulation {
         bases
     }
 
-    pub(in crate::sim) fn rebase_aircraft(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn rebase_aircraft(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -222,7 +223,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(in crate::sim) fn recon_aircraft(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn recon_aircraft(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -315,7 +316,7 @@ impl Simulation {
             && self.can_begin_bombard(unit)
     }
 
-    pub(in crate::sim) fn start_air_superiority(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn start_air_superiority(&mut self, id: UnitId) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -339,7 +340,7 @@ impl Simulation {
     /// guide's 50% normal / 5% stealth values are used as supplementary data.
     pub(in crate::sim) fn try_air_superiority_interceptions(
         &mut self,
-        attacking_id: u32,
+        attacking_id: UnitId,
         target: (i32, i32),
     ) -> bool {
         let Some(incoming) = self.unit_by_id(attacking_id).cloned() else {
@@ -475,7 +476,7 @@ impl Simulation {
     /// (`air_defense > 0`), each rolling `air_defense / (air_defense + 10 * D)`.
     fn try_anti_aircraft_defense(
         &mut self,
-        attacker_id: u32,
+        attacker_id: UnitId,
         x: i32,
         y: i32,
     ) -> Option<&'static str> {
@@ -603,7 +604,7 @@ impl Simulation {
         &mut self,
         victim_owner: usize,
         attacker_owner: usize,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
     ) {
         if victim_owner != attacker_owner {
             self.ai
@@ -652,7 +653,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn restore_aircraft_unit(&mut self, id: u32) {
+    pub(in crate::sim) fn restore_aircraft_unit(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };

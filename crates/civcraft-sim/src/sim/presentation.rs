@@ -2,6 +2,7 @@
 #[cfg(test)]
 use super::topology;
 use super::{City, HUMAN, Simulation, Unit, WorkKind};
+use crate::sim::UnitId;
 use std::collections::VecDeque;
 
 #[cfg(any(test, feature = "desktop"))]
@@ -270,8 +271,8 @@ impl Simulation {
     /// fighter intercepts an incoming aircraft over a contested target tile).
     pub(super) fn relocate_last_combat_visual(
         &mut self,
-        attacker_id: u32,
-        defender_id: u32,
+        attacker_id: UnitId,
+        defender_id: UnitId,
         attacker_pos: (i32, i32),
         defender_pos: (i32, i32),
     ) {
@@ -389,8 +390,20 @@ mod tests {
                 .map_wrap
                 .eight_way_neighbor(attacker_at.0, attacker_at.1, direction)
                 .expect("all directions are available away from map edges");
-            let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, attacker_at.0, attacker_at.1);
-            let mut defender = Unit::new(2, 1, UnitKind::Warrior, defender_at.0, defender_at.1);
+            let mut attacker = Unit::new(
+                UnitId::new(1),
+                HUMAN,
+                UnitKind::Warrior,
+                attacker_at.0,
+                attacker_at.1,
+            );
+            let mut defender = Unit::new(
+                UnitId::new(2),
+                1,
+                UnitKind::Warrior,
+                defender_at.0,
+                defender_at.1,
+            );
             attacker.facing = 7;
             defender.facing = 3;
 
@@ -404,8 +417,8 @@ mod tests {
     #[test]
     fn combat_presentation_preserves_facing_for_nonadjacent_units() {
         let sim = Simulation::new(crate::test_support::seeded_map());
-        let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, 10, 24);
-        let mut defender = Unit::new(2, 1, UnitKind::Warrior, 10, 30);
+        let mut attacker = Unit::new(UnitId::new(1), HUMAN, UnitKind::Warrior, 10, 24);
+        let mut defender = Unit::new(UnitId::new(2), 1, UnitKind::Warrior, 10, 30);
         attacker.facing = 7;
         defender.facing = 3;
 
@@ -575,11 +588,7 @@ mod tests {
 
         // 1. Rebase emits AirMission::Rebase.
         let fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
-        assert!(sim.apply(Command::Rebase(
-            UnitId::new(fighter),
-            alt_base.0,
-            alt_base.1
-        )));
+        assert!(sim.apply(Command::Rebase(fighter, alt_base.0, alt_base.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -590,11 +599,7 @@ mod tests {
 
         // 2. Recon emits AirMission::Recon.
         let recon_fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
-        assert!(sim.apply(Command::Recon(
-            UnitId::new(recon_fighter),
-            target.0,
-            target.1
-        )));
+        assert!(sim.apply(Command::Recon(recon_fighter, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -605,11 +610,7 @@ mod tests {
 
         // 3. Bombard against terrain improvement (no defenders) emits AirMission::Bombard.
         let terrain_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(
-            UnitId::new(terrain_bomber),
-            road_tile.0,
-            road_tile.1
-        )));
+        assert!(sim.apply(Command::Bombard(terrain_bomber, road_tile.0, road_tile.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -624,11 +625,7 @@ mod tests {
 
         // 4. Bombard against empty enemy city (population/building) emits AirMission::Bombard.
         let city_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(
-            UnitId::new(city_bomber),
-            target.0,
-            target.1
-        )));
+        assert!(sim.apply(Command::Bombard(city_bomber, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -653,11 +650,7 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let sam_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(
-                UnitId::new(sam_bomber),
-                target.0,
-                target.1,
-            ));
+            let _ = sim.apply(Command::Bombard(sam_bomber, target.0, target.1));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -687,7 +680,7 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let aa_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(UnitId::new(aa_bomber), target.0, target.1));
+            let _ = sim.apply(Command::Bombard(aa_bomber, target.0, target.1));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -724,7 +717,7 @@ mod tests {
                 u.hp = u.max_hit_points();
             }
             let incoming = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(UnitId::new(incoming), target.0, target.1));
+            let _ = sim.apply(Command::Bombard(incoming, target.0, target.1));
             for event in sim.take_visual_events() {
                 if let VisualEvent::Combat(combat) = event
                     && combat.attacker.id == cap_fighter
@@ -757,7 +750,7 @@ mod tests {
         //    both for detonation and SDI Defense interception.
         let cruise = sim.spawn_unit(HUMAN, UnitKind::CruiseMissile, alt_base.0, alt_base.1);
         sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
-        assert!(sim.apply(Command::Bombard(UnitId::new(cruise), target.0, target.1)));
+        assert!(sim.apply(Command::Bombard(cruise, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -765,11 +758,7 @@ mod tests {
         ));
 
         let icbm = sim.spawn_unit(HUMAN, UnitKind::ICBM, base.0, base.1);
-        assert!(sim.apply(Command::NuclearStrike(
-            UnitId::new(icbm),
-            target.0,
-            target.1
-        )));
+        assert!(sim.apply(Command::NuclearStrike(icbm, target.0, target.1)));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -792,11 +781,7 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let icbm_sdi = sim.spawn_unit(HUMAN, UnitKind::ICBM, base.0, base.1);
-            assert!(sim.apply(Command::NuclearStrike(
-                UnitId::new(icbm_sdi),
-                target.0,
-                target.1
-            )));
+            assert!(sim.apply(Command::NuclearStrike(icbm_sdi, target.0, target.1)));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,

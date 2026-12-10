@@ -2,6 +2,8 @@
 
 use super::super::{EIGHT_WAY_DIRS, MoveResult, ferries};
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, UnitKind, diplomacy};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 
 impl Simulation {
     pub(super) fn raider_landing(
@@ -83,7 +85,7 @@ impl Simulation {
             .is_empty()
     }
 
-    pub(in crate::sim) fn military_ferry_ready(&self, boat: u32) -> bool {
+    pub(in crate::sim) fn military_ferry_ready(&self, boat: UnitId) -> bool {
         if self
             .units
             .iter()
@@ -118,9 +120,9 @@ impl Simulation {
     pub(super) fn dispatch_assault_transports(
         &mut self,
         owner: usize,
-        unavailable: impl Fn(u32) -> bool,
-        reserved: impl Fn(u32) -> bool,
-    ) -> std::collections::HashSet<u32> {
+        unavailable: impl Fn(UnitId) -> bool,
+        reserved: impl Fn(UnitId) -> bool,
+    ) -> std::collections::HashSet<UnitId> {
         let mut assigned = std::collections::HashSet::new();
         if owner == BARBARIANS {
             return assigned;
@@ -146,9 +148,9 @@ impl Simulation {
             .collect();
         struct Pickup {
             cost: i32,
-            port: u32,
+            port: CityId,
             position: (i32, i32),
-            troops: Vec<u32>,
+            troops: Vec<UnitId>,
             reinforcement: Option<(i32, i32)>,
         }
         for boat in boats {
@@ -301,7 +303,7 @@ impl Simulation {
             .min_by_key(|&(port, turns)| (turns, port))
     }
 
-    fn deliver_port_reinforcements(&mut self, boat: &Unit, cargo: &[u32]) -> bool {
+    fn deliver_port_reinforcements(&mut self, boat: &Unit, cargo: &[UnitId]) -> bool {
         let Some(destination) = self.goto_orders.get(boat.id) else {
             return false;
         };
@@ -506,7 +508,7 @@ impl Simulation {
         &mut self,
         boat: &Unit,
         objective: diplomacy::WarObjective,
-        muster_guard: Option<u32>,
+        muster_guard: Option<UnitId>,
     ) -> bool {
         if objective.kind != diplomacy::WarObjectiveKind::Naval
             || !Self::is_naval_assault_transport(boat.kind)
@@ -523,14 +525,14 @@ impl Simulation {
         let port = (muster.x, muster.y);
         let attacking = self.at_war(boat.owner, city.owner);
 
-        let board_at_port = |sim: &mut Self, boat_id: u32| {
+        let board_at_port = |sim: &mut Self, boat_id: UnitId| {
             let Some(current_boat) = sim.unit_by_id(boat_id).cloned() else {
                 return;
             };
             if (current_boat.x, current_boat.y) != port {
                 return;
             }
-            let candidates: Vec<u32> = sim
+            let candidates: Vec<UnitId> = sim
                 .tile_units_ordered(port.0, port.1)
                 .filter(|unit| {
                     unit.owner == current_boat.owner
@@ -553,7 +555,7 @@ impl Simulation {
         };
 
         board_at_port(self, boat.id);
-        let mut offensive_cargo: Vec<u32> = self
+        let mut offensive_cargo: Vec<UnitId> = self
             .cargo_units_ordered(boat.id)
             .filter(|unit| {
                 unit.owner == boat.owner

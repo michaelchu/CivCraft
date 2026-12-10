@@ -114,7 +114,7 @@ fn rule_holds(game: &Simulation) -> bool {
     for y in 0..wrap.height() {
         for x in 0..wrap.width() {
             let occupied = cities.iter().any(|city| (city.x, city.y) == (x, y));
-            let mut best: Option<((i32, i64, u32), u32)> = None;
+            let mut best: Option<((i32, i64, CityId), CityId)> = None;
             for (city, &radius) in cities.iter().zip(&radii) {
                 if !wrap.border_shape_contains((city.x, city.y), (x, y), radius) {
                     continue;
@@ -141,7 +141,7 @@ fn rule_holds(game: &Simulation) -> bool {
     true
 }
 
-fn border_city(game: &Simulation, tile: (i32, i32)) -> Option<u32> {
+fn border_city(game: &Simulation, tile: (i32, i32)) -> Option<CityId> {
     game.tile(tile.0, tile.1).border_city
 }
 
@@ -153,10 +153,10 @@ fn all_true(values: &[bool]) -> bool {
 // border-contests
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Pair {
-    a: u32,
-    b: u32,
+    a: CityId,
+    b: CityId,
     path: Vec<(i32, i32)>,
 }
 
@@ -248,22 +248,27 @@ fn setup_contests(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             older_korea,
             triangle,
             adjacent,
-            ..Default::default()
+            rule: Default::default(),
+            nearer_wins: Default::default(),
+            flips: Default::default(),
+            older: Default::default(),
+            junction: Default::default(),
+            centres: Default::default(),
+            culture_exact: Default::default(),
         }),
     )
 }
 
-#[derive(Default)]
 struct ContestAudit {
     size: Pair,
     flip: Pair,
     older_human: Pair,
     older_korea: Pair,
-    triangle: [u32; 3],
+    triangle: [CityId; 3],
     adjacent: Pair,
     rule: Vec<bool>,
     nearer_wins: Vec<bool>,
-    flips: Vec<(u32, Option<u32>)>,
+    flips: Vec<(u32, Option<CityId>)>,
     older: Vec<bool>,
     junction: Vec<bool>,
     centres: Vec<bool>,
@@ -284,8 +289,8 @@ impl ContestAudit {
 impl ScenarioRun for ContestAudit {
     fn before_turn(&mut self, game: &mut Simulation, completed: u32) {
         match completed {
-            2 => game.stage_city_culture(CityId::new(self.flip.b), 600),
-            4 => game.stage_city_culture(CityId::new(self.flip.a), 700),
+            2 => game.stage_city_culture(self.flip.b, 600),
+            4 => game.stage_city_culture(self.flip.a, 700),
             _ => {}
         }
     }
@@ -319,7 +324,7 @@ impl ScenarioRun for ContestAudit {
                 && border_city(game, adjacent.path[1]) == Some(adjacent.a),
         );
 
-        let culture = |id: u32| {
+        let culture = |id: CityId| {
             game.city_by_id(id)
                 .map(|city| game.city_culture_score(city))
         };
@@ -450,14 +455,18 @@ fn setup_land_claims(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             ids,
             far_corner,
             unknown_before,
-            ..Default::default()
+            rule: Default::default(),
+            coastal: Default::default(),
+            island: Default::default(),
+            unseen: Default::default(),
+            seam: Default::default(),
+            pole: Default::default(),
         }),
     )
 }
 
-#[derive(Default)]
 struct LandAudit {
-    ids: [u32; 5],
+    ids: [CityId; 5],
     far_corner: (i32, i32),
     unknown_before: bool,
     rule: Vec<bool>,
@@ -488,7 +497,7 @@ impl ScenarioRun for LandAudit {
         if completed == 0 {
             // Cross the threshold on the first turn: the new border claims
             // tiles beyond the city's sight and reveals them to its owner.
-            game.stage_city_culture(CityId::new(self.ids[2]), 100);
+            game.stage_city_culture(self.ids[2], 100);
         }
     }
 
@@ -614,12 +623,16 @@ fn setup_city_loss(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         Box::new(LossAudit {
             destroyed,
             captured,
-            ..Default::default()
+            rule: Default::default(),
+            middle_before: Default::default(),
+            destroyed_released: Default::default(),
+            middle_inherited: Default::default(),
+            captured_owner: Default::default(),
+            captured_square: Default::default(),
         }),
     )
 }
 
-#[derive(Default)]
 struct LossAudit {
     destroyed: Pair,
     captured: Pair,
@@ -638,7 +651,7 @@ impl ScenarioRun for LossAudit {
         if completed + 1 != LOSS_TURN {
             return;
         }
-        game.remove_city_because(CityId::new(self.destroyed.a), CityRemoval::Disaster, None);
+        game.remove_city_because(self.destroyed.a, CityRemoval::Disaster, None);
         if let Some(index) = game.city_index_by_id(self.captured.a) {
             game.transfer_traded_city(index, KOREA);
         }

@@ -6,6 +6,7 @@ use super::{
     BARBARIANS, City, EIGHT_WAY_DIRS, Government, MoveResult, Simulation, Tech, Unit, UnitKind,
     campaign_move_fragments,
 };
+use crate::sim::UnitId;
 
 use std::{
     cmp::Reverse,
@@ -103,7 +104,7 @@ impl RendezvousSearch {
 }
 
 pub(in crate::sim) struct SettlementFerry {
-    pub(in crate::sim) founder: u32,
+    pub(in crate::sim) founder: UnitId,
     pickup: (i32, i32),
     pickup_walk: Vec<(i32, i32)>,
     approach: (i32, i32),
@@ -161,7 +162,13 @@ impl Simulation {
     fn local_settlement_site_is_sufficient(&self, owner: usize, city: &City) -> bool {
         // daisettler.c::find_best_city_placement stops before the ferry search
         // when the local search clears the ruleset's Freeciv advisor threshold.
-        let virtual_settler = self.make_unit(u32::MAX, owner, UnitKind::Settler, city.x, city.y);
+        let virtual_settler = self.make_unit(
+            UnitId::VIRTUAL_MAX,
+            owner,
+            UnitKind::Settler,
+            city.x,
+            city.y,
+        );
         self.best_city_site(&virtual_settler)
             .is_some_and(|(_, _, score)| {
                 score
@@ -183,7 +190,13 @@ impl Simulation {
         // city each planning pass; it does not suppress the want because a
         // Settler is waiting in the city or because current population delays
         // production completion.
-        let virtual_founder = self.make_unit(0, city.owner, UnitKind::Settler, city.x, city.y);
+        let virtual_founder = self.make_unit(
+            UnitId::VIRTUAL,
+            city.owner,
+            UnitKind::Settler,
+            city.x,
+            city.y,
+        );
         // Freeciv's default AI only considers founder production when the
         // city's food surplus can cover the Settler's raw food upkeep. This
         // is an advisor heuristic (not a Settler upkeep rule documented by
@@ -232,7 +245,7 @@ impl Simulation {
             let new_ferry = Self::settlement_ferry_unit_kinds()
                 .filter(|&kind| self.unit_buildable(city, kind))
                 .filter_map(|kind| {
-                    let ship = self.make_unit(0, city.owner, kind, city.x, city.y);
+                    let ship = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
                     let shared = shared_route_state
                         .get_or_insert_with(|| FerryRouteShared::new(self, founder));
                     // daisettler.c creates a virtual Ferryboat at the coastal
@@ -429,17 +442,17 @@ impl Simulation {
     fn best_settlement_ferry(
         &self,
         founder: &Unit,
-        unavailable: impl Fn(u32) -> bool,
-    ) -> Option<(u32, SettlementFerry)> {
+        unavailable: impl Fn(UnitId) -> bool,
+    ) -> Option<(UnitId, SettlementFerry)> {
         self.best_settlement_ferry_with_capacity(founder, unavailable, 1)
     }
 
     fn best_settlement_ferry_with_capacity(
         &self,
         founder: &Unit,
-        unavailable: impl Fn(u32) -> bool,
+        unavailable: impl Fn(UnitId) -> bool,
         capacity: usize,
-    ) -> Option<(u32, SettlementFerry)> {
+    ) -> Option<(UnitId, SettlementFerry)> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.best_plan");
         self.trace
@@ -454,7 +467,7 @@ impl Simulation {
             } else {
                 labels[self.map_wrap.index(founder.x, founder.y)]
             };
-        let mut best: Option<(u32, SettlementFerry)> = None;
+        let mut best: Option<(UnitId, SettlementFerry)> = None;
         let mut eligible_ships = 0_u64;
         let mut land_search: Option<FounderLandSearch> = None;
         let mut shared_route_state: Option<FerryRouteShared> = None;
@@ -660,8 +673,8 @@ impl Simulation {
     pub(in crate::sim) fn dispatch_settlement_ferries(
         &mut self,
         owner: usize,
-        reserved_defenders: &std::collections::HashSet<u32>,
-    ) -> BTreeMap<u32, SettlementFerry> {
+        reserved_defenders: &std::collections::HashSet<UnitId>,
+    ) -> BTreeMap<UnitId, SettlementFerry> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.dispatch");
         self.trace
@@ -750,7 +763,7 @@ impl Simulation {
         dispatch
     }
 
-    pub(in crate::sim) fn run_settlement_ferry(&mut self, ship: u32, plan: &SettlementFerry) {
+    pub(in crate::sim) fn run_settlement_ferry(&mut self, ship: UnitId, plan: &SettlementFerry) {
         let Some(founder) = self
             .units
             .iter()

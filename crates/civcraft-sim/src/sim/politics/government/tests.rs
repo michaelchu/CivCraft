@@ -39,7 +39,7 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
         let home = game.cities[0].id;
         let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
         unit.home_city = Some(home);
-        unit.home_order = id;
+        unit.home_order = id.get();
     }
     let support = game.city_unit_upkeep(&game.cities[0]);
     assert_eq!(support.shields, 0);
@@ -449,7 +449,7 @@ fn republic_content_turn_resets_disorder_revolution_counter() {
     assert_eq!(game.players[HUMAN].revolution_turn, None);
 }
 
-fn republic_disorder_scenario() -> (Simulation, u32) {
+fn republic_disorder_scenario() -> (Simulation, CityId) {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 12, 24);
     game.cities[0].size = 5;

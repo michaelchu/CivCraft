@@ -342,7 +342,7 @@ fn healing_uses_city_minimum_and_fortified_regeneration() {
         .find(|unit| unit.kind == UnitKind::Warrior)
         .cloned()
         .unwrap_or_else(|| {
-            let mut unit = Unit::new(999, HUMAN, UnitKind::Warrior, x, y);
+            let mut unit = Unit::new(UnitId::new(999), HUMAN, UnitKind::Warrior, x, y);
             unit.hp = 1;
             unit
         });
@@ -442,7 +442,7 @@ fn defense_stages_and_research_costs_match_ruleset() {
     game.tile_mut(x, y).terrain = Terrain::Forest;
     game.tile_mut(x, y).river = false;
     game.tile_mut(x, y).river_edges = 0;
-    let mut defender = Unit::new(999, HUMAN, UnitKind::Warrior, x, y);
+    let mut defender = Unit::new(UnitId::new(999), HUMAN, UnitKind::Warrior, x, y);
     defender.hp = 10;
     defender.moves_left = MOVE_FRAGMENTS;
 
@@ -456,8 +456,14 @@ fn defense_stages_and_research_costs_match_ruleset() {
     // fortification bonus. A City (size 7..=12) adds +50% Defend_Bonus:
     // 12 * 150% = 18, and fortifying adds +25%: 18 * 125% = 22.
     defender.state = UnitState::Idle;
-    game.cities
-        .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
+    game.cities.push(City::new(
+        CityId::new(999),
+        HUMAN,
+        x,
+        y,
+        "Test".to_owned(),
+        game.turn,
+    ));
     assert_eq!(game.defense_power(&defender, x, y), 12);
     game.cities.last_mut().unwrap().size = 7;
     assert_eq!(game.defense_power(&defender, x, y), 18);
@@ -478,21 +484,21 @@ fn combat_odds_and_defender_selection_match_native_rules() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
-    let mut attacker = Unit::new(1, HUMAN, UnitKind::Warrior, 0, 0);
+    let mut attacker = Unit::new(UnitId::new(1), HUMAN, UnitKind::Warrior, 0, 0);
     attacker.hp = 10;
     attacker.moves_left = MOVE_FRAGMENTS;
     let mut fragile_defender = attacker.clone();
-    fragile_defender.id = 2;
+    fragile_defender.id = UnitId::new(2);
     fragile_defender.owner = 1;
     fragile_defender.x = 1;
     fragile_defender.hp = 1;
     let mut healthy_defender = fragile_defender.clone();
-    healthy_defender.id = 3;
+    healthy_defender.id = UnitId::new(3);
     healthy_defender.hp = 10;
     game.units = vec![attacker.clone(), fragile_defender, healthy_defender];
     game.tile_mut(1, 0).terrain = Terrain::Grassland;
 
-    assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(3));
+    assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(UnitId::new(3)));
 }
 
 #[test]
@@ -764,8 +770,14 @@ fn the_culture_list_splits_each_rating_into_its_sources() {
     let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let mut game = Simulation::new_chosen(map, &Default::default(), Default::default());
     let (x, y) = (game.units[0].x, game.units[0].y);
-    game.cities
-        .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
+    game.cities.push(City::new(
+        CityId::new(999),
+        HUMAN,
+        x,
+        y,
+        "Test".to_owned(),
+        game.turn,
+    ));
     let city = game.cities.last_mut().unwrap();
     for building in [Building::TEMPLE, Building::COLOSSUS] {
         city.buildings.push(building);

@@ -3,6 +3,7 @@
 use super::super::{ACTIVITY_FACTOR, Contamination};
 use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecycle};
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
@@ -29,7 +30,7 @@ impl Simulation {
         (unit.work_left + rate - 1) / rate
     }
 
-    pub(in crate::sim) fn begin_work(&mut self, unit_id: u32, kind: WorkKind) -> bool {
+    pub(in crate::sim) fn begin_work(&mut self, unit_id: UnitId, kind: WorkKind) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -95,7 +96,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn fortify_unit(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn fortify_unit(&mut self, unit_id: UnitId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -158,7 +159,7 @@ impl Simulation {
         self.finish_aircraft_fuel_deaths(owner);
     }
 
-    fn restore_ground_unit(&mut self, id: u32) {
+    fn restore_ground_unit(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id) else {
             return;
         };
@@ -249,7 +250,7 @@ impl Simulation {
         }
     }
 
-    fn complete_unit_project(&mut self, id: u32, x: i32, y: i32, kind: WorkKind) -> bool {
+    fn complete_unit_project(&mut self, id: UnitId, x: i32, y: i32, kind: WorkKind) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };

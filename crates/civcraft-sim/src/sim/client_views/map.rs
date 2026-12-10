@@ -357,7 +357,7 @@ impl Simulation {
             x: unit.x,
             y: unit.y,
             facing: unit.facing,
-            transport: unit.transport.map(UnitId::new),
+            transport: unit.transport,
             is_transporter: unit.kind.transport_capacity() > 0,
             work_kind: unit.work_kind,
             state: unit.state,

@@ -10,6 +10,7 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
+use crate::sim::CityId;
 use crate::sim::{
     Building, City, EffectKind, Government, HUMAN, Simulation, Specialist, Tech, TradeShare, trace,
 };
@@ -412,7 +413,7 @@ impl Simulation {
         output
     }
 
-    pub(in crate::sim) fn balance_building_upkeep(&mut self, owner: usize, city_id: u32) {
+    pub(in crate::sim) fn balance_building_upkeep(&mut self, owner: usize, city_id: CityId) {
         self.balance_building_upkeep_for_cities(owner, Some(city_id));
     }
 
@@ -427,7 +428,7 @@ impl Simulation {
         self.balance_building_upkeep_for_cities(owner, None);
     }
 
-    fn balance_building_upkeep_for_cities(&mut self, owner: usize, city_id: Option<u32>) {
+    fn balance_building_upkeep_for_cities(&mut self, owner: usize, city_id: Option<CityId>) {
         while self.players[owner].gold < 0 {
             let candidates: Vec<_> = self
                 .cities

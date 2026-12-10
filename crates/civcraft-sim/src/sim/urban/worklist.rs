@@ -2,6 +2,7 @@
 
 use super::{City, Production, Simulation, Tech};
 use crate::rules::{Genus, Requirement};
+use crate::sim::CityId;
 
 pub const WORKLIST_LIMIT: usize = 64;
 
@@ -12,7 +13,7 @@ pub enum WorklistEdit {
 }
 
 impl Simulation {
-    pub(in crate::sim) fn edit_worklist(&mut self, city_id: u32, edit: WorklistEdit) -> bool {
+    pub(in crate::sim) fn edit_worklist(&mut self, city_id: CityId, edit: WorklistEdit) -> bool {
         let Some(index) = self
             .cities
             .iter()
@@ -91,7 +92,7 @@ impl Simulation {
 mod tests {
     use super::super::{Building, Command, Terrain, UnitKind};
     use super::*;
-    use crate::sim::CityId;
+
     use crate::sim::HUMAN;
 
     #[test]
@@ -108,12 +109,12 @@ mod tests {
         game.players[HUMAN].known.push(Tech::POTTERY);
         for target in [granary, warrior, worker] {
             assert!(game.apply(Command::EditWorklist {
-                city_id: CityId::new(id),
+                city_id: id,
                 edit: WorklistEdit::Append(target),
             }));
         }
         assert!(game.apply(Command::EditWorklist {
-            city_id: CityId::new(id),
+            city_id: id,
             edit: WorklistEdit::Remove(1),
         }));
         game.players[HUMAN]

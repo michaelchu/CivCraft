@@ -9,6 +9,7 @@ use super::{
     BARBARIANS, Base, Building, EIGHT_WAY_DIRS, MoveResult, Simulation, Terrain, Unit, UnitKind,
     UnitState, campaign_move_fragments,
 };
+use crate::sim::UnitId;
 
 const BEST_NORMAL: i32 = 60_900;
 const HUT_SCORE: i32 = BEST_NORMAL + 2;
@@ -499,7 +500,7 @@ impl Simulation {
         self.set_unit_state(id, unit.state);
     }
 
-    pub(in crate::sim) fn run_idle_ai_ferry(&mut self, id: u32) {
+    pub(in crate::sim) fn run_idle_ai_ferry(&mut self, id: UnitId) {
         if self.run_auto_explorer(id) == ExploreResult::Dead {
             return;
         }
@@ -546,7 +547,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn run_auto_explorer(&mut self, id: u32) -> ExploreResult {
+    pub(in crate::sim) fn run_auto_explorer(&mut self, id: UnitId) -> ExploreResult {
         // Native recursion is repeated only after actual displacement. Every
         // movement costs a positive fragment, so this iterative form has the
         // same stopping condition without consuming the Rust call stack.

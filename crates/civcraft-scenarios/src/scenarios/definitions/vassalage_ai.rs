@@ -192,7 +192,7 @@ struct Audit {
     case: Case,
     master: usize,
     subject: usize,
-    lost_cities: Vec<u32>,
+    lost_cities: Vec<CityId>,
     started_unbound: bool,
     formed: bool,
     accepted: bool,
@@ -222,7 +222,7 @@ impl ScenarioRun for Audit {
                 }
                 Case::Independence => {
                     for &city in &self.lost_cities {
-                        game.remove_city_because(CityId::new(city), CityRemoval::Disaster, None);
+                        game.remove_city_because(city, CityRemoval::Disaster, None);
                     }
                     self.shock = true;
                 }

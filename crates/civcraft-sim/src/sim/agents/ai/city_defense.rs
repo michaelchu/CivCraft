@@ -7,6 +7,8 @@ use super::super::{
 use super::super::{EIGHT_WAY_DIRS, EffectKind, UnitState};
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, combat_win_chance};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 
 impl Simulation {
     pub(in crate::sim) fn choose_ai_rates(&mut self, owner: usize) {
@@ -21,7 +23,7 @@ impl Simulation {
     pub(super) fn assign_ai_city_defenders(
         &mut self,
         owner: usize,
-    ) -> std::collections::HashSet<u32> {
+    ) -> std::collections::HashSet<UnitId> {
         self.assign_ai_city_defenders_where(owner, |_| true)
     }
 
@@ -29,7 +31,7 @@ impl Simulation {
         &mut self,
         owner: usize,
         include: impl Fn(&City) -> bool,
-    ) -> std::collections::HashSet<u32> {
+    ) -> std::collections::HashSet<UnitId> {
         let _profile = self.trace.profiler().scope("ai.city_defenders.assignment");
         let mut reserved = std::collections::HashSet::new();
         if owner == BARBARIANS {
@@ -102,7 +104,7 @@ impl Simulation {
                     break;
                 }
 
-                let mut best: Option<(u32, i32)> = None;
+                let mut best: Option<(UnitId, i32)> = None;
                 for id in candidates.iter().copied() {
                     if reserved.contains(&id) {
                         continue;
@@ -212,7 +214,7 @@ impl Simulation {
     /// the city. Its thresholds are BODYGUARD_RAMPAGE_THRESHOLD * 5
     /// (17 * 4 * 5 = 340 shields) for adjacent attacks and
     /// RAMPAGE_FREE_CITY_OR_BETTER (99999) for movement attacks.
-    pub(super) fn manage_ai_city_defender(&mut self, id: u32, home: (i32, i32)) {
+    pub(super) fn manage_ai_city_defender(&mut self, id: UnitId, home: (i32, i32)) {
         if !self.ai_military_rampage(id, 340, 99999) {
             return;
         }
@@ -234,8 +236,8 @@ impl Simulation {
     pub(super) fn counterattack_from_ai_cities(
         &mut self,
         owner: usize,
-        reserved_defenders: &std::collections::HashSet<u32>,
-    ) -> std::collections::HashSet<u32> {
+        reserved_defenders: &std::collections::HashSet<UnitId>,
+    ) -> std::collections::HashSet<UnitId> {
         let mut committed = std::collections::HashSet::new();
         let cities: Vec<_> = self
             .cities
@@ -315,9 +317,9 @@ impl Simulation {
     pub(super) fn reinforce_ai_cities(
         &mut self,
         owner: usize,
-        reserved_defenders: &std::collections::HashSet<u32>,
-        muster_guard: Option<u32>,
-    ) -> std::collections::HashSet<u32> {
+        reserved_defenders: &std::collections::HashSet<UnitId>,
+        muster_guard: Option<UnitId>,
+    ) -> std::collections::HashSet<UnitId> {
         let _profile = self.trace.profiler().scope("ai.reinforcement");
         let mut dispatched = std::collections::HashSet::new();
         if owner == BARBARIANS {
@@ -376,11 +378,11 @@ impl Simulation {
             DefenderRouteKey,
             Vec<Option<i32>>,
         > = std::collections::HashMap::new();
-        let mut city_assessments: std::collections::HashMap<u32, (usize, i32)> =
+        let mut city_assessments: std::collections::HashMap<CityId, (usize, i32)> =
             std::collections::HashMap::new();
-        let mut unit_move_rates: std::collections::HashMap<u32, i32> =
+        let mut unit_move_rates: std::collections::HashMap<UnitId, i32> =
             std::collections::HashMap::new();
-        let threatened_city_ids: std::collections::HashSet<u32> =
+        let threatened_city_ids: std::collections::HashSet<CityId> =
             cities.iter().map(|&(id, _, _)| id).collect();
         for (city_index, &(city_id, _, ref threat_ids)) in cities.iter().enumerate() {
             let _profile = self

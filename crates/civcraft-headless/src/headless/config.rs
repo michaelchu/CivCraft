@@ -1,7 +1,10 @@
 use super::scenario::WorldProvenance;
 use crate::{
     mapgen::MapSize,
-    sim::trace::{Entity, ProfileSelection},
+    sim::{
+        CityId, UnitId,
+        trace::{Entity, ProfileSelection},
+    },
     world_setup::{self, WorldSetup},
 };
 use serde_json::json;
@@ -120,8 +123,8 @@ impl Config {
                     .parse::<u32>()
                     .map_err(|_| "entity ID must be a nonnegative integer")?;
                 entities.insert(match kind {
-                    "city" => Entity::City(id),
-                    "unit" => Entity::Unit(id),
+                    "city" => Entity::City(CityId::new(id)),
+                    "unit" => Entity::Unit(UnitId::new(id)),
                     "civilization" => Entity::Civilization(id as usize),
                     _ => return Err(format!("unknown entity kind {kind}")),
                 });
@@ -349,14 +352,14 @@ mod tests {
             source: "combat".into(),
             kind: "combat.resolved".into(),
             schema_version: 1,
-            entities: vec![Entity::Unit(1), Entity::Unit(7)],
+            entities: vec![Entity::Unit(UnitId::new(1)), Entity::Unit(UnitId::new(7))],
             cause: None,
             payload: json!({}),
         };
         assert!(config.retains(&event));
-        event.entities = vec![Entity::Unit(1)];
+        event.entities = vec![Entity::Unit(UnitId::new(1))];
         assert!(!config.retains(&event));
-        event.entities = vec![Entity::Unit(7)];
+        event.entities = vec![Entity::Unit(UnitId::new(7))];
         event.source = "cities".into();
         assert!(!config.retains(&event));
     }

@@ -51,7 +51,7 @@ impl ReviewFixture<'_> {
         sim.create_city(1, 40, 40);
         sim.spawn_unit(1, UnitKind::Warrior, 40, 40);
         sim.enable_visual_events();
-        (UnitId::new(id), target)
+        (id, target)
     }
 
     /// A mixed Army loses its three wounded members in turn. Both sides retain an
@@ -89,11 +89,7 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         ReviewFixture::new(sim).record_knowledge();
         sim.enable_visual_events();
-        (
-            UnitId::new(if attacking { army } else { opponent }),
-            target,
-            UnitId::new(army),
-        )
+        (if attacking { army } else { opponent }, target, army)
     }
 
     /// A human Bomber strikes a nearby enemy city, either landing a bombing run or
@@ -130,7 +126,7 @@ impl ReviewFixture<'_> {
                 let mut probe = sim.clone();
                 probe.random.legacy = seed;
                 probe.enable_visual_events();
-                let _ = probe.apply(Command::Bombard(UnitId::new(bomber), target.0, target.1));
+                let _ = probe.apply(Command::Bombard(bomber, target.0, target.1));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
                         event,
@@ -153,7 +149,7 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         ReviewFixture::new(sim).record_knowledge();
         sim.enable_visual_events();
-        (UnitId::new(bomber), target)
+        (bomber, target)
     }
 
     /// A human ICBM strikes an enemy city, either detonating a mushroom cloud that
@@ -206,11 +202,7 @@ impl ReviewFixture<'_> {
                 probe.random.legacy = seed;
                 probe.refresh_visibility();
                 probe.enable_visual_events();
-                let _ = probe.apply(Command::NuclearStrike(
-                    UnitId::new(icbm),
-                    target.0,
-                    target.1,
-                ));
+                let _ = probe.apply(Command::NuclearStrike(icbm, target.0, target.1));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
                         event,
@@ -233,6 +225,6 @@ impl ReviewFixture<'_> {
         sim.refresh_visibility();
         ReviewFixture::new(sim).record_knowledge();
         sim.enable_visual_events();
-        (UnitId::new(icbm), target)
+        (icbm, target)
     }
 }

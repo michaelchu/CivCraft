@@ -1,7 +1,7 @@
 //! Typed economy preparation for deterministic fixtures.
 
 use super::WorldBuilder;
-use crate::sim::Government;
+use crate::sim::{CityId, Government};
 
 impl WorldBuilder<'_> {
     pub fn clear_purchase_reserves(&mut self) {
@@ -35,7 +35,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Establish a route between two existing city IDs without a delivery bonus.
-    pub fn trade_route(&mut self, from: u32, to: u32, goods: &str) {
+    pub fn trade_route(&mut self, from: CityId, to: CityId, goods: &str) {
         assert!(
             self.game.establish_scenario_trade_route(from, to, goods),
             "cannot preset trade route {from} -> {to} for goods {goods:?}"

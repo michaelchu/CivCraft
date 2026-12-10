@@ -490,7 +490,7 @@ impl Game {
     }
 
     fn select_next_unit(&mut self) {
-        let current = self.play.selection.unit.unwrap_or(UnitId::new(0));
+        let current = self.play.selection.unit.unwrap_or(UnitId::VIRTUAL);
         let (next, reset_waiting) = next_unit_id(
             self.sim
                 .selectable_unit_ids_view()

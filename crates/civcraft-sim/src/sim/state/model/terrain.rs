@@ -1,5 +1,6 @@
 //! Campaign tile state and its simulation-specific helpers.
 
+use crate::sim::CityId;
 use crate::sim::PLAYER_SLOTS;
 use crate::world::{Resource, Terrain, TerrainBase};
 
@@ -33,7 +34,7 @@ pub struct Tile {
     pub oil_well: bool,
     pub oil_platform: bool,
     pub owner: Option<usize>,
-    pub border_city: Option<u32>,
+    pub border_city: Option<CityId>,
     // Human-only view state (AD-8). Production code goes through
     // environment/observed_map/human_view.rs; the fields stay here, in this
     // order, because they are part of the saved Tile layout.

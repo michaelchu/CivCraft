@@ -13,6 +13,7 @@ use crate::rules::engine_rules::{
     RequirementValue, ResolvedRequirementValue,
 };
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::CityId;
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod human_view;
@@ -233,7 +234,7 @@ impl<'de> serde::Deserialize<'de> for ObservedTileStore {
 pub(in crate::sim) struct ObservedMap {
     pub(in crate::sim) revision: u64,
     pub(in crate::sim) tiles: ObservedTileStore,
-    pub(in crate::sim) cities: BTreeMap<(usize, u32), (u64, ObservedCity)>,
+    pub(in crate::sim) cities: BTreeMap<(usize, CityId), (u64, ObservedCity)>,
     #[serde(skip)]
     pub(in crate::sim) city_owners: BTreeMap<(usize, usize), usize>,
     // A legacy route can identify the owner at a city site without a city
@@ -789,7 +790,7 @@ impl Simulation {
 
     // Resolve live versus remembered cities once, without cloning city state or
     // computing appearance. Minimap markers only need these borrowed records.
-    fn render_city_sources(&self) -> BTreeMap<u32, (&City, Option<&ObservedCity>)> {
+    fn render_city_sources(&self) -> BTreeMap<CityId, (&City, Option<&ObservedCity>)> {
         let reveal = self.reveals_cities(HUMAN);
         let mut cities: BTreeMap<_, _> = self
             .observed_map
@@ -1147,7 +1148,7 @@ impl Simulation {
                     viewer < self.players.len()
                         && city.owner < self.players.len()
                         && id == city.id
-                        && id > 0
+                        && id > CityId::new(0)
                         && id < self.ids.city_bound()
                         && (0..self.map_wrap.width()).contains(&city.x)
                         && (0..self.map_wrap.height()).contains(&city.y)

@@ -2,6 +2,7 @@
 
 use super::super::{Unit, unit_catalog};
 use super::{City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag, UnitKind};
+use crate::sim::UnitId;
 use crate::sim::combat_rules::{AI_POWER_DIVIDER, unit_rating};
 
 impl Simulation {
@@ -36,7 +37,7 @@ impl Simulation {
             .into_iter()
             .filter(|kind| newest_defender_era.is_none_or(|floor| kind.era() >= floor))
         {
-            let mut defender = self.make_unit(0, city.owner, kind, city.x, city.y);
+            let mut defender = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
             defender.home_city = Some(city.id);
             defender.set_experience_rank(self.trained_rank(city, kind));
             defender.hp = defender.max_hit_points();

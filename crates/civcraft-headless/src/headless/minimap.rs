@@ -97,6 +97,7 @@ fn render(map: &MinimapSnapshot) -> Result<RgbImage, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::observation::MinimapCity;
     #[test]
     fn staggered_rows_wrap_and_city_markers_wrap_without_changing_snapshot() {
@@ -113,7 +114,7 @@ mod tests {
         assert_eq!(image.get_pixel(0, 6).0, [100, 110, 120]);
         assert_eq!(image.get_pixel(6, 6).0, [70, 80, 90]);
         map.cities.push(MinimapCity {
-            id: 1,
+            id: CityId::new(1),
             owner: 0,
             name: "Edge".into(),
             x: 1,

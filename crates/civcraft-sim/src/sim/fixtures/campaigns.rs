@@ -2,6 +2,7 @@
 //! and runnable headless scenarios.
 
 use super::{CivPreset, TilePreset, TileSurface, WorldBuilder};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     sim::{Government, HUMAN, Pact, Simulation, UnitKind},
@@ -10,7 +11,7 @@ use crate::{
 
 /// Two contacted rivals with balanced starting tech and treasury for strategy
 /// and research-choice tests.
-pub fn strategy_pair_fixture(game: &mut Simulation) -> (u32, Tech) {
+pub fn strategy_pair_fixture(game: &mut Simulation) -> (CityId, Tech) {
     let mut world = WorldBuilder::new(game);
     world.clear_campaign_entities();
     let mut cities = Vec::new();
@@ -69,7 +70,7 @@ pub fn funding_campaign_fixture(game: &mut Simulation) {
 
 /// Late-game industrial contender missing only Space Flight and Superconductor,
 /// returning `(game, capital_city_id, frontier_city_id)`.
-pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, u32, u32) {
+pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, CityId, CityId) {
     const CONTENDER: usize = 1;
     const MISSING: [Tech; 2] = [Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
 
@@ -113,8 +114,8 @@ pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, u32, u32) {
     let capital_location = (12, 16);
     let frontier_location = (22, 16);
     let enemy_border = (28, 16);
-    let mut capital = 0;
-    let mut frontier = 0;
+    let mut capital = None;
+    let mut frontier = None;
     for (owner, position) in [
         (CONTENDER, capital_location),
         (CONTENDER, frontier_location),
@@ -153,10 +154,10 @@ pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, u32, u32) {
         world.city_workers(city, 12);
         world.unit(owner, UnitKind::MechInfantry, position);
         if position == capital_location {
-            capital = city;
+            capital = Some(city);
         }
         if position == frontier_location {
-            frontier = city;
+            frontier = Some(city);
             for _ in 0..3 {
                 world.unit(owner, UnitKind::MechInfantry, position);
             }
@@ -200,5 +201,9 @@ pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, u32, u32) {
     world.mark_known(CONTENDER, enemy_border);
     world.research_project(CONTENDER, Tech::UNSET, 0);
     world.finish();
-    (game, capital, frontier)
+    (
+        game,
+        capital.expect("capital city"),
+        frontier.expect("frontier city"),
+    )
 }

@@ -6,6 +6,7 @@
 
 use super::super::lifecycle;
 use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer, Unit};
+use crate::sim::UnitId;
 
 /// The AI's clause valuations, kept with the other diplomacy policy in
 /// `civcraft-rules/src/rules/policies.rs`.
@@ -15,7 +16,7 @@ fn clause_policy() -> &'static crate::rules::native::ClausePolicy {
 
 impl Simulation {
     /// Worker units `giver` could hand to `receiver`.
-    pub(crate) fn treaty_trade_workers(&self, giver: usize, receiver: usize) -> Vec<u32> {
+    pub(crate) fn treaty_trade_workers(&self, giver: usize, receiver: usize) -> Vec<UnitId> {
         if giver == receiver
             || giver >= self.players.len()
             || !self.cities.iter().any(|city| city.owner == receiver)
@@ -160,7 +161,7 @@ impl Simulation {
             .count() as i64
     }
 
-    fn worker_worth(&self, unit_id: u32) -> i64 {
+    fn worker_worth(&self, unit_id: UnitId) -> i64 {
         self.unit_by_id(unit_id).map_or(0, |unit| {
             i64::from(unit.kind.stats().cost) * clause_policy().worker_gold_per_shield
         })

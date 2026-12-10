@@ -82,16 +82,17 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             midpoint: path[2],
             near_weak: path[1],
             near_strong: path[3],
-            ..Default::default()
+            ladder: Default::default(),
+            midpoint_follows_culture: Default::default(),
+            nearer_tiles_held: Default::default(),
         }),
     )
 }
 
-#[derive(Default)]
 struct Audit {
-    lone: u32,
-    weak: u32,
-    strong: u32,
+    lone: CityId,
+    weak: CityId,
+    strong: CityId,
     weak_position: (i32, i32),
     midpoint: (i32, i32),
     near_weak: (i32, i32),
@@ -107,7 +108,7 @@ impl ScenarioRun for Audit {
         if let Some(&(_, history)) = STAGED_CULTURE.iter().find(|(turn, _)| *turn == completed) {
             // Direct fixture-style injection; the next turn's Palace point
             // carries the city across the threshold and rebuilds borders.
-            game.stage_city_culture(CityId::new(self.lone), history);
+            game.stage_city_culture(self.lone, history);
         }
     }
 

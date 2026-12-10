@@ -1,6 +1,8 @@
 //! Presets for cities and units already in operation and projects in progress.
 
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use std::collections::BTreeSet;
 
 use super::WorldBuilder;
@@ -21,7 +23,7 @@ impl WorldBuilder<'_> {
     /// Later items go through normal eligibility checks when reached.
     pub fn city_production(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         current: Production,
         shields: i32,
         worklist: &[Production],
@@ -50,7 +52,12 @@ impl WorldBuilder<'_> {
     }
 
     /// Assign the citizens explicitly. The city center is worked automatically.
-    pub fn city_workforce(&mut self, city_id: u32, worked: &[(i32, i32)], specialists: [i32; 3]) {
+    pub fn city_workforce(
+        &mut self,
+        city_id: CityId,
+        worked: &[(i32, i32)],
+        specialists: [i32; 3],
+    ) {
         let index = self
             .game
             .city_index_by_id(city_id)
@@ -89,14 +96,14 @@ impl WorldBuilder<'_> {
     }
 
     /// Board co-located cargo through the same transport checks as a normal order.
-    pub fn load_cargo(&mut self, passenger: u32, carrier: u32) {
+    pub fn load_cargo(&mut self, passenger: UnitId, carrier: UnitId) {
         assert!(
             self.game.board_specific_ship(passenger, carrier),
             "scenario unit {passenger} cannot board carrier {carrier}"
         );
     }
 
-    pub fn unit_readiness(&mut self, id: u32, readiness: UnitReadiness) {
+    pub fn unit_readiness(&mut self, id: UnitId, readiness: UnitReadiness) {
         let unit = self.game.unit_by_id(id).expect("fixture unit must exist");
         let allowance = self.game.unit_move_rate(unit);
         assert!(

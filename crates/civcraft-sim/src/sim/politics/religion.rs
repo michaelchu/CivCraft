@@ -63,7 +63,7 @@ pub struct Religion {
     pub name: String,
     pub emblem: u8,
     pub founder: usize,
-    pub holy_city: u32,
+    pub holy_city: CityId,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(in crate::sim) struct CityFaith {
@@ -80,14 +80,14 @@ pub struct NationalFaith {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(in crate::sim) struct ReligionState {
     pub religions: Vec<Religion>,
-    pub(in crate::sim) cities: BTreeMap<u32, CityFaith>,
+    pub(in crate::sim) cities: BTreeMap<CityId, CityFaith>,
     nations: BTreeMap<usize, NationalFaith>,
 }
 #[derive(Serialize)]
 struct ReligionEvent {
     action: &'static str,
     owner: usize,
-    city: Option<u32>,
+    city: Option<CityId>,
     faith: Option<ReligionId>,
     policy: Option<FaithPolicy>,
 }
@@ -137,7 +137,7 @@ impl ReligionState {
                 .max(0)
         })
     }
-    pub(in crate::sim) fn faith_present(&self, city: u32, id: ReligionId) -> bool {
+    pub(in crate::sim) fn faith_present(&self, city: CityId, id: ReligionId) -> bool {
         self.cities.get(&city).is_some_and(|s| {
             s.influence.get(&id).copied().unwrap_or(0) * 100
                 >= rules().presence_percent
@@ -190,13 +190,13 @@ impl ReligionState {
             _ => 0,
         })
     }
-    pub(in crate::sim) fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
+    pub(in crate::sim) fn city_dominant_faith(&self, city: CityId) -> Option<ReligionId> {
         self.cities.get(&city).and_then(|s| s.dominant)
     }
     pub(in crate::sim) fn religion_catalog(&self) -> &[Religion] {
         &self.religions
     }
-    pub(in crate::sim) fn remove_city_religion(&mut self, city: u32) {
+    pub(in crate::sim) fn remove_city_religion(&mut self, city: CityId) {
         self.cities.remove(&city);
     }
 }
@@ -210,13 +210,13 @@ impl Simulation {
     pub fn religion_attitude(&self, owner: usize, other: usize) -> i32 {
         self.religion.religion_attitude(owner, other)
     }
-    pub fn city_dominant_faith(&self, city: u32) -> Option<ReligionId> {
+    pub fn city_dominant_faith(&self, city: CityId) -> Option<ReligionId> {
         self.religion.city_dominant_faith(city)
     }
     pub fn religion_catalog(&self) -> &[Religion] {
         self.religion.religion_catalog()
     }
-    pub(crate) fn can_found_religion(&self, owner: usize, city: u32, id: u32) -> bool {
+    pub(crate) fn can_found_religion(&self, owner: usize, city: CityId, id: u32) -> bool {
         owner < self.civilization_count
             && owner != BARBARIANS
             && self.game_over.is_none()
@@ -228,7 +228,7 @@ impl Simulation {
                 .any(|f| f.founder == owner || f.id == id)
             && definition(id).is_some_and(|f| self.has_tech(owner, f.tech()))
     }
-    pub(in crate::sim) fn found_religion(&mut self, owner: usize, city: u32, id: u32) -> bool {
+    pub(in crate::sim) fn found_religion(&mut self, owner: usize, city: CityId, id: u32) -> bool {
         if !self.can_found_religion(owner, city, id) {
             return false;
         }
@@ -251,7 +251,7 @@ impl Simulation {
                 format!("You founded {name}. Choose a declared faith and policy in Religion."),
                 NotificationCategory::Religion,
                 NotificationPriority::Important,
-                Some(CityId::new(city)),
+                Some(city),
                 Some(owner),
             );
         }
@@ -322,7 +322,7 @@ impl Simulation {
         &mut self,
         action: &'static str,
         owner: usize,
-        city: Option<u32>,
+        city: Option<CityId>,
         faith: Option<ReligionId>,
         policy: Option<FaithPolicy>,
     ) {
@@ -441,7 +441,7 @@ impl Simulation {
         if self.city(city).is_none_or(|c| c.owner != HUMAN) {
             return Vec::new();
         }
-        let state = self.religion.cities.get(&city.get());
+        let state = self.religion.cities.get(&city);
         let total =
             rules().unaligned_weight + state.map_or(0, |s| s.influence.values().sum::<i32>());
         let mut shares = Vec::new();
@@ -525,7 +525,7 @@ pub struct ReligionSnapshot {
 }
 #[derive(Clone, Serialize)]
 struct ReligionCitySnapshot {
-    city: u32,
+    city: CityId,
     owner: usize,
     influence: BTreeMap<ReligionId, i32>,
     dominant: Option<ReligionId>,

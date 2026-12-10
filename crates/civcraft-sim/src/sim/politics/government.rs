@@ -1,4 +1,5 @@
 //! Government selection and government-dependent rules.
+use crate::sim::CityId;
 pub mod observation;
 
 use super::{BARBARIANS, Building, City, EffectKind, HUMAN, Simulation, Tech};
@@ -273,7 +274,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn update_city_disorder_revolution(&mut self, city_id: u32) {
+    pub(in crate::sim) fn update_city_disorder_revolution(&mut self, city_id: CityId) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };

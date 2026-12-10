@@ -1,5 +1,6 @@
 //! City lifecycle and turn processing, including production and population changes.
 
+use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
 #[cfg(test)]
@@ -100,7 +101,7 @@ impl Simulation {
         None
     }
 
-    pub(in crate::sim) fn found_city(&mut self, unit_id: u32) -> bool {
+    pub(in crate::sim) fn found_city(&mut self, unit_id: UnitId) -> bool {
         let Some(index) = self.unit_index_by_id(unit_id) else {
             return false;
         };
@@ -159,7 +160,7 @@ impl Simulation {
     }
 
     /// Founds a city row for `owner` at `(x, y)` and returns its new id.
-    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> u32 {
+    pub(in crate::sim) fn create_city(&mut self, owner: usize, x: i32, y: i32) -> CityId {
         let name = self.city_name(owner);
         let id = self.ids.next_city_id();
         self.city_records.record_founder(id, owner);
@@ -191,7 +192,7 @@ impl Simulation {
             && city.size + unit.kind.stats().pop_cost <= self.city_size_limit(city)
     }
 
-    pub(in crate::sim) fn join_city(&mut self, unit_id: u32, city_id: u32) -> bool {
+    pub(in crate::sim) fn join_city(&mut self, unit_id: UnitId, city_id: CityId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };
@@ -232,7 +233,7 @@ impl Simulation {
 
     pub(in crate::sim) fn reduce_city_population_from_bombard(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         attacker_owner: usize,
     ) -> bool {
         let Some(index) = self.city_index_by_id(city_id) else {
@@ -299,7 +300,7 @@ impl Simulation {
 
     pub(in crate::sim) fn remove_city_because(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         reason: lifecycle::CityRemoval,
         by_owner: Option<usize>,
     ) {
@@ -421,7 +422,7 @@ impl Simulation {
         self.refresh_visibility();
     }
 
-    fn bounce_traded_city_unit(&mut self, id: u32) {
+    fn bounce_traded_city_unit(&mut self, id: UnitId) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -484,7 +485,7 @@ impl Simulation {
             )
     }
 
-    pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: u32, x: i32, y: i32) {
+    pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };
@@ -524,7 +525,7 @@ impl Simulation {
                     format!("{} destroyed {city_name}.", self.players[unit.owner].name),
                     notifications::NotificationCategory::City,
                     notifications::NotificationPriority::Important,
-                    Some(CityId::new(city_id)),
+                    Some(city_id),
                     None,
                 );
             }
@@ -645,7 +646,7 @@ impl Simulation {
                 ),
                 notifications::NotificationCategory::City,
                 notifications::NotificationPriority::Important,
-                Some(CityId::new(city_id)),
+                Some(city_id),
                 None,
             );
         }
@@ -654,7 +655,7 @@ impl Simulation {
 
     fn transfer_conquered_city_units(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         old_owner: usize,
         new_owner: usize,
         center: (i32, i32),
@@ -753,7 +754,7 @@ impl Simulation {
         &mut self,
         unit: &Unit,
         new_owner: usize,
-        city_id: u32,
+        city_id: CityId,
         rehome: bool,
     ) {
         let caps = super::native_unit_rules::get(unit.kind);

@@ -1,5 +1,6 @@
 //! Military base construction and effects.
 
+use crate::sim::UnitId;
 use crate::sim::{Base, EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
 
 impl Simulation {
@@ -18,7 +19,7 @@ impl Simulation {
         }
         let mut bare = tile.clone();
         bare.base = None;
-        let attacker = Unit::new(0, HUMAN, attacker, x, y);
+        let attacker = Unit::new(UnitId::VIRTUAL, HUMAN, attacker, x, y);
         let with_base = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
             self,
             &attacker,
@@ -58,7 +59,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::UnitId;
+
     use crate::sim::{Command, HUMAN, PillageTarget, Tech, Terrain, UnitKind};
 
     #[test]
@@ -70,7 +71,7 @@ mod tests {
         game.tile_mut(x, y).river = false;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-        let build = |base| Command::Work(UnitId::new(worker), WorkKind::BuildBase(base));
+        let build = |base| Command::Work(worker, WorkKind::BuildBase(base));
         assert!(!game.apply(build(Base::Fort)));
         game.players[HUMAN]
             .known
@@ -103,7 +104,7 @@ mod tests {
         assert_eq!(game.units[1].hp, 2);
         game.update_activities_and_restore();
         assert!(game.apply(Command::Work(
-            UnitId::new(warrior),
+            warrior,
             WorkKind::Pillage(PillageTarget::Base(Base::Fortress))
         )));
         game.update_activities_and_restore();
@@ -125,10 +126,7 @@ mod tests {
             game.base_work_time(game.unit_by_id(worker).unwrap(), Base::Airstrip)
                 .is_some()
         );
-        assert!(game.apply(Command::Work(
-            UnitId::new(worker),
-            WorkKind::BuildBase(Base::Airstrip)
-        )));
+        assert!(game.apply(Command::Work(worker, WorkKind::BuildBase(Base::Airstrip))));
         for _ in 0..10 {
             game.update_activities_and_restore();
         }

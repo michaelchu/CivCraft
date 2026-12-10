@@ -1,5 +1,6 @@
 //! An isolated hunt on open water, driven by the regular naval AI.
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::UnitId;
 
 use crate::sim::fixtures::{CivPreset, WorldBuilder};
 use crate::world::topology::offset_native_by_map;
@@ -69,8 +70,8 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct Duel {
-    attacker: u32,
-    defender: u32,
+    attacker: UnitId,
+    defender: UnitId,
     starting_kills: i32,
     opening: Option<Outcome>,
 }

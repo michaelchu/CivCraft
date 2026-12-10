@@ -248,7 +248,7 @@ impl Simulation {
         city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
-        self.espionage_price(HUMAN, opponent, mission, city_id.map(CityId::get), risk)
+        self.espionage_price(HUMAN, opponent, mission, city_id, risk)
     }
 
     /// City missions are priced by their target, the rest by the capital.
@@ -257,7 +257,7 @@ impl Simulation {
         actor: usize,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
         let target = city_id.and_then(|id| self.cities.iter().find(|city| city.id == id));
@@ -451,7 +451,7 @@ impl Simulation {
         &mut self,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> bool {
         self.perform_espionage_for(HUMAN, opponent, mission, city_id, risk)
@@ -462,7 +462,7 @@ impl Simulation {
         actor: usize,
         opponent: usize,
         mission: EspionageMission,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> bool {
         let fail = |game: &mut Self, message: &str| {
@@ -798,7 +798,7 @@ impl Simulation {
         &mut self,
         opponent: usize,
         actor: usize,
-        city_id: u32,
+        city_id: CityId,
         cost: i32,
         veteran: bool,
     ) -> bool {

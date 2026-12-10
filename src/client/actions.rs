@@ -897,7 +897,7 @@ impl Game {
                 self.sim.apply(Command::DismissOutbreak);
                 self.screens.overlay.close(Overlay::Outbreak);
                 if zoom && let Some(outbreak) = outbreak {
-                    self.show_city_info(CityId::new(outbreak.city_id));
+                    self.show_city_info(outbreak.city_id);
                 }
             }
             UiAction::AnswerCapture(raze) => {
@@ -1064,8 +1064,7 @@ impl Game {
             for side in 0..offer.terms.len() {
                 for &city in offer.terms[side].cities() {
                     if !previous.terms[side].cities().contains(&city) {
-                        self.sim
-                            .apply(Command::ShareTreatyCityMap(owner, CityId::new(city)));
+                        self.sim.apply(Command::ShareTreatyCityMap(owner, city));
                     }
                 }
             }

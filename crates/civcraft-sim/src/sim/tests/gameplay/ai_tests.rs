@@ -43,7 +43,7 @@ impl Simulation {
             let id = self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
             let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
             unit.home_city = Some(city);
-            unit.home_order = id;
+            unit.home_order = id.get();
         }
         // A Catapult upgrades to Trebuchet with the available Engineering
         // technology; Workers have no Conquests upgrade successor.
@@ -224,13 +224,13 @@ impl Simulation {
             .filter(|kind| kind.fuel_capacity() > 0 || *kind == UnitKind::Helicopter)
         {
             let id = self.spawn_unit(HUMAN, kind, 10, 20);
-            rejected &= !self.apply(Command::Automate(UnitId::new(id)));
+            rejected &= !self.apply(Command::Automate(id));
             self.units
                 .iter_mut()
                 .find(|unit| unit.id == id)
                 .unwrap()
                 .automated = true;
-            rejected &= self.apply(Command::Automate(UnitId::new(id)));
+            rejected &= self.apply(Command::Automate(id));
         }
         self.units.clear();
         self.prune_unit_ai_state();
@@ -250,7 +250,7 @@ impl Simulation {
                 .find(|unit| unit.id == id)
                 .unwrap()
                 .state = UnitState::Sentry;
-            explored &= self.apply(Command::Automate(UnitId::new(id)));
+            explored &= self.apply(Command::Automate(id));
             self.refresh_visibility();
             let before = self
                 .tiles
@@ -295,7 +295,7 @@ impl Simulation {
             .iter()
             .filter(|tile| tile.known_by[HUMAN])
             .count();
-        let automated = self.apply(Command::Automate(UnitId::new(human)));
+        let automated = self.apply(Command::Automate(human));
         self.run_automated_unit(human);
         let moved = self.units.iter().any(|unit| {
             unit.id == human

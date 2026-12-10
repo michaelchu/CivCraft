@@ -1,6 +1,7 @@
 //! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
 
 use super::{Building, City, EffectKind, Government, Simulation, ruleset};
+use crate::sim::UnitId;
 use crate::sim::{CityId, VisualEvent, notifications};
 
 #[derive(Clone, Copy)]
@@ -259,7 +260,7 @@ impl Simulation {
             text,
             notifications::NotificationCategory::City,
             notifications::NotificationPriority::Important,
-            Some(CityId::new(id)),
+            Some(id),
             None,
         );
     }
@@ -323,7 +324,7 @@ impl Simulation {
 
     /// The units keeping order in a city, each with the citizens it calms:
     /// the strongest first, up to the government's limit.
-    fn military_police(&self, city: &City, government: Government) -> Vec<(u32, i32)> {
+    fn military_police(&self, city: &City, government: Government) -> Vec<(UnitId, i32)> {
         let limit = self.city_rule_effect(
             city,
             EffectKind::MartialLawMax,
@@ -414,7 +415,7 @@ impl Simulation {
     }
 
     /// The units to mark as military police on the city screen.
-    pub(in crate::sim) fn city_police(&self, city_id: u32) -> Vec<u32> {
+    pub(in crate::sim) fn city_police(&self, city_id: CityId) -> Vec<UnitId> {
         let Some(city) = self.cities.iter().find(|city| city.id == city_id) else {
             return Vec::new();
         };

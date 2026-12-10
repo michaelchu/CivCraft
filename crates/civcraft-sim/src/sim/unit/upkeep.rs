@@ -1,6 +1,8 @@
 //! Unit support and upkeep calculations.
 
 use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
 use std::sync::OnceLock;
@@ -36,7 +38,7 @@ pub struct UnitOutputCosts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnitUpkeepRow {
-    pub unit_id: u32,
+    pub unit_id: UnitId,
     pub costs: UnitOutputCosts,
 }
 
@@ -68,7 +70,7 @@ fn missing_unit_upkeep_settings() -> &'static crate::rules::engine_rules::Missin
 }
 
 pub struct UnitGoldUpkeep {
-    pub paid: Vec<(u32, i32)>,
+    pub paid: Vec<(UnitId, i32)>,
 }
 
 impl Simulation {
@@ -198,7 +200,11 @@ impl Simulation {
         Some(0)
     }
 
-    pub(in crate::sim) fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(u32, i32)]) {
+    pub(in crate::sim) fn balance_unit_gold_upkeep(
+        &mut self,
+        owner: usize,
+        paid: &[(UnitId, i32)],
+    ) {
         while self.players[owner].gold < 0 {
             let candidates: Vec<_> = self
                 .player_units_ordered(owner)
@@ -251,7 +257,7 @@ impl Simulation {
     /// final wipe policy for one unit that cannot be supported.
     pub(in crate::sim) fn resolve_missing_unit_upkeep(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         output: UnitUpkeepOutput,
     ) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
@@ -343,7 +349,7 @@ impl Simulation {
         i32::try_from(value).unwrap_or_else(|_| panic!("unit shield value exceeds i32"))
     }
 
-    pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<u32> {
+    pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<CityId> {
         if unit.kind.has_no_home() || unit.home_city.is_none() {
             return None;
         }
@@ -368,13 +374,13 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn release_city_support(&mut self, city_id: u32) {
+    pub(in crate::sim) fn release_city_support(&mut self, city_id: CityId) {
         self.release_city_support_except(city_id, None);
     }
 
     pub(in crate::sim) fn release_city_support_except(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         keep_owner: Option<usize>,
     ) {
         let mut lost = Vec::new();

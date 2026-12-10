@@ -225,11 +225,7 @@ mod tests {
         let view = game.sim.religion_management_view();
         assert_eq!(view.current.declared, Some(1));
         assert_eq!(view.current.policy, FaithPolicy::Devout);
-        assert!(
-            game.sim
-                .city_religion_summary(crate::sim::CityId::new(city))
-                .contains("Buddhism")
-        );
+        assert!(game.sim.city_religion_summary(city).contains("Buddhism"));
         game.perform_action(UiAction::ReligionPolicy(FaithPolicy::Tolerant));
         game.perform_action(UiAction::ConfirmReligion);
         assert_eq!(

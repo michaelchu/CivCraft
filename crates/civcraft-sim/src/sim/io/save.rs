@@ -7,6 +7,7 @@ use super::{
     BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
     Production, Simulation, Tech, UnitKind,
 };
+use crate::sim::UnitId;
 use bincode::Options;
 use std::{
     fs::{self, OpenOptions},
@@ -262,7 +263,9 @@ impl Simulation {
                 .city_bombed_turn
                 .iter()
                 .any(|(&city, &turn)| {
-                    city == 0 || city >= game.ids.city_bound() || !(0..=game.turn).contains(&turn)
+                    city.get() == 0
+                        || city >= game.ids.city_bound()
+                        || !(0..=game.turn).contains(&turn)
                 })
         {
             return Err(invalid("Invalid AI air threat memory"));
@@ -302,7 +305,7 @@ impl Simulation {
         // Older village losses left destinations for dead units. These routes
         // are cleared on load, so accept them for previously issued unit IDs.
         if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
-            id == 0
+            id == UnitId::VIRTUAL
                 || id >= game.ids.unit_bound()
                 || !(0..game.map_wrap.width()).contains(&x)
                 || !(0..game.map_wrap.height()).contains(&y)

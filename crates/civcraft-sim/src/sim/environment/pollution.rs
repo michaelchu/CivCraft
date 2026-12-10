@@ -191,7 +191,6 @@ mod tests {
     use super::super::{Command, UnitKind, WorkKind};
     use super::*;
     use crate::sim::HUMAN;
-    use crate::sim::UnitId;
 
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
@@ -327,7 +326,7 @@ mod tests {
         assert_eq!(tile.contamination_output(8), 2);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         assert!(game.apply(Command::Work(
-            UnitId::new(worker),
+            worker,
             WorkKind::Clean(Contamination::Pollution)
         )));
         for _ in 0..23 {

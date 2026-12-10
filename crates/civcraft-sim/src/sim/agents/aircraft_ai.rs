@@ -6,6 +6,7 @@ use super::{
     combat_win_chance, military_observation,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::UnitId;
 use crate::sim::mobility::aviation::{
     BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
     is_air_superiority_unit,
@@ -77,7 +78,7 @@ impl Simulation {
         {
             return 0.0;
         }
-        if plane.id != 0
+        if plane.id != UnitId::VIRTUAL
             && self
                 .city_at_cached(x, y)
                 .is_some_and(|city| self.invasion_support(plane.owner, city, plane.id).1 == 0)
@@ -320,7 +321,7 @@ impl Simulation {
             if !self.unit_buildable(city, kind) {
                 continue;
             }
-            let mut plane = self.make_unit(0, city.owner, kind, city.x, city.y);
+            let mut plane = self.make_unit(UnitId::VIRTUAL, city.owner, kind, city.x, city.y);
             plane.home_city = Some(city.id);
             plane.set_experience_rank(self.trained_rank(city, kind));
             plane.hp = plane.max_hit_points();
@@ -455,7 +456,7 @@ impl Simulation {
     fn best_bombard_value_from(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
         // Production advice scores the same hypothetical plane from the same
         // forward bases for many cities in one advisor pass.
-        if plane.id != 0 || !self.ai.advisor_cache.active() {
+        if plane.id != UnitId::VIRTUAL || !self.ai.advisor_cache.active() {
             return self.best_bombard_value_from_uncached(plane, bx, by);
         }
         let key = (
@@ -578,7 +579,7 @@ impl Simulation {
         cost.is_some_and(|cost| cost <= attacker.moves_left)
     }
 
-    pub(in crate::sim) fn source_hunter_launch(&mut self, hunter_id: u32, primary: u32) {
+    pub(in crate::sim) fn source_hunter_launch(&mut self, hunter_id: UnitId, primary: UnitId) {
         let Some(hunter) = self.unit_by_id(hunter_id).cloned() else {
             return;
         };
@@ -801,7 +802,7 @@ impl Simulation {
             return None;
         }
         let mut virtual_plane = plane.clone();
-        virtual_plane.id = 0;
+        virtual_plane.id = UnitId::VIRTUAL;
         virtual_plane.moves_left = self.unit_move_rate(plane);
         let mut worth = if defend {
             0.0
@@ -1760,7 +1761,7 @@ impl Simulation {
         value
     }
 
-    pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<u32>) {
+    pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<UnitId>) {
         let mut done = Vec::new();
         if carrier.moves_left <= 0 {
             return (true, done);

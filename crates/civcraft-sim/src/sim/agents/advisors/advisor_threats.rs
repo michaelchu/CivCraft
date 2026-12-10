@@ -2,6 +2,8 @@
 
 use super::super::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
 use super::{City, GuardCityAssessment, Simulation, UnitFlag, UnitKind};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use crate::sim::combat_rules::unit_rating;
 use crate::sim::movement_rules::MovementRules;
 
@@ -57,7 +59,7 @@ impl DangerStepCosts {
 #[derive(Clone, Default)]
 pub(super) struct ThreatCaches {
     enabled: std::cell::Cell<bool>,
-    arrivals: std::cell::RefCell<std::collections::HashMap<(u32, u32), Option<i32>>>,
+    arrivals: std::cell::RefCell<std::collections::HashMap<(UnitId, CityId), Option<i32>>>,
     routes: std::cell::RefCell<DangerRouteCache>,
     /// Route maps shared with the throwaway previews cloned from this
     /// simulation while one owner's cities are processed. Cloning keeps the

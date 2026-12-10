@@ -54,7 +54,7 @@ impl ReviewFixture<'_> {
         sim.tile_mut(20, 24).irrigation = true;
         sim.tile_mut(19, 23).terrain = Terrain::Hills;
         sim.refresh_visibility();
-        (UnitId::new(scout), (20, 24))
+        (scout, (20, 24))
     }
 
     pub fn reobserve_map(&mut self) {
@@ -135,7 +135,7 @@ impl ReviewFixture<'_> {
                 tile.known_by.set(HUMAN, tile.seen);
             }
         }
-        UnitId::new(id)
+        id
     }
 
     /// Staged gallery knowledge is explicit and isolated from campaign sight.
@@ -171,7 +171,7 @@ impl ReviewFixture<'_> {
         }
         let (x, y) = offset_native_by_map(20, 24, -2, 0);
         let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-        (UnitId::new(id), offset_native_by_map(20, 24, 3, 0))
+        (id, offset_native_by_map(20, 24, 3, 0))
     }
 
     pub fn reveal_all_tiles(&mut self) {

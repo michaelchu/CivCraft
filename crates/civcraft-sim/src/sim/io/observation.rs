@@ -4,6 +4,8 @@ pub use super::diplomacy::observation::DiplomacySnapshot;
 pub use super::diplomacy::observation::WarPlanSnapshot;
 pub use super::government::observation::{GovernmentDecision, GovernmentSnapshot};
 use super::{BARBARIANS, Production, Simulation, lifecycle, research_observation, trace};
+use crate::sim::CityId;
+use crate::sim::UnitId;
 use serde::Serialize;
 
 /// Providers return typed values; analyzers never parse JSON to inspect state.
@@ -96,7 +98,7 @@ pub struct TileYield {
 }
 #[derive(Clone, Serialize)]
 pub struct CitySnapshot {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub name: String,
     pub x: i32,
@@ -135,7 +137,7 @@ pub struct MinimapCivilization {
 }
 #[derive(Clone, Serialize)]
 pub struct MinimapCity {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub name: String,
     pub x: i32,
@@ -169,10 +171,10 @@ pub struct CivilizationSnapshot {
 }
 #[derive(Clone, Serialize)]
 pub struct UnitSnapshot {
-    pub id: u32,
+    pub id: UnitId,
     pub owner: usize,
     pub kind: String,
-    pub home_city: Option<u32>,
+    pub home_city: Option<CityId>,
     pub x: i32,
     pub y: i32,
     pub hp: i32,

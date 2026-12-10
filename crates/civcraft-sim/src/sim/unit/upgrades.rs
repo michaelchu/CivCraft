@@ -1,5 +1,6 @@
 //! Unit upgrade eligibility and costs.
 
+use crate::sim::UnitId;
 use crate::sim::{Building, Simulation, Unit, UnitKind};
 
 impl Simulation {
@@ -53,7 +54,7 @@ impl Simulation {
 
     pub(in crate::sim) fn upgrade_unit(
         &mut self,
-        id: u32,
+        id: UnitId,
         target: UnitKind,
         quoted_price: i32,
     ) -> bool {
@@ -101,7 +102,7 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::HUMAN;
-    use crate::sim::UnitId;
+
     use crate::sim::{Command, Production, Tech, Terrain, lifecycle};
 
     #[test]
@@ -122,13 +123,13 @@ mod tests {
             Some((UnitKind::Legionary, price))
         );
         assert!(!game.apply(Command::UpgradeUnit {
-            unit_id: UnitId::new(id),
+            unit_id: id,
             target: UnitKind::Legionary,
             price: price - 1,
         }));
         let gold = game.players[HUMAN].gold;
         assert!(game.apply(Command::UpgradeUnit {
-            unit_id: UnitId::new(id),
+            unit_id: id,
             target: UnitKind::Legionary,
             price,
         }));
@@ -153,7 +154,7 @@ mod tests {
         );
         let field = game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
         assert!(!game.apply(Command::UpgradeUnit {
-            unit_id: UnitId::new(field),
+            unit_id: field,
             target: UnitKind::Legionary,
             price,
         }));

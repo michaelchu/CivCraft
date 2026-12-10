@@ -1,5 +1,6 @@
 //! Typed memoizations shared by advisor systems; storage never escapes this owner.
 
+use crate::sim::CityId;
 use crate::{
     rules::Tech,
     sim::{
@@ -25,7 +26,7 @@ pub(in crate::sim) type OverlapMapKey = (usize, usize, i32, i32, i32, i32, usize
 pub(in crate::sim) type FoundFerryKey = (usize, usize, i32, i32, i32);
 pub(in crate::sim) type SightRevision = (u64, usize, usize);
 pub(in crate::sim) type SightLayers = (Arc<[bool]>, Arc<[bool]>);
-pub(in crate::sim) type AnticipatedDefenderKey = (u32, usize, usize, usize, bool, bool);
+pub(in crate::sim) type AnticipatedDefenderKey = (CityId, usize, usize, usize, bool, bool);
 pub(in crate::sim) type AnticipatedDefenderEntry = (Option<Unit>, i32);
 /// Owner, unit kind, veteran rank, hit points and staging tile.
 pub(in crate::sim) type BombardValueKey = (usize, usize, usize, i32, i32, i32);
@@ -33,7 +34,7 @@ pub(in crate::sim) type BombardValueKey = (usize, usize, usize, i32, i32, i32);
 pub(in crate::sim) type CounterCandidateFacts = Arc<[(bool, bool, Option<(Tech, i32)>)]>;
 /// City, tile and what-if inputs that select one tile-yield evaluation:
 /// city id, tile, center/celebration flags, granted tech and government.
-pub(in crate::sim) type TileYieldKey = (u32, i32, i32, u8, Option<usize>, usize);
+pub(in crate::sim) type TileYieldKey = (CityId, i32, i32, u8, Option<usize>, usize);
 
 /// The city and tile facts a cached tile yield was computed from.
 #[derive(Clone)]
@@ -58,15 +59,15 @@ pub(in crate::sim) struct AdvisorMemos(RefCell<MemoData>);
 struct MemoData {
     unit_class_totals: BTreeMap<usize, Arc<UnitClassTotals>>,
     average_production: BTreeMap<usize, i32>,
-    offensive_outputs: BTreeMap<u32, i32>,
-    advisor_city_outputs: BTreeMap<u32, i32>,
+    offensive_outputs: BTreeMap<CityId, i32>,
+    advisor_city_outputs: BTreeMap<CityId, i32>,
     anticipated_defenders: HashMap<AnticipatedDefenderKey, AnticipatedDefenderEntry>,
-    offensive_advice: BTreeMap<u32, CachedOffensiveAdvice>,
+    offensive_advice: BTreeMap<CityId, CachedOffensiveAdvice>,
     invasion_support: BTreeMap<usize, SharedInvasionSupport>,
-    guard_assessments: BTreeMap<u32, GuardCityAssessment>,
-    counter_defenders: BTreeMap<(u32, usize), Option<(Tech, bool)>>,
-    connected_resources: HashMap<u32, Arc<[Resource]>>,
-    counter_candidates: HashMap<u32, CounterCandidateFacts>,
+    guard_assessments: BTreeMap<CityId, GuardCityAssessment>,
+    counter_defenders: BTreeMap<(CityId, usize), Option<(Tech, bool)>>,
+    connected_resources: HashMap<CityId, Arc<[Resource]>>,
+    counter_candidates: HashMap<CityId, CounterCandidateFacts>,
     bombard_values: HashMap<BombardValueKey, f64>,
     /// `Some` only inside a production preview, whose finances never change.
     strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
@@ -116,16 +117,16 @@ impl AdvisorMemos {
     pub(in crate::sim) fn remember_average_production(&self, key: usize, value: i32) {
         self.0.borrow_mut().average_production.insert(key, value);
     }
-    pub(in crate::sim) fn offensive_output(&self, key: u32) -> Option<i32> {
+    pub(in crate::sim) fn offensive_output(&self, key: CityId) -> Option<i32> {
         self.0.borrow().offensive_outputs.get(&key).copied()
     }
-    pub(in crate::sim) fn remember_offensive_output(&self, key: u32, value: i32) {
+    pub(in crate::sim) fn remember_offensive_output(&self, key: CityId, value: i32) {
         self.0.borrow_mut().offensive_outputs.insert(key, value);
     }
-    pub(in crate::sim) fn advisor_city_output(&self, key: u32) -> Option<i32> {
+    pub(in crate::sim) fn advisor_city_output(&self, key: CityId) -> Option<i32> {
         self.0.borrow().advisor_city_outputs.get(&key).copied()
     }
-    pub(in crate::sim) fn remember_advisor_city_output(&self, key: u32, value: i32) {
+    pub(in crate::sim) fn remember_advisor_city_output(&self, key: CityId, value: i32) {
         self.0.borrow_mut().advisor_city_outputs.insert(key, value);
     }
     pub(in crate::sim) fn anticipated_defender(
@@ -141,10 +142,14 @@ impl AdvisorMemos {
     ) {
         self.0.borrow_mut().anticipated_defenders.insert(key, value);
     }
-    pub(in crate::sim) fn offensive_advice(&self, key: u32) -> Option<CachedOffensiveAdvice> {
+    pub(in crate::sim) fn offensive_advice(&self, key: CityId) -> Option<CachedOffensiveAdvice> {
         self.0.borrow().offensive_advice.get(&key).cloned()
     }
-    pub(in crate::sim) fn remember_offensive_advice(&self, key: u32, value: CachedOffensiveAdvice) {
+    pub(in crate::sim) fn remember_offensive_advice(
+        &self,
+        key: CityId,
+        value: CachedOffensiveAdvice,
+    ) {
         self.0.borrow_mut().offensive_advice.insert(key, value);
     }
     /// A cached tile yield, only if the city and tile still match exactly
@@ -228,21 +233,25 @@ impl AdvisorMemos {
     ) {
         self.0.borrow_mut().invasion_support.insert(key, value);
     }
-    pub(in crate::sim) fn guard_assessment(&self, key: u32) -> Option<GuardCityAssessment> {
+    pub(in crate::sim) fn guard_assessment(&self, key: CityId) -> Option<GuardCityAssessment> {
         self.0.borrow().guard_assessments.get(&key).copied()
     }
-    pub(in crate::sim) fn remember_guard_assessment(&self, key: u32, value: GuardCityAssessment) {
+    pub(in crate::sim) fn remember_guard_assessment(
+        &self,
+        key: CityId,
+        value: GuardCityAssessment,
+    ) {
         self.0.borrow_mut().guard_assessments.insert(key, value);
     }
     pub(in crate::sim) fn counter_defender(
         &self,
-        key: (u32, usize),
+        key: (CityId, usize),
     ) -> Option<Option<(Tech, bool)>> {
         self.0.borrow().counter_defenders.get(&key).copied()
     }
     pub(in crate::sim) fn remember_counter_defender(
         &self,
-        key: (u32, usize),
+        key: (CityId, usize),
         value: Option<(Tech, bool)>,
     ) {
         self.0.borrow_mut().counter_defenders.insert(key, value);
@@ -276,20 +285,24 @@ impl AdvisorMemos {
     pub(in crate::sim) fn remember_bombard_value(&self, key: BombardValueKey, value: f64) {
         self.0.borrow_mut().bombard_values.insert(key, value);
     }
-    pub(in crate::sim) fn counter_candidates(&self, city: u32) -> Option<CounterCandidateFacts> {
+    pub(in crate::sim) fn counter_candidates(&self, city: CityId) -> Option<CounterCandidateFacts> {
         self.0.borrow().counter_candidates.get(&city).cloned()
     }
     pub(in crate::sim) fn remember_counter_candidates(
         &self,
-        city: u32,
+        city: CityId,
         value: CounterCandidateFacts,
     ) {
         self.0.borrow_mut().counter_candidates.insert(city, value);
     }
-    pub(in crate::sim) fn connected_resources(&self, city: u32) -> Option<Arc<[Resource]>> {
+    pub(in crate::sim) fn connected_resources(&self, city: CityId) -> Option<Arc<[Resource]>> {
         self.0.borrow().connected_resources.get(&city).cloned()
     }
-    pub(in crate::sim) fn remember_connected_resources(&self, city: u32, value: Arc<[Resource]>) {
+    pub(in crate::sim) fn remember_connected_resources(
+        &self,
+        city: CityId,
+        value: Arc<[Resource]>,
+    ) {
         self.0.borrow_mut().connected_resources.insert(city, value);
     }
     /// Harbors and airports join trade networks, so forget connectivity when

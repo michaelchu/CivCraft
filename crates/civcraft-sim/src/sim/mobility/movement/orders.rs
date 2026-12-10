@@ -2,11 +2,12 @@
 //! queued unit orders each turn, and following a grid path step by step.
 
 use super::{BTreeMap, EIGHT_WAY_DIRS, HUMAN, MoveResult, Simulation, Unit, UnitOrder, WorkKind};
+use crate::sim::UnitId;
 
 type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
 
 impl Simulation {
-    pub(in crate::sim) fn issue_player_goto(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn issue_player_goto(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         if !(0..self.map_wrap.width()).contains(&x) || !(0..self.map_wrap.height()).contains(&y) {
             return false;
         }
@@ -32,7 +33,7 @@ impl Simulation {
 
     pub(in crate::sim) fn issue_player_goto_group(
         &mut self,
-        ids: Vec<u32>,
+        ids: Vec<UnitId>,
         x: i32,
         y: i32,
     ) -> bool {
@@ -82,7 +83,7 @@ impl Simulation {
         succeeded
     }
 
-    pub(in crate::sim) fn player_goto(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn player_goto(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id) else {
             return false;
         };
@@ -95,7 +96,7 @@ impl Simulation {
 
     fn follow_player_goto(
         &mut self,
-        id: u32,
+        id: UnitId,
         destination: (i32, i32),
         path: Vec<(i32, i32)>,
     ) -> bool {
@@ -139,7 +140,7 @@ impl Simulation {
         (!path.is_empty()).then_some(path)
     }
 
-    pub(in crate::sim) fn start_connect_order(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_connect_order(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -152,7 +153,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn start_patrol_order(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn start_patrol_order(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -182,7 +183,7 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn cancel_unit_order(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn cancel_unit_order(&mut self, id: UnitId) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
@@ -338,7 +339,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn continue_player_gotos(&mut self) {
-        let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<u32>> = BTreeMap::new();
+        let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<UnitId>> = BTreeMap::new();
         for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self.unit_by_id(id).filter(|unit| unit.owner == HUMAN) else {
                 continue;
@@ -400,7 +401,7 @@ impl Simulation {
     /// Follows a path over Civ III's eight-direction grid.
     pub(in crate::sim) fn follow_grid_path(
         &mut self,
-        unit_id: u32,
+        unit_id: UnitId,
         path: impl IntoIterator<Item = (i32, i32)>,
     ) -> bool {
         let defer_visibility = self
