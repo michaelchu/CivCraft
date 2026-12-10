@@ -15,10 +15,14 @@
 //! Modules are grouped into folders by concern: `maps` (world painter, map
 //! view, layers, fog and projection), `advisors` (advisor tabs and lists),
 //! `reports` (event popups), `menus` (title, main menu, new game,
-//! preferences, saves) and `sound`. Each group file re-globs this module, and
-//! this file re-exports each grouped module, so `super::x` and
-//! `crate::client::x` paths are unchanged. The game controller, `hud`, the
-//! screens and the art loaders are still flat here.
+//! preferences, saves), `screens` (city, diplomacy, espionage, government,
+//! research, spaceship and score screens), `resources` (asset cache, media,
+//! tileset, FLC, font, script text and leader clips) and `sound`. Each group
+//! file re-globs this module, and this file re-exports each grouped module,
+//! so `super::x` and `crate::client::x` paths are unchanged. Still flat here
+//! are the game controller (`actions`, `autosave`, `turn_processing`,
+//! `game_state`, `input`, `modes`, `popups`, `unit_actions`, `unit_text`,
+//! `view_text`) and `hud`, `presentation`, `ui` and `ui_review`.
 
 mod actions;
 pub(crate) use actions::UiAction;

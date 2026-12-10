@@ -564,6 +564,8 @@ Locations: [src/client.rs:15-110](../src/client.rs#L15), `src/client/`, [docs/AR
 
 **Status (2026-12-10, pass 1).** Partly done on `wave4/structure`: reports/, advisors/, maps/, sound/ and menus/ hold 36 of the 75 modules (`map` and `audio` were not usable as group names, so the groups are `maps` and `sound`). client.rs now declares 44 modules. screens/ and resources/ are deferred to pass 2; see ARCHITECTURE_EVALUATION A2.
 
+**Status (2026-12-10, pass 2).** Done on `wave5/followups` for the grouping this finding asks for. screens/ (14 modules, including the diplomacy_screen/ and government_view/ children) and resources/ (11 modules, including tileset/ and its 13 children) moved with the same recipe, one commit each. city_screen's inline `mod icon` keeps its `pub(super)`. client.rs now declares 21 modules (14 flat plus 7 groups) and src/client/ has 31 entries (was 83). Lib test counts are unchanged (271/295/271/295 for default, desktop-audio, ui-review, desktop-audio+ui-review); only the test path prefixes changed. Still deferred: narrowing group-internal items to `pub(in crate::client::<group>)`, dropping the client.rs re-exports by rewriting callers, and grouping the flat Game controller modules (not asked for here). The links in this dated snapshot still name the pre-move paths.
+
 **Checked and healthy (Organization & module structure):**
 
 - No mod.rs files remain. Every module uses the foo.rs + foo/ layout (except the #[path] issue in ORG-5).
