@@ -1,8 +1,8 @@
 //! Village discovery outcomes and rewards.
 
 use super::{
-    BARBARIANS, EIGHT_WAY_DIRS, HUMAN, MoveResult, Production, Simulation, Tech, UnitKind,
-    VisualEvent, lifecycle, research_observation,
+    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Tech, UnitKind, VisualEvent,
+    lifecycle, research_observation,
 };
 use crate::rules::TechEra;
 use crate::rules::native::{CivTrait, NativeVillageReward};
@@ -81,7 +81,7 @@ impl Simulation {
                 "The village shared a map of the surrounding terrain.".into()
             }
         };
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(message);
         }
         self.check_game_over();

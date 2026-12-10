@@ -2,6 +2,7 @@
 
 use super::super::{Command, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::HUMAN;
 
 fn set_non_expansionist(game: &mut Simulation, owner: usize) {
     let civ_id = crate::rules::native::civilizations()

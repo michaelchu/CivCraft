@@ -2,7 +2,7 @@
 //! A volcano usually smokes for a few turns, then erupts: lava strikes some of
 //! the adjacent land tiles, leaving pollution.
 
-use super::{HUMAN, Simulation, Terrain, VisualEvent, lifecycle};
+use super::{Simulation, Terrain, VisualEvent, lifecycle};
 use std::collections::BTreeMap;
 
 /// A volcano erupts about once in this many game years.
@@ -86,18 +86,18 @@ impl Simulation {
         let mut human_struck = false;
         let mut units = Vec::new();
         for (tx, ty) in struck {
-            human_struck |= self.tile(tx, ty).owner == Some(HUMAN);
+            human_struck |= self.tile(tx, ty).owner == Some(self.viewer());
             if let Some((id, owner, size)) = self
                 .city_at(tx, ty)
                 .map(|city| (city.id, city.owner, city.size))
             {
-                human_struck |= owner == HUMAN;
+                human_struck |= self.is_viewer(owner);
                 let loss = (size / CITY_LOSS_DIVISOR).max(1).min(size - 1);
                 self.reduce_city_by(id, loss);
                 continue;
             }
             for unit in self.tile_units_ordered(tx, ty) {
-                human_struck |= unit.owner == HUMAN;
+                human_struck |= self.is_viewer(unit.owner);
                 units.push(unit.id);
             }
             self.strip_improvements(tx, ty);
@@ -116,6 +116,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::UnitKind;
 
     fn volcano() -> (Simulation, (i32, i32), Vec<(i32, i32)>) {

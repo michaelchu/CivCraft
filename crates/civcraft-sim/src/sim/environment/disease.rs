@@ -1,6 +1,6 @@
 //! Disease from flood plains, jungle and marsh.
 
-use super::{BARBARIANS, City, HUMAN, Simulation, Tech, Terrain, UnitState, lifecycle};
+use super::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
 use serde::{Deserialize, Serialize};
 
 /// Chance per thousand each turn that one unhealthy tile worked strikes a city.
@@ -121,7 +121,7 @@ impl Simulation {
         if dead.is_empty() {
             return;
         }
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             for &id in &dead {
                 if let Some(name) = self.unit_by_id(id).map(|unit| unit.kind.name()) {
                     self.add_event(format!("Our {name} has died of disease."));
@@ -156,6 +156,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, UnitKind, offset_native_by_map};
     use super::*;
+    use crate::sim::HUMAN;
 
     /// A city of ours with a jungle, a flood plain and a marsh being worked.
     fn swamped(size: i32) -> Simulation {
