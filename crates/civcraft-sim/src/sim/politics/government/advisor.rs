@@ -473,6 +473,11 @@ impl super::Simulation {
         // A new campaign or standalone preview may have no assessment yet.
         self.trace
             .count_operation("government.goal_preview_evaluations", 1);
+        // Whole-world clone on purpose: the only AI preview left in runtime code.
+        // `refresh_government_advisor` writes the advisor cache and switches the
+        // owner's government while it scores, rearranging city workers each time;
+        // a smaller what-if would have to repeat all of that, so it runs on a
+        // private copy (step 5, SIM_SPLIT_PLAN.md).
         let mut scratch = self.clone();
         scratch.refresh_government_advisor(owner);
         scratch

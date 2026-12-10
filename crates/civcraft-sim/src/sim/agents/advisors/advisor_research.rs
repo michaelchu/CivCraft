@@ -156,6 +156,9 @@ impl Simulation {
     /// diplomacy read the retained phase vector instead of recomputing advice.
     #[cfg(test)]
     pub(in crate::sim) fn advisor_tech_wants(&self, owner: usize) -> Vec<f32> {
+        // Whole-world clone on purpose: a test-only preview, so the real retained
+        // phase vector is not touched. Runtime research reads that vector instead
+        // (step 5, SIM_SPLIT_PLAN.md).
         let mut preview = self.clone();
         preview.clear_ai_tech_wants(owner);
         if let Some((tech, want)) = preview.government_research_want(owner) {
