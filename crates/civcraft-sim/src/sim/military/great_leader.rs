@@ -1,12 +1,12 @@
 //! Civ III Great Leaders: a rare unit created when an elite land unit wins a
 //! combat by killing. See `docs/superpowers/specs/2026-11-17-great-leader-design.md`.
 
-use super::{
+use crate::rules::Genus;
+use crate::rules::engine_rules::GreatLeaderSettings;
+use crate::sim::{
     BARBARIANS, Building, City, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
     military_observation, veterancy,
 };
-use crate::rules::Genus;
-use crate::rules::engine_rules::GreatLeaderSettings;
 
 impl Simulation {
     /// True when the unit sits at the top level of its veteran system.
@@ -450,11 +450,11 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Pact, Production, Terrain, trace};
     use super::*;
     use crate::sim::HUMAN;
     use crate::sim::UnitId;
     use crate::sim::veterancy::selected_veteran_system;
+    use crate::sim::{Command, Pact, Production, Terrain, trace};
 
     fn elite_level(kind: UnitKind) -> usize {
         selected_veteran_system(kind).levels.len() - 1

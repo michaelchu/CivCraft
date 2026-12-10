@@ -1,6 +1,6 @@
 //! Military base construction and effects.
 
-use super::{Base, EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
+use crate::sim::{Base, EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
 
 impl Simulation {
     /// The DefendBonus percent the base on (x, y) gives a defender against
@@ -57,9 +57,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, HUMAN, PillageTarget, Tech, Terrain, UnitKind};
     use super::*;
     use crate::sim::UnitId;
+    use crate::sim::{Command, HUMAN, PillageTarget, Tech, Terrain, UnitKind};
 
     #[test]
     fn bases_require_their_prerequisites_and_fortresses_apply_selected_healing() {

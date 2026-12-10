@@ -1,9 +1,9 @@
 //! Pillage target selection and improvement removal.
 
-#[cfg(test)]
-use super::WorkKind;
-use super::{PillageTarget, Simulation, Unit};
 use crate::rules::engine_rules::ActionId;
+#[cfg(test)]
+use crate::sim::WorkKind;
+use crate::sim::{PillageTarget, Simulation, Unit};
 
 impl Simulation {
     pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
@@ -57,10 +57,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Terrain, UnitKind, offset_native_by_map};
     use super::*;
     use crate::sim::HUMAN;
     use crate::sim::UnitId;
+    use crate::sim::{Command, Terrain, UnitKind, offset_native_by_map};
 
     #[test]
     fn pillaging_respects_dependencies_city_roads_and_unit_class() {

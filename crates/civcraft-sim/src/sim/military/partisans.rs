@@ -6,9 +6,9 @@
 //! population. The caller is responsible for invoking this only for the
 //! `"conquest"` transfer reason and only if the city survived conquest.
 
-use super::Simulation;
+use crate::sim::Simulation;
 #[cfg(test)]
-use super::{City, EffectKind, HUMAN, UnitKind};
+use crate::sim::{City, EffectKind, HUMAN, UnitKind};
 
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +58,7 @@ fn selected_partisan_unit() -> UnitKind {
     static UNIT: std::sync::OnceLock<UnitKind> = std::sync::OnceLock::new();
     *UNIT.get_or_init(|| {
         let candidates = UnitKind::all()
-            .filter(|&kind| super::native_unit_rules::has_role(kind, "Partisan"))
+            .filter(|&kind| crate::sim::native_unit_rules::has_role(kind, "Partisan"))
             .collect::<Vec<_>>();
         assert_eq!(
             candidates.len(),
@@ -79,8 +79,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{BARBARIANS, Base, Government, Tech, Terrain};
     use super::*;
+    use crate::sim::{BARBARIANS, Base, Government, Tech, Terrain};
 
     fn captured_city_fixture() -> (Simulation, usize) {
         let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -149,7 +149,7 @@ mod tests {
     fn selected_partisan_role_uses_the_explicit_native_guerilla_alias() {
         let kind = selected_partisan_unit();
         assert_eq!(kind, UnitKind::Guerilla);
-        assert!(super::super::native_unit_rules::has_role(kind, "Partisan"));
+        assert!(crate::sim::native_unit_rules::has_role(kind, "Partisan"));
     }
 
     #[test]
@@ -190,7 +190,7 @@ mod tests {
     fn partisan_callback_uses_effect_value_for_the_loser_and_rejects_barbarians() {
         let (mut game, city) = captured_city_fixture();
         let city_record = game.cities[city].clone();
-        let context = super::super::action_rules::SimulationRequirementContext::for_player_in_city(
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_player_in_city(
             &game,
             1,
             &city_record,
@@ -202,7 +202,7 @@ mod tests {
             .extend([Tech::COMMUNISM, Tech::GUNPOWDER]);
         game.players[HUMAN].known.push(Tech::NATIONALISM);
         let city_record = game.cities[city].clone();
-        let context = super::super::action_rules::SimulationRequirementContext::for_player_in_city(
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_player_in_city(
             &game,
             1,
             &city_record,

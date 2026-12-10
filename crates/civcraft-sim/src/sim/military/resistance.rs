@@ -1,8 +1,8 @@
 //! Civ III resistance: citizens of a captured city who refuse to work until
 //! the garrison puts them down or their civilization makes peace.
 
-use super::{BARBARIANS, City, Simulation, notifications};
 use crate::sim::CityId;
+use crate::sim::{BARBARIANS, City, Simulation, notifications};
 
 /// The chance that a citizen resists, by their civilization's culture against
 /// the captor's.
@@ -126,9 +126,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Pact, Production, UnitKind};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Building, Pact, Production, UnitKind};
 
     /// A size-`size` rival city just captured by us, with no units left in it.
     fn captured(size: i32) -> (Simulation, usize) {

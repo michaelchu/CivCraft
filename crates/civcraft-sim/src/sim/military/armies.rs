@@ -1,6 +1,6 @@
 //! Owner-authorized Army combat: members share a battle and a persistent HP pool.
 //! Member identities and HP remain saved as ordinary cargo; max HP is derived.
-use super::{Building, Simulation, Unit, UnitKind, movement_rules};
+use crate::sim::{Building, Simulation, Unit, UnitKind, movement_rules};
 
 impl Simulation {
     pub(crate) fn unit_transport_capacity(&self, carrier: &Unit) -> usize {
@@ -170,10 +170,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, HUMAN, MOVE_FRAGMENTS, Pact};
     use super::*;
     use crate::rules::engine_rules::ActionId;
     use crate::sim::UnitId;
+    use crate::sim::{Command, HUMAN, MOVE_FRAGMENTS, Pact};
 
     fn world() -> Simulation {
         let mut game = Simulation::empty_grassland_world();
