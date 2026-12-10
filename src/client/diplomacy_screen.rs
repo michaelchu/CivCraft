@@ -6,14 +6,14 @@ mod speech;
 pub(super) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
-use super::leader_clips::{LeaderClips, approach, mood_position};
+use super::leader_clips::{LeaderClips, approach, idle_position, mood_position};
 use super::media::MediaResolver;
 use super::new_game_art::leader_portraits;
 use super::view_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
-    draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, measure_cached, text_in,
-    ui_pointer, vec2,
+    draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, get_time, measure_cached,
+    text_in, ui_pointer, vec2,
 };
 use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
 use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
@@ -348,8 +348,9 @@ impl Game {
         let position = approach(from, mood_position(view.attitude), get_frame_time());
         self.screens.diplomacy.face.set(Some((owner, position)));
         let civilization = view.civilization_id.as_deref();
-        let moving =
-            civilization.is_some_and(|id| art.clips.draw(id, view.era_index, position, at));
+        // The stored position is the mood itself; the face drawn eases around it.
+        let shown = idle_position(position, get_time());
+        let moving = civilization.is_some_and(|id| art.clips.draw(id, view.era_index, shown, at));
         match civilization.and_then(|id| art.portraits.get(id)) {
             _ if moving => {}
             Some(portrait) => draw_texture(portrait, at.x, at.y, WHITE),

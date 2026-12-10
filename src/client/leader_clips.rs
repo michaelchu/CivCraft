@@ -75,6 +75,27 @@ pub(super) fn mood_position(attitude: Attitude) -> f32 {
     }
 }
 
+/// How far, as a share of the clip, a resting face drifts either side of its
+/// mood, and the two slow rhythms that drift follows.
+const IDLE_SPAN: f32 = 0.04;
+const IDLE_PERIODS: [(f32, f32); 2] = [(1.9, 0.6), (3.1, 0.4)];
+
+/// Where to show a leader whose mood sits at `position`, `seconds` into the
+/// meeting. Civ III's clip is a sweep from pleased to angry, so a face that
+/// only ever holds one frame is frozen; easing a few frames either way keeps it
+/// alive without changing the mood it shows. The rhythms do not share a period,
+/// so the movement does not visibly repeat.
+pub(super) fn idle_position(position: f32, seconds: f64) -> f32 {
+    let centre = position.clamp(IDLE_SPAN, 1.0 - IDLE_SPAN);
+    let drift: f32 = IDLE_PERIODS
+        .iter()
+        .map(|&(period, weight)| {
+            weight * (std::f64::consts::TAU * seconds / f64::from(period)).sin() as f32
+        })
+        .sum();
+    centre + IDLE_SPAN * drift
+}
+
 pub(super) fn approach(from: f32, to: f32, seconds: f32) -> f32 {
     let step = seconds / SWING_SECONDS;
     from + (to - from).clamp(-step, step)
@@ -221,6 +242,29 @@ mod tests {
         ]
         .map(mood_position);
         assert_eq!(places, [0.0, 0.25, 0.5, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn a_resting_face_drifts_a_little_around_its_mood_and_stays_on_the_clip() {
+        for mood in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let mut lowest = f32::MAX;
+            let mut highest = f32::MIN;
+            for step in 0..4000 {
+                let place = idle_position(mood, f64::from(step) * 0.05);
+                assert!((0.0..=1.0).contains(&place), "{mood}: {place}");
+                lowest = lowest.min(place);
+                highest = highest.max(place);
+            }
+            // It really moves, and never so far that it shows another mood.
+            assert!(highest - lowest > IDLE_SPAN, "{mood} barely moves");
+            assert!(highest - lowest <= 2.0 * IDLE_SPAN + 1e-4, "{mood} strays");
+        }
+        // Mid-clip it is centred on the mood itself.
+        let around: f32 = (0..4000)
+            .map(|step| idle_position(0.5, f64::from(step) * 0.05))
+            .sum::<f32>()
+            / 4000.0;
+        assert!((around - 0.5).abs() < 0.005);
     }
 
     #[test]
