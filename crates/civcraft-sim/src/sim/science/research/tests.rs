@@ -2,6 +2,7 @@
 
 use super::super::Command;
 use super::*;
+use crate::sim::HUMAN;
 
 #[test]
 fn gated_resource_becomes_visible_after_required_technology_is_discovered() {

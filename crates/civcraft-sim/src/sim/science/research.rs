@@ -4,8 +4,8 @@ mod cache;
 pub(in crate::sim) use cache::ResearchCache;
 
 use super::{
-    BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, UnitKind, ai_strategy,
-    notifications, research_observation,
+    BARBARIANS, EffectKind, Resource, Simulation, Tech, UnitKind, ai_strategy, notifications,
+    research_observation,
 };
 use crate::rules::TechEra;
 use crate::rules::engine_rules::ResearchRulesetSettings;
@@ -701,7 +701,7 @@ impl Simulation {
         self.invalidate_stable_city_advice_for_owner(owner);
         self.players[owner].researching_saved = None;
         self.players[owner].research_saved = 0;
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!(
                 "Insufficient science to maintain {}. The technology was lost.",
                 tech.name()
@@ -807,7 +807,7 @@ impl Simulation {
                 }
             }
         }
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_contextual_notification(
                 format!("Research complete: {}.", tech.name()),
                 notifications::NotificationCategory::Research,
