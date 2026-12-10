@@ -8,11 +8,11 @@ mod advisor_research;
 mod advisor_threats;
 pub(in crate::sim) use advisor_threats::advisor_wall_value;
 mod caches;
-pub(super) use caches::AdvisorCaches;
+pub(in crate::sim) use caches::AdvisorCaches;
 mod planning;
 #[cfg(test)]
 use advisor_buildings::DefenseEffectContext;
-pub(super) use planning::GuardDangerCache;
+pub(in crate::sim) use planning::GuardDangerCache;
 
 use super::unit_catalog::{UnitClass, UnitFlag};
 use super::{BARBARIANS, Building, City, POWER_FACTOR, Production, Simulation, Tech, UnitKind};
@@ -31,15 +31,15 @@ pub struct AiBuildChoice {
 }
 
 const DOMESTIC_WANT_MAX: f64 = 750.075;
-pub(super) const MILITARY_EMERGENCY_WANT: f64 = 1000.1;
+pub(in crate::sim) const MILITARY_EMERGENCY_WANT: f64 = 1000.1;
 
 #[derive(Clone, Copy)]
-pub(super) struct GuardCityAssessment {
-    pub(super) danger: i32,
-    pub(super) urgency: i32,
-    pub(super) grave: i32,
-    pub(super) defense: i32,
-    pub(super) defense_igwall: i32,
+pub(in crate::sim) struct GuardCityAssessment {
+    pub(in crate::sim) danger: i32,
+    pub(in crate::sim) urgency: i32,
+    pub(in crate::sim) grave: i32,
+    pub(in crate::sim) defense: i32,
+    pub(in crate::sim) defense_igwall: i32,
 }
 
 impl Simulation {
@@ -272,7 +272,7 @@ impl Simulation {
         want / if base == 120.0 { 5.0 } else { 1.0 }
     }
 
-    pub(super) fn offensive_production(&self, city: &City) -> Option<UnitKind> {
+    pub(in crate::sim) fn offensive_production(&self, city: &City) -> Option<UnitKind> {
         self.offensive_build_choice(city)
             .map(|choice| match choice.production {
                 Production::Unit(kind) => kind,

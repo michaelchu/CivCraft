@@ -7,13 +7,13 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum GuardTarget {
+pub(in crate::sim) enum GuardTarget {
     Unit(u32),
     City(u32),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum GuardState {
+pub(in crate::sim) enum GuardState {
     #[default]
     None,
     Wanted,
@@ -21,7 +21,7 @@ pub(super) enum GuardState {
 }
 
 impl Simulation {
-    pub(super) fn ai_guard_state(&self, charge: u32) -> GuardState {
+    pub(in crate::sim) fn ai_guard_state(&self, charge: u32) -> GuardState {
         self.ai
             .memory
             .unit_guards
@@ -30,7 +30,7 @@ impl Simulation {
             .unwrap_or_default()
     }
 
-    pub(super) fn clear_ai_guard(&mut self, charge: u32) {
+    pub(in crate::sim) fn clear_ai_guard(&mut self, charge: u32) {
         if let GuardState::Assigned(guard) = self.ai_guard_state(charge)
             && self.ai.memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
         {
@@ -39,7 +39,7 @@ impl Simulation {
         self.ai.memory.unit_guards.remove(&charge);
     }
 
-    pub(super) fn clear_ai_charge(&mut self, guard: u32) {
+    pub(in crate::sim) fn clear_ai_charge(&mut self, guard: u32) {
         if let Some(GuardTarget::Unit(charge)) = self.ai.memory.guard_targets.remove(&guard)
             && self.ai_guard_state(charge) == GuardState::Assigned(guard)
         {
@@ -47,7 +47,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn request_ai_guard(&mut self, charge: u32) {
+    pub(in crate::sim) fn request_ai_guard(&mut self, charge: u32) {
         self.clear_ai_guard(charge);
         if self.units.iter().any(|u| u.id == charge) {
             self.ai
@@ -57,7 +57,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn assign_ai_guard(&mut self, guard: u32, target: GuardTarget) -> bool {
+    pub(in crate::sim) fn assign_ai_guard(&mut self, guard: u32, target: GuardTarget) -> bool {
         let Some(actor) = self.unit_by_id(guard) else {
             return false;
         };
@@ -89,12 +89,12 @@ impl Simulation {
         true
     }
 
-    pub(super) fn forget_ai_guard_unit(&mut self, id: u32) {
+    pub(in crate::sim) fn forget_ai_guard_unit(&mut self, id: u32) {
         self.clear_ai_guard(id);
         self.clear_ai_charge(id);
     }
 
-    pub(super) fn validate_ai_guards(&self) -> bool {
+    pub(in crate::sim) fn validate_ai_guards(&self) -> bool {
         self.ai
             .memory
             .guard_targets
@@ -130,7 +130,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn refresh_ai_guards(&mut self) {
+    pub(in crate::sim) fn refresh_ai_guards(&mut self) {
         let invalid: Vec<_> = self
             .ai
             .memory
@@ -164,7 +164,7 @@ impl Simulation {
         });
     }
 
-    pub(super) fn guard_basic_defense(unit: &Unit) -> i32 {
+    pub(in crate::sim) fn guard_basic_defense(unit: &Unit) -> i32 {
         super::unit_rating(
             unit.veteran_defense_power(),
             unit.hp,
@@ -180,7 +180,7 @@ impl Simulation {
         )
     }
 
-    pub(super) fn guard_defender_role(kind: UnitKind) -> bool {
+    pub(in crate::sim) fn guard_defender_role(kind: UnitKind) -> bool {
         super::action_rules::unit_has_role(kind, "DefendGood")
     }
 
@@ -217,7 +217,7 @@ impl Simulation {
         (terrain_mask, extra_mask)
     }
 
-    pub(super) fn guard_can_follow(guard: UnitKind, charge: UnitKind) -> bool {
+    pub(in crate::sim) fn guard_can_follow(guard: UnitKind, charge: UnitKind) -> bool {
         if guard.fuel_capacity() > 0
             && (charge.fuel_capacity() == 0 || charge.fuel_capacity() > guard.fuel_capacity())
         {
@@ -230,7 +230,7 @@ impl Simulation {
 
     /// dai_gothere_bodyguard: requests are based on the final destination,
     /// including a city's potential freshly trained counter-defender.
-    pub(super) fn ai_guard_for_destination(&mut self, id: u32, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn ai_guard_for_destination(&mut self, id: u32, x: i32, y: i32) -> bool {
         let Some(actor) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -277,7 +277,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn ai_guard_allows_step(&self, actor: &Unit, _target: (i32, i32)) -> bool {
+    pub(in crate::sim) fn ai_guard_allows_step(&self, actor: &Unit, _target: (i32, i32)) -> bool {
         if !self.players[actor.owner].ai {
             return true;
         }
@@ -290,7 +290,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn ai_guard_follow_step(&mut self, charge: u32, old_position: (i32, i32)) {
+    pub(in crate::sim) fn ai_guard_follow_step(&mut self, charge: u32, old_position: (i32, i32)) {
         let Some(actor) = self.unit_by_id(charge).cloned() else {
             return;
         };
@@ -466,7 +466,7 @@ impl Simulation {
         sites
     }
 
-    pub(super) fn look_for_ai_charge(&self, guard: &Unit) -> Option<(GuardTarget, f32)> {
+    pub(in crate::sim) fn look_for_ai_charge(&self, guard: &Unit) -> Option<(GuardTarget, f32)> {
         let _profile = self.trace.profiler().scope("ai.guard.charge_selection");
         let toughness = Self::guard_basic_defense(guard).pow(2);
         if toughness == 0 {
@@ -538,7 +538,7 @@ impl Simulation {
         best.map(|target| (target, (best_def * 100 / toughness) as f32))
     }
 
-    pub(super) fn ai_military_rampage(
+    pub(in crate::sim) fn ai_military_rampage(
         &mut self,
         id: u32,
         adjacent_threshold: i32,
@@ -643,7 +643,7 @@ impl Simulation {
 
     /// The native manager retains an escort only while its charge still
     /// needs it. Fuelled escorts move only in their charge's movement hook.
-    pub(super) fn run_ai_guard(&mut self, id: u32) -> bool {
+    pub(in crate::sim) fn run_ai_guard(&mut self, id: u32) -> bool {
         let Some(actor) = self.unit_by_id(id).cloned() else {
             return false;
         };
@@ -728,7 +728,7 @@ impl Simulation {
 
     /// daiferry.c:aiferry_gobyboat gathers the boss's guard, waits if it
     /// exhausted movement trying to catch up, and loads it before sailing.
-    pub(super) fn ai_guard_prepare_ferry(&mut self, boss: u32, boat: u32) -> bool {
+    pub(in crate::sim) fn ai_guard_prepare_ferry(&mut self, boss: u32, boat: u32) -> bool {
         let GuardState::Assigned(id) = self.ai_guard_state(boss) else {
             return true;
         };

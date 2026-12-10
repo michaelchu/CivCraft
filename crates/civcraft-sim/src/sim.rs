@@ -17,14 +17,8 @@
 //! rules: tests and reference fixtures depend on both, and several derived
 //! fields are deliberately skipped during save serialization.
 
-pub use religion::FaithPolicy;
-mod advisors;
-mod ai;
-mod ai_economy;
-mod ai_memory;
-mod ai_strategy;
-mod ai_traits;
 pub use bases::Base;
+pub use religion::FaithPolicy;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
 #[cfg(feature = "desktop")]
@@ -42,22 +36,17 @@ mod commands;
 pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
-mod exploration;
-mod guards;
 mod headless;
 pub mod military_observation;
 pub mod observation;
 pub mod research_observation;
 pub mod trace;
 pub use government::Government;
-mod ferries;
-mod leaders;
 pub mod lifecycle;
 mod presentation;
 pub use crate::random::GameRng;
 pub use presentation::VisualEvent;
 mod save;
-mod settlement_ferries;
 use crate::rules::game_rules::{GameRules, Handicaps};
 use score::NationScore;
 mod turn;
@@ -74,17 +63,16 @@ mod research_phase_tests;
 #[cfg(any(test, feature = "desktop"))]
 mod ui_review;
 pub use commands::Command;
-mod offense;
 #[cfg(test)]
 mod roster_actions_tests;
 pub use verdict::{GameResult, VictoryKind};
 use volcanoes::VolcanoState;
-mod workers;
 pub use worklist::WorklistEdit;
 
 mod environment;
 #[cfg(test)]
 pub(in crate::sim) use environment::terrain_work;
+mod agents;
 mod finance;
 mod military;
 mod mobility;
@@ -95,6 +83,16 @@ mod unit;
 mod urban;
 use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Tech};
+pub(in crate::sim) use agents::advisors;
+pub(in crate::sim) use agents::ai;
+pub(in crate::sim) use agents::ai_memory;
+pub(in crate::sim) use agents::ai_strategy;
+pub(in crate::sim) use agents::ai_traits;
+pub(in crate::sim) use agents::exploration;
+pub(in crate::sim) use agents::ferries;
+pub(in crate::sim) use agents::guards;
+pub(in crate::sim) use agents::offense;
+pub(in crate::sim) use agents::settlement_ferries;
 pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
 pub(in crate::sim) use environment::harbor_network;

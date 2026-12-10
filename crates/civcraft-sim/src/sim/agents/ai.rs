@@ -20,11 +20,11 @@ mod assault_transports;
 mod city_defense;
 mod great_leader;
 mod ground_invasion;
-pub(super) use ground_invasion::SharedInvasionSupport;
+pub(in crate::sim) use ground_invasion::SharedInvasionSupport;
 mod hunter;
 mod planning;
 mod unit_dispatch;
-pub(super) use planning::{MovementConnectivity, PlanningCaches};
+pub(in crate::sim) use planning::{MovementConnectivity, PlanningCaches};
 
 /// Everything the AI carries between turns.
 #[derive(Clone, Default)]
@@ -130,7 +130,7 @@ impl Simulation {
     /// orchestration calls this in begin phase after activity and movement
     /// refresh and visibility; end phase runs worker automation before AI
     /// last activities. Tests can use `run_ai_player` as an isolated wrapper.
-    pub(super) fn run_ai_player_planning(&mut self, owner: usize) -> bool {
+    pub(in crate::sim) fn run_ai_player_planning(&mut self, owner: usize) -> bool {
         // The first-activity, reinforcement and guard-danger passes of one
         // planning phase route the same enemy units over the same map.
         let shared = self.share_ai_threat_routes();
@@ -373,7 +373,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn prune_ai_player_units(&mut self) {
+    pub(in crate::sim) fn prune_ai_player_units(&mut self) {
         let alive: std::collections::HashSet<_> = self.units.iter().map(|u| u.id).collect();
         self.ai
             .memory

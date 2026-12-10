@@ -336,7 +336,7 @@ impl Simulation {
         result
     }
 
-    pub(super) fn ai_movement_cost_order(&self, unit: &Unit) -> Vec<(i32, i32, i32)> {
+    pub(in crate::sim) fn ai_movement_cost_order(&self, unit: &Unit) -> Vec<(i32, i32, i32)> {
         let paths = self.leader_paths(unit, None);
         paths
             .order

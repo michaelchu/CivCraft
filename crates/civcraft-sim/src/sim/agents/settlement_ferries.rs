@@ -102,8 +102,8 @@ impl RendezvousSearch {
     }
 }
 
-pub(super) struct SettlementFerry {
-    pub(super) founder: u32,
+pub(in crate::sim) struct SettlementFerry {
+    pub(in crate::sim) founder: u32,
     pickup: (i32, i32),
     pickup_walk: Vec<(i32, i32)>,
     approach: (i32, i32),
@@ -122,7 +122,7 @@ impl Simulation {
             .filter(|&kind| super::action_rules::unit_has_role(kind, SETTLEMENT_FERRY_ROLE))
     }
 
-    pub(super) fn ferry_tech_want(&self, owner: usize, tech: Tech) -> i32 {
+    pub(in crate::sim) fn ferry_tech_want(&self, owner: usize, tech: Tech) -> i32 {
         if owner == BARBARIANS
             || !self.players[owner].ai
             || tech != Tech::MAP_MAKING
@@ -171,7 +171,10 @@ impl Simulation {
             })
     }
 
-    pub(super) fn settlement_production_choice(&self, city: &City) -> Option<(UnitKind, f64)> {
+    pub(in crate::sim) fn settlement_production_choice(
+        &self,
+        city: &City,
+    ) -> Option<(UnitKind, f64)> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.production_choice");
         self.trace
@@ -654,7 +657,7 @@ impl Simulation {
         })
     }
 
-    pub(super) fn dispatch_settlement_ferries(
+    pub(in crate::sim) fn dispatch_settlement_ferries(
         &mut self,
         owner: usize,
         reserved_defenders: &std::collections::HashSet<u32>,
@@ -747,7 +750,7 @@ impl Simulation {
         dispatch
     }
 
-    pub(super) fn run_settlement_ferry(&mut self, ship: u32, plan: &SettlementFerry) {
+    pub(in crate::sim) fn run_settlement_ferry(&mut self, ship: u32, plan: &SettlementFerry) {
         let Some(founder) = self
             .units
             .iter()

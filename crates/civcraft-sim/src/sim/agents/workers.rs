@@ -11,7 +11,7 @@ use super::{
 mod connections;
 mod planning;
 mod space_resources;
-pub(super) use planning::WorkMap;
+pub(in crate::sim) use planning::WorkMap;
 use planning::{WORKER_FACTOR, amortize};
 #[cfg(test)]
 use planning::{WorkerPlan, consider_action};
@@ -21,11 +21,11 @@ use std::collections::{BTreeMap, BinaryHeap, HashSet};
 /// Native city requests are real input orders. The default AI produces none;
 /// callers with a request producer can pass them to the same planner.
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct WorkerRequest {
-    pub(super) city: u32,
-    pub(super) destination: (i32, i32),
-    pub(super) activity: WorkKind,
-    pub(super) want: i32,
+pub(in crate::sim) struct WorkerRequest {
+    pub(in crate::sim) city: u32,
+    pub(in crate::sim) destination: (i32, i32),
+    pub(in crate::sim) activity: WorkKind,
+    pub(in crate::sim) want: i32,
 }
 
 struct WorkerRoutes {
@@ -391,7 +391,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn run_worker_phase_with_requests(
+    pub(in crate::sim) fn run_worker_phase_with_requests(
         &mut self,
         owner: usize,
         requests: &mut Vec<WorkerRequest>,
@@ -456,17 +456,17 @@ impl Simulation {
         workers.into_iter().collect()
     }
 
-    pub(super) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<u32> {
+    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<u32> {
         let mut requests = self.space_resource_road_requests(owner);
         requests.extend(self.connection_road_requests(owner));
         self.run_worker_phase_with_requests(owner, &mut requests)
     }
 
-    pub(super) fn worker_improvement_want(&mut self, actor: &Unit) -> f32 {
+    pub(in crate::sim) fn worker_improvement_want(&mut self, actor: &Unit) -> f32 {
         self.worker_improvement_want_with_cache(actor, &mut WorkMap::default())
     }
 
-    pub(super) fn worker_improvement_want_with_cache(
+    pub(in crate::sim) fn worker_improvement_want_with_cache(
         &mut self,
         actor: &Unit,
         cache: &mut WorkMap,
@@ -480,7 +480,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn run_auto_worker(&mut self, id: u32) {
+    pub(in crate::sim) fn run_auto_worker(&mut self, id: u32) {
         let mut requests = self
             .unit_by_id(id)
             .filter(|unit| unit.kind.is_worker())

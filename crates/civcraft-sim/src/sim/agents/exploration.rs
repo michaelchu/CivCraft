@@ -15,7 +15,7 @@ const BEST_POSSIBLE: i32 = HUT_SCORE + BEST_NORMAL;
 const PF_TURN_FACTOR: i64 = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ExploreResult {
+pub(in crate::sim) enum ExploreResult {
     Okay,
     Paused,
     Done,
@@ -25,10 +25,10 @@ pub(super) enum ExploreResult {
 // utility/specpq.h: equal priorities stay in heap order, rather than FIFO.
 // This also replaces a queued node in place when its cost improves.
 #[derive(Default)]
-pub(super) struct ExplorerQueue(Vec<(i64, usize)>);
+pub(in crate::sim) struct ExplorerQueue(Vec<(i64, usize)>);
 
 impl ExplorerQueue {
-    pub(super) fn put(&mut self, cost: i64, tile: usize) {
+    pub(in crate::sim) fn put(&mut self, cost: i64, tile: usize) {
         if self.0.is_empty() {
             self.0.push((0, 0));
         }
@@ -49,7 +49,7 @@ impl ExplorerQueue {
         self.0[index] = (cost, tile);
     }
 
-    pub(super) fn insert(&mut self, cost: i64, tile: usize) {
+    pub(in crate::sim) fn insert(&mut self, cost: i64, tile: usize) {
         if self.0.is_empty() {
             self.0.push((0, 0));
         }
@@ -62,11 +62,11 @@ impl ExplorerQueue {
         self.0[index] = (cost, tile);
     }
 
-    pub(super) fn peek(&self) -> Option<(i64, usize)> {
+    pub(in crate::sim) fn peek(&self) -> Option<(i64, usize)> {
         self.0.get(1).copied()
     }
 
-    pub(super) fn pop(&mut self) -> Option<(i64, usize)> {
+    pub(in crate::sim) fn pop(&mut self) -> Option<(i64, usize)> {
         if self.0.len() <= 1 {
             return None;
         }
@@ -97,36 +97,36 @@ impl ExplorerQueue {
 /// Freeciv's PF_NORMAL queue uses map_index_pq_replace for decrease-key;
 /// ExplorerQueue::put must retain its linear lookup for fuel searches, whose
 /// waited queue can contain multiple entries for one tile.
-pub(super) struct IndexedExplorerQueue {
+pub(in crate::sim) struct IndexedExplorerQueue {
     heap: Vec<(i64, usize)>,
     positions: Vec<usize>,
 }
 
 impl IndexedExplorerQueue {
-    pub(super) fn new(tile_count: usize) -> Self {
+    pub(in crate::sim) fn new(tile_count: usize) -> Self {
         Self {
             heap: vec![(0, 0)],
             positions: vec![0; tile_count],
         }
     }
 
-    pub(super) fn clear(&mut self) {
+    pub(in crate::sim) fn clear(&mut self) {
         for &(_, tile) in self.heap.iter().skip(1) {
             self.positions[tile] = 0;
         }
         self.heap.truncate(1);
     }
 
-    pub(super) fn len_capacity(&self) -> usize {
+    pub(in crate::sim) fn len_capacity(&self) -> usize {
         self.positions.len()
     }
 
-    pub(super) fn insert(&mut self, cost: i64, tile: usize) {
+    pub(in crate::sim) fn insert(&mut self, cost: i64, tile: usize) {
         debug_assert_eq!(self.positions[tile], 0);
         self.put(cost, tile);
     }
 
-    pub(super) fn put(&mut self, cost: i64, tile: usize) {
+    pub(in crate::sim) fn put(&mut self, cost: i64, tile: usize) {
         let mut index = self.positions[tile];
         if index == 0 {
             self.heap.push((i64::MAX, tile));
@@ -144,7 +144,7 @@ impl IndexedExplorerQueue {
         self.positions[tile] = index;
     }
 
-    pub(super) fn pop(&mut self) -> Option<(i64, usize)> {
+    pub(in crate::sim) fn pop(&mut self) -> Option<(i64, usize)> {
         if self.heap.len() <= 1 {
             return None;
         }
@@ -171,7 +171,7 @@ impl IndexedExplorerQueue {
         Some(first)
     }
 
-    pub(super) fn frontier_len(&self) -> usize {
+    pub(in crate::sim) fn frontier_len(&self) -> usize {
         self.heap.len().saturating_sub(1)
     }
 }
@@ -314,11 +314,11 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn explorer_stack_risk(&self, unit: &Unit, x: i32, y: i32) -> i64 {
+    pub(in crate::sim) fn explorer_stack_risk(&self, unit: &Unit, x: i32, y: i32) -> i64 {
         self.explorer_stack_risk_with_rate(unit, x, y, self.unit_move_rate(unit))
     }
 
-    pub(super) fn explorer_stack_risk_with_rate(
+    pub(in crate::sim) fn explorer_stack_risk_with_rate(
         &self,
         unit: &Unit,
         x: i32,
@@ -545,7 +545,7 @@ impl Simulation {
         (if goal.is_none() { best } else { None }, routes)
     }
 
-    pub(super) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if self
             .city_at_cached(x, y)
             .is_some_and(|city| unit.owner == city.owner)
@@ -657,7 +657,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn run_idle_ai_ferry(&mut self, id: u32) {
+    pub(in crate::sim) fn run_idle_ai_ferry(&mut self, id: u32) {
         if self.run_auto_explorer(id) == ExploreResult::Dead {
             return;
         }
@@ -704,7 +704,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn run_auto_explorer(&mut self, id: u32) -> ExploreResult {
+    pub(in crate::sim) fn run_auto_explorer(&mut self, id: u32) -> ExploreResult {
         // Native recursion is repeated only after actual displacement. Every
         // movement costs a positive fragment, so this iterative form has the
         // same stopping condition without consuming the Rust call stack.

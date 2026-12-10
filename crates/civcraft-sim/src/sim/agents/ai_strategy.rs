@@ -44,7 +44,7 @@ impl StrategicPriorities {
 }
 
 impl Simulation {
-    pub(super) fn ai_space_commitment(&self, owner: usize) -> bool {
+    pub(in crate::sim) fn ai_space_commitment(&self, owner: usize) -> bool {
         let ship = self.space_race.ship(owner);
         if !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace) {
             return false;
@@ -245,7 +245,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn strategic_research_want(
+    pub(in crate::sim) fn strategic_research_want(
         &self,
         owner: usize,
         tech: Tech,
@@ -282,15 +282,15 @@ const SPACE_RESEARCH_GOALS: [Tech; 4] = [
     Tech::SUPERCONDUCTOR,
 ];
 
-pub(super) fn space_min_city_shields() -> i32 {
+pub(in crate::sim) fn space_min_city_shields() -> i32 {
     policy().space_min_city_shields
 }
 
-pub(super) fn space_research_want() -> i32 {
+pub(in crate::sim) fn space_research_want() -> i32 {
     policy().space_research_want
 }
 
-pub(super) fn reserve_refill_turns() -> i32 {
+pub(in crate::sim) fn reserve_refill_turns() -> i32 {
     policy().reserve_refill_turns
 }
 

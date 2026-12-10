@@ -4,37 +4,37 @@ use super::{Simulation, Unit, UnitKind};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum FerryState {
+pub(in crate::sim) enum FerryState {
     Available,
     Assigned(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum FerryRequest {
+pub(in crate::sim) enum FerryRequest {
     Wanted,
     Assigned(u32),
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct BoatRecord {
-    pub(super) owner: usize,
-    pub(super) state: FerryState,
+pub(in crate::sim) struct BoatRecord {
+    pub(in crate::sim) owner: usize,
+    pub(in crate::sim) state: FerryState,
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct PassengerRecord {
-    pub(super) owner: usize,
-    pub(super) request: FerryRequest,
+pub(in crate::sim) struct PassengerRecord {
+    pub(in crate::sim) owner: usize,
+    pub(in crate::sim) request: FerryRequest,
 }
 
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct FerryRegistry {
-    pub(super) boats: BTreeMap<u32, BoatRecord>,
-    pub(super) passengers: BTreeMap<u32, PassengerRecord>,
+pub(in crate::sim) struct FerryRegistry {
+    pub(in crate::sim) boats: BTreeMap<u32, BoatRecord>,
+    pub(in crate::sim) passengers: BTreeMap<u32, PassengerRecord>,
 }
 
 impl FerryRegistry {
-    pub(super) fn forget(&mut self, id: u32) {
+    pub(in crate::sim) fn forget(&mut self, id: u32) {
         self.boats.remove(&id);
         self.release(id);
         for passenger in self.passengers.values_mut() {
@@ -54,7 +54,7 @@ impl FerryRegistry {
         }
     }
 
-    pub(super) fn valid(&self, units: &[Unit]) -> bool {
+    pub(in crate::sim) fn valid(&self, units: &[Unit]) -> bool {
         self.boats.iter().all(|(&id, boat)| {
             units.iter().any(|unit| {
                 unit.id == id && unit.owner == boat.owner && Simulation::is_ai_ferry(unit.kind)
@@ -80,7 +80,7 @@ impl FerryRegistry {
 }
 
 impl Simulation {
-    pub(super) fn is_ai_ferry(kind: UnitKind) -> bool {
+    pub(in crate::sim) fn is_ai_ferry(kind: UnitKind) -> bool {
         // daiunit.c classifies transports by potential non-suicide cargo.
         // These three types represent the supported big-land, small-land,
         // and fueled aircraft cargo classes (including carriers/helicopters).
@@ -90,7 +90,7 @@ impl Simulation {
                 .any(|cargo| kind.can_carry(cargo))
     }
 
-    pub(super) fn refresh_ai_ferries(&mut self) {
+    pub(in crate::sim) fn refresh_ai_ferries(&mut self) {
         let invalid: Vec<_> = self
             .ai
             .memory
@@ -135,7 +135,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn ferry_available_count(&self, owner: usize) -> usize {
+    pub(in crate::sim) fn ferry_available_count(&self, owner: usize) -> usize {
         self.units
             .iter()
             .filter(|unit| {
@@ -152,7 +152,7 @@ impl Simulation {
             .count()
     }
 
-    pub(super) fn ferry_can_take_unit(&self, ship: &Unit, unit: &Unit) -> bool {
+    pub(in crate::sim) fn ferry_can_take_unit(&self, ship: &Unit, unit: &Unit) -> bool {
         if !Self::is_ai_ferry(ship.kind)
             || ship.owner != unit.owner
             || !ship.kind.can_carry(unit.kind)
@@ -170,7 +170,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn ferry_can_take(&self, boat: u32, passenger: u32) -> bool {
+    pub(in crate::sim) fn ferry_can_take(&self, boat: u32, passenger: u32) -> bool {
         let Some(ship) = self.unit_by_id(boat) else {
             return false;
         };
@@ -180,7 +180,7 @@ impl Simulation {
         self.ferry_can_take_unit(ship, unit)
     }
 
-    pub(super) fn ferry_boss(&self, boat: u32) -> Option<u32> {
+    pub(in crate::sim) fn ferry_boss(&self, boat: u32) -> Option<u32> {
         self.ai
             .memory
             .ferries
@@ -192,7 +192,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn request_ai_ferry(&mut self, id: u32) {
+    pub(in crate::sim) fn request_ai_ferry(&mut self, id: u32) {
         if let Some(owner) = self.unit_by_id(id).map(|unit| unit.owner) {
             self.ai
                 .memory
@@ -206,7 +206,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn assign_ai_ferry(&mut self, boat: u32, passenger: u32) -> bool {
+    pub(in crate::sim) fn assign_ai_ferry(&mut self, boat: u32, passenger: u32) -> bool {
         if !self.ferry_can_take(boat, passenger) {
             return false;
         }
@@ -234,11 +234,11 @@ impl Simulation {
         true
     }
 
-    pub(super) fn release_ai_ferry(&mut self, passenger: u32) {
+    pub(in crate::sim) fn release_ai_ferry(&mut self, passenger: u32) {
         self.ai.memory.ferries.release(passenger);
     }
 
-    pub(super) fn refresh_ferry_boss(&mut self, boat: u32) {
+    pub(in crate::sim) fn refresh_ferry_boss(&mut self, boat: u32) {
         let Some(ship) = self
             .units
             .iter()

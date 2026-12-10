@@ -295,7 +295,7 @@ impl Simulation {
         build
     }
 
-    pub(super) fn offensive_advice(
+    pub(in crate::sim) fn offensive_advice(
         &self,
         city: &City,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>) {
@@ -316,7 +316,7 @@ impl Simulation {
         (if replaced { choice } else { None }, research)
     }
 
-    pub(super) fn cached_offensive_advice(
+    pub(in crate::sim) fn cached_offensive_advice(
         &self,
         city: &City,
         prior: Option<AiBuildChoice>,
@@ -344,7 +344,7 @@ impl Simulation {
 
     /// Caller has passed the shared routine/severe-defense stages. Selection
     /// provenance survives the source's later integer ferry-role conversion.
-    pub(super) fn offensive_advice_with_prior(
+    pub(in crate::sim) fn offensive_advice_with_prior(
         &self,
         city: &City,
         prior: Option<AiBuildChoice>,
