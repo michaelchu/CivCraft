@@ -1,9 +1,9 @@
 //! Territory ownership and border interaction rules.
 
-use super::action_rules::SimulationRequirementContext;
-use super::{City, EffectKind, HUMAN, MapWrap, Simulation};
 use crate::sim::CityId;
+use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::culture::city_culture_border_radius;
+use crate::sim::{City, EffectKind, HUMAN, MapWrap, Simulation};
 
 #[cfg(test)]
 mod tests;

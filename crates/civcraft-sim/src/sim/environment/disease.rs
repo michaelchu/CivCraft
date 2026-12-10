@@ -1,8 +1,8 @@
 //! Disease from flood plains, jungle and marsh.
 
-use super::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
 use serde::{Deserialize, Serialize};
 
 /// Chance per thousand each turn that one unhealthy tile worked strikes a city.
@@ -156,9 +156,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, UnitKind, offset_native_by_map};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Command, UnitKind, offset_native_by_map};
 
     /// A city of ours with a jungle, a flood plain and a marsh being worked.
     fn swamped(size: i32) -> Simulation {

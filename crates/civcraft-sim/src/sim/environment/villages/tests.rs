@@ -1,9 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Command, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::UnitId;
+use crate::sim::{Command, MOVE_FRAGMENTS, Terrain, offset_native_by_map};
 
 fn set_non_expansionist(game: &mut Simulation, owner: usize) {
     let civ_id = crate::rules::native::civilizations()
@@ -396,15 +396,15 @@ fn gold_is_ineligible_on_tiles_with_bonus_or_luxury_resources() {
     assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 
     // Bonus resource (Wheat on Plains) blocks Gold.
-    game.tile_mut(x, y).resource = Some(super::super::Resource::Wheat);
+    game.tile_mut(x, y).resource = Some(crate::sim::Resource::Wheat);
     assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 
     // Luxury resource (Ivory on Plains) blocks Gold.
-    game.tile_mut(x, y).resource = Some(super::super::Resource::Ivory);
+    game.tile_mut(x, y).resource = Some(crate::sim::Resource::Ivory);
     assert!(!game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 
     // Strategic resource (Horses on Plains) still allows Gold.
-    game.tile_mut(x, y).resource = Some(super::super::Resource::Horses);
+    game.tile_mut(x, y).resource = Some(crate::sim::Resource::Horses);
     assert!(game.village_reward_eligible(HUMAN, x, y, &NativeVillageReward::Gold { amount: 50 }));
 }
 

@@ -5,7 +5,7 @@
 //! squares after Navigation or Magnetism (`TECH_Navigation`,
 //! `TECH_Magnetism`).
 
-use super::{Simulation, Tech, Terrain};
+use crate::sim::{Simulation, Tech, Terrain};
 
 /// The number of water tiers: coastal, sea and ocean.
 pub(in crate::sim) const HARBOR_WATER_TIERS: u8 = 3;
@@ -86,8 +86,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, HUMAN, offset_native_by_map};
     use super::*;
+    use crate::sim::{Building, HUMAN, offset_native_by_map};
 
     /// Two `owner` cities with Harbors, joined only by a three-tile channel
     /// of `water`; every other tile is land.

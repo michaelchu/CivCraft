@@ -1,8 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 use super::*;
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 
 #[test]
 fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {

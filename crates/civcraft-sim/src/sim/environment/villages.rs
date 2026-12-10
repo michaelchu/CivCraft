@@ -1,12 +1,12 @@
 //! Village discovery outcomes and rewards.
 
-use super::{
-    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Tech, UnitKind, VisualEvent,
-    lifecycle, research_observation,
-};
 use crate::rules::TechEra;
 use crate::rules::native::{CivTrait, NativeVillageReward};
 use crate::sim::UnitId;
+use crate::sim::{
+    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Tech, UnitKind, VisualEvent,
+    lifecycle, research_observation,
+};
 
 // Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override
 // the engine setting, so both hut barbarians and uprisings start on turn 60.

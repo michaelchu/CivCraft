@@ -1,6 +1,6 @@
 //! Pollution, contamination, and cleanup rules.
 
-use super::{Building, City, Contamination, Simulation, Terrain, Tile};
+use crate::sim::{Building, City, Contamination, Simulation, Terrain, Tile};
 
 // Pinned Freeciv `common/city.c::generate_city_map_indices` builds this
 // radius-5 city map under C2C3's ISO|HEX topology, then sorts by (distance,
@@ -37,7 +37,7 @@ impl Tile {
             (true, false) | (false, true) => 50,
             _ => 0,
         };
-        value - super::percent_of(value, penalty)
+        value - crate::sim::percent_of(value, penalty)
     }
 
     pub(crate) fn has_contamination(&self, target: Contamination) -> bool {
@@ -188,9 +188,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, UnitKind, WorkKind};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Command, UnitKind, WorkKind};
 
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]

@@ -83,13 +83,7 @@ const ROOT_MODULE_FOLDERS: &[&str] = &[
 ];
 
 /// Group files (under `src/sim`) that still glob the sim namespace.
-const GLOB_GROUPS: &[&str] = &[
-    "agents.rs",
-    "environment.rs",
-    "mobility.rs",
-    "politics.rs",
-    "urban.rs",
-];
+const GLOB_GROUPS: &[&str] = &["agents.rs", "mobility.rs", "politics.rs", "urban.rs"];
 
 /// Known back edges: (from node, name as resolved, why it stays). The name is
 /// the sim-wide name (`Government`, `ferries`) or a folder-qualified path

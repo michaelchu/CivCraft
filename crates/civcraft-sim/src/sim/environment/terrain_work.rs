@@ -1,8 +1,8 @@
 //! Implements terrain work behavior within the sim subsystem.
 
 #[cfg(test)]
-use super::{ISOHEX_DIRS, offset_native_by_map};
-use super::{Simulation, Terrain, Unit, WorkKind, lifecycle};
+use crate::sim::{ISOHEX_DIRS, offset_native_by_map};
+use crate::sim::{Simulation, Terrain, Unit, WorkKind, lifecycle};
 
 #[cfg(test)]
 pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
@@ -29,7 +29,7 @@ impl Simulation {
 
     pub fn terrain_work(&self, unit: &Unit, kind: WorkKind) -> Option<(Terrain, i32)> {
         let tile = self.tile(unit.x, unit.y);
-        let rules = super::movement_rules::MovementRules::campaign();
+        let rules = crate::sim::movement_rules::MovementRules::campaign();
         let terrain = rules.terrain_data(tile.terrain).ok()?;
         let result = match kind {
             WorkKind::Cultivate => terrain.cultivate_result,
@@ -141,8 +141,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
     use super::*;
+    use crate::sim::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
 
     /// City tile output reads each terrain's own Conquests record, so Civ III
     /// identities no longer fall back to the C2C3 record they borrow.
@@ -165,7 +165,7 @@ mod tests {
                 false,
                 false,
                 None,
-                super::super::Government::MONARCHY,
+                crate::sim::Government::MONARCHY,
             )
         };
         assert_eq!(yields(&game, Terrain::FloodPlains, false, false), (3, 0, 0));

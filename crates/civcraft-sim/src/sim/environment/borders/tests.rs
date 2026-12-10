@@ -1,5 +1,5 @@
-use super::super::Terrain;
 use super::*;
+use crate::sim::Terrain;
 
 /// AD-7 regression: the ownership rebuild drops religion state keyed by a
 /// city that no longer exists, like the governor and rapture tables.
