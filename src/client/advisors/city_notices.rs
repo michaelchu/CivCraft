@@ -11,15 +11,15 @@ use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
 /// A city's state as the notices compare it: its name, whether it is in
 /// disorder, and the Great Wonder it is building, if any.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct CityState {
-    pub(super) name: String,
-    pub(super) disorder: bool,
-    pub(super) wonder: Option<&'static str>,
+pub(in crate::client) struct CityState {
+    pub(in crate::client) name: String,
+    pub(in crate::client) disorder: bool,
+    pub(in crate::client) wonder: Option<&'static str>,
 }
 
 impl Game {
     /// Every city we own, as it stands now.
-    pub(super) fn city_states_now(&self) -> BTreeMap<u32, CityState> {
+    pub(in crate::client) fn city_states_now(&self) -> BTreeMap<u32, CityState> {
         self.sim
             .domestic_view(HUMAN)
             .cities
@@ -37,7 +37,7 @@ impl Game {
 
     /// Queues a notice for each city that went into disorder, or began a Great
     /// Wonder it was not building, between `before` and `after`.
-    pub(super) fn queue_city_notices(
+    pub(in crate::client) fn queue_city_notices(
         &mut self,
         before: &BTreeMap<u32, CityState>,
         after: &BTreeMap<u32, CityState>,
@@ -66,7 +66,7 @@ impl Game {
     }
 
     /// Brings up the next notice once nothing else holds the screen.
-    pub(super) fn open_city_notice(&mut self) {
+    pub(in crate::client) fn open_city_notice(&mut self) {
         if self.screens.overlay == Overlay::None
             && self.play.selection.city.is_none()
             && !self.turn_busy()
@@ -79,7 +79,7 @@ impl Game {
 
     /// Opens the city screen for the next city that finished a unit, so its
     /// build orders can be set, once nothing else is up.
-    pub(super) fn open_build_order_city(&mut self) {
+    pub(in crate::client) fn open_build_order_city(&mut self) {
         if self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || self.turn_busy()
@@ -97,13 +97,13 @@ impl Game {
         }
     }
 
-    pub(super) fn city_notice_keys(&mut self, enter: bool, escape: bool) {
+    pub(in crate::client) fn city_notice_keys(&mut self, enter: bool, escape: bool) {
         if enter || escape {
             self.perform_action(UiAction::CloseCityNotice);
         }
     }
 
-    pub(super) fn draw_city_notice(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_city_notice(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(notice) = self.presentation.ceremonies.city_notices.front() else {
             return vec![];
         };

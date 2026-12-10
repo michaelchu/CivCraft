@@ -19,7 +19,7 @@ use crate::client::ui::{
 use crate::sim::{Citizen, CityListRow, DomesticView};
 use std::collections::HashMap;
 
-pub(super) struct DomesticArt {
+pub(in crate::client) struct DomesticArt {
     screen: Texture2D,
     icons: Texture2D,
     /// The slider buttons: minus over plus, in three states.
@@ -33,7 +33,7 @@ pub(super) struct DomesticArt {
 }
 
 impl DomesticArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -61,12 +61,12 @@ impl DomesticArt {
         })
     }
 
-    pub(super) fn popup(&self, tag: &str) -> Option<&script_text::Popup> {
+    pub(in crate::client) fn popup(&self, tag: &str) -> Option<&script_text::Popup> {
         self.popups.get(tag)
     }
 
     /// The advisor's head in the era's dress, wearing one of the sheet's moods.
-    pub(super) fn draw_head(&self, era: usize, mood: usize, at: Vec2) {
+    pub(in crate::client) fn draw_head(&self, era: usize, mood: usize, at: Vec2) {
         advisor_head(&self.advisor, era, mood, at);
     }
 }
@@ -99,7 +99,7 @@ const RATE_BOX_TEXT_WIDTH: f32 = 26.0;
 const RATE_LABEL_MAX_SIZE: u16 = 14;
 
 impl Game {
-    pub(super) fn scroll_city_list(&mut self) {
+    pub(in crate::client) fn scroll_city_list(&mut self) {
         let (_, wheel) = mouse_wheel();
         if wheel == 0.0 {
             return;
@@ -112,7 +112,7 @@ impl Game {
         );
     }
 
-    pub(super) fn draw_city_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_city_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.domestic;
         let view = self.sim.domestic_view(HUMAN);
         let origin = screen_origin();

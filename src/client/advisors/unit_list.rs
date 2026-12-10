@@ -16,7 +16,7 @@ use crate::client::ui::{INK, advisor_head, centred, exit_box, screen_origin, spe
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 use std::f32::consts::FRAC_PI_2;
 
-pub(super) struct MilitaryArt {
+pub(in crate::client) struct MilitaryArt {
     screen: Texture2D,
     advisor: Texture2D,
     speech: Texture2D,
@@ -26,7 +26,7 @@ pub(super) struct MilitaryArt {
 }
 
 impl MilitaryArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -65,7 +65,7 @@ fn army_rows(army: &ArmyView) -> Vec<(&UnitGroup, &[ListedUnit])> {
 }
 
 impl Game {
-    pub(super) fn scroll_unit_list(&mut self) {
+    pub(in crate::client) fn scroll_unit_list(&mut self) {
         let (_, wheel) = mouse_wheel();
         if wheel == 0.0 {
             return;
@@ -88,7 +88,7 @@ impl Game {
         view.rivals.get(self.screens.lists.unit_rival.min(last))
     }
 
-    pub(super) fn draw_unit_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_unit_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.military;
         let view = self.sim.military_view(HUMAN);
         let origin = screen_origin();
@@ -193,7 +193,7 @@ impl Game {
     }
 
     /// The explored world with a dot on each of the given tiles.
-    pub(super) fn draw_dot_map(
+    pub(in crate::client) fn draw_dot_map(
         &self,
         tiles: impl Iterator<Item = (i32, i32)>,
         at: Vec2,
@@ -316,7 +316,12 @@ fn small_unit_sprite(
 
 /// A unit's small picture from Civ III's icon sheet, at its own size and in
 /// its owner's colour.
-pub(super) fn draw_small_unit(assets: &Assets, name: &str, palette: Option<u8>, centre: Vec2) {
+pub(in crate::client) fn draw_small_unit(
+    assets: &Assets,
+    name: &str,
+    palette: Option<u8>,
+    centre: Vec2,
+) {
     if let Some((texture, source)) = small_unit_sprite(assets, name, palette) {
         draw_texture_ex(
             &texture,

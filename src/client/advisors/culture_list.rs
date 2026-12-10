@@ -15,7 +15,7 @@ use crate::client::ui::{
 };
 use crate::sim::{CultureCity, CultureView, year_label};
 
-pub(super) struct CultureArt {
+pub(in crate::client) struct CultureArt {
     screen: Texture2D,
     meter: Texture2D,
     advisor: Texture2D,
@@ -24,7 +24,7 @@ pub(super) struct CultureArt {
 }
 
 impl CultureArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -52,7 +52,7 @@ const SOURCES: usize = 7;
 const PANEL: Rect = Rect::new(724.0, 245.0, 262.0, 461.0);
 
 impl Game {
-    pub(super) fn scroll_culture_list(&mut self) {
+    pub(in crate::client) fn scroll_culture_list(&mut self) {
         let (_, wheel) = mouse_wheel();
         if wheel == 0.0 {
             return;
@@ -86,7 +86,7 @@ impl Game {
             .or_else(|| view.cities.first())
     }
 
-    pub(super) fn draw_culture_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_culture_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.culture;
         let view = self.sim.culture_view(HUMAN);
         let origin = screen_origin();

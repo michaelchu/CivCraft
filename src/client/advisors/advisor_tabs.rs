@@ -26,10 +26,10 @@ fn face(row: usize) -> Rect {
     Rect::new(5.0, 243.0 + row as f32 * 62.0, SIZE, SIZE)
 }
 
-pub(super) struct AdvisorTabs(Texture2D);
+pub(in crate::client) struct AdvisorTabs(Texture2D);
 
 impl AdvisorTabs {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         Ok(Self(crate::client::ui::art(
             media,
             "SmallHeads/advisor_tab",
@@ -39,7 +39,7 @@ impl AdvisorTabs {
 
 impl Game {
     /// Draws the faces over an advisor screen and adds them to its controls.
-    pub(super) fn with_advisor_tabs(
+    pub(in crate::client) fn with_advisor_tabs(
         &self,
         assets: &Assets,
         mut actions: Vec<(Rect, UiAction)>,

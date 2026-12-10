@@ -24,7 +24,7 @@ const RULED_ROWS: usize = 8;
 /// The left edges of the two city columns and of the partners.
 const COLUMNS: [f32; 3] = [96.0, 295.0, 588.0];
 
-pub(super) struct TradeArt {
+pub(in crate::client) struct TradeArt {
     screen: Texture2D,
     advisor: Texture2D,
     speech: Texture2D,
@@ -35,7 +35,7 @@ pub(super) struct TradeArt {
 }
 
 impl TradeArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -53,7 +53,7 @@ impl TradeArt {
     }
 
     /// Any advisor's line from the script, if the file has it.
-    pub(super) fn advisor_line(&self, tag: &str) -> Option<&str> {
+    pub(in crate::client) fn advisor_line(&self, tag: &str) -> Option<&str> {
         self.advice.get(tag).map(|line| line.words.as_str())
     }
 
@@ -142,7 +142,7 @@ fn partner_rows(partners: &[TradePartner]) -> Vec<Option<&TradePartner>> {
 }
 
 impl Game {
-    pub(super) fn scroll_trade_list(&mut self) {
+    pub(in crate::client) fn scroll_trade_list(&mut self) {
         let (_, wheel) = mouse_wheel();
         if wheel == 0.0 {
             return;
@@ -153,7 +153,7 @@ impl Game {
         self.step_trade_list(column, wheel > 0.0);
     }
 
-    pub(super) fn step_trade_list(&mut self, column: usize, up: bool) {
+    pub(in crate::client) fn step_trade_list(&mut self, column: usize, up: bool) {
         let view = self.sim.trade_view(HUMAN);
         let (count, rows) = [
             (view.trading_cities.len(), CITY_ROWS),
@@ -167,7 +167,7 @@ impl Game {
         );
     }
 
-    pub(super) fn draw_trade_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_trade_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.trade;
         let view = self.sim.trade_view(HUMAN);
         let origin = screen_origin();

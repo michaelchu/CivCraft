@@ -22,17 +22,17 @@ fn pair(link: &TreatyLink) -> (usize, usize) {
 use std::collections::HashMap;
 
 /// What the Foreign Advisor currently shows.
-pub(super) struct ForeignScreen {
+pub(in crate::client) struct ForeignScreen {
     /// Picked leaders, the latest last; none picked means our own.
-    pub(super) picked: Vec<usize>,
+    pub(in crate::client) picked: Vec<usize>,
     /// Rivals seated by swapping; empty to follow the page.
-    pub(super) seats: Vec<usize>,
-    pub(super) page: usize,
+    pub(in crate::client) seats: Vec<usize>,
+    pub(in crate::client) page: usize,
     /// A switch for each `TreatyKind` of line.
-    pub(super) filters: [bool; 6],
-    pub(super) tab: ForeignTab,
+    pub(in crate::client) filters: [bool; 6],
+    pub(in crate::client) tab: ForeignTab,
     /// The Trades tab's switch for lines between trading leaders.
-    pub(super) deal_lines: bool,
+    pub(in crate::client) deal_lines: bool,
 }
 
 impl Default for ForeignScreen {
@@ -56,7 +56,7 @@ pub(crate) enum ForeignTab {
     Details,
 }
 
-pub(super) struct ForeignArt {
+pub(in crate::client) struct ForeignArt {
     screen: Texture2D,
     tabs: Texture2D,
     /// The gold disc behind the chosen leader.
@@ -75,7 +75,7 @@ pub(super) struct ForeignArt {
 }
 
 impl ForeignArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -122,7 +122,12 @@ impl ForeignArt {
     }
 
     /// A leader's content face, shrunk into `at`; false without their art.
-    pub(super) fn small_head(&self, civilization: Option<&str>, era: usize, at: Rect) -> bool {
+    pub(in crate::client) fn small_head(
+        &self,
+        civilization: Option<&str>,
+        era: usize,
+        at: Rect,
+    ) -> bool {
         let Some(head) = civilization.and_then(|id| self.heads.get(id)) else {
             return false;
         };
@@ -156,7 +161,13 @@ impl ForeignArt {
 
     /// The advisor in the top right with something to say. `mood` is 0 when
     /// content and 1 when not.
-    pub(super) fn draw_advice(&self, advice: &str, mood: usize, era: usize, origin: Vec2) {
+    pub(in crate::client) fn draw_advice(
+        &self,
+        advice: &str,
+        mood: usize,
+        era: usize,
+        origin: Vec2,
+    ) {
         advisor_head(&self.advisor, era, mood, origin + vec2(860.0, 0.0));
         // Shorter than the art, to stay clear of the diplomacy columns.
         let at = origin + vec2(808.0, 103.0);
@@ -233,7 +244,7 @@ const PICK_OPPONENT: usize = 40;
 const NO_DEALS: usize = 41;
 
 impl Game {
-    pub(super) fn draw_foreign_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_foreign_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = &assets.foreign;
         let view = self.sim.foreign_view(HUMAN);
         let origin = screen_origin();
@@ -389,7 +400,7 @@ impl Game {
         actions
     }
 
-    pub(super) fn click_foreign_leader(&mut self, owner: usize) {
+    pub(in crate::client) fn click_foreign_leader(&mut self, owner: usize) {
         if owner == HUMAN {
             self.screens.foreign.picked.clear();
             return;
@@ -411,7 +422,7 @@ impl Game {
         }
     }
 
-    pub(super) fn pick_foreign_leader(&mut self, owner: usize) {
+    pub(in crate::client) fn pick_foreign_leader(&mut self, owner: usize) {
         match self
             .screens
             .foreign
@@ -426,7 +437,7 @@ impl Game {
         }
     }
 
-    pub(super) fn swap_foreign_seat(&mut self, owner: usize) {
+    pub(in crate::client) fn swap_foreign_seat(&mut self, owner: usize) {
         let view = self.sim.foreign_view(HUMAN);
         let rivals: Vec<usize> = view.leaders[1..].iter().map(|l| l.owner).collect();
         let mut seats = seating(

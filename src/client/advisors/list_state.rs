@@ -7,28 +7,28 @@ use super::{Color, Rect, Vec2, draw_rectangle};
 const HOVERED_ROW: Color = Color::new(1.0, 0.9, 0.6, 0.35);
 
 #[derive(Default)]
-pub(super) struct ListState {
+pub(in crate::client) struct ListState {
     /// First city shown in the city list.
-    pub(super) city_scroll: usize,
+    pub(in crate::client) city_scroll: usize,
     /// First rows shown on each side of the unit list.
-    pub(super) unit_scroll: [usize; 2],
+    pub(in crate::client) unit_scroll: [usize; 2],
     /// The rival shown on the unit list's second side.
-    pub(super) unit_rival: usize,
+    pub(in crate::client) unit_rival: usize,
     /// Rows scrolled past in the culture list and the building panel.
-    pub(super) culture_scroll: [usize; 2],
-    pub(super) culture_city: Option<u32>,
-    pub(super) trade_scroll: [usize; 3],
+    pub(in crate::client) culture_scroll: [usize; 2],
+    pub(in crate::client) culture_city: Option<u32>,
+    pub(in crate::client) trade_scroll: [usize; 3],
 }
 
 /// The largest first row of a `len`-row list showing `rows` at a time: the
 /// offset at which its last page is in view.
-pub(super) fn last_first_row(len: usize, rows: usize) -> usize {
+pub(in crate::client) fn last_first_row(len: usize, rows: usize) -> usize {
     len.saturating_sub(rows)
 }
 
 /// Steps a list's first visible row by one, toward the top when `up`, clamped
 /// to `0..=last`.
-pub(super) fn step_scroll(offset: &mut usize, up: bool, last: usize) {
+pub(in crate::client) fn step_scroll(offset: &mut usize, up: bool, last: usize) {
     *offset = if up {
         offset.saturating_sub(1)
     } else {
@@ -40,7 +40,7 @@ pub(super) fn step_scroll(offset: &mut usize, up: bool, last: usize) {
 /// The page of `items` in view: the first row shown, after clamping a stale
 /// `offset` to the list's current length, and up to `rows` items numbered
 /// from the top of the page.
-pub(super) fn visible_page<T>(
+pub(in crate::client) fn visible_page<T>(
     items: &[T],
     offset: usize,
     rows: usize,
@@ -50,7 +50,7 @@ pub(super) fn visible_page<T>(
 }
 
 /// Washes a list row when the pointer is over it.
-pub(super) fn highlight_hovered_row(hit: Rect, mouse: Vec2) {
+pub(in crate::client) fn highlight_hovered_row(hit: Rect, mouse: Vec2) {
     if hit.contains(mouse) {
         draw_rectangle(hit.x, hit.y, hit.w, hit.h, HOVERED_ROW);
     }
