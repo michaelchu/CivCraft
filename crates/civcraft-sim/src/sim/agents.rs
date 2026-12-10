@@ -21,4 +21,5 @@ pub(in crate::sim) mod guards;
 pub(in crate::sim) mod leaders;
 pub(in crate::sim) mod offense;
 pub(in crate::sim) mod settlement_ferries;
+pub(in crate::sim) mod turn;
 pub(in crate::sim) mod workers;

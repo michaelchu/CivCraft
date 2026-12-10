@@ -11,6 +11,7 @@
 //! here in the reference-compatible sequence. Save and unit tests behavior also
 //! depends on this ordering.
 
+use super::agents::turn as ai_turn;
 use super::{BARBARIANS, Building, HUMAN, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
 
@@ -50,7 +51,7 @@ impl Simulation {
         // Danger route maps depend only on the map, cities and diplomacy.
         // Share them across this turn's advisor passes and previews; each
         // pass drops them if that state has changed since they were built.
-        self.share_ai_threat_routes();
+        ai_turn::share_threat_routes(self);
         // srv_main:end_phase also enacts changes made during this phase.
         self.trace.phase(trace::Phase::EndActivities);
         let profiler = self.trace.profiler();
@@ -62,7 +63,7 @@ impl Simulation {
             .map(|u| u.id)
             .collect();
         for id in automated {
-            self.run_automated_unit(id);
+            ai_turn::run_automated_unit(self, id);
         }
         drop(_profile);
         // srv_main::end_phase runs auto_workers_player before AI
@@ -72,20 +73,20 @@ impl Simulation {
                 continue;
             }
             let _profile = profiler.scope("turn.ai_worker_phase");
-            self.run_ai_worker_phase(owner);
+            ai_turn::run_worker_phase(self, owner);
             drop(_profile);
             if self.players[owner].ai {
                 let _profile = profiler.scope("turn.ai_last_activities");
-                self.run_ai_last_activities(owner);
+                ai_turn::run_last_activities(self, owner);
                 drop(_profile);
             }
         }
         let _profile = profiler.scope("turn.barbarian_worker_phase");
-        self.run_ai_worker_phase(BARBARIANS);
+        ai_turn::run_worker_phase(self, BARBARIANS);
         drop(_profile);
         let _profile = profiler.scope("turn.prune_and_trade_routes");
-        self.ai.memory.free_bulbs.clear();
-        self.prune_ai_player_units();
+        ai_turn::forget_free_bulbs(self);
+        ai_turn::prune_player_units(self);
         drop(_profile);
         self.trace.phase(trace::Phase::CityProcessing);
         for owner in 0..self.players.len() {
@@ -190,17 +191,7 @@ impl Simulation {
         self.continue_player_gotos();
         self.rebuild_city_ownership();
         self.refresh_city_governors();
-        // Historical field name is retained for save compatibility; hunter
-        // interception needs previous positions of land and sea units alike.
-        self.ai.previous_naval_positions = self
-            .units
-            .iter()
-            .map(|unit| (unit.id, (unit.x, unit.y)))
-            .collect();
-        self.ai.hunter_targets.retain(|hunter, target| {
-            self.ai.previous_naval_positions.contains_key(hunter)
-                && self.ai.previous_naval_positions.contains_key(target)
-        });
+        ai_turn::record_unit_positions(self);
         drop(_profile);
         self.trace.phase(trace::Phase::TurnEnd);
     }
@@ -209,8 +200,8 @@ impl Simulation {
     /// unit activities, movement-point refresh, and visibility have updated.
     fn run_civilization_begin_phase_ai(&mut self) {
         for owner in self.campaign_civilizations() {
-            if self.players[owner].ai && self.run_ai_player_planning(owner) {
-                self.prune_ai_player_units();
+            if self.players[owner].ai && ai_turn::plan_player(self, owner) {
+                ai_turn::prune_player_units(self);
             }
         }
     }
@@ -218,8 +209,8 @@ impl Simulation {
     /// Freeciv's `ai_start_phase()` runs barbarian unit planning after the
     /// end-turn uprising and after begin-phase activities and visibility.
     fn run_barbarian_begin_phase(&mut self) {
-        self.run_ai_player_planning(BARBARIANS);
-        self.prune_ai_player_units();
+        ai_turn::plan_player(self, BARBARIANS);
+        ai_turn::prune_player_units(self);
     }
 }
 
