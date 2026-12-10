@@ -147,11 +147,11 @@ order differs by seed.
 2. **Done (2026-12-09): directory grouping.** 97 of the flat `sim/*.rs` files (with their
    `foo/` folders) moved by `git mv` into eleven group folders, one commit each, every commit
    compiling in all three configurations (workspace all-targets, headless, `-p civcraft-sim`
-   all-targets). Final layout in "Step 2 layout" below; commits: `4b0f879b` state/, `49ed9d1e` environment/, `12ed87c7` mobility/, `64cd1684` unit/, `b8950a45` military/, `44dd4a0c` urban/, `d3945ca0` finance/, `44a0c6af` politics/, `106fc3c1` science/, `dad5e72f` agents/, `dbd61bad` io/, plus a doc
-   commit for `sim.rs` (`4862134b`). No module was renamed, no visibility widened, no
+   all-targets). Final layout in "Step 2 layout" below; commits: `affa8d7a` state/, `0aacb85d` environment/, `5b77ed52` mobility/, `e8b3be2b` unit/, `d6ac22d0` military/, `b274a418` urban/, `c3c575d9` finance/, `2f14d8b8` politics/, `00b8292d` science/, `209c424f` agents/, `c954cce1` io/, plus a doc
+   commit for `sim.rs` (`3eb58f58`). No module was renamed, no visibility widened, no
    `#[path]`. Verified: fmt, clippy (workspace and headless), `cargo test --workspace
    --all-targets` and `--doc` (golden save bytes unchanged), and `split-baseline.sh compare`
-   against a release build of `6b437557` (seeds 42, 7, 99, army-combat, air-warfare,
+   against a release build of `3db32a2d` (the tip of `main` with the Civ III Tier 1 & 2 work; the earlier `6b437557` reports went stale) (seeds 42, 7, 99, army-combat, air-warfare,
    nuclear-warfare all identical). `client`, `client_api`, `client_views`, `ui_review`,
    `review` and `presentation` stayed at the root for step 3.
 3. **Extract the read/command client layer as `civcraft-sim-client`** (new first crate cut,
@@ -245,6 +245,10 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 | `science/` | research, military_research |
 | `agents/` (computer players) | ai, advisors, ai_economy, ai_memory, ai_strategy, ai_traits, offense, guards, exploration, workers, settlement_ferries, ferries, leaders |
 | `io/` | save, trace, observation, military_observation, research_observation, lifecycle |
+
+Re-applied on `3db32a2d` after the Civ III Tier 1 & 2 merge: that work added no new file or
+folder at the `sim/` root (the root listing is the same 110 names as before), so the table is
+unchanged; its edits landed inside the moved files.
 
 Stay at the `sim/` root: `commands`, `turn`, `presentation` (+ `presentation/views`), the
 façades and fixtures (`scenario`, `headless`, `drive`, `fixtures`, `review`), the step 3
