@@ -87,6 +87,7 @@ impl Game {
         // Typing a name must not set off the game's own keys.
         if self.overlay == Overlay::Saves {
             let asked = self
+                .shell
                 .save_dialog
                 .as_mut()
                 .and_then(|dialog| dialog.read_keys());
@@ -95,8 +96,8 @@ impl Game {
             }
             return true;
         }
-        if self.save_dialog.is_some() {
-            self.save_dialog = None;
+        if self.shell.save_dialog.is_some() {
+            self.shell.save_dialog = None;
         }
         if self.overlay == Overlay::Intro {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
@@ -349,7 +350,7 @@ impl Game {
         let Some(&(_, dx, dy)) = PANS.iter().find(|(key, ..)| is_key_pressed(*key)) else {
             return false;
         };
-        let step = self.preferences.pan_step();
+        let step = self.shell.preferences.pan_step();
         self.map_camera.position += vec2(dx + dy, dy - dx) * step;
         self.normalize_camera();
         true

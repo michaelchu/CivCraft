@@ -418,17 +418,9 @@ fn next_unit_id(
 
 pub(crate) struct Game {
     pub(crate) sim: ClientSimulation,
+    pub(crate) shell: game_state::Shell,
     minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     religion: government_view::ReligionScreen,
-    toast: game_state::Toast,
-    /// The client's own messages, kept out of the campaign's notifications.
-    notices: game_state::ClientNotices,
-    menu_page: MenuPage,
-    pub(crate) preferences: Preferences,
-    /// What X on the Preferences screen goes back to.
-    preferences_before: Preferences,
-    /// Set for the program's loop to act on.
-    pub(crate) app_request: Option<AppRequest>,
     action_page: usize,
     /// The row picked in "Government Types".
     government_choice: usize,
@@ -445,7 +437,6 @@ pub(crate) struct Game {
     foreign: foreign_list::ForeignScreen,
     standings_page: StandingsPage,
     standings_menu: bool,
-    save_dialog: Option<saves::SaveDialog>,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     pointer: input::PointerState,
@@ -501,6 +492,7 @@ impl Game {
             .unwrap_or(0);
         Self {
             sim,
+            shell: game_state::Shell::starting_after(last_notification_id),
             turn_flow: Default::default(),
             selection: game_state::Selection {
                 unit: selected_unit,
@@ -532,12 +524,6 @@ impl Game {
             unit_audio: Default::default(),
             minimap_cache: Default::default(),
             religion: Default::default(),
-            toast: game_state::Toast::starting_after(last_notification_id),
-            notices: Default::default(),
-            menu_page: MenuPage::Main,
-            preferences: Preferences::default(),
-            preferences_before: Preferences::default(),
-            app_request: None,
             action_page: 0,
             government_choice: 0,
             map_camera: game_state::MapCamera {
@@ -550,7 +536,6 @@ impl Game {
             foreign: Default::default(),
             standings_page: StandingsPage::Score,
             standings_menu: false,
-            save_dialog: None,
             espionage: Default::default(),
             spaceship: Default::default(),
             diplomacy: Default::default(),
@@ -596,7 +581,7 @@ impl Game {
             self.turn_flow.pending_notices.push((message, important));
         } else {
             let after = self.sim.last_notification_id();
-            self.notices.post(after, message, important);
+            self.shell.notices.post(after, message, important);
         }
     }
 
@@ -670,8 +655,11 @@ impl Game {
     pub(super) fn sync_build_preferences(&mut self) {
         self.sim
             .set_human_build_preferences(crate::sim::HumanBuildPreferences {
-                capital_governor_default: self.preferences.is_on(Toggle::CapitalGovernorDefault),
-                repeat_units: self.preferences.is_on(Toggle::RepeatUnits),
+                capital_governor_default: self
+                    .shell
+                    .preferences
+                    .is_on(Toggle::CapitalGovernorDefault),
+                repeat_units: self.shell.preferences.is_on(Toggle::RepeatUnits),
             });
     }
 
@@ -728,7 +716,7 @@ impl Game {
         }
         let has_units = self.sim.selectable_unit_ids_view().next().is_some();
         let had_units = std::mem::replace(&mut self.selection.had_units_to_order, has_units);
-        had_units && !has_units && !self.preferences.is_on(Toggle::AlwaysWait)
+        had_units && !has_units && !self.shell.preferences.is_on(Toggle::AlwaysWait)
     }
 
     /// Where this turn's autosave goes.
@@ -908,7 +896,7 @@ impl Game {
         };
         // What the turn prepared moved by itself; the rest the player ordered.
         let mut events = std::mem::take(&mut self.turn_flow.prepared_events);
-        let preferences = self.preferences;
+        let preferences = self.shell.preferences;
         events.retain(|event| animated(preferences, event, true));
         if !self.turn_busy() {
             let mut incoming = self.sim.take_presentation_event_views();
@@ -982,7 +970,7 @@ impl Game {
             Overlay::Espionage => {
                 return espionage_view::draw_espionage(&self.sim, &self.espionage, assets);
             }
-            Overlay::Menu if self.menu_page == MenuPage::Preferences => {
+            Overlay::Menu if self.shell.menu_page == MenuPage::Preferences => {
                 return self.draw_main_menu(&assets.menu);
             }
             _ => {}
@@ -1022,6 +1010,7 @@ impl Game {
             Overlay::Menu => return self.draw_main_menu(&assets.menu),
             Overlay::Saves => {
                 return self
+                    .shell
                     .save_dialog
                     .as_ref()
                     .map_or_else(Vec::new, |dialog| dialog.draw(&assets.menu));
@@ -1208,7 +1197,8 @@ mod tests {
                 crate::test_support::seeded_map(),
             ));
             if !wait {
-                game.preferences
+                game.shell
+                    .preferences
                     .apply(preferences_screen::Change::Toggle(Toggle::AlwaysWait));
             }
             assert!(!game.turn_ends_itself());
@@ -1276,10 +1266,10 @@ mod tests {
         // The HUD still shows the newest lines and the toast.
         let notifications = game.sim.campaign_notifications_view();
         assert_eq!(
-            game.notices.newest_routine(notifications, 2),
+            game.shell.notices.newest_routine(notifications, 2),
             ["notice 9", "notice 10"]
         );
-        assert_eq!(game.notices.pending_toasts(), ["Save failed."]);
+        assert_eq!(game.shell.notices.pending_toasts(), ["Save failed."]);
     }
 
     #[test]

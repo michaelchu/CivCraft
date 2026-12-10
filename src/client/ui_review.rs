@@ -332,7 +332,7 @@ impl Game {
         };
         *self = Game::from_client_simulation(baseline.fork_for_review());
         set_review_pointer(Some(vec2(-1.0, -1.0)));
-        self.preferences.autosave = false;
+        self.shell.preferences.autosave = false;
         if scene == scenes::WORLD {
             self.sim.review_fixture().reveal_all_tiles();
             self.map_camera.zoom = ZOOMED_OUT;
@@ -506,7 +506,7 @@ impl Game {
                 if scene == scenes::SAVED_GAME {
                     dialog.accept();
                 }
-                self.save_dialog = Some(dialog);
+                self.shell.save_dialog = Some(dialog);
                 self.overlay = Overlay::Saves;
             }
             scenes::UN_OFFER | scenes::UN_BALLOT | scenes::UN_RESULTS => {

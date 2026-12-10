@@ -460,7 +460,7 @@ async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSou
             game.handle_keyboard();
             game.handle_mouse(&buttons);
         }
-        if let Some(client::AppRequest::Quit) = game.app_request.take() {
+        if let Some(client::AppRequest::Quit) = game.shell.app_request.take() {
             return;
         }
         game.update(assets);
@@ -477,8 +477,8 @@ async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSou
         unit_sounds
             .update(
                 sounds,
-                game.preferences.effects().0,
-                game.preferences.effects().1,
+                game.shell.preferences.effects().0,
+                game.shell.preferences.effects().1,
             )
             .await;
         next_frame().await;

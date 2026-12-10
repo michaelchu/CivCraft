@@ -193,7 +193,7 @@ pub async fn run_desktop() {
             }
         }
     };
-    game.preferences = preferences;
+    game.shell.preferences = preferences;
     println!(
         "World seed: {} · map size: {} ({}×{}) · generator: {} · wrap: {} · renderer: Civ III · tileset: {}",
         game.world_seed(),
@@ -223,7 +223,7 @@ pub async fn run_desktop() {
         review::Start::Watched => return,
         review::Start::Gallery(run) => Some(run),
     };
-    let mut saved_preferences = game.preferences;
+    let mut saved_preferences = game.shell.preferences;
     let mut completed_smoke_turns = 0;
     let mut smoke_final_frame_pending = false;
 
@@ -287,7 +287,7 @@ pub async fn run_desktop() {
             game.handle_keyboard();
             game.handle_mouse(&buttons);
         }
-        match game.app_request.take() {
+        match game.shell.app_request.take() {
             Some(client::AppRequest::Quit) => return,
             Some(client::AppRequest::NewGame) => {
                 match client::choose_new_game(&asset_context, mapgen::random_seed()).await {
@@ -309,7 +309,8 @@ pub async fn run_desktop() {
             // The finished game stays if the title screen cannot be shown.
             Some(client::AppRequest::MainMenu) => {
                 let seed = mapgen::random_seed();
-                match client::title_screen(&asset_context, seed, &mut game.preferences).await {
+                match client::title_screen(&asset_context, seed, &mut game.shell.preferences).await
+                {
                     Ok(client::TitleChoice::Exit) => return,
                     Ok(client::TitleChoice::Load(simulation)) => {
                         game.replace_campaign(Game::from_simulation(*simulation));
@@ -339,8 +340,8 @@ pub async fn run_desktop() {
             .update(
                 music_cue.era,
                 music_cue.culture_group,
-                game.preferences.music().0,
-                game.preferences.music().1,
+                game.shell.preferences.music().0,
+                game.shell.preferences.music().1,
             )
             .await;
 
@@ -352,8 +353,8 @@ pub async fn run_desktop() {
         if !automated {
             game.end_turn_if_done();
             // Written once the screen is closed, so X leaves the file alone.
-            if !game.menu_open() && game.preferences != saved_preferences {
-                saved_preferences = game.preferences;
+            if !game.menu_open() && game.shell.preferences != saved_preferences {
+                saved_preferences = game.shell.preferences;
                 if let Err(error) = saved_preferences.save(preferences_path) {
                     game.notify_important(format!("Could not save preferences. {error}"));
                 }
@@ -371,8 +372,8 @@ pub async fn run_desktop() {
         unit_sounds
             .update(
                 sound_requests,
-                game.preferences.effects().0,
-                game.preferences.effects().1,
+                game.shell.preferences.effects().0,
+                game.shell.preferences.effects().1,
             )
             .await;
         if let Some(review) = review.as_mut() {

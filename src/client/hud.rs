@@ -98,15 +98,15 @@ impl Game {
 
     fn draw_messages(&mut self, actions: &mut Vec<(Rect, UiAction)>, available: f32) {
         let notifications = self.sim.campaign_notifications_view();
-        self.toast.refresh(
+        self.shell.toast.refresh(
             notifications,
-            &mut self.notices,
+            &mut self.shell.notices,
             macroquad::time::get_time(),
         );
         let width = (screen_width() * 0.65).min(620.0).min(available);
-        let routine = self.notices.newest_routine(notifications, 2);
-        let toast_visible = self.toast.message().is_some();
-        if let Some(message) = self.toast.message() {
+        let routine = self.shell.notices.newest_routine(notifications, 2);
+        let toast_visible = self.shell.toast.message().is_some();
+        if let Some(message) = self.shell.toast.message() {
             let clipped = fit_text(message, 15.0, width - 16.0);
             let rect = right_aligned(MESSAGE_TOP, measure_cached(&clipped, 15).width + 16.0, 23.0);
             draw_rectangle(

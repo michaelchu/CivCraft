@@ -94,21 +94,21 @@ impl Game {
             UiAction::DismissIntro => self.overlay.close(Overlay::Intro),
             UiAction::ToggleMenu => {
                 self.overlay.toggle(Overlay::Menu);
-                self.menu_page = MenuPage::Main;
+                self.shell.menu_page = MenuPage::Main;
             }
             UiAction::MenuPage(page) => {
                 if page == MenuPage::Preferences {
-                    self.preferences_before = self.preferences;
+                    self.shell.preferences_before = self.shell.preferences;
                 }
                 self.overlay = Overlay::Menu;
-                self.menu_page = page;
+                self.shell.menu_page = page;
             }
             UiAction::Confirmed(request) => {
                 self.overlay.close(Overlay::Menu);
                 if request == AppRequest::Retire {
                     self.sim.apply(Command::Retire);
                 } else {
-                    self.app_request = Some(request);
+                    self.shell.app_request = Some(request);
                 }
             }
             UiAction::SaveGame => self.open_save_dialog(),
@@ -118,10 +118,10 @@ impl Game {
             | UiAction::SavesScroll(_)
             | UiAction::SavesAccept
             | UiAction::SavesCancel => self.use_save_dialog(action),
-            UiAction::Preference(change) => self.preferences.apply(change),
+            UiAction::Preference(change) => self.shell.preferences.apply(change),
             UiAction::ClosePreferences(keep) => {
                 if !keep {
-                    self.preferences = self.preferences_before;
+                    self.shell.preferences = self.shell.preferences_before;
                 }
                 self.overlay.close(Overlay::Menu);
             }
@@ -681,7 +681,7 @@ impl Game {
             UiAction::CloseRanking => {
                 self.overlay.close(Overlay::Ranking);
                 self.ceremonies.ranking_seen = true;
-                self.app_request = Some(AppRequest::MainMenu);
+                self.shell.app_request = Some(AppRequest::MainMenu);
             }
             UiAction::ToggleDemographics => self.overlay.toggle(Overlay::Demographics),
             UiAction::ToggleStandings => {

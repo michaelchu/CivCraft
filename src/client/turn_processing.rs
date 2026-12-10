@@ -44,7 +44,9 @@ impl Game {
             return;
         }
         self.sync_build_preferences();
-        let job = self.sim.begin_background_turn(self.preferences.autosave);
+        let job = self
+            .sim
+            .begin_background_turn(self.shell.preferences.autosave);
         match crate::background::Task::spawn("civcraft-turn", job) {
             Ok(task) => self.turn_flow.background = Some(task),
             Err(error) => self.notify_important(format!("Could not start turn. {error}")),
@@ -116,7 +118,7 @@ impl Game {
         self.queue_city_notices(&before, &after);
         self.ceremonies.city_states = Some(after);
         let built = self.sim.take_built_units();
-        if self.preferences.is_on(Toggle::BuildOrders) {
+        if self.shell.preferences.is_on(Toggle::BuildOrders) {
             self.ceremonies.build_order_cities.extend(built);
         }
         self.flush_pending_notices();
@@ -162,7 +164,7 @@ mod tests {
         let mut game = Game::from_simulation(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
-        game.preferences.autosave = true;
+        game.shell.preferences.autosave = true;
         let turn = game.sim.turn_view();
         let actor = game
             .sim
@@ -182,8 +184,8 @@ mod tests {
         ));
         game.notify_important("Asynchronous save failure");
         // It waits for the turn rather than showing over the frozen map.
-        assert!(game.notices.pending_toasts().is_empty());
-        assert!(game.preferences.music().0);
+        assert!(game.shell.notices.pending_toasts().is_empty());
+        assert!(game.shell.preferences.music().0);
         assert_eq!(game.sim.turn_view(), turn);
         assert_eq!(game.sim.unit_position_view(actor.id), position);
         let mut outcome = game.turn_flow.background.take().unwrap().wait().unwrap();
@@ -210,7 +212,10 @@ mod tests {
         assert_eq!(game.sim.turn_view(), turn + 1);
         assert_eq!(game.turn_flow.prepared_events.len(), 129);
         assert!(game.take_autosave_payload().is_some());
-        assert_eq!(game.notices.pending_toasts(), ["Asynchronous save failure"]);
+        assert_eq!(
+            game.shell.notices.pending_toasts(),
+            ["Asynchronous save failure"]
+        );
         assert!(
             !game
                 .sim

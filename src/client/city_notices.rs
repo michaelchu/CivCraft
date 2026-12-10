@@ -46,7 +46,7 @@ impl Game {
             let was = before.get(id);
             if now.disorder
                 && was.is_none_or(|was| !was.disorder)
-                && self.preferences.is_on(Toggle::DisorderPopup)
+                && self.shell.preferences.is_on(Toggle::DisorderPopup)
             {
                 self.ceremonies
                     .city_notices
@@ -54,7 +54,7 @@ impl Game {
             }
             if let Some(wonder) = now.wonder
                 && was.is_none_or(|was| was.wonder != Some(wonder))
-                && self.preferences.is_on(Toggle::WonderPopup)
+                && self.shell.preferences.is_on(Toggle::WonderPopup)
             {
                 self.ceremonies
                     .city_notices
@@ -182,7 +182,8 @@ mod tests {
     #[test]
     fn the_preferences_silence_their_own_notices() {
         let mut game = game();
-        game.preferences
+        game.shell
+            .preferences
             .apply(crate::client::preferences_screen::Change::Toggle(
                 Toggle::DisorderPopup,
             ));

@@ -1,9 +1,39 @@
 //! Groups of `Game` state that change together.
 
 use super::{
-    Building, PresentationEventView, Vec2, celebration, city_manager, era_splash, turn_processing,
-    unit_sound,
+    AppRequest, Building, MenuPage, Preferences, PresentationEventView, Vec2, celebration,
+    city_manager, era_splash, saves, turn_processing, unit_sound,
 };
+
+/// The application shell: menus, settings, the save dialog, the request the
+/// program's loop acts on, and the client's transient messages.
+pub(crate) struct Shell {
+    pub(super) menu_page: MenuPage,
+    pub(crate) preferences: Preferences,
+    /// What X on the Preferences screen goes back to.
+    pub(super) preferences_before: Preferences,
+    /// Set for the program's loop to act on.
+    pub(crate) app_request: Option<AppRequest>,
+    pub(super) save_dialog: Option<saves::SaveDialog>,
+    pub(super) toast: Toast,
+    /// The client's own messages, kept out of the campaign's notifications.
+    pub(super) notices: ClientNotices,
+}
+
+impl Shell {
+    /// A closed shell whose toasts start after the campaign's newest notification.
+    pub(super) fn starting_after(last_notification_id: u64) -> Self {
+        Self {
+            menu_page: MenuPage::Main,
+            preferences: Preferences::default(),
+            preferences_before: Preferences::default(),
+            app_request: None,
+            save_dialog: None,
+            toast: Toast::starting_after(last_notification_id),
+            notices: ClientNotices::default(),
+        }
+    }
+}
 
 /// Background turn processing and what is waiting on it.
 #[derive(Default)]

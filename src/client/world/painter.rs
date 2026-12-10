@@ -740,6 +740,7 @@ impl<'a> WorldPainter<'a> {
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
         if game
+            .shell
             .preferences
             .is_on(crate::client::preferences_screen::Toggle::TeamDisc)
         {
