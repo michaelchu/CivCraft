@@ -1,6 +1,5 @@
 //! City production selection, progress, and completion rules.
 
-use super::super::{MapWrap, Production};
 use super::{
     BARBARIANS, Building, City, EffectKind, Genus, Simulation, UnitKind, lifecycle, percent_of,
     trace,
@@ -12,6 +11,7 @@ use crate::sim::economy::{
     CityForecast,
     ruleset::{CityEconomySettings, GoldUpkeepStyle},
 };
+use crate::sim::{MapWrap, Production};
 
 impl Simulation {
     fn resolve_city_shield_upkeep(
@@ -192,7 +192,7 @@ impl Simulation {
             return Production::Unit(UnitKind::Warrior);
         };
         if self.is_ai_controlled(owner) {
-            if let Some(choice) = super::super::agents::turn::build_advice(self, &city) {
+            if let Some(choice) = crate::sim::agents::turn::build_advice(self, &city) {
                 return choice.production;
             }
         } else {
@@ -657,10 +657,10 @@ impl City {
 
 #[cfg(test)]
 mod upkeep_tests {
-    use super::super::super::Terrain;
     use super::super::{Government, Tech};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::Terrain;
 
     fn flat_game() -> Simulation {
         let mut game = Simulation::flat_world(Terrain::Grassland);

@@ -1,9 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
+use super::*;
+use crate::sim::{
     Contamination, HUMAN, Resource, Terrain, UnitKind, WorkKind, offset_native_by_map,
 };
-use super::*;
 
 #[test]
 fn equal_yield_future_city_workers_and_reservations_follow_native_city_indices() {

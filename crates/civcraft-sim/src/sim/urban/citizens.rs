@@ -1,6 +1,6 @@
 //! Citizen nationality counts and population changes.
 
-use super::{City, Simulation};
+use crate::sim::{City, Simulation};
 
 impl City {
     pub(crate) fn domestic_citizens(&self) -> i32 {
@@ -152,8 +152,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::HUMAN;
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn capture_preserves_foreign_nationality_cohorts() {

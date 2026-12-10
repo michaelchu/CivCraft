@@ -1,10 +1,10 @@
 //! Core Civ III Conquests culture and victory rules with CivCraft border integration.
 
-use super::action_rules::SimulationRequirementContext;
-use super::{BARBARIANS, City, CultureBuildingAge, Simulation};
 use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Genus};
 use crate::sim::CityId;
+use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{BARBARIANS, City, CultureBuildingAge, Simulation};
 
 fn apply_culture_percent(value: i64, percent: i64) -> i64 {
     value.saturating_mul(100_i64.saturating_add(percent)) / 100
@@ -269,7 +269,7 @@ impl Simulation {
                 city.owner == owner && self.city_culture_score(city) >= CULTURE_VICTORY_CITY_POINTS
             }) {
                 self.finish_game(
-                    super::VictoryKind::Culture,
+                    crate::sim::VictoryKind::Culture,
                     Some(owner),
                     format!(
                         "{} wins a cultural victory with a legendary city.",
@@ -287,7 +287,7 @@ impl Simulation {
         let target = self.culture_empire_target();
         if let Some(winner) = empire_cultural_victory_winner(cultures, target) {
             self.finish_game(
-                super::VictoryKind::Culture,
+                crate::sim::VictoryKind::Culture,
                 Some(winner),
                 format!(
                     "{} wins a cultural victory through cultural dominance.",

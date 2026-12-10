@@ -10,9 +10,9 @@
 //! `9ff184b6eb128ca636c7ad6269e27aa959600006`, with culture from
 //! `common/culture.c::city_culture`.
 
-use super::{City, EffectKind, Simulation, lifecycle, percent_of};
 use crate::rules::Genus;
 use crate::sim::CityId;
+use crate::sim::{City, EffectKind, Simulation, lifecycle, percent_of};
 use std::collections::HashMap;
 
 /// Freeciv server settings that control the city migration pass.
@@ -528,9 +528,9 @@ pub const fn selected_citizen_nationality() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, UnitKind};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Building, UnitKind};
 
     fn base_inputs() -> MigrationScoreInputs {
         MigrationScoreInputs {

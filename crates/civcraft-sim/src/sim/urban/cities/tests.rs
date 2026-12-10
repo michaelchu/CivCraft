@@ -1,12 +1,12 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
-    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
-    guards, offset_native_by_map,
-};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
+use crate::sim::{
+    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
+    guards, offset_native_by_map,
+};
 
 #[test]
 fn lost_worker_assignment_is_replaced_using_production_yields() {

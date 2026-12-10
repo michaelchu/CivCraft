@@ -1,12 +1,12 @@
 //! City founding and settlement-site selection.
 
-use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
-use super::pathfinding::reconstruct_path_to_root;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
+use crate::sim::pathfinding::reconstruct_path_to_root;
 pub(in crate::sim) mod observations;
 
-use super::{City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, trace};
+use crate::sim::{City, EIGHT_WAY_DIRS, Government, Pact, Simulation, Tech, Unit, trace};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct SettlementReservation {
@@ -500,7 +500,7 @@ impl Simulation {
             }
             (traveler.x, traveler.y) = (x, y);
             let remaining =
-                super::movement::remaining_moves_after(cost, founder.moves_left, allowance);
+                crate::sim::movement::remaining_moves_after(cost, founder.moves_left, allowance);
             traveler.moves_left = remaining;
             for (nx, ny, step, direction) in self.settler_land_steps(
                 &traveler,
@@ -644,7 +644,9 @@ impl Simulation {
 
             // The ruleset's citymindist defines how far to expand the
             // forbidden zone from each existing city center.
-            for _ in 1..super::economy::ruleset::CityEconomySettings::campaign().city_min_distance {
+            for _ in
+                1..crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance
+            {
                 next.clear();
                 for &index in &frontier {
                     let (x, y) = self.map_wrap.position(index);

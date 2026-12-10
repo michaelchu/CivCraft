@@ -1,8 +1,8 @@
 //! The City Governor's orders and what it builds, as Civ III defines them.
 
-use super::{Building, CityGovernor, GovernorOrders, Production, Simulation, UnitKind};
 use crate::rules::Genus;
 use crate::sim::CityId;
+use crate::sim::{Building, CityGovernor, GovernorOrders, Production, Simulation, UnitKind};
 
 /// An order on the governor's General page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -543,10 +543,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Terrain};
     use super::*;
     use crate::sim::CityId;
     use crate::sim::HUMAN;
+    use crate::sim::{Command, Terrain};
     use GeneralOrder as G;
     use GovernorSetting::{General, Produce};
     use ProductionKind as K;

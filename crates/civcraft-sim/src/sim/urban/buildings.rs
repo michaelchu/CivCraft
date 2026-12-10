@@ -1,12 +1,13 @@
 //! Building completion, availability, and effects.
 
-use super::{
-    BARBARIANS, Building, City, Government, Production, Resource, Simulation, Tech, Terrain,
-    UnitKind, spaceship, trace,
-};
+use super::spaceship;
 use crate::rules::native::{HurryMethod, LABOR_RULES};
 use crate::rules::{Genus, Requirement};
 use crate::sim::CityId;
+use crate::sim::{
+    BARBARIANS, Building, City, Government, Production, Resource, Simulation, Tech, Terrain,
+    UnitKind, trace,
+};
 
 /// How `government` hurries production: `conquests.biq` GOVT `hurrying`, as
 /// recorded in the native government table.
@@ -587,7 +588,7 @@ impl Simulation {
         granted: Option<Tech>,
     ) -> bool {
         if let Some(obsolete) =
-            super::action_rules::selected_building_is_obsolete(self, city, building, granted)
+            crate::sim::action_rules::selected_building_is_obsolete(self, city, building, granted)
         {
             return obsolete;
         }
@@ -751,8 +752,8 @@ pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize
 
 #[cfg(test)]
 mod tests {
-    use super::super::Command;
     use super::*;
+    use crate::sim::Command;
 
     use crate::sim::HUMAN;
 
@@ -975,8 +976,8 @@ mod tests {
 
 #[cfg(test)]
 mod transaction_tests {
-    use super::super::Command;
     use super::*;
+    use crate::sim::Command;
 
     use crate::sim::HUMAN;
 

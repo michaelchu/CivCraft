@@ -4,7 +4,7 @@
 //! `civ2civ3` set. A stored achievement is keyed by its `name`, so renaming one
 //! would orphan saved progress.
 
-use super::Simulation;
+use crate::sim::Simulation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AchievementKind {
@@ -285,9 +285,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, Command};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Building, Command};
 
     fn achievement(name: &str) -> Achievement {
         *ACHIEVEMENTS

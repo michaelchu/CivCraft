@@ -1,8 +1,8 @@
 //! Player controlled citizen assignments, based on Freeciv's CMA.
 
-use super::{HUMAN, Simulation, trace};
 use crate::sim::CityId;
 use crate::sim::GovernorSettings;
+use crate::sim::{HUMAN, Simulation, trace};
 
 /// Every city governor and production order sheet in the campaign.
 #[derive(Clone, Default)]
@@ -162,9 +162,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Resource, Terrain, UnitKind};
     use super::*;
     use crate::sim::CityId;
+    use crate::sim::{Command, Resource, Terrain, UnitKind};
 
     #[test]
     fn human_founding_enables_governor_and_allows_releasing_control() {
@@ -335,7 +335,7 @@ mod tests {
     /// candidate evaluator rather than trusting it.
     fn governor_score(
         game: &Simulation,
-        city: &super::super::City,
+        city: &crate::sim::City,
         settings: &GovernorSettings,
     ) -> Option<i64> {
         let forecast = game.city_forecast(city);
@@ -357,13 +357,13 @@ mod tests {
     /// remaining citizens; the best score among the arrangements that pass.
     fn brute_force_best(
         game: &Simulation,
-        city: &super::super::City,
+        city: &crate::sim::City,
         tiles: &[(i32, i32)],
         settings: &GovernorSettings,
     ) -> Option<i64> {
         fn walk(
             game: &Simulation,
-            city: &mut super::super::City,
+            city: &mut crate::sim::City,
             tiles: &[(i32, i32)],
             from: usize,
             settings: &GovernorSettings,
@@ -434,11 +434,11 @@ mod tests {
                 _ => None,
             };
         }
-        game.players[HUMAN].government = super::super::Government::MONARCHY;
+        game.players[HUMAN].government = crate::sim::Government::MONARCHY;
         game.cities[0].size = size;
         game.cities[0].buildings.extend([
-            super::super::Building::TEMPLE,
-            super::super::Building::COLOSSEUM,
+            crate::sim::Building::TEMPLE,
+            crate::sim::Building::COLOSSEUM,
         ]);
         game.cities[0].worked_tiles.clear();
         game.cities[0].specialists = [0; 3];
@@ -450,7 +450,7 @@ mod tests {
     /// neighbors, so neither side may work them.
     fn assert_governor_is_optimal(
         game: &Simulation,
-        city: &super::super::City,
+        city: &crate::sim::City,
         occupied: &std::collections::HashSet<(i32, i32)>,
         governor: &GovernorSettings,
         oracle: &GovernorSettings,

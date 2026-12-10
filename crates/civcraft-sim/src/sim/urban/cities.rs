@@ -3,14 +3,14 @@
 use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
+use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 #[cfg(test)]
-use super::MapWrap;
-use super::{
+use crate::sim::MapWrap;
+use crate::sim::{
     BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
     VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
 };
-use crate::rules::engine_rules::ActionId;
-use crate::sim::CityId;
 
 mod production;
 use crate::rules::Genus;
@@ -50,7 +50,7 @@ impl Simulation {
         }
         self.cities.iter().all(|c| {
             self.map_distance(x, y, c.x, c.y)
-                >= super::economy::ruleset::CityEconomySettings::campaign().city_min_distance
+                >= crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance
         })
     }
 
@@ -271,7 +271,7 @@ impl Simulation {
             return;
         };
         let city = self.cities[index].clone();
-        let context = super::action_rules::SimulationRequirementContext::for_city_at(
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
             self,
             &city,
             Some((x, y)),
@@ -542,13 +542,14 @@ impl Simulation {
         // citytools.c tries the conquest technology effect after loot and
         // before transferring the city. The selected C2C3 effect is 100%.
         let city_for_effect = self.cities[city_index].clone();
-        let conquest_tech_pct = super::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            &city_for_effect,
-            Some((x, y)),
-        )
-        .with_unit_preserving_owner(&unit)
-        .effect(EffectKind::ConquestTechPct);
+        let conquest_tech_pct =
+            crate::sim::action_rules::SimulationRequirementContext::for_city_at(
+                self,
+                &city_for_effect,
+                Some((x, y)),
+            )
+            .with_unit_preserving_owner(&unit)
+            .effect(EffectKind::ConquestTechPct);
         if i64::from(self.rand_below(100)) < conquest_tech_pct {
             self.steal_conquest_technology(unit.owner, old_owner);
         }
@@ -757,7 +758,7 @@ impl Simulation {
         city_id: CityId,
         rehome: bool,
     ) {
-        let caps = super::native_unit_rules::get(unit.kind);
+        let caps = crate::sim::native_unit_rules::get(unit.kind);
         let unique_conflict = caps.unique
             && self.units.iter().any(|other| {
                 other.id != unit.id && other.owner == new_owner && other.kind == unit.kind
@@ -902,7 +903,7 @@ impl Simulation {
     }
 
     fn steal_conquest_technology(&mut self, taker: usize, victim: usize) {
-        let settings = *super::research::campaign_research_settings();
+        let settings = *crate::sim::research::campaign_research_settings();
         let eligible = Tech::all()
             .filter(|&tech| {
                 tech.is_researchable_advance()
