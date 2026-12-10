@@ -223,6 +223,7 @@ impl Simulation {
         let mut discovered: Option<Vec<Vec<bool>>> = None;
         let player_count = self.players.len();
         let tile_count = self.tiles.len();
+        debug_assert_eq!(claims.len(), tile_count, "one border claim per tile");
         for (tile_index, claim) in claims.into_iter().enumerate() {
             let tile = &mut self.tiles[tile_index];
             tile.border_city = claim.map(|claim| claim.city_id);
