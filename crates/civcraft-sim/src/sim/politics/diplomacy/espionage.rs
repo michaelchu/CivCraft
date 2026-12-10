@@ -1050,7 +1050,7 @@ fn espionage_test_game_with_map(map: crate::world::GeneratedMap) -> Simulation {
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.cities
         .iter_mut()
-        .filter(|city| city.owner == HUMAN || city.owner == 1)
+        .filter(|city| matches!(city.owner, HUMAN | 1))
         .for_each(|city| city.buildings.push(Building::INTELLIGENCE_AGENCY));
     game.make_diplomatic_contact(HUMAN, 1);
     game.diplomacy

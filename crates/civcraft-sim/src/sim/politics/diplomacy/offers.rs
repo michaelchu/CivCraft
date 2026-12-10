@@ -538,7 +538,7 @@ impl Simulation {
         };
         let after = pact.unwrap_or_else(|| self.pact(a, b));
         if after == Pact::Peace {
-            let proposer = if a == HUMAN { b } else { a };
+            let proposer = if self.is_viewer(a) { b } else { a };
             let recipient = if proposer == a { b } else { a };
             offer.terms = self.technology_exchange_terms(proposer, recipient, after);
         }

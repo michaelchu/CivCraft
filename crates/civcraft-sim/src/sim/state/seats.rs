@@ -100,8 +100,12 @@ mod tests {
 
     /// Ratchet: new sim code should pick a named seat predicate instead of
     /// comparing an owner with `HUMAN`. Lower the ceiling as sites migrate;
-    /// never raise it. See the AD-6 note in docs/ARCHITECTURE_REVIEW_2026-12-10.md.
-    const HUMAN_COMPARISON_CEILING: usize = 67;
+    /// never raise it. The remaining sites are the viewer visibility state
+    /// that belongs to AD-8 (observed_map.rs, borders.rs claim reveal,
+    /// diplomacy/vision.rs, the orders.rs and combat.rs visibility batches,
+    /// the ui_review render-map staging). See the AD-6 note in
+    /// docs/ARCHITECTURE_REVIEW_2026-12-10.md.
+    const HUMAN_COMPARISON_CEILING: usize = 14;
 
     #[test]
     fn owner_comparisons_with_human_do_not_grow() {
