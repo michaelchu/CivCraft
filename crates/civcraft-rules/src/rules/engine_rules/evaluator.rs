@@ -29,14 +29,14 @@ pub enum RequirementEvaluationError {
 }
 
 /// Evaluation cost tier used to pre-sort requirement conjunctions at load time:
-/// 0 = local/government checks (cheapest), 1 = standard checks, 2 = player/world
-/// building scans (most expensive).
+/// 0 = local/government checks (cheapest), 1 = standard checks, 2 = continent,
+/// player and world building scans (most expensive).
 pub(super) fn requirement_cost_tier(requirement: &Requirement) -> u8 {
     match (requirement.kind, requirement.range) {
         (RequirementKind::Gov | RequirementKind::GovFlag, _) | (_, RequirementRange::Local) => 0,
         (
             RequirementKind::Building | RequirementKind::BuildingFlag,
-            RequirementRange::Player | RequirementRange::World,
+            RequirementRange::Continent | RequirementRange::Player | RequirementRange::World,
         ) => 2,
         _ => 1,
     }

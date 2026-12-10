@@ -2207,6 +2207,98 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
     );
 }
 
+/// conquests.biq BLDG "The Great Wall" `gainOnContinent` = Walls (Civilopedia
+/// BLDG_Great_Wall): each of its owner's towns on its continent defends as if
+/// walled, never twice, not across the sea and not after Metallurgy.
+#[test]
+fn great_wall_acts_as_walls_in_towns_on_its_continent() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Ocean);
+    let island = |game: &mut Simulation, xs: std::ops::RangeInclusive<i32>| {
+        for x in xs {
+            for y in 20..=28 {
+                let tile = game.tile_mut(x, y);
+                tile.terrain = Terrain::Grassland;
+                tile.river = false;
+                tile.base = None;
+            }
+        }
+    };
+    island(&mut game, 2..=14);
+    island(&mut game, 20..=30);
+    game.create_city(1, 4, 24);
+    let town = (10, 24);
+    let overseas = (24, 24);
+    game.create_city(1, town.0, town.1);
+    game.create_city(1, overseas.0, overseas.1);
+    let town_index = game.cities.len() - 2;
+    for city in &mut game.cities {
+        city.size = 6;
+    }
+    let bonus = |game: &Simulation, (x, y): (i32, i32)| {
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None)
+    };
+    assert_eq!(bonus(&game, town), 0);
+
+    game.cities[0].buildings.push(Building::GREAT_WALL);
+    assert_eq!(bonus(&game, town), 50);
+    assert_eq!(bonus(&game, (4, 24)), 50);
+    assert_eq!(bonus(&game, overseas), 0, "another continent");
+    // Real walls and the Great Wall's walls are the same walls.
+    game.cities[town_index].buildings.push(Building::CITY_WALLS);
+    assert_eq!(bonus(&game, town), 50);
+    game.cities[town_index].buildings.clear();
+    // Walls only help a town; a City gets its own +50.
+    game.cities[town_index].size = 7;
+    assert_eq!(bonus(&game, town), 50);
+    game.cities[town_index].size = 6;
+    // Not against ships.
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Galley, town.0, town.1, None),
+        0
+    );
+    game.discover(1, Tech::METALLURGY);
+    assert_eq!(bonus(&game, town), 0, "obsolete with Metallurgy");
+}
+
+/// conquests.biq BLDG "The Great Wall" wonder flag `doubleCombatVsBarbarians`
+/// (Civilopedia: "Doubles unit combat values versus Barbarians").
+#[test]
+fn great_wall_doubles_combat_against_barbarians_until_metallurgy() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    for tile in &mut game.tiles {
+        tile.river = false;
+        tile.base = None;
+    }
+    game.create_city(1, 4, 24);
+    let ours = game.make_unit(1, 1, UnitKind::Spearman, 10, 24);
+    let rival = game.make_unit(2, 2, UnitKind::Spearman, 10, 24);
+    let barbarian = game.make_unit(3, super::super::BARBARIANS, UnitKind::Spearman, 11, 24);
+    let powers = |game: &Simulation, attacker: &Unit, defender: &Unit| {
+        let p = game.combat_powers(attacker, defender, defender.x, defender.y);
+        (p.attack_power, p.defense_power)
+    };
+    let (attack, _) = powers(&game, &ours, &barbarian);
+    let (barbarian_attack, defense) = powers(&game, &barbarian, &ours);
+    let against_rival = powers(&game, &ours, &rival);
+
+    game.cities[0].buildings.push(Building::GREAT_WALL);
+    assert_eq!(powers(&game, &ours, &barbarian).0, attack * 2);
+    assert_eq!(powers(&game, &barbarian, &ours).1, defense * 2);
+    // Barbarians gain nothing, and other nations are fought normally.
+    assert_eq!(powers(&game, &barbarian, &ours).0, barbarian_attack);
+    assert_eq!(powers(&game, &ours, &rival), against_rival);
+    game.discover(1, Tech::METALLURGY);
+    assert_eq!(powers(&game, &ours, &barbarian).0, attack);
+    assert_eq!(powers(&game, &barbarian, &ours).1, defense);
+    assert_eq!(powers(&game, &barbarian, &ours).0, barbarian_attack);
+}
+
 #[test]
 fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
     let mut game = Simulation::new(crate::test_support::seeded_map());

@@ -722,13 +722,14 @@ fn city_defenses_use_the_attacking_units_class_with_imported_defender_stats() {
     // Mech Infantry's imported defense is 12, scaled by Civ III's combat
     // power factor of 15, plus Conquests Grassland's +10% (198). C2C3
     // evaluates these defense effects against the
-    // attacking unit class: SAM and Coastal Defense each add 100%; Ground
-    // attackers also receive City Walls / Great Wall (+100%). Civ III has
-    // no city-center fortification stage.
+    // attacking unit class: SAM adds 100%, Coastal Defense 50% against ships
+    // (BIQ Coastal Fortress navalDefenceBonus). Ground attackers face the
+    // town's City Walls (+50%); the Great Wall's walls on the same continent
+    // do not stack with them. Civ III has no city-center fortification stage.
     assert_eq!(defense(&game, UnitKind::Bomber), 396);
     assert_eq!(defense(&game, UnitKind::Helicopter), 396);
-    assert_eq!(defense(&game, UnitKind::Caravel), 396);
-    assert_eq!(defense(&game, UnitKind::Musketman), 396);
+    assert_eq!(defense(&game, UnitKind::Caravel), 297);
+    assert_eq!(defense(&game, UnitKind::Musketman), 297);
     // Cruise Missiles belong to the Aerial Missile class, not Ground, Air,
     // Helicopter, Sea, or Trireme, so no building bonus applies here.
     assert_eq!(defense(&game, UnitKind::CruiseMissile), 198);
