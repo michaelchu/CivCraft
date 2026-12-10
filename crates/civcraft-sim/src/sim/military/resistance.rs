@@ -1,7 +1,7 @@
 //! Civ III resistance: citizens of a captured city who refuse to work until
 //! the garrison puts them down or their civilization makes peace.
 
-use super::{BARBARIANS, City, HUMAN, Simulation, notifications};
+use super::{BARBARIANS, City, Simulation, notifications};
 
 /// The chance that a citizen resists, by their civilization's culture against
 /// the captor's.
@@ -102,7 +102,7 @@ impl Simulation {
             return;
         }
         self.arrange_city_event_workers(id);
-        if owner != HUMAN {
+        if !self.is_viewer(owner) {
             return;
         }
         let text = if left == 0 {
@@ -127,6 +127,7 @@ impl Simulation {
 mod tests {
     use super::super::{Building, Pact, Production, UnitKind};
     use super::*;
+    use crate::sim::HUMAN;
 
     /// A size-`size` rival city just captured by us, with no units left in it.
     fn captured(size: i32) -> (Simulation, usize) {

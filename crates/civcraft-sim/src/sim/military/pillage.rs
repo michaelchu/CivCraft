@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use super::WorkKind;
-use super::{Base, HUMAN, Simulation, Unit};
+use super::{Base, Simulation, Unit};
 use crate::rules::engine_rules::ActionId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -86,7 +86,7 @@ impl Simulation {
             return;
         }
         self.tile_mut(x, y).remove_improvement(target);
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!("Your unit pillaged {}.", target.name()));
         }
     }
@@ -96,6 +96,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Terrain, UnitKind, offset_native_by_map};
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn pillaging_respects_dependencies_city_roads_and_unit_class() {

@@ -2,7 +2,7 @@
 //! combat by killing. See `docs/superpowers/specs/2026-11-17-great-leader-design.md`.
 
 use super::{
-    BARBARIANS, Building, City, HUMAN, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
+    BARBARIANS, Building, City, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
     military_observation, veterancy,
 };
 use crate::rules::Genus;
@@ -170,7 +170,7 @@ impl Simulation {
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == winner_id) {
             unit.created_leader = true;
         }
-        if winner.owner == HUMAN {
+        if self.is_viewer(winner.owner) {
             self.add_event(format!(
                 "A Great Leader has emerged from your victorious {}.",
                 winner.kind.name()
@@ -252,7 +252,7 @@ impl Simulation {
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == leader_id) {
             unit.scientific = true;
         }
-        if owner == HUMAN {
+        if self.is_viewer(owner) {
             self.add_event(format!(
                 "A Scientific Great Leader has emerged in {name} from your discovery of {}.",
                 tech.name()
@@ -341,7 +341,7 @@ impl Simulation {
             self.settle_formed_army(army_id, city_id, leader.moves_left),
             "army exists"
         );
-        if leader.owner == HUMAN {
+        if self.is_viewer(leader.owner) {
             self.add_event("A Great Leader formed an Army.");
         }
         if self.trace.wants::<military_observation::LeaderEvent>() {
@@ -452,6 +452,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, Pact, Production, Terrain, trace};
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::veterancy::selected_veteran_system;
 
     fn elite_level(kind: UnitKind) -> usize {

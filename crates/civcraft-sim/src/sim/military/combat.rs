@@ -1267,14 +1267,14 @@ impl Simulation {
                     unit.moves_left = (old_moves - occupation_cost).max(0);
                 }
             }
-            if attacker_owner == HUMAN || defender_owner == HUMAN {
+            if self.is_viewer(attacker_owner) || self.is_viewer(defender_owner) {
                 self.add_event(format!(
                     "{attacker_name} defeated {defender_name} after {rounds} combat rounds."
                 ));
             }
         } else if att_hp <= 0 {
             self.remove_combat_losses(attacker, defender);
-            if attacker_owner == HUMAN || defender_owner == HUMAN {
+            if self.is_viewer(attacker_owner) || self.is_viewer(defender_owner) {
                 self.add_event(format!(
                     "{defender_name} held the tile against {attacker_name}."
                 ));

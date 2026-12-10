@@ -143,7 +143,7 @@ impl Simulation {
             self.remember_relationship(observer, razer, "city_razed");
         }
         self.refresh_visibility();
-        if former == HUMAN && razer != HUMAN {
+        if self.is_viewer(former) && !self.is_viewer(razer) {
             self.add_contextual_notification(
                 format!("{} burned {name} to the ground.", self.players[razer].name),
                 notifications::NotificationCategory::City,
