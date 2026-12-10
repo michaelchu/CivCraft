@@ -362,12 +362,14 @@ Two items run in parallel and merged into `main`. fmt, clippy (desktop and headl
 
 The split plan was reviewed and rewritten (see [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md)): a baseline and compile-time measurement first, directory grouping, a `civcraft-sim-client` crate for `client_api`/`client_views` (a leaf; `ui_review` stays in core by default), optional sub-states, an explicit AI boundary inside the crate, and a `civcraft-ai` crate only if the measurement shows a payoff. It also records that a separate AI crate needs the turn pipeline and AI state placed so there is no crate cycle.
 
+Split plan step 0 is done (`34900e30`): a save byte-identity test with a golden, `scripts/split-baseline.sh` for before/after report comparison, and build timings. `civcraft-sim` is the critical path (62% of a clean debug build). An AI crate would speed up only edits inside the AI side and slow every core edit slightly (the two crates are a chain), so plan step 6 is skipped; the numbers and method are in the plan's "Step 0 results".
+
 Still open after Batch 6:
 
 - **A1:** the plan's steps 4 (optional sub-states) and 5 (explicit AI boundary), and the `Game` decomposition.
 - **A2:** subsystem folders (plan step 2).
 - **C1 and C2:** `client_views` moves in plan step 3, which also shrinks the crate-wide `allow(dead_code)`; `ui_review` stays in core, so a narrower `cfg_attr` remains.
-- **D9:** the `civcraft-ai` crate (plan step 6), gated on step 0 timings.
+- **D9:** the `civcraft-ai` crate (plan step 6) is skipped on the step 0 measurements; the client leaf crate (plan step 3) is the compile-time win to do first.
 - **B2:** a generic pathfinder is deliberately not planned.
 - **C4:** event-based notices need an owner decision; the `city_screen.rs` cost still reads the raw building cost.
 
