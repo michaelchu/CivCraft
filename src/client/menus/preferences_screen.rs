@@ -44,6 +44,14 @@ pub(crate) struct Preferences {
     repeat_units: bool,
     #[serde(default = "on")]
     team_disc: bool,
+    pop_dropshadow: bool,
+    no_population_warnings: bool,
+    advanced_unit_buttons: bool,
+    show_manual_moves: bool,
+    units_over_cities: bool,
+    animate_friend_moves: bool,
+    cancel_for_friendly: bool,
+    cancel_for_enemy: bool,
 }
 
 fn on() -> bool {
@@ -71,6 +79,14 @@ pub(crate) enum Toggle {
     CapitalGovernorDefault,
     RepeatUnits,
     TeamDisc,
+    PopDropshadow,
+    NoPopulationWarnings,
+    AdvancedUnitButtons,
+    ShowManualMoves,
+    UnitsOverCities,
+    AnimateFriendMoves,
+    CancelForFriendly,
+    CancelForEnemy,
 }
 
 impl Default for Preferences {
@@ -95,6 +111,14 @@ impl Default for Preferences {
             capital_governor_default: false,
             repeat_units: false,
             team_disc: true,
+            pop_dropshadow: true,
+            no_population_warnings: false,
+            advanced_unit_buttons: true,
+            show_manual_moves: true,
+            units_over_cities: true,
+            animate_friend_moves: true,
+            cancel_for_friendly: false,
+            cancel_for_enemy: true,
         }
     }
 }
@@ -147,6 +171,14 @@ impl Preferences {
             Toggle::CapitalGovernorDefault => &mut self.capital_governor_default,
             Toggle::RepeatUnits => &mut self.repeat_units,
             Toggle::TeamDisc => &mut self.team_disc,
+            Toggle::PopDropshadow => &mut self.pop_dropshadow,
+            Toggle::NoPopulationWarnings => &mut self.no_population_warnings,
+            Toggle::AdvancedUnitButtons => &mut self.advanced_unit_buttons,
+            Toggle::ShowManualMoves => &mut self.show_manual_moves,
+            Toggle::UnitsOverCities => &mut self.units_over_cities,
+            Toggle::AnimateFriendMoves => &mut self.animate_friend_moves,
+            Toggle::CancelForFriendly => &mut self.cancel_for_friendly,
+            Toggle::CancelForEnemy => &mut self.cancel_for_enemy,
         }
     }
 
@@ -251,6 +283,14 @@ fn box_change(word: usize) -> Option<Change> {
         2 => Toggle::CapitalGovernorDefault,
         30 => Toggle::RepeatUnits,
         22 => Toggle::TeamDisc,
+        9 => Toggle::PopDropshadow,
+        12 => Toggle::NoPopulationWarnings,
+        14 => Toggle::AdvancedUnitButtons,
+        17 => Toggle::ShowManualMoves,
+        21 => Toggle::UnitsOverCities,
+        26 => Toggle::AnimateFriendMoves,
+        28 => Toggle::CancelForFriendly,
+        29 => Toggle::CancelForEnemy,
         _ => return None,
     };
     Some(Change::Toggle(toggle))
@@ -474,11 +514,19 @@ mod tests {
             box_change(2),
             Some(Change::Toggle(Toggle::CapitalGovernorDefault))
         );
-        // Word 30 is "Always Build Previously Built Unit"; the two Cancel
-        // Orders boxes before it are not built.
+        // Word 30 is "Always Build Previously Built Unit", after the two
+        // Cancel Orders boxes.
         assert_eq!(box_change(30), Some(Change::Toggle(Toggle::RepeatUnits)));
-        assert_eq!(box_change(29), None);
-        assert_eq!(box_change(28), None);
+        assert_eq!(box_change(29), Some(Change::Toggle(Toggle::CancelForEnemy)));
+        assert_eq!(
+            box_change(28),
+            Some(Change::Toggle(Toggle::CancelForFriendly))
+        );
+        // Still unbuilt: the book cursor, tutorial, colour-blind help,
+        // renegotiating deals, following other moves and multiplayer.
+        for word in [4, 5, 8, 11, 13, 15, 16, 18, 19, 20] {
+            assert_eq!(box_change(word), None);
+        }
     }
 
     #[test]

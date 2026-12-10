@@ -338,6 +338,8 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn continue_player_gotos(&mut self) {
+        // Units whose orders a newly seen combat unit stops wait this turn.
+        self.interrupt_human_orders();
         let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<u32>> = BTreeMap::new();
         for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self.unit_by_id(id).filter(|unit| unit.owner == HUMAN) else {
@@ -421,6 +423,10 @@ impl Simulation {
                 break;
             };
             if unit.moves_left <= 0 || result == MoveResult::Fought {
+                break;
+            }
+            // A combat unit seen on the way stops our unit where it stands.
+            if self.is_viewer(unit.owner) && self.interrupt_human_unit(unit_id) {
                 break;
             }
         }

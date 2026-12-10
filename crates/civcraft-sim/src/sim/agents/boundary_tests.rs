@@ -34,6 +34,8 @@ const WORLD_FIELDS: &[&str] = &[
     "built_units_for_human",
     "built_wonders_for_human",
     "built_improvements_for_human",
+    "population_limits_for_human",
+    "order_threats",
     "human_build_preferences",
     "space_race",
     "nation_scores",

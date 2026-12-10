@@ -154,6 +154,8 @@ impl Presentation {
                 build_order_cities: Default::default(),
                 prompts: Default::default(),
                 prompt: Default::default(),
+                population_asked: Default::default(),
+                population_quiet: Default::default(),
                 city_states: None,
             },
             unit_audio: Default::default(),
@@ -233,6 +235,10 @@ pub(super) struct Ceremonies {
     pub(super) prompts: std::collections::VecDeque<super::advisor_prompts::Prompt>,
     /// The open question's answers so far.
     pub(super) prompt: super::advisor_prompts::PromptState,
+    /// The size caps already asked about, so each is asked once, and the
+    /// cities whose answer was "don't ask me again".
+    pub(super) population_asked: std::collections::BTreeSet<(CityId, &'static str)>,
+    pub(super) population_quiet: std::collections::BTreeSet<CityId>,
     /// Each city's state when the last turn ended, to tell what has changed since.
     pub(super) city_states:
         Option<std::collections::BTreeMap<CityId, super::city_notices::CityState>>,

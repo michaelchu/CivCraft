@@ -42,7 +42,7 @@ pub use super::worklist::WORKLIST_LIMIT;
 pub use super::{
     Base, BuiltUnit, BuiltWonder, CityId, Command, Contamination, EspionageMission, EspionageRisk,
     FaithPolicy, Frequency, GeneralOrder, Government, GovernorScopes, GovernorSetting,
-    GovernorSheet, HUMAN, HumanBuildPreferences, Pact, PillageTarget, Production, ProductionKind,
-    Resource, Scope, Terrain, TreatyMap, TreatyOffer, UnitId, UnitKind, UnitState, VictoryKind,
-    VisualEvent, WorkKind, WorklistEdit, year_label,
+    GovernorSheet, HUMAN, HumanBuildPreferences, Pact, PillageTarget, PopulationLimit, Production,
+    ProductionKind, Resource, Scope, Terrain, TreatyMap, TreatyOffer, UnitId, UnitKind, UnitState,
+    VictoryKind, VisualEvent, WorkKind, WorklistEdit, year_label,
 };

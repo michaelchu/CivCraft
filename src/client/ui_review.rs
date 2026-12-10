@@ -117,6 +117,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "research-prompt-list",
     "production-prompt",
     "preferences-scroll-speed",
+    "population-limit-prompt",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -248,6 +249,7 @@ pub(crate) mod scenes {
     pub(crate) const RESEARCH_PROMPT: usize = scene("research-prompt");
     pub(crate) const RESEARCH_PROMPT_LIST: usize = scene("research-prompt-list");
     pub(crate) const PRODUCTION_PROMPT: usize = scene("production-prompt");
+    pub(crate) const POPULATION_LIMIT_PROMPT: usize = scene("population-limit-prompt");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -596,6 +598,22 @@ impl Game {
                 self.ask_first_research();
                 self.open_advisor_prompt();
                 self.presentation.ceremonies.prompt.open = scene == scenes::RESEARCH_PROMPT_LIST;
+                return;
+            }
+            scenes::POPULATION_LIMIT_PROMPT => {
+                // The fixture city is asked about whichever cap building it
+                // still lacks.
+                let city = sources.ids.0;
+                for building in [
+                    crate::rules::Building::AQUEDUCT,
+                    crate::rules::Building::HOSPITAL,
+                ] {
+                    self.queue_prompt(super::advisor_prompts::Prompt::PopulationLimit {
+                        city,
+                        building,
+                    });
+                }
+                self.open_advisor_prompt();
                 return;
             }
             scenes::PRODUCTION_PROMPT => {
