@@ -120,17 +120,7 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "finance",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "finance",
         "GovernorSettings",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "military",
-        "Government",
         "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
@@ -150,11 +140,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "state",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "state",
         "pf_actions",
         "caches holds the movement cache; deferred: invert the caches (B5 follow-up 4)",
     ),
@@ -165,18 +150,8 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "unit",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
-    ),
-    (
-        "unit",
         "ferries",
         "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",
-    ),
-    (
-        "urban",
-        "Government",
-        "shared type defined beside its rules; deferred: move it into state/model (B5 follow-up 2)",
     ),
     (
         "urban",
@@ -647,7 +622,7 @@ fn sim_namespace_globs_are_listed() {
 fn the_folder_scanner_reads_what_it_claims_to() {
     let layout = Layout::load();
     for (name, node) in [
-        ("Government", "politics"),
+        ("TreatyOffer", "politics"),
         ("trace", "events"),
         ("save", "reports"),
         ("observation", "reports"),
@@ -666,16 +641,16 @@ fn the_folder_scanner_reads_what_it_claims_to() {
 // super::ferries::BoatRecord in a comment
 use super::ferries::BoatRecord;
 use super::movement::step;
-const TEXT: &str = \"super::super::Government\";
+const TEXT: &str = \"super::super::TreatyOffer\";
 pub(in crate::sim::agents) fn f() {
-    super::super::Government::Despotism;
-    super::super::super::Government::Anarchy;
+    super::super::TreatyOffer::Despotism;
+    super::super::super::TreatyOffer::Anarchy;
     crate::sim::turn::run();
     crate::sim::agents::turn::build_advice();
     crate::sim::io::observation::read();
     let x: crate::sim::trace::Event;
 }
-use crate::sim::{Government as G, trace::emit, self};
+use crate::sim::{TreatyOffer as G, trace::emit, self};
 #[cfg(test)]
 mod tests {
     use super::super::ferries::Hidden;
@@ -692,12 +667,12 @@ mod tests {
         vec![
             (2, "ferries", "agents"),
             (3, "movement", "mobility"),
-            (6, "Government", "politics"),
+            (6, "TreatyOffer", "politics"),
             (8, "turn", "root"),
             (9, "agents::turn", "agents"),
             (10, "io::observation", "reports"),
             (11, "trace", "events"),
-            (13, "Government", "politics"),
+            (13, "TreatyOffer", "politics"),
             (13, "trace", "events"),
         ]
     );

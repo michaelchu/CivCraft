@@ -49,7 +49,6 @@ pub use diplomacy::{EspionageMission, EspionageRisk, TreatyOffer};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod headless;
-pub use government::Government;
 mod presentation;
 pub use crate::random::GameRng;
 use crate::rules::game_rules::{GameRules, Handicaps};
