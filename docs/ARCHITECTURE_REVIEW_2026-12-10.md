@@ -675,7 +675,7 @@ Locations: [crates/civcraft-sim/src/sim.rs:178-180](../crates/civcraft-sim/src/s
 
 `HUMAN` stays as the viewer-seat constant. The desktop client and civcraft-scenarios keep using it as such.
 
-*What moved.* The composite sites (city-founding governor, governor production and refresh, raze choice, UN vote, move visibility, disease report, game-over check, bombard eligibility) use the matching predicate. Every `== HUMAN` in agents/ and urban/, and the event and notification guards in military/, mobility/, environment/, politics/, finance/, science/ and unit/, use `is_viewer`. All of these are exact substitutions: the golden save and the split-baseline reports are unchanged. The one behavior change is workers.rs: the NULL-target city-request branch and the "end automation" branch now use `is_interactive_viewer`, matching native's `!is_ai(pplayer)` split. An all-AI slot 0 now walks to request tiles like every other AI. A ratchet test in seats.rs caps the remaining non-test owner/`HUMAN` comparisons at 69.
+*What moved.* The composite sites (city-founding governor, governor production and refresh, raze choice, UN vote, move visibility, disease report, game-over check, bombard eligibility) use the matching predicate. Every `== HUMAN` in agents/ and urban/, and the event and notification guards in military/, mobility/, environment/, politics/, finance/, science/ and unit/, use `is_viewer`. All of these are exact substitutions: the golden save and the split-baseline reports are unchanged. The one behavior change is workers.rs: the NULL-target city-request branch and the "end automation" branch now use `is_interactive_viewer`, matching native's `!is_ai(pplayer)` split. An all-AI slot 0 now walks to request tiles like every other AI. A ratchet test in seats.rs caps the remaining non-test owner/`HUMAN` comparisons at 69 (67 after AD-8 pass 1 folded two of them into `mark_known`).
 
 *Deferred.*
 
@@ -690,7 +690,7 @@ Locations: [crates/civcraft-sim/src/sim.rs:178-180](../crates/civcraft-sim/src/s
 
 **Human-only view state is stored on the shared world Tile, duplicating known_by[HUMAN]** — severity med → **med** (confirmed), effort M
 
-Locations: [crates/civcraft-sim/src/sim/state/model/terrain.rs:35-41](../crates/civcraft-sim/src/sim/state/model/terrain.rs#L35), [crates/civcraft-sim/src/sim/environment/observed_map.rs:497-562](../crates/civcraft-sim/src/sim/environment/observed_map.rs#L497), [crates/civcraft-sim/src/sim.rs:12-14](../crates/civcraft-sim/src/sim.rs#L12)
+Locations: [crates/civcraft-sim/src/sim/state/model/terrain.rs:37-44](../crates/civcraft-sim/src/sim/state/model/terrain.rs#L37), [crates/civcraft-sim/src/sim/environment/observed_map.rs:541-631](../crates/civcraft-sim/src/sim/environment/observed_map.rs#L541) (refresh_visibility; line numbers as of AD-8 pass 1), [crates/civcraft-sim/src/sim.rs:12-14](../crates/civcraft-sim/src/sim.rs#L12)
 
 **Evidence.** `Tile` carries `seen`, `visible`, `stealth_visible` and `last_seen_owner` next to `known_by: KnownBy`. `refresh_visibility` writes `tile.known_by.set(owner, true)` and, separately, `if owner == HUMAN { tile.seen = true; }` (observed_map.rs:507-510, 557-561). So `seen` is a second copy of `known_by[HUMAN]` plus the human's live-vision bits, and both are saved. Test and review code sets `tile.seen = true` without touching `known_by` (client_api.rs:846, presentation.rs:562, ui_review/*), so the two can disagree.
 
@@ -699,6 +699,20 @@ Locations: [crates/civcraft-sim/src/sim/state/model/terrain.rs:35-41](../crates/
 **Direction.** As a first step, make `seen` a method (`tile.known_by[HUMAN]`) or assert equality in save validation. Then move `visible`, `stealth_visible` and `last_seen_owner` into `ObservedMap` or a `HumanView` owner, keyed by tile index, next to the existing `VisibilityRefresh`.
 
 **Verifier.** Tile carries seen/visible/stealth_visible/last_seen_owner alongside known_by (terrain.rs:35-41), and none are serde-skipped. observed_map.rs:507-510 and 557-561 write `seen` separately from known_by[HUMAN]. Other production writers set `seen` directly: aviation.rs:357, borders.rs:233, nuclear.rs:590, route_preview.rs:94, client_views. The sim.rs:12-14 doc does claim that per-player observations are kept distinct from live map state. That is a real duplicated source of truth.
+
+**Status (2026-12-10, pass 1): seam landed; storage move deferred.** Done on `wave4/structure` with byte-identical saves (golden 178_427 / 0xb208_693a_9edb_f348 unchanged) and unchanged split-baseline reports.
+
+- [environment/observed_map/human_view.rs](../crates/civcraft-sim/src/sim/environment/observed_map/human_view.rs) is the one seam for human view state: `human_has_seen`, `human_sees`, `human_detects_stealth_at`, `human_last_seen_owner_at` (index and x/y forms), and the writers `clear_human_sight`, `grant_human_sight`, `mark_known`, `remember_human_owner` and `set_human_last_seen_owner`. `mark_known(index, player)` sets `known_by[player]` and, for HUMAN, `seen`; `grant_human_sight` also sets `seen`. No other production code writes `seen`.
+- `Tile::memory_snapshot` / `Tile::is_memory_snapshot` (terrain.rs) hold the per-player memory copy rule (seen, not visible, no stealth sight) that observed_map.rs used to spell out three times.
+- Every production reader and writer in civcraft-sim uses the seam: observed_map.rs, borders.rs, aviation.rs, bombard.rs, diplomacy/vision.rs, presentation.rs, volcanoes.rs, uprisings.rs, religion/spread.rs, zoc.rs, capture.rs, exploration.rs, routes.rs, route_preview.rs, client_views/map.rs and units.rs, fixtures/world.rs. io/save.rs keeps its raw `last_seen_owner` bounds check as the serialization owner.
+- The four fields are `pub(in crate::sim)`. The root client's one reader (a ui_review test) asserts through `RenderTileView`.
+- Tests: `human_seen_matches_known_by_*` (observed_map/tests.rs) check `seen == known_by[HUMAN]` and stealth-implies-sight on the golden campaign shape, a vassal sharing vision and a Recon mission; all hold. The only theoretical divergence, a BARBARIANS revealer whose vision recipients include HUMAN, cannot happen because barbarians cannot enter vassalage. `raw_human_view_fields_stay_behind_the_seam` fails if production sim code outside terrain.rs, human_view.rs and io/save.rs touches the raw fields.
+
+*Deferred.*
+
+1. Pass 2 (mechanical): move the roughly 200 direct field writes in `#[cfg(test)]` modules and sim/ui_review* to fixture helpers (a raw setter where a test needs a divergent state, such as `known_by[HUMAN]` without `seen`), then make the fields private to terrain.rs and human_view.rs.
+2. Pass 3 (save-sensitive, separate review): store `visible`, `stealth_visible` and `last_seen_owner` in an observation-layer `HumanView` keyed by tile index, derive `seen` from `known_by[HUMAN]`, and keep the bytes with a `SavedTile` mirror in io/save/schema.rs and a constant-flag mirror in `ObservedTileStore`. The per-snapshot `last_seen_owner` is never read but is in the save bytes, so it needs a legacy field or a deliberate format bump.
+3. Pass 4 (optional): per-player live sight, so the HUMAN viewer hard-wired in routes, bombard targeting and presentation can be a parameter.
 
 #### AD-5
 
