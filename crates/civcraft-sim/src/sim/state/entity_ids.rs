@@ -1,0 +1,173 @@
+//! Typed persistent identifiers for units and cities (AD-5).
+//!
+//! Unit ids, city ids, religion ids and deal ids are all raw `u32` inside the
+//! campaign model, so one can be passed where another is expected without a
+//! compile error. These newtypes close that gap at the public boundaries
+//! first (`Command`, built-unit reports); the model and save layer still hold
+//! raw `u32` and migrate in later passes.
+//!
+//! Both types are `#[serde(transparent)]`, order and hash exactly like their
+//! raw value, and deliberately have no `From`/`Into`/`PartialEq<u32>` impls:
+//! every crossing to or from a raw id is an explicit `::new` or `.get()`, so
+//! a search for those calls measures how much raw boundary is left.
+
+use std::fmt;
+
+/// The persistent identifier of a unit. Never reused within a campaign.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
+pub struct UnitId(u32);
+
+impl UnitId {
+    /// Wraps a raw unit id read from the model.
+    pub const fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+
+    /// The raw id the model and save layer still store.
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl fmt::Display for UnitId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+/// The persistent identifier of a city. Never reused within a campaign.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
+pub struct CityId(u32);
+
+impl CityId {
+    /// Wraps a raw city id read from the model.
+    pub const fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+
+    /// The raw id the model and save layer still store.
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl fmt::Display for CityId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! These lock the encoding the later model pass relies on: once the ids
+    //! reach saved structs and hashed maps, any drift from `u32` would change
+    //! save bytes or iteration order.
+
+    use super::{CityId, UnitId};
+    use crate::sim::fast_hash::FastHasher;
+    use std::collections::BTreeMap;
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    #[test]
+    fn bincode_encoding_matches_u32() {
+        let same = |typed: Vec<u8>, raw: Vec<u8>| assert_eq!(typed, raw);
+        same(
+            bincode::serialize(&UnitId::new(7)).unwrap(),
+            bincode::serialize(&7u32).unwrap(),
+        );
+        same(
+            bincode::serialize(&Some(CityId::new(9))).unwrap(),
+            bincode::serialize(&Some(9u32)).unwrap(),
+        );
+        same(
+            bincode::serialize(&None::<CityId>).unwrap(),
+            bincode::serialize(&None::<u32>).unwrap(),
+        );
+        let typed: BTreeMap<UnitId, i32> = [(UnitId::new(3), -1), (UnitId::new(1), 4)].into();
+        let raw: BTreeMap<u32, i32> = [(3, -1), (1, 4)].into();
+        same(
+            bincode::serialize(&typed).unwrap(),
+            bincode::serialize(&raw).unwrap(),
+        );
+        let back: UnitId = bincode::deserialize(&bincode::serialize(&42u32).unwrap()).unwrap();
+        assert_eq!(back, UnitId::new(42));
+    }
+
+    #[test]
+    fn json_encoding_matches_u32() {
+        assert_eq!(
+            serde_json::to_string(&UnitId::new(7)).unwrap(),
+            serde_json::to_string(&7u32).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_string(&Some(CityId::new(9))).unwrap(),
+            serde_json::to_string(&Some(9u32)).unwrap()
+        );
+        let typed: BTreeMap<CityId, i32> = [(CityId::new(12), 5), (CityId::new(2), 6)].into();
+        let raw: BTreeMap<u32, i32> = [(12, 5), (2, 6)].into();
+        let typed_json = serde_json::to_string(&typed).unwrap();
+        assert_eq!(typed_json, serde_json::to_string(&raw).unwrap());
+        let back: BTreeMap<CityId, i32> = serde_json::from_str(&typed_json).unwrap();
+        assert_eq!(back, typed);
+    }
+
+    #[test]
+    fn ordering_matches_u32() {
+        let raw = [9u32, 0, 4_000_000_000, 3, 3, 17];
+        let mut typed: Vec<UnitId> = raw.iter().copied().map(UnitId::new).collect();
+        let mut sorted = raw.to_vec();
+        typed.sort();
+        sorted.sort();
+        assert_eq!(
+            typed.into_iter().map(UnitId::get).collect::<Vec<_>>(),
+            sorted
+        );
+        let mut cities: Vec<CityId> = raw.iter().copied().map(CityId::new).collect();
+        cities.sort();
+        assert_eq!(
+            cities.into_iter().map(CityId::get).collect::<Vec<_>>(),
+            sorted
+        );
+    }
+
+    fn hash_with<H: Hasher + Default>(value: impl Hash) -> u64 {
+        let mut hasher = H::default();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    #[test]
+    fn hashing_matches_u32() {
+        for raw in [0u32, 1, 77, u32::MAX] {
+            assert_eq!(
+                hash_with::<FastHasher>(UnitId::new(raw)),
+                hash_with::<FastHasher>(raw)
+            );
+            assert_eq!(
+                hash_with::<FastHasher>(CityId::new(raw)),
+                hash_with::<FastHasher>(raw)
+            );
+            assert_eq!(
+                hash_with::<DefaultHasher>(UnitId::new(raw)),
+                hash_with::<DefaultHasher>(raw)
+            );
+            assert_eq!(
+                hash_with::<DefaultHasher>(CityId::new(raw)),
+                hash_with::<DefaultHasher>(raw)
+            );
+        }
+    }
+
+    #[test]
+    fn display_prints_the_raw_number() {
+        assert_eq!(UnitId::new(31).to_string(), "31");
+        assert_eq!(CityId::new(5).to_string(), "5");
+    }
+}

@@ -6,6 +6,7 @@
 //! `layering_tests.rs`).
 
 pub(in crate::sim) mod caches;
+pub(in crate::sim) mod entity_ids;
 pub(in crate::sim) mod fast_hash;
 pub(in crate::sim) mod goto_orders;
 pub(in crate::sim) mod ids;

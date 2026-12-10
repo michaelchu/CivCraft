@@ -144,6 +144,7 @@ pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
 pub(in crate::sim) use science::research;
 pub(in crate::sim) use state::caches;
+pub use state::entity_ids::{CityId, UnitId};
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;
 pub(in crate::sim) use state::ids;
