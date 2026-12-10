@@ -16,7 +16,7 @@ use super::{
     ui_pointer, vec2,
 };
 use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
-use crate::sim::{DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
+use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
 use std::collections::HashMap;
@@ -174,8 +174,8 @@ fn speaker(owner: usize, view: &DiplomacyMeetingView) -> Speaker {
         us: view.us.clone(),
         power: view.power,
         mood: match view.attitude {
-            "Furious" => 2,
-            "Annoyed" => 1,
+            Attitude::Furious => 2,
+            Attitude::Annoyed => 1,
             _ => 0,
         },
         // Steady through a turn, different from one turn or leader to the next.
@@ -381,7 +381,7 @@ impl Game {
             }
         }
         frame.lines(
-            &format!("{} ({})", view.civ_name, view.attitude),
+            &format!("{} ({})", view.civ_name, view_text::attitude(view.attitude)),
             345.0,
             DARK_INK,
             1,

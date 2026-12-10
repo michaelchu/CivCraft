@@ -1,7 +1,7 @@
 use super::super::super::Terrain;
 use super::super::{VassalKind, VassalTerms};
 use super::*;
-use crate::sim::client_views::DealItem;
+use crate::sim::client_views::{Attitude, DealItem};
 use crate::sim::commands::Command;
 use crate::sim::diplomacy::war_planning_game;
 
@@ -522,7 +522,7 @@ fn meeting_lists_spare_resources_only_between_connected_capitals() {
     assert_eq!(view.sides[0].luxuries, [Resource::Wine]);
     assert!(view.sides[0].strategics.is_empty());
     assert!(view.sides[1].luxuries.is_empty());
-    assert_eq!(view.attitude, "Gracious");
+    assert_eq!(view.attitude, Attitude::Gracious);
     assert_eq!(view.others, [1]);
 
     for (x, y) in route_between_capitals(&game) {

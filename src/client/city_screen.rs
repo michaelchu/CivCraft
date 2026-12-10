@@ -8,6 +8,7 @@ use super::list_state::visible_page;
 use super::map_overlays::draw_health_segments;
 use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
+use super::view_text;
 use super::{
     Assets, BLACK, Building, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode,
     Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line,
@@ -822,7 +823,7 @@ impl Game {
             }
             let hit = Rect::new(origin.x + icon_left, origin.y + top, 21.0, 19.0);
             if hit.contains(ui_pointer()) {
-                draw_city_tip(luxury.name, hit);
+                draw_city_tip(view_text::luxury_name(luxury.resource), hit);
             }
         }
         text("RELIGION", 162.0, 624.0, 13.0, DARK_INK);

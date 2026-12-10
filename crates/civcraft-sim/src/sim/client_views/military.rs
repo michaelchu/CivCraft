@@ -34,7 +34,7 @@ pub struct MilitaryView {
     /// `None` when the government supports any number of units.
     pub free_units: Option<i64>,
     pub support_cost: i32,
-    pub leader: Option<&'static str>,
+    pub leader: Option<super::LeaderRole>,
     pub era: usize,
 }
 
@@ -101,9 +101,9 @@ impl Simulation {
                 .find(|unit| unit.owner == owner && unit.kind == UnitKind::Leader)
                 .map(|unit| {
                     if unit.scientific {
-                        "Scientific Leader"
+                        super::LeaderRole::Scientific
                     } else {
-                        "Great Leader"
+                        super::LeaderRole::Great
                     }
                 }),
             era: self.advisor_era(owner),

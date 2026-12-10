@@ -2,7 +2,8 @@
 //! the simulation's views return.
 
 use crate::sim::{
-    BestCity, CityGrowth, CityProduction, ClientSimulation, DealItem, TileFeature, TileInfoView,
+    Attitude, BestCity, CityGrowth, CityProduction, ClientSimulation, DealItem, LeaderRole,
+    Resource, TileFeature, TileInfoView, TreatyWorker, UnitKind,
 };
 
 pub(super) fn deal_item(item: &DealItem) -> String {
@@ -31,6 +32,47 @@ pub(super) fn worker_name(sim: &ClientSimulation, unit: u32) -> String {
         || "Unavailable worker".to_owned(),
         |(kind, x, y)| format!("{} ({x}, {y})", kind.name()),
     )
+}
+
+/// Their feeling toward us, in Civ III's words.
+pub(super) fn attitude(attitude: Attitude) -> &'static str {
+    match attitude {
+        Attitude::Furious => "Furious",
+        Attitude::Annoyed => "Annoyed",
+        Attitude::Cautious => "Cautious",
+        Attitude::Polite => "Polite",
+        Attitude::Gracious => "Gracious",
+    }
+}
+
+/// A worker offered in a treaty: its kind and tile.
+pub(super) fn treaty_worker(worker: &TreatyWorker) -> String {
+    format!("{} ({}, {})", worker.kind.name(), worker.x, worker.y)
+}
+
+/// A unit's name; a Scientific Leader is named for what it does.
+pub(super) fn unit_label(kind: UnitKind, scientific: bool) -> &'static str {
+    if scientific {
+        "Scientific Leader"
+    } else {
+        kind.name()
+    }
+}
+
+/// The Leader an army can call on.
+pub(super) fn leader_role(role: LeaderRole) -> &'static str {
+    match role {
+        LeaderRole::Great => "Great Leader",
+        LeaderRole::Scientific => "Scientific Leader",
+    }
+}
+
+/// A luxury as the city screen names it.
+pub(super) fn luxury_name(resource: Resource) -> &'static str {
+    match resource {
+        Resource::Spice => "Spices",
+        other => other.name(),
+    }
 }
 
 pub(super) fn growth_label(growth: CityGrowth) -> String {
@@ -96,11 +138,84 @@ pub(super) fn best_city(city: Option<&BestCity>, with_nation: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Production, Simulation};
+    use crate::sim::Production;
+    use crate::sim::Simulation;
     use civcraft_rules::world::{Resource, Terrain};
 
     fn client() -> ClientSimulation {
         ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()))
+    }
+
+    #[test]
+    fn attitudes_have_civ_iii_words() {
+        let words = [
+            Attitude::Furious,
+            Attitude::Annoyed,
+            Attitude::Cautious,
+            Attitude::Polite,
+            Attitude::Gracious,
+        ]
+        .map(attitude);
+        assert_eq!(
+            words,
+            ["Furious", "Annoyed", "Cautious", "Polite", "Gracious"]
+        );
+    }
+
+    #[test]
+    fn love_buckets_into_attitudes() {
+        for (love, expected) in [
+            (-501, Attitude::Furious),
+            (-500, Attitude::Annoyed),
+            (-101, Attitude::Annoyed),
+            (-100, Attitude::Cautious),
+            (0, Attitude::Cautious),
+            (100, Attitude::Cautious),
+            (101, Attitude::Polite),
+            (500, Attitude::Polite),
+            (501, Attitude::Gracious),
+        ] {
+            assert_eq!(Attitude::from_love(love), expected, "love {love}");
+        }
+    }
+
+    #[test]
+    fn treaty_workers_name_their_kind_and_tile() {
+        let worker = TreatyWorker {
+            id: 7,
+            kind: UnitKind::Worker,
+            x: 3,
+            y: -2,
+        };
+        assert_eq!(
+            treaty_worker(&worker),
+            format!("{} (3, -2)", UnitKind::Worker.name())
+        );
+    }
+
+    #[test]
+    fn units_and_leaders_have_their_labels() {
+        assert_eq!(unit_label(UnitKind::Worker, false), UnitKind::Worker.name());
+        assert_eq!(unit_label(UnitKind::Leader, false), UnitKind::Leader.name());
+        assert_eq!(unit_label(UnitKind::Leader, true), "Scientific Leader");
+        assert_eq!(leader_role(LeaderRole::Great), "Great Leader");
+        assert_eq!(leader_role(LeaderRole::Scientific), "Scientific Leader");
+    }
+
+    #[test]
+    fn luxuries_are_named_for_the_city_screen() {
+        assert_eq!(luxury_name(Resource::Spice), "Spices");
+        for resource in [
+            Resource::Wine,
+            Resource::Furs,
+            Resource::Dyes,
+            Resource::Incense,
+            Resource::Ivory,
+            Resource::Silk,
+            Resource::Gems,
+        ] {
+            assert_eq!(luxury_name(resource), resource.name());
+        }
     }
 
     #[test]

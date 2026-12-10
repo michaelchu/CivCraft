@@ -115,21 +115,20 @@ impl Simulation {
         let marketplace = city.has_building(Building::MARKETPLACE);
         let faces = |count| crate::sim::economy::luxury_faces(count, marketplace);
         let luxuries = [
-            (Resource::Wine, "Wine"),
-            (Resource::Furs, "Furs"),
-            (Resource::Dyes, "Dyes"),
-            (Resource::Incense, "Incense"),
-            (Resource::Spice, "Spices"),
-            (Resource::Ivory, "Ivory"),
-            (Resource::Silk, "Silk"),
-            (Resource::Gems, "Gems"),
+            Resource::Wine,
+            Resource::Furs,
+            Resource::Dyes,
+            Resource::Incense,
+            Resource::Spice,
+            Resource::Ivory,
+            Resource::Silk,
+            Resource::Gems,
         ]
         .into_iter()
-        .filter(|(resource, _)| self.resource_connected_to_city(city, *resource))
+        .filter(|&resource| self.resource_connected_to_city(city, resource))
         .zip(1..)
-        .map(|((resource, name), nth)| super::CityLuxury {
+        .map(|(resource, nth)| super::CityLuxury {
             resource,
-            name,
             // An import is not on the network's own tiles.
             copies: copies
                 .iter()
@@ -211,9 +210,9 @@ mod city_luxury_tests {
                 .unwrap()
                 .luxuries
                 .iter()
-                .map(|luxury| (luxury.resource, luxury.name, luxury.copies, luxury.faces))
+                .map(|luxury| (luxury.resource, luxury.copies, luxury.faces))
                 .collect::<Vec<_>>(),
-            vec![(Resource::Wine, "Wine", 1, 1)]
+            vec![(Resource::Wine, 1, 1)]
         );
         sim.tile_mut(x, y).owner = Some(1);
         assert!(sim.city_manager_view(city_id).unwrap().luxuries.is_empty());

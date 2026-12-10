@@ -3,8 +3,8 @@
 use super::super::diplomacy::Concessions;
 use super::super::{HUMAN, Simulation, UnitKind};
 use super::{
-    DealItem, DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact, TreatyOffer,
-    TreatySideView,
+    Attitude, DealItem, DealView, DiplomacyMeetingView, DiplomacyRivalView, Nation, Pact,
+    TreatyOffer, TreatySideView, TreatyWorker,
 };
 
 impl Simulation {
@@ -48,8 +48,11 @@ impl Simulation {
                     .treaty_trade_workers(side, other)
                     .into_iter()
                     .filter_map(|id| {
-                        self.unit_by_id(id).map(|unit| {
-                            (id, format!("{} ({}, {})", unit.kind.name(), unit.x, unit.y))
+                        self.unit_by_id(id).map(|unit| TreatyWorker {
+                            id,
+                            kind: unit.kind,
+                            x: unit.x,
+                            y: unit.y,
                         })
                     })
                     .collect(),
@@ -90,7 +93,7 @@ impl Simulation {
             civilization_id: leader.civilization_id.clone(),
             leader_name: leader.leader_name(),
             civ_name: leader.name.clone(),
-            attitude: self.attitude_word(owner),
+            attitude: self.attitude_toward_human(owner),
             can_cancel_pact: pact != Pact::War && !self.diplomacy.same_vassal_group(HUMAN, owner),
             can_release: self.vassal_master(owner) == Some(HUMAN),
             can_protect: {
@@ -158,20 +161,14 @@ impl Simulation {
         }
     }
 
-    fn attitude_word(&self, owner: usize) -> &'static str {
+    fn attitude_toward_human(&self, owner: usize) -> Attitude {
         // Their side of the relationship, in tenths of attitude points.
         let love = self
             .diplomacy
             .relations
             .get(&Self::relation_key(HUMAN, owner))
             .map_or(0, |relation| relation.trust[1] / 10);
-        match love {
-            ..-500 => "Furious",
-            -500..-100 => "Annoyed",
-            -100..=100 => "Cautious",
-            101..=500 => "Polite",
-            _ => "Gracious",
-        }
+        Attitude::from_love(love)
     }
 
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
