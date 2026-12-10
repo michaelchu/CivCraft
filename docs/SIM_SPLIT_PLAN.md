@@ -550,8 +550,8 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 | `io/` | save, trace, observation, military_observation, research_observation, lifecycle |
 
 Because a module moves with its child folder, combat execution (`movement/combat.rs`, a child
-of `movement`) now lives under `mobility/`, not `military/`; only `combat_rules` is in
-`military/`.
+of `movement`) first landed under `mobility/`, not `military/`. ORG-3 (wave 3) later moved it
+to `military/combat.rs`, next to `combat_rules`.
 
 Re-applied on `3db32a2d` after the Civ III Tier 1 & 2 merge: that work added no new file or
 folder at the `sim/` root (the root listing is the same 110 names as before), so the table is

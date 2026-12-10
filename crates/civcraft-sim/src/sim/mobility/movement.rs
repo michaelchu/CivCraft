@@ -3,8 +3,9 @@
 //! This module is the shared rules layer for direct moves and automated goto
 //! execution. It validates map adjacency and terrain/ownership constraints,
 //! spends movement points, updates unit positions, and invokes combat or
-//! boarding logic when a step encounters another object. Child modules isolate
-//! activity progress, combat consequences, path execution, and cargo handling.
+//! boarding logic when a step encounters another object (combat resolution
+//! lives in `military::combat`). Child modules isolate activity progress, path
+//! execution, and cargo handling.
 //!
 //! Movement costs and available movement must stay consistent with pathfinding
 //! and UI previews. Turn phase ordering can restore or consume movement at
@@ -21,7 +22,6 @@ use std::collections::BTreeMap;
 type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
 
 mod activities;
-mod combat;
 mod routes;
 mod sentry;
 mod transports;
@@ -700,7 +700,7 @@ impl Simulation {
         })
     }
 
-    fn class_can_occupy_city(&self, kind: UnitKind) -> bool {
+    pub(in crate::sim) fn class_can_occupy_city(&self, kind: UnitKind) -> bool {
         MovementRules::campaign_unit_movement_data(kind)
             .1
             .can_occupy_city
@@ -801,7 +801,7 @@ impl Simulation {
             })
     }
 
-    fn unit_projects_zoc(kind: UnitKind) -> bool {
+    pub(in crate::sim) fn unit_projects_zoc(kind: UnitKind) -> bool {
         Self::unit_class_uses_zoc(kind) && !super::native_unit_rules::get(kind).has_no_zoc
     }
 

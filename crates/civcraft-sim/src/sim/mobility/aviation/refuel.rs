@@ -229,8 +229,12 @@ mod tests {
         for (file, source) in [
             ("aviation.rs", include_str!("../aviation.rs")),
             ("aviation/aircraft_ai.rs", include_str!("aircraft_ai.rs")),
+            ("aviation/bombard.rs", include_str!("bombard.rs")),
             ("fuel_paths.rs", include_str!("../fuel_paths.rs")),
-            ("movement/combat.rs", include_str!("../movement/combat.rs")),
+            (
+                "military/combat.rs",
+                include_str!("../../military/combat.rs"),
+            ),
             (
                 "agents/ai/planning.rs",
                 include_str!("../../agents/ai/planning.rs"),
