@@ -131,7 +131,7 @@ impl Simulation {
         };
         let tile = self.tile(sx, sy);
         let sea = tile.terrain.is_water();
-        let seen = tile.visible;
+        let seen = self.human_sees_at(sx, sy);
         if sea {
             if !self.tiles.iter().enumerate().any(|(index, tile)| {
                 let (tx, ty) = self.map_wrap.position(index);

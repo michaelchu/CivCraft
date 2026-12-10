@@ -263,9 +263,8 @@ impl Simulation {
             .contains(&HUMAN)
         {
             for (tx, ty) in patch {
-                let tile = self.tile_mut(tx, ty);
-                tile.seen = true;
-                tile.visible = true;
+                let index = self.map_wrap.index(tx, ty);
+                self.grant_human_sight(index, false);
             }
         }
         if let Some(live) = self.units.iter_mut().find(|candidate| candidate.id == id) {

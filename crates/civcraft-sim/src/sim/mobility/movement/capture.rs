@@ -207,7 +207,7 @@ impl Simulation {
         actor.moves_left > 0
             && self.units.iter().any(|target| {
                 target.owner != actor.owner
-                    && self.tile(target.x, target.y).visible
+                    && self.human_sees_at(target.x, target.y)
                     && self.can_capture_units_at(actor, target.x, target.y)
             })
     }

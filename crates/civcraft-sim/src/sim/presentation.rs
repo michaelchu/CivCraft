@@ -292,7 +292,7 @@ impl Simulation {
         // a city. Ordinary movement still observes stealth/cargo visibility.
         let observable = match &event {
             VisualEvent::Celebration { .. } => true,
-            VisualEvent::Eruption { x, y } => self.tile(*x, *y).visible,
+            VisualEvent::Eruption { x, y } => self.human_sees_at(*x, *y),
             VisualEvent::Move { unit, to, .. } => {
                 let mut observed = unit.clone();
                 (observed.x, observed.y) = *to;
@@ -320,11 +320,11 @@ impl Simulation {
                 shot.attacker.owner == HUMAN
                     || shot.city.as_ref().is_some_and(|city| city.owner == HUMAN)
                     || self.tile(x, y).owner == Some(HUMAN)
-                    || (self.tile(x, y).visible && self.unit_visible_to_human(&shot.attacker))
+                    || (self.human_sees_at(x, y) && self.unit_visible_to_human(&shot.attacker))
             }
             VisualEvent::AirMission(mission) => {
-                let target_visible = self.tile(mission.to.0, mission.to.1).visible;
-                let origin_visible = self.tile(mission.from.0, mission.from.1).visible;
+                let target_visible = self.human_sees_at(mission.to.0, mission.to.1);
+                let origin_visible = self.human_sees_at(mission.from.0, mission.from.1);
                 let human_involved = mission.aircraft.owner == HUMAN
                     || self
                         .city_at(mission.to.0, mission.to.1)

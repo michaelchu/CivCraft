@@ -242,7 +242,7 @@ impl Simulation {
         y: i32,
     ) -> bool {
         (if unit.owner == HUMAN {
-            self.tile(x, y).visible
+            self.human_sees_at(x, y)
         } else {
             self.tile(x, y).known_by[unit.owner]
         }) && self.bombard_target_available_for_order(unit, x, y)
@@ -255,7 +255,7 @@ impl Simulation {
         y: i32,
     ) -> bool {
         (if unit.owner == HUMAN {
-            self.tile(x, y).visible
+            self.human_sees_at(x, y)
         } else {
             self.tile(x, y).known_by[unit.owner]
         }) && self.can_precision_bomb_tile(unit, x, y)
@@ -266,7 +266,7 @@ impl Simulation {
             || !(0..self.map_wrap.width()).contains(&x)
             || !(0..self.map_wrap.height()).contains(&y)
             || !(if unit.owner == HUMAN {
-                self.tile(x, y).visible
+                self.human_sees_at(x, y)
             } else {
                 self.tile(x, y).known_by[unit.owner]
             })

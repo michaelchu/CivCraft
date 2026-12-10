@@ -188,17 +188,16 @@ impl Simulation {
                 if best[ni] <= (spent, steps + 1) {
                     continue;
                 }
-                let dest = self.tile(nx, ny);
-                let source = self.tile(cx, cy);
                 let remembered = observed.then(|| self.observed_route_tile(nx, ny)).flatten();
                 let cost = if observed {
                     self.observed_move_cost_with_profile(&step_unit, nx, ny, remembered, &profile)
                 } else {
                     self.movement_cost_with_profile(&step_unit, nx, ny, &profile)
                 };
-                let fallback = (cost.is_none() && goal_tiles[ni] && (!observed || dest.visible))
-                    .then(|| self.terminal_boarding_cost(unit, unit, nx, ny, &profile))
-                    .flatten();
+                let fallback =
+                    (cost.is_none() && goal_tiles[ni] && (!observed || self.human_sees_at(nx, ny)))
+                        .then(|| self.terminal_boarding_cost(unit, unit, nx, ny, &profile))
+                        .flatten();
                 let terminal_fallback = fallback.is_some();
                 let cost = cost.or(fallback);
                 let Some(cost) = cost else {
@@ -252,7 +251,7 @@ impl Simulation {
                     }
                 }
                 if !enemy_block
-                    && (!observed || (remembered.is_some() && source.seen))
+                    && (!observed || (remembered.is_some() && self.human_has_seen_at(cx, cy)))
                     && self.zone_blocks_route(unit, (cx, cy), (nx, ny), observed)
                 {
                     continue;

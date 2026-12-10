@@ -567,7 +567,7 @@ impl Simulation {
             if self.map_distance(x, y, enemy.x, enemy.y) != 1
                 || !self.at_war(unit.owner, enemy.owner)
                 || enemy.kind.stats().attack <= 0
-                || (!self.players[unit.owner].ai && !self.tile(enemy.x, enemy.y).visible)
+                || (!self.players[unit.owner].ai && !self.human_sees_at(enemy.x, enemy.y))
                 || !self.pf_physical_attack(enemy, unit.kind, x, y)
                 || (has_untransported
                     && !self.any_unit_at(x, y, |target| {
