@@ -44,6 +44,43 @@ impl ReviewFixture<'_> {
         set(0, 3, |tile| tile.base = Some(Base::Airbase));
     }
 
+    /// A second city of ours two tiles east of `city`, working a tile the
+    /// two cities share, so `city`'s screen shows Civ III's dark border on a
+    /// tile another city is working. Returns that shared tile.
+    pub fn shared_city_tiles(&mut self, city: u32) -> (i32, i32) {
+        let sim = &mut *self.0;
+        let (cx, cy) = sim.city_by_id(city).map(|c| (c.x, c.y)).unwrap();
+        // Two native columns east: just outside the radius, which reaches
+        // only one tile along the city's own row.
+        let (nx, ny) = (cx + 2, cy);
+        let shared = sim
+            .map_city_radius_at(cx, cy)
+            .find_map(|(dx, dy, x, y)| ((dx, dy) == (3, -1)).then_some((x, y)))
+            .expect("the radius reaches the tile between the cities");
+        sim.units.retain(|unit| (unit.x, unit.y) != (nx, ny));
+        for at in [(nx, ny), shared] {
+            let tile = sim.tile_mut(at.0, at.1);
+            tile.terrain = Terrain::Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+            tile.hut = false;
+            tile.owner = Some(HUMAN);
+        }
+        sim.create_city(HUMAN, nx, ny);
+        let neighbor = sim.cities.last_mut().unwrap();
+        assert_eq!((neighbor.x, neighbor.y), (nx, ny), "neighbor city founded");
+        neighbor.name = "Antium".into();
+        neighbor.size = 1;
+        neighbor.specialists = [0, 0, 0];
+        neighbor.worked_tiles = vec![shared];
+        let reviewed = sim.cities.iter_mut().find(|c| c.id == city).unwrap();
+        if let Some(index) = reviewed.worked_tiles.iter().position(|&at| at == shared) {
+            reviewed.worked_tiles.remove(index);
+            *reviewed.entertainers_mut() += 1;
+        }
+        sim.tile_mut(shared.0, shared.1).owner = Some(HUMAN);
+        shared
+    }
+
     /// A city of ours that disease has just struck.
     pub fn outbreak(&mut self) {
         self.sprite_gaps();

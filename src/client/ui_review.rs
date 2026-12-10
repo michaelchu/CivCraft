@@ -111,6 +111,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "celebration",
     "era-splash",
     "wonder-splash",
+    "city-shared-tiles",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -237,6 +238,7 @@ pub(crate) mod scenes {
     pub(crate) const CELEBRATION: usize = scene("celebration");
     pub(crate) const ERA_SPLASH: usize = scene("era-splash");
     pub(crate) const WONDER_SPLASH: usize = scene("wonder-splash");
+    pub(crate) const CITY_SHARED_TILES: usize = scene("city-shared-tiles");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -392,6 +394,10 @@ impl Game {
             scenes::CITY_UNITS | scenes::CITY_BUILDINGS | scenes::CITY_TILES | scenes::WORKLIST => {
                 self.play.selection.city = Some(city);
                 self.play.city_panel.worklist_page = (scene == scenes::WORKLIST).then_some(0);
+            }
+            scenes::CITY_SHARED_TILES => {
+                self.sim.review_fixture().shared_city_tiles(city);
+                self.play.selection.city = Some(city);
             }
             scenes::RELIGION => {
                 self.sim.review_fixture().religion(city);

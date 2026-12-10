@@ -72,12 +72,14 @@ const ESPIONAGE: usize = scene("espionage");
 const CELEBRATION: usize = scene("celebration");
 const ERA_SPLASH: usize = scene("era-splash");
 const WONDER_SPLASH: usize = scene("wonder-splash");
+const CITY_SHARED_TILES: usize = scene("city-shared-tiles");
 
 /// Scenes and the handler that drives each of them.
 const STEPS: &[(&[usize], StepFn)] = &[
     (&[ESPIONAGE], Game::review_espionage),
     (&[ERA_SPLASH], Game::review_era_splash),
     (&[WONDER_SPLASH], Game::review_wonder_splash),
+    (&[CITY_SHARED_TILES], Game::review_city_shared_tiles),
     (&[CELEBRATION], Game::review_celebration),
     (&[ARMY_LOADED], Game::review_loaded_army),
     (&[LEADER_FORM_ARMY], Game::review_form_army),
@@ -221,6 +223,48 @@ impl Game {
             sequence.check("splash_closed", self.screens.overlay == Overlay::None)?;
         }
         Ok(phase == 6)
+    }
+
+    /// A neighbouring city works a tile inside the reviewed city's radius:
+    /// that tile is marked as worked elsewhere and left out of the white
+    /// workable outline, while the city's own and free tiles stay inside it.
+    fn review_city_shared_tiles(
+        &mut self,
+        step: Step<'_>,
+        sequence: &mut UiReviewSequence,
+    ) -> StepResult {
+        let Step { phase, .. } = step;
+        if phase == 6 {
+            let city_id = self.play.selection.city.ok_or("city_screen_open")?;
+            let view = self
+                .sim
+                .city_manager_view(city_id)
+                .ok_or("reviewed_city_exists")?;
+            let shared: Vec<_> = view
+                .map_tiles
+                .iter()
+                .filter(|tile| tile.worked_elsewhere)
+                .collect();
+            sequence.check("one_tile_worked_elsewhere", shared.len() == 1)?;
+            sequence.check(
+                "worked_elsewhere_outside_workable_area",
+                shared.iter().all(|tile| !tile.workable && !tile.worked),
+            )?;
+            sequence.check(
+                "city_tile_inside_workable_area",
+                view.map_tiles
+                    .iter()
+                    .any(|tile| tile.is_city && tile.workable),
+            )?;
+            sequence.check(
+                "free_tiles_remain_workable",
+                view.map_tiles
+                    .iter()
+                    .any(|tile| !tile.is_city && !tile.worked && tile.workable),
+            )?;
+        }
+        // Checks only: nothing is clicked, so there is no next page.
+        Ok(false)
     }
 
     fn review_celebration(
@@ -1242,8 +1286,8 @@ mod tests {
         registered.sort_unstable();
         let mut expected: Vec<usize> = [
             vec![
-                72, 98, 99, 97, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29, 30,
-                26,
+                72, 98, 99, 100, 97, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29,
+                30, 26,
             ],
             (34..=36).collect(),
             vec![31, 32, 57, 58, 19, 20, 48],

@@ -52,23 +52,22 @@ fn workable_area_outline(tiles: impl IntoIterator<Item = (i32, i32)>) -> Vec<Til
         .collect()
 }
 
-/// Civ III's dark double border on a tile another city is working: a dark
-/// edge with a lighter line just inside it.
+/// Civ III's double border on a tile another city is working: two thin dark
+/// lines with a light line between them, running just inside the tile edge.
 fn draw_worked_elsewhere_border(layout: &CityMapLayout, center: Vec2) {
-    draw_diamond_lines(
-        center,
-        layout.tile_w,
-        layout.tile_h,
-        2.0,
-        Color::from_rgba(28, 22, 14, 230),
-    );
-    draw_diamond_lines(
-        center,
-        layout.tile_w - 8.0,
-        layout.tile_h - 4.0,
-        1.0,
-        Color::from_rgba(196, 170, 112, 220),
-    );
+    const DARK: Color = Color::new(0.24, 0.13, 0.12, 0.95);
+    const LIGHT: Color = Color::new(0.92, 0.89, 0.82, 0.95);
+    // Moving a 2:1 diamond's edges in by `d` pixels shrinks its width by
+    // 2·√5·d and its height by √5·d.
+    for (inset, color) in [(0.5, DARK), (2.0, LIGHT), (3.5, DARK)] {
+        draw_diamond_lines(
+            center,
+            layout.tile_w - 2.0 * 5f32.sqrt() * inset,
+            layout.tile_h - 5f32.sqrt() * inset,
+            1.0,
+            color,
+        );
+    }
 }
 
 /// A row of food, shields and trade on a worked tile.
@@ -102,23 +101,14 @@ impl Game {
             interactive: false,
         };
         let tiles = view.tiles(self.sim.map_wrap());
-        let worked_elsewhere: std::collections::HashSet<(i32, i32)> = city
-            .map_tiles
-            .iter()
-            .filter(|tile| tile.worked_elsewhere)
-            .map(|tile| (tile.x, tile.y))
-            .collect();
         world::WorldPainter::new(self, assets).draw_view(
             assets,
             view,
             || {
                 // Cover the entire terrain underlay, including the fog fringe.
                 // Fog masks this optional city-ownership emphasis afterward.
-                // Tiles another city is working are shaded the same way.
                 for &(x, y, center) in &tiles {
-                    if self.sim.territory_geometry_owner_view(x, y) != Some(city.owner)
-                        || worked_elsewhere.contains(&(x, y))
-                    {
+                    if self.sim.territory_geometry_owner_view(x, y) != Some(city.owner) {
                         draw_diamond(
                             center,
                             layout.tile_w,

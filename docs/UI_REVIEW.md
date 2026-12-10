@@ -239,6 +239,12 @@ only unit focus changes. Idle garrisons are hidden, focused units draw above
 the city in a final focus layer. The original Amplio2 selection ring animates
 at 6 Hz during gameplay and holds frame zero for deterministic gallery captures.
 
+`--ui-scene city-shared-tiles` founds Antium two tiles east of the review city
+and has it work a tile the two cities share, then opens the review city's
+screen. That tile gets Civ III's dark double border and sits outside
+the white workable-area outline; the checks confirm exactly one tile is marked
+as worked elsewhere and that the city tile and free tiles stay workable.
+
 
 ## City and unit presentation
 

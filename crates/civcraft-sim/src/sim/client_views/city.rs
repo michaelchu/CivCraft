@@ -90,8 +90,8 @@ pub struct CityMapTileView {
     /// Inside the city's workable area: its own tile, a worked tile, or a
     /// tile the city could put a citizen on right now.
     pub workable: bool,
-    /// Another city is working this tile; Civ III shades it and draws a dark
-    /// border, and it lies outside the workable area until that city frees it.
+    /// Another city is working this tile; Civ III draws a dark double
+    /// border on it, and it lies outside the workable area until that city frees it.
     pub worked_elsewhere: bool,
     pub can_assign: bool,
     pub yields: (i32, i32, i32),
