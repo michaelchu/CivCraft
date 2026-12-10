@@ -799,3 +799,66 @@ fn corrupt_air_threat_memory_is_rejected_by_loader() {
         );
     }
 }
+
+/// FNV-1a 64-bit, inlined so the golden needs no hashing dependency.
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn byte_stability_campaign() -> Simulation {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(1, 20, 20);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    for _ in 0..8 {
+        game.simulate_turn();
+    }
+    // `load_campaign` clears every goto order (they are written but never
+    // restored), so a live campaign's first decode + encode would drop those
+    // bytes. Clear them here so the test measures layout stability only.
+    game.goto_orders.cancel_all();
+    game
+}
+
+/// Encoded bytes of the campaign above. Regenerate only when a save-layout
+/// change is deliberate (new or reordered saved fields, a rule change that
+/// alters the first 8 turns, or a `seeded_map` change): run
+/// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
+/// copy the printed length and hash into the constants below, and say in the
+/// commit why the layout changed. A pure code move must never need this.
+const GOLDEN_SAVE_LEN: usize = 178_202;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x4d1e_ef8f_bdf4_5572;
+
+#[test]
+fn save_round_trip_re_encodes_to_identical_bytes() {
+    let game = byte_stability_campaign();
+    // The scenario must actually exercise AI, diplomacy and notifications.
+    assert!(game.turn >= 8);
+    assert!(!game.diplomacy.relations.is_empty());
+    assert!(!game.notifications.is_empty());
+    let first = game.encode_campaign().unwrap();
+    let path = temporary_save("save-bytes");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    let second = loaded.encode_campaign().unwrap();
+    assert!(first == second, "decode + re-encode changed the save bytes");
+    assert_eq!(first, byte_stability_campaign().encode_campaign().unwrap());
+}
+
+#[test]
+fn save_bytes_match_golden() {
+    let bytes = byte_stability_campaign().encode_campaign().unwrap();
+    let hash = fnv1a64(&bytes);
+    println!(
+        "GOLDEN_SAVE_LEN = {}; GOLDEN_SAVE_FNV1A64 = {hash:#018x};",
+        bytes.len()
+    );
+    assert_eq!(
+        (bytes.len(), hash),
+        (GOLDEN_SAVE_LEN, GOLDEN_SAVE_FNV1A64),
+        "encoded save layout changed; see the comment on GOLDEN_SAVE_LEN"
+    );
+}

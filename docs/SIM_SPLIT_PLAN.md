@@ -55,6 +55,76 @@ Payoff is also modest: even a perfect cut leaves core at about 90k lines. The wi
 AI edit would not rebuild core and the two crates would compile in parallel. That has to be
 measured (step 0) before paying for blockers 1–4.
 
+## Step 0 results
+
+Measured 2026-12-09 at fc3e0ab6, macOS, 10 cores, stable cargo 1.100.0, `--offline`, separate
+`CARGO_TARGET_DIR`. Method: `cargo build --workspace [--release] --timings` from an empty
+target dir; then for each case append one statement to an existing function body (a
+`black_box` call, so the file's function bodies really change), time the build, revert with
+`git checkout`, rebuild, repeat (two runs each).
+
+**Safety nets.** Two byte tests (`save_round_trip_re_encodes_to_identical_bytes`,
+`save_bytes_match_golden`; golden = 178,202 bytes, FNV-1a 0x4d1eef8fbdf45572; regeneration
+steps are in the test comment) and `scripts/split-baseline.sh` (two runs of one commit
+compare identical: sidecars byte-identical, main JSON identical except `run.elapsed_seconds`,
+`run.git_commit` and `run.working_tree_dirty`). Finding while writing the byte test:
+`load_campaign` clears all goto orders, so a live campaign's first decode and re-encode drops
+those bytes (the test clears them first); later round trips are stable.
+
+**Clean builds (workspace).**
+
+| profile | wall | `civcraft-sim` | after it |
+| --- | --- | --- | --- |
+| debug | 34 s | 21.1 s (62%; starts at 12.7 s, nothing else runs beside it except mapgen) | scenarios 1.8, headless 4.2, root 3.9 |
+| release | 62 s | 34.1 s (55%; starts at 6.7 s) | scenarios 4.3, headless 6.7, root 10.2, `headless_sim` bin 21 s |
+
+Other crates: `civcraft-rules` 3.1 s debug / 5.7 s release, `civcraft-mapgen` 1.4 / 1.6 s. So
+`civcraft-sim` is the critical path in both profiles; everything downstream waits on it.
+
+**Incremental rebuilds, debug** (seconds, runs 1 / 2; the first run after a revert is the
+slower one):
+
+| edit | `cargo build` (root) | `cargo test --no-run -p civcraft-sim` | `cargo build -p civcraft-sim` |
+| --- | --- | --- | --- |
+| `sim/movement.rs` (deep) | 13.7 / 7.9 | 20.3 / 10.8 | 12.9 / 7.6 |
+| `sim/ai/hunter.rs` (AI) | 13.9 / 13.1 | 19.8 / 18.9 | 12.9 / 12.1 |
+| `civcraft-rules/src/lib.rs`, added `pub fn` | 1.9 | 2.0 | n/a |
+
+The rules edit is cheap because rustc's incremental cache reuses everything in sim and
+downstream (a new unused item changes no body); it is not a fair comparison for a rules edit
+that changes types. A deep sim edit and an AI sim edit cost about the same, 8-14 s for the
+app and 11-20 s for the test binary, i.e. roughly 40-65% of a clean sim build. **Release has
+no incremental compilation:** any sim edit rebuilds `civcraft-sim` and then the 21 s
+`headless_sim` codegen, about 54 s whichever file is touched (movement.rs 53.9 s, hunter.rs
+53.8 s).
+
+**Estimate for an AI crate.** AI-side code is about 12-24k of 114k lines (11-21%).
+- *AI edit:* only the AI crate recompiles. Even at the generous 21% share and assuming cost
+  scales with lines, a 13 s debug rebuild drops to about 3-5 s (saves 8-10 s, about 65%);
+  the test binary of the AI crate similar. Release: sim's 34 s becomes roughly 7 s for the
+  AI crate, but the 21 s bin codegen remains, so about 54 s to about 27-30 s (about 45%).
+  The scaling assumption is not measured and incremental work scales worse than linearly, so
+  treat these as upper bounds.
+- *Core edit (the majority of edits, since 79-89% of the code stays there):* the AI crate
+  depends on core, so it rebuilds after core every time. Edits get slightly slower (a few
+  seconds in debug, 7 s in release) because core can no longer overlap with AI code, and
+  only the metadata-pipelined start of the AI crate recovers part of that.
+- No parallel win: the two crates are a chain, not siblings. The earlier hope that they
+  "compile in parallel" does not hold (AI needs core).
+- *Client crate* (`client_api`, `client_views`, about 5k lines, 4%): an edit there would
+  recompile only that crate (about 0.5 s by line share) instead of all of sim (8-14 s in
+  debug), saving most of a rebuild for edits that touch that layer. Edits elsewhere in sim
+  get no slower in any way that matters, because the client crate is a leaf compiled after
+  sim. It is far cheaper to do (step 3, no back edges) than the AI cut.
+
+**Recommendation.** Skip step 6 (the `civcraft-ai` crate): the saving is real only for edits
+that stay inside the AI side, while every core edit pays slightly more and blockers 1-4
+(turn cycle, `AiState` in saves, clone-based previews, public API surface) stay expensive.
+Keep steps 2, 3 and 5 as maintainability work; step 3 (client leaf crate) is the cheapest
+compile-time win and is worth doing first. Reconsider step 6 only if AI-tuning work becomes a
+large share of edits: re-measure then with a real AI-crate prototype (all numbers above for
+the AI crate are estimates, not measurements).
+
 ## Steps (each one behavior-neutral)
 
 **Acceptance for every step:** `cargo fmt --all -- --check`; `cargo clippy --workspace
@@ -65,13 +135,12 @@ measured (step 0) before paying for blockers 1–4.
 pre-step reports except file names and elapsed times. One seed is not enough: random-stream
 order differs by seed.
 
-0. **Baseline and payoff check (before any move).**
-   - Save the reference reports above from a clean `main` build; add a save round-trip
-     **byte** test (`save/tests.rs` has semantic round trips, not byte identity) so field
-     moves are provably layout-neutral.
-   - Run `cargo build --timings` and a touch-one-file rebuild of `civcraft-sim`. If sim
-     is not on the critical path or an incremental edit is already fast, drop step 6 and keep
-     the rest as maintainability work. Record the numbers here.
+0. **Done (2026-12-09): baseline and payoff check.** Results in "Step 0 results" below.
+   - Reference reports: `scripts/split-baseline.sh generate DIR` on a clean `main`, then
+     `scripts/split-baseline.sh compare BASELINE DIR` after each step.
+   - Save layout: `save_round_trip_re_encodes_to_identical_bytes` and
+     `save_bytes_match_golden` in `save/tests.rs`.
+   - Payoff check: recommendation is to **skip step 6** (numbers below).
 1. **Done: root cleanup.** `sim.rs` holds only module wiring, the struct, its constructor
    and accessors; the combat-odds and start-shuffle RNG helpers moved to `combat_rules` and
    `random_state`.
