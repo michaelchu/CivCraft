@@ -6,6 +6,7 @@ use super::hud::button_state;
 use super::list_state::{last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
+use super::view_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
@@ -129,7 +130,7 @@ impl Game {
             Some(leader) => {
                 let palette = self.sim.player_team_palette_view(HUMAN);
                 draw_small_unit(assets, "Leader", palette, at(669.0, 160.0));
-                centred(leader, at(669.0, 197.0), 15, INK);
+                centred(view_text::leader_role(leader), at(669.0, 197.0), 15, INK);
             }
             None => centred("None", at(669.0, 170.0), 15, INK),
         }

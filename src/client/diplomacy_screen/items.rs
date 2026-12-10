@@ -1,5 +1,6 @@
 //! What each column of the diplomacy screen offers to put on the table.
 
+use crate::client::view_text;
 use crate::sim::{
     Concessions, DiplomacyMeetingView, Resource, TreatyMap, TreatyOffer, VassalTerms,
 };
@@ -112,8 +113,13 @@ pub(super) fn groups(
     let workers = own
         .workers
         .iter()
-        .filter(|(unit, _)| !terms.workers().contains(unit))
-        .map(|(unit, name)| (name.clone(), put(terms.add_worker(*unit))))
+        .filter(|worker| !terms.workers().contains(&worker.id))
+        .map(|worker| {
+            (
+                view_text::treaty_worker(worker),
+                put(terms.add_worker(worker.id)),
+            )
+        })
         .collect();
 
     let resources = |all: &[Resource]| {
@@ -185,7 +191,7 @@ pub(super) fn groups(
 mod tests {
     use super::*;
     use crate::rules::Tech;
-    use crate::sim::Pact;
+    use crate::sim::{Attitude, Pact};
     use civcraft_sim::review::TreatySideView;
 
     fn side(gold: i32, spare_income: i32) -> TreatySideView {
@@ -216,7 +222,7 @@ mod tests {
             civilization_id: None,
             leader_name: "Leader".to_owned(),
             civ_name: "Them".to_owned(),
-            attitude: "Cautious",
+            attitude: Attitude::Cautious,
             can_cancel_pact: false,
             can_release: false,
             alliance_targets: Vec::new(),

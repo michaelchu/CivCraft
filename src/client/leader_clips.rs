@@ -6,6 +6,7 @@ use super::flc::{Flic, decode_flic};
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::{FilterMode, Image, Texture2D, Vec2, WHITE, draw_texture};
+use crate::sim::Attitude;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -64,13 +65,13 @@ fn clip_names(civilization: &str, era: usize) -> Vec<String> {
 }
 
 /// Where along the clip an attitude shows: 0 pleased, 1 furious.
-pub(super) fn mood_position(attitude: &str) -> f32 {
+pub(super) fn mood_position(attitude: Attitude) -> f32 {
     match attitude {
-        "Gracious" => 0.0,
-        "Polite" => 0.25,
-        "Annoyed" => 0.75,
-        "Furious" => 1.0,
-        _ => 0.5,
+        Attitude::Gracious => 0.0,
+        Attitude::Polite => 0.25,
+        Attitude::Cautious => 0.5,
+        Attitude::Annoyed => 0.75,
+        Attitude::Furious => 1.0,
     }
 }
 
@@ -211,7 +212,14 @@ mod tests {
 
     #[test]
     fn a_worse_mood_sits_further_along_the_clip() {
-        let places = ["Gracious", "Polite", "Cautious", "Annoyed", "Furious"].map(mood_position);
+        let places = [
+            Attitude::Gracious,
+            Attitude::Polite,
+            Attitude::Cautious,
+            Attitude::Annoyed,
+            Attitude::Furious,
+        ]
+        .map(mood_position);
         assert_eq!(places, [0.0, 0.25, 0.5, 0.75, 1.0]);
     }
 

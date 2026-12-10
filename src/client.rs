@@ -787,7 +787,10 @@ impl Game {
             && let Some(view) = self.sim.unit_action_view(id)
             && self.sim.apply(Command::Sentry(id))
         {
-            self.notify(format!("{} is now on sentry duty.", view.unit_name));
+            self.notify(format!(
+                "{} is now on sentry duty.",
+                view_text::unit_label(view.unit_kind, view.scientific)
+            ));
             self.select_next_unit();
         }
     }

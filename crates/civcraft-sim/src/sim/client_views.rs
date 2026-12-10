@@ -187,8 +187,8 @@ pub struct DiplomacyMeetingView {
     pub civilization_id: Option<String>,
     pub leader_name: String,
     pub civ_name: String,
-    /// How they feel about us, in Civ III's words.
-    pub attitude: &'static str,
+    /// How they feel about us.
+    pub attitude: Attitude,
     /// Their age, which dresses the leader: 0 ancient to 3 modern.
     pub era_index: usize,
     pub can_cancel_pact: bool,
@@ -216,6 +216,45 @@ pub struct Nation {
     pub name: String,
     pub noun: String,
     pub adjective: String,
+}
+
+/// How a leader feels about the human, from their side of the relationship.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attitude {
+    Furious,
+    Annoyed,
+    Cautious,
+    Polite,
+    Gracious,
+}
+
+impl Attitude {
+    /// The bucket for their side of the relationship, in tenths of attitude points.
+    pub fn from_love(love: i32) -> Self {
+        match love {
+            ..-500 => Self::Furious,
+            -500..-100 => Self::Annoyed,
+            -100..=100 => Self::Cautious,
+            101..=500 => Self::Polite,
+            _ => Self::Gracious,
+        }
+    }
+}
+
+/// Which kind of Leader a nation has available.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaderRole {
+    Great,
+    Scientific,
+}
+
+/// A worker one side could hand over in a treaty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreatyWorker {
+    pub id: u32,
+    pub kind: UnitKind,
+    pub x: i32,
+    pub y: i32,
 }
 
 /// One term of a running deal, as the client words it.
@@ -250,7 +289,7 @@ pub struct TreatySideView {
     pub strategics: Vec<Resource>,
     /// Whether this side could grant Right of Passage now.
     pub can_grant_passage: bool,
-    pub workers: Vec<(u32, String)>,
+    pub workers: Vec<TreatyWorker>,
     /// Civilizations this side could introduce to the other.
     pub contacts: Vec<(usize, String)>,
     /// Civilizations this side could promise to stop trading with.
@@ -281,7 +320,9 @@ pub struct SpaceRaceRowView {
 
 #[derive(Clone)]
 pub struct UnitActionView {
-    pub unit_name: &'static str,
+    pub unit_kind: UnitKind,
+    /// A Leader that rushes Great Wonders instead of fighting.
+    pub scientific: bool,
     pub owner: usize,
     pub x: i32,
     pub y: i32,
@@ -382,7 +423,6 @@ pub struct RenderTileView {
 #[derive(Clone)]
 pub struct CityLuxury {
     pub resource: Resource,
-    pub name: &'static str,
     pub copies: i32,
     /// Citizens this one adds, which grows down the list with a Marketplace.
     pub faces: i32,
