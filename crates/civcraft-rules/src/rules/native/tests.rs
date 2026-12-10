@@ -512,3 +512,37 @@ fn governments_follow_the_civ3_biq_records() {
         );
     }
 }
+
+/// City-size levels and food consumption follow the conquests.biq RULE record.
+#[test]
+fn city_economy_follows_the_civ3_biq_rule_record() {
+    let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/civ3_rule_records.json"
+    ))
+    .unwrap();
+    assert_eq!(records.len(), 1);
+    let rule = &records[0];
+    let int = |field: &str| rule[field].as_i64().unwrap() as i32;
+    let city = &economy().city;
+    assert_eq!(city.town_max_size, int("max_city1_size"));
+    assert_eq!(city.city_max_size, int("max_city2_size"));
+    assert_eq!(city.food_cost, int("food_consumption_per_citizen"));
+    // We Love the King Day needs the RULE minimum population.
+    assert_eq!(city.celebrate_size_limit, int("wltkd_minimum_pop"));
+    // One granary entry per Town and City size plus the Metropolis entry; the
+    // food box steps up exactly when the city reaches a new size level.
+    assert_eq!(
+        city.granary_food_initial.len() as i32,
+        city.city_max_size + 1
+    );
+    let level = |size: i32| (size > city.town_max_size) as i32 + (size > city.city_max_size) as i32;
+    for size in 2..=city.city_max_size + 2 {
+        assert_eq!(
+            city.granary_food(size) > city.granary_food(size - 1),
+            level(size) != level(size - 1),
+            "size {size}"
+        );
+    }
+    assert_eq!(city.granary_food(0), 0);
+    assert_eq!(city.granary_food(40), city.granary_food(13));
+}

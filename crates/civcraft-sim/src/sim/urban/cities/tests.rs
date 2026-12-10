@@ -813,6 +813,57 @@ fn civ3_city_size_caps_follow_aqueduct_hospital_and_fresh_water() {
     assert_eq!(game.city_size_limit(&game.cities[0]), 12);
 }
 
+/// The default build list asks for an Aqueduct once a town is at its size
+/// cap. The old `size >= 7` trigger could never fire: a dry town stops at 6.
+#[test]
+fn default_production_wants_an_aqueduct_at_the_town_size_cap() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.cities.clear();
+    game.create_city(HUMAN, 10, 20);
+    dry_city_site(&mut game, 10, 20);
+    game.discover(HUMAN, Tech::CONSTRUCTION);
+    let id = game.cities[0].id;
+    game.cities[0].buildings.extend([
+        Building::TEMPLE,
+        Building::GRANARY,
+        Building::LIBRARY,
+        Building::MARKETPLACE,
+    ]);
+    game.cities[0].size = 5;
+    assert_ne!(
+        game.choose_ai_production(HUMAN, id),
+        Production::Building(Building::AQUEDUCT)
+    );
+    game.cities[0].size = game.city_size_limit(&game.cities[0]);
+    assert_eq!(game.cities[0].size, 6);
+    assert_eq!(
+        game.choose_ai_production(HUMAN, id),
+        Production::Building(Building::AQUEDUCT)
+    );
+}
+
+/// `growth_box` reads the native granary table, whose Town, City and
+/// Metropolis steps follow RULE `maxCity1Size` and `maxCity2Size`.
+#[test]
+fn growth_box_follows_the_native_granary_table() {
+    let economy = &crate::rules::native::economy().city;
+    for size in 1..=20 {
+        assert_eq!(
+            Simulation::growth_box(size),
+            economy.granary_food(size),
+            "size {size}"
+        );
+    }
+    let town = economy.town_max_size;
+    let city = economy.city_max_size;
+    assert!(Simulation::growth_box(town) < Simulation::growth_box(town + 1));
+    assert_eq!(
+        Simulation::growth_box(town + 1),
+        Simulation::growth_box(city)
+    );
+    assert!(Simulation::growth_box(city) < Simulation::growth_box(city + 1));
+}
+
 #[test]
 fn ordinary_food_surplus_grows_city_and_food_deficit_shrinks_it() {
     let mut growing = Simulation::flat_world(Terrain::Mountains);
