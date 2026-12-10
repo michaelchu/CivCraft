@@ -31,7 +31,8 @@ macro_rules! scenario {
                 world: RuntimeWorld::Custom,
                 setup: |m| setup(m, Case::$case),
             },
-        );
+        )
+        .turns(1);
     };
 }
 scenario!(SHARED, "religion-diplomacy-shared", Shared);

@@ -28,7 +28,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup,
     },
-);
+)
+.turns(DEADLINE);
 
 pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
     "space-industrial-loss",
@@ -38,7 +39,8 @@ pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: setup_industrial_loss,
     },
-);
+)
+.turns(RECOVERY_DEADLINE);
 
 pub fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (game, audit) = campaign(map);

@@ -39,7 +39,8 @@ pub(super) const REINFORCED: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: setup_reinforced,
     },
-);
+)
+.turns(75);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (game, audit) = campaign(map);

@@ -38,7 +38,8 @@ pub(super) const LAND_CLAIMS: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: setup_land_claims,
     },
-);
+)
+.turns(2);
 
 pub(super) const CITY_LOSS: Scenario = Scenario::new(
     "border-city-loss",

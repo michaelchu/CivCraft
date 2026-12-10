@@ -79,7 +79,7 @@ clips are read. The unlettered base-game file is the leader's own age.
 These follow the screen, not a sprite task. See
 [CIV3_UI_OPEN_ITEMS.md](CIV3_UI_OPEN_ITEMS.md). The ranking and end-of-game
 screens are now built: all of `RankView` is loaded, and `VictoryScreen` apart
-from `popup_textbubble`. The wonder splash is built too (`src/client/wonder_splash.rs`):
+from `popup_textbubble`. The wonder splash is built too (`src/client/screens/wonder_splash.rs`):
 40 of the 41 `Wonder Splash` files are used, every picture `PediaIcons.txt` names under
 `#WON_SPLASH_BLDG_` plus `wonderBackground`. Conquests' `War Council.pcx` is named by
 no entry and no building.

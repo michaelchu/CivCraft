@@ -16,10 +16,11 @@
 //! view, layers, fog and projection), `advisors` (advisor tabs and lists),
 //! `reports` (event popups), `menus` (title, main menu, new game,
 //! preferences, saves), `screens` (city, diplomacy, espionage, government,
-//! research, spaceship and score screens), `resources` (asset cache, media,
-//! tileset, FLC, font, script text and leader clips) and `sound`. Each group
-//! file re-globs this module, and this file re-exports each grouped module,
-//! so `super::x` and `crate::client::x` paths are unchanged. Still flat here
+//! research, spaceship and score screens, and the era and wonder splashes),
+//! `resources` (asset cache, media, tileset, FLC, font, script text and
+//! leader clips) and `sound`. Each group file re-globs this module, and this
+//! file re-exports each grouped module, so `super::x` and `crate::client::x`
+//! paths are unchanged. Still flat here
 //! are the game controller (`actions`, `autosave`, `turn_processing`,
 //! `game_state`, `input`, `modes`, `popups`, `unit_actions`, `unit_text`,
 //! `view_text`) and `hud`, `presentation`, `ui` and `ui_review`.
@@ -77,7 +78,6 @@ mod reports;
 pub(in crate::client) use reports::celebration;
 mod game_state;
 mod menus;
-mod wonder_splash;
 pub(in crate::client) use menus::main_menu;
 pub(in crate::client) use menus::new_game;
 pub(in crate::client) use menus::new_game_art;
@@ -101,6 +101,7 @@ pub(in crate::client) use screens::research_view;
 pub(in crate::client) use screens::spaceship_view;
 pub(in crate::client) use screens::standings;
 pub(in crate::client) use screens::verdict;
+pub(in crate::client) use screens::wonder_splash;
 use standings::StandingsPage;
 mod hud;
 mod input;

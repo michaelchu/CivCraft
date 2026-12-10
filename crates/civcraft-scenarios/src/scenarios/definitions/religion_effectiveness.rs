@@ -17,7 +17,8 @@ pub(super) const CULTURE: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |m| setup(m, false),
     },
-);
+)
+.turns(3);
 pub(super) const SATURATED: Scenario = Scenario::new(
     "religion-ai-saturated-spread",
     1,
@@ -26,7 +27,8 @@ pub(super) const SATURATED: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |m| setup(m, true),
     },
-);
+)
+.turns(8);
 fn setup(map: GeneratedMap, saturated: bool) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = super::religion_strategy::base(map);
     let mut w = WorldBuilder::new(&mut g);

@@ -35,7 +35,8 @@ pub(super) const COMPETITION: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |m| setup(m, Case::Competition),
     },
-);
+)
+.turns(2);
 pub(super) const AI: Scenario = Scenario::new(
     "religion-ai",
     1,
