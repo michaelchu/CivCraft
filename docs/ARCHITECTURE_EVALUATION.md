@@ -168,6 +168,7 @@ crates/civcraft-rules (11.0k LOC) — random, world, rules, map_palette, test_su
 - **Status (2026-12-09, Batch 5):** Client rule copies removed (`f486d6e6`). Treaty symmetry now lives in `TreatyOffer::with_mutual_protection`/`with_mutual_alliance` and the era-gate traversal in `Simulation::research_goal_branch`; the client calls them, with sim tests for both. Workspace and doc tests pass; `--ui-review` diplomacy, research, negotiation and leader-diplomacy scenes matched a baseline built from the parent commit (similarity ≥ 0.9999). Still open: view-diffing, client notices in campaign notifications (owner decisions) and the `city_screen.rs` cost.
 - **Status (2026-12-09, Batch 5, follow-up):** The removal side is in the sim too: `TreatyOffer::without_mutual_protection`/`without_mutual_alliance(target)` replace the hand-mirrored Cancel rows in `diplomacy_screen.rs`, with round-trip and per-target sim tests; no other mirrored term removal remains in the diplomacy screen.
 - **Status (2026-12-09, Batch 5, layering follow-up):** `src/layering_tests.rs` now registers `civcraft-profile-schema` (`profile_schema`, no dependencies) and `civcraft-tools` (`tools` → `profile_schema`) as layers, with `sim` allowed to use `profile_schema`; a temporary `profile_schema` → `sim` probe failed the scan and was reverted. The research tree now reads its goal branch through `ClientSimulation::research_goal_branch`, `Simulation::research_goal_branch` is `pub(crate)`, and a retired or out-of-range goal returns an empty branch (tested).
+- **Decision (2026-12-09, owner):** Keep as is; revisit after the diplomacy rework. The view diff in `turn_processing.rs`/`city_notices.rs` stays, because it is the one place that sees every production, wonder and proposal path, and a sim-side event hook would be built against diplomacy code that is about to change. If it is revisited, start with disorder (the city `anarchy` counter going 0 to 1 is a clean sim signal). Client notices stay in the campaign log by design (`client_notices_are_campaign_notifications`). The `city_screen.rs` raw building cost stays: it is correct for human players.
 
 #### C5. `src/layering_tests.rs` blind spots in the multi-crate workspace
 - **Locations:** [`src/layering_tests.rs`](../src/layering_tests.rs#L19-L64), [L94-L100](../src/layering_tests.rs#L94-L100), [L300-L338](../src/layering_tests.rs#L300-L338).
@@ -373,7 +374,7 @@ Still open after the split plan:
 - **C2:** the crate-wide `allow(dead_code)` stays (the desktop views did not leave the crate).
 - **D9:** no crate split; compile time is unchanged by decision.
 - **B2:** a generic pathfinder is deliberately not planned.
-- **C4:** event-based notices need an owner decision; the `city_screen.rs` cost still reads the raw building cost.
+- **C4:** decided to keep as is and revisit after the diplomacy rework (see its Decision line); no code change.
 
 ---
 
