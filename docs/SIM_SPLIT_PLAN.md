@@ -6,6 +6,23 @@ blockers in that last step, a cheaper first crate cut, and a missing payoff chec
 order of steps changed. Step numbers in `ARCHITECTURE_EVALUATION.md` (A1 "steps 2–5", A2,
 D9) refer to the **old** numbering; the table at the end maps them.
 
+## Outcome (2026-12-09)
+
+The goal of this work is a clearer architecture and organization, not build speed. Against
+that goal:
+
+| step | result |
+| --- | --- |
+| 0. Baselines, save byte test, timings | **Done.** `scripts/split-baseline.sh` and the golden save-bytes test stay as the safety net for later refactors. |
+| 1. Root cleanup | **Done.** |
+| 2. Directory grouping | **Done.** Eleven group folders; the `sim/` root went from 110 files to 26 (see "Step 2 layout"). |
+| 3. `civcraft-sim-client` crate | **Not done, not planned.** The client views are 97 inherent `impl Simulation` methods and need about 145 items from core, with back edges from core; moving them is a refactor, not a move, for a measured saving of about 0.5 s per client edit (see "Step 3 surface"). They stay in core, grouped with the rest. |
+| 4. Owned sub-states | **Skipped.** Cosmetic: the eight fields that couple everything stay where they are. |
+| 5. Explicit AI boundary inside the crate | **Open, optional.** Maintainability only (about 35 direct AI writes behind rule methods, one turn-to-AI entry point, a decision on the six whole-world clones). Worth doing before heavy AI work, not required. |
+| 6. `civcraft-ai` crate | **Skipped** on the step 0 timings (see "Step 0 results"). |
+
+No crate is split off `civcraft-sim`. What remains of the original idea is step 5.
+
 ## Measurements
 
 `Simulation` has 44 fields (`sim.rs`, 809 lines). Non-test files touching each field (via
@@ -154,7 +171,8 @@ order differs by seed.
    against a release build of `3db32a2d` (the tip of `main` with the Civ III Tier 1 & 2 work; the earlier `6b437557` reports went stale) (seeds 42, 7, 99, army-combat, air-warfare,
    nuclear-warfare all identical). `client`, `client_api`, `client_views`, `ui_review`,
    `review` and `presentation` stayed at the root for step 3.
-3. **Extract the read/command client layer as `civcraft-sim-client`** (new first crate cut,
+3. **Extract the read/command client layer as `civcraft-sim-client`** (**Decided against:** see
+   "Outcome" above; kept for the record) (new first crate cut,
    was "optionally later"). **Phase A measured 2026-12-09 at afa88870: stopped, the surface is
    too large; see "Step 3 surface" below.** `client_api` + `client` (1.0k lines) and `client_views/` (4.1k)
    are a leaf: core references them only from `sim.rs`, `raze.rs`, `presentation.rs` and a
@@ -205,7 +223,8 @@ order differs by seed.
      rule methods, like `Drive` for scenarios) and `&mut AiState`.
    A `WorldView` for the first group is optional and only worth it if the clone sites go
    away.
-6. **`civcraft-ai` crate, only if step 0 shows a payoff and step 5 is done.**
+6. **`civcraft-ai` crate, only if step 0 shows a payoff and step 5 is done.** (**Skipped:** the
+   step 0 timings show no payoff; see "Outcome" above; kept for the record.)
    - The AI crate depends on core, so the turn → AI calls cannot be direct. Choose one:
      (a) a thin top-level `civcraft-sim` crate above both core and `civcraft-ai` owns the
      turn pipeline and `save`; or (b) core defines an `AiDriver` trait, calls it from
@@ -365,5 +384,5 @@ Mechanics (no behavior change, no module renames):
 | --- | --- | --- |
 | A1 "steps 2–5" | 2 sub-states, 3 directories, 4 `WorldView`, 5 crates | 4 (optional), 2, 5, 6 |
 | A2 (flat directory sprawl) | 3 | 2 |
-| C1/C2 tail (`client_views`/`ui_review` in sim, `allow(dead_code)`) | "optional, later" | 3 (`client_views` moves; `ui_review` stays unless cheap) |
-| D9 (`civcraft-sim` compile time) | 5 | 0 (measure), then 6 |
+| C1/C2 tail (`client_views`/`ui_review` in sim, `allow(dead_code)`) | "optional, later" | 3, decided against (the views stay in core) |
+| D9 (`civcraft-sim` compile time) | 5 | 0 (measured), 6 skipped |

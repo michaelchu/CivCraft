@@ -364,12 +364,14 @@ The split plan was reviewed and rewritten (see [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_P
 
 Split plan step 0 is done (`34900e30`): a save byte-identity test with a golden, `scripts/split-baseline.sh` for before/after report comparison, and build timings. `civcraft-sim` is the critical path (62% of a clean debug build). An AI crate would speed up only edits inside the AI side and slow every core edit slightly (the two crates are a chain), so plan step 6 is skipped; the numbers and method are in the plan's "Step 0 results".
 
-Still open after Batch 6:
+Split plan outcome: steps 0 (baselines) and 2 (eleven group folders; the `sim/` root is down from 110 files to 26) are done. The crate cuts are decided against: an AI crate saves nothing measurable (step 0), and the client views cannot move to a new crate without a refactor (97 `impl Simulation` methods, about 145 items needed from core, back edges from core) for about 0.5 s per client edit. See the plan's "Outcome" section.
 
-- **A1:** the plan's steps 4 (optional sub-states) and 5 (explicit AI boundary), and the `Game` decomposition.
-- **A2:** `src/client/` flat layout and the large files; the sim folders are done (plan step 2).
-- **C1 and C2:** `client_views` moves in plan step 3, which also shrinks the crate-wide `allow(dead_code)`; `ui_review` stays in core, so a narrower `cfg_attr` remains.
-- **D9:** the `civcraft-ai` crate (plan step 6) is skipped on the step 0 measurements; the client leaf crate (plan step 3) is the compile-time win to do first.
+Still open after the split plan:
+
+- **A1:** the plan's step 5 (an explicit AI boundary inside the crate; optional) and the `Game` decomposition (`src/client.rs`, 32 fields).
+- **C1:** `client_views` and `ui_review` stay in the sim crate by decision; no display text remains to move except what the plan's Step 3 notes list.
+- **C2:** the crate-wide `allow(dead_code)` stays (the desktop views did not leave the crate).
+- **D9:** no crate split; compile time is unchanged by decision.
 - **B2:** a generic pathfinder is deliberately not planned.
 - **C4:** event-based notices need an owner decision; the `city_screen.rs` cost still reads the raw building cost.
 
