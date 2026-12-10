@@ -5,41 +5,17 @@ use super::*;
 
 #[test]
 fn goto_fixture_exercises_risk_detour_and_final_attack() {
-    world().ai_source_goto_test();
+    Simulation::empty_grassland_world().ai_source_goto_test();
 }
 
-fn world() -> Simulation {
-    let mut sim = Simulation::new(crate::test_support::seeded_map());
-    sim.units.clear();
-    sim.cities.clear();
-    sim.prune_unit_ai_state();
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.base = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
-        tile.hut = false;
-        tile.known_by.fill(true);
-    }
-    sim
-}
 fn unit(sim: &mut Simulation, owner: usize, kind: UnitKind) -> Unit {
     let id = sim.spawn_unit(owner, kind, 10, 20);
     sim.unit_by_id(id).unwrap().clone()
 }
 
-/// Steps east on Civ III's eight-direction grid.
-fn east_by(sim: &Simulation, point: (i32, i32), tiles: usize) -> (i32, i32) {
-    (0..tiles).fold(point, |(x, y), _| {
-        sim.map_wrap.eight_way_neighbor(x, y, 2).unwrap()
-    })
-}
-
 #[test]
 fn exhausted_land_probe_matches_fresh_queries_from_the_same_origin() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let actor = unit(&mut sim, 1, UnitKind::Warrior);
     let isolated = (18, 26);
     for (x, y) in sim.map_wrap.eight_way_neighbors(isolated.0, isolated.1) {
@@ -73,7 +49,7 @@ fn exhausted_land_probe_matches_fresh_queries_from_the_same_origin() {
 
 #[test]
 fn source_goto_profiles_distinguish_ferry_hunter_worker_and_action_endpoints() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let carrier = unit(&mut sim, 1, UnitKind::Carrier);
     let normal = sim.source_goto_profile(&carrier, GotoTask::Escort);
     assert!(normal.0 == Style::Overlap && normal.1 == TilePolicy::NoFights && normal.2);
@@ -105,11 +81,11 @@ fn source_goto_profiles_distinguish_ferry_hunter_worker_and_action_endpoints() {
 
 #[test]
 fn native_risk_paths_can_spend_more_movement_to_avoid_a_vulnerable_stack() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.flatten_terrain(Terrain::Sea);
     let actor = unit(&mut sim, 1, UnitKind::Caravel);
-    let stack = east_by(&sim, (10, 20), 1);
-    let target = east_by(&sim, (10, 20), 2);
+    let stack = sim.east_by((10, 20), 1);
+    let target = sim.east_by((10, 20), 2);
     for _ in 0..6 {
         sim.spawn_unit(1, UnitKind::Battleship, stack.0, stack.1);
     }
@@ -149,10 +125,10 @@ fn native_risk_paths_can_spend_more_movement_to_avoid_a_vulnerable_stack() {
 
 #[test]
 fn overlap_stops_after_one_nonnative_tile_and_sanity_still_checks_known_map() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.flatten_terrain(Terrain::Sea);
     let actor = unit(&mut sim, 1, UnitKind::Caravel);
-    let center = east_by(&sim, (10, 20), 2);
+    let center = sim.east_by((10, 20), 2);
     for point in sim
         .map_wrap
         .eight_way_neighbors(center.0, center.1)
@@ -160,7 +136,7 @@ fn overlap_stops_after_one_nonnative_tile_and_sanity_still_checks_known_map() {
     {
         sim.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
     }
-    let outer = east_by(&sim, (10, 20), 1);
+    let outer = sim.east_by((10, 20), 1);
     let mut map = NormalPaths::new(
         &sim,
         &actor,
@@ -180,7 +156,7 @@ fn overlap_stops_after_one_nonnative_tile_and_sanity_still_checks_known_map() {
 /// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn ruleset_field_embark_scope_uses_selected_rules_even_when_carrier_is_full() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let actor = unit(&mut sim, 1, UnitKind::Marine);
     let sea = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
@@ -215,7 +191,7 @@ fn ruleset_field_embark_scope_uses_selected_rules_even_when_carrier_is_full() {
 /// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn ruleset_field_embark_scope_rejects_unlisted_passengers_at_sea() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let actor = unit(&mut sim, 1, UnitKind::Warrior);
     let sea = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
@@ -238,7 +214,7 @@ fn ruleset_field_embark_scope_rejects_unlisted_passengers_at_sea() {
 
 #[test]
 fn distant_goto_does_not_route_through_an_enemy_zone_of_control() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     for tile in &mut sim.tiles {
         tile.terrain = Terrain::Sea;
         tile.known_by.set(1, false);
@@ -272,7 +248,7 @@ fn distant_goto_does_not_route_through_an_enemy_zone_of_control() {
 
 #[test]
 fn source_risk_uses_extra_attributes_not_fort_defense_effects() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let actor = unit(&mut sim, 1, UnitKind::Warrior);
     let p = offset_native_by_map(10, 20, 1, 0);
     let ordinary = sim.explorer_stack_risk(&actor, p.0, p.1);
@@ -285,7 +261,7 @@ fn source_risk_uses_extra_attributes_not_fort_defense_effects() {
 
 #[test]
 fn ai_goto_executes_final_combat_and_restores_nonferry_goal_but_sets_ferry_goal() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.set_random_seed(1);
     let actor = unit(&mut sim, 1, UnitKind::Swordsman);
     let target = offset_native_by_map(10, 20, 1, 0);

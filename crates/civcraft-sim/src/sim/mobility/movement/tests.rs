@@ -2216,10 +2216,7 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
 /// walled, never twice, not across the sea and not after Metallurgy.
 #[test]
 fn great_wall_acts_as_walls_in_towns_on_its_continent() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Ocean);
+    let mut game = Simulation::flat_world(Terrain::Ocean);
     let island = |game: &mut Simulation, xs: std::ops::RangeInclusive<i32>| {
         for x in xs {
             for y in 20..=28 {
@@ -2271,10 +2268,7 @@ fn great_wall_acts_as_walls_in_towns_on_its_continent() {
 /// (Civilopedia: "Doubles unit combat values versus Barbarians").
 #[test]
 fn great_wall_doubles_combat_against_barbarians_until_metallurgy() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Grassland);
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
         tile.river = false;
         tile.base = None;
@@ -2305,10 +2299,7 @@ fn great_wall_doubles_combat_against_barbarians_until_metallurgy() {
 
 #[test]
 fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Grassland);
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
         tile.river = false;
         tile.river_edges = 0;
@@ -2341,10 +2332,7 @@ fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
 
 #[test]
 fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_exempt() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.flatten_terrain(Terrain::Grassland);
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
         tile.river = false;
         tile.river_edges = 0;

@@ -5,36 +5,14 @@ use super::super::{
 };
 use super::*;
 
-fn world() -> Simulation {
-    let mut sim = Simulation::new(crate::test_support::seeded_map());
-    sim.units.clear();
-    sim.cities.clear();
-    sim.prune_unit_ai_state();
-    for tile in &mut sim.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.owner = None;
-        tile.base = None;
-        tile.hut = false;
-        tile.known_by.fill(true);
-    }
-    sim
-}
-
 fn actor(sim: &mut Simulation, kind: UnitKind, position: (i32, i32)) -> Unit {
     let id = sim.spawn_unit(HUMAN, kind, position.0, position.1);
     sim.unit_by_id(id).unwrap().clone()
 }
 
-/// Steps east on Civ III's eight-direction grid.
-fn east_by(sim: &Simulation, point: (i32, i32), tiles: usize) -> (i32, i32) {
-    (0..tiles).fold(point, |(x, y), _| {
-        sim.map_wrap.eight_way_neighbor(x, y, 2).unwrap()
-    })
-}
-
 #[test]
 fn type_fuel_selects_the_map_even_when_instance_fuel_is_malformed() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let mut ship = actor(&mut sim, UnitKind::Caravel, (10, 20));
     ship.fuel = 1;
     assert!(FuelPaths::new(&sim, &ship, true).is_none());
@@ -49,7 +27,7 @@ fn type_fuel_selects_the_map_even_when_instance_fuel_is_malformed() {
 
 #[test]
 fn an_isolated_aircraft_without_any_refuel_point_cannot_leave_its_start() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let plane = actor(&mut sim, UnitKind::Fighter, (10, 20));
     let target = offset_native_by_map(10, 20, 1, 0);
     sim.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
@@ -60,10 +38,10 @@ fn an_isolated_aircraft_without_any_refuel_point_cannot_leave_its_start() {
 
 #[test]
 fn waiting_for_refuel_preserves_the_earliest_position_for_the_mapped_fuel_budget() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
-    let start = east_by(&sim, (10, 20), 1);
-    let airstrip = east_by(&sim, (10, 20), 2);
+    let start = sim.east_by((10, 20), 1);
+    let airstrip = sim.east_by((10, 20), 2);
     sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
     // Cruise Missiles remain fueled units handled by FuelPaths.
     let mut missile = actor(&mut sim, UnitKind::CruiseMissile, start);
@@ -85,7 +63,7 @@ fn waiting_for_refuel_preserves_the_earliest_position_for_the_mapped_fuel_budget
 
 #[test]
 fn refuel_waits_are_recorded_at_the_city_without_extending_the_mapped_fuel_range() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
     let airstrip = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
@@ -115,7 +93,7 @@ fn refuel_waits_are_recorded_at_the_city_without_extending_the_mapped_fuel_range
 
 #[test]
 fn fuel_goto_executes_only_the_prefix_before_refuel_wait() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
     let start = offset_native_by_map(10, 20, 1, 0);
     let airstrip = offset_native_by_map(10, 20, 2, 0);
@@ -150,7 +128,7 @@ fn fuel_goto_executes_only_the_prefix_before_refuel_wait() {
 
 #[test]
 fn native_bombers_have_one_mission_budget_and_use_bombard_instead_of_normal_attack() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
     let plane = actor(&mut sim, UnitKind::Bomber, (10, 20));
     let target = offset_native_by_map(10, 20, 1, 0);
@@ -165,7 +143,7 @@ fn native_bombers_have_one_mission_budget_and_use_bombard_instead_of_normal_atta
 
 #[test]
 fn fighter_attack_uses_return_requirement_and_missiles_use_selected_fuel_paths() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
     let mut fighter = actor(&mut sim, UnitKind::Fighter, (10, 20));
     fighter.fuel = 1;
@@ -180,7 +158,7 @@ fn fighter_attack_uses_return_requirement_and_missiles_use_selected_fuel_paths()
 
 #[test]
 fn refuel_callback_keeps_enemy_base_and_omniscient_known_map_quirks() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     let plane = actor(&mut sim, UnitKind::Fighter, (10, 20));
     let base = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(base.0, base.1).base = Some(Base::Airstrip);
@@ -201,7 +179,7 @@ fn refuel_callback_keeps_enemy_base_and_omniscient_known_map_quirks() {
 
 #[test]
 fn initialized_action_nodes_retain_native_cached_endpoints_when_the_live_stack_changes() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.sign_pact(HUMAN, 1, Pact::War);
     sim.create_city(HUMAN, 10, 20);
     let plane = actor(&mut sim, UnitKind::CruiseMissile, (10, 20));
@@ -240,7 +218,7 @@ fn initialized_action_nodes_retain_native_cached_endpoints_when_the_live_stack_c
 /// executor (and Freeciv `pf_attack_possible`) never allowed.
 #[test]
 fn full_allied_carrier_is_a_possible_refuel_point_and_only_loose_aircraft_shield_a_ship() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.sign_pact(HUMAN, 1, Pact::War);
     sim.tile_mut(10, 20).terrain = Terrain::Sea;
     let plane = actor(&mut sim, UnitKind::Bomber, (10, 20));
@@ -275,7 +253,7 @@ fn full_allied_carrier_is_a_possible_refuel_point_and_only_loose_aircraft_shield
 
 #[test]
 fn a_pooled_map_returns_clean_buffers_and_repeats_the_fresh_search() {
-    let mut sim = world();
+    let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
     let plane = actor(&mut sim, UnitKind::Fighter, (10, 20));
     let airstrip = offset_native_by_map(10, 20, 1, 0);

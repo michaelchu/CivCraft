@@ -521,14 +521,8 @@ impl Simulation {
             tile.known_by.fill(true);
         }
         let id = self.spawn_unit(1, UnitKind::Caravel, 10, 20);
-        let map_wrap = self.map_wrap;
-        let east = move |point: (i32, i32), tiles: usize| {
-            (0..tiles).fold(point, |(x, y), _| {
-                map_wrap.eight_way_neighbor(x, y, 2).unwrap()
-            })
-        };
-        let stack = east((10, 20), 1);
-        let goal = east((10, 20), 2);
+        let stack = self.east_by((10, 20), 1);
+        let goal = self.east_by((10, 20), 2);
         for _ in 0..6 {
             self.spawn_unit(1, UnitKind::Battleship, stack.0, stack.1);
         }
@@ -550,7 +544,7 @@ impl Simulation {
         self.prune_unit_ai_state();
         self.flatten_terrain(Terrain::Grassland);
         let id = self.spawn_unit(1, UnitKind::Swordsman, 10, 20);
-        let target = east((10, 20), 1);
+        let target = self.east_by((10, 20), 1);
         let defender = self.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
         self.goto_orders.set(id, (20, 40));
         let result = self.ai_goto_unit(id, target, GotoTask::Attack);

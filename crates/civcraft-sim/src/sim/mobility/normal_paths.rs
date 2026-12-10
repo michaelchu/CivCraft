@@ -1162,26 +1162,10 @@ mod selected_rules_tests {
     use super::super::{HUMAN, Terrain};
     use super::*;
 
-    fn world() -> Simulation {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.units.clear();
-        sim.cities.clear();
-        for tile in &mut sim.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.fill(true);
-            tile.owner = None;
-            tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-        }
-        sim
-    }
-
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn unknown_path_step_uses_selected_ruleset_unit_cost() {
-        let mut sim = world();
+        let mut sim = Simulation::empty_grassland_world();
         let id = sim.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
@@ -1203,7 +1187,7 @@ mod selected_rules_tests {
 
     #[test]
     fn city_scope_uses_selected_build_anywhere_class_flag() {
-        let mut sim = world();
+        let mut sim = Simulation::empty_grassland_world();
         sim.flatten_terrain(Terrain::Sea);
         let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
@@ -1230,7 +1214,7 @@ mod selected_rules_tests {
 
     #[test]
     fn city_scope_uses_selected_can_occupy_city_class_flag() {
-        let mut sim = world();
+        let mut sim = Simulation::empty_grassland_world();
         let id = sim.spawn_unit(HUMAN, UnitKind::Helicopter, 10, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
@@ -1260,7 +1244,7 @@ mod selected_rules_tests {
     /// scope reads the same helper, so the two cannot disagree again.
     #[test]
     fn safe_ocean_uses_ruleset_flags_and_all_eight_x_wrap_neighbors() {
-        let mut sim = world();
+        let mut sim = Simulation::empty_grassland_world();
         let rules = MovementRules::campaign();
         let unsafe_terrain = [Terrain::Sea, Terrain::Ocean, Terrain::Lake]
             .into_iter()
