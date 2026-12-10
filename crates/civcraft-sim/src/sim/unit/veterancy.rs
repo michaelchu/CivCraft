@@ -27,7 +27,7 @@ fn selected_veteran_systems() -> &'static [(UnitKind, VeteranSystem)] {
     })
 }
 
-pub(super) fn selected_veteran_system(kind: UnitKind) -> &'static VeteranSystem {
+pub(in crate::sim) fn selected_veteran_system(kind: UnitKind) -> &'static VeteranSystem {
     selected_veteran_systems()
         .iter()
         .find_map(|(candidate, system)| (*candidate == kind).then_some(system))
@@ -44,7 +44,7 @@ fn selected_veteran_level(unit: &Unit) -> &'static VeteranLevel {
         .expect("selected C2C3 veteran system has at least one level")
 }
 
-pub(super) fn combat_veterancy_chances(
+pub(in crate::sim) fn combat_veterancy_chances(
     attacker_strength: i64,
     defender_strength: i64,
     scaled: bool,
@@ -62,7 +62,7 @@ pub(super) fn combat_veterancy_chances(
 }
 
 impl Unit {
-    pub(super) fn activity_rate(&self) -> i32 {
+    pub(in crate::sim) fn activity_rate(&self) -> i32 {
         ACTIVITY_FACTOR * self.kind.stats().moves.max(1) * self.veteran_power() / 100
     }
 
@@ -77,12 +77,12 @@ impl Unit {
         ["conscript", "regular", "veteran", "elite"][self.veteran.min(3)]
     }
 
-    pub(super) fn veteran_power(&self) -> i32 {
+    pub(in crate::sim) fn veteran_power(&self) -> i32 {
         selected_veteran_level(self).power_factor
     }
 
     /// Attack strength in power units, scaled by veteran level.
-    pub(super) fn veteran_attack_power(&self) -> i32 {
+    pub(in crate::sim) fn veteran_attack_power(&self) -> i32 {
         super::percent_of(
             self.kind.stats().attack * super::POWER_FACTOR,
             self.veteran_power(),
@@ -90,14 +90,14 @@ impl Unit {
     }
 
     /// Defense strength in power units, scaled by veteran level.
-    pub(super) fn veteran_defense_power(&self) -> i32 {
+    pub(in crate::sim) fn veteran_defense_power(&self) -> i32 {
         super::percent_of(
             self.kind.stats().defense * super::POWER_FACTOR,
             self.veteran_power(),
         )
     }
 
-    pub(super) fn veteran_move_bonus(&self) -> i32 {
+    pub(in crate::sim) fn veteran_move_bonus(&self) -> i32 {
         selected_veteran_level(self).move_bonus
     }
 }
@@ -108,7 +108,7 @@ impl Simulation {
     /// supply the Conquests hitpoint bonus and display identity.
     ///
     /// Uses the civ2civ3 veteran training rules.
-    pub(super) fn trained_veteran(&self, city: &City, kind: UnitKind) -> usize {
+    pub(in crate::sim) fn trained_veteran(&self, city: &City, kind: UnitKind) -> usize {
         let system = selected_veteran_system(kind);
         let unit = Unit::new(u32::MAX, city.owner, kind, city.x, city.y);
         let effect = self.city_rule_effect_for_unit(
@@ -120,7 +120,7 @@ impl Simulation {
         effect.clamp(0, system.levels.len().saturating_sub(1) as i32) as usize
     }
 
-    pub(super) fn promote_combat_veterans(
+    pub(in crate::sim) fn promote_combat_veterans(
         &mut self,
         attacker_id: u32,
         defender_id: u32,
@@ -195,11 +195,11 @@ impl Simulation {
         }
     }
 
-    pub(super) fn active_barracks(&self, city: &City) -> bool {
+    pub(in crate::sim) fn active_barracks(&self, city: &City) -> bool {
         city.has_building(Building::BARRACKS)
     }
 
-    pub(super) fn trained_rank(&self, city: &City, kind: UnitKind) -> usize {
+    pub(in crate::sim) fn trained_rank(&self, city: &City, kind: UnitKind) -> usize {
         let default_rank = crate::sim::unit_rules::default_experience_rank();
         if kind.no_veteran() || kind.max_veteran_levels() <= 1 {
             return default_rank;

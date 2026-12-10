@@ -3,7 +3,7 @@
 use super::{Building, HUMAN, Simulation, Unit, UnitKind};
 
 impl Simulation {
-    pub(super) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
+    pub(in crate::sim) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
         if self.is_army_member(unit) {
             return None;
         }
@@ -51,7 +51,12 @@ impl Simulation {
         Some((target, price))
     }
 
-    pub(super) fn upgrade_unit(&mut self, id: u32, target: UnitKind, quoted_price: i32) -> bool {
+    pub(in crate::sim) fn upgrade_unit(
+        &mut self,
+        id: u32,
+        target: UnitKind,
+        quoted_price: i32,
+    ) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };

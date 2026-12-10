@@ -8,56 +8,56 @@ use crate::rules::unit_capabilities::{Capability, CapabilitySet};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct UnitRule {
-    pub(super) id: &'static str,
-    pub(super) name: &'static str,
-    pub(super) category: &'static str,
-    pub(super) required_technology: &'static str,
-    pub(super) required_resources: [&'static str; 3],
-    pub(super) upgrade_to: &'static str,
-    pub(super) cost: i32,
-    pub(super) population_cost: i32,
-    pub(super) attack: i32,
-    pub(super) defense: i32,
-    pub(super) moves: i32,
-    pub(super) unit_type: i32,
-    pub(super) capacity: usize,
-    pub(super) operational_range: i32,
-    pub(super) bombard_strength: i32,
-    pub(super) bombard_range: i32,
-    pub(super) rate_of_fire: i32,
-    pub(super) hit_point_bonus: i32,
+pub(in crate::sim) struct UnitRule {
+    pub(in crate::sim) id: &'static str,
+    pub(in crate::sim) name: &'static str,
+    pub(in crate::sim) category: &'static str,
+    pub(in crate::sim) required_technology: &'static str,
+    pub(in crate::sim) required_resources: [&'static str; 3],
+    pub(in crate::sim) upgrade_to: &'static str,
+    pub(in crate::sim) cost: i32,
+    pub(in crate::sim) population_cost: i32,
+    pub(in crate::sim) attack: i32,
+    pub(in crate::sim) defense: i32,
+    pub(in crate::sim) moves: i32,
+    pub(in crate::sim) unit_type: i32,
+    pub(in crate::sim) capacity: usize,
+    pub(in crate::sim) operational_range: i32,
+    pub(in crate::sim) bombard_strength: i32,
+    pub(in crate::sim) bombard_range: i32,
+    pub(in crate::sim) rate_of_fire: i32,
+    pub(in crate::sim) hit_point_bonus: i32,
     capabilities: CapabilitySet,
     ai_strategies: u32,
     #[allow(dead_code)]
-    pub(super) zone_of_control: i32,
-    pub(super) bombard_effects: i32,
+    pub(in crate::sim) zone_of_control: i32,
+    pub(in crate::sim) bombard_effects: i32,
     #[allow(dead_code)]
-    pub(super) require_support: i32,
+    pub(in crate::sim) require_support: i32,
     #[allow(dead_code)] // Result identity retained for the unfinished enslave action.
-    pub(super) enslave_result: &'static str,
-    pub(super) worker_strength: f32,
+    pub(in crate::sim) enslave_result: &'static str,
+    pub(in crate::sim) worker_strength: f32,
     #[allow(dead_code)]
-    pub(super) air_defense: i32,
+    pub(in crate::sim) air_defense: i32,
     /// Civilization nouns allowed to build this unit; empty means no extra limit.
-    pub(super) restricted_to: &'static [String],
+    pub(in crate::sim) restricted_to: &'static [String],
     /// Civilization nouns that cannot build this unit.
-    pub(super) excluded_from: &'static [String],
+    pub(in crate::sim) excluded_from: &'static [String],
     #[allow(dead_code)]
-    pub(super) unique_civilization: &'static str,
+    pub(in crate::sim) unique_civilization: &'static str,
     #[allow(dead_code)]
-    pub(super) replaces: &'static str,
+    pub(in crate::sim) replaces: &'static str,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct ExperienceRule {
-    pub(super) name: &'static str,
-    pub(super) base_hit_points: i32,
+pub(in crate::sim) struct ExperienceRule {
+    pub(in crate::sim) name: &'static str,
+    pub(in crate::sim) base_hit_points: i32,
     #[allow(dead_code)]
-    pub(super) retreat_bonus_percent: i32,
+    pub(in crate::sim) retreat_bonus_percent: i32,
     #[allow(dead_code)] // Retained source experience value for veteran promotion behavior.
-    pub(super) promotion_chance_per_mille: i32,
-    pub(super) is_default: bool,
+    pub(in crate::sim) promotion_chance_per_mille: i32,
+    pub(in crate::sim) is_default: bool,
 }
 
 fn experience_levels() -> &'static [ExperienceRule] {
@@ -93,31 +93,31 @@ fn experience_levels() -> &'static [ExperienceRule] {
     })
 }
 
-pub(super) fn default_experience_rank() -> usize {
+pub(in crate::sim) fn default_experience_rank() -> usize {
     experience_levels()
         .iter()
         .position(|level| level.is_default)
         .expect("Conquests default experience level")
 }
 
-pub(super) fn experience_rank(rank: usize) -> &'static ExperienceRule {
+pub(in crate::sim) fn experience_rank(rank: usize) -> &'static ExperienceRule {
     &experience_levels()[rank.min(experience_levels().len() - 1)]
 }
 
 impl UnitRule {
-    pub(super) fn has_capability(&self, capability: Capability) -> bool {
+    pub(in crate::sim) fn has_capability(&self, capability: Capability) -> bool {
         self.capabilities.contains(capability)
     }
 
-    pub(super) fn has_lethal_land_bombard(&self) -> bool {
+    pub(in crate::sim) fn has_lethal_land_bombard(&self) -> bool {
         self.has_capability(Capability::LethalLandBombard)
     }
 
-    pub(super) fn has_lethal_sea_bombard(&self) -> bool {
+    pub(in crate::sim) fn has_lethal_sea_bombard(&self) -> bool {
         self.has_capability(Capability::LethalSeaBombard)
     }
 
-    pub(super) fn unit_class(&self) -> crate::sim::unit_catalog::UnitClass {
+    pub(in crate::sim) fn unit_class(&self) -> crate::sim::unit_catalog::UnitClass {
         use crate::sim::unit_catalog::UnitClass as C;
         if self.has_capability(Capability::CruiseMissile)
             || self.has_capability(Capability::TacticalNuclear)
@@ -143,7 +143,7 @@ impl UnitRule {
     /// Civ III city capture: a land unit that can attack, or an Army. Zero-attack
     /// bombard units (Catapult, Artillery) and Helicopters cannot take a city.
     /// Every consumer (movement, action enablers, AI) reads this one result.
-    pub(super) fn can_occupy_city(&self) -> bool {
+    pub(in crate::sim) fn can_occupy_city(&self) -> bool {
         self.unit_class().is_ground() && (self.attack > 0 || self.id == "army")
     }
 
@@ -151,11 +151,11 @@ impl UnitRule {
     /// the Fortify order nor get the fortified/city-fortified defense bonus.
     /// The `CanFortify` class flag, `UnitKind::can_fortify` and `CantFortify`
     /// all read this one result.
-    pub(super) fn can_fortify(&self) -> bool {
+    pub(in crate::sim) fn can_fortify(&self) -> bool {
         self.unit_class().is_ground() && self.has_capability(Capability::Fortify)
     }
 
-    pub(super) fn metadata(&self) -> crate::sim::unit_catalog_data::UnitMetadata {
+    pub(in crate::sim) fn metadata(&self) -> crate::sim::unit_catalog_data::UnitMetadata {
         use crate::sim::unit_catalog::UnitClass as C;
         use crate::sim::unit_catalog::UnitFlag as F;
         let class = self.unit_class();
@@ -242,7 +242,7 @@ impl UnitRule {
 
     /// Resolve a stable civilization ID to the canonical Civ III noun used by
     /// the unit catalog. Display labels never determine gameplay eligibility.
-    pub(super) fn available_to(&self, civilization_id: &str) -> bool {
+    pub(in crate::sim) fn available_to(&self, civilization_id: &str) -> bool {
         let Some(civilization) = crate::rules::civilizations::by_id(civilization_id) else {
             return false;
         };
@@ -261,14 +261,14 @@ impl UnitRule {
         })
     }
 
-    pub(super) fn required_tech(&self) -> Option<crate::rules::Tech> {
+    pub(in crate::sim) fn required_tech(&self) -> Option<crate::rules::Tech> {
         if self.required_technology.is_empty() {
             return None;
         }
         crate::rules::technologies::runtime_index(self.required_technology).map(crate::rules::Tech)
     }
 
-    pub(super) fn resources(&self) -> Vec<crate::sim::Resource> {
+    pub(in crate::sim) fn resources(&self) -> Vec<crate::sim::Resource> {
         self.required_resources
             .iter()
             .filter(|name| !name.is_empty())
@@ -286,7 +286,7 @@ impl UnitRule {
             .collect()
     }
 
-    pub(super) fn upgrade_target_id(&self) -> Option<&'static str> {
+    pub(in crate::sim) fn upgrade_target_id(&self) -> Option<&'static str> {
         if self.upgrade_to.is_empty() {
             return None;
         }
@@ -296,7 +296,7 @@ impl UnitRule {
             .map(|candidate| candidate.id)
     }
 
-    pub(super) fn replacement_id(&self) -> Option<&'static str> {
+    pub(in crate::sim) fn replacement_id(&self) -> Option<&'static str> {
         if self.replaces.is_empty() {
             return None;
         }
@@ -367,12 +367,12 @@ fn rules() -> &'static [UnitRule] {
     })
 }
 
-pub(super) fn get(id: &str) -> Option<&'static UnitRule> {
+pub(in crate::sim) fn get(id: &str) -> Option<&'static UnitRule> {
     rules().iter().find(|rule| rule.id == id)
 }
 
 #[cfg(test)]
-pub(super) fn all() -> &'static [UnitRule] {
+pub(in crate::sim) fn all() -> &'static [UnitRule] {
     rules()
 }
 
@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn capabilities_and_ai_roles_preserve_native_baseline() {
         let expected: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/unit_capabilities_v1.json"
+            "../../../../../tests/fixtures/unit_capabilities_v1.json"
         ))
         .unwrap();
         assert_eq!(expected.len(), rules().len());
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn per_civilization_unit_availability_matches_civ3_data() {
         let expected: std::collections::BTreeMap<String, Vec<String>> = serde_json::from_str(
-            include_str!("../../../../tests/fixtures/unit_availability_v1.json"),
+            include_str!("../../../../../tests/fixtures/unit_availability_v1.json"),
         )
         .unwrap();
         assert_eq!(expected.len(), crate::rules::civilizations::all().len());

@@ -45,7 +45,12 @@ impl Simulation {
     /// Net recovery per stationary turn for planning an aircraft's repair
     /// destination. This intentionally ignores current damage so the planner
     /// can estimate the number of turns needed to reach full HP.
-    pub(super) fn stationary_unit_hp_recovery_at(&self, unit: &Unit, x: i32, y: i32) -> i32 {
+    pub(in crate::sim) fn stationary_unit_hp_recovery_at(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+    ) -> i32 {
         let mut stationary = unit.clone();
         stationary.moved = false;
         self.unit_hitpoint_delta_per_turn(&stationary, x, y).max(0)

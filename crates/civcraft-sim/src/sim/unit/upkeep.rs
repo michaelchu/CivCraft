@@ -17,7 +17,7 @@ pub struct UnitUpkeep {
 impl UnitUpkeep {
     /// Reuse the gold allocation already produced with a city forecast instead
     /// of scanning and sorting every supported unit a second time.
-    pub(super) fn gold_upkeep(&self) -> UnitGoldUpkeep {
+    pub(in crate::sim) fn gold_upkeep(&self) -> UnitGoldUpkeep {
         let paid = self
             .per_unit
             .iter()
@@ -177,11 +177,11 @@ impl Simulation {
         0
     }
 
-    pub(super) fn city_gold_upkeep(&self, city: &City) -> UnitGoldUpkeep {
+    pub(in crate::sim) fn city_gold_upkeep(&self, city: &City) -> UnitGoldUpkeep {
         self.city_unit_upkeep(city).gold_upkeep()
     }
 
-    pub(super) fn homeless_unit_gold_upkeep(&self, owner: usize) -> UnitGoldUpkeep {
+    pub(in crate::sim) fn homeless_unit_gold_upkeep(&self, owner: usize) -> UnitGoldUpkeep {
         let mut upkeep = self.national_unit_gold_upkeep(owner);
         upkeep.paid.retain(|(id, _)| {
             self.unit_by_id(*id)
@@ -190,7 +190,11 @@ impl Simulation {
         upkeep
     }
 
-    pub(super) fn virtual_unit_raw_food_upkeep(&self, _city: &City, _unit: &Unit) -> Option<i32> {
+    pub(in crate::sim) fn virtual_unit_raw_food_upkeep(
+        &self,
+        _city: &City,
+        _unit: &Unit,
+    ) -> Option<i32> {
         Some(0)
     }
 
@@ -350,7 +354,7 @@ impl Simulation {
             .map(|city| city.id)
     }
 
-    pub(super) fn change_home_city(&mut self, unit_index: usize) -> bool {
+    pub(in crate::sim) fn change_home_city(&mut self, unit_index: usize) -> bool {
         let Some(city_id) = self.home_city_target(&self.units[unit_index]) else {
             return false;
         };
@@ -361,11 +365,15 @@ impl Simulation {
         true
     }
 
-    pub(super) fn release_city_support(&mut self, city_id: u32) {
+    pub(in crate::sim) fn release_city_support(&mut self, city_id: u32) {
         self.release_city_support_except(city_id, None);
     }
 
-    pub(super) fn release_city_support_except(&mut self, city_id: u32, keep_owner: Option<usize>) {
+    pub(in crate::sim) fn release_city_support_except(
+        &mut self,
+        city_id: u32,
+        keep_owner: Option<usize>,
+    ) {
         let mut lost = Vec::new();
         for unit in self
             .units

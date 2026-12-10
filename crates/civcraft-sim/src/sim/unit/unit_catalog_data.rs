@@ -3,7 +3,7 @@ use super::{Government, Tech, UnitKind};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum UnitClass {
+pub(in crate::sim) enum UnitClass {
     Land,
     SmallLand,
     BigLand,
@@ -16,7 +16,7 @@ pub(super) enum UnitClass {
 
 impl UnitClass {
     /// Every class paired with its ruleset name.
-    pub(super) const RULE_NAMES: [(UnitClass, &'static str); 8] = [
+    pub(in crate::sim) const RULE_NAMES: [(UnitClass, &'static str); 8] = [
         (UnitClass::Land, "Land"),
         (UnitClass::SmallLand, "Small Land"),
         (UnitClass::BigLand, "Big Land"),
@@ -28,7 +28,7 @@ impl UnitClass {
     ];
 
     /// Finds a class by its ruleset name, ignoring case.
-    pub(super) fn from_rule_name(name: &str) -> Option<Self> {
+    pub(in crate::sim) fn from_rule_name(name: &str) -> Option<Self> {
         Self::RULE_NAMES
             .into_iter()
             .find_map(|(class, rule)| rule.eq_ignore_ascii_case(name).then_some(class))
@@ -36,7 +36,7 @@ impl UnitClass {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // Preserve source unit flags even when their gameplay is not implemented yet.
-pub(super) enum UnitFlag {
+pub(in crate::sim) enum UnitFlag {
     AddToCity,
     AirAttacker,
     BadCityDefender,
@@ -72,7 +72,7 @@ pub(super) enum UnitFlag {
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // Keep the full source AI strategy vocabulary, even where simulation behavior is pending.
-pub(super) enum UnitAiStrategy {
+pub(in crate::sim) enum UnitAiStrategy {
     Offense,
     Defense,
     Artillery,
@@ -95,35 +95,35 @@ pub(super) enum UnitAiStrategy {
     King,
 }
 #[derive(Clone, Copy)]
-pub(super) struct UnitMetadata {
-    pub(super) class: UnitClass,
-    pub(super) flags: u64,
-    pub(super) ai_strategies: u32,
-    pub(super) tech: Option<Tech>,
-    pub(super) government: Option<Government>,
-    pub(super) capacity: usize,
-    pub(super) veteran_levels: usize,
-    pub(super) attacks_air: bool,
+pub(in crate::sim) struct UnitMetadata {
+    pub(in crate::sim) class: UnitClass,
+    pub(in crate::sim) flags: u64,
+    pub(in crate::sim) ai_strategies: u32,
+    pub(in crate::sim) tech: Option<Tech>,
+    pub(in crate::sim) government: Option<Government>,
+    pub(in crate::sim) capacity: usize,
+    pub(in crate::sim) veteran_levels: usize,
+    pub(in crate::sim) attacks_air: bool,
     #[allow(dead_code)]
-    pub(super) stealth: bool,
+    pub(in crate::sim) stealth: bool,
 }
 impl UnitClass {
-    pub(super) fn has_barracks(self) -> bool {
+    pub(in crate::sim) fn has_barracks(self) -> bool {
         matches!(self, Self::Land | Self::SmallLand | Self::BigLand)
     }
-    pub(super) fn is_ground(self) -> bool {
+    pub(in crate::sim) fn is_ground(self) -> bool {
         matches!(self, Self::Land | Self::SmallLand | Self::BigLand)
     }
     /// Production location: such units can be built in any city, inland too.
     /// Distinct from the movement table's `build_anywhere` (native-terrain
     /// nativity for a unit standing in a city).
-    pub(super) fn buildable_in_any_city(self) -> bool {
+    pub(in crate::sim) fn buildable_in_any_city(self) -> bool {
         matches!(
             self,
             Self::Land | Self::SmallLand | Self::BigLand | Self::Missile
         )
     }
-    pub(super) fn is_unreachable(self) -> bool {
+    pub(in crate::sim) fn is_unreachable(self) -> bool {
         matches!(self, Self::Missile | Self::Helicopter | Self::Air)
     }
 }
@@ -152,11 +152,11 @@ impl UnitKind {
         })[self.index()]
     }
 
-    pub(super) fn conquests_rule(self) -> &'static super::unit_rules::UnitRule {
+    pub(in crate::sim) fn conquests_rule(self) -> &'static super::unit_rules::UnitRule {
         self.runtime_unit().rule
     }
 
-    pub(super) fn metadata(self) -> UnitMetadata {
+    pub(in crate::sim) fn metadata(self) -> UnitMetadata {
         self.runtime_unit().metadata
     }
 }

@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct StartProfile {
+pub(in crate::sim) struct StartProfile {
     civilization_id: &'static str,
     starting_unit_1: &'static str,
     starting_unit_1_count: usize,
@@ -17,7 +17,7 @@ pub(super) struct StartProfile {
 }
 
 impl StartProfile {
-    pub(super) fn units(&self) -> Vec<(&'static str, usize)> {
+    pub(in crate::sim) fn units(&self) -> Vec<(&'static str, usize)> {
         let mut units = Vec::with_capacity(3);
         if self.starting_unit_1_count > 0 {
             units.push((self.starting_unit_1, self.starting_unit_1_count));
@@ -64,7 +64,7 @@ fn leak(value: &str) -> &'static str {
     Box::leak(value.to_owned().into_boxed_str())
 }
 
-pub(super) fn get(civilization_id: &str) -> Option<&'static StartProfile> {
+pub(in crate::sim) fn get(civilization_id: &str) -> Option<&'static StartProfile> {
     profiles()
         .iter()
         .find(|profile| profile.civilization_id == civilization_id)

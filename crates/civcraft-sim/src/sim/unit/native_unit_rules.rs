@@ -7,47 +7,47 @@ use super::unit_catalog::{UnitAiStrategy, UnitClass, UnitFlag};
 use crate::rules::unit_capabilities::{Capability, UnitClassFlag, UnitClassFlagSet};
 use std::sync::OnceLock;
 
-pub(super) struct UnitCapabilities {
-    pub(super) id: &'static str,
-    pub(super) unit_class: String,
-    pub(super) flags: Vec<String>,
-    pub(super) class_flags: UnitClassFlagSet,
+pub(in crate::sim) struct UnitCapabilities {
+    pub(in crate::sim) id: &'static str,
+    pub(in crate::sim) unit_class: String,
+    pub(in crate::sim) flags: Vec<String>,
+    pub(in crate::sim) class_flags: UnitClassFlagSet,
     // Precomputed O(1) flags matching `action_rules::unit_type_flag` for hot paths.
-    pub(super) ignores_terrain: bool,
-    pub(super) coast_strict: bool,
-    pub(super) has_no_zoc: bool,
-    pub(super) ignores_zoc: bool,
-    pub(super) unique: bool,
-    pub(super) flagless: bool,
-    pub(super) game_loss: bool,
+    pub(in crate::sim) ignores_terrain: bool,
+    pub(in crate::sim) coast_strict: bool,
+    pub(in crate::sim) has_no_zoc: bool,
+    pub(in crate::sim) ignores_zoc: bool,
+    pub(in crate::sim) unique: bool,
+    pub(in crate::sim) flagless: bool,
+    pub(in crate::sim) game_loss: bool,
     #[allow(
         dead_code,
         reason = "Freeciv firepower flags unused under Civ III combat"
     )]
-    pub(super) city_buster: bool,
+    pub(in crate::sim) city_buster: bool,
     #[allow(
         dead_code,
         reason = "Freeciv firepower flags unused under Civ III combat"
     )]
-    pub(super) bad_wall_attacker: bool,
+    pub(in crate::sim) bad_wall_attacker: bool,
     #[allow(
         dead_code,
         reason = "Freeciv firepower flags unused under Civ III combat"
     )]
-    pub(super) bad_city_defender: bool,
-    pub(super) only_native_attack: bool,
-    pub(super) never_protects: bool,
-    pub(super) coast: bool,
-    pub(super) one_attack: bool,
+    pub(in crate::sim) bad_city_defender: bool,
+    pub(in crate::sim) only_native_attack: bool,
+    pub(in crate::sim) never_protects: bool,
+    pub(in crate::sim) coast: bool,
+    pub(in crate::sim) one_attack: bool,
 }
 
 impl UnitCapabilities {
-    pub(super) fn has_class_flag(&self, flag: UnitClassFlag) -> bool {
+    pub(in crate::sim) fn has_class_flag(&self, flag: UnitClassFlag) -> bool {
         self.class_flags.contains(flag)
     }
 }
 
-pub(super) fn get(kind: UnitKind) -> &'static UnitCapabilities {
+pub(in crate::sim) fn get(kind: UnitKind) -> &'static UnitCapabilities {
     static RULES: OnceLock<Vec<UnitCapabilities>> = OnceLock::new();
     let table = RULES.get_or_init(|| UnitKind::all().map(derive).collect());
     &table[kind.index()]
@@ -173,7 +173,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
 
 /// AI classifications are CivCraft policy over native strategy bits, not
 /// substitute units or a second source of gameplay statistics.
-pub(super) fn has_role(kind: UnitKind, role: &str) -> bool {
+pub(in crate::sim) fn has_role(kind: UnitKind, role: &str) -> bool {
     let rule = kind.conquests_rule();
     match role.to_ascii_lowercase().as_str() {
         "defendgood" | "defendgoodstartunit" => {
@@ -227,7 +227,7 @@ fn barbarian_units() -> &'static crate::rules::native::NativeBarbarianUnits {
 }
 
 /// Cargo restrictions and capacity are PRTO data, independent of engine classes.
-pub(super) fn can_carry(carrier: UnitKind, passenger: UnitKind) -> bool {
+pub(in crate::sim) fn can_carry(carrier: UnitKind, passenger: UnitKind) -> bool {
     let source = carrier.conquests_rule();
     let cargo = passenger.conquests_rule();
     if source.capacity == 0 || carrier == passenger {

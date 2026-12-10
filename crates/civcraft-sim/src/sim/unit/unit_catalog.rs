@@ -1,47 +1,47 @@
 //! Unit catalog accessors over the static Civ2Civ3 metadata.
-pub(super) use super::unit_catalog_data::{UnitAiStrategy, UnitClass, UnitFlag};
+pub(in crate::sim) use super::unit_catalog_data::{UnitAiStrategy, UnitClass, UnitFlag};
 use super::{Government, UnitKind};
 
 impl UnitKind {
-    pub(super) fn unit_class(self) -> UnitClass {
+    pub(in crate::sim) fn unit_class(self) -> UnitClass {
         self.metadata().class
     }
-    pub(super) fn has_flag(self, flag: UnitFlag) -> bool {
+    pub(in crate::sim) fn has_flag(self, flag: UnitFlag) -> bool {
         self.metadata().flags & (1u64 << flag as u32) != 0
     }
-    pub(super) fn has_ai_strategy(self, strategy: UnitAiStrategy) -> bool {
+    pub(in crate::sim) fn has_ai_strategy(self, strategy: UnitAiStrategy) -> bool {
         self.metadata().ai_strategies & (1u32 << strategy as u8) != 0
     }
-    pub(super) fn is_worker(self) -> bool {
+    pub(in crate::sim) fn is_worker(self) -> bool {
         self.has_flag(UnitFlag::Workers)
     }
-    pub(super) fn has_marine_attack(self) -> bool {
+    pub(in crate::sim) fn has_marine_attack(self) -> bool {
         self.has_flag(UnitFlag::Marines)
     }
     #[cfg(test)]
-    pub(super) fn has_zone_of_control(self) -> bool {
+    pub(in crate::sim) fn has_zone_of_control(self) -> bool {
         self.conquests_rule().zone_of_control != 0
     }
     #[cfg(test)]
-    pub(super) fn can_build_fortress(self) -> bool {
+    pub(in crate::sim) fn can_build_fortress(self) -> bool {
         self.is_worker() || self.has_flag(UnitFlag::Fortress)
     }
-    pub(super) fn has_no_build(self) -> bool {
+    pub(in crate::sim) fn has_no_build(self) -> bool {
         self.has_flag(UnitFlag::NoBuild)
     }
-    pub(super) fn has_no_home(self) -> bool {
+    pub(in crate::sim) fn has_no_home(self) -> bool {
         self.has_flag(UnitFlag::NoHome)
     }
-    pub(super) fn no_veteran(self) -> bool {
+    pub(in crate::sim) fn no_veteran(self) -> bool {
         self.has_flag(UnitFlag::NoVeteran)
     }
-    pub(super) fn is_big_land(self) -> bool {
+    pub(in crate::sim) fn is_big_land(self) -> bool {
         self.unit_class() == UnitClass::BigLand
     }
-    pub(super) fn required_government(self) -> Option<Government> {
+    pub(in crate::sim) fn required_government(self) -> Option<Government> {
         self.metadata().government
     }
-    pub(super) fn max_veteran_levels(self) -> usize {
+    pub(in crate::sim) fn max_veteran_levels(self) -> usize {
         self.metadata().veteran_levels
     }
 }
