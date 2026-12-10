@@ -8,8 +8,8 @@
 //! into the observation layer without touching call sites.
 //!
 //! `seen` is a copy of `known_by[HUMAN]`. [`Simulation::mark_known`] writes
-//! both together; [`Simulation::grant_human_sight`] also sets `seen`, because
-//! current sight implies the tile is known.
+//! both together, and [`Simulation::grant_human_sight`] goes through it,
+//! because current sight implies the tile is known.
 //!
 //! The raw fields are touched directly only by state/model/terrain.rs (the
 //! struct and its memory-snapshot helpers), this file and io/save.rs (the
@@ -62,13 +62,14 @@ impl Simulation {
     }
 
     /// Grant current human sight of a tile; `stealth` adds stealth detection
-    /// (it never removes it). Sight also marks the tile as seen.
+    /// (it never removes it). Sight means the human knows the tile, so this
+    /// goes through [`Simulation::mark_known`].
     #[inline]
     pub(in crate::sim) fn grant_human_sight(&mut self, index: usize, stealth: bool) {
+        self.mark_known(index, HUMAN);
         let tile = &mut self.tiles[index];
         tile.visible = true;
         tile.stealth_visible |= stealth;
-        tile.seen = true;
     }
 
     /// `player` now knows this tile. The single writer that keeps the human's
