@@ -549,6 +549,8 @@ Locations: [src/client.rs:15-110](../src/client.rs#L15), `src/client/`, [docs/AR
 
 **Verifier.** The flat sprawl is real. client.rs declares 75 modules (not 76), from line 15 to 110, and src/client has 83 entries. ARCHITECTURE_EVALUATION:69 says the 'src/client/ sprawl [is] unchanged'. The list of grouped modules is wrong, though: audio/ and ui_review/ directories already exist. The finding also misses that the doc is stale. A2 says the client layer 'stays at the root until step 3', but SIM_SPLIT_PLAN:19 now marks step 3 as 'Not done, not planned', so no planned step will ever regroup the client. That makes the direction reasonable, but low is still the right severity.
 
+**Status (2026-12-10, pass 1).** Partly done on `wave4/structure`: reports/, advisors/, maps/, sound/ and menus/ hold 36 of the 75 modules (`map` and `audio` were not usable as group names, so the groups are `maps` and `sound`). client.rs now declares 44 modules. screens/ and resources/ are deferred to pass 2; see ARCHITECTURE_EVALUATION A2.
+
 **Checked and healthy (Organization & module structure):**
 
 - No mod.rs files remain. Every module uses the foo.rs + foo/ layout (except the #[path] issue in ORG-5).

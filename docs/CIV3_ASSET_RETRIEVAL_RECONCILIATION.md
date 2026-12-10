@@ -148,7 +148,7 @@ Supported buses are `music`, `sfx`, `ui`, and `ambience`. Generic key loading
 returns the sound and its bus/loop metadata; players own volume and channel
 policy. No new UI/ambience controls are needed until those categories are used.
 
-`src/client/audio_assets.rs` supplies key/path loading and caches decoded
+`src/client/sound/audio_assets.rs` supplies key/path loading and caches decoded
 Macroquad sounds by canonical path. Unit sounds use this loader. WAV validation,
 MP3 decoding through the existing Symphonia path, and OGG/OGA Vorbis decoding
 through Lewton live in `audio_codecs.rs` and feed WAV data to Macroquad. Malformed present audio errors even

@@ -218,7 +218,7 @@ Territorial borders use a thin player-colored band with a dark outline and diago
 
 ### Six-direction river artwork
 
-`src/client/rivers.rs` loads Freeciv's Hexemplio river sheet, maps all 64 connection masks and six outlet tags from its original `.spec`, and adapts its 126x64 hex footprints into the existing 96x48 diamond tiles. Area sampling preserves channels at the collapsed NW/SE tips; premultiplied color accumulation avoids transparent-background fringes, and transparent atlas gutters isolate neighboring patterns when zooming. Atlas construction happens once when assets load. Each river tile then uses one textured sprite, with separate sprites for water outlets.
+`src/client/maps/rivers.rs` loads Freeciv's Hexemplio river sheet, maps all 64 connection masks and six outlet tags from its original `.spec`, and adapts its 126x64 hex footprints into the existing 96x48 diamond tiles. Area sampling preserves channels at the collapsed NW/SE tips; premultiplied color accumulation avoids transparent-background fringes, and transparent atlas gutters isolate neighboring patterns when zooming. Atlas construction happens once when assets load. Each river tile then uses one textured sprite, with separate sprites for water outlets.
 
 The hand-drawn NW/SE blue-line fallback is removed. River flags, generation passes and random draw order are unchanged. The five-seed Freeciv map comparison still passes. Rendering tests verify all 64 source tags, all six outlets, reciprocal diagonal endpoint coverage, diamond masking and fog visibility.
 

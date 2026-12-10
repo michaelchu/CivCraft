@@ -11,6 +11,14 @@
 //! `tileset` provide Civ III artwork. Civ III projection helpers and the world
 //! painter own map rendering. UI review helpers exercise these same screens
 //! through the normal frame path.
+//!
+//! Modules are grouped into folders by concern: `maps` (world painter, map
+//! view, layers, fog and projection), `advisors` (advisor tabs and lists),
+//! `reports` (event popups), `menus` (title, main menu, new game,
+//! preferences, saves) and `sound`. Each group file re-globs this module, and
+//! this file re-exports each grouped module, so `super::x` and
+//! `crate::client::x` paths are unchanged. The game controller, `hud`, the
+//! screens and the art loaders are still flat here.
 
 mod actions;
 pub(crate) use actions::UiAction;
