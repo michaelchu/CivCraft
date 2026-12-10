@@ -5,9 +5,7 @@
 //! `deals.rs`. Contacts and workers change hands once.
 
 use super::super::lifecycle;
-use super::{
-    BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer, Unit,
-};
+use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer, Unit};
 
 /// The AI's clause valuations, kept with the other diplomacy policy in
 /// `civcraft-rules/src/rules/policies.rs`.
@@ -361,7 +359,7 @@ impl Simulation {
                         break;
                     }
                 }
-                if joiner == HUMAN || partner == HUMAN || target == HUMAN {
+                if self.is_viewer(joiner) || self.is_viewer(partner) || self.is_viewer(target) {
                     self.add_event(format!(
                         "{} joins {} in war against {}.",
                         self.players[joiner].name,
@@ -390,7 +388,7 @@ impl Simulation {
             self.record_provocation(protector, aggressor);
             if self.cancel_pact_inner(protector, aggressor, true) {
                 self.remember_relationship(victim, protector, "ally_supported");
-                if protector == HUMAN || victim == HUMAN {
+                if self.is_viewer(protector) || self.is_viewer(victim) {
                     self.add_event(format!(
                         "{} honours its protection pact with {} and declares war on {}.",
                         self.players[protector].name,

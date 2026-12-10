@@ -3,6 +3,7 @@
 use super::super::super::{Building, Government, Production, Terrain, trace};
 use super::super::{Pact, Tech};
 use super::*;
+use crate::sim::HUMAN;
 
 /// Mirrors Freeciv behavior.
 #[test]
