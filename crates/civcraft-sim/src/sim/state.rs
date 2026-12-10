@@ -19,4 +19,5 @@ pub(in crate::sim) mod seats;
 pub mod topology;
 pub(in crate::sim) mod unit_catalog;
 pub(in crate::sim) mod unit_catalog_data;
+pub(in crate::sim) mod unit_lookups;
 pub(in crate::sim) mod unit_rules;

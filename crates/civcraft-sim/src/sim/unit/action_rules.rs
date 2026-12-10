@@ -15,18 +15,17 @@ use crate::world::Terrain;
 
 mod requirements;
 mod tile_work;
-mod unit_lookups;
 
+pub(in crate::sim) use crate::sim::unit_lookups::native_unit_capabilities;
+pub(crate) use crate::sim::unit_lookups::{
+    unit_build_cost, unit_can_target_class, unit_class_flag, unit_class_rule_name,
+    unit_combat_bonuses, unit_has_class_flag, unit_has_role, unit_paratroopers_range,
+    unit_transport_defense, unit_type_flag,
+};
 pub use requirements::SimulationRequirementContext;
 pub(crate) use requirements::selected_building_is_obsolete;
 pub(crate) use tile_work::apply_work_extra;
 use tile_work::{build_extra_for_work, pillage_extra};
-pub(in crate::sim) use unit_lookups::native_unit_capabilities;
-pub(crate) use unit_lookups::{
-    missile_attack_strength, unit_build_cost, unit_can_target_class, unit_class_flag,
-    unit_class_rule_name, unit_combat_bonuses, unit_has_class_flag, unit_has_role,
-    unit_paratroopers_range, unit_transport_defense, unit_type_flag, unit_type_fuel_capacity,
-};
 
 impl Simulation {
     fn report_action_evaluation_error(action: ActionId, error: &ActionEvaluationError) {

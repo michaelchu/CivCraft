@@ -211,7 +211,7 @@ impl UnitKind {
     }
 
     pub fn fuel_capacity(self) -> u8 {
-        crate::sim::action_rules::unit_type_fuel_capacity(self).expect("native unit mission budget")
+        crate::sim::unit_lookups::unit_type_fuel_capacity(self).expect("native unit mission budget")
     }
 
     /// Whether a unit may start Automate. common/unit.c: ACTIVITY_EXPLORE
@@ -327,7 +327,7 @@ impl UnitKind {
     /// Strength consumed by the retained combat-action engine. Ordinary attacks
     /// use PRTO attack; its Cruise Missile action consumes PRTO bombard strength.
     pub(crate) fn attack_strength(self) -> i32 {
-        crate::sim::action_rules::missile_attack_strength(self)
+        crate::sim::unit_lookups::missile_attack_strength(self)
             .unwrap_or_else(|| self.stats().attack)
     }
 

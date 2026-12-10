@@ -205,11 +205,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     ),
     (
         "state",
-        "action_rules",
-        "unit models call the static action lookups; deferred: move unit_lookups into state (B5 follow-up 3)",
-    ),
-    (
-        "state",
         "pf_actions",
         "caches holds the movement cache; deferred: invert the caches (B5 follow-up 4)",
     ),

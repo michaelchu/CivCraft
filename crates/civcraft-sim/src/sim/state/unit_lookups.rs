@@ -1,4 +1,8 @@
 //! Facts about unit types, read from the native unit rules.
+//!
+//! Static per-`UnitKind` lookups with no simulation state. They sit in
+//! `state` so unit models can use them without reaching up into
+//! `unit/action_rules`, which re-exports them for its rule callers (B5).
 
 use crate::rules::unit_capabilities::{Capability, UnitClassFlag};
 use crate::sim::UnitKind;

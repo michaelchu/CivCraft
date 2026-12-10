@@ -156,6 +156,7 @@ pub(in crate::sim) use state::random_state;
 pub use state::topology;
 pub(in crate::sim) use state::unit_catalog;
 pub(in crate::sim) use state::unit_catalog_data;
+pub(in crate::sim) use state::unit_lookups;
 pub(in crate::sim) use state::unit_rules;
 #[allow(
     clippy::wildcard_imports,
