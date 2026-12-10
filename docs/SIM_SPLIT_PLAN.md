@@ -180,7 +180,8 @@ order differs by seed.
    are a leaf: core references them only from `sim.rs`, `raze.rs`, `presentation.rs` and a
    few test modules, and nothing in core needs them back. They need only the read and
    command surface the `civcraft_sim::client` façade already defines, plus
-   `presentation/views` (the combat-clip constants).
+   `presentation/views` (the combat-clip constants and, since ORG-8, the presentation event
+   view types it builds).
    - **`ui_review/` (1.9k lines) stays in core by default.** It stages screenshots by
      mutating private `Simulation` internals, so moving it would force `#[doc(hidden)]`
      mutators onto core's public surface (the same trade as step 6). It already sits behind
@@ -318,15 +319,17 @@ Back edges: core rule code that reads or edits AI state or calls an AI-owned hel
 call). **28 files, about 100 sites**, listed because a boundary has to name them:
 `self.ai.*` in environment/borders.rs:149, environment/observed_map.rs:343,368,405,
 finance/economy.rs:443, finance/economy/ruleset.rs:310,321, io/save.rs:186,264,
-io/save/schema.rs (14, the `SavedAi` mapping), mobility/aviation.rs (6) and
-aviation/aircraft_ai.rs (6, AI aircraft logic that lives in `mobility/`), mobility/movement.rs:686,702,1454,
+io/save/schema.rs (14, the `SavedAi` mapping), mobility/aviation.rs (3) and
+aviation/aircraft_ai.rs (9, AI aircraft and bombard logic that lives in `mobility/`),
+mobility/movement/zoc.rs:27,43, movement/orders.rs:28,
 mobility/pf_actions.rs:234,235,265, politics/civil_war.rs:138, diplomacy/{clauses.rs:346, deals.rs:244,302, offers.rs:582,649,
 pacts.rs:235,236, vassalage.rs:293}, politics/government.rs:278, government/observation.rs:57,
 religion/ai.rs:332, science/{military_research.rs (4), research.rs:386,407,408,826},
 state/list_order.rs:457,458,513,515, unit/unit_lifecycle.rs (13), urban/{achievements.rs:122, buildings.rs (6),
 cities.rs:122, settlement.rs (18)}. Calls into AI helpers from core:
 `ai_guard_allows_step`/`ai_guard_follow_step`/`ai_guard_prepare_ferry`/`ferry_boss`/`release_ai_ferry`/`assign_ai_ferry`
-(mobility/movement.rs:1261-1431, movement/transports.rs:122-261, urban/settlement.rs, aviation.rs),
+(mobility/movement.rs:868-1038, movement/transports.rs:122-261, urban/settlement.rs, aviation.rs,
+aviation/aircraft_ai.rs),
 `advisor_tech_want`/`strategic_priorities`/`strategic_research_want`/`ferry_tech_want` (science/research.rs,
 politics/tech_trade.rs, vassalage/negotiation.rs, religion/ai.rs, io/observation.rs), `continent_labels`,
 `any_unit_at`, `city_at_cached` (read queries that live in AI files), `connected_resources`.
@@ -340,14 +343,14 @@ ferry/guard bookkeeping out of `agents/`.
 
 | operation | methods (sites) | defined in |
 | --- | --- | --- |
-| Move / follow a path | `try_move_unit` (10), `follow_grid_path` (5), `follow_source_ai_path` (2), `ai_goto_unit` (10), `ai_goto_unit_checked` (1) | mobility/movement.rs, normal_paths.rs, drive.rs |
+| Move / follow a path | `try_move_unit` (10), `follow_grid_path` (5), `follow_source_ai_path` (2), `ai_goto_unit` (10), `ai_goto_unit_checked` (1) | mobility/movement.rs, movement/orders.rs, normal_paths.rs, drive.rs |
 | Transport | `board_specific_ship` (7), `board_or_deboard` (1), `embark_adjacent_ship` (2) | mobility/movement/transports.rs |
 | Unit activity | `begin_work` (2), `fortify_unit` (2), `upgrade_unit` (1) | mobility/movement/activities.rs, unit/upgrades.rs |
 | Air and special strikes | `run_ai_bombard` (1), `run_ai_bombard_approach` (1), `run_ai_strike_aircraft` (2), `run_source_air_ferry` (1), `source_hunter_launch` (1), `run_ai_paratrooper` (1), `run_ai_nuclear_strike` (1), `run_ai_espionage` (1), `run_ai_great_leader` (1) | mobility/aviation*, military/nuclear.rs, politics/diplomacy/espionage.rs, drive.rs |
 | Found / spawn / remove | `found_city` (1), `run_ai_founder_with_improvement` (2), `spawn_unit_with_origin` (1), `remove_units_with_cargo_because` (2) | urban/cities.rs, urban/settlement.rs, unit/unit_lifecycle.rs, mobility/movement/transports.rs |
 | Settlement reservations | `reserve_settlement_site` (1), `prune_settlement_reservations` (1), `clear_founder_phase_maps` (2) | urban/settlement.rs |
 | Production and purchases | `change_production` (2), `rush_production` (3), `sell_building` (2), `manage_ai_taxes` (1) | urban/cities/production.rs, urban/buildings.rs, drive.rs |
-| Government | `change_government` (2), `begin_revolution` (1), `random_available_government` (1), `arrange_government_workers` (2) | politics/government.rs, finance/economy/city_manager.rs |
+| Government | `change_government` (2), `begin_revolution` (1), `random_available_government` (1), `arrange_government_workers` (2) | politics/government.rs, finance/economy/worker_assignment.rs |
 | Diplomacy | `cancel_pact` (1), `declare_ai_war_now` (1), `execute_offer` (1), `advance_clause_negotiation` (1) | politics/diplomacy/{pacts,offers,clauses}.rs, drive.rs |
 | Visibility / indexes | `refresh_visibility` (1), `flush_deferred_visibility` (1), `sync_list_order` (1) | environment/observed_map.rs, state/list_order.rs |
 | RNG | `rand_below` (3: advisors/advisor_gold.rs:100, ai/unit_automation.rs:31, diplomacy/war_planning.rs:710) | sim.rs |
@@ -541,7 +544,7 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 | `environment/` | climate, disasters, disease, volcanoes, pollution, sea_hazard, borders, villages, terrain_work, harbor_network, observed_map |
 | `mobility/` | movement, movement_rules, pathfinding, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
 | `unit/` | unit_lifecycle, unit_rules, native_unit_rules, unit_catalog, unit_catalog_data, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules |
-| `military/` | combat_rules, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
+| `military/` | combat, combat_rules, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
 | `urban/` | cities, citizens, city_records, buildings, worklist, governor, governor_production, settlement, culture, migration, uprisings, spaceship, achievements |
 | `finance/` | economy, trade_routes, output_effects |
 | `politics/` | diplomacy, tech_trade, civil_war, united_nations, government, religion, verdict, score |
@@ -552,6 +555,16 @@ renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
 Because a module moves with its child folder, combat execution (`movement/combat.rs`, a child
 of `movement`) first landed under `mobility/`, not `military/`. ORG-3 (wave 3) later moved it
 to `military/combat.rs`, next to `combat_rules`.
+
+Wave 3 also split large files inside their groups, without moving them between groups (each
+checked with `scripts/split-baseline.sh`): `mobility/aviation.rs` gave its bombard rules to
+`aviation/bombard.rs` and its AI bombard and ferry planning to `aviation/aircraft_ai.rs` (ORG-1);
+`mobility/movement.rs` gave goto and patrol orders, unit capture and zones of control to
+`movement/orders.rs`, `movement/capture.rs` and `movement/zoc.rs` (ORG-7);
+`finance/economy/city_manager.rs` gave manual citizen placement to the sibling
+`finance/economy/worker_assignment.rs` (ORG-6); and each `client_views` type now sits in the
+`client_views/` child that builds it, with the presentation event views in `presentation/views.rs`
+(ORG-8).
 
 Re-applied on `3db32a2d` after the Civ III Tier 1 & 2 merge: that work added no new file or
 folder at the `sim/` root (the root listing is the same 110 names as before), so the table is
