@@ -1,6 +1,6 @@
 //! Unit creation, loss, capture, and state cleanup.
 
-use super::{City, Simulation, Unit, UnitKind, UnitState, ferries, lifecycle};
+use crate::sim::{City, Simulation, Unit, UnitKind, UnitState, ferries, lifecycle};
 
 /// Unit-record edits that computer players make. The step 5 boundary in
 /// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` from writing `units` directly. Each

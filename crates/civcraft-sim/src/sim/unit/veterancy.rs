@@ -1,8 +1,8 @@
 //! Unit veteran levels and combat experience.
 
-use super::{ACTIVITY_FACTOR, Building, City, Simulation, Unit, UnitKind};
 use crate::rules::engine_rules::ActionId;
 use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
+use crate::sim::{ACTIVITY_FACTOR, Building, City, Simulation, Unit, UnitKind};
 use std::sync::OnceLock;
 
 fn selected_veteran_systems() -> &'static [(UnitKind, VeteranSystem)] {
@@ -122,16 +122,16 @@ impl Unit {
     /// attack, or a Cruise Missile's bombard strength), so AI estimates and
     /// combat agree.
     pub(in crate::sim) fn veteran_attack_power(&self) -> i32 {
-        super::percent_of(
-            self.kind.attack_strength() * super::POWER_FACTOR,
+        crate::sim::percent_of(
+            self.kind.attack_strength() * crate::sim::POWER_FACTOR,
             self.veteran_power(),
         )
     }
 
     /// Defense strength in power units, scaled by veteran level.
     pub(in crate::sim) fn veteran_defense_power(&self) -> i32 {
-        super::percent_of(
-            self.kind.stats().defense * super::POWER_FACTOR,
+        crate::sim::percent_of(
+            self.kind.stats().defense * crate::sim::POWER_FACTOR,
             self.veteran_power(),
         )
     }
@@ -164,10 +164,10 @@ impl Simulation {
             return;
         }
         if attacker.hp > 0 {
-            self.promote_unit_after_combat(attacker.id, defender.owner == super::BARBARIANS);
+            self.promote_unit_after_combat(attacker.id, defender.owner == crate::sim::BARBARIANS);
         }
         if defender.hp > 0 {
-            self.promote_unit_after_combat(defender.id, attacker.owner == super::BARBARIANS);
+            self.promote_unit_after_combat(defender.id, attacker.owner == crate::sim::BARBARIANS);
         }
     }
 
@@ -243,9 +243,9 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Government, POWER_FACTOR, Production, Terrain};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::{Command, Government, POWER_FACTOR, Production, Terrain};
 
     /// Mirrors Civ III behavior.
     #[test]
@@ -345,7 +345,7 @@ mod tests {
             .find(|u| u.id == elite_id)
             .unwrap()
             .set_experience_rank(3);
-        let barb_id = game.spawn_unit(super::super::BARBARIANS, UnitKind::Warrior, 11, 24);
+        let barb_id = game.spawn_unit(crate::sim::BARBARIANS, UnitKind::Warrior, 11, 24);
 
         game.promote_combat_veterans(elite_id, barb_id, false);
         assert_eq!(game.unit_by_id(elite_id).unwrap().veteran_level, 3);
@@ -479,7 +479,7 @@ mod tests {
         let (tx, ty) = game.map_wrap.offset(x, y, 1, 0).unwrap();
         for (tile_x, tile_y) in [(x, y), (tx, ty)] {
             let tile = game.tile_mut(tile_x, tile_y);
-            tile.terrain = super::super::Terrain::Grassland;
+            tile.terrain = crate::sim::Terrain::Grassland;
             tile.river = false;
             tile.road = false;
             tile.railroad = false;
@@ -487,9 +487,9 @@ mod tests {
             tile.hut = false;
         }
         game.players[HUMAN].civilization_id = Some("france".into()); // non-Militaristic
-        game.players[HUMAN].government = super::super::Government::DESPOTISM;
-        game.players[1].government = super::super::Government::DESPOTISM;
-        game.sign_pact(HUMAN, 1, super::super::Pact::War);
+        game.players[HUMAN].government = crate::sim::Government::DESPOTISM;
+        game.players[1].government = crate::sim::Government::DESPOTISM;
+        game.sign_pact(HUMAN, 1, crate::sim::Pact::War);
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let defender_id = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
         for unit in &mut game.units {

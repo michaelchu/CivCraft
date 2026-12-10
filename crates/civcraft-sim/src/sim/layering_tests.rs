@@ -90,7 +90,6 @@ const GLOB_GROUPS: &[&str] = &[
     "military.rs",
     "mobility.rs",
     "politics.rs",
-    "unit.rs",
     "urban.rs",
 ];
 

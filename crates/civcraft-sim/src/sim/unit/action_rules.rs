@@ -5,12 +5,12 @@
 //! capabilities and classes into the Freeciv universals needed by the action
 //! rules, without creating or substituting Freeciv unit identities.
 
-use super::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::rules::engine_rules::{
     ActionEvaluationError, ActionId, RequirementEvaluationError, RequirementValue, RulesetData,
     extra_by_any_name,
 };
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::world::Terrain;
 
 mod requirements;
@@ -183,7 +183,7 @@ impl Simulation {
         &self,
         actor: &Unit,
         action: ActionId,
-        target: &super::City,
+        target: &crate::sim::City,
     ) -> Result<bool, ActionEvaluationError> {
         self.action_available_for_unit_with_context(
             actor,
@@ -245,7 +245,7 @@ impl Simulation {
         actor_tile_xy: (i32, i32),
         target_state: Option<&Tile>,
         target_unit_override: Option<&Unit>,
-        target_city: Option<&super::City>,
+        target_city: Option<&crate::sim::City>,
         city_tile_center_override: Option<((i32, i32), bool)>,
     ) -> Result<bool, ActionEvaluationError> {
         // An empty Army has no attack, so like other units without one it
@@ -468,7 +468,7 @@ impl Simulation {
         carrier: UnitKind,
         passenger: UnitKind,
     ) -> Result<bool, ActionEvaluationError> {
-        Ok(super::native_unit_rules::can_carry(carrier, passenger))
+        Ok(crate::sim::native_unit_rules::can_carry(carrier, passenger))
     }
 
     /// Freeciv's transport type-pair check rejects reciprocal cargo links:

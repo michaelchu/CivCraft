@@ -1,6 +1,6 @@
 //! Unit upgrade eligibility and costs.
 
-use super::{Building, Simulation, Unit, UnitKind};
+use crate::sim::{Building, Simulation, Unit, UnitKind};
 
 impl Simulation {
     pub(in crate::sim) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
@@ -99,10 +99,10 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Command, Production, Tech, Terrain, lifecycle};
     use super::*;
     use crate::sim::HUMAN;
     use crate::sim::UnitId;
+    use crate::sim::{Command, Production, Tech, Terrain, lifecycle};
 
     #[test]
     fn paid_upgrades_preserve_veteran_rank_and_require_own_city() {

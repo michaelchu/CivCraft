@@ -1,6 +1,6 @@
 //! Civ III hitpoint recovery rules.
 
-use super::{Building, Simulation, Unit};
+use crate::sim::{Building, Simulation, Unit};
 
 impl Simulation {
     /// Calculate Civ III hitpoint gain for a unit at `(x, y)`.
@@ -59,8 +59,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, HUMAN, Terrain, UnitKind, UnitState};
     use super::*;
+    use crate::sim::{Building, HUMAN, Terrain, UnitKind, UnitState};
 
     fn site_game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
