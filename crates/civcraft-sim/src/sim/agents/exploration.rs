@@ -603,9 +603,7 @@ impl Simulation {
         let Some(path) = reconstruct_path(&routes.previous, start, cursor) else {
             return;
         };
-        if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
-            actor.state = UnitState::Idle;
-        }
+        self.set_unit_state(id, UnitState::Idle);
         let _profile = profiler.scope("exploration.follow_goal.steps");
         let visibility_batch = self.visibility_refresh.begin_batch(unit.owner != HUMAN);
         for (dx, dy) in path {
@@ -652,9 +650,7 @@ impl Simulation {
             self.flush_deferred_visibility();
         }
         // adv_follow_path restores the caller's activity after temporary GOTO.
-        if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
-            actor.state = unit.state;
-        }
+        self.set_unit_state(id, unit.state);
     }
 
     pub(in crate::sim) fn run_idle_ai_ferry(&mut self, id: u32) {

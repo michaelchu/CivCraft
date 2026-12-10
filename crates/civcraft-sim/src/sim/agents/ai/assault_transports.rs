@@ -241,10 +241,7 @@ impl Simulation {
             {
                 for id in plan.troops {
                     if self.board_specific_ship(id, boat.id) {
-                        let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
-                        if unit.home_city.is_none() {
-                            unit.home_city = Some(plan.port);
-                        }
+                        assert!(self.adopt_unit_home_city(id, plan.port), "troop exists");
                         if let Some(destination) = plan.reinforcement {
                             self.set_goto_order(id, destination);
                             self.set_goto_order(boat.id, destination);

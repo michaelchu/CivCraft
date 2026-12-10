@@ -308,21 +308,17 @@ impl Simulation {
             if self.worker_safe_tile(actor.owner, actor.x, actor.y) {
                 return;
             }
-            self.units
-                .iter_mut()
-                .find(|u| u.id == id)
-                .unwrap()
-                .clear_work();
+            assert!(self.clear_unit_work(id), "worker exists");
             actor.clear_work();
         }
         if actor.state == UnitState::Sentry {
-            self.units.iter_mut().find(|u| u.id == id).unwrap().state = UnitState::Idle;
+            assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         if matches!(actor.state, UnitState::Fortifying | UnitState::Fortified) {
             if self.worker_safe_tile(actor.owner, actor.x, actor.y) {
                 return;
             }
-            self.units.iter_mut().find(|u| u.id == id).unwrap().state = UnitState::Idle;
+            assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         let Some(plan) = self.worker_plan(&actor, state, requests) else {
             if self.players[actor.owner].ai && depth == 0 {
@@ -341,9 +337,7 @@ impl Simulation {
                 if actor.automated && actor.owner == HUMAN {
                     // An automated worker with no terrain work ends its
                     // automation, so it becomes Ready for the player.
-                    if let Some(live) = self.units.iter_mut().find(|u| u.id == id) {
-                        live.automated = false;
-                    }
+                    self.end_unit_automation(id);
                     self.cancel_goto_order(id);
                 }
                 self.worker_shelter(&actor);

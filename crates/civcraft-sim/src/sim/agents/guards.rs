@@ -314,9 +314,7 @@ impl Simulation {
         let direction = EIGHT_WAY_DIRS.iter().position(|&(dx, dy)| {
             self.map_wrap.eight_way_offset(guard.x, guard.y, dx, dy) == Some((actor.x, actor.y))
         });
-        if let Some(unit) = self.units.iter_mut().find(|u| u.id == id) {
-            unit.state = UnitState::Idle;
-        }
+        self.set_unit_state(id, UnitState::Idle);
         if let Some(direction) = direction {
             self.try_move_unit(id, direction);
         }

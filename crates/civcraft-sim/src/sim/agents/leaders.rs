@@ -63,14 +63,10 @@ impl Simulation {
                 city_id,
             },
         );
-        let army = self
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == army_id)
-            .unwrap();
-        army.home_city = Some(city_id);
-        army.home_order = army_id;
-        army.moves_left = army.moves_left.min(leader.moves_left);
+        assert!(
+            self.settle_formed_army(army_id, city_id, leader.moves_left),
+            "army exists"
+        );
         if leader.owner == HUMAN {
             self.add_event("A Great Leader formed an Army.");
         }

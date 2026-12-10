@@ -58,9 +58,8 @@ impl Simulation {
         if matches!(
             self.run_auto_explorer(unit_id),
             exploration::ExploreResult::Done | exploration::ExploreResult::Paused
-        ) && let Some(unit) = self.units.iter_mut().find(|u| u.id == unit_id)
-        {
-            unit.automated = false;
+        ) {
+            self.end_unit_automation(unit_id);
         }
     }
 }
