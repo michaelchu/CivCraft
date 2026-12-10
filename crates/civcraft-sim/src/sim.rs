@@ -16,6 +16,14 @@
 //! Preserve deterministic ordering and random-stream boundaries when changing
 //! rules: tests and reference fixtures depend on both, and several derived
 //! fields are deliberately skipped during save serialization.
+//!
+//! The modules live in subsystem folders: `state` (entities, ids, caches),
+//! `environment` (climate, disasters, borders, observed map), `mobility`
+//! (movement and path finding), `unit`, `military`, `urban` (cities),
+//! `finance`, `politics` (diplomacy, government, religion, score), `science`,
+//! `agents` (computer players) and `io` (saves, traces, observation).
+//! Presentation, commands, the turn pipeline and the client layer stay at this
+//! level.
 
 pub use bases::Base;
 pub use religion::FaithPolicy;
@@ -63,10 +71,12 @@ pub use verdict::{GameResult, VictoryKind};
 use volcanoes::VolcanoState;
 pub use worklist::WorklistEdit;
 
-mod environment;
-#[cfg(test)]
-pub(in crate::sim) use environment::terrain_work;
+// Subsystem folders. Each declares its modules and `sim.rs` re-exports them
+// below, so `super::movement`-style paths and the public `civcraft_sim::...`
+// paths do not depend on which folder a module lives in. See
+// `docs/SIM_SPLIT_PLAN.md` ("Step 2 layout").
 mod agents;
+mod environment;
 mod finance;
 mod io;
 mod military;
@@ -93,6 +103,8 @@ pub(in crate::sim) use environment::disease;
 pub(in crate::sim) use environment::harbor_network;
 pub(in crate::sim) use environment::observed_map;
 pub(in crate::sim) use environment::pollution;
+#[cfg(test)]
+pub(in crate::sim) use environment::terrain_work;
 pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
