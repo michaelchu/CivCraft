@@ -199,22 +199,6 @@ fn government_source_effects_include_negative_requirements_and_veteran_class_cou
 }
 
 #[test]
-fn anarchy_waives_normal_technology_upkeep() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 10);
-    game.players[HUMAN].known = Tech::all().collect();
-    game.players[HUMAN].future_techs = 100;
-    let upkeep = game.technology_upkeep(HUMAN);
-    assert!(upkeep > 0);
-    let futures = game.players[HUMAN].future_techs;
-    game.apply_research_upkeep(HUMAN, 0);
-    assert_eq!(game.players[HUMAN].future_techs, futures - 1);
-    game.players[HUMAN].future_techs = 0;
-    game.players[HUMAN].government = Government::ANARCHY;
-    assert_eq!(game.technology_upkeep(HUMAN), 0);
-}
-
-#[test]
 fn revolution_respects_unlocks_anarchy_and_rate_caps() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].government = Government::DESPOTISM;

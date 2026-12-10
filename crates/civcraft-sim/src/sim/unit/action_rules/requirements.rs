@@ -1982,11 +1982,9 @@ mod tests {
                 .unwrap()
         );
 
-        // Force one actual tech loss while the rival remains alive. Ordinary
+        // The rival forgets the advance while it remains alive. Ordinary
         // World scope stops matching, while survives=TRUE stays in global history.
-        game.players[1].researching = Tech::ALPHABET;
-        game.players[1].research = 0;
-        game.apply_research_upkeep(1, -10_000);
+        game.players[1].known.retain(|&known| known != tech);
         assert!(!game.has_tech(1, tech));
         assert!(game.global_advances.contains(&tech));
 

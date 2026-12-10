@@ -60,8 +60,8 @@ impl Simulation {
                 research_observation::TechnologySource::TransferLoss,
                 Some(receiver),
             );
-            // The treaty-transfer path calls research_tech_lost() directly;
-            // only the upkeep-driven loss path clears suspended research.
+            // The treaty-transfer path calls research_tech_lost() directly
+            // and keeps suspended research.
             self.handle_government_tech_loss(donor, tech);
             if self.is_viewer(donor) {
                 self.add_event(format!(

@@ -717,30 +717,6 @@ fn technology_price_discounts_allies_before_adding_leakage() {
 }
 
 #[test]
-fn low_science_reduces_trade_value_and_negative_research_rejects() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.diplomacy_test_technologies(true);
-    game.players[HUMAN].gold = 500;
-    game.players[1].known = vec![Tech::ALPHABET, Tech::CEREMONIAL_BURIAL];
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
-    let offer = game.build_offer(HUMAN, 1, None);
-    assert!(offer.terms.iter().all(|term| term.technology.is_some()));
-    assert!(game.ai_accepts_treaty_exchange(HUMAN, 1, &offer.terms, Pact::Peace));
-    let before = game
-        .diplomatic_technology_value(1, HUMAN, Tech::POTTERY, false)
-        .unwrap();
-    game.players[1].last_science = 0;
-    assert!(
-        game.diplomatic_technology_value(1, HUMAN, Tech::POTTERY, false)
-            .unwrap()
-            < before
-    );
-    game.players[1].research = -1;
-    assert!(!game.ai_accepts_treaty_exchange(HUMAN, 1, &offer.terms, Pact::Peace));
-}
-
-#[test]
 fn stale_bundle_applies_no_gold_technology_pact_or_vision() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);

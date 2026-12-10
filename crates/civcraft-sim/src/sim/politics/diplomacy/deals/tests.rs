@@ -469,6 +469,8 @@ fn market(copies: i32) -> Simulation {
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
+    // Equal knowledge leaves no technology business to come first.
+    game.players[1].known = game.players[HUMAN].known.clone();
     game
 }
 
