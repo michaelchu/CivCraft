@@ -65,20 +65,20 @@ impl Game {
 
     /// Brings up the next notice once nothing else holds the screen.
     pub(super) fn open_city_notice(&mut self) {
-        if self.overlay == Overlay::None
+        if self.screens.overlay == Overlay::None
             && self.selection.city.is_none()
             && !self.turn_busy()
             && !self.playback.pending()
             && !self.ceremonies.city_notices.is_empty()
         {
-            self.overlay = Overlay::CityNotice;
+            self.screens.overlay = Overlay::CityNotice;
         }
     }
 
     /// Opens the city screen for the next city that finished a unit, so its
     /// build orders can be set, once nothing else is up.
     pub(super) fn open_build_order_city(&mut self) {
-        if self.overlay != Overlay::None
+        if self.screens.overlay != Overlay::None
             || self.selection.city.is_some()
             || self.turn_busy()
             || self.playback.pending()
@@ -176,7 +176,7 @@ mod tests {
         game.open_build_order_city();
         assert!(game.ceremonies.build_order_cities.is_empty());
         assert_eq!(game.selection.city, None);
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]

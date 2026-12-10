@@ -161,7 +161,7 @@ impl Game {
             (partner_rows(&view.partners).len(), RULED_ROWS),
         ][column];
         step_scroll(
-            &mut self.lists.trade_scroll[column],
+            &mut self.screens.lists.trade_scroll[column],
             up,
             last_first_row(count, rows),
         );
@@ -197,8 +197,11 @@ impl Game {
         let name = art.label(5, "Trading Cities");
         write(name, COLUMNS[0], 346.0, GREEN_INK);
         let count = view.trading_cities.len();
-        let (first, shown) =
-            visible_page(&view.trading_cities, self.lists.trade_scroll[0], CITY_ROWS);
+        let (first, shown) = visible_page(
+            &view.trading_cities,
+            self.screens.lists.trade_scroll[0],
+            CITY_ROWS,
+        );
         for (row, city) in shown {
             write(city, COLUMNS[0], 376.0 + row as f32 * 16.0, GREEN_INK);
         }
@@ -209,7 +212,7 @@ impl Game {
         let count = view.unconnected_cities.len();
         let (first, shown) = visible_page(
             &view.unconnected_cities,
-            self.lists.trade_scroll[1],
+            self.screens.lists.trade_scroll[1],
             RULED_ROWS,
         );
         for (row, (city, stranded)) in shown {
@@ -227,7 +230,7 @@ impl Game {
             }
         }
         let rows = partner_rows(&view.partners);
-        let (first, page) = visible_page(&rows, self.lists.trade_scroll[2], RULED_ROWS);
+        let (first, page) = visible_page(&rows, self.screens.lists.trade_scroll[2], RULED_ROWS);
         for (row, partner) in page {
             let y = 385.0 + row as f32 * 44.0;
             if let Some(partner) = partner {

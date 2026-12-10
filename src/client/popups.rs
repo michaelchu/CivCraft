@@ -10,7 +10,7 @@ impl Game {
         self.open_celebration();
         self.open_city_notice();
         self.open_build_order_city();
-        if self.overlay != Overlay::None || self.turn_busy() {
+        if self.screens.overlay != Overlay::None || self.turn_busy() {
             return;
         }
         // Some screens wait for the map's animations, some for the city screen.
@@ -18,14 +18,14 @@ impl Game {
         let city_open = self.selection.city.is_some();
         // A captured city waits for its fate once the fight has played out.
         if !animating && self.sim.capture_decision().is_some() {
-            self.overlay = Overlay::Capture;
+            self.screens.overlay = Overlay::Capture;
             self.ceremonies.capture_choice = 0;
         } else if !city_open && !animating && self.sim.outbreak().is_some() {
-            self.overlay = Overlay::Outbreak;
+            self.screens.overlay = Overlay::Outbreak;
             // Civ III starts on "Continue".
             self.ceremonies.outbreak_choice = 1;
         } else if !city_open && self.election_due() {
-            self.overlay = Overlay::Election;
+            self.screens.overlay = Overlay::Election;
             self.ceremonies.election_choice = 0;
         } else if !self.ceremonies.ranking_seen
             && !animating
@@ -35,10 +35,10 @@ impl Game {
             // A finished game closes with its picture and then history's
             // verdict, after any vote.
             if self.ceremonies.verdict_seen {
-                self.overlay = Overlay::Ranking;
+                self.screens.overlay = Overlay::Ranking;
                 self.ceremonies.ranking_opened = now;
             } else {
-                self.overlay = Overlay::Verdict;
+                self.screens.overlay = Overlay::Verdict;
             }
         } else if !city_open
             // As in Civ III, the choice comes up by itself when the anarchy ends.
@@ -47,7 +47,7 @@ impl Game {
                 .government_view(HUMAN)
                 .is_some_and(|view| view.choice_due)
         {
-            self.overlay = Overlay::Government;
+            self.screens.overlay = Overlay::Government;
         } else if !city_open
             && !animating
             && let Some(owner) = self.ceremonies.proposals.pop_front()
@@ -56,8 +56,8 @@ impl Game {
             if (self.sim.diplomacy_meeting_view(owner, None))
                 .is_some_and(|view| view.ai_offer.is_some())
             {
-                self.overlay = Overlay::Diplomacy;
-                self.diplomacy = self.meeting_with(Some(owner));
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy = self.meeting_with(Some(owner));
             }
         }
     }
@@ -78,7 +78,7 @@ mod tests {
 
     fn opened(game: &mut Game) -> Overlay {
         game.open_due_popup(7.0);
-        game.overlay
+        game.screens.overlay
     }
 
     fn queue_celebration(game: &mut Game) {
@@ -101,7 +101,7 @@ mod tests {
         let mut game = game();
         game.sim.review_fixture().captured_city();
         queue_celebration(&mut game);
-        game.overlay = Overlay::Research;
+        game.screens.overlay = Overlay::Research;
         assert_eq!(opened(&mut game), Overlay::Research);
     }
 
@@ -162,11 +162,11 @@ mod tests {
         let mut game = game();
         game.sim.review_fixture().verdict(VictoryKind::Score, true);
         assert_eq!(opened(&mut game), Overlay::Verdict);
-        game.overlay = Overlay::None;
+        game.screens.overlay = Overlay::None;
         game.ceremonies.verdict_seen = true;
         assert_eq!(opened(&mut game), Overlay::Ranking);
         assert_eq!(game.ceremonies.ranking_opened, 7.0);
-        game.overlay = Overlay::None;
+        game.screens.overlay = Overlay::None;
         game.ceremonies.ranking_seen = true;
         assert_eq!(opened(&mut game), Overlay::None);
     }
@@ -185,8 +185,8 @@ mod tests {
         );
         game.selection.city = None;
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(1));
-        assert_eq!(game.diplomacy.page, DiplomacyPage::Table);
+        assert_eq!(game.screens.diplomacy.target, Some(1));
+        assert_eq!(game.screens.diplomacy.page, DiplomacyPage::Table);
         assert!(game.ceremonies.proposals.is_empty());
     }
 
@@ -199,13 +199,13 @@ mod tests {
             game.ceremonies.proposals.push_back(leader);
         }
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(1));
+        assert_eq!(game.screens.diplomacy.target, Some(1));
         // The second waits while the first is open, then follows it.
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(1));
-        game.overlay = Overlay::None;
+        assert_eq!(game.screens.diplomacy.target, Some(1));
+        game.screens.overlay = Overlay::None;
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(2));
+        assert_eq!(game.screens.diplomacy.target, Some(2));
         assert!(game.ceremonies.proposals.is_empty());
     }
 

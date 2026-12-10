@@ -292,7 +292,7 @@ impl Game {
 
         // Rivals are listed once there is an embassy or a spy to ask.
         let eye = Rect::new(origin.x + 792.0, origin.y + 368.0, 180.0, 32.0);
-        let lit = eye.contains(mouse) || self.spaceship.race_shown;
+        let lit = eye.contains(mouse) || self.screens.spaceship.race_shown;
         sprite(
             &art.eye,
             Rect::new(if lit { 41.0 } else { 1.0 }, 1.0, 39.0, 39.0),
@@ -321,7 +321,7 @@ impl Game {
             if complete { BLACK } else { HEADING },
         );
 
-        if self.spaceship.race_shown {
+        if self.screens.spaceship.race_shown {
             let panel = Rect::new(
                 origin.x + 310.0,
                 origin.y + 250.0,
@@ -365,11 +365,11 @@ impl Game {
             .iter()
             .filter(|part| part.built)
             .count();
-        let clear = self.overlay == Overlay::None
+        let clear = self.screens.overlay == Overlay::None
             && self.selection.city.is_none()
             && !self.playback.pending();
-        if self.spaceship.note_built(built, clear) {
-            self.overlay = Overlay::Spaceship;
+        if self.screens.spaceship.note_built(built, clear) {
+            self.screens.overlay = Overlay::Spaceship;
         }
     }
 }

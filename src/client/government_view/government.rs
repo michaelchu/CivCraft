@@ -34,7 +34,7 @@ impl Game {
             .collect();
         let tag = revolution_tag(view.choice_due, view.rates_locked, view.can_revolt);
         let picked = (view.choice_due && !choices.is_empty())
-            .then(|| self.government_choice.min(choices.len() - 1));
+            .then(|| self.screens.government_choice.min(choices.len() - 1));
         let Some(popup) = assets.domestic.popup(tag) else {
             return vec![];
         };

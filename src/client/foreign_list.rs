@@ -247,17 +247,18 @@ impl Game {
 
         let rivals = view.leaders.len() - 1;
         let pages = rivals.div_ceil(SEATS).max(1);
-        let page = self.foreign.page.min(pages - 1);
+        let page = self.screens.foreign.page.min(pages - 1);
         let rival_owners: Vec<usize> = view.leaders[1..].iter().map(|l| l.owner).collect();
         let index_of = |owner: usize| view.leaders.iter().position(|l| l.owner == owner);
         let seated: Vec<usize> = std::iter::once(0)
             .chain(
-                seating(&rival_owners, page, &self.foreign.seats)
+                seating(&rival_owners, page, &self.screens.foreign.seats)
                     .into_iter()
                     .filter_map(index_of),
             )
             .collect();
         let mut picked: Vec<usize> = self
+            .screens
             .foreign
             .picked
             .iter()
@@ -275,11 +276,11 @@ impl Game {
             Some(at(x, y))
         };
 
-        if self.foreign.tab == ForeignTab::Treaties {
+        if self.screens.foreign.tab == ForeignTab::Treaties {
             let shown: Vec<_> = view
                 .links
                 .iter()
-                .filter(|link| self.foreign.filters[link.kind as usize])
+                .filter(|link| self.screens.foreign.filters[link.kind as usize])
                 .filter(|link| picked.contains(&link.a) || picked.contains(&link.b))
                 .collect();
             for (number, link) in shown.iter().enumerate() {
@@ -307,7 +308,7 @@ impl Game {
                     None => draw_line(from.x, from.y, to.x, to.y, 3.0, color),
                 }
             }
-        } else if self.foreign.deal_lines {
+        } else if self.screens.foreign.deal_lines {
             for &(a, b) in &view.trades {
                 if (picked.contains(&a) || picked.contains(&b))
                     && let (Some(from), Some(to)) = (seat(a), seat(b))
@@ -358,7 +359,7 @@ impl Game {
 
         self.draw_foreign_advice(art, &view, chosen, origin);
         self.draw_foreign_tabs(art, origin, &mut actions);
-        match self.foreign.tab {
+        match self.screens.foreign.tab {
             ForeignTab::Treaties => self.draw_treaty_filters(art, &view, origin, &mut actions),
             ForeignTab::Trades => self.draw_trade_filters(art, origin, &mut actions),
             ForeignTab::Details => {
@@ -390,7 +391,7 @@ impl Game {
 
     pub(super) fn click_foreign_leader(&mut self, owner: usize) {
         if owner == HUMAN {
-            self.foreign.picked.clear();
+            self.screens.foreign.picked.clear();
             return;
         }
         let view = self.sim.foreign_view(HUMAN);
@@ -406,25 +407,35 @@ impl Game {
         if willing {
             self.perform_action(UiAction::OpenDiplomacyWith(owner));
         } else {
-            self.foreign.picked = vec![owner];
+            self.screens.foreign.picked = vec![owner];
         }
     }
 
     pub(super) fn pick_foreign_leader(&mut self, owner: usize) {
-        match self.foreign.picked.iter().position(|&other| other == owner) {
+        match self
+            .screens
+            .foreign
+            .picked
+            .iter()
+            .position(|&other| other == owner)
+        {
             Some(at) => {
-                self.foreign.picked.remove(at);
+                self.screens.foreign.picked.remove(at);
             }
-            None => self.foreign.picked.push(owner),
+            None => self.screens.foreign.picked.push(owner),
         }
     }
 
     pub(super) fn swap_foreign_seat(&mut self, owner: usize) {
         let view = self.sim.foreign_view(HUMAN);
         let rivals: Vec<usize> = view.leaders[1..].iter().map(|l| l.owner).collect();
-        let mut seats = seating(&rivals, self.foreign.page, &self.foreign.seats);
+        let mut seats = seating(
+            &rivals,
+            self.screens.foreign.page,
+            &self.screens.foreign.seats,
+        );
         swap_seat(&mut seats, &rivals, owner);
-        self.foreign.seats = seats;
+        self.screens.foreign.seats = seats;
     }
 
     fn draw_foreign_advice(
@@ -465,7 +476,7 @@ impl Game {
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
         let corner = origin + BOX;
-        let cell = self.foreign.tab as usize as f32;
+        let cell = self.screens.foreign.tab as usize as f32;
         sprite(
             &art.tabs,
             Rect::new(1.0 + cell * 224.0, 1.0, 223.0, 236.0),
@@ -476,7 +487,7 @@ impl Game {
             (TRADES, "Trades", ForeignTab::Trades),
             (DETAILS, "Details", ForeignTab::Details),
         ] {
-            let color = if which == self.foreign.tab {
+            let color = if which == self.screens.foreign.tab {
                 KINDS[1].2
             } else {
                 INK
@@ -502,7 +513,7 @@ impl Game {
     ) {
         let corner = origin + BOX;
         let y = corner.y + 44.0;
-        art.switch(self.foreign.deal_lines, vec2(corner.x + 18.0, y));
+        art.switch(self.screens.foreign.deal_lines, vec2(corner.x + 18.0, y));
         draw_line(corner.x + 36.0, y, corner.x + 76.0, y, 2.0, DEAL_LINE);
         centred(
             art.label(ACTIVE, "Active"),
@@ -532,7 +543,10 @@ impl Game {
             }
             let name = art.label(label, ours);
             let y = corner.y + 46.0 + index as f32 * 28.0;
-            art.switch(self.foreign.filters[index], vec2(corner.x + 18.0, y));
+            art.switch(
+                self.screens.foreign.filters[index],
+                vec2(corner.x + 18.0, y),
+            );
             // The lines stop short of the longer names.
             let half = measure_cached(name, 15).width * 0.5 + 6.0;
             let (left, right) = (corner.x + 36.0, corner.x + 208.0);

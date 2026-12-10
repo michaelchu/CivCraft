@@ -177,7 +177,7 @@ impl Game {
             sequence.click(self, buttons, name, is)?;
         }
         if phase == 9 {
-            sequence.check("report_dismissed", self.overlay == Overlay::None)?;
+            sequence.check("report_dismissed", self.screens.overlay == Overlay::None)?;
         }
         Ok(phase == 6)
     }
@@ -189,11 +189,14 @@ impl Game {
             splash.opened_at = f64::NEG_INFINITY;
         }
         if phase == 6 {
-            sequence.check("era_splash_open", self.overlay == Overlay::EraSplash)?;
+            sequence.check(
+                "era_splash_open",
+                self.screens.overlay == Overlay::EraSplash,
+            )?;
             sequence.click(self, buttons, "close_splash", |action| {
                 matches!(action, UiAction::AcceptEraSplash)
             })?;
-            sequence.check("splash_closed", self.overlay == Overlay::None)?;
+            sequence.check("splash_closed", self.screens.overlay == Overlay::None)?;
         }
         Ok(phase == 6)
     }
@@ -206,7 +209,7 @@ impl Game {
         let Step { phase, buttons, .. } = step;
         let report = self.ceremonies.celebrations.front();
         let state = report.map(|report| (report.city.clone(), report.at, report.ended));
-        let open = self.overlay == Overlay::Celebration;
+        let open = self.screens.overlay == Overlay::Celebration;
         let step = match phase {
             4 | 6 => Some(("first_start_reported", "Rome", false)),
             7 => Some(("second_start_reported", "Veii", false)),
@@ -441,7 +444,7 @@ impl Game {
             sequence.click(self, buttons, "begin_campaign", |action| {
                 matches!(action, UiAction::DismissIntro)
             })?;
-            sequence.check("intro_dismissed", self.overlay != Overlay::Intro)?;
+            sequence.check("intro_dismissed", self.screens.overlay != Overlay::Intro)?;
             return Ok(true);
         }
         Ok(false)
@@ -459,7 +462,7 @@ impl Game {
                 !buttons
                     .iter()
                     .any(|(_, action)| matches!(action, UiAction::OpenDiplomacyWith(_)))
-                    && self.overlay != Overlay::Diplomacy,
+                    && self.screens.overlay != Overlay::Diplomacy,
             )?;
             return Ok(true);
         }
@@ -488,6 +491,7 @@ impl Game {
                 self.sim.pact(HUMAN, 1) == Pact::War
                     && self.sim.treasury_view(HUMAN).unwrap() == 250
                     && self
+                        .screens
                         .diplomacy
                         .feedback
                         .as_ref()
@@ -511,7 +515,8 @@ impl Game {
             })?;
             sequence.check(
                 "compensation_added_to_rome_offer",
-                self.diplomacy
+                self.screens
+                    .diplomacy
                     .draft
                     .as_ref()
                     .is_some_and(|(owner, offer)| *owner == 1 && offer.terms[HUMAN].gold == 150),
@@ -1098,7 +1103,10 @@ impl Game {
             sequence.click(self, buttons, "domestic_control", |action| {
                 matches!(action, UiAction::ToggleCityList)
             })?;
-            sequence.check("domestic_advisor_open", self.overlay == Overlay::Cities)?;
+            sequence.check(
+                "domestic_advisor_open",
+                self.screens.overlay == Overlay::Cities,
+            )?;
             let panel = self.draw_city_list(assets);
             let rates = self.sim.review_state().human_rates();
             sequence.click(
@@ -1114,7 +1122,10 @@ impl Game {
             sequence.click(self, &panel, "close_domestic_control", |action| {
                 matches!(action, UiAction::ToggleCityList)
             })?;
-            sequence.check("domestic_advisor_closed", self.overlay != Overlay::Cities)?;
+            sequence.check(
+                "domestic_advisor_closed",
+                self.screens.overlay != Overlay::Cities,
+            )?;
         }
         if phase == 8 && scene == CAMPAIGN_WORKED_TILES && sequence.worker.is_none() {
             let target = buttons.iter().find_map(|(_, action)| {

@@ -1,8 +1,10 @@
 //! Groups of `Game` state that change together.
 
 use super::{
-    AppRequest, Building, MenuPage, Preferences, PresentationEventView, Vec2, celebration,
-    city_manager, era_splash, saves, turn_processing, unit_sound,
+    AppRequest, Building, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree,
+    StandingsPage, Vec2, celebration, city_manager, diplomacy_screen, era_splash, espionage_view,
+    foreign_list, government_view, list_state, research_tree, research_view, saves,
+    turn_processing, unit_sound,
 };
 
 /// The application shell: menus, settings, the save dialog, the request the
@@ -31,6 +33,45 @@ impl Shell {
             save_dialog: None,
             toast: Toast::starting_after(last_notification_id),
             notices: ClientNotices::default(),
+        }
+    }
+}
+
+/// Which full-screen overlay is open, and each overlay's own scroll, tab and
+/// pick state.
+pub(super) struct Screens {
+    pub(super) overlay: Overlay,
+    pub(super) religion: government_view::ReligionScreen,
+    pub(super) espionage: espionage_view::Choices,
+    pub(super) spaceship: SpaceshipScreen,
+    pub(super) diplomacy: diplomacy_screen::DiplomacyState,
+    pub(super) research_screen: research_view::ResearchScreen,
+    pub(super) research_tree: &'static ResearchTree,
+    pub(super) foreign: foreign_list::ForeignScreen,
+    pub(super) standings_page: StandingsPage,
+    pub(super) standings_menu: bool,
+    /// Scroll positions and picks of the city, unit, culture and trade lists.
+    pub(super) lists: list_state::ListState,
+    /// The row picked in "Government Types".
+    pub(super) government_choice: usize,
+}
+
+impl Screens {
+    /// No overlay open, every list at its top.
+    pub(super) fn new() -> Self {
+        Self {
+            overlay: Overlay::None,
+            religion: Default::default(),
+            espionage: Default::default(),
+            spaceship: Default::default(),
+            diplomacy: Default::default(),
+            research_screen: Default::default(),
+            research_tree: research_tree::shared_tree(),
+            foreign: Default::default(),
+            standings_page: StandingsPage::Score,
+            standings_menu: false,
+            lists: Default::default(),
+            government_choice: 0,
         }
     }
 }

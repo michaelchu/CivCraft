@@ -246,7 +246,8 @@ impl Game {
                 assets.art_tileset.draw_city_icon(icon, position, icon_size);
             }
             if city.espionage {
-                self.espionage
+                self.screens
+                    .espionage
                     .add_badge(Rect::new(box_left, top, side_width, height), city.owner);
             }
         }

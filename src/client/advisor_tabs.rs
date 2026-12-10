@@ -48,7 +48,7 @@ impl Game {
         let mouse = Vec2::from(mouse_position());
         for (row, (advisor, open)) in ADVISORS.into_iter().enumerate() {
             let rect = face(row).offset(origin);
-            let chosen = self.overlay == advisor;
+            let chosen = self.screens.overlay == advisor;
             let column = if chosen {
                 CHOSEN
             } else if rect.contains(mouse) {

@@ -343,7 +343,7 @@ impl Game {
             return;
         }
         if scene == scenes::CAMPAIGN_INTRO {
-            self.overlay = Overlay::Intro;
+            self.screens.overlay = Overlay::Intro;
             return;
         }
         if scene == scenes::CIV3_CITY_SPRITES {
@@ -393,17 +393,17 @@ impl Game {
             }
             scenes::RELIGION => {
                 self.sim.review_fixture().religion(city);
-                self.overlay = Overlay::Religion;
-                self.religion.choice = 0;
+                self.screens.overlay = Overlay::Religion;
+                self.screens.religion.choice = 0;
             }
-            scenes::GOVERNMENT => self.overlay = Overlay::Government,
-            scenes::DIPLOMACY => self.overlay = Overlay::Diplomacy,
+            scenes::GOVERNMENT => self.screens.overlay = Overlay::Government,
+            scenes::DIPLOMACY => self.screens.overlay = Overlay::Diplomacy,
             scenes::FIRST_CONTACT | scenes::LEADER_DIPLOMACY => {
                 self.sim.review_fixture().first_contact();
             }
             scenes::DIPLOMACY_NEGOTIATION => {
                 self.sim.review_fixture().compensation_negotiation(1);
-                self.overlay = Overlay::Diplomacy;
+                self.screens.overlay = Overlay::Diplomacy;
                 let pact = self
                     .sim
                     .diplomacy_meeting_view(1, None)
@@ -412,7 +412,7 @@ impl Game {
                     pact,
                     ..Default::default()
                 };
-                self.diplomacy.page = DiplomacyPage::Table;
+                self.screens.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, offer);
             }
             scenes::RESOURCE_SHADOWS => {
@@ -420,25 +420,25 @@ impl Game {
                 self.map_camera.zoom = 1.15;
             }
             scenes::TREATY_DRAFT => {
-                self.overlay = Overlay::Diplomacy;
-                self.diplomacy.page = DiplomacyPage::Table;
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, TreatyOffer::default());
-                self.diplomacy.open = [Some(5), Some(3)];
+                self.screens.diplomacy.open = [Some(5), Some(3)];
             }
             scenes::TREATY => {
-                self.overlay = Overlay::Diplomacy;
+                self.screens.overlay = Overlay::Diplomacy;
                 let offer = self.sim.review_fixture().offer();
-                self.diplomacy.page = DiplomacyPage::Table;
+                self.screens.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, offer);
             }
             scenes::TRADE_ADVISOR => {
                 self.sim.review_fixture().trade(false);
-                self.overlay = Overlay::Trade;
+                self.screens.overlay = Overlay::Trade;
             }
             scenes::TRADE_ADVISOR_LONG => {
                 self.sim.review_fixture().trade(true);
-                self.overlay = Overlay::Trade;
-                self.lists.trade_scroll = [2, 0, 0];
+                self.screens.overlay = Overlay::Trade;
+                self.screens.lists.trade_scroll = [2, 0, 0];
             }
             scenes::ADVISOR_DOMESTIC => self.perform_action(UiAction::ToggleCityList),
             scenes::ADVISOR_MILITARY => self.perform_action(UiAction::ToggleUnitList),
@@ -483,11 +483,11 @@ impl Game {
                 self.sim
                     .review_fixture()
                     .verdict(kind, scene != scenes::DEFEAT);
-                self.overlay = Overlay::Verdict;
+                self.screens.overlay = Overlay::Verdict;
             }
             scenes::RANKING | scenes::RANKING_LOW => {
                 self.sim.review_fixture().finished(scene == scenes::RANKING);
-                self.overlay = Overlay::Ranking;
+                self.screens.overlay = Overlay::Ranking;
                 self.ceremonies.ranking_opened = get_time() - 100.0;
             }
             scenes::SAVE_GAME => {
@@ -507,7 +507,7 @@ impl Game {
                     dialog.accept();
                 }
                 self.shell.save_dialog = Some(dialog);
-                self.overlay = Overlay::Saves;
+                self.screens.overlay = Overlay::Saves;
             }
             scenes::UN_OFFER | scenes::UN_BALLOT | scenes::UN_RESULTS => {
                 let stage = match scene {
@@ -516,7 +516,7 @@ impl Game {
                     _ => 2,
                 };
                 self.sim.review_fixture().election(stage);
-                self.overlay = Overlay::Election;
+                self.screens.overlay = Overlay::Election;
             }
             scenes::ESPIONAGE => {
                 self.sim.review_fixture().trade(false);
@@ -524,12 +524,12 @@ impl Game {
                 self.perform_action(UiAction::ToggleEspionage);
             }
             scenes::RESEARCH => {
-                self.overlay = Overlay::Research;
+                self.screens.overlay = Overlay::Research;
                 self.center_research();
             }
             scenes::SPACESHIP => {
                 self.sim.review_fixture().spaceship();
-                self.overlay = Overlay::Spaceship;
+                self.screens.overlay = Overlay::Spaceship;
             }
             scenes::WORKER_ACTIONS => {
                 self.selection.unit = self
@@ -604,7 +604,7 @@ impl Game {
                 self.sim.review_fixture().outbreak();
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
-                self.overlay = Overlay::Outbreak;
+                self.screens.overlay = Overlay::Outbreak;
                 self.ceremonies.outbreak_choice = 1;
                 return;
             }
@@ -613,7 +613,7 @@ impl Game {
                 self.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 if scene == scenes::CAPTURE_CITY {
-                    self.overlay = Overlay::Capture;
+                    self.screens.overlay = Overlay::Capture;
                 }
                 return;
             }

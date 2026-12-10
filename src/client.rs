@@ -419,24 +419,11 @@ fn next_unit_id(
 pub(crate) struct Game {
     pub(crate) sim: ClientSimulation,
     pub(crate) shell: game_state::Shell,
+    screens: game_state::Screens,
     minimap_cache: std::cell::RefCell<hud::MinimapCache>,
-    religion: government_view::ReligionScreen,
     action_page: usize,
-    /// The row picked in "Government Types".
-    government_choice: usize,
     map_camera: game_state::MapCamera,
     targeting: TargetingMode,
-    overlay: Overlay,
-    espionage: espionage_view::Choices,
-    spaceship: game_state::SpaceshipScreen,
-    diplomacy: diplomacy_screen::DiplomacyState,
-    research_screen: research_view::ResearchScreen,
-    research_tree: &'static ResearchTree,
-    /// Scroll positions and picks of the city, unit, culture and trade lists.
-    lists: list_state::ListState,
-    foreign: foreign_list::ForeignScreen,
-    standings_page: StandingsPage,
-    standings_menu: bool,
     pub(crate) hud_elements_drawn: usize,
     playback: presentation::Playback,
     pointer: input::PointerState,
@@ -493,6 +480,7 @@ impl Game {
         Self {
             sim,
             shell: game_state::Shell::starting_after(last_notification_id),
+            screens: game_state::Screens::new(),
             turn_flow: Default::default(),
             selection: game_state::Selection {
                 unit: selected_unit,
@@ -523,24 +511,12 @@ impl Game {
             },
             unit_audio: Default::default(),
             minimap_cache: Default::default(),
-            religion: Default::default(),
             action_page: 0,
-            government_choice: 0,
             map_camera: game_state::MapCamera {
                 position: vec2(x as f32, y as f32),
                 zoom: START_ZOOM,
             },
             targeting: TargetingMode::None,
-            overlay: Overlay::None,
-            lists: Default::default(),
-            foreign: Default::default(),
-            standings_page: StandingsPage::Score,
-            standings_menu: false,
-            espionage: Default::default(),
-            spaceship: Default::default(),
-            diplomacy: Default::default(),
-            research_screen: Default::default(),
-            research_tree: research_tree::shared_tree(),
             hud_elements_drawn: 0,
             playback: Default::default(),
             pointer: Default::default(),
@@ -705,7 +681,7 @@ impl Game {
     fn turn_ends_itself(&mut self) -> bool {
         // Whatever is up holds the turn open until it is closed.
         if self.turn_busy()
-            || self.overlay != Overlay::None
+            || self.screens.overlay != Overlay::None
             || self.selection.city.is_some()
             || !self.playback.is_idle()
             || self.sim.is_over()
@@ -725,7 +701,7 @@ impl Game {
     }
 
     pub(crate) fn menu_open(&self) -> bool {
-        self.overlay == Overlay::Menu
+        self.screens.overlay == Overlay::Menu
     }
 
     pub(crate) fn end_turn_if_done(&mut self) {
@@ -932,7 +908,10 @@ impl Game {
                     delay_seconds: 0.0,
                 });
         }
-        if !self.turn_busy() && !self.overlay.hides_map() && self.overlay != Overlay::Intro {
+        if !self.turn_busy()
+            && !self.screens.overlay.hides_map()
+            && self.screens.overlay != Overlay::Intro
+        {
             self.queue_fidget_sound(assets);
         } else {
             self.unit_audio.fidget_cycle = None;
@@ -949,7 +928,7 @@ impl Game {
     pub(crate) fn draw(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         clear_background(Color::from_rgba(7, 20, 31, 255));
         self.hud_elements_drawn = 0;
-        match self.overlay {
+        match self.screens.overlay {
             Overlay::Spaceship => return self.draw_spaceship(assets),
             Overlay::Standings => return self.draw_standings(assets),
             Overlay::Demographics => return self.draw_demographics(assets),
@@ -968,14 +947,14 @@ impl Game {
                 return self.with_advisor_tabs(assets, self.draw_foreign_list(assets));
             }
             Overlay::Espionage => {
-                return espionage_view::draw_espionage(&self.sim, &self.espionage, assets);
+                return espionage_view::draw_espionage(&self.sim, &self.screens.espionage, assets);
             }
             Overlay::Menu if self.shell.menu_page == MenuPage::Preferences => {
                 return self.draw_main_menu(&assets.menu);
             }
             _ => {}
         }
-        if self.overlay == Overlay::None && self.selected_city_index().is_some() {
+        if self.screens.overlay == Overlay::None && self.selected_city_index().is_some() {
             let mut actions = Vec::new();
             self.draw_city_manager(assets, &mut actions);
             actions.extend(self.draw_stack_menu(assets));
@@ -983,12 +962,12 @@ impl Game {
         }
         self.draw_world_map(assets);
         let mut actions = self.draw_hud(assets);
-        if self.overlay == Overlay::Intro {
+        if self.screens.overlay == Overlay::Intro {
             actions.clear();
             actions.extend(self.draw_intro());
             return actions;
         }
-        if self.overlay.is_council() {
+        if self.screens.overlay.is_council() {
             draw_rectangle(
                 0.0,
                 0.0,
@@ -997,7 +976,7 @@ impl Game {
                 Color::from_rgba(4, 9, 12, 178),
             );
         }
-        match self.overlay {
+        match self.screens.overlay {
             Overlay::Religion => return self.draw_religion(),
             Overlay::Government => return self.draw_government(assets),
             Overlay::Election => return self.draw_election(assets),

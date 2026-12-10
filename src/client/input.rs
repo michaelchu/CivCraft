@@ -85,7 +85,7 @@ impl Game {
     /// key press was consumed, so the map and unit keys must not see it.
     fn handle_screen_keys(&mut self) -> bool {
         // Typing a name must not set off the game's own keys.
-        if self.overlay == Overlay::Saves {
+        if self.screens.overlay == Overlay::Saves {
             let asked = self
                 .shell
                 .save_dialog
@@ -99,7 +99,7 @@ impl Game {
         if self.shell.save_dialog.is_some() {
             self.shell.save_dialog = None;
         }
-        if self.overlay == Overlay::Intro {
+        if self.screens.overlay == Overlay::Intro {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Escape) {
                 self.perform_action(UiAction::DismissIntro);
             }
@@ -120,7 +120,7 @@ impl Game {
             return true;
         }
         if is_key_pressed(KeyCode::F6) {
-            self.perform_action(if self.overlay == Overlay::Research {
+            self.perform_action(if self.screens.overlay == Overlay::Research {
                 UiAction::CloseResearch
             } else {
                 UiAction::OpenResearch
@@ -167,7 +167,7 @@ impl Game {
             self.perform_action(UiAction::LoadGame);
             return true;
         }
-        if self.overlay == Overlay::Menu {
+        if self.screens.overlay == Overlay::Menu {
             self.handle_menu_keys();
             return true;
         }
@@ -182,49 +182,49 @@ impl Game {
             return true;
         }
         // The map stays lit behind these, but its keys must not reach it.
-        if self.overlay == Overlay::EraSplash {
+        if self.screens.overlay == Overlay::EraSplash {
             self.era_splash_keys(
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
             return true;
         }
-        if self.overlay == Overlay::Celebration {
+        if self.screens.overlay == Overlay::Celebration {
             self.celebration_keys(
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
             return true;
         }
-        if self.overlay == Overlay::CityNotice {
+        if self.screens.overlay == Overlay::CityNotice {
             self.city_notice_keys(
                 is_key_pressed(KeyCode::Enter),
                 is_key_pressed(KeyCode::Escape),
             );
             return true;
         }
-        if self.overlay.is_council() {
+        if self.screens.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
-                if self.diplomacy.amount.take().is_some() {
+                if self.screens.diplomacy.amount.take().is_some() {
                     return true;
                 }
-                self.overlay = Overlay::None;
+                self.screens.overlay = Overlay::None;
             }
             return true;
         }
-        if self.overlay.hides_map() {
-            if is_key_pressed(KeyCode::Enter) && self.overlay == Overlay::Verdict {
+        if self.screens.overlay.hides_map() {
+            if is_key_pressed(KeyCode::Enter) && self.screens.overlay == Overlay::Verdict {
                 self.perform_action(UiAction::CloseVerdict);
             }
             if is_key_pressed(KeyCode::Escape) {
                 // Closing it any other way would only bring it up again.
-                if self.overlay == Overlay::Verdict {
+                if self.screens.overlay == Overlay::Verdict {
                     self.perform_action(UiAction::CloseVerdict);
                 }
-                if self.overlay == Overlay::Ranking {
+                if self.screens.overlay == Overlay::Ranking {
                     self.perform_action(UiAction::CloseRanking);
                 }
-                self.overlay = Overlay::None;
+                self.screens.overlay = Overlay::None;
             }
             return true;
         }
@@ -468,13 +468,13 @@ impl Game {
         if self.city_panel.pending_city_view.is_some() {
             return;
         }
-        if self.overlay == Overlay::Research {
+        if self.screens.overlay == Overlay::Research {
             self.handle_research_mouse(buttons);
             return;
         }
         let mouse = vec2(mouse_position().0, mouse_position().1);
 
-        if self.overlay == Overlay::Menu
+        if self.screens.overlay == Overlay::Menu
             && is_mouse_button_down(MouseButton::Left)
             && let Some(action) = Self::ui_action_at(mouse, buttons)
             && matches!(
@@ -488,7 +488,7 @@ impl Game {
 
         self.scroll_stack_menu();
 
-        if self.overlay != Overlay::None {
+        if self.screens.overlay != Overlay::None {
             self.handle_overlay_mouse(mouse, buttons);
             return;
         }
@@ -547,9 +547,9 @@ impl Game {
     fn handle_overlay_mouse(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
         let pressed = is_mouse_button_pressed(MouseButton::Left);
         // Holding the button down on a rate slider keeps following the pointer.
-        let dragging_slider = matches!(self.overlay, Overlay::Government | Overlay::Cities)
+        let dragging_slider = matches!(self.screens.overlay, Overlay::Government | Overlay::Cities)
             && is_mouse_button_down(MouseButton::Left);
-        match self.overlay {
+        match self.screens.overlay {
             Overlay::Cities => self.scroll_city_list(),
             Overlay::Culture => self.scroll_culture_list(),
             Overlay::Trade => self.scroll_trade_list(),
@@ -557,7 +557,7 @@ impl Game {
             _ => {}
         }
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        if self.overlay == Overlay::Foreign
+        if self.screens.overlay == Overlay::Foreign
             && shift
             && let Some(UiAction::ForeignClick(owner)) = Self::ui_action_at(mouse, buttons)
         {
@@ -690,7 +690,7 @@ impl Game {
         };
         if self.targeting == TargetingMode::None
             && !self.context_rect().contains(mouse)
-            && let Some(owner) = self.espionage.badge_owner_at(mouse)
+            && let Some(owner) = self.screens.espionage.badge_owner_at(mouse)
         {
             self.perform_action(UiAction::OpenEspionageFor(owner));
             return;

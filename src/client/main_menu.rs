@@ -283,13 +283,13 @@ impl Game {
         );
         let dir = std::path::Path::new(SAVE_DIR);
         self.shell.save_dialog = Some(SaveDialog::saving(dir, offered));
-        self.overlay = Overlay::Saves;
+        self.screens.overlay = Overlay::Saves;
     }
 
     pub(super) fn open_load_dialog(&mut self) {
         let dir = std::path::Path::new(SAVE_DIR);
         self.shell.save_dialog = Some(SaveDialog::loading(dir));
-        self.overlay = Overlay::Saves;
+        self.screens.overlay = Overlay::Saves;
     }
 
     /// Carries out what the save or load popup asks.
@@ -302,7 +302,7 @@ impl Game {
             return;
         }
         self.shell.save_dialog = None;
-        self.overlay.close(Overlay::Saves);
+        self.screens.overlay.close(Overlay::Saves);
         match outcome {
             Outcome::Save(path) => {
                 let saved =
@@ -383,7 +383,7 @@ mod tests {
         assert_eq!(game.shell.app_request, None);
         game.perform_action(UiAction::Confirmed(AppRequest::Quit));
         assert_eq!(game.shell.app_request, Some(AppRequest::Quit));
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
@@ -398,7 +398,7 @@ mod tests {
         game.perform_action(UiAction::Confirmed(AppRequest::Retire));
         assert!(game.sim.is_over());
         assert_eq!(game.shell.app_request, None);
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
@@ -413,7 +413,7 @@ mod tests {
             game.perform_action(UiAction::Preference(Change::ToggleAutosave));
             game.perform_action(UiAction::ClosePreferences(keep));
             assert_eq!(game.shell.preferences.autosave, expected);
-            assert_eq!(game.overlay, Overlay::None);
+            assert_eq!(game.screens.overlay, Overlay::None);
         }
     }
 

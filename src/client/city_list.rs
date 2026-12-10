@@ -102,7 +102,7 @@ impl Game {
         }
         let cities = self.sim.domestic_view(HUMAN).cities.len();
         step_scroll(
-            &mut self.lists.city_scroll,
+            &mut self.screens.lists.city_scroll,
             wheel > 0.0,
             last_first_row(cities, ROWS),
         );
@@ -149,7 +149,7 @@ impl Game {
             );
         }
 
-        let (first, page) = visible_page(&view.cities, self.lists.city_scroll, ROWS);
+        let (first, page) = visible_page(&view.cities, self.screens.lists.city_scroll, ROWS);
         for (row, city) in page {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let hit = Rect::new(origin.x + 70.0, y - 22.0, 900.0, ROW_HEIGHT - 1.0);

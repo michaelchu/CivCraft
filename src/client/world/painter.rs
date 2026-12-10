@@ -185,7 +185,7 @@ impl<'a> WorldPainter<'a> {
             zoom: self.game.map_camera.zoom,
             interactive: true,
         };
-        self.game.espionage.clear_badges();
+        self.game.screens.espionage.clear_badges();
         self.draw_view(assets, view, || {}, || {});
     }
 
