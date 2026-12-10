@@ -1,12 +1,12 @@
 //! Ferry planning that moves settlers to viable founding sites.
 
-use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
-use super::normal_paths::GotoTask;
-use super::{
+use crate::sim::UnitId;
+use crate::sim::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
+use crate::sim::normal_paths::GotoTask;
+use crate::sim::{
     BARBARIANS, City, EIGHT_WAY_DIRS, Government, MoveResult, Simulation, Tech, Unit, UnitKind,
     campaign_move_fragments,
 };
-use crate::sim::UnitId;
 
 use std::{
     cmp::Reverse,
@@ -120,7 +120,7 @@ impl Simulation {
         // ordinary settlement trips. BarbarianBoat is a separate creation
         // role and must not qualify a unit for this production choice.
         UnitKind::all()
-            .filter(|&kind| super::action_rules::unit_has_role(kind, SETTLEMENT_FERRY_ROLE))
+            .filter(|&kind| crate::sim::action_rules::unit_has_role(kind, SETTLEMENT_FERRY_ROLE))
     }
 
     pub(in crate::sim) fn ferry_tech_want(&self, owner: usize, tech: Tech) -> i32 {
@@ -312,7 +312,7 @@ impl Simulation {
                 land_speed - (cost - land_initial - 1) % land_speed - 1
             };
             let step_remaining =
-                super::movement::remaining_moves_after(cost, land_initial, land_speed);
+                crate::sim::movement::remaining_moves_after(cost, land_initial, land_speed);
             let (x, y) = self.map_wrap.position(index);
             (traveler.x, traveler.y) = (x, y);
             traveler.moves_left = step_remaining;
@@ -518,7 +518,7 @@ impl Simulation {
         let _profile = profiler.scope("settlement.ferry.route");
         self.trace
             .count_operation("settlement.ferry.route_searches", 1);
-        let site_context = super::settlement::CitySiteSearchContext {
+        let site_context = crate::sim::settlement::CitySiteSearchContext {
             government: shared.government,
             reservations: &shared.reservations,
             hostile_military: Some(&shared.hostile_military),
@@ -651,14 +651,18 @@ impl Simulation {
         );
         let destination = best?;
         let (cursor, inland_path) =
-            super::pathfinding::reconstruct_path_to_root(previous, destination)?;
+            crate::sim::pathfinding::reconstruct_path_to_root(previous, destination)?;
         let (approach, meeting) = beaches[cursor]?;
         Some(SettlementFerry {
             founder: founder.id,
             pickup: rendezvous.points[meeting].tile,
             pickup_walk: match rendezvous.points[meeting].land_endpoint {
                 Some(endpoint) => {
-                    super::pathfinding::reconstruct_path_to_root(&rendezvous.previous, endpoint)?.1
+                    crate::sim::pathfinding::reconstruct_path_to_root(
+                        &rendezvous.previous,
+                        endpoint,
+                    )?
+                    .1
                 }
                 None => Vec::new(),
             },

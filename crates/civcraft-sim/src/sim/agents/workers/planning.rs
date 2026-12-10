@@ -1,11 +1,11 @@
 //! Candidate scoring and plan construction for the parent automation system.
 
-use super::super::{
-    ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
-};
 use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{
+    ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
+};
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
 const ROAD_ACTIVITY_INDEX: usize = 10;
@@ -352,43 +352,43 @@ impl Simulation {
         let mut tile = self.tile(actor.x, actor.y).clone();
         let time = match activity {
             WorkKind::Road if !tile.road => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Railroad if !tile.railroad => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Irrigation if !tile.irrigation => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Mine if !tile.mine => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::Farmland if !tile.farmland => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::OilWell if !tile.oil_well => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
             }
             WorkKind::OilPlatform if !tile.oil_platform => {
-                if !super::super::action_rules::apply_work_extra(&mut tile, activity) {
+                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
                 self.work_activity_time_fail_closed(activity, tile.terrain)
@@ -630,8 +630,8 @@ impl Simulation {
             return 0.0;
         }
         let tile = self.tile(position.0, position.1);
-        let rules = super::super::movement_rules::MovementRules::campaign();
-        let current = super::super::movement_rules::MovementTile::new(
+        let rules = crate::sim::movement_rules::MovementRules::campaign();
+        let current = crate::sim::movement_rules::MovementTile::new(
             tile.terrain,
             tile.road,
             tile.railroad,
@@ -644,7 +644,7 @@ impl Simulation {
         let old = rules.step_cost(
             current,
             current,
-            super::super::unit_catalog::UnitClass::Land,
+            crate::sim::unit_catalog::UnitClass::Land,
             true,
             false,
             false,
@@ -652,7 +652,7 @@ impl Simulation {
         let new = rules.step_cost(
             improved,
             improved,
-            super::super::unit_catalog::UnitClass::Land,
+            crate::sim::unit_catalog::UnitClass::Land,
             true,
             false,
             false,

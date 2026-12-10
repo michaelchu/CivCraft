@@ -1,7 +1,7 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{Government, Resource, Terrain, offset_native_by_map};
 use super::*;
+use crate::sim::{Government, Resource, Terrain, offset_native_by_map};
 
 impl super::Simulation {
     pub fn ai_happiness_effects_test(&mut self) {

@@ -1,9 +1,10 @@
 //! Implements assault transports behavior within the ai subsystem.
 
-use super::super::{EIGHT_WAY_DIRS, MoveResult, ferries};
+use super::super::ferries;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, UnitKind, diplomacy};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{EIGHT_WAY_DIRS, MoveResult};
 
 impl Simulation {
     pub(super) fn raider_landing(
@@ -379,7 +380,7 @@ impl Simulation {
         // same beachhead calculation that made its target feasible.
         if let Some((passenger, city)) = self.passenger_assault_order(boat) {
             let goal = (city.x, city.y);
-            let mut map = super::super::normal_paths::NormalPaths::overlap_map(self, boat);
+            let mut map = crate::sim::normal_paths::NormalPaths::overlap_map(self, boat);
             if let Some((x, y, beach)) =
                 self.offensive_beachhead(&mut map, passenger.kind, boat.owner, goal.0, goal.1)
             {
@@ -620,7 +621,7 @@ impl Simulation {
             return true;
         };
         let goal = (city.x, city.y);
-        let mut map = super::super::normal_paths::NormalPaths::overlap_map(self, &current_boat);
+        let mut map = crate::sim::normal_paths::NormalPaths::overlap_map(self, &current_boat);
         let Some((x, y, beach)) =
             self.offensive_beachhead(&mut map, lead_kind, current_boat.owner, goal.0, goal.1)
         else {

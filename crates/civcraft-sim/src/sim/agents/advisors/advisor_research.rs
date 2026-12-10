@@ -1,7 +1,5 @@
 //! Advisor selection and valuation of research goals.
 
-use super::super::EffectKind;
-use super::super::action_rules::SimulationRequirementContext;
 use super::{
     Building, City, FOOD_WEIGHT, Genus, Requirement, SHIELD_WEIGHT, Simulation, TRADE_WEIGHT, Tech,
 };
@@ -11,6 +9,8 @@ use crate::rules::engine_rules::{
     RequirementValue, RulesetData,
 };
 use crate::sim::CityId;
+use crate::sim::EffectKind;
+use crate::sim::action_rules::SimulationRequirementContext;
 
 impl Simulation {
     pub(in crate::sim) fn advisor_tech_want(&self, owner: usize, tech: Tech) -> f32 {
@@ -433,7 +433,7 @@ impl Simulation {
         let classes = cached.unwrap_or_else(|| {
             let mut classes = std::collections::BTreeMap::new();
             for unit in self.units_owned_by(owner) {
-                let class = super::super::action_rules::unit_class_rule_name(unit.kind);
+                let class = crate::sim::action_rules::unit_class_rule_name(unit.kind);
                 *classes.entry(class).or_default() += 1;
             }
             let classes = std::sync::Arc::new(classes);

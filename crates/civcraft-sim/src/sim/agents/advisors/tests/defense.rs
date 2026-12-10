@@ -1,8 +1,8 @@
 //! Regression tests for advisors behavior and its interaction with the simulation.
 
-use super::super::super::{Government, HUMAN, Pact, Terrain, offset_native_by_map};
 use super::*;
 use crate::sim::UnitId;
+use crate::sim::{Government, HUMAN, Pact, Terrain, offset_native_by_map};
 
 #[test]
 fn native_defense_effects_and_static_research_match_independent_numeric_cases() {
@@ -351,7 +351,7 @@ fn direct_attack_forecasts_use_attack_stats_and_sam_excludes_missiles() {
 /// computes for a defender in the city, so the two cannot drift apart again.
 #[test]
 fn advisor_city_defense_estimate_matches_combat_defense() {
-    use super::super::super::{Base, apply_percent_bonus};
+    use crate::sim::{Base, apply_percent_bonus};
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();

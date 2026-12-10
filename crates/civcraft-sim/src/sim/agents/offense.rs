@@ -6,9 +6,9 @@ use crate::sim::CityId;
 use crate::sim::UnitId;
 
 mod targeting;
-use super::normal_paths::NormalPaths;
-use super::unit_catalog::{UnitAiStrategy, UnitFlag};
-use super::{City, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments};
+use crate::sim::normal_paths::NormalPaths;
+use crate::sim::unit_catalog::{UnitAiStrategy, UnitFlag};
+use crate::sim::{City, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fragments};
 
 #[derive(Clone)]
 pub(in crate::sim) struct OffensiveTarget {
@@ -39,7 +39,7 @@ fn kill_desire(benefit: f32, attack: i32, loss: i32, vulnerability: i32, victims
 
 impl Simulation {
     fn offensive_attack_rating(unit: &Unit) -> i32 {
-        super::unit_rating(
+        crate::sim::unit_rating(
             Self::attack_power(unit),
             unit.hp,
             unit.kind.stats().firepower,
@@ -157,7 +157,7 @@ impl Simulation {
         } else {
             defender.hp
         };
-        let rating = super::unit_rating(
+        let rating = crate::sim::unit_rating(
             self.defense_power_against(defender, x, y, attacker),
             hp,
             defender.kind.stats().firepower,
@@ -408,7 +408,7 @@ impl Simulation {
             // Deduplicate candidate route searches across unit kinds that share
             // the exact same movement & target-attack profile from this city.
             type CandidateRouteKey = (
-                super::unit_catalog::UnitClass,
+                crate::sim::unit_catalog::UnitClass,
                 i32,
                 bool,
                 bool,
@@ -504,7 +504,7 @@ impl Simulation {
                         .count_operation("offensive.candidate_route.pruned_by_upper_bound", 1);
                     continue;
                 }
-                let caps = super::native_unit_rules::get(kind);
+                let caps = crate::sim::native_unit_rules::get(kind);
                 let route_key: CandidateRouteKey = (
                     crate::sim::movement_rules::MovementRules::campaign_unit_class(kind),
                     self.unit_move_rate(&candidate),
@@ -514,7 +514,7 @@ impl Simulation {
                     kind.has_marine_attack(),
                     kind.is_naval(),
                     caps.one_attack,
-                    super::native_unit_rules::can_attack_non_native(kind),
+                    crate::sim::native_unit_rules::can_attack_non_native(kind),
                     kind.can_attack_aircraft(),
                 );
                 let threshold = if missing.is_empty() {

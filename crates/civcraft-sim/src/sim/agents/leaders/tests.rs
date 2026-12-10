@@ -1,11 +1,11 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{
+use super::*;
+use crate::sim::UnitId;
+use crate::sim::{
     BARBARIANS, Building, Command, MOVE_FRAGMENTS, Tech, Terrain, WorklistEdit,
     offset_native_by_map,
 };
-use super::*;
-use crate::sim::UnitId;
 
 mod helpers;
 

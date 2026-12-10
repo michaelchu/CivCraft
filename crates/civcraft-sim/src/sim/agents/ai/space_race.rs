@@ -1,8 +1,9 @@
 //! Assign the empire's space projects once per production-advice pass.
 
-use super::super::{Building, Production, ai_strategy, buildings, spaceship};
+use super::super::ai_strategy;
 use super::Simulation;
 use crate::sim::CityId;
+use crate::sim::{Building, Production, buildings, spaceship};
 use std::collections::BTreeMap;
 
 impl Simulation {

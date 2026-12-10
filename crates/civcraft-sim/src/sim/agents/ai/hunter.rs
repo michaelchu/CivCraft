@@ -1,9 +1,9 @@
 //! Implements hunter behavior within the ai subsystem.
 
-#[cfg(test)]
-use super::super::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
 use super::{City, Simulation, Unit, UnitKind, combat_win_chance};
 use crate::sim::UnitId;
+#[cfg(test)]
+use crate::sim::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
 
 impl Simulation {
     pub(super) fn hunter_juiciness(&self, target: &Unit) -> (i32, i32) {

@@ -1,8 +1,8 @@
 //! Implements ai economy behavior within the sim subsystem.
 
 #[cfg(test)]
-use super::{Building, Terrain, UnitKind};
-use super::{Government, Simulation, Tech, TradeShare, trace};
+use crate::sim::{Building, Terrain, UnitKind};
+use crate::sim::{Government, Simulation, Tech, TradeShare, trace};
 mod funding;
 
 // dai/default/daihand.c:dai_manage_taxes, Normal/Civ2Civ3 configuration.

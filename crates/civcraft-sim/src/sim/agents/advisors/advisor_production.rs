@@ -1,13 +1,13 @@
 //! Advisor scoring of city production choices.
 
 use super::super::workers::WorkMap;
-use super::super::{EffectKind, Unit, buildings, combat_win_chance, military_observation};
 use super::{
     AiBuildChoice, BARBARIANS, Building, City, DOMESTIC_WANT_MAX, FOOD_WEIGHT, Genus,
     GuardCityAssessment, MILITARY_EMERGENCY_WANT, Production, Simulation, UnitKind,
 };
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{EffectKind, Unit, buildings, combat_win_chance, military_observation};
 
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
@@ -817,7 +817,7 @@ impl Simulation {
                         0,
                         self.advisor_guard_city_assessment(city),
                     )
-                } else if objective.kind == super::super::diplomacy::WarObjectiveKind::Naval {
+                } else if objective.kind == crate::sim::diplomacy::WarObjectiveKind::Naval {
                     let transport_kind = self.buildable_naval_transport_kind(city);
                     let total_capacity: usize = self
                         .units_owned_by(city.owner)

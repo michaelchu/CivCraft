@@ -1,13 +1,14 @@
 //! Worker automation, tile assignment, and terrain improvement planning.
 
-use super::movement::WorkerRouteZoneCache;
-use super::movement_rules::campaign_move_fragments;
-use super::pathfinding::reconstruct_path;
-use super::{
-    Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind, guards,
-};
+use super::guards;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::movement::WorkerRouteZoneCache;
+use crate::sim::movement_rules::campaign_move_fragments;
+use crate::sim::pathfinding::reconstruct_path;
+use crate::sim::{
+    Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind,
+};
 
 mod connections;
 mod planning;
@@ -201,7 +202,7 @@ impl Simulation {
             }
             let from = self.map_wrap.position(index);
             let remaining =
-                super::movement::remaining_moves_after(spent, unit.moves_left, allowance);
+                crate::sim::movement::remaining_moves_after(spent, unit.moves_left, allowance);
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
                 let Some((x, y)) = self.map_wrap.eight_way_neighbor(from.0, from.1, direction)
                 else {

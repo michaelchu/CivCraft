@@ -1,6 +1,6 @@
 //! Advisor evaluation of spending, reserves, and gold priorities.
 
-use super::super::{EffectKind, ai_strategy};
+use super::super::ai_strategy;
 use super::{AiBuildChoice, Building, City, Production, Simulation, Tech};
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::{
@@ -8,6 +8,7 @@ use crate::rules::engine_rules::{
 };
 use crate::rules::native::NativeRequirementKind;
 use crate::sim::CityId;
+use crate::sim::EffectKind;
 
 impl Simulation {
     pub fn ai_gold_reserve(&self, owner: usize) -> i32 {
@@ -425,7 +426,7 @@ impl Simulation {
     }
 
     fn ai_effect_is_replaced(simulation: &Simulation, city: &City, effect: &EffectRecord) -> bool {
-        let context = super::super::action_rules::SimulationRequirementContext::for_city_at(
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
             simulation,
             city,
             Some((city.x, city.y)),
@@ -559,8 +560,8 @@ impl Simulation {
                 self.rush_production(owner, id);
             } else if grave_danger
                 && matches!(target, Production::Unit(kind)
-                    if super::super::action_rules::unit_has_role(kind, "DefendGood")
-                        || super::super::action_rules::unit_has_role(kind, "DefendOk"))
+                    if crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+                        || crate::sim::action_rules::unit_has_role(kind, "DefendOk"))
                 && assessment.defense == 0
             {
                 if self.ai_sell_one_for_emergency_defense(owner, id)
@@ -862,8 +863,8 @@ mod strategy_spending_tests {
 
 #[cfg(test)]
 mod payment_tests {
-    use super::super::super::HUMAN;
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn spending_leaves_the_gold_promised_each_turn() {

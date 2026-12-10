@@ -1,6 +1,6 @@
-use super::super::super::{Base, Government, HUMAN, Pact, Terrain};
 use super::super::UnitKind;
 use super::*;
+use crate::sim::{Base, Government, HUMAN, Pact, Terrain};
 
 fn city_fixture(size: i32) -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());

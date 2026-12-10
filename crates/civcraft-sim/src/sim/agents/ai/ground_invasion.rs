@@ -1,13 +1,13 @@
 //! Implements ground invasion behavior within the ai subsystem.
 
-use super::super::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments, normal_paths};
-#[cfg(test)]
-use super::super::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 #[cfg(test)]
 use super::UnitKind;
 use super::{City, GotoTask, Simulation, Unit, diplomacy};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments, normal_paths};
+#[cfg(test)]
+use crate::sim::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 
 pub(in crate::sim) type SharedInvasionSupport =
     std::sync::Arc<std::collections::BTreeMap<CityId, (i32, i32)>>;
@@ -460,7 +460,7 @@ impl Simulation {
         // daiunit.c:is_my_turn: strongest ready attacker against this defender
         // strikes first, so a weak unit cannot sacrifice the entire stack.
         let rating = |unit: &Unit| {
-            super::super::unit_rating(
+            crate::sim::unit_rating(
                 Self::attack_power(unit),
                 unit.hp,
                 unit.kind.stats().firepower,

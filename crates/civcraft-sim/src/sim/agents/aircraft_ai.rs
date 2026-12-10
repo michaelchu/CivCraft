@@ -1,10 +1,5 @@
 //! AI planning for aircraft missions and refueling.
 
-use super::normal_paths::{GotoTask, NormalPaths};
-use super::{
-    City, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Unit, UnitKind, UnitOrder,
-    combat_win_chance, military_observation,
-};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
 use crate::sim::mobility::aviation::{
@@ -12,6 +7,11 @@ use crate::sim::mobility::aviation::{
     is_air_superiority_unit,
 };
 use crate::sim::mobility::fuel_paths::FuelPaths;
+use crate::sim::normal_paths::{GotoTask, NormalPaths};
+use crate::sim::{
+    City, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Unit, UnitKind, UnitOrder,
+    combat_win_chance, military_observation,
+};
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
 type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
@@ -573,7 +573,7 @@ impl Simulation {
         let cost = if let Some(mut map) = FuelPaths::new(self, attacker, true) {
             map.movement_cost(self, defender.x, defender.y)
         } else {
-            super::normal_paths::NormalPaths::enemy_map(self, attacker)
+            crate::sim::normal_paths::NormalPaths::enemy_map(self, attacker)
                 .movement_cost(self, defender.x, defender.y)
         };
         cost.is_some_and(|cost| cost <= attacker.moves_left)
@@ -597,7 +597,7 @@ impl Simulation {
             };
             // Literal daihunter.c: the map describes the HUNTER and its raw
             // move cost is compared with missile MP divided by SINGLE_MOVE.
-            let mut map = super::normal_paths::NormalPaths::enemy_map(self, &hunter);
+            let mut map = crate::sim::normal_paths::NormalPaths::enemy_map(self, &hunter);
             let mut target = None;
             // NormalPaths stores costs in movement fragments. Freeciv's
             // `missile->moves_left / SINGLE_MOVE` is therefore already the
@@ -635,7 +635,8 @@ impl Simulation {
                 // itself. It is illegal for the supported naval hunters and
                 // does not unload the missile; normal GOTO performs departure.
                 self.set_goto_order(id, target);
-                let result = self.ai_goto_unit(id, target, super::normal_paths::GotoTask::None);
+                let result =
+                    self.ai_goto_unit(id, target, crate::sim::normal_paths::GotoTask::None);
                 if result.alive {
                     let live = self
                         .units

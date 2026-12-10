@@ -1,5 +1,5 @@
-use super::super::diplomacy;
 use super::*;
+use crate::sim::diplomacy;
 
 #[test]
 fn industrial_contender_commits_to_space_research_before_launch_infrastructure() {

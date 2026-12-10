@@ -1,8 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{Contamination, offset_native_by_map};
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::{Contamination, offset_native_by_map};
 
 impl super::Simulation {
     /// Desktop regression: remote cleanup selection, a closer worker taking

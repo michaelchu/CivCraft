@@ -6,8 +6,8 @@
 //! instead of on the `City` record. The save still writes it in the city
 //! record's slots (see `io/save/schema.rs`), so the save layout is unchanged.
 
-use super::super::{Production, Simulation, Tech};
 use crate::sim::CityId;
+use crate::sim::{Production, Simulation, Tech};
 use std::collections::BTreeMap;
 
 /// One city's stable advisor results. The default is a city that has never

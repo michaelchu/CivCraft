@@ -1,12 +1,13 @@
 //! Implements guards behavior within the sim subsystem.
 
-use super::normal_paths::GotoTask;
-use super::{
-    BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, advisors,
-    combat_win_chance, search_queue,
-};
+use super::advisors;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::normal_paths::GotoTask;
+use crate::sim::{
+    BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, combat_win_chance,
+    search_queue,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) enum GuardTarget {
@@ -167,7 +168,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn guard_basic_defense(unit: &Unit) -> i32 {
-        super::unit_rating(
+        crate::sim::unit_rating(
             unit.veteran_defense_power(),
             unit.hp,
             unit.kind.stats().firepower,
@@ -175,7 +176,7 @@ impl Simulation {
     }
 
     fn guard_attack_rating(unit: &Unit) -> i32 {
-        super::unit_rating(
+        crate::sim::unit_rating(
             unit.veteran_attack_power(),
             unit.hp,
             unit.kind.stats().firepower,
@@ -183,11 +184,11 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn guard_defender_role(kind: UnitKind) -> bool {
-        super::action_rules::unit_has_role(kind, "DefendGood")
+        crate::sim::action_rules::unit_has_role(kind, "DefendGood")
     }
 
     fn guard_native_sets(kind: UnitKind) -> (u32, u8) {
-        use super::movement_rules::MovementRules;
+        use crate::sim::movement_rules::MovementRules;
         use crate::world::Terrain;
 
         const EXTRAS: [&str; 5] = ["Road", "Railroad", "Airbase", "Maglev", "River"];
@@ -403,7 +404,7 @@ impl Simulation {
             (actor.x, actor.y) = self.map_wrap.position(index);
             sites.push((spent, actor.x, actor.y));
             let remaining =
-                super::movement::remaining_moves_after(spent, guard.moves_left, allowance);
+                crate::sim::movement::remaining_moves_after(spent, guard.moves_left, allowance);
             let from_no_zoc = ignores_zoc
                 || self.city_at_cached(actor.x, actor.y).is_some()
                 || Self::terrain_has_no_zoc(self.tiles[index].terrain);
@@ -632,8 +633,8 @@ impl Simulation {
                 }
             }
             let start = self.map_wrap.index(actor.x, actor.y);
-            let Some(path) =
-                best.and_then(|goal| super::pathfinding::reconstruct_path(&previous, start, goal))
+            let Some(path) = best
+                .and_then(|goal| crate::sim::pathfinding::reconstruct_path(&previous, start, goal))
             else {
                 return true;
             };

@@ -1,7 +1,7 @@
 //! Road jobs that tie an empire together, as Civ III workers do.
 
-use super::super::BARBARIANS;
 use super::{Simulation, Unit, WorkKind, WorkerRequest};
+use crate::sim::BARBARIANS;
 use std::collections::VecDeque;
 
 /// One job in flight for every this many workers, so tile work goes on.
@@ -224,10 +224,10 @@ fn network_tiles(network: &[bool]) -> impl Iterator<Item = usize> + '_ {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::{Pact, Resource, Tech};
     use super::super::{Terrain, UnitKind};
     use super::*;
     use crate::sim::UnitId;
+    use crate::sim::{Pact, Resource, Tech};
 
     /// Player 1 owns a flat, roadless strip with its capital at (8, 20) and
     /// another city at (13, 20).

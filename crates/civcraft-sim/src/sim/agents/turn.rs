@@ -7,8 +7,8 @@
 //! replaced did; the call order stays in `turn.rs`, where it is gameplay behavior.
 
 use super::advisors::AiBuildChoice;
-use super::{BARBARIANS, City, Simulation};
 use crate::sim::UnitId;
+use crate::sim::{BARBARIANS, City, Simulation};
 use std::collections::HashSet;
 
 /// Shares danger route maps across this turn's advisor passes and previews.

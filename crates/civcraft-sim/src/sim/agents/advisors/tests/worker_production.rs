@@ -1,8 +1,8 @@
 //! Worker production choices use the existing campaign worker planner.
 
-use super::super::super::{Government, Resource, Terrain};
 use super::*;
 use crate::sim::UnitId;
+use crate::sim::{Government, Resource, Terrain};
 
 fn worker_advisor_city(food_positive: bool) -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());

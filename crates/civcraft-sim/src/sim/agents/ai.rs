@@ -10,12 +10,12 @@
 //! Preserve stable candidate ordering and random draw behavior when adjusting
 //! scores: ties can determine unit targets, production, and reference parity.
 
-use super::normal_paths::GotoTask;
-use super::{
+use crate::sim::UnitId;
+use crate::sim::normal_paths::GotoTask;
+use crate::sim::{
     BARBARIANS, City, Contamination, Simulation, Unit, UnitKind, UnitOrder, WorkKind,
     combat_win_chance, diplomacy, military_observation,
 };
-use crate::sim::UnitId;
 
 mod assault_transports;
 mod city_defense;

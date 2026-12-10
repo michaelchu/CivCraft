@@ -1,12 +1,12 @@
 //! Leader selection and leader-specific game behavior.
 
-use super::pf_actions::PfAction;
-use super::search_queue::IndexedExplorerQueue;
-use super::{EIGHT_WAY_DIRS, Pact, Simulation, Unit, campaign_move_fragments};
+use crate::sim::pf_actions::PfAction;
+use crate::sim::search_queue::IndexedExplorerQueue;
+use crate::sim::{EIGHT_WAY_DIRS, Pact, Simulation, Unit, campaign_move_fragments};
 // The leader tests also exercise the Army and production commands, which moved
 // to `military/great_leader.rs`; they take their names from here.
 #[cfg(test)]
-use super::{HUMAN, Production, UnitKind, lifecycle};
+use crate::sim::{HUMAN, Production, UnitKind, lifecycle};
 
 struct LeaderPaths {
     costs: Vec<i32>,
@@ -85,7 +85,7 @@ impl Simulation {
                 continue;
             }
             (actor.x, actor.y) = (x, y);
-            let remaining = super::movement::remaining_moves_after(spent, initial, rate);
+            let remaining = crate::sim::movement::remaining_moves_after(spent, initial, rate);
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
                     continue;

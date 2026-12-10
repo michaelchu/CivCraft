@@ -17,8 +17,10 @@ mod planning;
 use advisor_buildings::DefenseEffectContext;
 pub(in crate::sim) use planning::GuardDangerCache;
 
-use super::unit_catalog::UnitFlag;
-use super::{BARBARIANS, Building, City, POWER_FACTOR, Production, Simulation, Tech, UnitKind};
+use crate::sim::unit_catalog::UnitFlag;
+use crate::sim::{
+    BARBARIANS, Building, City, POWER_FACTOR, Production, Simulation, Tech, UnitKind,
+};
 
 use crate::rules::{Genus, Requirement};
 

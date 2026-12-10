@@ -1,9 +1,10 @@
 //! Per-civilization AI plans, targets and diplomatic memory held by the
 //! simulation. Grouped so the campaign struct names one AI field.
 
-use super::{diplomacy, ferries, government, guards, settlement};
+use super::{ferries, guards};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{diplomacy, government, settlement};
 
 #[derive(Clone, Default)]
 pub(in crate::sim) struct AiMemory {

@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Base, Government, HUMAN, Pact, Terrain, UnitState, offset_native_by_map};
 use super::*;
+use crate::sim::{Base, Government, HUMAN, Pact, Terrain, UnitState, offset_native_by_map};
 fn island_fixture() -> (Simulation, City, Unit, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();

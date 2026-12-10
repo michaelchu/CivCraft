@@ -1,15 +1,15 @@
 //! Unit exploration and frontier target selection.
 
+use crate::sim::UnitId;
 #[cfg(test)]
-use super::action_rules;
-use super::movement_rules::MovementRules;
-use super::pathfinding::reconstruct_path;
-use super::search_queue::IndexedExplorerQueue;
-use super::{
+use crate::sim::action_rules;
+use crate::sim::movement_rules::MovementRules;
+use crate::sim::pathfinding::reconstruct_path;
+use crate::sim::search_queue::IndexedExplorerQueue;
+use crate::sim::{
     BARBARIANS, Base, Building, EIGHT_WAY_DIRS, MoveResult, Simulation, Terrain, Unit, UnitKind,
     UnitState, campaign_move_fragments,
 };
-use crate::sim::UnitId;
 
 const BEST_NORMAL: i32 = 60_900;
 const HUT_SCORE: i32 = BEST_NORMAL + 2;
@@ -208,7 +208,7 @@ impl Simulation {
         destination: (i32, i32),
         known_only: bool,
         may_visit: &mut Option<bool>,
-        profile: &super::movement::StepMovementProfile,
+        profile: &crate::sim::movement::StepMovementProfile,
     ) -> Option<i32> {
         self.explorer_step_cost_with(unit, destination, known_only, may_visit, profile, || {
             self.zone_blocks_step(unit, (unit.x, unit.y), destination)
@@ -223,7 +223,7 @@ impl Simulation {
         destination: (i32, i32),
         known_only: bool,
         may_visit: &mut Option<bool>,
-        profile: &super::movement::StepMovementProfile,
+        profile: &crate::sim::movement::StepMovementProfile,
         zone_blocked: impl FnOnce() -> bool,
     ) -> Option<i32> {
         let (x, y) = destination;
@@ -267,7 +267,7 @@ impl Simulation {
         // The search asks about the same tiles from every neighbor; answer
         // zone-of-control tests from one index of the units on each tile.
         let route_profile = self.worker_route_movement_profile(unit.kind);
-        let mut zones = super::movement::WorkerRouteZoneCache::new(self);
+        let mut zones = crate::sim::movement::WorkerRouteZoneCache::new(self);
         let mut may_visit = vec![None; self.tiles.len()];
         // Nothing changes during a search, so a tile's risk is asked once.
         let mut stack_risk: Vec<Option<i64>> = vec![None; self.tiles.len()];
@@ -324,7 +324,8 @@ impl Simulation {
                 }
             }
             (actor.x, actor.y) = (x, y);
-            let remaining = super::movement::remaining_moves_after(spent, unit.moves_left, rate);
+            let remaining =
+                crate::sim::movement::remaining_moves_after(spent, unit.moves_left, rate);
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
                     continue;
@@ -404,7 +405,8 @@ impl Simulation {
             return false;
         }
         let stats = unit.kind.stats();
-        let defense = super::unit_rating(unit.veteran_defense_power(), unit.hp, stats.firepower);
+        let defense =
+            crate::sim::unit_rating(unit.veteran_defense_power(), unit.hp, stats.firepower);
         let mut db = 10 + self.tile(x, y).terrain.defense_bonus() / 10;
         db += db * self.pf_extra_class_defense(unit.kind, x, y) / 100;
         let has_untransported = self.any_unit_at(x, y, |target| target.transport.is_none());
@@ -427,7 +429,7 @@ impl Simulation {
             {
                 continue;
             }
-            let rating = super::unit_rating(
+            let rating = crate::sim::unit_rating(
                 enemy.veteran_attack_power(),
                 enemy.hp,
                 enemy.kind.stats().firepower,

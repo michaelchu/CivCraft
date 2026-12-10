@@ -1,14 +1,14 @@
 //! Implements city defense behavior within the ai subsystem.
 
-#[cfg(test)]
-use super::super::{
-    Building, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
-};
-use super::super::{EIGHT_WAY_DIRS, EffectKind, UnitState};
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, combat_win_chance};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+#[cfg(test)]
+use crate::sim::{
+    Building, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
+};
+use crate::sim::{EIGHT_WAY_DIRS, EffectKind, UnitState};
 
 impl Simulation {
     pub(in crate::sim) fn choose_ai_rates(&mut self, owner: usize) {
@@ -433,7 +433,7 @@ impl Simulation {
                     && (unit.x, unit.y) != target
                     && !dispatched.contains(&unit.id)
                     && (!reserved_defenders.contains(&unit.id)
-                        || super::super::action_rules::unit_has_role(unit.kind, "DefendGood"))
+                        || crate::sim::action_rules::unit_has_role(unit.kind, "DefendGood"))
                     && !self.ai.memory.guard_targets.contains_key(&unit.id)
             }) {
                 if !connectivity.can_directly_reach_tile(

@@ -1,7 +1,7 @@
 //! Transport automation for moving land units over water.
 
-use super::{Simulation, Unit, UnitKind};
 use crate::sim::UnitId;
+use crate::sim::{Simulation, Unit, UnitKind};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

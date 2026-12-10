@@ -1,12 +1,12 @@
 //! Implements targeting behavior within the offense subsystem.
 
-use super::super::UnitState;
 use super::{
     City, NormalPaths, OffensivePlan, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
     campaign_move_fragments, kill_desire,
 };
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::UnitState;
 
 /// Read-only inputs of one offensive target search.
 struct TargetSearchContext<'a> {

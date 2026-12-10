@@ -1,8 +1,8 @@
 //! Road requests for owned deposits needed by unfinished spaceship projects.
 
-use super::super::{BARBARIANS, Tech, buildings, spaceship};
 use super::{HashSet, Simulation, WorkKind, WorkerRequest};
 use crate::rules::Requirement;
+use crate::sim::{BARBARIANS, Tech, buildings, spaceship};
 
 impl Simulation {
     pub(super) fn space_resource_road_requests(&self, owner: usize) -> Vec<WorkerRequest> {

@@ -19,7 +19,7 @@ pub(in crate::sim) fn trait_enabled(
     CivTrait::from_name(name).is_some_and(|civ_trait| civ.has_trait(civ_trait))
 }
 
-impl super::Simulation {
+impl crate::sim::Simulation {
     pub(in crate::sim) fn ai_civilization(
         &self,
         owner: usize,

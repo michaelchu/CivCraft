@@ -1,7 +1,8 @@
 //! Shared, read-only AI policy. Advisor legality and emergency rules still apply.
-use super::{Building, Government, Pact, Simulation, Tech, ai_traits};
+use super::ai_traits;
 use crate::rules::native::StrategyCatalog;
 use crate::sim::CityId;
+use crate::sim::{Building, Government, Pact, Simulation, Tech};
 use serde::Serialize;
 
 fn policy() -> &'static StrategyCatalog {

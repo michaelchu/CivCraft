@@ -1,6 +1,7 @@
 //! Bounded cash funding over native tax advice. War status alone is not a bill.
-use super::super::{Production, ai_strategy};
+use super::super::ai_strategy;
 use super::{Simulation, Tech, TradeShare, trace};
+use crate::sim::Production;
 use serde::Serialize;
 
 pub struct MilitaryNeed {

@@ -1,11 +1,11 @@
 //! Advisor assessment of military threats and urgency.
 
-use super::super::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
 use super::{City, GuardCityAssessment, Simulation, UnitFlag, UnitKind};
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::combat_rules::unit_rating;
 use crate::sim::movement_rules::MovementRules;
+use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct DangerRouteKey {

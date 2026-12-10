@@ -1,19 +1,20 @@
 //! Regression tests for ai behavior, including edge cases and interactions with the simulation.
 
-use super::super::{
-    Command, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, ferries, offset_native_by_map,
-};
+use super::super::ferries;
 use super::*;
+use crate::sim::{
+    Command, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
+};
 
 #[test]
 fn native_hunter_roles_and_combat_values_match_imported_conquests_rules() {
     use crate::sim::unit_catalog::UnitAiStrategy;
 
-    assert!(super::super::action_rules::unit_has_role(
+    assert!(crate::sim::action_rules::unit_has_role(
         UnitKind::Horseman,
         "Hunter"
     ));
-    assert!(!super::super::action_rules::unit_has_role(
+    assert!(!crate::sim::action_rules::unit_has_role(
         UnitKind::Warrior,
         "Hunter"
     ));

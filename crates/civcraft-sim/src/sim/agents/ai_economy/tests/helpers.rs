@@ -1,8 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{HUMAN, Production, diplomacy};
 use super::super::{Building, Terrain, UnitKind};
 use super::*;
+use crate::sim::{HUMAN, Production, diplomacy};
 
 impl super::Simulation {
     pub fn ai_tax_manager_test(&mut self) {

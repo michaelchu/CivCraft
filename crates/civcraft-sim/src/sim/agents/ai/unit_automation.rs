@@ -1,8 +1,9 @@
 //! Implements unit automation behavior within the ai subsystem.
 
-use super::super::{EIGHT_WAY_DIRS, MoveResult, exploration};
+use super::super::exploration;
 use super::{GotoTask, Simulation};
 use crate::sim::UnitId;
+use crate::sim::{EIGHT_WAY_DIRS, MoveResult};
 
 impl Simulation {
     pub(in crate::sim) fn ai_ferry_goto_waypoint(
