@@ -31,7 +31,7 @@ pub(crate) enum MenuPage {
     Confirm(AppRequest),
 }
 
-pub(super) struct MenuArt {
+pub(in crate::client) struct MenuArt {
     /// The triangle, square and circle at rest, hovered and pressed.
     buttons: Texture2D,
     parchment: Texture2D,
@@ -39,11 +39,11 @@ pub(super) struct MenuArt {
     /// Civ III's O and X.
     ok_cancel: Texture2D,
     preferences: PreferencesArt,
-    pub(super) saves: SaveWords,
+    pub(in crate::client) saves: SaveWords,
 }
 
 impl MenuArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -79,7 +79,10 @@ impl MenuArt {
 
 impl MenuArt {
     /// The whole Preferences screen, with its O and X.
-    pub(super) fn draw_preferences(&self, preferences: Preferences) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_preferences(
+        &self,
+        preferences: Preferences,
+    ) -> Vec<(Rect, UiAction)> {
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
         draw_rectangle(screen.x, screen.y, screen.w, screen.h, BLACK);
         let origin = screen_origin();
@@ -95,7 +98,7 @@ impl MenuArt {
     }
 
     /// A popup's parchment and pale edge.
-    pub(super) fn frame(&self, panel: Rect) {
+    pub(in crate::client) fn frame(&self, panel: Rect) {
         // A tall popup is bigger than the art, so the parchment repeats.
         let art = self.parchment.size();
         for (at, size) in tiles(panel, art) {
@@ -113,11 +116,11 @@ impl MenuArt {
 
     /// The round button before a choice.
     /// Civ III's scrollbar pieces.
-    pub(super) fn scroll_sheet(&self) -> &Texture2D {
+    pub(in crate::client) fn scroll_sheet(&self) -> &Texture2D {
         &self.preferences.scroll
     }
 
-    pub(super) fn orb(&self, centre: Vec2, lit: bool) {
+    pub(in crate::client) fn orb(&self, centre: Vec2, lit: bool) {
         sprite(
             &self.orbs,
             Rect::new(if lit { 43.0 } else { 1.0 }, 1.0, 20.0, 20.0),
@@ -126,7 +129,7 @@ impl MenuArt {
     }
 
     /// Civ III's O and X in a popup's lower right; X only if there is a way out.
-    pub(super) fn ok_cancel(
+    pub(in crate::client) fn ok_cancel(
         &self,
         panel: Rect,
         accept: UiAction,
@@ -174,7 +177,11 @@ const ROW: f32 = 28.0;
 
 impl Game {
     /// Menu, Civilopedia and Domestic Advisor. The Civilopedia is not built yet.
-    pub(super) fn draw_nav_buttons(&self, art: &MenuArt, actions: &mut Vec<(Rect, UiAction)>) {
+    pub(in crate::client) fn draw_nav_buttons(
+        &self,
+        art: &MenuArt,
+        actions: &mut Vec<(Rect, UiAction)>,
+    ) {
         let mouse = ui_pointer();
         for (left, width, action) in [
             (1.0, 34.0, Some(UiAction::ToggleMenu)),
@@ -197,7 +204,7 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
         if self.shell.menu_page == MenuPage::Preferences {
             return art.draw_preferences(self.shell.preferences);
         }
@@ -275,7 +282,7 @@ impl Game {
         actions
     }
 
-    pub(super) fn open_save_dialog(&mut self) {
+    pub(in crate::client) fn open_save_dialog(&mut self) {
         let summary = self.sim.save_summary();
         let offered = format!(
             "{} of the {}, {}",
@@ -286,14 +293,14 @@ impl Game {
         self.screens.overlay = Overlay::Saves;
     }
 
-    pub(super) fn open_load_dialog(&mut self) {
+    pub(in crate::client) fn open_load_dialog(&mut self) {
         let dir = std::path::Path::new(SAVE_DIR);
         self.shell.save_dialog = Some(SaveDialog::loading(dir));
         self.screens.overlay = Overlay::Saves;
     }
 
     /// Carries out what the save or load popup asks.
-    pub(super) fn use_save_dialog(&mut self, action: UiAction) {
+    pub(in crate::client) fn use_save_dialog(&mut self, action: UiAction) {
         let Some(dialog) = self.shell.save_dialog.as_mut() else {
             return;
         };
@@ -328,7 +335,7 @@ impl Game {
     }
 
     /// Keys while the menu is open.
-    pub(super) fn handle_menu_keys(&mut self) {
+    pub(in crate::client) fn handle_menu_keys(&mut self) {
         if self.shell.menu_page == MenuPage::Preferences {
             if is_key_pressed(KeyCode::Escape) {
                 self.perform_action(UiAction::ClosePreferences(false));
@@ -350,7 +357,7 @@ impl Game {
 }
 
 /// The Cultural and Science advisors' way into screens Civ III does not have.
-pub(super) fn draw_screen_link(
+pub(in crate::client) fn draw_screen_link(
     label: &str,
     at: Vec2,
     action: UiAction,

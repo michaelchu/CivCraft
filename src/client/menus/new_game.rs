@@ -347,7 +347,7 @@ impl NewGame {
 }
 
 /// A game with the setup screens' defaults, without showing them.
-pub(super) fn quick_start(seed: u64) -> NewGame {
+pub(in crate::client) fn quick_start(seed: u64) -> NewGame {
     Setup::new(seed).chosen()
 }
 

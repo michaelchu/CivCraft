@@ -6,35 +6,35 @@ use macroquad::prelude::*;
 use std::collections::HashMap;
 
 /// A preview sheet as drawn, with its hover and chosen variants.
-pub(super) struct Sheets {
-    pub(super) normal: Texture2D,
-    pub(super) hover: Texture2D,
-    pub(super) chosen: Texture2D,
+pub(in crate::client) struct Sheets {
+    pub(in crate::client) normal: Texture2D,
+    pub(in crate::client) hover: Texture2D,
+    pub(in crate::client) chosen: Texture2D,
 }
 
-pub(super) struct NewGameArt {
-    pub(super) world_screen: Texture2D,
-    pub(super) player_screen: Texture2D,
+pub(in crate::client) struct NewGameArt {
+    pub(in crate::client) world_screen: Texture2D,
+    pub(in crate::client) player_screen: Texture2D,
     /// Large landform previews: rows are water coverage, columns landform.
-    pub(super) land: Texture2D,
-    pub(super) land_thumbs: Sheets,
+    pub(in crate::client) land: Texture2D,
+    pub(in crate::client) land_thumbs: Sheets,
     /// Climate, temperature and age: three large previews over three thumbnails.
-    pub(super) settings: [Texture2D; 3],
+    pub(in crate::client) settings: [Texture2D; 3],
     /// Hover and chosen thumbnails for all three settings.
-    pub(super) setting_hover: Texture2D,
-    pub(super) setting_chosen: Texture2D,
+    pub(in crate::client) setting_hover: Texture2D,
+    pub(in crate::client) setting_chosen: Texture2D,
     /// Leader portraits by civilization id.
-    pub(super) leaders: HashMap<&'static str, Texture2D>,
-    pub(super) random_leader: Texture2D,
+    pub(in crate::client) leaders: HashMap<&'static str, Texture2D>,
+    pub(in crate::client) random_leader: Texture2D,
     /// `buttonsFINAL.pcx`: the round buttons.
-    pub(super) radios: Texture2D,
+    pub(in crate::client) radios: Texture2D,
     /// `3checkboxes-USE.pcx`: the square rule switches.
-    pub(super) checks: Texture2D,
-    pub(super) ok_cancel: Texture2D,
+    pub(in crate::client) checks: Texture2D,
+    pub(in crate::client) ok_cancel: Texture2D,
 }
 
 /// Civilization ids and the `PediaIcons.txt` race each one is filed under.
-pub(super) const RACES: [(&str, &str); 31] = [
+pub(in crate::client) const RACES: [(&str, &str); 31] = [
     ("america", "AMERICAN"),
     ("arabia", "ARABS"),
     ("aztecs", "AZTECS"),
@@ -69,7 +69,7 @@ pub(super) const RACES: [(&str, &str); 31] = [
 ];
 
 impl NewGameArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let art = |name: &str| crate::client::ui::art_keyed(media, name, &[]);
         let sprite = |name: &str| crate::client::ui::art(media, name);
         Ok(Self {
@@ -98,7 +98,7 @@ impl NewGameArt {
 }
 
 /// Leader portraits by civilization id. A missing one is left out.
-pub(super) fn leader_portraits(
+pub(in crate::client) fn leader_portraits(
     media: &MediaResolver,
 ) -> AssetResult<HashMap<&'static str, Texture2D>> {
     let sections = super::script_text::pedia_sections(media)?;

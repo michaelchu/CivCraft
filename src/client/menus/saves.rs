@@ -13,21 +13,21 @@ use crate::sim::{ClientSimulation, SaveSummary};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-pub(super) const SAVE_DIR: &str = "saves";
+pub(in crate::client) const SAVE_DIR: &str = "saves";
 const NAMED: &str = "save";
 const AUTOMATIC: &str = "autosave";
 const AUTOSAVES_KEPT: usize = 5;
 const NAME_LIMIT: usize = 60;
 const ROWS: usize = 10;
 
-pub(super) struct Entry {
-    pub(super) name: String,
+pub(in crate::client) struct Entry {
+    pub(in crate::client) name: String,
     path: PathBuf,
     modified: std::time::SystemTime,
 }
 
 /// Every saved game in `dir`, newest first.
-pub(super) fn list(dir: &Path) -> Vec<Entry> {
+pub(in crate::client) fn list(dir: &Path) -> Vec<Entry> {
     let Ok(files) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -105,14 +105,14 @@ enum Page {
 }
 
 /// What the dialog asks of whoever is showing it.
-pub(super) enum Outcome {
+pub(in crate::client) enum Outcome {
     Stay,
     Close,
     Save(PathBuf),
     Load(Box<ClientSimulation>),
 }
 
-pub(super) struct SaveDialog {
+pub(in crate::client) struct SaveDialog {
     dir: PathBuf,
     page: Page,
     entries: Vec<Entry>,
@@ -136,7 +136,7 @@ impl SaveDialog {
         }
     }
 
-    pub(super) fn saving(dir: &Path, offered: String) -> Self {
+    pub(in crate::client) fn saving(dir: &Path, offered: String) -> Self {
         let page = Page::Save {
             name: clean(&offered),
             offered: true,
@@ -145,11 +145,11 @@ impl SaveDialog {
         Self::new(dir, page)
     }
 
-    pub(super) fn loading(dir: &Path) -> Self {
+    pub(in crate::client) fn loading(dir: &Path) -> Self {
         Self::new(dir, Page::Load)
     }
 
-    pub(super) fn type_char(&mut self, key: char) {
+    pub(in crate::client) fn type_char(&mut self, key: char) {
         if let Page::Save {
             name,
             offered,
@@ -169,7 +169,7 @@ impl SaveDialog {
         }
     }
 
-    pub(super) fn backspace(&mut self) {
+    pub(in crate::client) fn backspace(&mut self) {
         if let Page::Save {
             name,
             offered,
@@ -201,11 +201,11 @@ impl SaveDialog {
         &self.trouble
     }
 
-    pub(super) fn visible(&self) -> Range<usize> {
+    pub(in crate::client) fn visible(&self) -> Range<usize> {
         self.first..self.entries.len().min(self.first + ROWS)
     }
 
-    pub(super) fn pick(&mut self, index: usize) {
+    pub(in crate::client) fn pick(&mut self, index: usize) {
         self.picked = index.min(self.entries.len().saturating_sub(1));
         self.first = self
             .first
@@ -213,12 +213,12 @@ impl SaveDialog {
         self.trouble.clear();
     }
 
-    pub(super) fn step(&mut self, by: i32) {
+    pub(in crate::client) fn step(&mut self, by: i32) {
         self.pick(self.picked.saturating_add_signed(by as isize));
     }
 
     /// Moves the list under its scrollbar; the pick stays on screen.
-    pub(super) fn scroll(&mut self, by: i32) {
+    pub(in crate::client) fn scroll(&mut self, by: i32) {
         let last = self.entries.len().saturating_sub(ROWS);
         self.first = self.first.saturating_add_signed(by as isize).min(last);
         let bottom = self.visible().end.saturating_sub(1);
@@ -227,7 +227,7 @@ impl SaveDialog {
     }
 
     /// The O button, or Enter.
-    pub(super) fn accept(&mut self) -> Outcome {
+    pub(in crate::client) fn accept(&mut self) -> Outcome {
         match &mut self.page {
             Page::Save {
                 name,
@@ -273,7 +273,7 @@ impl SaveDialog {
     }
 
     /// The X button, or Escape: back one step.
-    pub(super) fn cancel(&mut self) -> Outcome {
+    pub(in crate::client) fn cancel(&mut self) -> Outcome {
         match &mut self.page {
             Page::Save { replacing, .. } if *replacing => *replacing = false,
             Page::Details(..) => self.page = Page::Load,
@@ -282,7 +282,7 @@ impl SaveDialog {
         Outcome::Stay
     }
 
-    pub(super) fn apply(&mut self, action: UiAction) -> Outcome {
+    pub(in crate::client) fn apply(&mut self, action: UiAction) -> Outcome {
         match action {
             UiAction::SavesPick(index) => self.pick(index),
             UiAction::SavesStep(by) => self.step(by),
@@ -295,7 +295,7 @@ impl SaveDialog {
     }
 
     /// This frame's typing and keys, as the dialog's action if they ask one.
-    pub(super) fn read_keys(&mut self) -> Option<UiAction> {
+    pub(in crate::client) fn read_keys(&mut self) -> Option<UiAction> {
         if std::mem::take(&mut self.fresh) {
             while get_char_pressed().is_some() {}
             return None;
@@ -324,7 +324,7 @@ impl SaveDialog {
         }
     }
 
-    pub(super) fn draw(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
         let rows = self.visible().len().max(1);
         let height = match &self.page {
             Page::Save { .. } => 150.0,
@@ -416,7 +416,7 @@ impl SaveDialog {
 }
 
 /// Civ III's words for these popups.
-pub(super) struct SaveWords {
+pub(in crate::client) struct SaveWords {
     save: String,
     load: String,
     saved: String,
@@ -425,7 +425,7 @@ pub(super) struct SaveWords {
 }
 
 impl SaveWords {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let labels = script_text::labels(&script_text::read(media, "labels.txt")?, "LABELS");
         let popup = script_text::popup(&script_text::read(media, "script.txt")?, "LOADGAME");
         let or = |words: Option<&String>, ours: &str| {

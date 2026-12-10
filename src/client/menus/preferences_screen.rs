@@ -108,7 +108,7 @@ pub(crate) enum Change {
 }
 
 impl Preferences {
-    pub(super) fn apply(&mut self, change: Change) {
+    pub(in crate::client) fn apply(&mut self, change: Change) {
         match change {
             Change::ToggleAutosave => self.autosave = !self.autosave,
             Change::CycleScrollSpeed => {
@@ -248,16 +248,16 @@ fn box_change(word: usize) -> Option<Change> {
     Some(Change::Toggle(toggle))
 }
 
-pub(super) struct PreferencesArt {
+pub(in crate::client) struct PreferencesArt {
     background: Texture2D,
     /// Empty, hovered and ticked.
     checks: Texture2D,
-    pub(super) scroll: Texture2D,
+    pub(in crate::client) scroll: Texture2D,
     words: Words,
 }
 
 impl PreferencesArt {
-    pub(super) fn load(
+    pub(in crate::client) fn load(
         media: &MediaResolver,
         chrome: &super::assets::UiChrome,
     ) -> AssetResult<Self> {
@@ -273,7 +273,7 @@ impl PreferencesArt {
     }
 
     /// Draws the screen and adds its controls. The O and X are the caller's.
-    pub(super) fn draw(
+    pub(in crate::client) fn draw(
         &self,
         preferences: Preferences,
         origin: Vec2,
