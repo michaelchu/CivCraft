@@ -37,21 +37,21 @@ impl City {
 
 impl Simulation {
     /// Rolls each foreign citizen of a newly captured city.
-    pub(in crate::sim) fn start_resistance(&mut self, index: usize) {
-        let owner = self.cities[index].owner;
+    pub(in crate::sim) fn start_resistance(&mut self, city_index: usize) {
+        let owner = self.cities[city_index].owner;
         if owner == BARBARIANS {
             return;
         }
         let ours = self.civilization_culture(owner);
         let mut resisters = Vec::new();
-        for (nation, count) in self.cities[index].foreign_citizens.clone() {
+        for (nation, count) in self.cities[city_index].foreign_citizens.clone() {
             let chance = resist_chance(self.civilization_culture(nation), ours);
             let resisting = (0..count).filter(|_| self.rand_below(100) < chance).count() as i32;
             if resisting > 0 {
                 resisters.push((nation, resisting));
             }
         }
-        let city = &mut self.cities[index];
+        let city = &mut self.cities[city_index];
         city.resisters = resisters;
         let free = city.size - city.resisting();
         let excess = city.total_specialists() - free;
@@ -62,11 +62,11 @@ impl Simulation {
 
     /// A turn of resistance: peace ends it, and each military unit in the city
     /// may put down one resister.
-    pub(in crate::sim) fn quell_resistance(&mut self, index: usize) {
-        let city = &self.cities[index];
+    pub(in crate::sim) fn quell_resistance(&mut self, city_index: usize) {
+        let city = &self.cities[city_index];
         let before = city.resisting();
         if before == 0 {
-            self.cities[index].resisters.clear();
+            self.cities[city_index].resisters.clear();
             return;
         }
         let (id, owner, at, name) = (city.id, city.owner, (city.x, city.y), city.name.clone());
@@ -96,8 +96,8 @@ impl Simulation {
                 }
             }
         }
-        self.cities[index].resisters = resisters;
-        let left = self.cities[index].resisting();
+        self.cities[city_index].resisters = resisters;
+        let left = self.cities[city_index].resisting();
         if left == before {
             return;
         }

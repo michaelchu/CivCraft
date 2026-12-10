@@ -322,18 +322,18 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 
-    pub(in crate::sim) fn reduce_city_population(&mut self, index: usize) {
-        let city = &mut self.cities[index];
+    pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
+        let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         city.size -= 1;
         city.food = city.food.min(Self::growth_box(city.size));
         city.remove_citizen_assignments(1, self.map_wrap);
-        self.remove_citizen_nationalities(index, 1);
-        self.rebuild_city_ownership_for_city_event(self.cities[index].id);
+        self.remove_citizen_nationalities(city_index, 1);
+        self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
     }
 
-    pub(in crate::sim) fn transfer_traded_city(&mut self, index: usize, buyer: usize) {
-        self.transfer_city_because(index, buyer, lifecycle::TransferReason::Trade);
+    pub(in crate::sim) fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {
+        self.transfer_city_because(city_index, buyer, lifecycle::TransferReason::Trade);
     }
 
     pub(in crate::sim) fn transfer_city_because(

@@ -57,8 +57,8 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn advance_city_worklist(&mut self, index: usize) -> bool {
-        let city = &self.cities[index];
+    pub(in crate::sim) fn advance_city_worklist(&mut self, city_index: usize) -> bool {
+        let city = &self.cities[city_index];
         if city.worklist.is_empty() {
             return false;
         }
@@ -73,7 +73,7 @@ impl Simulation {
             }
         }
         let viewer = self.viewer();
-        let city = &mut self.cities[index];
+        let city = &mut self.cities[city_index];
         city.worklist = remaining;
         let Some(target) = next else {
             return false;

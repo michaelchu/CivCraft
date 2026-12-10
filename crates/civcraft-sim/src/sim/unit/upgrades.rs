@@ -72,9 +72,9 @@ impl Simulation {
         true
     }
 
-    fn transform_upgraded_unit(&mut self, index: usize, target: UnitKind, price: i32) {
+    fn transform_upgraded_unit(&mut self, unit_index: usize, target: UnitKind, price: i32) {
         let viewer = self.viewer();
-        let unit = &mut self.units[index];
+        let unit = &mut self.units[unit_index];
         let original = unit.kind;
         self.trace.unit_upgraded(self.turn, unit, target);
         let old_max_hp = unit.max_hit_points();

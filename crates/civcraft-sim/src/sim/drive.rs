@@ -64,7 +64,7 @@ pub trait Drive {
         choices: &std::collections::BTreeMap<u32, AiBuildChoice>,
     );
     fn stage_city_culture(&mut self, city_id: u32, history: i32);
-    fn transfer_traded_city(&mut self, index: usize, buyer: usize);
+    fn transfer_traded_city(&mut self, city_index: usize, buyer: usize);
     fn transfer_treaty_technology(&mut self, donor: usize, receiver: usize, tech: Tech) -> bool;
     /// Moves along Civ III's eight-direction grid.
     fn try_move_unit(&mut self, unit_id: u32, direction: usize) -> MoveResult;
@@ -183,8 +183,8 @@ impl Drive for Simulation {
     fn stage_city_culture(&mut self, city_id: u32, history: i32) {
         Simulation::stage_city_culture(self, city_id, history)
     }
-    fn transfer_traded_city(&mut self, index: usize, buyer: usize) {
-        Simulation::transfer_traded_city(self, index, buyer)
+    fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {
+        Simulation::transfer_traded_city(self, city_index, buyer)
     }
     fn transfer_treaty_technology(&mut self, donor: usize, receiver: usize, tech: Tech) -> bool {
         Simulation::transfer_treaty_technology(self, donor, receiver, tech)

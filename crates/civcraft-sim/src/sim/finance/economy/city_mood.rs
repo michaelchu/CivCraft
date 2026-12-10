@@ -227,19 +227,19 @@ impl Simulation {
     }
 
     /// Counts a turn of We Love the King Day, announcing its start and end.
-    pub(in crate::sim) fn record_celebration(&mut self, index: usize, celebrating: bool) {
-        let id = self.cities[index].id;
+    pub(in crate::sim) fn record_celebration(&mut self, city_index: usize, celebrating: bool) {
+        let id = self.cities[city_index].id;
         if celebrating {
             if self.city_records.extend_rapture(id) == 1 {
-                self.announce_celebration(index, false);
+                self.announce_celebration(city_index, false);
             }
         } else if self.city_records.end_rapture(id) {
-            self.announce_celebration(index, true);
+            self.announce_celebration(city_index, true);
         }
     }
 
-    fn announce_celebration(&mut self, index: usize, ended: bool) {
-        let city = &self.cities[index];
+    fn announce_celebration(&mut self, city_index: usize, ended: bool) {
+        let city = &self.cities[city_index];
         if !self.is_viewer(city.owner) {
             return;
         }

@@ -64,18 +64,18 @@ impl Simulation {
         (self.unhealthy_tiles(city).count() as i32 * TILE_RISK).min(999)
     }
 
-    pub(in crate::sim) fn check_city_disease(&mut self, index: usize) -> bool {
-        let risk = self.city_disease_risk(&self.cities[index]);
+    pub(in crate::sim) fn check_city_disease(&mut self, city_index: usize) -> bool {
+        let risk = self.city_disease_risk(&self.cities[city_index]);
         // A healthy city draws no number.
         if risk == 0 || self.rand_below(1000) >= risk {
             return false;
         }
         let terrain = self
-            .unhealthy_tiles(&self.cities[index])
+            .unhealthy_tiles(&self.cities[city_index])
             .next()
             .expect("a city at risk has an unhealthy tile");
         let viewer = self.viewer();
-        let city = &mut self.cities[index];
+        let city = &mut self.cities[city_index];
         city.size -= 1;
         city.remove_citizen_assignments(1, self.map_wrap);
         city.food = city.food.min(Self::growth_box(city.size));
@@ -86,8 +86,8 @@ impl Simulation {
                 self.outbreaks.report(Outbreak { city_id, terrain });
             }
         }
-        self.remove_citizen_nationalities(index, 1);
-        self.rebuild_city_ownership_for_city_event(self.cities[index].id);
+        self.remove_citizen_nationalities(city_index, 1);
+        self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
         true
     }
 
