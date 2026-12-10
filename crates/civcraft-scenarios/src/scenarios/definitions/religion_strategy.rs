@@ -1,5 +1,6 @@
 //! Normal-turn religion choices under different strategic goals and alliances.
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -104,9 +105,9 @@ impl ScenarioRun for Goals {
 }
 fn setup_coalition(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = base(map);
-    assert!(g.found_religion(HUMAN, ids[0], 1));
+    assert!(g.found_religion(HUMAN, CityId::new(ids[0]), 1));
     assert!(g.declare_faith(HUMAN, Some(1), FaithPolicy::Devout));
-    assert!(g.found_religion(1, ids[1], 3));
+    assert!(g.found_religion(1, CityId::new(ids[1]), 3));
     let mut w = WorldBuilder::new(&mut g);
     w.ai_control(2, false);
     w.ai_control(3, false);

@@ -2,6 +2,7 @@
 use super::{Checks, Scenario};
 use crate::rules::Building;
 use crate::scenarios::{Control, ScenarioKind};
+use crate::sim::UnitId;
 use crate::sim::drive::Drive;
 use crate::sim::{HUMAN, Pact, Simulation, UnitKind, fixtures::WorldBuilder};
 
@@ -36,7 +37,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
 
     game.sign_pact(HUMAN, ORIGINAL, Pact::War);
     let attacker = WorldBuilder::new(game).unit(HUMAN, UnitKind::Warrior, TARGET);
-    game.capture_city_if_needed(attacker, TARGET.0, TARGET.1);
+    game.capture_city_if_needed(UnitId::new(attacker), TARGET.0, TARGET.1);
     let captured_city = game.city_by_id(city_id).unwrap();
     let captured_without_output = captured_city.owner == HUMAN
         && game.city_history(city_id) == Some(0)
@@ -45,7 +46,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
 
     WorldBuilder::new(game).clear_units();
     let recapturer = WorldBuilder::new(game).unit(ORIGINAL, UnitKind::Warrior, TARGET);
-    game.capture_city_if_needed(recapturer, TARGET.0, TARGET.1);
+    game.capture_city_if_needed(UnitId::new(recapturer), TARGET.0, TARGET.1);
     let recaptured_city = game.city_by_id(city_id).unwrap();
     let original_builder_resumes =
         recaptured_city.owner == ORIGINAL && game.city_culture_per_turn(recaptured_city) == 4;

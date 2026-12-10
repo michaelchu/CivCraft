@@ -2,6 +2,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -122,7 +123,7 @@ impl ScenarioRun for Audit {
         {
             let before = game.ai_projected_income(OWNER);
             let gold = game.players()[OWNER].gold;
-            game.remove_city_because(self.revenue, CityRemoval::Disaster, None);
+            game.remove_city_because(CityId::new(self.revenue), CityRemoval::Disaster, None);
             self.shock = Some((before, game.ai_projected_income(OWNER), gold));
         }
     }

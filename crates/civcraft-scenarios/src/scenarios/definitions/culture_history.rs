@@ -1,6 +1,7 @@
 //! City culture accrual and the permanent national record survive city loss.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
+use crate::sim::UnitId;
 use crate::sim::drive::Drive;
 use crate::{
     rules::engine_rules::VictoryCondition,
@@ -31,7 +32,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     world.city_history(target, 55);
     conquest.sign_pact(HUMAN, 1, Pact::War);
     let attacker = WorldBuilder::new(&mut conquest).unit(HUMAN, UnitKind::Warrior, (20, 24));
-    conquest.capture_city_if_needed(attacker, 20, 24);
+    conquest.capture_city_if_needed(UnitId::new(attacker), 20, 24);
     let retained = conquest
         .city_by_id(target)
         .is_some_and(|city| city.owner == HUMAN)

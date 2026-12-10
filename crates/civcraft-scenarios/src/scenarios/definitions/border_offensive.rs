@@ -2,6 +2,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
@@ -262,7 +263,7 @@ impl ScenarioRun for ReinforcementAudit {
                                 game.map_distance(x, y, target.0, target.1) < distance
                             })
                     }) {
-                        game.try_move_unit(id, direction);
+                        game.try_move_unit(UnitId::new(id), direction);
                     }
                 }
             }

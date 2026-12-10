@@ -1,5 +1,6 @@
 //! Actual culture gains and capped spread, with parallel policy controls.
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -70,7 +71,7 @@ fn setup(map: GeneratedMap, saturated: bool) -> (Simulation, Box<dyn ScenarioRun
             );
         }
     }
-    assert!(g.found_religion(1, ids[1], 2));
+    assert!(g.found_religion(1, CityId::new(ids[1]), 2));
     let mut w = WorldBuilder::new(&mut g);
     for &id in &sources {
         w.city_religion(id, &[(2, 300)], Some(2));
