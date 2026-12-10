@@ -14,6 +14,32 @@ impl GovernmentCatalog {
     }
 }
 
+/// BIQ GOVT `hurrying` (`scripts/civ3_biq_extract.py` `HURRY_METHODS`):
+/// 0 Impossible, 1 Forced Labor, 2 Paid Labor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HurryMethod {
+    /// 0 "Impossible": production cannot be hurried (Anarchy).
+    None,
+    /// 1 "Forced Labor": citizens are sacrificed for shields.
+    Population,
+    /// 2 "Paid Labor": shields are bought with gold.
+    Gold,
+}
+
+/// BIQ GOVT `corruption` (`scripts/civ3_biq_extract.py` `CORRUPTION_LEVELS`):
+/// 0 Minimal, 1 Nuisance, 2 Problematic, 3 Rampant, 4 Catastrophic,
+/// 5 Communal. The numbers built on a class are provisional; see
+/// `super::waste`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CorruptionClass {
+    Minimal,
+    Nuisance,
+    Problematic,
+    Rampant,
+    Catastrophic,
+    Communal,
+}
+
 pub struct NativeGovernment {
     pub government: String,
     pub name: String,
@@ -30,6 +56,15 @@ pub struct NativeGovernment {
     /// Conquests worker speed modifier in percent (50 Anarchy, 100 standard,
     /// 150 Democracy, 200 Fascism).
     pub worker_speed_percent: i32,
+    /// How production is hurried: BIQ GOVT `hurrying`.
+    pub hurry_method: HurryMethod,
+    /// Citizens one city may draft per turn: BIQ GOVT `draftLimit`.
+    pub draft_limit: i32,
+    /// Most units that each make one unhappy citizen content (martial law):
+    /// BIQ GOVT `militaryPoliceLimit`.
+    pub military_police_limit: i32,
+    /// Corruption and waste level: BIQ GOVT `corruption`.
+    pub corruption: CorruptionClass,
 }
 
 /// One government as written in source, with named fields instead of the
@@ -46,6 +81,10 @@ struct GovernmentSpec {
     cost_per_excess_unit_gold: i32,
     war_weariness: i32,
     worker_speed_percent: i32,
+    hurry_method: HurryMethod,
+    draft_limit: i32,
+    military_police_limit: i32,
+    corruption: CorruptionClass,
 }
 
 /// Table order is the catalog order and is observable (UI lists, AI ties).
@@ -62,6 +101,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
         worker_speed_percent: 50,
+        hurry_method: HurryMethod::None,
+        draft_limit: 0,
+        military_police_limit: 0,
+        corruption: CorruptionClass::Catastrophic,
     },
     GovernmentSpec {
         government: "despotism",
@@ -75,6 +118,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
         worker_speed_percent: 100,
+        hurry_method: HurryMethod::Population,
+        draft_limit: 2,
+        military_police_limit: 2,
+        corruption: CorruptionClass::Rampant,
     },
     GovernmentSpec {
         government: "monarchy",
@@ -88,6 +135,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
         worker_speed_percent: 100,
+        hurry_method: HurryMethod::Gold,
+        draft_limit: 2,
+        military_police_limit: 3,
+        corruption: CorruptionClass::Problematic,
     },
     GovernmentSpec {
         government: "communism",
@@ -101,6 +152,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
         worker_speed_percent: 100,
+        hurry_method: HurryMethod::Population,
+        draft_limit: 2,
+        military_police_limit: 4,
+        corruption: CorruptionClass::Communal,
     },
     GovernmentSpec {
         government: "republic",
@@ -114,6 +169,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 2,
         war_weariness: 1,
         worker_speed_percent: 100,
+        hurry_method: HurryMethod::Gold,
+        draft_limit: 1,
+        military_police_limit: 0,
+        corruption: CorruptionClass::Nuisance,
     },
     GovernmentSpec {
         government: "democracy",
@@ -127,6 +186,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 1,
         war_weariness: 2,
         worker_speed_percent: 150,
+        hurry_method: HurryMethod::Gold,
+        draft_limit: 1,
+        military_police_limit: 0,
+        corruption: CorruptionClass::Minimal,
     },
     GovernmentSpec {
         government: "fascism",
@@ -140,6 +203,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
         worker_speed_percent: 200,
+        hurry_method: HurryMethod::Population,
+        draft_limit: 2,
+        military_police_limit: 4,
+        corruption: CorruptionClass::Nuisance,
     },
     GovernmentSpec {
         government: "feudalism",
@@ -153,6 +220,10 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         cost_per_excess_unit_gold: 3,
         war_weariness: 1,
         worker_speed_percent: 100,
+        hurry_method: HurryMethod::Population,
+        draft_limit: 2,
+        military_police_limit: 3,
+        corruption: CorruptionClass::Problematic,
     },
 ];
 
@@ -170,6 +241,10 @@ impl From<&GovernmentSpec> for NativeGovernment {
             cost_per_excess_unit_gold: spec.cost_per_excess_unit_gold,
             war_weariness: spec.war_weariness,
             worker_speed_percent: spec.worker_speed_percent,
+            hurry_method: spec.hurry_method,
+            draft_limit: spec.draft_limit,
+            military_police_limit: spec.military_police_limit,
+            corruption: spec.corruption,
         }
     }
 }
@@ -179,4 +254,140 @@ pub fn governments() -> &'static GovernmentCatalog {
     CATALOG.get_or_init(|| GovernmentCatalog {
         governments: GOVERNMENTS.iter().map(NativeGovernment::from).collect(),
     })
+}
+
+/// A government's BIQ GOVT `militaryPoliceLimit` by display name, readable in
+/// `const` context so the effect table's `MartialLawMax` rows take their value
+/// from [`GOVERNMENTS`]. Unknown names have no military police.
+pub(crate) const fn military_police_limit_of(name: &str) -> i64 {
+    let mut index = 0;
+    while index < GOVERNMENTS.len() {
+        let spec = &GOVERNMENTS[index];
+        if const_str_eq(spec.name, name) {
+            return spec.military_police_limit as i64;
+        }
+        index += 1;
+    }
+    0
+}
+
+const fn const_str_eq(left: &str, right: &str) -> bool {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < left.len() {
+        if left[index] != right[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// Government-independent hurry and draft numbers. Every field is a
+/// `conquests.biq` RULE value (`tests/fixtures/civ3_rule_records.json`) except
+/// `draft_minimum_size`, which is the Conquests Civilopedia `GCON_Draft`
+/// (Civilopedia.txt lines 657-658: "You may only draft citizens from a city
+/// with a population of 7 or higher").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaborRules {
+    /// Gold per missing shield when rushing with gold: RULE `shieldCostInGold`.
+    pub shield_cost_in_gold: i32,
+    /// Shields one citizen is worth when hurrying by forced labor: RULE
+    /// `citizenValueInShields`.
+    pub citizen_value_in_shields: i32,
+    /// Turns a citizen sacrificed by forced labor stays unhappy: RULE
+    /// `turnPenaltyForWhip`.
+    pub turn_penalty_for_whip: i32,
+    /// Turns a drafted citizen stays unhappy: RULE `draftTurnPenalty`.
+    pub draft_turn_penalty: i32,
+    /// Smallest city that can draft: Civilopedia `GCON_Draft`.
+    pub draft_minimum_size: i32,
+}
+
+/// The campaign's hurry and draft numbers (see [`LaborRules`] for sources).
+pub const LABOR_RULES: LaborRules = LaborRules {
+    shield_cost_in_gold: 4,
+    citizen_value_in_shields: 20,
+    turn_penalty_for_whip: 20,
+    draft_turn_penalty: 20,
+    draft_minimum_size: 7,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(json: &str) -> Vec<serde_json::Value> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    /// Hurry method, draft limit, military police limit and corruption class
+    /// follow the conquests.biq GOVT records
+    /// (tests/fixtures/civ3_government_records.json).
+    #[test]
+    fn government_labor_and_corruption_follow_the_civ3_biq_records() {
+        let records = fixture(include_str!(
+            "../../../../../tests/fixtures/civ3_government_records.json"
+        ));
+        assert_eq!(records.len(), governments().governments.len());
+        for record in &records {
+            let name = record["name"].as_str().unwrap();
+            let int = |field: &str| record[field].as_i64().unwrap() as i32;
+            let government = governments().get(name).unwrap();
+            let hurry = match record["hurrying"].as_str().unwrap() {
+                "Impossible" => HurryMethod::None,
+                "Forced Labor" => HurryMethod::Population,
+                "Paid Labor" => HurryMethod::Gold,
+                other => panic!("{name}: unknown hurrying {other:?}"),
+            };
+            assert_eq!(government.hurry_method, hurry, "{name} hurrying");
+            assert_eq!(government.draft_limit, int("draft_limit"), "{name}");
+            assert_eq!(
+                government.military_police_limit,
+                int("military_police_limit"),
+                "{name}"
+            );
+            assert_eq!(
+                military_police_limit_of(&government.name),
+                i64::from(government.military_police_limit),
+                "{name}"
+            );
+            let corruption = match record["corruption"].as_str().unwrap() {
+                "Minimal" => CorruptionClass::Minimal,
+                "Nuisance" => CorruptionClass::Nuisance,
+                "Problematic" => CorruptionClass::Problematic,
+                "Rampant" => CorruptionClass::Rampant,
+                "Catastrophic" => CorruptionClass::Catastrophic,
+                "Communal" => CorruptionClass::Communal,
+                other => panic!("{name}: unknown corruption {other:?}"),
+            };
+            assert_eq!(government.corruption, corruption, "{name} corruption");
+        }
+        assert_eq!(military_police_limit_of("Tribal"), 0);
+    }
+
+    /// The hurry and draft constants follow the conquests.biq RULE record.
+    #[test]
+    fn labor_rules_follow_the_civ3_biq_rule_record() {
+        let records = fixture(include_str!(
+            "../../../../../tests/fixtures/civ3_rule_records.json"
+        ));
+        let rule = &records[0];
+        let int = |field: &str| rule[field].as_i64().unwrap() as i32;
+        assert_eq!(LABOR_RULES.shield_cost_in_gold, int("shield_cost_in_gold"));
+        assert_eq!(
+            LABOR_RULES.citizen_value_in_shields,
+            int("citizen_value_in_shields")
+        );
+        assert_eq!(
+            LABOR_RULES.turn_penalty_for_whip,
+            int("turn_penalty_for_whip")
+        );
+        assert_eq!(LABOR_RULES.draft_turn_penalty, int("draft_turn_penalty"));
+        // Civilopedia.txt lines 657-658 (GCON_Draft).
+        assert_eq!(LABOR_RULES.draft_minimum_size, 7);
+    }
 }

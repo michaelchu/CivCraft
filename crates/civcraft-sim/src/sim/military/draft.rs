@@ -2,11 +2,15 @@
 //! conscript, and resents it for a while.
 
 use super::{City, Government, Production, Simulation, Tech, UnitKind};
+use crate::rules::native::LABOR_RULES;
 
-/// A smaller city has no one to spare.
-const MIN_SIZE: i32 = 7;
-/// Turns a drafted citizen is missed.
-const RESENTMENT_TURNS: i32 = 20;
+/// A smaller city has no one to spare: Civilopedia.txt lines 657-658.
+const MIN_SIZE: i32 = LABOR_RULES.draft_minimum_size;
+/// Turns a drafted citizen is missed: RULE `draftTurnPenalty`.
+const RESENTMENT_TURNS: i32 = LABOR_RULES.draft_turn_penalty;
+/// Turns a citizen sacrificed by forced labor is missed: RULE
+/// `turnPenaltyForWhip`.
+const WHIP_RESENTMENT_TURNS: i32 = LABOR_RULES.turn_penalty_for_whip;
 /// Best first, as the Civilopedia lists the draft's units.
 const DRAFTEES: [UnitKind; 5] = [
     UnitKind::Infantry,
@@ -19,15 +23,14 @@ const DRAFTEES: [UnitKind; 5] = [
 const AI_THREAT_STEPS: i32 = 3;
 
 /// Citizens one city may give up in a turn: `conquests.biq` GOVT
-/// `draftLimit` (Anarchy 0, Republic and Democracy 1, every other government
-/// 2, Communism included); Conquests Civilopedia `GCON_Draft`,
-/// Civilopedia.txt lines 653-655.
+/// `draftLimit` from the native government table (Anarchy 0, Republic and
+/// Democracy 1, every other government 2, Communism included); Conquests
+/// Civilopedia `GCON_Draft`, Civilopedia.txt lines 653-655.
 fn draft_limit(government: Government) -> usize {
-    match government {
-        government if government == Government::during_revolution() => 0,
-        Government::REPUBLIC | Government::DEMOCRACY => 1,
-        _ => 2,
-    }
+    crate::rules::native::governments()
+        .governments
+        .get(government.index())
+        .map_or(0, |record| record.draft_limit.max(0) as usize)
 }
 
 impl Simulation {
@@ -48,7 +51,7 @@ impl Simulation {
         let pop_rushed = city
             .pop_rushes
             .iter()
-            .filter(|&&turn| self.turn - turn < RESENTMENT_TURNS)
+            .filter(|&&turn| self.turn - turn < WHIP_RESENTMENT_TURNS)
             .count() as i32;
         (city.confused_citizens + drafted + pop_rushed).clamp(0, city.size)
     }
@@ -173,5 +176,17 @@ mod tests {
         ] {
             assert_eq!(draft_limit(government), 2, "{government:?}");
         }
+    }
+
+    /// Every government's draft limit, in catalog order, as GOVT `draftLimit`
+    /// gives it (Civilopedia.txt lines 653-655).
+    #[test]
+    fn draft_limits_follow_the_government_table() {
+        let limits: Vec<usize> = Government::all().map(draft_limit).collect();
+        assert_eq!(limits, [0, 2, 2, 2, 1, 1, 2, 2]);
+        assert_eq!(
+            (MIN_SIZE, RESENTMENT_TURNS, WHIP_RESENTMENT_TURNS),
+            (7, 20, 20)
+        );
     }
 }

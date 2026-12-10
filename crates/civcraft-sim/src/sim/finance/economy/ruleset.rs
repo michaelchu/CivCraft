@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use super::super::{Production, Terrain, Tile};
 use super::{Building, City, EffectKind, Government, Simulation, Tech};
 use crate::rules::Genus;
+use crate::rules::native::{CONQUESTS_WASTE, CorruptionClassWaste};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::world::Resource;
@@ -198,7 +199,7 @@ impl Simulation {
         CityOutputRuleCache {
             bonuses,
             waste_fraction,
-            is_anarchy: government == Government::ANARCHY,
+            is_anarchy: class_waste(government).wastes_everything,
             trade,
         }
     }
@@ -569,13 +570,13 @@ impl Simulation {
     ///
     /// Definite inputs: the GOVT corruption class, the WSIZ optimal city
     /// counts (`map_optimal_city_number`) and the DIFF optimal-city
-    /// percentage. Every other constant here (distance factors, the rank
-    /// curve, the Forbidden Palace/Secret Police HQ +0.375 terms, the
-    /// Courthouse/Police 0.5/0.75 multipliers, the 0.90 cap with -0.10 per
-    /// building, the WLTKD 0.75 factor and `max_d`) is **provisional**, taken
-    /// from community research. See AGENTS.md, "Recorded exceptions:
-    /// Conquests mechanics without a definite number (2026-12-10)",
-    /// Corruption and waste; do not tune these without asking the owner.
+    /// percentage. Every other term (distance factors, the rank curve, the
+    /// Forbidden Palace/Secret Police HQ terms, the Courthouse/Police
+    /// multipliers, the cap and the WLTKD factor) is **provisional** and lives
+    /// in `civcraft_rules::rules::native::waste`, keyed by the corruption
+    /// class. See AGENTS.md, "Recorded exceptions: Conquests mechanics without
+    /// a definite number (2026-12-10)", Corruption and waste; do not tune these
+    /// without asking the owner.
     fn conquests_waste_fraction(
         &self,
         city: &City,
@@ -585,7 +586,9 @@ impl Simulation {
         if output_type.eq_ignore_ascii_case("Food") {
             return 0.0;
         }
-        if government == Government::ANARCHY {
+        let class = class_waste(government);
+        let rules = &CONQUESTS_WASTE;
+        if class.wastes_everything {
             return 1.0;
         }
         if city.has_building(Building::PALACE) {
@@ -600,7 +603,7 @@ impl Simulation {
         let has_fp = owner_cities
             .iter()
             .any(|candidate| candidate.has_building(Building::FORBIDDEN_PALACE));
-        let has_sphq = government == Government::COMMUNISM
+        let has_sphq = class.secret_police_hq_counts
             && owner_cities
                 .iter()
                 .any(|candidate| candidate.has_building(Building::SECRET_POLICE_HQ));
@@ -613,17 +616,15 @@ impl Simulation {
         let base_ocn = self.map_optimal_city_number() * diff_pct / 100.0;
         let mut n_opt = base_ocn;
         if has_fp {
-            n_opt += base_ocn * 0.375;
+            n_opt += base_ocn * rules.forbidden_palace_optimal_bonus;
         }
         if has_sphq {
-            n_opt += base_ocn * 0.375;
+            n_opt += base_ocn * rules.secret_police_hq_optimal_bonus;
         }
-        if government == Government::COMMUNISM {
-            n_opt *= 2.0;
-        }
-        n_opt = n_opt.max(1.0);
+        n_opt *= class.optimal_cities_multiplier;
+        n_opt = n_opt.max(rules.minimum_optimal_cities);
 
-        let rank_corruption = if government == Government::COMMUNISM {
+        let rank_corruption = if class.rank_by_city_count {
             owner_cities.len() as f64 / (2.0 * n_opt)
         } else {
             let mut ranked: Vec<(i32, u32)> = owner_cities
@@ -647,45 +648,59 @@ impl Simulation {
             }
         };
 
-        // Distance factor by government. Provisional community-formula values
-        // (see the AGENTS.md recorded exception); do not tune without the
-        // owner. Governments in the same conquests.biq GOVT `corruption` class
-        // share a factor: Monarchy and Feudalism are both Problematic (2), so
-        // Feudalism takes Monarchy's 1.0.
-        let gov_dist_factor = if government == Government::DEMOCRACY {
-            0.5
-        } else if government == Government::DESPOTISM {
-            1.5
-        } else if government == Government::COMMUNISM {
-            0.0
+        // Governments in the same conquests.biq GOVT `corruption` class share
+        // a distance factor (Monarchy and Feudalism are both Problematic).
+        let gov_dist_factor = class.distance_factor;
+
+        let has_courthouse = city.has_building(Building::COURTHOUSE);
+        let has_police = city.has_building(Building::POLICE_STATION);
+        let building_dist_mult = if has_courthouse {
+            rules.courthouse_distance_multiplier
+        } else {
+            1.0
+        } * if has_police {
+            rules.police_distance_multiplier
         } else {
             1.0
         };
 
-        let has_courthouse = city.has_building(Building::COURTHOUSE);
-        let has_police = city.has_building(Building::POLICE_STATION);
-        let building_dist_mult =
-            if has_courthouse { 0.5 } else { 1.0 } * if has_police { 0.5 } else { 1.0 };
-
-        let max_d = ((self.map_wrap.width() + self.map_wrap.height()) as f64 / 4.0).max(1.0);
+        let max_d = ((self.map_wrap.width() + self.map_wrap.height()) as f64
+            / rules.reference_distance_divisor)
+            .max(1.0);
         let dist_corruption = if gov_dist_factor == 0.0 {
             0.0
         } else if let Some(dist) = self.government_center_distance(city) {
             (f64::from(dist) / (2.0 * max_d)) * gov_dist_factor * building_dist_mult
         } else {
-            0.5 * gov_dist_factor
+            rules.unconnected_distance_term * gov_dist_factor
         };
 
-        let mut rank_mult =
-            if has_courthouse { 0.75 } else { 1.0 } * if has_police { 0.75 } else { 1.0 };
+        let mut rank_mult = if has_courthouse {
+            rules.courthouse_rank_multiplier
+        } else {
+            1.0
+        } * if has_police {
+            rules.police_rank_multiplier
+        } else {
+            1.0
+        };
         if output_type.eq_ignore_ascii_case("Shield")
             && (self.city_records.rapture_turns(city.id) > 0 || self.base_city_celebrating(city))
         {
-            rank_mult *= 0.75;
+            rank_mult *= rules.celebration_shield_rank_multiplier;
         }
 
-        let max_cap =
-            0.90 - if has_courthouse { 0.10 } else { 0.0 } - if has_police { 0.10 } else { 0.0 };
+        let max_cap = rules.cap
+            - if has_courthouse {
+                rules.cap_reduction_per_building
+            } else {
+                0.0
+            }
+            - if has_police {
+                rules.cap_reduction_per_building
+            } else {
+                0.0
+            };
         (dist_corruption + rank_corruption * rank_mult).clamp(0.0, max_cap)
     }
 
@@ -762,7 +777,7 @@ impl Simulation {
             produced,
             output_index,
             waste_fraction,
-            government == Government::ANARCHY,
+            class_waste(government).wastes_everything,
         )
     }
 
@@ -841,6 +856,17 @@ pub(in crate::sim) struct PlayerYieldState {
     wonders: IdBits,
 }
 
+/// The provisional waste terms for `government`'s conquests.biq GOVT
+/// `corruption` class.
+fn class_waste(government: Government) -> CorruptionClassWaste {
+    crate::rules::native::governments()
+        .governments
+        .get(government.index())
+        .expect("campaign government has a native record")
+        .corruption
+        .waste()
+}
+
 #[cfg(test)]
 mod waste_tests {
     use super::*;
@@ -883,6 +909,78 @@ mod waste_tests {
             "fewer optimal cities on Sid (50%) than Chieftain (100%) raise AI corruption"
         );
     }
+
+    /// A spread-out nation exercising every term of the provisional formula:
+    /// rank, distance, Courthouse, Police Station, Forbidden Palace and Secret
+    /// Police HQ.
+    fn waste_pin_nation() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        for (x, y) in [(10, 24), (14, 24), (22, 24), (30, 20), (40, 30), (6, 10)] {
+            game.create_city(1, x, y);
+        }
+        game.cities[2].buildings.push(Building::COURTHOUSE);
+        game.cities[3].buildings.push(Building::POLICE_STATION);
+        game.cities[4].buildings.push(Building::COURTHOUSE);
+        game.cities[4].buildings.push(Building::POLICE_STATION);
+        game.cities[5].buildings.push(Building::FORBIDDEN_PALACE);
+        game.cities[1].buildings.push(Building::SECRET_POLICE_HQ);
+        game
+    }
+
+    fn waste_pin_values(game: &Simulation) -> Vec<u64> {
+        let mut values = Vec::new();
+        for government in Government::all() {
+            for city in game.cities_owned_by(1) {
+                for output in ["Food", "Shield", "Trade"] {
+                    values.push(
+                        game.conquests_waste_fraction(city, output, government)
+                            .to_bits(),
+                    );
+                }
+            }
+        }
+        values
+    }
+
+    /// Pins the provisional corruption/waste fractions bit for bit, so moving
+    /// their parameters between crates cannot change them.
+    #[test]
+    fn conquests_waste_fractions_are_pinned() {
+        let game = waste_pin_nation();
+        let values = waste_pin_values(&game);
+        assert_eq!(values, PINNED_WASTE_FRACTIONS);
+    }
+
+    /// `f64::to_bits` of each fraction, by government (catalog order), city
+    /// and output (Food, Shield, Trade); recorded before the parameters moved
+    /// to `civcraft_rules::rules::native::waste`.
+    #[rustfmt::skip]
+    const PINNED_WASTE_FRACTIONS: &[u64] = &[
+        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
+        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
+        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
+        0, 0, 0, 0, 4595354783415003984, 4595354783415003984,
+        0, 4599091536352576906, 4599091536352576906, 0, 4601089886836583296, 4601089886836583296,
+        0, 4592794295315171407, 4592794295315171407, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4589566297808602203, 4589566297808602203,
+        0, 4587513636753950344, 4587513636753950344, 0, 4587513636753950344, 4587513636753950344,
+        0, 4585675432824411366, 4585675432824411366, 0, 4589566297808602203, 4589566297808602203,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4590175318908489864, 4590175318908489864,
+        0, 4594860882157168258, 4594860882157168258, 0, 4596713011874052230, 4596713011874052230,
+        0, 4588700113835743684, 4588700113835743684, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
+        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
+        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
+    ];
 
     /// Feudalism and Monarchy share the conquests.biq GOVT `corruption` class
     /// Problematic (2), so they share the distance factor.

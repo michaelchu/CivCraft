@@ -222,7 +222,7 @@ fn campaign_enablers_name_known_actions() {
 #[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.len(), 406);
+    assert_eq!(effects.len(), 378);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -381,4 +381,46 @@ fn bombard_defense_matches_the_conquests_biq() {
         int(&coastal["naval_bombard_defence"])
     );
     assert_eq!(int(&coastal["bombard_defence"]), 0);
+}
+
+/// Martial law's unit limit is conquests.biq GOVT `militaryPoliceLimit`
+/// (Feudalism 3, not the civ2civ3 2), read from the native government table.
+#[test]
+fn martial_law_limit_matches_the_conquests_biq() {
+    let effects = &RulesetData::campaign_default().effects;
+    for record in biq_records(include_str!(
+        "../../../../../tests/fixtures/civ3_government_records.json"
+    )) {
+        let name = record["name"].as_str().unwrap();
+        let limit: i64 = effects
+            .of_kind(EffectKind::MartialLawMax)
+            .filter(|effect| {
+                effect.requirements.iter().any(|requirement| {
+                    requirement.kind == RequirementKind::Gov
+                        && requirement.name == RequirementValue::String(name.into())
+                })
+            })
+            .map(|effect| effect.value)
+            .sum();
+        assert_eq!(
+            limit,
+            record["military_police_limit"].as_i64().unwrap(),
+            "{name}"
+        );
+    }
+}
+
+/// Conquests corruption and waste come from the GOVT corruption class and the
+/// provisional `native::waste` terms; the Freeciv OutputWaste rows had no
+/// reader and are gone.
+#[test]
+fn corruption_and_waste_are_not_effect_rows() {
+    let effects = &RulesetData::campaign_default().effects;
+    for kind in [
+        EffectKind::OutputWaste,
+        EffectKind::OutputWasteByDistance,
+        EffectKind::OutputWastePct,
+    ] {
+        assert_eq!(effects.of_kind(kind).count(), 0, "{kind:?}");
+    }
 }
