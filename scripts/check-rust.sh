@@ -13,5 +13,11 @@ cargo fmt --all -- --check
 cargo clippy --workspace --offline --all-targets -- -D warnings
 # Headless build: no desktop feature, so desktop-only gates must hold.
 cargo clippy --offline --no-default-features --features scenarios --bin headless_sim --bin report_read -- -D warnings
-cargo test --workspace --all-targets
+# nextest (as CI runs it) runs test binaries in parallel; plain cargo test is
+# the fallback where it is not installed. Neither runs doc tests.
+if cargo nextest --version >/dev/null 2>&1; then
+  cargo nextest run --workspace --all-targets
+else
+  cargo test --workspace --all-targets
+fi
 cargo test --workspace --doc
