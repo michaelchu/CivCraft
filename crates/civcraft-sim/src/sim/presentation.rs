@@ -7,7 +7,10 @@ use std::collections::VecDeque;
 #[cfg(any(test, feature = "desktop"))]
 mod views;
 #[cfg(feature = "desktop")]
-pub use views::{COMBAT_CLIP_SECONDS, COMBAT_IMPACT_SECONDS};
+pub use views::{
+    AirMissionPresentationKind, AirMissionPresentationView, COMBAT_CLIP_SECONDS,
+    COMBAT_IMPACT_SECONDS, CombatPresentationView, PresentationEventView, ShotPresentationView,
+};
 
 #[derive(Clone)]
 pub struct CombatVisual {
@@ -355,8 +358,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::client_views::{CombatPresentationView, PresentationEventView};
     use super::super::{Command, Pact, Terrain, UnitKind};
+    use super::views::{CombatPresentationView, PresentationEventView};
     use super::*;
 
     fn combat_view_for(sim: &Simulation, attacker: Unit, defender: Unit) -> CombatPresentationView {

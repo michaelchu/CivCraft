@@ -2,6 +2,13 @@
 
 use super::super::{BARBARIANS, Simulation, UnitKind};
 
+/// Which kind of Leader a nation has available.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaderRole {
+    Great,
+    Scientific,
+}
+
 pub struct ListedUnit {
     pub id: u32,
     pub x: i32,
@@ -34,7 +41,7 @@ pub struct MilitaryView {
     /// `None` when the government supports any number of units.
     pub free_units: Option<i64>,
     pub support_cost: i32,
-    pub leader: Option<super::LeaderRole>,
+    pub leader: Option<LeaderRole>,
     pub era: usize,
 }
 

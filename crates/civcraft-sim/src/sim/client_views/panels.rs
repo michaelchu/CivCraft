@@ -1,11 +1,86 @@
 //! Campaign status, government, research, and dialog projections.
 
 use super::super::{HUMAN, Simulation, unit_rules};
-use super::{
-    Building, Government, GovernmentOptionView, GovernmentView, MusicCueView, Production,
-    ResearchProgressView, SpaceRaceRowView, SpaceshipAssemblyView, SpaceshipPartView, Tech,
-    TechnologyResearchView, TopBarView, UnitKind,
-};
+use super::{Building, Government, Production, Tech, TechEra, UnitKind};
+
+/// Research progress and goal for a single player.
+pub struct ResearchProgressView {
+    pub goal: Tech,
+    pub researching: Tech,
+    pub points: i32,
+    pub target_cost: i32,
+}
+
+/// Simulation facts the research screen needs for one technology.
+pub struct TechnologyResearchView {
+    pub known: bool,
+    pub available: bool,
+    pub target_cost: i32,
+}
+
+/// Display-ready turn, economy and control state for the HUD.
+pub struct TopBarView {
+    pub year: i32,
+    pub gold: i32,
+    pub government_name: &'static str,
+    pub research_name: &'static str,
+    pub spaceship_status: Option<String>,
+    pub civ_name: String,
+    /// Science, tax and luxury percentages in force.
+    pub rates: [i32; 3],
+    pub gold_per_turn: i32,
+    /// `None` while no city produces any research.
+    pub research_turns: Option<i32>,
+}
+
+pub struct GovernmentView {
+    pub era: usize,
+    pub options: Vec<GovernmentOptionView>,
+    /// Science, tax and luxury percentages as shown; anarchy forces all to luxury.
+    pub rates: [i32; 3],
+    /// The government's maximum share for any one rate.
+    pub max_rate: i32,
+    /// True during anarchy, when the rates cannot be changed.
+    pub rates_locked: bool,
+    pub can_revolt: bool,
+    /// The anarchy is over and the player has to pick a government.
+    pub choice_due: bool,
+    pub can_mobilize: bool,
+    pub mobilized: bool,
+}
+
+pub struct GovernmentOptionView {
+    pub government: Government,
+    pub name: &'static str,
+    pub enabled: bool,
+}
+
+pub struct SpaceshipAssemblyView {
+    /// The ten Civ III components: modules, components, then structural.
+    pub parts: Vec<SpaceshipPartView>,
+    /// This side first, then each rival it has an embassy or a spy with.
+    pub race: Vec<SpaceRaceRowView>,
+}
+
+pub struct SpaceshipPartView {
+    pub name: &'static str,
+    pub built: bool,
+    /// The advance still to be researched before it can be built.
+    pub needs: Option<&'static str>,
+    /// The city building it and how many turns are left, if any are known.
+    pub building: Option<(String, Option<i32>)>,
+}
+
+pub struct SpaceRaceRowView {
+    pub name: String,
+    pub complete: usize,
+    pub in_progress: usize,
+}
+
+pub struct MusicCueView {
+    pub era: TechEra,
+    pub culture_group: i32,
+}
 
 impl Simulation {
     pub fn campaign_notifications_view(&self) -> &[super::notifications::Notification] {

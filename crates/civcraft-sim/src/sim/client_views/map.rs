@@ -3,9 +3,157 @@
 use super::super::observed_map::ObservedCity;
 use super::super::{City, HUMAN, Simulation, Unit};
 use super::{
-    Building, CityGrowth, CityProduction, MinimapCityView, MinimapTileView, Production,
-    RenderTileView, RenderedCityView, RenderedUnitView, TileFeature, TileInfoView,
+    Base, Building, Production, Resource, Terrain, TerrainBase, UnitContextView, UnitDress,
+    UnitKind, UnitState, WorkKind,
 };
+
+/// City identity needed by the minimap, with civilization color already resolved.
+pub struct MinimapCityView {
+    pub id: u32,
+    pub x: i32,
+    pub y: i32,
+    pub owner: usize,
+}
+
+pub struct MinimapTileView {
+    pub terrain: Terrain,
+    pub owner: Option<usize>,
+    pub seen: bool,
+    pub visible: bool,
+}
+
+/// Display-ready tile state for the map painter. Strategic resources are
+/// filtered here so the renderer does not need to query campaign rules.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RenderTileView {
+    pub terrain: Terrain,
+    pub base_terrain: TerrainBase,
+    pub resource: Option<Resource>,
+    pub hut: bool,
+    /// A burned city: 0, 1 or 2 by its size.
+    pub ruins: Option<u8>,
+    pub river_edges: u8,
+    pub road: bool,
+    pub railroad: bool,
+    pub irrigation: bool,
+    pub farmland: bool,
+    pub pollution: bool,
+    pub fallout: bool,
+    pub craters: bool,
+    /// A volcano in sight giving warning.
+    pub smoking: bool,
+    pub base: Option<Base>,
+    pub mine: bool,
+    pub oil_well: bool,
+    pub oil_platform: bool,
+    pub seen: bool,
+    pub visible: bool,
+}
+
+/// Something built on or affecting a tile that the Terrain Info panel lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TileFeature {
+    River,
+    Road,
+    Railroad,
+    Irrigation,
+    Farmland,
+    Mine,
+    OilWell,
+    OilPlatform,
+    Pollution,
+    Fallout,
+    Craters,
+}
+
+/// What the Terrain Info card says about a tile.
+pub struct TileInfoView {
+    pub terrain: Terrain,
+    /// The resource, if the player can see it.
+    pub resource: Option<Resource>,
+    pub base: Option<Base>,
+    pub features: Vec<TileFeature>,
+    pub food: i32,
+    pub shields: i32,
+    pub gold: i32,
+}
+
+/// Displayable city identity and appearance, derived from the current or last
+/// observed city state without exposing a campaign `City` record.
+#[derive(Clone)]
+pub struct RenderedCityView {
+    pub id: u32,
+    pub name: String,
+    pub owner: usize,
+    pub x: i32,
+    pub y: i32,
+    pub size: i32,
+    pub civilization_id: Option<String>,
+    pub art_style: u8,
+    pub art_era: u8,
+    pub disorder: bool,
+    /// One of ours holding We Love the King Day.
+    pub celebrating: bool,
+    pub walled: bool,
+    /// Buildings Civ III marks beside the city on the map.
+    pub harbor: bool,
+    pub barracks: bool,
+    pub airport: bool,
+    pub capital: bool,
+    /// The city wears Civ III's espionage shield: our Intelligence Agency, or
+    /// a rival's capital we have an embassy or a spy in.
+    pub espionage: bool,
+    /// Own cities only.
+    pub growth: Option<CityGrowth>,
+    pub production: Option<CityProduction>,
+}
+
+/// How an own city's food box is going, for its map banner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CityGrowth {
+    /// Full, and the city may not grow.
+    Blocked,
+    Turns(i32),
+    /// Turns until the city starves.
+    Famine(i32),
+    Stagnant,
+}
+
+/// What an own city is making, for its map banner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CityProduction {
+    /// A conversion such as Coinage, which has no completion time.
+    Converting(Production),
+    /// `turns` is `None` when the item cannot be finished.
+    Item {
+        production: Production,
+        turns: Option<i32>,
+    },
+}
+
+/// Unit data consumed by world rendering and animation selection.
+#[derive(Clone)]
+pub struct RenderedUnitView {
+    pub id: u32,
+    pub kind: UnitKind,
+    pub owner: usize,
+    pub dress: UnitDress,
+    pub x: i32,
+    pub y: i32,
+    pub facing: u8,
+    pub transport: Option<u32>,
+    pub is_transporter: bool,
+    pub work_kind: Option<WorkKind>,
+    pub state: UnitState,
+    pub moves_left: i32,
+    pub movement_rate: i32,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub attack: i32,
+    pub defense: i32,
+    pub visible: bool,
+    pub context: Option<UnitContextView>,
+}
 
 impl Simulation {
     pub fn territory_border_owner_view(&self, x: i32, y: i32) -> Option<usize> {
