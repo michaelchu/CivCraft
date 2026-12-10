@@ -91,6 +91,7 @@ impl Simulation {
 mod tests {
     use super::super::{Building, Command, Terrain, UnitKind};
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::HUMAN;
 
     #[test]
@@ -107,12 +108,12 @@ mod tests {
         game.players[HUMAN].known.push(Tech::POTTERY);
         for target in [granary, warrior, worker] {
             assert!(game.apply(Command::EditWorklist {
-                city_id: id,
+                city_id: CityId::new(id),
                 edit: WorklistEdit::Append(target),
             }));
         }
         assert!(game.apply(Command::EditWorklist {
-            city_id: id,
+            city_id: CityId::new(id),
             edit: WorklistEdit::Remove(1),
         }));
         game.players[HUMAN]

@@ -6,6 +6,7 @@ use super::super::{
 };
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::{CityId, UnitId};
 
 #[test]
 fn lost_worker_assignment_is_replaced_using_production_yields() {
@@ -686,7 +687,7 @@ fn founding_consumes_the_unit_and_releases_its_guard_and_task_state() {
     assert!(game.assign_ai_guard(guard, guards::GuardTarget::Unit(founder)));
     game.goto_orders.set(founder, (10, 24));
     game.ai.memory.worker_tasks.insert(founder);
-    assert!(game.apply(Command::FoundCity(founder)));
+    assert!(game.apply(Command::FoundCity(UnitId::new(founder))));
     assert!(!game.goto_orders.has(founder));
     assert!(!game.ai.memory.worker_tasks.contains(&founder));
     assert!(!game.ai.memory.unit_guards.contains_key(&founder));
@@ -711,9 +712,9 @@ fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() 
         .known
         .extend([Tech::ELECTRICITY, Tech::SANITATION, Tech::STEAM_POWER]);
     let worker = game.spawn_unit(HUMAN, UnitKind::Worker, fx, fy);
-    assert!(!game.apply(Command::Work(worker, WorkKind::Farmland)));
+    assert!(!game.apply(Command::Work(UnitId::new(worker), WorkKind::Farmland)));
     game.tile_mut(fx, fy).river = true;
-    assert!(game.apply(Command::Work(worker, WorkKind::Farmland)));
+    assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Farmland)));
     for _ in 0..5 {
         game.update_activities_and_restore();
     }
@@ -727,7 +728,7 @@ fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() 
         center_food + farm_food + farm_food / 2
     );
 
-    assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
+    assert!(game.apply(Command::Work(UnitId::new(worker), WorkKind::Mine)));
     for _ in 0..5 {
         game.update_activities_and_restore();
     }
@@ -745,7 +746,7 @@ fn production_uses_population_before_growth() {
     game.cities[0].size = 2;
     game.cities[0].food = Simulation::growth_box(2) + 20;
     game.cities[0].shields = target.cost();
-    assert!(game.apply(Command::Produce(id, target)));
+    assert!(game.apply(Command::Produce(CityId::new(id), target)));
     game.process_cities();
     assert_eq!(game.cities[0].size, 3);
     assert!(
@@ -784,7 +785,7 @@ fn completed_aqueduct_allows_growth_in_the_same_turn() {
     let target = Production::Building(Building::AQUEDUCT);
     game.cities[0].size = 6;
     game.cities[0].food = Simulation::growth_box(6) + 20;
-    assert!(game.apply(Command::Produce(id, target)));
+    assert!(game.apply(Command::Produce(CityId::new(id), target)));
     game.cities[0].shields = target.cost();
     game.process_cities();
     assert!(game.cities[0].has_building(Building::AQUEDUCT));
@@ -909,28 +910,28 @@ fn overlapping_cities_reserve_worked_tiles_and_release_them_on_reassignment() {
     let second = game.cities[1].id;
     for id in [first, second] {
         assert!(game.apply(Command::Specialist {
-            city_id: id,
+            city_id: CityId::new(id),
             index: 2,
             delta: 1,
         }));
     }
     assert!(game.apply(Command::WorkCityTile {
-        city_id: first,
+        city_id: CityId::new(first),
         x: shared.0,
         y: shared.1,
     }));
     assert!(!game.apply(Command::WorkCityTile {
-        city_id: second,
+        city_id: CityId::new(second),
         x: shared.0,
         y: shared.1,
     }));
     assert!(game.apply(Command::WorkCityTile {
-        city_id: first,
+        city_id: CityId::new(first),
         x: shared.0,
         y: shared.1,
     }));
     assert!(game.apply(Command::WorkCityTile {
-        city_id: second,
+        city_id: CityId::new(second),
         x: shared.0,
         y: shared.1,
     }));

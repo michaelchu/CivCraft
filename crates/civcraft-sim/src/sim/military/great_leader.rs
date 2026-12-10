@@ -453,6 +453,7 @@ mod tests {
     use super::super::{Command, Pact, Production, Terrain, trace};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::UnitId;
     use crate::sim::veterancy::selected_veteran_system;
 
     fn elite_level(kind: UnitKind) -> usize {
@@ -852,7 +853,7 @@ mod tests {
                 .veteran_level = top - 1;
             game.spawn_unit(1, UnitKind::Pikeman, nx, ny);
             let direction = game.direction_for_unit_offset(attacker, 1, 0).unwrap();
-            game.apply(Command::MoveByDirection(attacker, direction));
+            game.apply(Command::MoveByDirection(UnitId::new(attacker), direction));
             let promoted = game
                 .unit_by_id(attacker)
                 .is_some_and(|unit| unit.veteran_level == top);
@@ -885,7 +886,7 @@ mod tests {
                 game.spawn_unit(HUMAN, UnitKind::Horseman, 10, 24)
             };
             let direction = game.direction_for_unit_offset(attacker, 1, 0).unwrap();
-            game.apply(Command::MoveByDirection(attacker, direction));
+            game.apply(Command::MoveByDirection(UnitId::new(attacker), direction));
             if game.units.iter().any(|u| u.kind == UnitKind::Leader) {
                 return true;
             }

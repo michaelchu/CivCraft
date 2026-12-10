@@ -89,7 +89,7 @@ impl Simulation {
             remembered[HUMAN][self.map_wrap.index(x, y)] = true;
         }
         self.remember_render_map(&remembered);
-        let out_of_range = !self.apply(Command::Paradrop(actor, outside.0, outside.1));
+        let out_of_range = !self.apply(Command::Paradrop(UnitId::new(actor), outside.0, outside.1));
         (actor, target, locked && unlocked && out_of_range)
     }
 
@@ -116,7 +116,7 @@ impl Simulation {
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
         self.tile_mut(home.0, home.1).visible = true;
-        self.apply(Command::Bombard(enemy_bomber, home.0, home.1));
+        self.apply(Command::Bombard(UnitId::new(enemy_bomber), home.0, home.1));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened
         // city against an enemy with fixed-wing aircraft enters Air Superiority

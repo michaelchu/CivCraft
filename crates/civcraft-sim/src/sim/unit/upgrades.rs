@@ -106,6 +106,7 @@ mod tests {
     use super::super::{Command, Production, Tech, Terrain, lifecycle};
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::UnitId;
 
     #[test]
     fn paid_upgrades_preserve_veteran_rank_and_require_own_city() {
@@ -125,13 +126,13 @@ mod tests {
             Some((UnitKind::Legionary, price))
         );
         assert!(!game.apply(Command::UpgradeUnit {
-            unit_id: id,
+            unit_id: UnitId::new(id),
             target: UnitKind::Legionary,
             price: price - 1,
         }));
         let gold = game.players[HUMAN].gold;
         assert!(game.apply(Command::UpgradeUnit {
-            unit_id: id,
+            unit_id: UnitId::new(id),
             target: UnitKind::Legionary,
             price,
         }));
@@ -156,7 +157,7 @@ mod tests {
         );
         let field = game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
         assert!(!game.apply(Command::UpgradeUnit {
-            unit_id: field,
+            unit_id: UnitId::new(field),
             target: UnitKind::Legionary,
             price,
         }));

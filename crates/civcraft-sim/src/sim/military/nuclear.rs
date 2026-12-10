@@ -452,6 +452,7 @@ mod tests {
     use super::super::{City, Command, HUMAN, MOVE_FRAGMENTS, Pact, Tech, Terrain};
     use super::*;
     use crate::random::GameRng;
+    use crate::sim::UnitId;
 
     fn nuclear_game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -548,8 +549,12 @@ mod tests {
         game.spawn_unit(HUMAN, UnitKind::Warrior, beyond.0, y + 1);
         game.refresh_visibility();
         assert_eq!(game.observed_city_owner(HUMAN, beyond.0, beyond.1), Some(1));
-        assert!(!game.apply(Command::NuclearStrike(nuke, beyond.0, beyond.1)));
-        assert!(game.apply(Command::NuclearStrike(nuke, edge.0, edge.1)));
+        assert!(!game.apply(Command::NuclearStrike(
+            UnitId::new(nuke),
+            beyond.0,
+            beyond.1
+        )));
+        assert!(game.apply(Command::NuclearStrike(UnitId::new(nuke), edge.0, edge.1)));
         assert!(game.unit_by_id(nuke).is_none());
     }
 
@@ -572,7 +577,7 @@ mod tests {
             if ai {
                 game.run_ai_nuclear_strike(id);
             } else {
-                assert!(game.apply(Command::NuclearStrike(id, target.0, target.1)));
+                assert!(game.apply(Command::NuclearStrike(UnitId::new(id), target.0, target.1)));
             }
             assert!(game.unit_by_id(id).is_none());
         }
@@ -703,7 +708,7 @@ mod tests {
 
         let blast_tiles = game.nuclear_blast_tiles(x, y);
         assert_eq!(blast_tiles.len(), 9);
-        assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
+        assert!(game.apply(Command::NuclearStrike(UnitId::new(nuke), x, y)));
         assert_eq!(game.cities[city_index].size, 5);
         assert_eq!(
             game.cities[city_index].food,
@@ -824,7 +829,7 @@ mod tests {
             .buildings
             .push(Building::SDI_DEFENSE);
         game.random.native = Some(GameRng::new(32));
-        assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
+        assert!(game.apply(Command::NuclearStrike(UnitId::new(nuke), x, y)));
         assert!(game.events.iter().any(|event| event.contains("detonated")));
     }
 }

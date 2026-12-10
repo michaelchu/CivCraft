@@ -147,7 +147,7 @@ fn warming_clearing_and_loading_caches_preserve_saves_memory_and_future_turns() 
         .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
         .unwrap()
         .id;
-    assert!(warm.apply(Command::FoundCity(founder)));
+    assert!(warm.apply(Command::FoundCity(UnitId::new(founder))));
     warm.enable_all_civilizations_as_ai();
     warm.refresh_visibility();
     assert!(

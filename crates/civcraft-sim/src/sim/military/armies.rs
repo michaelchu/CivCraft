@@ -173,6 +173,7 @@ mod tests {
     use super::super::{Command, HUMAN, MOVE_FRAGMENTS, Pact};
     use super::*;
     use crate::rules::engine_rules::ActionId;
+    use crate::sim::UnitId;
 
     fn world() -> Simulation {
         let mut game = Simulation::empty_grassland_world();
@@ -217,7 +218,7 @@ mod tests {
             .unwrap()
             .buildings
             .push(Building::PENTAGON);
-        assert!(game.apply(Command::BoardOrDeboard(fourth)));
+        assert!(game.apply(Command::BoardOrDeboard(UnitId::new(fourth))));
         assert_eq!(game.cargo_count(army), 4);
         let max_hp: i32 = game
             .units
@@ -226,8 +227,8 @@ mod tests {
             .map(Unit::max_hit_points)
             .sum();
         assert_eq!(game.unit_by_id(army).unwrap().max_hit_points(), max_hp);
-        assert!(!game.apply(Command::BoardOrDeboard(members[0])));
-        assert!(!game.apply(Command::UnloadAll(army)));
+        assert!(!game.apply(Command::BoardOrDeboard(UnitId::new(members[0]))));
+        assert!(!game.apply(Command::UnloadAll(UnitId::new(army))));
         game.cities
             .iter_mut()
             .find(|c| c.owner == HUMAN)
@@ -268,7 +269,7 @@ mod tests {
             game.unit_by_id(army).unwrap()
         ));
         assert!(!game.combat_unit_can_defend_here(game.unit_by_id(members[0]).unwrap()));
-        assert!(!game.apply(Command::MoveByDirection(members[0], 2)));
+        assert!(!game.apply(Command::MoveByDirection(UnitId::new(members[0]), 2)));
         assert_eq!(
             game.unit_move_rate(game.unit_by_id(army).unwrap()),
             2 * MOVE_FRAGMENTS
@@ -311,7 +312,7 @@ mod tests {
         let city = game.city_at(target.0, target.1).unwrap().id;
         game.cities.iter_mut().find(|c| c.id == city).unwrap().size = 3;
         let defender = game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
-        assert!(game.apply(Command::MoveByDirection(army, 2)));
+        assert!(game.apply(Command::MoveByDirection(UnitId::new(army), 2)));
         assert!(game.unit_by_id(defender).is_none());
         assert_eq!(game.city_by_id(city).unwrap().owner, HUMAN);
         let unit = game.unit_by_id(army).unwrap();
@@ -381,7 +382,7 @@ mod tests {
         let gun = game.spawn_unit(HUMAN, UnitKind::Artillery, at.0, at.1);
         game.refresh_visibility();
         let before = game.unit_by_id(army).unwrap().hp;
-        assert!(game.apply(Command::Bombard(gun, 10, 20)));
+        assert!(game.apply(Command::Bombard(UnitId::new(gun), 10, 20)));
         let after = game.unit_by_id(army).unwrap().hp;
         assert!(after < before && after > 0);
         assert_eq!(

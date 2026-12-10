@@ -7,6 +7,7 @@ use super::super::{
 use super::*;
 use crate::rules::engine_rules::ActionId;
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::UnitId;
 
 fn prepare_zoc_test_map(game: &mut Simulation) {
     game.units.clear();
@@ -296,7 +297,7 @@ fn defender_reachability_uses_ruleset_target_classes_and_city_exception() {
     game.remove_units_with_cargo(vec![heli]);
     let fighter = game.spawn_unit(1, UnitKind::Fighter, x + 1, y);
     assert_eq!(game.best_defender_id(&attacker, x + 1, y), None);
-    assert!(game.apply(Command::MoveByDirection(ground, 2)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(ground), 2)));
     assert_eq!(game.city_at(x + 1, y).unwrap().owner, HUMAN);
     assert!(game.unit_by_id(fighter).is_none());
 }
@@ -312,7 +313,7 @@ fn native_workers_can_be_captured_without_foreign_unit_aliases() {
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
     game.spawn_unit(1, UnitKind::Worker, nx, ny);
-    assert!(game.apply(Command::CaptureUnits(attacker, nx, ny)));
+    assert!(game.apply(Command::CaptureUnits(UnitId::new(attacker), nx, ny)));
     assert!(
         game.units
             .iter()
@@ -473,7 +474,7 @@ fn imported_marine_small_land_units_can_occupy_cities() {
     game.sign_pact(HUMAN, 1, Pact::War);
     let marine = game.spawn_unit(HUMAN, UnitKind::Marine, home.0, home.1);
     assert!(UnitKind::Marine.can_occupy_city());
-    assert!(game.apply(Command::move_by_offset(&game, marine, 1, 0)));
+    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(marine), 1, 0)));
     assert_eq!(game.cities[0].owner, HUMAN);
 }
 
@@ -617,7 +618,7 @@ fn native_capture_does_not_require_the_victims_technology() {
     let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.spawn_unit(1, UnitKind::Artillery, 11, 24);
-    assert!(game.apply(Command::CaptureUnits(attacker, 11, 24)));
+    assert!(game.apply(Command::CaptureUnits(UnitId::new(attacker), 11, 24)));
 }
 
 #[test]
@@ -1192,7 +1193,7 @@ fn native_move_commands_cover_all_eight_neighbors_and_facing_rows() {
             .unwrap();
         let id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
 
-        assert!(game.apply(Command::MoveByDirection(id, direction)));
+        assert!(game.apply(Command::MoveByDirection(UnitId::new(id), direction)));
         let moved = game.unit_by_id(id).unwrap();
         assert_eq!((moved.x, moved.y), destination);
         assert_eq!(moved.facing, expected_row);
@@ -1204,7 +1205,10 @@ fn native_move_commands_cover_all_eight_neighbors_and_facing_rows() {
 fn native_move_command_rejects_an_invalid_direction_without_moving() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    assert!(!game.apply(Command::MoveByDirection(id, EIGHT_WAY_DIRS.len())));
+    assert!(!game.apply(Command::MoveByDirection(
+        UnitId::new(id),
+        EIGHT_WAY_DIRS.len()
+    )));
     assert_eq!(
         (
             game.unit_by_id(id).unwrap().x,
@@ -1505,7 +1509,7 @@ fn workers_pool_matching_progress_only_when_they_have_movement() {
     game.create_city(HUMAN, 10, 20);
     let (first, second) = game.cooperative_work_fixture();
     for id in [first, second] {
-        assert!(game.apply(Command::Work(id, WorkKind::Irrigation)));
+        assert!(game.apply(Command::Work(UnitId::new(id), WorkKind::Irrigation)));
     }
     game.units
         .iter_mut()
@@ -1536,7 +1540,7 @@ fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
     let direct = game.path_to(warrior, x, y);
     assert_eq!(direct.len(), 1);
     assert!(!game.zone_blocks_step(game.unit_by_id(warrior).unwrap(), (10, 20), (x, y)));
-    assert!(game.apply(Command::move_by_offset(&game, warrior, 1, 0)));
+    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(warrior), 1, 0)));
     assert_eq!(
         (
             game.unit_by_id(warrior).unwrap().x,
@@ -1554,7 +1558,12 @@ fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
             .eight_way_offset(start.x, start.y, path[0].0, path[0].1),
         Some((x, y))
     );
-    assert!(game.apply(Command::move_by_offset(&game, friendly_mover, 1, 0)));
+    assert!(game.apply(Command::move_by_offset(
+        &game,
+        UnitId::new(friendly_mover),
+        1,
+        0
+    )));
 }
 
 #[test]
@@ -1568,7 +1577,7 @@ fn reference_zoc_blocks_a_step_between_two_enemy_controlled_tiles() {
 
     // Civ III ZOC does not block movement between adjacent enemy-ZOC tiles.
     assert!(!game.zone_blocks_step(&unit, start, destination));
-    assert!(game.apply(Command::MoveByDirection(mover, 2)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(mover), 2)));
     assert_eq!(
         (
             game.unit_by_id(mover).unwrap().x,
@@ -1682,7 +1691,7 @@ fn reference_zoc_allows_one_step_into_enemy_control_from_a_safe_tile() {
     let unit = game.unit_by_id(mover).unwrap().clone();
 
     assert!(!game.zone_blocks_step(&unit, start, destination));
-    assert!(game.apply(Command::MoveByDirection(mover, 2)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(mover), 2)));
     assert_eq!(
         (
             game.unit_by_id(mover).unwrap().x,
@@ -1709,7 +1718,7 @@ fn zoc_legality_does_not_preempt_the_existing_attack_action_path() {
     assert!(!game.zone_blocks_step(&unit, start, destination));
     game.set_random_seed(42);
     let random_before_attack = game.random_snapshot();
-    assert!(game.apply(Command::MoveByDirection(attacker, 2)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(attacker), 2)));
     assert_ne!(game.random_snapshot(), random_before_attack);
 }
 
@@ -1818,7 +1827,7 @@ fn a_winning_attacker_cannot_occupy_a_city_with_a_second_defender() {
         .find(|unit| unit.id == second)
         .unwrap()
         .hp = 1;
-    assert!(game.apply(Command::move_by_offset(&game, attacker, 1, 0)));
+    assert!(game.apply(Command::move_by_offset(&game, UnitId::new(attacker), 1, 0)));
     assert!(!game.units.iter().any(|unit| unit.id == second));
     assert!(
         game.unit_by_id(attacker)
@@ -1886,6 +1895,7 @@ fn stack_losses_leave_units_the_winner_cannot_reach() {
 #[cfg(test)]
 mod transport_tests {
     use super::*;
+    use crate::sim::{CityId, UnitId};
 
     #[test]
     fn unload_all_deboards_every_eligible_cargo_unit() {
@@ -1906,7 +1916,7 @@ mod transport_tests {
                 .transport = Some(carrier);
         }
 
-        assert!(game.apply(Command::UnloadAll(carrier)));
+        assert!(game.apply(Command::UnloadAll(UnitId::new(carrier))));
         assert_eq!(game.cargo_count(carrier), 0);
         assert!(
             cargo
@@ -1981,11 +1991,11 @@ mod transport_tests {
         let caravel = Production::Unit(UnitKind::Caravel);
         let transport = Production::Unit(UnitKind::Transport);
         game.players[HUMAN].known.push(Tech::ASTRONOMY);
-        assert!(game.apply(Command::Produce(id, caravel)));
-        assert!(!game.apply(Command::Produce(id, transport)));
+        assert!(game.apply(Command::Produce(CityId::new(id), caravel)));
+        assert!(!game.apply(Command::Produce(CityId::new(id), transport)));
         game.players[HUMAN].known.push(Tech::COMBUSTION);
         game.players[HUMAN].known.push(Tech::REFINING);
-        assert!(!game.apply(Command::Produce(id, caravel)));
+        assert!(!game.apply(Command::Produce(CityId::new(id), caravel)));
         game.cities[0].shields = transport.cost();
         game.process_cities();
         let ship = game
@@ -1994,16 +2004,16 @@ mod transport_tests {
             .find(|unit| unit.kind == UnitKind::Transport)
             .unwrap()
             .id;
-        assert!(game.apply(Command::move_by_offset(&game, ship, 1, 0)));
+        assert!(game.apply(Command::move_by_offset(&game, UnitId::new(ship), 1, 0)));
         let transport_capacity = game
             .ruleset_transport_capacity(UnitKind::Transport)
             .unwrap();
         for _ in 0..transport_capacity {
             let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, x, y);
-            assert!(game.apply(Command::move_by_offset(&game, cannon, 1, 0)));
+            assert!(game.apply(Command::move_by_offset(&game, UnitId::new(cannon), 1, 0)));
         }
         let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, x, y);
-        assert!(!game.apply(Command::move_by_offset(&game, cannon, 1, 0)));
+        assert!(!game.apply(Command::move_by_offset(&game, UnitId::new(cannon), 1, 0)));
         assert_eq!(game.cargo_count(ship), transport_capacity);
     }
 
@@ -2019,13 +2029,13 @@ mod transport_tests {
         let caravel = Production::Unit(UnitKind::Caravel);
         let galleon = Production::Unit(UnitKind::Galleon);
         game.players[HUMAN].known.push(Tech::ASTRONOMY);
-        assert!(!game.apply(Command::Produce(id, caravel)));
+        assert!(!game.apply(Command::Produce(CityId::new(id), caravel)));
         let (sx, sy) = game.map_wrap.eight_way_neighbors(x, y).next().unwrap();
         game.tile_mut(sx, sy).terrain = Terrain::Lake;
-        assert!(game.apply(Command::Produce(id, caravel)));
-        assert!(!game.apply(Command::Produce(id, galleon)));
+        assert!(game.apply(Command::Produce(CityId::new(id), caravel)));
+        assert!(!game.apply(Command::Produce(CityId::new(id), galleon)));
         game.players[HUMAN].known.push(Tech::MAGNETISM);
-        assert!(!game.apply(Command::Produce(id, caravel)));
+        assert!(!game.apply(Command::Produce(CityId::new(id), caravel)));
         game.cities.last_mut().unwrap().shields = galleon.cost();
         game.process_cities();
         assert!(
@@ -2054,16 +2064,16 @@ mod transport_tests {
         }
         let ship = game.spawn_unit(HUMAN, UnitKind::Caravel, sx, sy);
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-        assert!(game.apply(Command::move_by_offset(&game, warrior, 1, 0)));
+        assert!(game.apply(Command::move_by_offset(&game, UnitId::new(warrior), 1, 0)));
         assert_eq!(game.cargo_count(ship), 1);
         for _ in 0..2 {
             let cargo = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-            assert!(game.apply(Command::move_by_offset(&game, cargo, 1, 0)));
-            assert!(!game.apply(Command::BoardOrDeboard(cargo)));
+            assert!(game.apply(Command::move_by_offset(&game, UnitId::new(cargo), 1, 0)));
+            assert!(!game.apply(Command::BoardOrDeboard(UnitId::new(cargo))));
         }
         assert_eq!(game.cargo_count(ship), 3);
         let cargo = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-        assert!(!game.apply(Command::move_by_offset(&game, cargo, 1, 0)));
+        assert!(!game.apply(Command::move_by_offset(&game, UnitId::new(cargo), 1, 0)));
     }
 }
 
@@ -2080,7 +2090,7 @@ fn enemy_entering_a_lone_leader_destroys_it() {
     game.spawn_unit(1, UnitKind::Leader, target.0, target.1);
     game.sign_pact(HUMAN, 1, Pact::War);
 
-    assert!(game.apply(Command::MoveByDirection(attacker, 2)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(attacker), 2)));
 
     assert!(
         game.units.iter().all(|unit| unit.kind != UnitKind::Leader),
@@ -2100,7 +2110,7 @@ fn leader_cannot_be_captured_by_enemy_units() {
     let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
     let leader = game.spawn_unit(1, UnitKind::Leader, nx, ny);
 
-    assert!(!game.apply(Command::CaptureUnits(attacker, nx, ny)));
+    assert!(!game.apply(Command::CaptureUnits(UnitId::new(attacker), nx, ny)));
     assert_eq!(game.unit_by_id(leader).unwrap().owner, 1);
 }
 
@@ -2312,7 +2322,7 @@ fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
     assert_eq!(moves_before, 6);
 
     for _ in 0..5 {
-        assert!(game.apply(Command::MoveByDirection(warrior, 2)));
+        assert!(game.apply(Command::MoveByDirection(UnitId::new(warrior), 2)));
     }
     assert_eq!(game.unit_by_id(warrior).unwrap().moves_left, moves_before);
 
@@ -2326,7 +2336,7 @@ fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
         .unwrap();
     game.tile_mut(hx, hy).owner = Some(1);
     game.sign_pact(HUMAN, 1, Pact::War);
-    assert!(game.apply(Command::MoveByDirection(warrior, 2)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(warrior), 2)));
     assert_eq!(game.unit_by_id(warrior).unwrap().moves_left, 0);
 }
 
@@ -2350,7 +2360,7 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
     // Fast unit (2 MP = 12 fragments) loses all remaining movement crossing river without Engineering.
     let cavalry = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
     assert!(game.unit_by_id(cavalry).unwrap().moves_left >= 12);
-    assert!(game.apply(Command::MoveByDirection(cavalry, 1)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(cavalry), 1)));
     assert_eq!(game.unit_by_id(cavalry).unwrap().moves_left, 0);
 
     // Connected by road with Engineering bridges the river (only 2 fragments spent).
@@ -2361,7 +2371,7 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
         .push(crate::rules::Tech::ENGINEERING);
     let cavalry2 = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
     let before = game.unit_by_id(cavalry2).unwrap().moves_left;
-    assert!(game.apply(Command::MoveByDirection(cavalry2, 1)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(cavalry2), 1)));
     assert_eq!(game.unit_by_id(cavalry2).unwrap().moves_left, before - 2);
 
     // Amphibious unit (Marine) is exempt from river penalty even without Engineering.
@@ -2370,7 +2380,7 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
     game.tile_mut(dest.0, dest.1).road = false;
     let marine = game.spawn_unit(HUMAN, UnitKind::Marine, start.0, start.1);
     let marine_before = game.unit_by_id(marine).unwrap().moves_left;
-    assert!(game.apply(Command::MoveByDirection(marine, 1)));
+    assert!(game.apply(Command::MoveByDirection(UnitId::new(marine), 1)));
     assert_eq!(
         game.unit_by_id(marine).unwrap().moves_left,
         marine_before - 6

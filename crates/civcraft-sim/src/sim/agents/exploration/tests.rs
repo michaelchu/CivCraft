@@ -3,6 +3,7 @@
 use super::super::{Command, Pact, offset_native_by_map};
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::UnitId;
 
 fn world() -> Simulation {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -25,15 +26,15 @@ fn manual_goto_replaces_exploration_even_when_movement_is_spent() {
     game.create_city(1, 25, 35);
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, home.0, home.1);
     game.refresh_visibility();
-    assert!(game.apply(Command::Automate(id)));
+    assert!(game.apply(Command::Automate(UnitId::new(id))));
     game.run_automated_unit(id);
     let scout = game.unit_by_id(id).unwrap();
     assert_ne!((scout.x, scout.y), home);
     assert_eq!(scout.moves_left, 0);
 
-    assert!(!game.apply(Command::GoTo(id, home.0, -1)));
+    assert!(!game.apply(Command::GoTo(UnitId::new(id), home.0, -1)));
     assert!(game.unit_by_id(id).unwrap().automated);
-    assert!(game.apply(Command::GoTo(id, home.0, home.1)));
+    assert!(game.apply(Command::GoTo(UnitId::new(id), home.0, home.1)));
     assert!(!game.unit_by_id(id).unwrap().automated);
     assert_eq!(game.goto_orders.get(id), Some(home));
 
@@ -63,7 +64,11 @@ fn group_goto_ends_automation_only_for_units_given_the_order() {
             .automated = true;
     }
     let (x, y) = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
-    assert!(game.apply(Command::GoToGroup(vec![first, second], x, y)));
+    assert!(game.apply(Command::GoToGroup(
+        vec![UnitId::new(first), UnitId::new(second)],
+        x,
+        y
+    )));
     for id in [first, second] {
         let unit = game.unit_by_id(id).unwrap();
         assert_eq!((unit.x, unit.y), (x, y));
@@ -82,13 +87,13 @@ fn automate_command_acts_immediately_when_unit_has_moves_left() {
     let worker = game.spawn_unit(HUMAN, UnitKind::Worker, home.0, home.1);
     game.refresh_visibility();
 
-    assert!(game.apply(Command::Automate(explorer)));
+    assert!(game.apply(Command::Automate(UnitId::new(explorer))));
     let explorer_unit = game.unit_by_id(explorer).unwrap();
     assert!(explorer_unit.automated);
     assert_ne!((explorer_unit.x, explorer_unit.y), home);
     assert_eq!(explorer_unit.moves_left, 0);
 
-    assert!(game.apply(Command::Automate(worker)));
+    assert!(game.apply(Command::Automate(UnitId::new(worker))));
     let worker_unit = game.unit_by_id(worker).unwrap();
     assert!(worker_unit.automated);
     assert!(
@@ -109,7 +114,7 @@ fn nonworker_autoexploration_does_not_start_unsolicited_cleanup() {
     let ship = game.spawn_unit(HUMAN, UnitKind::Caravel, 10, 20);
     game.tile_mut(10, 20).pollution = true;
     game.refresh_visibility();
-    assert!(game.apply(Command::Automate(ship)));
+    assert!(game.apply(Command::Automate(UnitId::new(ship))));
     game.run_automated_unit(ship);
     let unit = game.unit_by_id(ship).unwrap();
     assert!(unit.work_kind.is_none());
@@ -415,7 +420,7 @@ fn automated_crusader_explores_and_never_takes_terrain_work() {
     assert!(view.automate_explores);
     assert!(view.automate);
 
-    assert!(game.apply(Command::Automate(id)));
+    assert!(game.apply(Command::Automate(UnitId::new(id))));
     let crusader = game.unit_by_id(id).unwrap();
     assert_ne!((crusader.x, crusader.y), home, "automation explores");
     assert_eq!(crusader.work_left, 0);

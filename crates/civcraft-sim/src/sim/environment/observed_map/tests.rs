@@ -3,6 +3,7 @@
 use super::super::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 use super::*;
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::UnitId;
 
 #[test]
 fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
@@ -841,7 +842,11 @@ fn human_seen_matches_known_by_after_a_recon_mission() {
     let fighter = sim.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
     sim.refresh_visibility();
     assert_human_view_invariants(&sim, "before recon");
-    assert!(sim.apply(crate::sim::Command::Recon(fighter, target.0, target.1)));
+    assert!(sim.apply(crate::sim::Command::Recon(
+        UnitId::new(fighter),
+        target.0,
+        target.1
+    )));
     assert!(sim.tile(target.0, target.1).visible);
     assert_human_view_invariants(&sim, "after recon");
     sim.refresh_visibility();

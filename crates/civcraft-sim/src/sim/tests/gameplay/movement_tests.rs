@@ -67,7 +67,7 @@ impl Simulation {
         let marine = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
         assert!(self.board_specific_ship(marine, transport));
         let rescued = self.apply(Command::Disband {
-            unit_id: transport,
+            unit_id: UnitId::new(transport),
             city_id: None,
         }) && self
             .units

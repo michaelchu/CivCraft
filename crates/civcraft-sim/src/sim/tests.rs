@@ -25,10 +25,10 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
     tile.river_edges = 0;
     tile.mine = true;
     let initial = tile.yields();
-    assert!(!game.apply(Command::Work(worker.id, WorkKind::Railroad)));
+    assert!(!game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
     game.discover(HUMAN, Tech::STEAM_POWER);
     assert!(game.tile(nx, ny).railroad);
-    assert!(game.apply(Command::Work(worker.id, WorkKind::Railroad)));
+    assert!(game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
     for _ in 0..11 {
         game.update_activities_and_restore();
         assert!(!game.tile(x, y).railroad);

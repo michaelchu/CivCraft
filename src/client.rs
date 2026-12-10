@@ -38,6 +38,7 @@ mod assets;
 mod media;
 mod sprite_metadata;
 mod unit_media;
+use crate::sim::UnitId;
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::MusicPlayer;
 use sprite_metadata::{minimap_color, player_color};
@@ -321,7 +322,7 @@ impl Game {
     }
 
     fn found_city(&mut self, id: u32) -> bool {
-        if self.sim.apply(Command::FoundCity(id)) {
+        if self.sim.apply(Command::FoundCity(UnitId::new(id))) {
             if self.play.selection.unit == Some(id) {
                 self.presentation.unit_audio.pending_sound_unit = Some(id);
             }
@@ -538,7 +539,7 @@ impl Game {
     fn sentry_selected_unit(&mut self) {
         if let Some(id) = self.play.selection.unit
             && let Some(view) = self.sim.unit_action_view(id)
-            && self.sim.apply(Command::Sentry(id))
+            && self.sim.apply(Command::Sentry(UnitId::new(id)))
         {
             self.notify(format!(
                 "{} is now on sentry duty.",
@@ -972,6 +973,7 @@ fn short_unit_name(kind: UnitKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::UnitId;
 
     #[test]
     fn the_turn_ends_itself_only_when_asked_once_the_last_unit_has_orders() {
@@ -988,7 +990,7 @@ mod tests {
             let ids: Vec<u32> = game.sim.selectable_unit_ids_view().collect();
             assert!(!ids.is_empty());
             for id in ids {
-                assert!(game.sim.apply(Command::Sentry(id)));
+                assert!(game.sim.apply(Command::Sentry(UnitId::new(id))));
             }
             assert_eq!(game.turn_ends_itself(), !wait);
             assert!(!game.turn_ends_itself());
@@ -1149,7 +1151,7 @@ mod tests {
         game.play.selection.unit = Some(id);
         let mut exhausted = false;
         for direction in 0..8 {
-            if game.move_selected(Command::MoveByDirection(id, direction), id)
+            if game.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id)
                 && game.sim.unit_moves_left_view(id) == Some(0)
             {
                 exhausted = true;
@@ -1172,7 +1174,7 @@ mod tests {
         game.set_unit_selection(vec![units[0], units[1]], Some(id));
         let mut exhausted = false;
         for direction in 0..8 {
-            if game.move_selected(Command::MoveByDirection(id, direction), id)
+            if game.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id)
                 && game.sim.unit_moves_left_view(id) == Some(0)
             {
                 exhausted = true;

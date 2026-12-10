@@ -110,6 +110,7 @@ impl Simulation {
 mod tests {
     use super::super::{Command, HUMAN};
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::diplomacy::war_planning_game;
 
     fn game(size: i32) -> (Simulation, u32) {
@@ -127,15 +128,21 @@ mod tests {
         let (mut game, id) = game(9);
         let units = game.units.len();
         let unhappy = |game: &Simulation| game.temporarily_unhappy(game.city_by_id(id).unwrap());
-        assert!(game.apply(Command::Draft(id)));
+        assert!(game.apply(Command::Draft(CityId::new(id))));
         assert_eq!(game.city_by_id(id).unwrap().size, 8);
         let unit = &game.units[units];
         assert_eq!((unit.owner, unit.veteran, unit.moves_left), (HUMAN, 0, 0));
         assert_eq!(unit.kind, UnitKind::Rifleman);
         assert_eq!(unhappy(&game), 1);
 
-        assert!(game.apply(Command::Draft(id)), "two under Despotism");
-        assert!(!game.apply(Command::Draft(id)), "city is down to size 7");
+        assert!(
+            game.apply(Command::Draft(CityId::new(id))),
+            "two under Despotism"
+        );
+        assert!(
+            !game.apply(Command::Draft(CityId::new(id))),
+            "city is down to size 7"
+        );
         game.turn += RESENTMENT_TURNS - 1;
         assert_eq!(unhappy(&game), 2);
         game.turn += 1;
@@ -145,16 +152,22 @@ mod tests {
     #[test]
     fn the_draft_needs_nationalism_a_large_city_and_a_government() {
         let (mut game, id) = game(6);
-        assert!(!game.apply(Command::Draft(id)), "too small");
+        assert!(!game.apply(Command::Draft(CityId::new(id))), "too small");
         game.cities.iter_mut().find(|c| c.id == id).unwrap().size = 12;
         game.players[HUMAN].government = Government::during_revolution();
-        assert!(!game.apply(Command::Draft(id)), "anarchy");
+        assert!(!game.apply(Command::Draft(CityId::new(id))), "anarchy");
         game.players[HUMAN].government = Government::REPUBLIC;
-        assert!(game.apply(Command::Draft(id)));
-        assert!(!game.apply(Command::Draft(id)), "one under a Republic");
+        assert!(game.apply(Command::Draft(CityId::new(id))));
+        assert!(
+            !game.apply(Command::Draft(CityId::new(id))),
+            "one under a Republic"
+        );
         game.players[HUMAN].known.clear();
         game.turn += 1;
-        assert!(!game.apply(Command::Draft(id)), "no Nationalism");
+        assert!(
+            !game.apply(Command::Draft(CityId::new(id))),
+            "no Nationalism"
+        );
     }
 
     /// Communism drafts two citizens per turn, like Despotism, Monarchy,
@@ -164,9 +177,12 @@ mod tests {
     fn communism_drafts_two_citizens_a_turn() {
         let (mut game, id) = game(12);
         game.players[HUMAN].government = Government::COMMUNISM;
-        assert!(game.apply(Command::Draft(id)));
-        assert!(game.apply(Command::Draft(id)));
-        assert!(!game.apply(Command::Draft(id)), "two under Communism");
+        assert!(game.apply(Command::Draft(CityId::new(id))));
+        assert!(game.apply(Command::Draft(CityId::new(id))));
+        assert!(
+            !game.apply(Command::Draft(CityId::new(id))),
+            "two under Communism"
+        );
         for government in [
             Government::DESPOTISM,
             Government::MONARCHY,

@@ -7,6 +7,7 @@ use super::{
     is_mouse_button_pressed, is_mouse_button_released, map_view, mouse_position, mouse_wheel,
     native_to_map, preferences_screen, screen_height, screen_width, ui_pointer, vec2,
 };
+use crate::sim::UnitId;
 
 /// Mouse-drag and press state carried between frames on the map.
 #[derive(Default)]
@@ -106,7 +107,7 @@ impl Game {
             self.play.pointer.pan_repeat_at = None;
         }
         if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
-            self.move_selected(Command::MoveByDirection(id, direction), id);
+            self.move_selected(Command::MoveByDirection(UnitId::new(id), direction), id);
         }
     }
 
@@ -805,9 +806,19 @@ impl Game {
 
     fn move_selected_to(&mut self, x: i32, y: i32, active_id: u32) -> bool {
         let command = if self.play.selection.units.len() > 1 {
-            Command::GoToGroup(self.play.selection.units.clone(), x, y)
+            Command::GoToGroup(
+                self.play
+                    .selection
+                    .units
+                    .iter()
+                    .copied()
+                    .map(UnitId::new)
+                    .collect(),
+                x,
+                y,
+            )
         } else {
-            Command::GoTo(active_id, x, y)
+            Command::GoTo(UnitId::new(active_id), x, y)
         };
         self.move_selected(command, active_id)
     }

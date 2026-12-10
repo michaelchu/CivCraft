@@ -129,7 +129,7 @@ fn food_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn Scenari
     world.finish();
     for id in [city, neighbor] {
         game.apply(Command::SetCityGovernor {
-            city_id: id,
+            city_id: CityId::new(id),
             state: CityGovernor {
                 active: true,
                 settings: GovernorSettings::PRESETS[0].1,
@@ -157,7 +157,7 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
         .find(|unit| unit.kind == UnitKind::Settler)
         .map(|unit| (unit.id, unit.x, unit.y));
     if let Some((id, x, y)) = capital
-        && game.apply(Command::FoundCity(id))
+        && game.apply(Command::FoundCity(UnitId::new(id)))
     {
         // Prefer a legal nearby site to exercise overlapping work radii.
         let mut sites = Vec::new();
@@ -176,7 +176,7 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
         sites.sort_unstable();
         if let Some(&(_, sy, sx)) = sites.first() {
             let settler = WorldBuilder::new(&mut game).unit(HUMAN, UnitKind::Settler, (sx, sy));
-            game.apply(Command::FoundCity(settler));
+            game.apply(Command::FoundCity(UnitId::new(settler)));
         }
     }
 
