@@ -446,23 +446,28 @@ pub(super) const TERRAIN_CLASS_NAMES: &[&str] = &["Land", "Oceanic"];
 pub(super) const TERRAIN_ALTER_NAMES: &[&str] =
     &["CanBase", "CanIrrigate", "CanMine", "CanPlace", "CanRoad"];
 
-pub(super) const TERRAIN_FLAG_NAMES: &[&str] = &[
-    "CanHaveRiver",
-    "EnterBorders",
-    "FreshWater",
-    "Frozen",
-    "NotGenerated",
-    "NoBarbs",
-    "NoCities",
-    "NoZoc",
-    "Starter",
-    "UnsafeCoast",
-    // Flags the campaign defines itself.
-    "Oil",
-    "Sea",
-    "NoPollution",
-    "NoFortify",
-];
+identifier_enum! {
+    /// Terrain flags: Freeciv's built-in `terrain_flag_id` values
+    /// (gen_headers/enums/terrain_enums.def), then the user flags C2C3
+    /// declares in `terrain.ruleset [control] flags`.
+    pub enum TerrainFlag, names = TERRAIN_FLAG_NAMES {
+        CanHaveRiver => "CanHaveRiver",
+        EnterBorders => "EnterBorders",
+        FreshWater => "FreshWater",
+        Frozen => "Frozen",
+        NotGenerated => "NotGenerated",
+        NoBarbs => "NoBarbs",
+        NoCities => "NoCities",
+        NoZoc => "NoZoc",
+        Starter => "Starter",
+        UnsafeCoast => "UnsafeCoast",
+        // Flags the campaign defines itself.
+        Oil => "Oil",
+        Sea => "Sea",
+        NoPollution => "NoPollution",
+        NoFortify => "NoFortify",
+    }
+}
 
 pub(super) const ACTIVITY_NAMES: &[&str] = &[
     "Idle",

@@ -1,6 +1,95 @@
 //! Static terrain, road, and climate rules catalog.
 
+pub use crate::rules::engine_rules::TerrainFlag;
 use crate::world::{Resource, Terrain};
+
+/// One C2C3 terrain record, in [`TERRAIN_SPECS`] order. Terrain-change
+/// results name these records; [`Self::civ3_terrain`] maps a result back to
+/// the Civ III terrain it produces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EngineTerrain {
+    Inaccessible,
+    Lake,
+    Ocean,
+    DeepOcean,
+    Glacier,
+    Desert,
+    Forest,
+    Grassland,
+    Hills,
+    Jungle,
+    Mountains,
+    Plains,
+    Swamp,
+    Tundra,
+}
+
+impl EngineTerrain {
+    pub const ALL: [Self; 14] = [
+        Self::Inaccessible,
+        Self::Lake,
+        Self::Ocean,
+        Self::DeepOcean,
+        Self::Glacier,
+        Self::Desert,
+        Self::Forest,
+        Self::Grassland,
+        Self::Hills,
+        Self::Jungle,
+        Self::Mountains,
+        Self::Plains,
+        Self::Swamp,
+        Self::Tundra,
+    ];
+
+    /// The record's C2C3 rule name.
+    pub const fn rule_name(self) -> &'static str {
+        self.spec().rule_name
+    }
+
+    pub const fn spec(self) -> &'static TerrainSpec {
+        &TERRAIN_SPECS[self as usize]
+    }
+
+    /// Case-insensitive lookup by C2C3 rule name.
+    pub fn from_rule_name(rule_name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|terrain| terrain.rule_name().eq_ignore_ascii_case(rule_name))
+    }
+
+    /// The Civ III terrain a terrain change to this record produces. Civ
+    /// III's Sea and Ocean are C2C3's Ocean and Deep Ocean, and Swamp is
+    /// Marsh. Inaccessible is never a change result and has none.
+    pub const fn civ3_terrain(self) -> Option<Terrain> {
+        Some(match self {
+            Self::Inaccessible => return None,
+            Self::Lake => Terrain::Lake,
+            Self::Ocean => Terrain::Sea,
+            Self::DeepOcean => Terrain::Ocean,
+            Self::Glacier => Terrain::Glacier,
+            Self::Desert => Terrain::Desert,
+            Self::Forest => Terrain::Forest,
+            Self::Grassland => Terrain::Grassland,
+            Self::Hills => Terrain::Hills,
+            Self::Jungle => Terrain::Jungle,
+            Self::Mountains => Terrain::Mountains,
+            Self::Plains => Terrain::Plains,
+            Self::Swamp => Terrain::Marsh,
+            Self::Tundra => Terrain::Tundra,
+        })
+    }
+}
+
+// `EngineTerrain` discriminants index `TERRAIN_SPECS`, and each names its record.
+const _: () = {
+    assert!(EngineTerrain::ALL.len() == TERRAIN_SPECS.len());
+    let mut i = 0;
+    while i < EngineTerrain::ALL.len() {
+        assert!(EngineTerrain::ALL[i] as usize == i);
+        i += 1;
+    }
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerrainYields {
@@ -31,22 +120,21 @@ pub struct TerrainSpec {
     pub cultivate_time: i32,
     pub plant_time: i32,
     pub transform_time: i32,
-    pub cultivate_result: Option<&'static str>,
-    pub plant_result: Option<&'static str>,
-    pub transform_result: Option<&'static str>,
-    pub warmer_wetter_result: Option<&'static str>,
-    pub warmer_drier_result: Option<&'static str>,
-    pub cooler_wetter_result: Option<&'static str>,
-    pub cooler_drier_result: Option<&'static str>,
+    /// Terrain-change results; `None` is C2C3's "no".
+    pub cultivate_result: Option<EngineTerrain>,
+    pub plant_result: Option<EngineTerrain>,
+    pub transform_result: Option<EngineTerrain>,
+    pub warmer_wetter_result: Option<EngineTerrain>,
+    pub warmer_drier_result: Option<EngineTerrain>,
+    pub cooler_wetter_result: Option<EngineTerrain>,
+    pub cooler_drier_result: Option<EngineTerrain>,
     pub native_to: &'static [&'static str],
-    pub flags: &'static [&'static str],
+    pub flags: &'static [TerrainFlag],
 }
 
 impl TerrainSpec {
-    pub fn has_flag(&self, flag: &str) -> bool {
-        self.flags
-            .iter()
-            .any(|entry| entry.eq_ignore_ascii_case(flag))
+    pub fn has_flag(&self, flag: TerrainFlag) -> bool {
+        self.flags.contains(&flag)
     }
 
     pub fn class_name(&self) -> &'static str {
@@ -74,10 +162,52 @@ impl TerrainSpec {
     }
 }
 
-pub const OCEAN_RECLAIM_REQUIREMENT: i32 = 30;
-pub const LAND_CHANNEL_REQUIREMENT: i32 = 10;
-pub const THAW_REQUIREMENT: i32 = 0;
-pub const FREEZE_REQUIREMENT: i32 = 0;
+/// A terrain-control threshold from C2C3 `terrain.ruleset [parameters]`.
+/// Freeciv stores each `*_requirement` as a percentage of the adjacent tiles
+/// (`terrain_control.*_requirement_pct`, 0-101, where 101 means nowhere), so
+/// the type records the unit and callers say what they compare it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerrainControlPercent(i32);
+
+impl TerrainControlPercent {
+    pub const fn new(percent: i32) -> Self {
+        assert!(
+            0 <= percent && percent <= 101,
+            "terrain-control range is 0-101"
+        );
+        Self(percent)
+    }
+
+    pub const fn percent(self) -> i32 {
+        self.0
+    }
+
+    /// The slots out of `slots` this percentage requires, rounded up, as
+    /// `common/map.c::can_reclaim_ocean` computes `ceil(pct * slots)`.
+    pub const fn slots_required(self, slots: i32) -> i32 {
+        (self.0 * slots + 99) / 100
+    }
+
+    /// Whether `value` reaches the threshold (`value >= percent`). Freeciv
+    /// passes a percentage of the adjacent tiles here; a caller that passes
+    /// anything else must say so.
+    pub const fn admits(self, value: i32) -> bool {
+        value >= self.0
+    }
+}
+
+/// `terrain.ruleset [parameters] ocean_reclaim_requirement`: percentage of
+/// adjacent land needed before ocean can become land.
+pub const OCEAN_RECLAIM_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(30);
+/// `terrain.ruleset [parameters] land_channel_requirement`: percentage of
+/// adjacent ocean needed before land can become ocean.
+pub const LAND_CHANNEL_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(10);
+/// `terrain.ruleset [parameters] thaw_requirement`: percentage of adjacent
+/// unfrozen tiles needed before a `Frozen` terrain can thaw.
+pub const THAW_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(0);
+/// `terrain.ruleset [parameters] freeze_requirement`: percentage of adjacent
+/// frozen tiles needed before a terrain can become `Frozen`.
+pub const FREEZE_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(0);
 
 pub const TERRAIN_SPECS: &[TerrainSpec] = &[
     TerrainSpec {
@@ -107,11 +237,11 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cooler_drier_result: None,
         native_to: &[],
         flags: &[
-            "NotGenerated",
-            "NoPollution",
-            "NoCities",
-            "UnsafeCoast",
-            "Frozen",
+            TerrainFlag::NotGenerated,
+            TerrainFlag::NoPollution,
+            TerrainFlag::NoCities,
+            TerrainFlag::UnsafeCoast,
+            TerrainFlag::Frozen,
         ],
     },
     TerrainSpec {
@@ -134,19 +264,19 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 36,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Grassland"),
-        warmer_wetter_result: Some("Swamp"),
+        transform_result: Some(EngineTerrain::Grassland),
+        warmer_wetter_result: Some(EngineTerrain::Swamp),
         warmer_drier_result: None,
-        cooler_wetter_result: Some("Glacier"),
+        cooler_wetter_result: Some(EngineTerrain::Glacier),
         cooler_drier_result: None,
         native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
         flags: &[
-            "NoCities",
-            "NoBarbs",
-            "NoPollution",
-            "FreshWater",
-            "NoZoc",
-            "NoFortify",
+            TerrainFlag::NoCities,
+            TerrainFlag::NoBarbs,
+            TerrainFlag::NoPollution,
+            TerrainFlag::FreshWater,
+            TerrainFlag::NoZoc,
+            TerrainFlag::NoFortify,
         ],
     },
     TerrainSpec {
@@ -169,13 +299,19 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 36,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Grassland"),
+        transform_result: Some(EngineTerrain::Grassland),
         warmer_wetter_result: None,
         warmer_drier_result: None,
-        cooler_wetter_result: Some("Glacier"),
+        cooler_wetter_result: Some(EngineTerrain::Glacier),
         cooler_drier_result: None,
         native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
-        flags: &["NoCities", "UnsafeCoast", "NoZoc", "NoFortify", "Sea"],
+        flags: &[
+            TerrainFlag::NoCities,
+            TerrainFlag::UnsafeCoast,
+            TerrainFlag::NoZoc,
+            TerrainFlag::NoFortify,
+            TerrainFlag::Sea,
+        ],
     },
     TerrainSpec {
         rule_name: "Deep Ocean",
@@ -204,12 +340,12 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cooler_drier_result: None,
         native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
         flags: &[
-            "NoCities",
-            "NoPollution",
-            "UnsafeCoast",
-            "NoZoc",
-            "NoFortify",
-            "Sea",
+            TerrainFlag::NoCities,
+            TerrainFlag::NoPollution,
+            TerrainFlag::UnsafeCoast,
+            TerrainFlag::NoZoc,
+            TerrainFlag::NoFortify,
+            TerrainFlag::Sea,
         ],
     },
     TerrainSpec {
@@ -232,9 +368,9 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 24,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Lake"),
-        warmer_wetter_result: Some("Lake"),
-        warmer_drier_result: Some("Tundra"),
+        transform_result: Some(EngineTerrain::Lake),
+        warmer_wetter_result: Some(EngineTerrain::Lake),
+        warmer_drier_result: Some(EngineTerrain::Tundra),
         cooler_wetter_result: None,
         cooler_drier_result: None,
         native_to: &[
@@ -246,7 +382,13 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["NoBarbs", "NoCities", "CanHaveRiver", "Oil", "Frozen"],
+        flags: &[
+            TerrainFlag::NoBarbs,
+            TerrainFlag::NoCities,
+            TerrainFlag::CanHaveRiver,
+            TerrainFlag::Oil,
+            TerrainFlag::Frozen,
+        ],
     },
     TerrainSpec {
         rule_name: "Desert",
@@ -268,11 +410,11 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 24,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Plains"),
-        warmer_wetter_result: Some("Swamp"),
+        transform_result: Some(EngineTerrain::Plains),
+        warmer_wetter_result: Some(EngineTerrain::Swamp),
         warmer_drier_result: None,
-        cooler_wetter_result: Some("Tundra"),
-        cooler_drier_result: Some("Tundra"),
+        cooler_wetter_result: Some(EngineTerrain::Tundra),
+        cooler_drier_result: Some(EngineTerrain::Tundra),
         native_to: &[
             "Land",
             "Small Land",
@@ -282,7 +424,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["CanHaveRiver", "Oil"],
+        flags: &[TerrainFlag::CanHaveRiver, TerrainFlag::Oil],
     },
     TerrainSpec {
         rule_name: "Forest",
@@ -302,10 +444,10 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_time: 4,
         plant_time: 15,
         transform_time: 24,
-        cultivate_result: Some("Plains"),
-        plant_result: Some("Grassland"),
-        transform_result: Some("Hills"),
-        warmer_wetter_result: Some("Jungle"),
+        cultivate_result: Some(EngineTerrain::Plains),
+        plant_result: Some(EngineTerrain::Grassland),
+        transform_result: Some(EngineTerrain::Hills),
+        warmer_wetter_result: Some(EngineTerrain::Jungle),
         warmer_drier_result: None,
         cooler_wetter_result: None,
         cooler_drier_result: None,
@@ -318,7 +460,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["Starter", "CanHaveRiver"],
+        flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Grassland",
@@ -339,12 +481,12 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         plant_time: 15,
         transform_time: 36,
         cultivate_result: None,
-        plant_result: Some("Forest"),
-        transform_result: Some("Lake"),
-        warmer_wetter_result: Some("Swamp"),
-        warmer_drier_result: Some("Swamp"),
-        cooler_wetter_result: Some("Swamp"),
-        cooler_drier_result: Some("Tundra"),
+        plant_result: Some(EngineTerrain::Forest),
+        transform_result: Some(EngineTerrain::Lake),
+        warmer_wetter_result: Some(EngineTerrain::Swamp),
+        warmer_drier_result: Some(EngineTerrain::Swamp),
+        cooler_wetter_result: Some(EngineTerrain::Swamp),
+        cooler_drier_result: Some(EngineTerrain::Tundra),
         native_to: &[
             "Land",
             "Small Land",
@@ -354,7 +496,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["Starter", "CanHaveRiver"],
+        flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Hills",
@@ -376,7 +518,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 24,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Plains"),
+        transform_result: Some(EngineTerrain::Plains),
         warmer_wetter_result: None,
         warmer_drier_result: None,
         cooler_wetter_result: None,
@@ -390,7 +532,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["Starter", "CanHaveRiver"],
+        flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Jungle",
@@ -410,13 +552,13 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_time: 16,
         plant_time: 0,
         transform_time: 24,
-        cultivate_result: Some("Swamp"),
+        cultivate_result: Some(EngineTerrain::Swamp),
         plant_result: None,
-        transform_result: Some("Forest"),
+        transform_result: Some(EngineTerrain::Forest),
         warmer_wetter_result: None,
         warmer_drier_result: None,
         cooler_wetter_result: None,
-        cooler_drier_result: Some("Forest"),
+        cooler_drier_result: Some(EngineTerrain::Forest),
         native_to: &[
             "Land",
             "Small Land",
@@ -425,7 +567,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["CanHaveRiver"],
+        flags: &[TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Mountains",
@@ -447,7 +589,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 36,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Hills"),
+        transform_result: Some(EngineTerrain::Hills),
         warmer_wetter_result: None,
         warmer_drier_result: None,
         cooler_wetter_result: None,
@@ -460,7 +602,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["NoCities", "CanHaveRiver"],
+        flags: &[TerrainFlag::NoCities, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Plains",
@@ -481,12 +623,12 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         plant_time: 10,
         transform_time: 36,
         cultivate_result: None,
-        plant_result: Some("Forest"),
-        transform_result: Some("Lake"),
-        warmer_wetter_result: Some("Swamp"),
-        warmer_drier_result: Some("Desert"),
-        cooler_wetter_result: Some("Desert"),
-        cooler_drier_result: Some("Desert"),
+        plant_result: Some(EngineTerrain::Forest),
+        transform_result: Some(EngineTerrain::Lake),
+        warmer_wetter_result: Some(EngineTerrain::Swamp),
+        warmer_drier_result: Some(EngineTerrain::Desert),
+        cooler_wetter_result: Some(EngineTerrain::Desert),
+        cooler_drier_result: Some(EngineTerrain::Desert),
         native_to: &[
             "Land",
             "Small Land",
@@ -496,7 +638,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["Starter", "CanHaveRiver"],
+        flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Swamp",
@@ -516,13 +658,13 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_time: 16,
         plant_time: 0,
         transform_time: 24,
-        cultivate_result: Some("Grassland"),
+        cultivate_result: Some(EngineTerrain::Grassland),
         plant_result: None,
-        transform_result: Some("Grassland"),
-        warmer_wetter_result: Some("Desert"),
+        transform_result: Some(EngineTerrain::Grassland),
+        warmer_wetter_result: Some(EngineTerrain::Desert),
         warmer_drier_result: None,
-        cooler_wetter_result: Some("Tundra"),
-        cooler_drier_result: Some("Desert"),
+        cooler_wetter_result: Some(EngineTerrain::Tundra),
+        cooler_drier_result: Some(EngineTerrain::Desert),
         native_to: &[
             "Land",
             "Small Land",
@@ -531,7 +673,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["CanHaveRiver"],
+        flags: &[TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
         rule_name: "Tundra",
@@ -553,11 +695,11 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         transform_time: 24,
         cultivate_result: None,
         plant_result: None,
-        transform_result: Some("Plains"),
-        warmer_wetter_result: Some("Swamp"),
-        warmer_drier_result: Some("Swamp"),
-        cooler_wetter_result: Some("Glacier"),
-        cooler_drier_result: Some("Desert"),
+        transform_result: Some(EngineTerrain::Plains),
+        warmer_wetter_result: Some(EngineTerrain::Swamp),
+        warmer_drier_result: Some(EngineTerrain::Swamp),
+        cooler_wetter_result: Some(EngineTerrain::Glacier),
+        cooler_drier_result: Some(EngineTerrain::Desert),
         native_to: &[
             "Land",
             "Small Land",
@@ -567,7 +709,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
             "Missile",
             "Helicopter",
         ],
-        flags: &["NoBarbs", "CanHaveRiver"],
+        flags: &[TerrainFlag::NoBarbs, TerrainFlag::CanHaveRiver],
     },
 ];
 
@@ -797,7 +939,7 @@ impl Terrain {
 
     pub fn allows_city(self) -> bool {
         self.civ3_record().map_or_else(
-            || !self.civ2civ3_fallback().has_flag("NoCities"),
+            || !self.civ2civ3_fallback().has_flag(TerrainFlag::NoCities),
             |record| record.allows_city,
         )
     }
@@ -949,5 +1091,102 @@ mod tests {
         assert_eq!(Terrain::Glacier.mine_time(), spec.mining_time);
         assert_eq!(Terrain::Glacier.movement_cost(), spec.movement_cost);
         assert!(!Terrain::Glacier.allows_city());
+    }
+
+    /// Terrain-change results name C2C3 records by their rule name, and map
+    /// to the Civ III terrains the old name crosswalk produced.
+    #[test]
+    fn terrain_change_results_resolve_to_civ3_terrains() {
+        use super::EngineTerrain;
+        for (name, expected) in [
+            ("Ocean", Terrain::Sea),
+            ("Deep Ocean", Terrain::Ocean),
+            ("Lake", Terrain::Lake),
+            ("Glacier", Terrain::Glacier),
+            ("Jungle", Terrain::Jungle),
+            ("Desert", Terrain::Desert),
+            ("Forest", Terrain::Forest),
+            ("Grassland", Terrain::Grassland),
+            ("Hills", Terrain::Hills),
+            ("Mountains", Terrain::Mountains),
+            ("Plains", Terrain::Plains),
+            ("Swamp", Terrain::Marsh),
+            ("Tundra", Terrain::Tundra),
+        ] {
+            let record = EngineTerrain::from_rule_name(name).unwrap();
+            assert_eq!(record.rule_name(), name);
+            assert_eq!(record.civ3_terrain(), Some(expected), "{name}");
+        }
+        assert_eq!(EngineTerrain::Inaccessible.civ3_terrain(), None);
+        assert_eq!(EngineTerrain::from_rule_name("Volcano"), None);
+        for spec in super::TERRAIN_SPECS {
+            for result in [
+                spec.cultivate_result,
+                spec.plant_result,
+                spec.transform_result,
+                spec.warmer_wetter_result,
+                spec.warmer_drier_result,
+                spec.cooler_wetter_result,
+                spec.cooler_drier_result,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(
+                    result.civ3_terrain().is_some(),
+                    "{}: {result:?}",
+                    spec.rule_name
+                );
+            }
+        }
+    }
+
+    /// Typed flags keep the C2C3 spelling, so ruleset requirement names
+    /// resolve to the same flags the catalog carries.
+    #[test]
+    fn terrain_flags_parse_from_their_ruleset_names() {
+        use super::TerrainFlag;
+        for &flag in TerrainFlag::ALL {
+            assert_eq!(TerrainFlag::parse(flag.name()), Some(flag));
+            assert_eq!(
+                TerrainFlag::parse(&flag.name().to_ascii_lowercase()),
+                Some(flag)
+            );
+        }
+        assert_eq!(TerrainFlag::parse("Swmp"), None);
+        let glacier = super::terrain_spec("Glacier").unwrap();
+        assert!(glacier.has_flag(TerrainFlag::Frozen));
+        assert!(glacier.has_flag(TerrainFlag::NoCities));
+        assert!(!glacier.has_flag(TerrainFlag::Sea));
+    }
+
+    /// The C2C3 `terrain.ruleset [parameters]` values, and the reclaim
+    /// rounding of `common/map.c::can_reclaim_ocean` (`ceil(pct * slots)`).
+    #[test]
+    fn terrain_control_thresholds_are_ruleset_percentages() {
+        use super::{
+            FREEZE_REQUIREMENT, LAND_CHANNEL_REQUIREMENT, OCEAN_RECLAIM_REQUIREMENT,
+            THAW_REQUIREMENT, TerrainControlPercent,
+        };
+        assert_eq!(OCEAN_RECLAIM_REQUIREMENT.percent(), 30);
+        assert_eq!(LAND_CHANNEL_REQUIREMENT.percent(), 10);
+        assert_eq!(THAW_REQUIREMENT.percent(), 0);
+        assert_eq!(FREEZE_REQUIREMENT.percent(), 0);
+        // 30% of eight slots is 2.4, so three land slots are needed.
+        assert_eq!(OCEAN_RECLAIM_REQUIREMENT.slots_required(8), 3);
+        for percent in 0..=101 {
+            let threshold = TerrainControlPercent::new(percent);
+            for slots in 0..=8 {
+                let expected = (f64::from(percent) / 100.0 * f64::from(slots)).ceil() as i32;
+                assert_eq!(
+                    threshold.slots_required(slots),
+                    expected,
+                    "{percent}% of {slots}"
+                );
+            }
+        }
+        assert!(LAND_CHANNEL_REQUIREMENT.admits(10));
+        assert!(!LAND_CHANNEL_REQUIREMENT.admits(9));
+        assert!(THAW_REQUIREMENT.admits(0) && FREEZE_REQUIREMENT.admits(0));
     }
 }

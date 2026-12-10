@@ -32,11 +32,11 @@ impl Simulation {
         let rules = super::movement_rules::MovementRules::campaign();
         let terrain = rules.terrain_data(tile.terrain).ok()?;
         let result = match kind {
-            WorkKind::Cultivate => terrain.cultivate_result.as_deref(),
-            WorkKind::Plant => terrain.plant_result.as_deref(),
+            WorkKind::Cultivate => terrain.cultivate_result,
+            WorkKind::Plant => terrain.plant_result,
             _ => return None,
         }?;
-        let target = rules.terrain_result(result).ok()?;
+        let target = result.civ3_terrain()?;
         let time = match kind {
             WorkKind::Cultivate => terrain.activity_times.cultivate,
             WorkKind::Plant => terrain.activity_times.plant,

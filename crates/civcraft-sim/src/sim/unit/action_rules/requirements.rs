@@ -1204,8 +1204,12 @@ impl SimulationRequirementContext<'_> {
         if terrain == Terrain::Volcano {
             return Ok(false);
         }
+        // The loader accepts only known flag names, so an unknown one here is
+        // an unsupported requirement, never a silent false.
+        let flag = crate::sim::movement_rules::TerrainFlag::parse(Self::string_name(requirement)?)
+            .ok_or_else(|| Self::unsupported(requirement))?;
         crate::sim::movement_rules::MovementRules::campaign()
-            .terrain_has_named_flag(terrain, Self::string_name(requirement)?)
+            .terrain_has_flag(terrain, flag)
             .map_err(|_| Self::unsupported(requirement))
     }
 
@@ -1483,6 +1487,37 @@ mod tests {
             SimulationRequirementContext::for_player_at(&game, crate::sim::HUMAN, Some(position));
         assert!(claimed.is_present(&requirement(true)).unwrap());
         assert!(!requirements_met(&[requirement(false)], &claimed).unwrap());
+    }
+
+    /// Terrain flags resolve to the typed vocabulary: a known flag reads the
+    /// tile's terrain record, and an unknown name is unsupported rather than
+    /// silently false.
+    #[test]
+    fn terrain_flag_requirements_resolve_typed_flags_and_reject_unknown_names() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let position = (10, 20);
+        game.tile_mut(position.0, position.1).terrain = Terrain::Glacier;
+        let requirement = |name: &str| Requirement {
+            kind: RequirementKind::TerrainFlag,
+            name: RequirementValue::String(name.to_owned()),
+            resolved: None,
+            range: RequirementRange::Tile,
+            present: true,
+            survives: false,
+            quiet: false,
+            source: crate::rules::engine_rules::RuleSourceLocation {
+                file: std::path::PathBuf::new(),
+                section: "fixture".to_owned(),
+                key: "reqs".to_owned(),
+                line: 1,
+            },
+        };
+        let context =
+            SimulationRequirementContext::for_player_at(&game, crate::sim::HUMAN, Some(position));
+        assert!(context.is_present(&requirement("Frozen")).unwrap());
+        assert!(context.is_present(&requirement("frozen")).unwrap());
+        assert!(!context.is_present(&requirement("Sea")).unwrap());
+        assert!(context.is_present(&requirement("Frozn")).is_err());
     }
 
     #[test]

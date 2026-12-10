@@ -22,8 +22,8 @@ mod settlement_ai;
 mod trade_routes;
 mod veterancy;
 pub use campaign::{
-    CivilWarRulesetSettings, DISASTER_FREQUENCY, IGTER_COST, INITIAL_CITY_RADIUS_SQ,
-    MIGRATION_PML, MOVE_FRAGMENTS, POWER_FACTOR, VeterancySettings,
+    CivilWarRulesetSettings, DISASTER_FREQUENCY, IGTER_COST, INITIAL_CITY_RADIUS_SQ, MIGRATION_PML,
+    MOVE_FRAGMENTS, POWER_FACTOR, VeterancySettings,
 };
 pub use combat::{
     BombardDefense, CombatBonusKind, CombatRulesetSettings, TransportDefense, UnitCombatBonus,
@@ -40,7 +40,7 @@ pub use extras::{
     ExtraRule, RoadRule, campaign_extras, extra_by_any_name, extra_by_name, road_by_name,
 };
 pub use great_leader::GreatLeaderSettings;
-pub use identifiers::{EffectKind, RequirementKind};
+pub use identifiers::{EffectKind, RequirementKind, TerrainFlag};
 pub use settlement_ai::SettlementAiSettings;
 pub use trade_routes::{
     CaravanBonusStyle, GoodsSelection, TradeGoodFlag, TradeGoodRulesetRecord, TradeRevenueStyle,

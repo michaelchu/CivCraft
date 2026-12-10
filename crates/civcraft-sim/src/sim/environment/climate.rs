@@ -1,6 +1,7 @@
 //! Climate pressure and its effects on the game world.
 
 use super::{Contamination, MAP_H, MAP_W, Simulation, Terrain};
+use crate::rules::terrain_catalog::{EngineTerrain, TerrainFlag};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct ClimatePressure {
@@ -158,11 +159,11 @@ impl Simulation {
         // As in climate_change(), a missing preferred terrain result means
         // this terrain is not changed for its current moisture class; only a
         // present result rejected by local geometry permits trying fallback.
-        let preferred = preferred_result.and_then(Self::climate_terrain)?;
+        let preferred = preferred_result.and_then(EngineTerrain::civ3_terrain)?;
         if self.climate_change_allowed(x, y, preferred) {
             return Some(preferred);
         }
-        let fallback = fallback_result.and_then(Self::climate_terrain)?;
+        let fallback = fallback_result.and_then(EngineTerrain::civ3_terrain)?;
         self.climate_change_allowed(x, y, fallback)
             .then_some(fallback)
     }
@@ -176,7 +177,7 @@ impl Simulation {
         let Some(target) = target.engine_spec() else {
             return false;
         };
-        if self.city_at(x, y).is_some() && target.has_flag("NoCities") {
+        if self.city_at(x, y).is_some() && target.has_flag(TerrainFlag::NoCities) {
             return false;
         }
 
@@ -194,63 +195,51 @@ impl Simulation {
             })
             .count() as i32;
 
+        use crate::rules::terrain_catalog::{
+            FREEZE_REQUIREMENT, LAND_CHANNEL_REQUIREMENT, OCEAN_RECLAIM_REQUIREMENT,
+            THAW_REQUIREMENT,
+        };
         if source.oceanic && !target.oceanic {
-            let required =
-                (crate::rules::terrain_catalog::OCEAN_RECLAIM_REQUIREMENT * DIRECTION_SLOTS + 99)
-                    / 100;
-            if DIRECTION_SLOTS - adjacent_ocean < required {
+            // can_reclaim_ocean(): the percentage becomes a slot count.
+            let land_slots = DIRECTION_SLOTS - adjacent_ocean;
+            if land_slots < OCEAN_RECLAIM_REQUIREMENT.slots_required(DIRECTION_SLOTS) {
                 return false;
             }
-        } else if !source.oceanic
-            && target.oceanic
-            && adjacent_ocean < crate::rules::terrain_catalog::LAND_CHANNEL_REQUIREMENT
-        {
-            return false;
+        } else if !source.oceanic && target.oceanic {
+            // Deviation kept from the original port: Freeciv's
+            // can_channel_land() compares a percentage of the adjacent tiles,
+            // but this passes the raw ocean-neighbour count (0-8), so the
+            // C2C3 value 10 can never be met and land never channels. Only
+            // Glacier's warmer/wetter Lake result reaches this branch; global
+            // warming uses `global_warming_target` and no cooler result is
+            // oceanic, so no live climate change is affected.
+            if !LAND_CHANNEL_REQUIREMENT.admits(adjacent_ocean) {
+                return false;
+            }
         }
 
-        let source_frozen = source.has_flag("Frozen");
-        let target_frozen = target.has_flag("Frozen");
+        let source_frozen = source.has_flag(TerrainFlag::Frozen);
+        let target_frozen = target.has_flag(TerrainFlag::Frozen);
         let frozen_neighbors = adjacent
             .iter()
             .filter(|&&(nx, ny)| {
                 self.tile(nx, ny)
                     .terrain
                     .engine_spec()
-                    .is_some_and(|spec| spec.has_flag("Frozen"))
+                    .is_some_and(|spec| spec.has_flag(TerrainFlag::Frozen))
             })
             .count() as i32;
+        // Same deviation as the channel check: Freeciv's can_thaw_terrain()
+        // and can_freeze_terrain() use percentages, these use the count. C2C3
+        // sets both thresholds to 0, which every value admits either way.
         if source_frozen && !target_frozen {
-            if 100 - frozen_neighbors < crate::rules::terrain_catalog::THAW_REQUIREMENT {
+            if !THAW_REQUIREMENT.admits(100 - frozen_neighbors) {
                 return false;
             }
-        } else if !source_frozen
-            && target_frozen
-            && frozen_neighbors < crate::rules::terrain_catalog::FREEZE_REQUIREMENT
-        {
+        } else if !source_frozen && target_frozen && !FREEZE_REQUIREMENT.admits(frozen_neighbors) {
             return false;
         }
         true
-    }
-
-    /// Follows the civ2civ3 climate terrain selection.
-    fn climate_terrain(name: &str) -> Option<Terrain> {
-        Some(match name.to_ascii_lowercase().as_str() {
-            "no" => return None,
-            "lake" => Terrain::Lake,
-            "ocean" => Terrain::Sea,
-            "deep ocean" => Terrain::Ocean,
-            "glacier" => Terrain::Glacier,
-            "desert" => Terrain::Desert,
-            "forest" => Terrain::Forest,
-            "grassland" => Terrain::Grassland,
-            "hills" => Terrain::Hills,
-            "jungle" => Terrain::Jungle,
-            "mountains" => Terrain::Mountains,
-            "plains" => Terrain::Plains,
-            "swamp" => Terrain::Marsh,
-            "tundra" => Terrain::Tundra,
-            _ => panic!("unsupported C2C3 climate terrain result `{name}`"),
-        })
     }
 
     fn change_climate(&mut self, warming: bool, mut strength: i32) {
@@ -381,10 +370,12 @@ mod tests {
         game.tile_mut(wet_neighbor.0, wet_neighbor.1).terrain = Terrain::Coast;
         game.tile_mut(x, y).terrain = Terrain::Glacier;
 
-        // C2C3 sets land_channel_requirement=10, which is a neighbor count in
-        // common/map.c::can_channel_land; an ISO tile has only six directions.
-        // The warmer/wetter Lake result is therefore rejected and the declared
-        // warmer/drier Tundra result is tried as the fallback.
+        // C2C3 sets land_channel_requirement=10. Freeciv reads it as a
+        // percentage, but climate_change_allowed() compares it with the raw
+        // count of ocean neighbours, of which a tile has at most eight
+        // (EIGHT_WAY_DIRS). The warmer/wetter Lake result is therefore
+        // rejected and the declared warmer/drier Tundra result is tried as
+        // the fallback. This pins the current behavior; see AD-2.
         assert_eq!(game.climate_target(x, y, true), Some(Terrain::Tundra));
     }
 

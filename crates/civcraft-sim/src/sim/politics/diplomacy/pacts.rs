@@ -348,7 +348,10 @@ impl Simulation {
                 && !self.diplomacy.passage_granted(host, unit.owner)
                 && !unit.kind.is_civilian()
                 && !movement_rules::MovementRules::campaign()
-                    .terrain_has_named_flag(self.tile(unit.x, unit.y).terrain, "EnterBorders")
+                    .terrain_has_flag(
+                        self.tile(unit.x, unit.y).terrain,
+                        movement_rules::TerrainFlag::EnterBorders,
+                    )
                     .expect("campaign terrain has valid flags")
         };
         let trespassers: Vec<_> = self
