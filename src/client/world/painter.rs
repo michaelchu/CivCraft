@@ -182,10 +182,10 @@ impl<'a> WorldPainter<'a> {
         let view = WorldMapView {
             viewport: Game::viewport_rect(),
             camera: self.game.camera_overview_position(),
-            zoom: self.game.map_camera.zoom,
+            zoom: self.game.play.map_camera.zoom,
             interactive: true,
         };
-        self.game.espionage.clear_badges();
+        self.game.screens.espionage.clear_badges();
         self.draw_view(assets, view, || {}, || {});
     }
 
@@ -524,7 +524,7 @@ impl<'a> WorldPainter<'a> {
         // project each visible tile once for both terrain passes.
         let order = visible_world_tiles(game.sim.map_wrap(), viewport, view.camera, view.zoom);
         let mut cities = std::collections::HashMap::new();
-        let city_overrides = game.playback.city_overrides();
+        let city_overrides = game.presentation.playback.city_overrides();
         let visible_tiles: std::collections::HashSet<_> =
             order.iter().map(|&(x, y, _)| (x, y)).collect();
         let observed_cities: Vec<_> = game
@@ -541,7 +541,7 @@ impl<'a> WorldPainter<'a> {
         for city in observed_cities.iter().chain(overridden_cities.iter()) {
             cities.entry((city.x, city.y)).or_insert(city);
         }
-        let overrides = game.playback.overrides();
+        let overrides = game.presentation.playback.overrides();
         let overridden_units: Vec<_> = overrides.values().cloned().collect();
         let units = game
             .sim
@@ -550,7 +550,8 @@ impl<'a> WorldPainter<'a> {
             .filter(|unit| !overrides.contains_key(&unit.id))
             .chain(overridden_units)
             .filter(|unit| {
-                unit.visible && (unit.transport.is_none() || Some(unit.id) == game.selection.unit)
+                unit.visible
+                    && (unit.transport.is_none() || Some(unit.id) == game.play.selection.unit)
             });
         let mut stacks: std::collections::HashMap<(i32, i32), (RenderedUnitView, usize)> =
             std::collections::HashMap::new();
@@ -560,14 +561,14 @@ impl<'a> WorldPainter<'a> {
                 // A city's selected/playback unit wins; otherwise prefer its
                 // fortified garrison over ordinary inactive units.
                 (
-                    u8::from(city_tile && Some(u.id) != game.selection.unit),
-                    u8::from(!game.playback.is_active(u.id)),
-                    u8::from(!game.selection.units.contains(&u.id)),
+                    u8::from(city_tile && Some(u.id) != game.play.selection.unit),
+                    u8::from(!game.presentation.playback.is_active(u.id)),
+                    u8::from(!game.play.selection.units.contains(&u.id)),
                     u8::from(
                         city_tile
                             && !matches!(u.state, UnitState::Fortifying | UnitState::Fortified),
                     ),
-                    unit_draw_priority(u, game.selection.unit),
+                    unit_draw_priority(u, game.play.selection.unit),
                 )
             };
             if let Some(entry) = stacks.get_mut(&(unit.x, unit.y)) {
@@ -604,8 +605,8 @@ impl<'a> WorldPainter<'a> {
         }
         assets.art_tileset.flush_base_batch();
         if view.interactive
-            && let Some(unit_id) = game.selection.unit
-            && let Some((targets, color)) = match game.targeting {
+            && let Some(unit_id) = game.play.selection.unit
+            && let Some((targets, color)) = match game.play.targeting {
                 TargetingMode::Bombard { precision, .. } => Some((
                     if precision {
                         game.sim.precision_bombardable_targets_in_range(unit_id)
@@ -740,14 +741,15 @@ impl<'a> WorldPainter<'a> {
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
         if game
+            .shell
             .preferences
             .is_on(crate::client::preferences_screen::Toggle::TeamDisc)
         {
             for &(x, y, center) in &order {
                 if let Some((unit, _)) = stacks.get(&(x, y))
-                    && Some(unit.id) != game.selection.unit
-                    && !game.selection.units.contains(&unit.id)
-                    && !game.playback.is_active(unit.id)
+                    && Some(unit.id) != game.play.selection.unit
+                    && !game.play.selection.units.contains(&unit.id)
+                    && !game.presentation.playback.is_active(unit.id)
                 {
                     game.draw_team_disc(assets, unit.owner, center, view.zoom);
                 }
@@ -765,17 +767,18 @@ impl<'a> WorldPainter<'a> {
             if let Some((unit, count)) = stacks.get(&(x, y)) {
                 // All visible city stacks use their representative unit, including
                 // idle defenders. Focused units have a later foreground layer.
-                if Some(unit.id) == game.selection.unit {
-                    if !game.playback.is_active(unit.id) {
+                if Some(unit.id) == game.play.selection.unit {
+                    if !game.presentation.playback.is_active(unit.id) {
                         selected_draw = Some((unit, center, *count));
                     }
-                } else if !game.playback.is_active(unit.id) {
+                } else if !game.presentation.playback.is_active(unit.id) {
                     let action = unit_animation_action(unit);
                     let (action, progress, duration) = unit_animation_progress(
                         action,
                         false,
                         self.assets.art_tileset.fidget_pacing(unit.kind),
                         self.game
+                            .presentation
                             .unit_audio
                             .fortify_started_at
                             .get(&unit.id)
@@ -797,6 +800,7 @@ impl<'a> WorldPainter<'a> {
                 true,
                 self.assets.art_tileset.fidget_pacing(unit.kind),
                 self.game
+                    .presentation
                     .unit_audio
                     .fortify_started_at
                     .get(&unit.id)

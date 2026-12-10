@@ -7,9 +7,10 @@ use super::{
 
 impl Game {
     pub(super) fn goto_preview(&self) -> Option<std::rc::Rc<GotoPreview>> {
-        if (self.targeting != TargetingMode::Goto && self.pointer.goto_drag_unit.is_none())
-            || self.playback.pending()
-            || self.selection.city.is_some()
+        if (self.play.targeting != TargetingMode::Goto
+            && self.play.pointer.goto_drag_unit.is_none())
+            || self.presentation.playback.pending()
+            || self.play.selection.city.is_some()
         {
             return None;
         }
@@ -18,8 +19,14 @@ impl Game {
             return None;
         }
         let (x, y) = self.screen_to_world(pointer)?;
-        self.sim
-            .goto_preview_view(self.pointer.goto_drag_unit.or(self.selection.unit)?, x, y)
+        self.sim.goto_preview_view(
+            self.play
+                .pointer
+                .goto_drag_unit
+                .or(self.play.selection.unit)?,
+            x,
+            y,
+        )
     }
 
     pub(super) fn draw_goto_preview(&self, _assets: &Assets) {
@@ -37,7 +44,7 @@ impl Game {
             )));
         }
         let project = |point: &GotoPoint| self.world_screen_position(point.x, point.y);
-        let period_x = self.sim.map_wrap().width() as f32 * TILE_W * self.map_camera.zoom;
+        let period_x = self.sim.map_wrap().width() as f32 * TILE_W * self.play.map_camera.zoom;
         for pair in preview.points.windows(2) {
             let from = project(&pair[0]);
             let raw_to = project(&pair[1]);
@@ -60,7 +67,7 @@ impl Game {
                     a.y,
                     b.x,
                     b.y,
-                    (4.0 * self.map_camera.zoom).max(2.5),
+                    (4.0 * self.play.map_camera.zoom).max(2.5),
                     Color::from_rgba(0, 36, 36, 230),
                 );
                 draw_line(
@@ -68,7 +75,7 @@ impl Game {
                     a.y,
                     b.x,
                     b.y,
-                    (2.0 * self.map_camera.zoom).max(1.5),
+                    (2.0 * self.play.map_camera.zoom).max(1.5),
                     Color::from_rgba(0, 255, 200, 255),
                 );
             }
@@ -79,7 +86,7 @@ impl Game {
                 continue;
             }
             let center = project(point);
-            let size = self.map_camera.zoom;
+            let size = self.play.map_camera.zoom;
             let color = if destination {
                 Color::from_rgba(255, 211, 74, 255)
             } else {

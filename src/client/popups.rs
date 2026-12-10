@@ -10,35 +10,35 @@ impl Game {
         self.open_celebration();
         self.open_city_notice();
         self.open_build_order_city();
-        if self.overlay != Overlay::None || self.turn_busy() {
+        if self.screens.overlay != Overlay::None || self.turn_busy() {
             return;
         }
         // Some screens wait for the map's animations, some for the city screen.
-        let animating = self.playback.pending();
-        let city_open = self.selection.city.is_some();
+        let animating = self.presentation.playback.pending();
+        let city_open = self.play.selection.city.is_some();
         // A captured city waits for its fate once the fight has played out.
         if !animating && self.sim.capture_decision().is_some() {
-            self.overlay = Overlay::Capture;
-            self.ceremonies.capture_choice = 0;
+            self.screens.overlay = Overlay::Capture;
+            self.presentation.ceremonies.capture_choice = 0;
         } else if !city_open && !animating && self.sim.outbreak().is_some() {
-            self.overlay = Overlay::Outbreak;
+            self.screens.overlay = Overlay::Outbreak;
             // Civ III starts on "Continue".
-            self.ceremonies.outbreak_choice = 1;
+            self.presentation.ceremonies.outbreak_choice = 1;
         } else if !city_open && self.election_due() {
-            self.overlay = Overlay::Election;
-            self.ceremonies.election_choice = 0;
-        } else if !self.ceremonies.ranking_seen
+            self.screens.overlay = Overlay::Election;
+            self.presentation.ceremonies.election_choice = 0;
+        } else if !self.presentation.ceremonies.ranking_seen
             && !animating
             && !self.election_due()
             && self.sim.is_over()
         {
             // A finished game closes with its picture and then history's
             // verdict, after any vote.
-            if self.ceremonies.verdict_seen {
-                self.overlay = Overlay::Ranking;
-                self.ceremonies.ranking_opened = now;
+            if self.presentation.ceremonies.verdict_seen {
+                self.screens.overlay = Overlay::Ranking;
+                self.presentation.ceremonies.ranking_opened = now;
             } else {
-                self.overlay = Overlay::Verdict;
+                self.screens.overlay = Overlay::Verdict;
             }
         } else if !city_open
             // As in Civ III, the choice comes up by itself when the anarchy ends.
@@ -47,17 +47,17 @@ impl Game {
                 .government_view(HUMAN)
                 .is_some_and(|view| view.choice_due)
         {
-            self.overlay = Overlay::Government;
+            self.screens.overlay = Overlay::Government;
         } else if !city_open
             && !animating
-            && let Some(owner) = self.ceremonies.proposals.pop_front()
+            && let Some(owner) = self.presentation.ceremonies.proposals.pop_front()
         {
             // The AI's proposal waits at the start of the player's turn.
             if (self.sim.diplomacy_meeting_view(owner, None))
                 .is_some_and(|view| view.ai_offer.is_some())
             {
-                self.overlay = Overlay::Diplomacy;
-                self.diplomacy = self.meeting_with(Some(owner));
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy = self.meeting_with(Some(owner));
             }
         }
     }
@@ -72,13 +72,13 @@ mod tests {
     fn game() -> Game {
         let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
         game.perform_action(UiAction::DismissIntro);
-        game.selection.city = None;
+        game.play.selection.city = None;
         game
     }
 
     fn opened(game: &mut Game) -> Overlay {
         game.open_due_popup(7.0);
-        game.overlay
+        game.screens.overlay
     }
 
     fn queue_celebration(game: &mut Game) {
@@ -101,7 +101,7 @@ mod tests {
         let mut game = game();
         game.sim.review_fixture().captured_city();
         queue_celebration(&mut game);
-        game.overlay = Overlay::Research;
+        game.screens.overlay = Overlay::Research;
         assert_eq!(opened(&mut game), Overlay::Research);
     }
 
@@ -109,7 +109,7 @@ mod tests {
     fn the_era_splash_comes_before_a_celebration() {
         let mut game = game();
         game.sim.review_fixture().modern_era();
-        game.ceremonies.seen_era = TechEra::Ancient;
+        game.presentation.ceremonies.seen_era = TechEra::Ancient;
         queue_celebration(&mut game);
         assert_eq!(opened(&mut game), Overlay::EraSplash);
     }
@@ -118,7 +118,7 @@ mod tests {
     fn a_celebration_comes_before_a_captured_city() {
         let mut game = game();
         game.sim.review_fixture().captured_city();
-        game.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
         queue_celebration(&mut game);
         assert_eq!(opened(&mut game), Overlay::Celebration);
     }
@@ -127,11 +127,11 @@ mod tests {
     fn a_captured_city_is_asked_about_even_with_a_city_open() {
         let mut game = game();
         game.sim.review_fixture().captured_city();
-        game.ceremonies.seen_era = TechEra::Modern;
-        game.ceremonies.capture_choice = 3;
-        game.selection.city = Some(1);
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.capture_choice = 3;
+        game.play.selection.city = Some(1);
         assert_eq!(opened(&mut game), Overlay::Capture);
-        assert_eq!(game.ceremonies.capture_choice, 0);
+        assert_eq!(game.presentation.ceremonies.capture_choice, 0);
     }
 
     #[test]
@@ -139,10 +139,10 @@ mod tests {
         let mut game = game();
         game.sim.review_fixture().outbreak();
         game.sim.review_fixture().election(0);
-        game.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
         assert!(game.election_due());
         assert_eq!(opened(&mut game), Overlay::Outbreak);
-        assert_eq!(game.ceremonies.outbreak_choice, 1);
+        assert_eq!(game.presentation.ceremonies.outbreak_choice, 1);
     }
 
     #[test]
@@ -151,7 +151,7 @@ mod tests {
         game.sim.review_fixture().outbreak();
         game.sim.review_fixture().election(0);
         game.sim.review_fixture().finished(true);
-        game.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
         assert!(game.election_due());
         // A finished game no longer reports its outbreaks.
         assert_eq!(opened(&mut game), Overlay::Election);
@@ -162,69 +162,69 @@ mod tests {
         let mut game = game();
         game.sim.review_fixture().verdict(VictoryKind::Score, true);
         assert_eq!(opened(&mut game), Overlay::Verdict);
-        game.overlay = Overlay::None;
-        game.ceremonies.verdict_seen = true;
+        game.screens.overlay = Overlay::None;
+        game.presentation.ceremonies.verdict_seen = true;
         assert_eq!(opened(&mut game), Overlay::Ranking);
-        assert_eq!(game.ceremonies.ranking_opened, 7.0);
-        game.overlay = Overlay::None;
-        game.ceremonies.ranking_seen = true;
+        assert_eq!(game.presentation.ceremonies.ranking_opened, 7.0);
+        game.screens.overlay = Overlay::None;
+        game.presentation.ceremonies.ranking_seen = true;
         assert_eq!(opened(&mut game), Overlay::None);
     }
 
     #[test]
     fn a_new_proposal_opens_the_table_once_the_turn_has_played_out() {
         let mut game = game();
-        game.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
         game.sim.review_fixture().proposal_from(1);
-        game.ceremonies.proposals.push_back(1);
-        game.selection.city = Some(1);
+        game.presentation.ceremonies.proposals.push_back(1);
+        game.play.selection.city = Some(1);
         assert_eq!(
             opened(&mut game),
             Overlay::None,
             "a city screen holds it back"
         );
-        game.selection.city = None;
+        game.play.selection.city = None;
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(1));
-        assert_eq!(game.diplomacy.page, DiplomacyPage::Table);
-        assert!(game.ceremonies.proposals.is_empty());
+        assert_eq!(game.screens.diplomacy.target, Some(1));
+        assert_eq!(game.screens.diplomacy.page, DiplomacyPage::Table);
+        assert!(game.presentation.ceremonies.proposals.is_empty());
     }
 
     #[test]
     fn simultaneous_proposals_open_one_after_another() {
         let mut game = game();
-        game.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
         for leader in [1, 2] {
             game.sim.review_fixture().proposal_from(leader);
-            game.ceremonies.proposals.push_back(leader);
+            game.presentation.ceremonies.proposals.push_back(leader);
         }
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(1));
+        assert_eq!(game.screens.diplomacy.target, Some(1));
         // The second waits while the first is open, then follows it.
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(1));
-        game.overlay = Overlay::None;
+        assert_eq!(game.screens.diplomacy.target, Some(1));
+        game.screens.overlay = Overlay::None;
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
-        assert_eq!(game.diplomacy.target, Some(2));
-        assert!(game.ceremonies.proposals.is_empty());
+        assert_eq!(game.screens.diplomacy.target, Some(2));
+        assert!(game.presentation.ceremonies.proposals.is_empty());
     }
 
     #[test]
     fn a_proposal_that_is_no_longer_waiting_opens_nothing() {
         let mut game = game();
-        game.ceremonies.seen_era = TechEra::Modern;
-        game.ceremonies.proposals.push_back(1);
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
+        game.presentation.ceremonies.proposals.push_back(1);
         assert_eq!(opened(&mut game), Overlay::None);
-        assert!(game.ceremonies.proposals.is_empty());
+        assert!(game.presentation.ceremonies.proposals.is_empty());
     }
 
     #[test]
     fn the_government_choice_waits_for_the_city_screen_to_close() {
         let mut game = game();
         game.sim.review_fixture().anarchy_over();
-        game.selection.city = Some(1);
+        game.play.selection.city = Some(1);
         assert_eq!(opened(&mut game), Overlay::None);
-        game.selection.city = None;
+        game.play.selection.city = None;
         assert_eq!(opened(&mut game), Overlay::Government);
     }
 }

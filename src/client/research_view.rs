@@ -21,7 +21,7 @@ pub(super) struct ResearchScreen {
 
 impl Game {
     pub(super) fn center_research(&mut self) {
-        self.research_screen.inspected = None;
+        self.screens.research_screen.inspected = None;
         if let Some(progress) = self.sim.research_progress_view(HUMAN) {
             self.focus_research(progress.goal);
         }
@@ -32,7 +32,10 @@ impl Game {
             .sim
             .research_progress_view(HUMAN)
             .map_or(tech, |progress| progress.researching);
-        self.research_screen.age = self.research_tree.age(focused_research_tech(tech, current));
+        self.screens.research_screen.age = self
+            .screens
+            .research_tree
+            .age(focused_research_tech(tech, current));
     }
 
     pub(super) fn handle_research_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
@@ -50,11 +53,15 @@ impl Game {
         };
         let goal = progress.goal;
         let current = progress.researching;
-        let ancestors = self.research_tree.ancestors(goal);
+        let ancestors = self.screens.research_tree.ancestors(goal);
         let origin = screen_origin();
         let (mx, my) = mouse_position();
         let mouse = vec2(mx, my);
-        let age = self.research_screen.age.min(RESEARCH_AGES.len() - 1);
+        let age = self
+            .screens
+            .research_screen
+            .age
+            .min(RESEARCH_AGES.len() - 1);
         let mut actions = Vec::new();
         let mut hovered = None;
 
@@ -62,9 +69,9 @@ impl Game {
         draw_texture(&art.screens[age], origin.x, origin.y, WHITE);
 
         let rate = self.sim.research_rate_view(HUMAN);
-        for card in &self.research_tree.cards {
+        for card in &self.screens.research_tree.cards {
             let tech = card.tech;
-            if self.research_tree.age(tech) != age {
+            if self.screens.research_tree.age(tech) != age {
                 continue;
             }
             let Some(technology) = self.sim.technology_research_view(HUMAN, tech) else {

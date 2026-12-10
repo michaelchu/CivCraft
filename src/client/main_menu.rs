@@ -198,12 +198,12 @@ impl Game {
     }
 
     pub(super) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
-        if self.menu_page == MenuPage::Preferences {
-            return art.draw_preferences(self.preferences);
+        if self.shell.menu_page == MenuPage::Preferences {
+            return art.draw_preferences(self.shell.preferences);
         }
         let (panel, mut actions) = popup_panel(art, PANEL);
         let mouse = ui_pointer();
-        let title = match self.menu_page {
+        let title = match self.shell.menu_page {
             MenuPage::Main => "Main Menu",
             MenuPage::Preferences => "",
             MenuPage::Confirm(AppRequest::NewGame) => "Start a new game?",
@@ -234,7 +234,7 @@ impl Game {
             }
         };
         let page = |page| Some(UiAction::MenuPage(page));
-        match self.menu_page {
+        match self.shell.menu_page {
             MenuPage::Main => {
                 entry(0, "Load Game", "(Ctrl-L)", Some(UiAction::LoadGame));
                 entry(
@@ -267,7 +267,7 @@ impl Game {
         }
 
         // O accepts what the page asks; X closes the menu.
-        let accept = match self.menu_page {
+        let accept = match self.shell.menu_page {
             MenuPage::Main | MenuPage::Preferences => UiAction::ToggleMenu,
             MenuPage::Confirm(request) => UiAction::Confirmed(request),
         };
@@ -282,27 +282,27 @@ impl Game {
             summary.leader, summary.noun, summary.date
         );
         let dir = std::path::Path::new(SAVE_DIR);
-        self.save_dialog = Some(SaveDialog::saving(dir, offered));
-        self.overlay = Overlay::Saves;
+        self.shell.save_dialog = Some(SaveDialog::saving(dir, offered));
+        self.screens.overlay = Overlay::Saves;
     }
 
     pub(super) fn open_load_dialog(&mut self) {
         let dir = std::path::Path::new(SAVE_DIR);
-        self.save_dialog = Some(SaveDialog::loading(dir));
-        self.overlay = Overlay::Saves;
+        self.shell.save_dialog = Some(SaveDialog::loading(dir));
+        self.screens.overlay = Overlay::Saves;
     }
 
     /// Carries out what the save or load popup asks.
     pub(super) fn use_save_dialog(&mut self, action: UiAction) {
-        let Some(dialog) = self.save_dialog.as_mut() else {
+        let Some(dialog) = self.shell.save_dialog.as_mut() else {
             return;
         };
         let outcome = dialog.apply(action);
         if matches!(outcome, Outcome::Stay) {
             return;
         }
-        self.save_dialog = None;
-        self.overlay.close(Overlay::Saves);
+        self.shell.save_dialog = None;
+        self.screens.overlay.close(Overlay::Saves);
         match outcome {
             Outcome::Save(path) => {
                 let saved =
@@ -322,27 +322,27 @@ impl Game {
     }
 
     pub(crate) fn replace_campaign(&mut self, next: Self) {
-        let preferences = self.preferences;
+        let preferences = self.shell.preferences;
         *self = next;
-        self.preferences = preferences;
+        self.shell.preferences = preferences;
     }
 
     /// Keys while the menu is open.
     pub(super) fn handle_menu_keys(&mut self) {
-        if self.menu_page == MenuPage::Preferences {
+        if self.shell.menu_page == MenuPage::Preferences {
             if is_key_pressed(KeyCode::Escape) {
                 self.perform_action(UiAction::ClosePreferences(false));
             } else if is_key_pressed(KeyCode::Enter) {
                 self.perform_action(UiAction::ClosePreferences(true));
             }
         } else if is_key_pressed(KeyCode::Escape) {
-            let back = match self.menu_page {
+            let back = match self.shell.menu_page {
                 MenuPage::Main => MenuPage::Confirm(AppRequest::Quit),
                 MenuPage::Preferences | MenuPage::Confirm(_) => MenuPage::Main,
             };
             self.perform_action(UiAction::MenuPage(back));
         } else if is_key_pressed(KeyCode::Enter)
-            && let MenuPage::Confirm(request) = self.menu_page
+            && let MenuPage::Confirm(request) = self.shell.menu_page
         {
             self.perform_action(UiAction::Confirmed(request));
         }
@@ -378,12 +378,12 @@ mod tests {
         ));
         game.perform_action(UiAction::DismissIntro);
         game.perform_action(UiAction::ToggleMenu);
-        assert_eq!(game.menu_page, MenuPage::Main);
+        assert_eq!(game.shell.menu_page, MenuPage::Main);
         game.perform_action(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Quit)));
-        assert_eq!(game.app_request, None);
+        assert_eq!(game.shell.app_request, None);
         game.perform_action(UiAction::Confirmed(AppRequest::Quit));
-        assert_eq!(game.app_request, Some(AppRequest::Quit));
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.shell.app_request, Some(AppRequest::Quit));
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
@@ -397,8 +397,8 @@ mod tests {
         assert!(!game.sim.is_over());
         game.perform_action(UiAction::Confirmed(AppRequest::Retire));
         assert!(game.sim.is_over());
-        assert_eq!(game.app_request, None);
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.shell.app_request, None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
@@ -412,8 +412,8 @@ mod tests {
             game.perform_action(UiAction::MenuPage(MenuPage::Preferences));
             game.perform_action(UiAction::Preference(Change::ToggleAutosave));
             game.perform_action(UiAction::ClosePreferences(keep));
-            assert_eq!(game.preferences.autosave, expected);
-            assert_eq!(game.overlay, Overlay::None);
+            assert_eq!(game.shell.preferences.autosave, expected);
+            assert_eq!(game.screens.overlay, Overlay::None);
         }
     }
 

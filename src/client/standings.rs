@@ -112,7 +112,7 @@ impl Game {
         let view = self.sim.standings_view(HUMAN);
         let origin = screen_origin();
         let mut actions = Vec::new();
-        if self.standings_page == StandingsPage::Victory {
+        if self.screens.standings_page == StandingsPage::Victory {
             sprite(
                 &art.victory,
                 Rect::new(0.0, 0.0, SCREEN_SIZE.x, SCREEN_SIZE.y),
@@ -133,7 +133,7 @@ impl Game {
     }
 
     fn draw_histograph(&self, art: &StandingsArt, view: &StandingsView, origin: Vec2) {
-        let power = self.standings_page == StandingsPage::Power;
+        let power = self.screens.standings_page == StandingsPage::Power;
         let heading = if power {
             art.label(466, "Power")
         } else {
@@ -234,7 +234,7 @@ impl Game {
         ];
         let current = pages
             .iter()
-            .find(|(page, _)| *page == self.standings_page)
+            .find(|(page, _)| *page == self.screens.standings_page)
             .map_or("", |&(_, name)| name);
         let button = SHOW.offset(origin);
         let draw_choice = |rect: Rect, words: &str| {
@@ -250,7 +250,7 @@ impl Game {
         };
         draw_choice(button, &format!("{}: {current}", art.label(465, "Show")));
         actions.push((button, UiAction::ToggleStandingsMenu));
-        if self.standings_menu {
+        if self.screens.standings_menu {
             for (index, (page, name)) in pages.into_iter().enumerate() {
                 let rect = Rect::new(
                     button.x,

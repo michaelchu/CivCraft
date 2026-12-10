@@ -93,41 +93,42 @@ impl Game {
     /// Notes an advance, and brings its splash up once nothing else holds the
     /// screen.
     pub(super) fn open_era_splash(&mut self, now: f64) {
-        if self.overlay != Overlay::None
-            || self.selection.city.is_some()
+        if self.screens.overlay != Overlay::None
+            || self.play.selection.city.is_some()
             || self.turn_busy()
-            || self.playback.pending()
+            || self.presentation.playback.pending()
         {
             return;
         }
         let era = self.human_era();
-        if era <= self.ceremonies.seen_era {
+        if era <= self.presentation.ceremonies.seen_era {
             return;
         }
-        self.ceremonies.era_splash = Some(Splash {
-            from: self.ceremonies.seen_era,
+        self.presentation.ceremonies.era_splash = Some(Splash {
+            from: self.presentation.ceremonies.seen_era,
             to: era,
             picked: PLAY,
             opened_at: now,
         });
-        self.ceremonies.seen_era = era;
-        self.overlay = Overlay::EraSplash;
-        self.ceremonies.era_sound_due = true;
+        self.presentation.ceremonies.seen_era = era;
+        self.screens.overlay = Overlay::EraSplash;
+        self.presentation.ceremonies.era_sound_due = true;
     }
 
     pub(super) fn pick_era_choice(&mut self, choice: usize) {
-        if let Some(splash) = &mut self.ceremonies.era_splash {
+        if let Some(splash) = &mut self.presentation.ceremonies.era_splash {
             splash.picked = choice;
         }
     }
 
     pub(super) fn close_era_splash(&mut self, accept: bool) {
         let picked = self
+            .presentation
             .ceremonies
             .era_splash
             .take()
             .map(|splash| splash.picked);
-        self.overlay.close(Overlay::EraSplash);
+        self.screens.overlay.close(Overlay::EraSplash);
         if accept && picked == Some(BIG_PICTURE) {
             self.perform_action(UiAction::OpenResearch);
         }
@@ -142,7 +143,7 @@ impl Game {
     }
 
     pub(super) fn draw_era_splash(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(splash) = self.ceremonies.era_splash else {
+        let Some(splash) = self.presentation.ceremonies.era_splash else {
             return vec![];
         };
         let line = words(
@@ -220,7 +221,7 @@ mod tests {
     /// The same, with the advance not yet shown.
     fn advanced_to_modern() -> Game {
         let mut game = modern_game();
-        game.ceremonies.seen_era = TechEra::Ancient;
+        game.presentation.ceremonies.seen_era = TechEra::Ancient;
         game
     }
 
@@ -230,42 +231,42 @@ mod tests {
         let mut game = Game::from_client_simulation(sim);
         game.perform_action(UiAction::DismissIntro);
         game.open_era_splash(0.0);
-        assert_eq!(game.overlay, Overlay::None);
-        assert_eq!(game.ceremonies.seen_era, TechEra::Modern);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert_eq!(game.presentation.ceremonies.seen_era, TechEra::Modern);
     }
 
     #[test]
     fn an_advance_opens_one_splash_with_play_picked() {
         let mut game = advanced_to_modern();
         game.open_era_splash(3.0);
-        assert_eq!(game.overlay, Overlay::EraSplash);
-        let splash = game.ceremonies.era_splash.unwrap();
+        assert_eq!(game.screens.overlay, Overlay::EraSplash);
+        let splash = game.presentation.ceremonies.era_splash.unwrap();
         assert_eq!(
             (splash.from, splash.to, splash.picked),
             (TechEra::Ancient, TechEra::Modern, PLAY)
         );
         game.perform_action(UiAction::AcceptEraSplash);
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.screens.overlay, Overlay::None);
         game.open_era_splash(4.0);
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
     fn no_advance_no_splash() {
         let mut game = game();
         game.open_era_splash(0.0);
-        assert_eq!(game.overlay, Overlay::None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
     fn the_splash_waits_for_an_open_screen() {
         let mut game = advanced_to_modern();
-        game.overlay = Overlay::Government;
+        game.screens.overlay = Overlay::Government;
         game.open_era_splash(0.0);
-        assert_eq!(game.overlay, Overlay::Government);
-        game.overlay = Overlay::None;
+        assert_eq!(game.screens.overlay, Overlay::Government);
+        game.screens.overlay = Overlay::None;
         game.open_era_splash(1.0);
-        assert_eq!(game.overlay, Overlay::EraSplash);
+        assert_eq!(game.screens.overlay, Overlay::EraSplash);
     }
 
     #[test]
@@ -275,7 +276,7 @@ mod tests {
             game.open_era_splash(0.0);
             game.perform_action(UiAction::PickEraChoice(BIG_PICTURE));
             game.era_splash_keys(enter, !enter);
-            assert_eq!(game.overlay, expected);
+            assert_eq!(game.screens.overlay, expected);
         }
     }
 

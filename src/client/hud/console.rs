@@ -216,7 +216,7 @@ impl Game {
         // The swirl lights up blue once no unit waits for orders.
         let swirl = Rect::new(info.x, info.y, 47.0, 28.0);
         let state = match button_state(swirl) {
-            0 if self.selection.unit.is_none() && !self.turn_busy() => 2,
+            0 if self.play.selection.unit.is_none() && !self.turn_busy() => 2,
             0 => 0,
             _ => 1,
         };
@@ -263,10 +263,11 @@ impl Game {
     }
 
     fn draw_selected_unit(&self, assets: &Assets, info: Rect) {
-        let Some(id) = self.selection.unit else {
+        let Some(id) = self.play.selection.unit else {
             return;
         };
         let animated = self
+            .presentation
             .playback
             .active()
             .into_iter()
@@ -287,7 +288,7 @@ impl Game {
             vec2(72.0, 54.0),
             view.moves_left > 0,
         );
-        let count = self.selection.units.len();
+        let count = self.play.selection.units.len();
         let name = if count > 1 {
             format!("{} (+{})", view.kind.name(), count - 1)
         } else {
@@ -321,7 +322,7 @@ impl Game {
     }
 
     fn draw_cycle_buttons(&self, art: &ConsoleArt, info: Rect, hits: &mut Vec<(Rect, UiAction)>) {
-        let has_unit = self.selection.unit.is_some();
+        let has_unit = self.play.selection.unit.is_some();
         // Positions are the ones printed on Civ III's own button sheet; the
         // source cells are column, row of that sheet.
         let left = Rect::new(58.0, 28.0, 14.0, 27.0);
@@ -368,13 +369,13 @@ mod tests {
         game.set_unit_selection(vec![warrior], Some(warrior));
 
         game.perform_action(UiAction::SelectStack(true));
-        let mut gathered = game.selection.units.clone();
+        let mut gathered = game.play.selection.units.clone();
         gathered.sort_unstable();
         assert_eq!(gathered, vec![warrior, other]);
-        assert_eq!(game.targeting, TargetingMode::Goto);
+        assert_eq!(game.play.targeting, TargetingMode::Goto);
 
         game.perform_action(UiAction::SelectStack(false));
-        assert!(game.selection.units.contains(&first));
-        assert!(!game.selection.units.contains(&fortified));
+        assert!(game.play.selection.units.contains(&first));
+        assert!(!game.play.selection.units.contains(&fortified));
     }
 }

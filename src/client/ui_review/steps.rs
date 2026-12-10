@@ -177,7 +177,7 @@ impl Game {
             sequence.click(self, buttons, name, is)?;
         }
         if phase == 9 {
-            sequence.check("report_dismissed", self.overlay == Overlay::None)?;
+            sequence.check("report_dismissed", self.screens.overlay == Overlay::None)?;
         }
         Ok(phase == 6)
     }
@@ -185,15 +185,18 @@ impl Game {
     fn review_era_splash(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, buttons, .. } = step;
         // The capture is of the new era, so skip the fade to it.
-        if let Some(splash) = &mut self.ceremonies.era_splash {
+        if let Some(splash) = &mut self.presentation.ceremonies.era_splash {
             splash.opened_at = f64::NEG_INFINITY;
         }
         if phase == 6 {
-            sequence.check("era_splash_open", self.overlay == Overlay::EraSplash)?;
+            sequence.check(
+                "era_splash_open",
+                self.screens.overlay == Overlay::EraSplash,
+            )?;
             sequence.click(self, buttons, "close_splash", |action| {
                 matches!(action, UiAction::AcceptEraSplash)
             })?;
-            sequence.check("splash_closed", self.overlay == Overlay::None)?;
+            sequence.check("splash_closed", self.screens.overlay == Overlay::None)?;
         }
         Ok(phase == 6)
     }
@@ -204,9 +207,9 @@ impl Game {
         sequence: &mut UiReviewSequence,
     ) -> StepResult {
         let Step { phase, buttons, .. } = step;
-        let report = self.ceremonies.celebrations.front();
+        let report = self.presentation.ceremonies.celebrations.front();
         let state = report.map(|report| (report.city.clone(), report.at, report.ended));
-        let open = self.overlay == Overlay::Celebration;
+        let open = self.screens.overlay == Overlay::Celebration;
         let step = match phase {
             4 | 6 => Some(("first_start_reported", "Rome", false)),
             7 => Some(("second_start_reported", "Veii", false)),
@@ -219,11 +222,11 @@ impl Game {
                 return Ok(false);
             };
             sequence.check(label, open && name == city && was_ended == ended)?;
-            let view = self.map_camera.position;
+            let view = self.play.map_camera.position;
             self.focus_camera_on(x, y);
             sequence.check(
                 "view_is_on_the_city",
-                view.distance(self.map_camera.position) < 0.01,
+                view.distance(self.play.map_camera.position) < 0.01,
             )?;
         }
         if matches!(phase, 6 | 7 | 9) {
@@ -234,7 +237,7 @@ impl Game {
         if phase == 9 {
             sequence.check(
                 "every_report_closed",
-                self.ceremonies.celebrations.is_empty(),
+                self.presentation.ceremonies.celebrations.is_empty(),
             )?;
         }
         Ok(phase == 6)
@@ -247,7 +250,7 @@ impl Game {
     ) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             let view = self.sim.unit_context_view_by_id(id).unwrap();
             sequence.check(
                 "pentagon_capacity_in_context",
@@ -269,7 +272,7 @@ impl Game {
     fn review_form_army(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, buttons, .. } = step;
         if phase == 6 {
-            let leader = self.selection.unit.unwrap();
+            let leader = self.play.selection.unit.unwrap();
             sequence.click(self, buttons, "form_army_action", |action| {
                 matches!(action, UiAction::FormArmy)
             })?;
@@ -279,7 +282,8 @@ impl Game {
             )?;
             sequence.check(
                 "formed_army_selected",
-                self.selection
+                self.play
+                    .selection
                     .unit
                     .and_then(|id| self.sim.unit_kind_view(id))
                     == Some(UnitKind::Army),
@@ -298,7 +302,7 @@ impl Game {
         if phase == 1 {
             let view = self
                 .sim
-                .city_manager_view(self.selection.city.unwrap())
+                .city_manager_view(self.play.selection.city.unwrap())
                 .unwrap();
             sequence.check(
                 "production_excludes_built_buildings",
@@ -329,7 +333,7 @@ impl Game {
             ..
         } = step;
         if phase == 6 {
-            let city_id = self.selection.city.unwrap();
+            let city_id = self.play.selection.city.unwrap();
             let before = self.sim.city_manager_view(city_id).unwrap();
             let sale = before
                 .buildings
@@ -420,12 +424,12 @@ impl Game {
         let Some(rect) = candidate else {
             return Ok(false);
         };
-        let before = (self.action_page,);
+        let before = (self.play.action_page,);
         let point = vec2(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
         let actual = Game::ui_action_at(point, buttons);
         sequence.check("pagination_hit_target", actual.is_some())?;
         self.perform_action(actual.unwrap());
-        let after = (self.action_page,);
+        let after = (self.play.action_page,);
         sequence.check("page_changed_through_ui", before != after)?;
         Ok(true)
     }
@@ -441,7 +445,7 @@ impl Game {
             sequence.click(self, buttons, "begin_campaign", |action| {
                 matches!(action, UiAction::DismissIntro)
             })?;
-            sequence.check("intro_dismissed", self.overlay != Overlay::Intro)?;
+            sequence.check("intro_dismissed", self.screens.overlay != Overlay::Intro)?;
             return Ok(true);
         }
         Ok(false)
@@ -459,7 +463,7 @@ impl Game {
                 !buttons
                     .iter()
                     .any(|(_, action)| matches!(action, UiAction::OpenDiplomacyWith(_)))
-                    && self.overlay != Overlay::Diplomacy,
+                    && self.screens.overlay != Overlay::Diplomacy,
             )?;
             return Ok(true);
         }
@@ -488,6 +492,7 @@ impl Game {
                 self.sim.pact(HUMAN, 1) == Pact::War
                     && self.sim.treasury_view(HUMAN).unwrap() == 250
                     && self
+                        .screens
                         .diplomacy
                         .feedback
                         .as_ref()
@@ -511,7 +516,8 @@ impl Game {
             })?;
             sequence.check(
                 "compensation_added_to_rome_offer",
-                self.diplomacy
+                self.screens
+                    .diplomacy
                     .draft
                     .as_ref()
                     .is_some_and(|(owner, offer)| *owner == 1 && offer.terms[HUMAN].gold == 150),
@@ -541,8 +547,8 @@ impl Game {
     ) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            self.map_camera.zoom = 0.82;
-            self.map_camera.position += vec2(0.137, 0.213);
+            self.play.map_camera.zoom = 0.82;
+            self.play.map_camera.position += vec2(0.137, 0.213);
             return Ok(true);
         }
         Ok(false)
@@ -555,7 +561,7 @@ impl Game {
     ) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            self.map_camera.position += vec2(0.37, 0.23);
+            self.play.map_camera.position += vec2(0.37, 0.23);
             return Ok(true);
         }
         Ok(false)
@@ -577,11 +583,12 @@ impl Game {
             };
             let point = self.world_screen_position(self.sim.map_wrap().width() / 2, y);
             let expected = if scene == NORTH_POLE {
-                viewport.y + map_view::EDGE_WATER_ROWS as f32 * TILE_H * self.map_camera.zoom * 0.5
+                viewport.y
+                    + map_view::EDGE_WATER_ROWS as f32 * TILE_H * self.play.map_camera.zoom * 0.5
                     - 1.0
             } else {
                 viewport.bottom()
-                    - map_view::EDGE_WATER_ROWS as f32 * TILE_H * self.map_camera.zoom * 0.5
+                    - map_view::EDGE_WATER_ROWS as f32 * TILE_H * self.play.map_camera.zoom * 0.5
                     + 1.0
             };
             sequence.check("polar_scroll_anchor", (point.y - expected).abs() < 0.02)?;
@@ -601,15 +608,15 @@ impl Game {
             } else {
                 4 * self.sim.map_wrap().height()
             };
-            self.map_camera.position += Vec2::splat(delta as f32 * 0.5);
+            self.play.map_camera.position += Vec2::splat(delta as f32 * 0.5);
             self.normalize_camera();
             let after = self.camera_overview_position().y;
             sequence.check(
                 "camera_stops_at_polar_limit",
                 (after - camera.y).abs() < 0.02,
             )?;
-            let previous_zoom = self.map_camera.zoom;
-            self.map_camera.zoom = ZOOMED_OUT;
+            let previous_zoom = self.play.map_camera.zoom;
+            self.play.map_camera.zoom = ZOOMED_OUT;
             self.normalize_camera();
             let y = if scene == NORTH_POLE {
                 0
@@ -619,10 +626,10 @@ impl Game {
             let point = self.world_screen_position(self.sim.map_wrap().width() / 2, y);
             sequence.check(
                 "zoomed_out_boundary_tile_stays_in_camera_range",
-                point.y >= viewport.y - TILE_H * self.map_camera.zoom
-                    && point.y <= viewport.bottom() + TILE_H * self.map_camera.zoom,
+                point.y >= viewport.y - TILE_H * self.play.map_camera.zoom
+                    && point.y <= viewport.bottom() + TILE_H * self.play.map_camera.zoom,
             )?;
-            return Ok((self.map_camera.zoom - previous_zoom).abs() > 0.001);
+            return Ok((self.play.map_camera.zoom - previous_zoom).abs() > 0.001);
         }
         Ok(false)
     }
@@ -630,7 +637,7 @@ impl Game {
     fn review_wrap_seam(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             let moved = self.move_selected(self.sim.review_state().move_command(id, 0, -1), id);
             sequence.check("movement_stops_at_polar_edge", !moved)?;
             let unit = self.sim.review_state().unit_by_id(id).unwrap();
@@ -640,7 +647,7 @@ impl Game {
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
             )?;
             self.sim.review_fixture().clear_animation_events();
-            self.playback.finish();
+            self.presentation.playback.finish();
             return Ok(true);
         }
         Ok(false)
@@ -715,7 +722,7 @@ impl Game {
         if phase == 1 {
             sequence.check(
                 "terrain_gallery_runs_shared_renderer",
-                self.selection.city.is_none(),
+                self.play.selection.city.is_none(),
             )?;
         }
         Ok(false)
@@ -724,10 +731,10 @@ impl Game {
     fn review_map_layers(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            self.selection.city = self.sim.review_state().cities().first().map(|c| c.id);
+            self.play.selection.city = self.sim.review_state().cities().first().map(|c| c.id);
             sequence.check(
                 "layer_order_shared_with_city_map",
-                self.selection.city.is_some(),
+                self.play.selection.city.is_some(),
             )?;
             return Ok(true);
         }
@@ -768,14 +775,14 @@ impl Game {
             sequence.check("goto_uses_observed_simulation_route", preview.is_some())?;
         }
         if phase == 6 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             let target = offset_native_by_map(20, 24, 3, 0);
             sequence.check(
                 "goto_preview_executes_real_command",
                 self.move_selected(Command::GoTo(id, target.0, target.1), id),
             )?;
-            self.targeting = TargetingMode::None;
-            self.playback.finish();
+            self.play.targeting = TargetingMode::None;
+            self.presentation.playback.finish();
             set_review_pointer(Some(vec2(-1.0, -1.0)));
             return Ok(true);
         }
@@ -809,7 +816,7 @@ impl Game {
         }
         if phase == 6 {
             let before = visibility(self);
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "fog_move_uses_real_command",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -823,7 +830,7 @@ impl Game {
     fn review_nuclear(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "nuclear_strike_real_command",
                 self.move_selected(Command::NuclearStrike(id, 22, 24), id),
@@ -831,7 +838,7 @@ impl Game {
         }
         if phase == 6 {
             if scene == NUKE_FALLOUT {
-                self.playback.finish();
+                self.presentation.playback.finish();
                 let fallout_tiles = self
                     .sim
                     .map_wrap()
@@ -851,11 +858,13 @@ impl Game {
             let fraction = if scene == NUKE_DETONATION { 0.72 } else { 0.48 };
             sequence.check(
                 "nuclear_clip_available",
-                self.playback.review_first_air_mission(fraction),
+                self.presentation
+                    .playback
+                    .review_first_air_mission(fraction),
             )?;
             sequence.check(
                 "nuclear_actors_rendered",
-                !self.playback.active().is_empty(),
+                !self.presentation.playback.active().is_empty(),
             )?;
             return Ok(true);
         }
@@ -869,7 +878,7 @@ impl Game {
     ) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "air_mission_real_command",
                 self.move_selected(Command::Bombard(id, 22, 24), id),
@@ -879,11 +888,13 @@ impl Game {
             let fraction = if scene == AIR_BOMBARD { 0.48 } else { 0.42 };
             sequence.check(
                 "air_mission_clip_available",
-                self.playback.review_first_air_mission(fraction),
+                self.presentation
+                    .playback
+                    .review_first_air_mission(fraction),
             )?;
             sequence.check(
                 "air_mission_actors_rendered",
-                !self.playback.active().is_empty(),
+                !self.presentation.playback.active().is_empty(),
             )?;
             return Ok(true);
         }
@@ -897,7 +908,7 @@ impl Game {
     ) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "army_battle_real_command",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -907,14 +918,16 @@ impl Game {
             let exchange = (scene - ARMY_ATTACK_SWORDSMAN) % 3;
             sequence.check(
                 "army_member_exchange_available",
-                self.playback.review_combat_exchange(exchange, 0.65),
+                self.presentation
+                    .playback
+                    .review_combat_exchange(exchange, 0.65),
             )?;
             let expected = match scene {
                 ARMY_ATTACK_SWORDSMAN | ARMY_DEFEND_SWORDSMAN => UnitKind::Swordsman,
                 ARMY_ATTACK_HORSEMAN | ARMY_DEFEND_HORSEMAN => UnitKind::Horseman,
                 _ => UnitKind::Spearman,
             };
-            let active = self.playback.active();
+            let active = self.presentation.playback.active();
             sequence.check("both_combatants_rendered", active.len() == 2)?;
             let member = &active[usize::from(scene >= ARMY_DEFEND_SWORDSMAN)].0;
             sequence.check("selected_member_sprite", member.kind == expected)?;
@@ -930,7 +943,7 @@ impl Game {
     fn review_animations(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.selection.unit.unwrap();
+            let id = self.play.selection.unit.unwrap();
             sequence.check(
                 "real_move_command_accepted",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -939,19 +952,23 @@ impl Game {
         if phase == 2 {
             sequence.check(
                 "real_simulation_animation_event",
-                self.playback.active().len() == if scene != UNIT_MOVEMENT { 2 } else { 1 },
+                self.presentation.playback.active().len()
+                    == if scene != UNIT_MOVEMENT { 2 } else { 1 },
             )?;
         }
         if phase == 6 {
             if scene == COMBAT_ANIMATION_FRAMES {
                 sequence.check(
                     "advance_within_first_attack_clip",
-                    self.playback.review_first_combat_clip(0.65),
+                    self.presentation.playback.review_first_combat_clip(0.65),
                 )?;
                 return Ok(true);
             }
-            self.playback.finish();
-            sequence.check("animation_finished", self.playback.active().is_empty())?;
+            self.presentation.playback.finish();
+            sequence.check(
+                "animation_finished",
+                self.presentation.playback.active().is_empty(),
+            )?;
             return Ok(true);
         }
         Ok(false)
@@ -977,10 +994,10 @@ impl Game {
             sequence.check(
                 "expected_unit_focus",
                 if scene == CITY_GARRISON_IDLE {
-                    self.selection.unit.is_none()
+                    self.play.selection.unit.is_none()
                 } else {
                     self.sim.review_state().units().iter().any(|u| {
-                        Some(u.id) == self.selection.unit && (u.x, u.y) == (city.x, city.y)
+                        Some(u.id) == self.play.selection.unit && (u.x, u.y) == (city.x, city.y)
                     })
                 },
             )?;
@@ -1007,21 +1024,21 @@ impl Game {
             sequence.check(
                 "city_founded_through_ui",
                 self.sim.review_state().cities_owned_by(HUMAN).count() > 0
-                    && self.selection.city.is_none()
-                    && self.city_panel.pending_city_view.is_some(),
+                    && self.play.selection.city.is_none()
+                    && self.play.city_panel.pending_city_view.is_some(),
             )?;
         }
         if phase == 2 {
             sequence.check(
                 "city_view_waits_for_build_animation",
-                self.city_panel.pending_city_view.is_some()
-                    && self.selection.city.is_none()
-                    && self.playback.pending(),
+                self.play.city_panel.pending_city_view.is_some()
+                    && self.play.selection.city.is_none()
+                    && self.presentation.playback.pending(),
             )?;
         }
         if phase == 7
             && scene == CAMPAIGN_WORKED_TILES
-            && let Some(id) = self.selection.city
+            && let Some(id) = self.play.selection.city
         {
             sequence.check("city_view_opened_after_build", true)?;
             {
@@ -1089,16 +1106,19 @@ impl Game {
             sequence.click(self, buttons, "close_city_control", |action| {
                 matches!(action, UiAction::CloseCity)
             })?;
-            sequence.check("city_view_closed", self.selection.city.is_none())?;
+            sequence.check("city_view_closed", self.play.selection.city.is_none())?;
             return Ok(true);
         }
-        if phase == 8 && scene == CAMPAIGN_AFTER_TURN && self.selection.city.is_none() {
+        if phase == 8 && scene == CAMPAIGN_AFTER_TURN && self.play.selection.city.is_none() {
             // The rate sliders live on the Domestic Advisor: open it, raise
             // tax, and close it again, each through real hit testing.
             sequence.click(self, buttons, "domestic_control", |action| {
                 matches!(action, UiAction::ToggleCityList)
             })?;
-            sequence.check("domestic_advisor_open", self.overlay == Overlay::Cities)?;
+            sequence.check(
+                "domestic_advisor_open",
+                self.screens.overlay == Overlay::Cities,
+            )?;
             let panel = self.draw_city_list(assets);
             let rates = self.sim.review_state().human_rates();
             sequence.click(
@@ -1114,7 +1134,10 @@ impl Game {
             sequence.click(self, &panel, "close_domestic_control", |action| {
                 matches!(action, UiAction::ToggleCityList)
             })?;
-            sequence.check("domestic_advisor_closed", self.overlay != Overlay::Cities)?;
+            sequence.check(
+                "domestic_advisor_closed",
+                self.screens.overlay != Overlay::Cities,
+            )?;
         }
         if phase == 8 && scene == CAMPAIGN_WORKED_TILES && sequence.worker.is_none() {
             let target = buttons.iter().find_map(|(_, action)| {

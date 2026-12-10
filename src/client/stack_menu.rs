@@ -48,7 +48,7 @@ fn unit_label(
 
 impl Game {
     pub(super) fn draw_stack_menu(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(menu) = &self.stack_menu else {
+        let Some(menu) = &self.play.stack_menu else {
             return Vec::new();
         };
         if menu.terrain_info {
@@ -59,7 +59,7 @@ impl Game {
     }
 
     fn stack_menu_lines(&self) -> Vec<Line> {
-        let Some(menu) = &self.stack_menu else {
+        let Some(menu) = &self.play.stack_menu else {
             return Vec::new();
         };
         let mut lines = Vec::new();
@@ -136,6 +136,7 @@ impl Game {
                 UiAction::SelectUnitStack(menu.units.clone()),
             ));
             if let Some(kind) = self
+                .play
                 .selection
                 .unit
                 .filter(|id| menu.units.contains(id))

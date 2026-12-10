@@ -1,9 +1,160 @@
 //! Groups of `Game` state that change together.
 
 use super::{
-    Building, PresentationEventView, Vec2, celebration, city_manager, era_splash, turn_processing,
-    unit_sound,
+    AppRequest, Building, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree,
+    StackMenu, StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen,
+    era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
+    presentation, research_tree, research_view, saves, turn_processing, unit_sound,
 };
+
+/// The application shell: menus, settings, the save dialog, the request the
+/// program's loop acts on, and the client's transient messages.
+pub(crate) struct Shell {
+    pub(super) menu_page: MenuPage,
+    pub(crate) preferences: Preferences,
+    /// What X on the Preferences screen goes back to.
+    pub(super) preferences_before: Preferences,
+    /// Set for the program's loop to act on.
+    pub(crate) app_request: Option<AppRequest>,
+    pub(super) save_dialog: Option<saves::SaveDialog>,
+    pub(super) toast: Toast,
+    /// The client's own messages, kept out of the campaign's notifications.
+    pub(super) notices: ClientNotices,
+}
+
+impl Shell {
+    /// A closed shell whose toasts start after the campaign's newest notification.
+    pub(super) fn starting_after(last_notification_id: u64) -> Self {
+        Self {
+            menu_page: MenuPage::Main,
+            preferences: Preferences::default(),
+            preferences_before: Preferences::default(),
+            app_request: None,
+            save_dialog: None,
+            toast: Toast::starting_after(last_notification_id),
+            notices: ClientNotices::default(),
+        }
+    }
+}
+
+/// Which full-screen overlay is open, and each overlay's own scroll, tab and
+/// pick state.
+pub(super) struct Screens {
+    pub(super) overlay: Overlay,
+    pub(super) religion: government_view::ReligionScreen,
+    pub(super) espionage: espionage_view::Choices,
+    pub(super) spaceship: SpaceshipScreen,
+    pub(super) diplomacy: diplomacy_screen::DiplomacyState,
+    pub(super) research_screen: research_view::ResearchScreen,
+    pub(super) research_tree: &'static ResearchTree,
+    pub(super) foreign: foreign_list::ForeignScreen,
+    pub(super) standings_page: StandingsPage,
+    pub(super) standings_menu: bool,
+    /// Scroll positions and picks of the city, unit, culture and trade lists.
+    pub(super) lists: list_state::ListState,
+    /// The row picked in "Government Types".
+    pub(super) government_choice: usize,
+}
+
+impl Screens {
+    /// No overlay open, every list at its top.
+    pub(super) fn new() -> Self {
+        Self {
+            overlay: Overlay::None,
+            religion: Default::default(),
+            espionage: Default::default(),
+            spaceship: Default::default(),
+            diplomacy: Default::default(),
+            research_screen: Default::default(),
+            research_tree: research_tree::shared_tree(),
+            foreign: Default::default(),
+            standings_page: StandingsPage::Score,
+            standings_menu: false,
+            lists: Default::default(),
+            government_choice: 0,
+        }
+    }
+}
+
+/// In-play interaction: what is selected, what the next click means, where
+/// the camera looks, and the city screen's drafts.
+pub(super) struct Interaction {
+    pub(super) selection: Selection,
+    pub(super) targeting: TargetingMode,
+    pub(super) stack_menu: Option<StackMenu>,
+    pub(super) pointer: input::PointerState,
+    pub(super) map_camera: MapCamera,
+    pub(super) city_panel: CityPanel,
+    /// The page of unit actions the info box shows.
+    pub(super) action_page: usize,
+}
+
+impl Interaction {
+    /// Starts with `unit` selected and the camera centered on `camera`.
+    pub(super) fn new(unit: Option<u32>, camera: Vec2, zoom: f32) -> Self {
+        Self {
+            selection: Selection {
+                unit,
+                units: unit.into_iter().collect(),
+                city: None,
+                viewed_city: None,
+                waiting: Default::default(),
+                skipped: Default::default(),
+                had_units_to_order: false,
+            },
+            targeting: TargetingMode::None,
+            stack_menu: None,
+            pointer: Default::default(),
+            map_camera: MapCamera {
+                position: camera,
+                zoom,
+            },
+            city_panel: Default::default(),
+            action_page: 0,
+        }
+    }
+}
+
+/// What the player is shown or hears over time: event playback, one-shot
+/// ceremonies, unit sounds, the turn pipeline and per-frame caches.
+pub(crate) struct Presentation {
+    pub(super) playback: presentation::Playback,
+    pub(super) ceremonies: Ceremonies,
+    pub(super) unit_audio: UnitAudio,
+    pub(super) turn_flow: TurnFlow,
+    pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
+    pub(crate) hud_elements_drawn: usize,
+}
+
+impl Presentation {
+    /// Nothing playing; `seen_era` and `seen_election` are already shown.
+    pub(super) fn new(seen_era: crate::rules::TechEra, seen_election: Option<i32>) -> Self {
+        Self {
+            playback: Default::default(),
+            ceremonies: Ceremonies {
+                celebrations: Default::default(),
+                seen_era,
+                era_splash: None,
+                era_sound_due: false,
+                election_seen: seen_election,
+                ranking_opened: 0.0,
+                ranking_seen: false,
+                verdict_seen: false,
+                proposals: Default::default(),
+                election_choice: 0,
+                capture_choice: 0,
+                outbreak_choice: 1,
+                city_notices: Default::default(),
+                build_order_cities: Default::default(),
+                city_states: None,
+            },
+            unit_audio: Default::default(),
+            turn_flow: Default::default(),
+            minimap_cache: Default::default(),
+            hud_elements_drawn: 0,
+        }
+    }
+}
 
 /// Background turn processing and what is waiting on it.
 #[derive(Default)]

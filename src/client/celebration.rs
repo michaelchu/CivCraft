@@ -53,7 +53,7 @@ impl Game {
                 x, y, city, ended, ..
             } = event
             {
-                self.ceremonies.celebrations.push_back(Report {
+                self.presentation.ceremonies.celebrations.push_back(Report {
                     city: city.clone(),
                     at: (*x, *y),
                     ended: *ended,
@@ -65,13 +65,14 @@ impl Game {
     /// Brings up the next report, with the view on its city, once nothing
     /// else holds the screen.
     pub(super) fn open_celebration(&mut self) {
-        if self.overlay == Overlay::None
-            && self.selection.city.is_none()
+        if self.screens.overlay == Overlay::None
+            && self.play.selection.city.is_none()
             && !self.turn_busy()
-            && !self.playback.pending()
-            && let Some(&Report { at: (x, y), .. }) = self.ceremonies.celebrations.front()
+            && !self.presentation.playback.pending()
+            && let Some(&Report { at: (x, y), .. }) =
+                self.presentation.ceremonies.celebrations.front()
         {
-            self.overlay = Overlay::Celebration;
+            self.screens.overlay = Overlay::Celebration;
             self.focus_camera_on(x, y);
         }
     }
@@ -83,7 +84,7 @@ impl Game {
     }
 
     pub(super) fn draw_celebration(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(news) = self.ceremonies.celebrations.front() else {
+        let Some(news) = self.presentation.ceremonies.celebrations.front() else {
             return vec![];
         };
         let text = wrap(&report(&news.city, news.ended), 16, POPUP_TEXT_WIDTH);
@@ -150,7 +151,7 @@ mod tests {
 
     fn view_of(game: &mut Game, (x, y): (i32, i32)) -> Vec2 {
         game.focus_camera_on(x, y);
-        game.map_camera.position
+        game.play.map_camera.position
     }
 
     #[test]
@@ -160,22 +161,33 @@ mod tests {
         let expected = [rome, veii].map(|at| view_of(&mut game, at));
         for (index, city) in ["Rome", "Veii"].into_iter().enumerate() {
             game.open_celebration();
-            assert!(game.overlay == Overlay::Celebration);
-            assert_eq!(game.ceremonies.celebrations.front().unwrap().city, city);
-            assert_eq!(game.map_camera.position, expected[index]);
+            assert!(game.screens.overlay == Overlay::Celebration);
+            assert_eq!(
+                game.presentation
+                    .ceremonies
+                    .celebrations
+                    .front()
+                    .unwrap()
+                    .city,
+                city
+            );
+            assert_eq!(game.play.map_camera.position, expected[index]);
             game.perform_action(UiAction::CloseCelebration);
-            assert!(game.overlay == Overlay::None);
+            assert!(game.screens.overlay == Overlay::None);
         }
         game.open_celebration();
-        assert!(game.overlay == Overlay::None, "nothing left to report");
+        assert!(
+            game.screens.overlay == Overlay::None,
+            "nothing left to report"
+        );
     }
 
     #[test]
     fn a_report_waits_for_an_open_screen() {
         let mut game = game_with(&[("Rome", (20, 24), false)]);
-        game.overlay = Overlay::Government;
+        game.screens.overlay = Overlay::Government;
         game.open_celebration();
-        assert!(game.overlay == Overlay::Government);
+        assert!(game.screens.overlay == Overlay::Government);
     }
 
     #[test]
@@ -184,10 +196,10 @@ mod tests {
             let mut game = game_with(&[("Rome", (20, 24), false)]);
             game.open_celebration();
             game.celebration_keys(false, false);
-            assert!(game.overlay == Overlay::Celebration);
+            assert!(game.screens.overlay == Overlay::Celebration);
             game.celebration_keys(enter, escape);
-            assert!(game.overlay == Overlay::None);
-            assert!(game.ceremonies.celebrations.is_empty());
+            assert!(game.screens.overlay == Overlay::None);
+            assert!(game.presentation.ceremonies.celebrations.is_empty());
         }
     }
 

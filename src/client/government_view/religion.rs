@@ -18,6 +18,7 @@ impl Game {
     pub(in crate::client) fn draw_religion(&self) -> Vec<(Rect, UiAction)> {
         let view = self.sim.religion_management_view();
         let (faith, policy) = self
+            .screens
             .religion
             .draft
             .unwrap_or((view.current.declared, view.current.policy));
@@ -42,7 +43,7 @@ impl Game {
             15.0,
             LIGHTGRAY,
         );
-        let choice = &view.founding[self.religion.choice % view.founding.len()];
+        let choice = &view.founding[self.screens.religion.choice % view.founding.len()];
         let field = Rect::new(x, y + 68.0, panel.w - 36.0, 30.0);
         draw_ui_button(
             field,
@@ -61,7 +62,11 @@ impl Game {
             false,
         );
         actions.push((field, UiAction::ReligionFoundingChoice));
-        let index = self.religion.city.min(view.cities.len().saturating_sub(1));
+        let index = self
+            .screens
+            .religion
+            .city
+            .min(view.cities.len().saturating_sub(1));
         let city = view.cities.get(index);
         let select = Rect::new(x, y + 108.0, panel.w - 190.0, 29.0);
         draw_ui_button(
@@ -161,7 +166,7 @@ impl Game {
             actions.push((confirm, UiAction::ConfirmReligion));
         }
         text_in(
-            &self.religion.feedback,
+            &self.screens.religion.feedback,
             x,
             y + 513.0,
             14.0,
@@ -211,7 +216,7 @@ mod tests {
         world.finish();
         let mut game = Game::new(sim);
         game.perform_action(UiAction::ToggleReligion);
-        game.religion.choice = 0;
+        game.screens.religion.choice = 0;
         game.perform_action(UiAction::FoundReligion);
         game.perform_action(UiAction::ReligionFaith);
         game.perform_action(UiAction::ReligionPolicy(FaithPolicy::Devout));

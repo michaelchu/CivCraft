@@ -284,8 +284,13 @@ impl Game {
             mouse: ui_pointer(),
             actions: Vec::new(),
         };
-        let target = self.diplomacy.target.or_else(|| self.first_leader());
+        let target = self
+            .screens
+            .diplomacy
+            .target
+            .or_else(|| self.first_leader());
         let draft = self
+            .screens
             .diplomacy
             .draft
             .as_ref()
@@ -300,7 +305,7 @@ impl Game {
             frame.reply("\"Very well.\"", 540.0, UiAction::ToggleDiplomacy);
             return frame.actions;
         };
-        let page = self.diplomacy.page;
+        let page = self.screens.diplomacy.page;
         let at = frame.at(0.0, 0.0);
         let background = match page {
             DiplomacyPage::Talk => &art.talk,
@@ -336,12 +341,12 @@ impl Game {
     ) {
         let at = frame.at(412.0, 60.0);
         // A leader arrives with a neutral face and shows their mood from there.
-        let from = match self.diplomacy.face.get() {
+        let from = match self.screens.diplomacy.face.get() {
             Some((shown, position)) if shown == owner => position,
             _ => 0.5,
         };
         let position = approach(from, mood_position(view.attitude), get_frame_time());
-        self.diplomacy.face.set(Some((owner, position)));
+        self.screens.diplomacy.face.set(Some((owner, position)));
         let civilization = view.civilization_id.as_deref();
         let moving =
             civilization.is_some_and(|id| art.clips.draw(id, view.era_index, position, at));
@@ -397,6 +402,7 @@ impl Game {
     ) -> String {
         let speaker = speaker(owner, view);
         if let Some((_, said)) = self
+            .screens
             .diplomacy
             .feedback
             .as_ref()
@@ -416,7 +422,7 @@ impl Game {
             Some(offer) if war && offer.pact.is_some() => ("AIPEACETREATY", "Let us end this war."),
             Some(_) if war => ("AICOUNTERWAR", "We have a proposal for you."),
             Some(_) => ("AICOUNTERPEACE", "We have a proposal for you."),
-            None if self.diplomacy.page == DiplomacyPage::Table => {
+            None if self.screens.diplomacy.page == DiplomacyPage::Table => {
                 ("AIPROPOSALRESPONSE", "What do you propose?")
             }
             None if war => ("AIWARGREETINGS", "Have you come to talk peace?"),
@@ -479,7 +485,7 @@ impl Game {
             self.draw_column(art, frame, owner, view, side, editable);
         }
 
-        match self.diplomacy.amount {
+        match self.screens.diplomacy.amount {
             Some(amount) => self.draw_amount(frame, owner, offer, amount),
             None => {
                 let headings = if theirs {
@@ -566,7 +572,7 @@ impl Game {
 
         if !theirs
             && !empty
-            && let Some(verdict) = self.diplomacy.verdict
+            && let Some(verdict) = self.screens.diplomacy.verdict
         {
             self.draw_verdict(assets, frame, verdict);
         }
@@ -585,7 +591,7 @@ impl Game {
         let list: Vec<Group> = groups(view, side, &view.offer, |terms| {
             self.sim.vassal_offer_label(terms)
         });
-        let open = self.diplomacy.open[side];
+        let open = self.screens.diplomacy.open[side];
         // (label, indent, icon, what a click does)
         let mut rows: Vec<(&str, f32, Option<usize>, Option<UiAction>)> = Vec::new();
         for (index, group) in list.iter().enumerate() {
@@ -608,7 +614,7 @@ impl Game {
                 }
             }
         }
-        let first = self.diplomacy.scroll[side].min(rows.len().saturating_sub(COLUMN_ROWS));
+        let first = self.screens.diplomacy.scroll[side].min(rows.len().saturating_sub(COLUMN_ROWS));
         let x = COLUMNS[side];
         let count = rows.len();
         for (row, (label, indent, icon, action)) in
@@ -757,7 +763,8 @@ impl Game {
 
         let rows = self.term_rows(offer, side);
 
-        let first = self.diplomacy.scroll[2 + side].min(rows.len().saturating_sub(TABLE_ROWS));
+        let first =
+            self.screens.diplomacy.scroll[2 + side].min(rows.len().saturating_sub(TABLE_ROWS));
         let count = rows.len();
         for (row, (label, changed)) in rows.into_iter().skip(first).take(TABLE_ROWS).enumerate() {
             let line = place(&label, 477.0 + row as f32 * 18.0);
@@ -880,7 +887,7 @@ impl Game {
         frame.lines(&status, 368.0, TEAL, 1);
         frame.lines(&self.sim.public_faith_summary(owner), 388.0, FADED, 2);
 
-        let first = self.diplomacy.scroll[0].min(view.deals.len().saturating_sub(1));
+        let first = self.screens.diplomacy.scroll[0].min(view.deals.len().saturating_sub(1));
         let mut y = 458.0;
         if view.deals.is_empty() {
             frame.lines("No deals are running between us.", y + 30.0, DARK_INK, 1);

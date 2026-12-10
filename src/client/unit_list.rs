@@ -79,13 +79,13 @@ impl Game {
             self.shown_rival(&view)
         };
         let last = army.map_or(0, |army| last_first_row(army_rows(army).len(), ROWS));
-        step_scroll(&mut self.lists.unit_scroll[side], wheel > 0.0, last);
+        step_scroll(&mut self.screens.lists.unit_scroll[side], wheel > 0.0, last);
     }
 
     /// The chosen rival, or the last one if the list has since shortened.
     fn shown_rival<'a>(&self, view: &'a MilitaryView) -> Option<&'a ArmyView> {
         let last = view.rivals.len().checked_sub(1)?;
-        view.rivals.get(self.lists.unit_rival.min(last))
+        view.rivals.get(self.screens.lists.unit_rival.min(last))
     }
 
     pub(super) fn draw_unit_list(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -160,7 +160,7 @@ impl Game {
                 centred(&title(rival), at(758.0, 275.0), 17, INK);
                 self.draw_army(assets, rival, 1, origin, &mut actions);
                 if view.rivals.len() > 1 {
-                    let index = self.lists.unit_rival.min(view.rivals.len() - 1);
+                    let index = self.screens.lists.unit_rival.min(view.rivals.len() - 1);
                     let count = view.rivals.len();
                     for (label, x, target) in [
                         ("<", 566.0, (index + count - 1) % count),
@@ -236,7 +236,7 @@ impl Game {
         }
         let rows = army_rows(army);
         let palette = self.sim.player_team_palette_view(army.owner);
-        let (first, page) = visible_page(&rows, self.lists.unit_scroll[side], ROWS);
+        let (first, page) = visible_page(&rows, self.screens.lists.unit_scroll[side], ROWS);
         for (row, &(group, units)) in page {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let label = format!("({}) {}", group.units.len(), group.name);

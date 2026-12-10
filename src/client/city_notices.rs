@@ -46,17 +46,19 @@ impl Game {
             let was = before.get(id);
             if now.disorder
                 && was.is_none_or(|was| !was.disorder)
-                && self.preferences.is_on(Toggle::DisorderPopup)
+                && self.shell.preferences.is_on(Toggle::DisorderPopup)
             {
-                self.ceremonies
+                self.presentation
+                    .ceremonies
                     .city_notices
                     .push_back(format!("Civil disorder has broken out in {}.", now.name));
             }
             if let Some(wonder) = now.wonder
                 && was.is_none_or(|was| was.wonder != Some(wonder))
-                && self.preferences.is_on(Toggle::WonderPopup)
+                && self.shell.preferences.is_on(Toggle::WonderPopup)
             {
-                self.ceremonies
+                self.presentation
+                    .ceremonies
                     .city_notices
                     .push_back(format!("{} has begun work on {wonder}.", now.name));
             }
@@ -65,28 +67,28 @@ impl Game {
 
     /// Brings up the next notice once nothing else holds the screen.
     pub(super) fn open_city_notice(&mut self) {
-        if self.overlay == Overlay::None
-            && self.selection.city.is_none()
+        if self.screens.overlay == Overlay::None
+            && self.play.selection.city.is_none()
             && !self.turn_busy()
-            && !self.playback.pending()
-            && !self.ceremonies.city_notices.is_empty()
+            && !self.presentation.playback.pending()
+            && !self.presentation.ceremonies.city_notices.is_empty()
         {
-            self.overlay = Overlay::CityNotice;
+            self.screens.overlay = Overlay::CityNotice;
         }
     }
 
     /// Opens the city screen for the next city that finished a unit, so its
     /// build orders can be set, once nothing else is up.
     pub(super) fn open_build_order_city(&mut self) {
-        if self.overlay != Overlay::None
-            || self.selection.city.is_some()
+        if self.screens.overlay != Overlay::None
+            || self.play.selection.city.is_some()
             || self.turn_busy()
-            || self.playback.pending()
-            || !self.ceremonies.city_notices.is_empty()
+            || self.presentation.playback.pending()
+            || !self.presentation.ceremonies.city_notices.is_empty()
         {
             return;
         }
-        while let Some(city) = self.ceremonies.build_order_cities.pop_front() {
+        while let Some(city) = self.presentation.ceremonies.build_order_cities.pop_front() {
             // A city that was lost since it finished the unit has nothing to order.
             if self.sim.city_name_view(city).is_some() {
                 self.show_city_info(city);
@@ -102,7 +104,7 @@ impl Game {
     }
 
     pub(super) fn draw_city_notice(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
-        let Some(notice) = self.ceremonies.city_notices.front() else {
+        let Some(notice) = self.presentation.ceremonies.city_notices.front() else {
             return vec![];
         };
         let text = wrap(notice, 16, POPUP_TEXT_WIDTH);
@@ -157,32 +159,36 @@ mod tests {
         ]);
         game.queue_city_notices(&before, &after);
         assert_eq!(
-            Vec::from(game.ceremonies.city_notices.clone()),
+            Vec::from(game.presentation.ceremonies.city_notices.clone()),
             vec![
                 "Civil disorder has broken out in Rome.".to_string(),
                 "Ur has begun work on Pyramids.".to_string(),
             ]
         );
         // A city that was already in disorder, or already building the wonder, is not news.
-        game.ceremonies.city_notices.clear();
+        game.presentation.ceremonies.city_notices.clear();
         game.queue_city_notices(&after, &after);
-        assert!(game.ceremonies.city_notices.is_empty());
+        assert!(game.presentation.ceremonies.city_notices.is_empty());
     }
 
     #[test]
     fn a_city_that_is_gone_is_dropped_and_no_screen_opens() {
         let mut game = game();
-        game.ceremonies.build_order_cities.push_back(u32::MAX);
+        game.presentation
+            .ceremonies
+            .build_order_cities
+            .push_back(u32::MAX);
         game.open_build_order_city();
-        assert!(game.ceremonies.build_order_cities.is_empty());
-        assert_eq!(game.selection.city, None);
-        assert_eq!(game.overlay, Overlay::None);
+        assert!(game.presentation.ceremonies.build_order_cities.is_empty());
+        assert_eq!(game.play.selection.city, None);
+        assert_eq!(game.screens.overlay, Overlay::None);
     }
 
     #[test]
     fn the_preferences_silence_their_own_notices() {
         let mut game = game();
-        game.preferences
+        game.shell
+            .preferences
             .apply(crate::client::preferences_screen::Change::Toggle(
                 Toggle::DisorderPopup,
             ));
@@ -190,7 +196,7 @@ mod tests {
         let after = BTreeMap::from([(1, city("Rome", true, Some("Pyramids")))]);
         game.queue_city_notices(&before, &after);
         assert_eq!(
-            Vec::from(game.ceremonies.city_notices.clone()),
+            Vec::from(game.presentation.ceremonies.city_notices.clone()),
             vec!["Rome has begun work on Pyramids.".to_string()]
         );
     }

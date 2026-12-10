@@ -340,6 +340,7 @@ impl Game {
 
     pub(super) fn draw_city_manager(&self, assets: &Assets, actions: &mut Vec<(Rect, UiAction)>) {
         let Some(city) = self
+            .play
             .selection
             .city
             .and_then(|id| self.sim.city_manager_view(id))
@@ -372,20 +373,20 @@ impl Game {
         self.draw_city_lists(assets, &city, origin, actions);
         // A click anywhere else closes the production panel. This goes in
         // before the button and the panel, which take their own clicks.
-        if self.city_panel.worklist_page.is_some() {
+        if self.play.city_panel.worklist_page.is_some() {
             actions.push((
                 Rect::new(0.0, 0.0, screen_width(), screen_height()),
                 UiAction::WorklistPage(None),
             ));
         }
         self.draw_production_button(assets, &city, row, origin, actions);
-        if let Some(first) = self.city_panel.worklist_page {
+        if let Some(first) = self.play.city_panel.worklist_page {
             self.draw_production_queue(assets, &city, origin, first, actions);
         }
-        if let Some(building) = self.city_panel.pending_sale {
+        if let Some(building) = self.play.city_panel.pending_sale {
             self.draw_sale_question(&city, building, origin, actions);
         }
-        if let Some(draft) = self.city_panel.governor_draft
+        if let Some(draft) = self.play.city_panel.governor_draft
             && city.owner == HUMAN
         {
             actions.clear();
@@ -768,7 +769,7 @@ impl Game {
         let built: Vec<_> = city.buildings.iter().filter(|item| item.built).collect();
         const ROWS: usize = 7;
         let pages = built.len().div_ceil(ROWS).max(1);
-        let page = self.city_panel.buildings_page.min(pages - 1);
+        let page = self.play.city_panel.buildings_page.min(pages - 1);
         for (index, item) in built.iter().skip(page * ROWS).take(ROWS).enumerate() {
             let y = 530.0 + index as f32 * 31.0;
             let hit = Rect::new(origin.x + 4.0, origin.y + y, 148.0, 31.0);
@@ -921,7 +922,7 @@ impl Game {
             DARK_INK,
         );
         if city.owner == HUMAN {
-            let open = self.city_panel.worklist_page.is_none();
+            let open = self.play.city_panel.worklist_page.is_none();
             actions.push((hit, UiAction::WorklistPage(open.then_some(0))));
         }
     }
@@ -951,7 +952,7 @@ impl Game {
         );
         // The queued entries and, after them, the place the next one takes.
         let queued = city.worklist.len() + 1;
-        let window = queue_window(queued, self.city_panel.queued_first);
+        let window = queue_window(queued, self.play.city_panel.queued_first);
         vertical_scrollbar(
             &assets.city_screen.scroll,
             vec2(panel.right() - 17.0, panel.y + 24.0),
@@ -1066,7 +1067,7 @@ impl Game {
     /// The mouse wheel over the production panel scrolls the list under it.
     pub(super) fn scroll_production_panel(&mut self) {
         let (_, wheel) = mouse_wheel();
-        let Some(first) = self.city_panel.worklist_page else {
+        let Some(first) = self.play.city_panel.worklist_page else {
             return;
         };
         let panel = QUEUE_PANEL.offset(Self::city_manager_rect().point());
@@ -1075,6 +1076,7 @@ impl Game {
             return;
         }
         let Some(city) = self
+            .play
             .selection
             .city
             .and_then(|id| self.sim.city_manager_view(id))
@@ -1084,11 +1086,11 @@ impl Game {
         let up = wheel > 0.0;
         if pointer.y < panel.y + CHOICES_TOP {
             let len = city.worklist.len() + 1;
-            self.city_panel.queued_first =
-                scrolled(self.city_panel.queued_first, up, len, QUEUED_ROWS);
+            self.play.city_panel.queued_first =
+                scrolled(self.play.city_panel.queued_first, up, len, QUEUED_ROWS);
         } else {
             let len = build_choices(&city).len();
-            self.city_panel.worklist_page = Some(scrolled(first, up, len, QUEUE_ROWS));
+            self.play.city_panel.worklist_page = Some(scrolled(first, up, len, QUEUE_ROWS));
         }
     }
 

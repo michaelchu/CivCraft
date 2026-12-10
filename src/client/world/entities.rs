@@ -246,11 +246,12 @@ impl Game {
                 assets.art_tileset.draw_city_icon(icon, position, icon_size);
             }
             if city.espionage {
-                self.espionage
+                self.screens
+                    .espionage
                     .add_badge(Rect::new(box_left, top, side_width, height), city.owner);
             }
         }
-        if self.selection.city == Some(city.id) {
+        if self.play.selection.city == Some(city.id) {
             draw_diamond_lines(
                 center,
                 TILE_W * zoom * 0.88,
@@ -292,8 +293,8 @@ impl Game {
         let unit_zoom = zoom * WORLD_ART_SCALE;
         let unit_w = 58.0 * unit_zoom;
         let unit_h = 44.0 * unit_zoom;
-        let is_selected = self.selection.unit == Some(unit.id);
-        let is_group_selected = self.selection.units.contains(&unit.id);
+        let is_selected = self.play.selection.unit == Some(unit.id);
+        let is_group_selected = self.play.selection.units.contains(&unit.id);
         if is_selected {
             assets.art_tileset.draw_unit_cursor(center, zoom);
         } else if is_group_selected {

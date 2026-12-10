@@ -521,13 +521,15 @@ mod tests {
             game.perform_action(UiAction::EspionageType(spy_list));
             game.perform_action(UiAction::EspionageMission(mission));
             assert!(
-                game.espionage
+                game.screens
+                    .espionage
                     .order(&game.sim.espionage_rivals_view())
                     .is_none(),
                 "no care picked yet"
             );
             game.perform_action(UiAction::EspionageRisk(EspionageRisk::Safely));
             let (owner, _, city, risk) = game
+                .screens
                 .espionage
                 .order(&game.sim.espionage_rivals_view())
                 .unwrap_or_else(|| panic!("{}", mission.name()));
@@ -536,9 +538,13 @@ mod tests {
             game.perform_action(UiAction::ExecuteEspionage);
             let paid = gold - game.sim.espionage_assets_view().treasury;
             assert_eq!(paid, price, "{}", mission.name());
-            assert!(!game.espionage.report.is_empty(), "{}", mission.name());
+            assert!(
+                !game.screens.espionage.report.is_empty(),
+                "{}",
+                mission.name()
+            );
             game.perform_action(UiAction::ToggleEspionage);
-            assert_eq!(game.overlay, Overlay::None);
+            assert_eq!(game.screens.overlay, Overlay::None);
         }
     }
 }
