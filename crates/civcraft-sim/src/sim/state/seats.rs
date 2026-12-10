@@ -95,7 +95,7 @@ mod tests {
     /// Ratchet: new sim code should pick a named seat predicate instead of
     /// comparing an owner with `HUMAN`. Lower the ceiling as sites migrate;
     /// never raise it. See the AD-6 note in docs/ARCHITECTURE_REVIEW_2026-12-10.md.
-    const HUMAN_COMPARISON_CEILING: usize = 69;
+    const HUMAN_COMPARISON_CEILING: usize = 67;
 
     #[test]
     fn owner_comparisons_with_human_do_not_grow() {

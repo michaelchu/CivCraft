@@ -12,8 +12,9 @@
 //! current sight implies the tile is known.
 //!
 //! The raw fields may still be touched directly only by state/model/terrain.rs
-//! (the struct and its memory-snapshot helpers), this file, io/save* (the
-//! serialization owner), sim/ui_review/* fixtures and `#[cfg(test)]` code.
+//! (the struct and its memory-snapshot helpers), this file, io/save.rs (the
+//! serialization owner), sim/ui_review* fixtures and `#[cfg(test)]` code;
+//! `raw_human_view_fields_stay_behind_the_seam` enforces the list.
 use super::{HUMAN, Simulation};
 
 impl Simulation {
@@ -91,5 +92,81 @@ impl Simulation {
     #[inline]
     pub(in crate::sim) fn set_human_last_seen_owner(&mut self, index: usize, owner: Option<usize>) {
         self.tiles[index].last_seen_owner = owner;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Files whose production code may still touch the raw view fields.
+    const RAW_FIELD_OWNERS: [&str; 3] = [
+        "sim/state/model/terrain.rs",
+        "sim/environment/observed_map/human_view.rs",
+        "sim/io/save.rs",
+    ];
+
+    /// Guard rail: outside test code, ui_review fixtures and the files above,
+    /// sim code reads and writes human view state through this module.
+    #[test]
+    fn raw_human_view_fields_stay_behind_the_seam() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![root.join("sim.rs")];
+        let mut dirs = vec![root.join("sim")];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                if path.is_dir() {
+                    if !matches!(name.as_str(), "tests" | "fixtures" | "ui_review") {
+                        dirs.push(path);
+                    }
+                } else if name.ends_with(".rs")
+                    && name != "tests.rs"
+                    && !name.ends_with("_tests.rs")
+                    && name != "ui_review.rs"
+                {
+                    files.push(path);
+                }
+            }
+        }
+        let fields = [".seen", ".visible", ".stealth_visible", ".last_seen_owner"];
+        let mut found = Vec::new();
+        for path in files {
+            let relative = path.strip_prefix(&root).unwrap().to_str().unwrap();
+            if RAW_FIELD_OWNERS.contains(&relative) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<_> = text.lines().collect();
+            for (index, line) in lines.iter().enumerate() {
+                let trimmed = line.trim();
+                // Stop at a trailing inline test module.
+                if trimmed == "#[cfg(test)]"
+                    && lines.get(index + 1).is_some_and(|next| {
+                        let next = next.trim();
+                        (next.starts_with("mod ") || next.starts_with("pub(crate) mod "))
+                            && next.ends_with('{')
+                    })
+                {
+                    break;
+                }
+                if trimmed.starts_with("//") {
+                    continue;
+                }
+                let hit = fields.iter().any(|field| {
+                    trimmed.match_indices(field).any(|(at, m)| {
+                        !trimmed[at + m.len()..]
+                            .starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                    })
+                });
+                if hit {
+                    found.push(format!("{relative}:{}: {trimmed}", index + 1));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "use the HumanView methods in environment/observed_map/human_view.rs:\n{}",
+            found.join("\n")
+        );
     }
 }
