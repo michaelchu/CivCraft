@@ -147,16 +147,14 @@ world.finish();
 The builder also supports `government(owner, government)` for an unlocked
 starting government, `embassy(holder, host)` and
 `shared_vision(giver, receiver)` for directional access between contacted
-civilizations, and `trade_route(from_city_id, to_city_id, goods)` for an
-established route. Set governments, cities, and diplomacy before adding
-routes. Routes must be legal for their goods, endpoints, and current pact,
-and both cities must have a free route slot. Presetting a route does not pay
-a delivery bonus. Normal AI and route rules apply after setup.
+civilizations. CivCraft has no per-city trade routes (Civ III trades over
+connected networks instead), so the remaining `trade_route` builder only
+feeds the disabled Freeciv route code: the next turn clears its record and
+it pays nothing.
 
-Run `--scenario campaign-state-presets --seed 42 --turns 2` to see the four
+Run `--scenario campaign-state-presets --seed 42 --turns 2` to see the
 presets in action. The check verifies the starting governments at setup and
-tracks diplomatic access, live sight of a remote capital, and route income
-at both endpoints over two campaign turns. The report also shows later
+tracks diplomatic access over two campaign turns. The report also shows later
 government changes made by the AI.
 
 Use `world.tile(position, TilePreset::new(terrain, base_terrain))` to lay out
@@ -166,10 +164,12 @@ and the builder rebuilds reciprocal river edges when the map changes.
 `world.city_improvement(city_id, building)` places a regular improvement that
 satisfies the city's normal construction requirements.
 
-Run `--scenario harbor-trade-route --seed 42 --turns 1` to check that two
-coastal cities with harbors start without a trade route and establish one
-during normal turn processing. A third coastal city without a harbor serves
-as a control. The report shows the route's goods and income at both ports.
+Run `--scenario harbor-trade-route --seed 42 --turns 1` to check Civ III
+domestic trade over Harbors (Conquests Civilopedia `GCON_Trade`): England's
+two Harbor cities, with Astronomy to cross Sea, share the Wine on one port's
+tile before and after a normal turn, while its coastal city without a Harbor
+does not. Germany's identical ports, without Astronomy, stay apart. No
+per-city trade route forms and none pays income.
 The building catalog marks Harbor as infrastructure so the AI accounts for
 its trade network role before deciding which improvements to sell.
 
