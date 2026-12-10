@@ -374,6 +374,18 @@ impl ListOrder {
 }
 
 impl Simulation {
+    /// Brings list membership up to date and opens a planning pass that keeps
+    /// the derived per-tile and per-owner indexes until `end_list_order_planning`.
+    pub(in crate::sim) fn begin_list_order_planning(&mut self) {
+        self.sync_list_order();
+        self.list_order
+            .begin_planning(&self.units, &self.cities, self.map_wrap);
+    }
+
+    pub(in crate::sim) fn end_list_order_planning(&mut self) {
+        self.list_order.end_planning();
+    }
+
     pub(in crate::sim) fn sync_list_order(&mut self) {
         self.list_order.synchronize(&self.units, &self.cities);
         self.sync_cargo_order();

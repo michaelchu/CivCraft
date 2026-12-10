@@ -405,7 +405,7 @@ impl Simulation {
             .map(|u| u.id)
             .collect();
         let mut state = WorkMap::default();
-        self.founder_phase = true;
+        self.begin_founder_phase();
         let mut city_count = self.cities.len();
         for &id in &workers {
             if self.cities.len() != city_count {
@@ -445,7 +445,7 @@ impl Simulation {
             }
             self.run_worker(id, &mut state, requests, 0);
         }
-        self.founder_phase = false;
+        self.end_founder_phase();
         self.clear_founder_phase_maps();
         workers.into_iter().collect()
     }

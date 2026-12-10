@@ -362,15 +362,13 @@ impl Simulation {
 
     // Keep list membership and derived spatial data on the same planning boundary.
     pub(super) fn begin_ai_planning(&mut self) {
-        self.sync_list_order();
-        self.list_order
-            .begin_planning(&self.units, &self.cities, self.map_wrap);
+        self.begin_list_order_planning();
         self.ai.planning.begin();
     }
 
     pub(super) fn end_ai_planning(&mut self) {
         self.ai.planning.finish();
-        self.list_order.end_planning();
+        self.end_list_order_planning();
     }
 }
 
