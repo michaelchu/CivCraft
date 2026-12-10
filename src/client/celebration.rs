@@ -66,7 +66,7 @@ impl Game {
     /// else holds the screen.
     pub(super) fn open_celebration(&mut self) {
         if self.screens.overlay == Overlay::None
-            && self.selection.city.is_none()
+            && self.play.selection.city.is_none()
             && !self.turn_busy()
             && !self.playback.pending()
             && let Some(&Report { at: (x, y), .. }) = self.ceremonies.celebrations.front()
@@ -150,7 +150,7 @@ mod tests {
 
     fn view_of(game: &mut Game, (x, y): (i32, i32)) -> Vec2 {
         game.focus_camera_on(x, y);
-        game.map_camera.position
+        game.play.map_camera.position
     }
 
     #[test]
@@ -162,7 +162,7 @@ mod tests {
             game.open_celebration();
             assert!(game.screens.overlay == Overlay::Celebration);
             assert_eq!(game.ceremonies.celebrations.front().unwrap().city, city);
-            assert_eq!(game.map_camera.position, expected[index]);
+            assert_eq!(game.play.map_camera.position, expected[index]);
             game.perform_action(UiAction::CloseCelebration);
             assert!(game.screens.overlay == Overlay::None);
         }

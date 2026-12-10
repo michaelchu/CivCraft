@@ -147,8 +147,8 @@ impl Game {
         let viewport = Self::viewport_rect();
         let camera =
             vec2(rect.x, rect.y) + (self.camera_overview_position() + vec2(1.0, 0.5)) * scale;
-        let width = viewport.w * scale.x / (TILE_W * 0.5 * self.map_camera.zoom);
-        let height = viewport.h * scale.y / (TILE_H * 0.5 * self.map_camera.zoom);
+        let width = viewport.w * scale.x / (TILE_W * 0.5 * self.play.map_camera.zoom);
+        let height = viewport.h * scale.y / (TILE_H * 0.5 * self.play.map_camera.zoom);
         let shifts_y = [0.0];
         for &wrap_y in &shifts_y {
             for wrap_x in [-rect.w, 0.0, rect.w] {

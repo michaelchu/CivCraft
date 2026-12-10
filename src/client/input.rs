@@ -74,7 +74,7 @@ impl Game {
         if shift_down && self.pan_camera_with_arrows() {
             return;
         }
-        if let (Some(id), Some(direction)) = (self.selection.unit, Self::direction_key())
+        if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key())
             && self.move_selected(Command::MoveByDirection(id, direction), id)
         {
             self.select_next_if_exhausted(id);
@@ -228,20 +228,20 @@ impl Game {
             }
             return true;
         }
-        if self.stack_menu.is_some() {
+        if self.play.stack_menu.is_some() {
             if is_key_pressed(KeyCode::Escape) {
-                self.stack_menu = None;
+                self.play.stack_menu = None;
             }
             return true;
         }
-        self.city_panel.pending_city_view.is_some()
+        self.play.city_panel.pending_city_view.is_some()
     }
 
     /// Camera, order and terrain-work hotkeys. Returns true when the press
     /// ended the frame's input (end turn).
     fn handle_unit_hotkeys(&mut self, shift_down: bool) -> bool {
         if is_key_pressed(KeyCode::Z) {
-            self.map_camera.zoom = if (self.map_camera.zoom - ZOOMED_OUT).abs() < 0.01 {
+            self.play.map_camera.zoom = if (self.play.map_camera.zoom - ZOOMED_OUT).abs() < 0.01 {
                 ZOOMED_IN
             } else {
                 ZOOMED_OUT
@@ -249,12 +249,12 @@ impl Game {
             self.normalize_camera();
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.city_panel.governor_draft.is_some() {
+            if self.play.city_panel.governor_draft.is_some() {
                 self.perform_action(UiAction::CloseGovernor(false));
-            } else if self.selection.city.is_some() {
-                self.selection.city = None;
+            } else if self.play.selection.city.is_some() {
+                self.play.selection.city = None;
             } else {
-                self.targeting = TargetingMode::None;
+                self.play.targeting = TargetingMode::None;
             }
         }
         if is_key_pressed(KeyCode::Tab) {
@@ -269,6 +269,7 @@ impl Game {
         }
         if is_key_pressed(KeyCode::B) {
             let bombard = self
+                .play
                 .selection
                 .unit
                 .and_then(|id| self.sim.unit_action_view(id))
@@ -281,6 +282,7 @@ impl Game {
         }
         if is_key_pressed(KeyCode::R) {
             let view = self
+                .play
                 .selection
                 .unit
                 .and_then(|id| self.sim.unit_action_view(id));
@@ -317,7 +319,7 @@ impl Game {
         }
         // On the city screen, G calls the governor.
         if is_key_pressed(KeyCode::G) {
-            self.perform_action(if self.selection.city.is_some() {
+            self.perform_action(if self.play.selection.city.is_some() {
                 UiAction::CityGovernorPage
             } else {
                 UiAction::BeginGoto
@@ -351,7 +353,7 @@ impl Game {
             return false;
         };
         let step = self.shell.preferences.pan_step();
-        self.map_camera.position += vec2(dx + dy, dy - dx) * step;
+        self.play.map_camera.position += vec2(dx + dy, dy - dx) * step;
         self.normalize_camera();
         true
     }
@@ -399,14 +401,14 @@ impl Game {
 
     pub(super) fn focus_camera_on(&mut self, native_x: i32, native_y: i32) {
         let (map_x, map_y) = native_to_map(native_x, native_y);
-        self.map_camera.position = vec2(map_x as f32, map_y as f32);
+        self.play.map_camera.position = vec2(map_x as f32, map_y as f32);
     }
 
     pub(super) fn camera_overview_position(&self) -> Vec2 {
         vec2(
-            (self.map_camera.position.x - self.map_camera.position.y + MAP_W as f32)
+            (self.play.map_camera.position.x - self.play.map_camera.position.y + MAP_W as f32)
                 .rem_euclid(2.0 * self.sim.map_wrap().width() as f32),
-            self.map_camera.position.x + self.map_camera.position.y - MAP_W as f32,
+            self.play.map_camera.position.x + self.play.map_camera.position.y - MAP_W as f32,
         )
     }
 
@@ -416,18 +418,18 @@ impl Game {
             self.sim.map_wrap(),
             position.y,
             Self::viewport_rect().h,
-            self.map_camera.zoom,
+            self.play.map_camera.zoom,
         );
         let map_x = (position.x + y) * 0.5;
-        self.map_camera.position = vec2(map_x, y + MAP_W as f32 - map_x);
+        self.play.map_camera.position = vec2(map_x, y + MAP_W as f32 - map_x);
     }
 
     pub(super) fn screen_to_world(&self, point: Vec2) -> Option<(i32, i32)> {
         diamond_projection::screen_to_world(
             point,
             Self::viewport_rect(),
-            self.map_camera.position,
-            self.map_camera.zoom,
+            self.play.map_camera.position,
+            self.play.map_camera.zoom,
             self.sim.map_wrap(),
         )
     }
@@ -437,7 +439,7 @@ impl Game {
             self.sim.map_wrap(),
             Self::viewport_rect(),
             self.camera_overview_position(),
-            self.map_camera.zoom,
+            self.play.map_camera.zoom,
             x,
             y,
         )
@@ -465,7 +467,7 @@ impl Game {
             }
             return;
         }
-        if self.city_panel.pending_city_view.is_some() {
+        if self.play.city_panel.pending_city_view.is_some() {
             return;
         }
         if self.screens.overlay == Overlay::Research {
@@ -493,13 +495,13 @@ impl Game {
             return;
         }
 
-        if self.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Left) {
+        if self.play.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Left) {
             self.click_stack_menu(mouse, buttons);
             return;
         }
 
-        if self.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Middle) {
-            self.stack_menu = None;
+        if self.play.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Middle) {
+            self.play.stack_menu = None;
         }
 
         if is_mouse_button_pressed(MouseButton::Right)
@@ -508,7 +510,7 @@ impl Game {
             return;
         }
 
-        if self.selection.city.is_some() {
+        if self.play.selection.city.is_some() {
             self.scroll_production_panel();
             if is_mouse_button_pressed(MouseButton::Left)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
@@ -518,7 +520,7 @@ impl Game {
             return;
         }
 
-        if self.pointer.pan(mouse, &mut self.map_camera) {
+        if self.play.pointer.pan(mouse, &mut self.play.map_camera) {
             self.normalize_camera();
         }
 
@@ -533,7 +535,7 @@ impl Game {
 
     /// The mouse wheel scrolls an open stack menu.
     fn scroll_stack_menu(&mut self) {
-        if let Some(menu) = &mut self.stack_menu {
+        if let Some(menu) = &mut self.play.stack_menu {
             let (_, wheel) = mouse_wheel();
             if wheel < 0.0 {
                 menu.scroll_offset = menu.scroll_offset.saturating_add(1);
@@ -588,7 +590,7 @@ impl Game {
                 | UiAction::WakeUnit(_)
                 | UiAction::FortifyUnits(_)),
             ) => self.perform_action(action),
-            _ => self.stack_menu = None,
+            _ => self.play.stack_menu = None,
         }
     }
 
@@ -603,12 +605,12 @@ impl Game {
     /// A right click cancels any press or drag and may open the map menu.
     /// Returns true when it opened one.
     fn handle_map_right_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
-        self.pointer.left_press = None;
-        self.pointer.goto_drag_unit = None;
-        self.pointer.dragging = false;
-        self.stack_menu = None;
-        if self.targeting != TargetingMode::None
-            || self.selection.city.is_some()
+        self.play.pointer.left_press = None;
+        self.play.pointer.goto_drag_unit = None;
+        self.play.pointer.dragging = false;
+        self.play.stack_menu = None;
+        if self.play.targeting != TargetingMode::None
+            || self.play.selection.city.is_some()
             || !self.over_open_map(mouse, buttons)
         {
             return false;
@@ -627,7 +629,7 @@ impl Game {
         if units.is_empty() && self.sim.tile_info_view(x, y).is_none() {
             return false;
         }
-        self.stack_menu = Some(StackMenu {
+        self.play.stack_menu = Some(StackMenu {
             position: mouse,
             tile: (x, y),
             terrain_info: false,
@@ -642,7 +644,7 @@ impl Game {
     /// order the dragged unit or select the pressed tile. Returns true when the
     /// button was released.
     fn finish_left_press(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) -> bool {
-        let Some((press, dragged)) = self.pointer.release_left_press(mouse) else {
+        let Some((press, dragged)) = self.play.pointer.release_left_press(mouse) else {
             return false;
         };
         let Some(unit_id) = dragged else {
@@ -652,10 +654,10 @@ impl Game {
         if self.over_open_map(mouse, buttons)
             && let Some((x, y)) = self.screen_to_world(mouse)
         {
-            if !self.selection.units.contains(&unit_id) {
+            if !self.play.selection.units.contains(&unit_id) {
                 self.set_unit_selection(vec![unit_id], Some(unit_id));
             }
-            let group_order = self.selection.units.len() > 1;
+            let group_order = self.play.selection.units.len() > 1;
             if self.move_selected_to(x, y, unit_id) && !group_order {
                 self.select_next_unit();
             }
@@ -669,7 +671,7 @@ impl Game {
             self.perform_action(action);
             return;
         }
-        if self.selection.city.is_some() {
+        if self.play.selection.city.is_some() {
             return;
         }
         let minimap = self.minimap_rect();
@@ -688,7 +690,7 @@ impl Game {
         let Some((x, y)) = self.screen_to_world(mouse) else {
             return;
         };
-        if self.targeting == TargetingMode::None
+        if self.play.targeting == TargetingMode::None
             && !self.context_rect().contains(mouse)
             && let Some(owner) = self.screens.espionage.badge_owner_at(mouse)
         {
@@ -700,19 +702,19 @@ impl Game {
 
     /// A left press on tile (x, y): begin a press, or finish the active targeting mode.
     fn click_map_tile(&mut self, mouse: Vec2, x: i32, y: i32) {
-        match self.targeting {
+        match self.play.targeting {
             TargetingMode::None => {
                 let stack = self.sim.human_units_at_view(x, y);
                 let unit_id = stack
                     .iter()
-                    .find(|unit| Some(unit.id) == self.selection.unit)
+                    .find(|unit| Some(unit.id) == self.play.selection.unit)
                     .or_else(|| {
                         (self.sim.human_city_at_view(x, y).is_none())
                             .then(|| stack.first())
                             .flatten()
                     })
                     .map(|unit| unit.id);
-                self.pointer.left_press = Some(LeftMapPress {
+                self.play.pointer.left_press = Some(LeftMapPress {
                     screen: mouse,
                     tile: (x, y),
                     unit_id,
@@ -727,21 +729,21 @@ impl Game {
             TargetingMode::Rebase => self.perform_action(UiAction::RebaseTo(x, y)),
             TargetingMode::Recon => self.perform_action(UiAction::ReconTo(x, y)),
             TargetingMode::Goto => {
-                let group_order = self.selection.units.len() > 1;
-                if let Some(id) = self.selection.unit
+                let group_order = self.play.selection.units.len() > 1;
+                if let Some(id) = self.play.selection.unit
                     && self.move_selected_to(x, y, id)
                     && !group_order
                 {
                     self.select_next_unit();
                 }
-                self.targeting = TargetingMode::None;
+                self.play.targeting = TargetingMode::None;
             }
         }
     }
 
     fn move_selected_to(&mut self, x: i32, y: i32, active_id: u32) -> bool {
-        let command = if self.selection.units.len() > 1 {
-            Command::GoToGroup(self.selection.units.clone(), x, y)
+        let command = if self.play.selection.units.len() > 1 {
+            Command::GoToGroup(self.play.selection.units.clone(), x, y)
         } else {
             Command::GoTo(active_id, x, y)
         };
@@ -750,12 +752,13 @@ impl Game {
 
     pub(crate) fn select_at(&mut self, x: i32, y: i32) {
         let clicked_selected_unit = self
+            .play
             .selection
             .unit
             .and_then(|unit_id| self.sim.unit_position_view(unit_id))
             == Some((x, y));
-        if !clicked_selected_unit && let Some(unit_id) = self.selection.unit.take() {
-            self.selection.waiting.insert(unit_id);
+        if !clicked_selected_unit && let Some(unit_id) = self.play.selection.unit.take() {
+            self.play.selection.waiting.insert(unit_id);
         }
 
         let city_id = self.sim.human_city_at_view(x, y);
@@ -768,24 +771,26 @@ impl Game {
                 .map(|unit| unit.id)
                 .collect()
         };
-        let current = stack.iter().position(|id| Some(*id) == self.selection.unit);
+        let current = stack
+            .iter()
+            .position(|id| Some(*id) == self.play.selection.unit);
         let next = current
             .and_then(|index| stack.get(index + 1))
             .or_else(|| stack.first());
         if let Some(unit_id) = next {
-            self.selection.waiting.remove(unit_id);
-            self.selection.skipped.remove(unit_id);
-            self.action_page = 0;
+            self.play.selection.waiting.remove(unit_id);
+            self.play.selection.skipped.remove(unit_id);
+            self.play.action_page = 0;
             self.set_unit_selection(vec![*unit_id], Some(*unit_id));
-            self.selection.city = None;
+            self.play.selection.city = None;
             return;
         }
         if let Some(city_id) = city_id {
             self.show_city_info(city_id);
             return;
         }
-        if let Some(unit_id) = self.selection.unit.take() {
-            self.selection.waiting.insert(unit_id);
+        if let Some(unit_id) = self.play.selection.unit.take() {
+            self.play.selection.waiting.insert(unit_id);
             self.set_unit_selection(Vec::new(), None);
         }
     }

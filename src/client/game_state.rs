@@ -2,9 +2,9 @@
 
 use super::{
     AppRequest, Building, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree,
-    StandingsPage, Vec2, celebration, city_manager, diplomacy_screen, era_splash, espionage_view,
-    foreign_list, government_view, list_state, research_tree, research_view, saves,
-    turn_processing, unit_sound,
+    StackMenu, StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen,
+    era_splash, espionage_view, foreign_list, government_view, input, list_state, research_tree,
+    research_view, saves, turn_processing, unit_sound,
 };
 
 /// The application shell: menus, settings, the save dialog, the request the
@@ -72,6 +72,45 @@ impl Screens {
             standings_menu: false,
             lists: Default::default(),
             government_choice: 0,
+        }
+    }
+}
+
+/// In-play interaction: what is selected, what the next click means, where
+/// the camera looks, and the city screen's drafts.
+pub(super) struct Interaction {
+    pub(super) selection: Selection,
+    pub(super) targeting: TargetingMode,
+    pub(super) stack_menu: Option<StackMenu>,
+    pub(super) pointer: input::PointerState,
+    pub(super) map_camera: MapCamera,
+    pub(super) city_panel: CityPanel,
+    /// The page of unit actions the info box shows.
+    pub(super) action_page: usize,
+}
+
+impl Interaction {
+    /// Starts with `unit` selected and the camera centered on `camera`.
+    pub(super) fn new(unit: Option<u32>, camera: Vec2, zoom: f32) -> Self {
+        Self {
+            selection: Selection {
+                unit,
+                units: unit.into_iter().collect(),
+                city: None,
+                viewed_city: None,
+                waiting: Default::default(),
+                skipped: Default::default(),
+                had_units_to_order: false,
+            },
+            targeting: TargetingMode::None,
+            stack_menu: None,
+            pointer: Default::default(),
+            map_camera: MapCamera {
+                position: camera,
+                zoom,
+            },
+            city_panel: Default::default(),
+            action_page: 0,
         }
     }
 }

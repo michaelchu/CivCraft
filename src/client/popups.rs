@@ -15,7 +15,7 @@ impl Game {
         }
         // Some screens wait for the map's animations, some for the city screen.
         let animating = self.playback.pending();
-        let city_open = self.selection.city.is_some();
+        let city_open = self.play.selection.city.is_some();
         // A captured city waits for its fate once the fight has played out.
         if !animating && self.sim.capture_decision().is_some() {
             self.screens.overlay = Overlay::Capture;
@@ -72,7 +72,7 @@ mod tests {
     fn game() -> Game {
         let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
         game.perform_action(UiAction::DismissIntro);
-        game.selection.city = None;
+        game.play.selection.city = None;
         game
     }
 
@@ -129,7 +129,7 @@ mod tests {
         game.sim.review_fixture().captured_city();
         game.ceremonies.seen_era = TechEra::Modern;
         game.ceremonies.capture_choice = 3;
-        game.selection.city = Some(1);
+        game.play.selection.city = Some(1);
         assert_eq!(opened(&mut game), Overlay::Capture);
         assert_eq!(game.ceremonies.capture_choice, 0);
     }
@@ -177,13 +177,13 @@ mod tests {
         game.ceremonies.seen_era = TechEra::Modern;
         game.sim.review_fixture().proposal_from(1);
         game.ceremonies.proposals.push_back(1);
-        game.selection.city = Some(1);
+        game.play.selection.city = Some(1);
         assert_eq!(
             opened(&mut game),
             Overlay::None,
             "a city screen holds it back"
         );
-        game.selection.city = None;
+        game.play.selection.city = None;
         assert_eq!(opened(&mut game), Overlay::Diplomacy);
         assert_eq!(game.screens.diplomacy.target, Some(1));
         assert_eq!(game.screens.diplomacy.page, DiplomacyPage::Table);
@@ -222,9 +222,9 @@ mod tests {
     fn the_government_choice_waits_for_the_city_screen_to_close() {
         let mut game = game();
         game.sim.review_fixture().anarchy_over();
-        game.selection.city = Some(1);
+        game.play.selection.city = Some(1);
         assert_eq!(opened(&mut game), Overlay::None);
-        game.selection.city = None;
+        game.play.selection.city = None;
         assert_eq!(opened(&mut game), Overlay::Government);
     }
 }

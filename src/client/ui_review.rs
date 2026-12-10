@@ -269,7 +269,7 @@ impl Game {
         let scale_x = image.width as f32 / screen_width().max(1.0);
         let scale_y = image.height as f32 / screen_height().max(1.0);
         let (left, right) = if north { (0.55, 0.90) } else { (0.35, 0.70) };
-        let band_height = (TILE_H * self.map_camera.zoom * 2.0).min(viewport.h);
+        let band_height = (TILE_H * self.play.map_camera.zoom * 2.0).min(viewport.h);
         let (top, bottom) = if north {
             (
                 viewport.y,
@@ -335,7 +335,7 @@ impl Game {
         self.shell.preferences.autosave = false;
         if scene == scenes::WORLD {
             self.sim.review_fixture().reveal_all_tiles();
-            self.map_camera.zoom = ZOOMED_OUT;
+            self.play.map_camera.zoom = ZOOMED_OUT;
             self.focus_camera_on(
                 self.sim.map_wrap().width() / 2,
                 self.sim.map_wrap().height() / 2,
@@ -348,7 +348,7 @@ impl Game {
         }
         if scene == scenes::CIV3_CITY_SPRITES {
             self.sim.review_fixture().city_sprites();
-            self.map_camera.zoom = 0.78;
+            self.play.map_camera.zoom = 0.78;
             self.focus_camera_on(20, 24);
             return;
         }
@@ -372,24 +372,24 @@ impl Game {
                 };
                 self.select_unit_group(vec![id], Some(id));
                 self.focus_camera_on(10, 24);
-                self.map_camera.zoom = 1.25;
+                self.play.map_camera.zoom = 1.25;
                 return;
             }
             scenes::AI_CITY_GARRISONS => {
                 self.sim.review_fixture().ai_city_garrisons();
-                self.map_camera.zoom = 0.65;
+                self.play.map_camera.zoom = 0.65;
                 self.focus_camera_on(21, 25);
                 return;
             }
             scenes::BORDERS_FOG_CITIES => {
                 self.sim.review_fixture().borders_fog_cities();
-                self.map_camera.zoom = 0.65;
+                self.play.map_camera.zoom = 0.65;
                 self.focus_camera_on(22, 24);
                 return;
             }
             scenes::CITY_UNITS | scenes::CITY_BUILDINGS | scenes::CITY_TILES | scenes::WORKLIST => {
-                self.selection.city = Some(city);
-                self.city_panel.worklist_page = (scene == scenes::WORKLIST).then_some(0);
+                self.play.selection.city = Some(city);
+                self.play.city_panel.worklist_page = (scene == scenes::WORKLIST).then_some(0);
             }
             scenes::RELIGION => {
                 self.sim.review_fixture().religion(city);
@@ -417,7 +417,7 @@ impl Game {
             }
             scenes::RESOURCE_SHADOWS => {
                 self.sim.review_fixture().resource_shadows();
-                self.map_camera.zoom = 1.15;
+                self.play.map_camera.zoom = 1.15;
             }
             scenes::TREATY_DRAFT => {
                 self.screens.overlay = Overlay::Diplomacy;
@@ -532,7 +532,7 @@ impl Game {
                 self.screens.overlay = Overlay::Spaceship;
             }
             scenes::WORKER_ACTIONS => {
-                self.selection.unit = self
+                self.play.selection.unit = self
                     .sim
                     .review_state()
                     .units()
@@ -542,13 +542,13 @@ impl Game {
             }
             scenes::TOUCHING_BORDERS => {
                 self.sim.review_fixture().touching_borders();
-                self.map_camera.zoom = 1.0;
+                self.play.map_camera.zoom = 1.0;
             }
             scenes::RIVERS_SIX_DIRECTIONS | scenes::RIVERS_FOGGED => {
                 self.sim
                     .review_fixture()
                     .rivers(scene == scenes::RIVERS_FOGGED);
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
             }
             scenes::TERRAIN_BLENDING | scenes::MAP_LAYERS => {
                 self.sim
@@ -557,11 +557,11 @@ impl Game {
                 if scene == scenes::TERRAIN_BLENDING {
                     self.sim.review_fixture().terrain_biomes();
                 }
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
             }
             scenes::ICE_TRANSITIONS => {
                 self.sim.review_fixture().ice_transitions();
-                self.map_camera.zoom = 1.0;
+                self.play.map_camera.zoom = 1.0;
                 self.focus_camera_on(20, 24);
                 return;
             }
@@ -572,17 +572,17 @@ impl Game {
             }
             scenes::CELEBRATION => {
                 self.sim.review_fixture().celebrations();
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
                 return;
             }
             scenes::SPECIAL_UNITS => {
                 self.sim.review_fixture().special_units();
-                self.map_camera.zoom = 2.0;
+                self.play.map_camera.zoom = 2.0;
                 self.focus_camera_on(20, 24);
                 return;
             }
             scenes::CITY_GOVERNOR => {
-                self.selection.city = Some(sources.ids.0);
+                self.play.selection.city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
                 self.perform_action(UiAction::GovernorList(Some((
                     crate::sim::GovernorSetting::General(crate::sim::GeneralOrder::ManageMoods),
@@ -591,7 +591,7 @@ impl Game {
                 return;
             }
             scenes::CITY_GOVERNOR_PRODUCTION => {
-                self.selection.city = Some(sources.ids.0);
+                self.play.selection.city = Some(sources.ids.0);
                 self.perform_action(UiAction::CityGovernorPage);
                 self.perform_action(UiAction::GovernorTab(true));
                 self.perform_action(UiAction::GovernorList(Some((
@@ -602,7 +602,7 @@ impl Game {
             }
             scenes::OUTBREAK => {
                 self.sim.review_fixture().outbreak();
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 self.screens.overlay = Overlay::Outbreak;
                 self.ceremonies.outbreak_choice = 1;
@@ -610,7 +610,7 @@ impl Game {
             }
             scenes::CAPTURE_CITY | scenes::RUINS => {
                 self.sim.review_fixture().captured_city();
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 if scene == scenes::CAPTURE_CITY {
                     self.screens.overlay = Overlay::Capture;
@@ -619,19 +619,19 @@ impl Game {
             }
             scenes::SPRITE_GAPS => {
                 self.sim.review_fixture().sprite_gaps();
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 return;
             }
             scenes::IMPROVEMENTS => {
                 self.sim.review_fixture().improvements();
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 return;
             }
             scenes::CIV3_WATER_DEPTHS => {
                 self.sim.review_fixture().water_depth_scene();
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
                 self.focus_camera_on(20, 24);
                 return;
             }
@@ -639,18 +639,18 @@ impl Game {
             | scenes::TERRAIN_SEAMS_DEFAULT
             | scenes::TERRAIN_SEAMS_LARGE => {
                 self.sim.review_fixture().terrain_seams();
-                self.map_camera.zoom = match scene {
+                self.play.map_camera.zoom = match scene {
                     scenes::TERRAIN_SEAMS_SMALL => 0.625,
                     scenes::TERRAIN_SEAMS_DEFAULT => 0.82,
                     _ => 1.35,
                 };
                 self.focus_camera_on(20, 24);
-                self.map_camera.position += vec2(0.137, 0.213);
+                self.play.map_camera.position += vec2(0.137, 0.213);
                 return;
             }
             scenes::NORTH_POLE | scenes::SOUTH_POLE => {
                 self.sim.review_fixture().reveal_all_tiles();
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(
                     self.sim.map_wrap().width() / 2,
                     if scene == scenes::NORTH_POLE {
@@ -662,22 +662,22 @@ impl Game {
                 return;
             }
             scenes::WRAP_SEAM => {
-                self.selection.unit = Some(self.sim.review_fixture().wrap_seam());
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.selection.unit = Some(self.sim.review_fixture().wrap_seam());
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(12, 0);
                 return;
             }
             scenes::REMEMBERED_MAP => {
                 let (_, focus) = self.sim.review_fixture().observed_map();
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(focus.0, focus.1);
                 return;
             }
             scenes::GOTO_PREVIEW => {
                 let (id, target) = self.sim.review_fixture().route_setup();
-                self.selection.unit = Some(id);
-                self.targeting = TargetingMode::Goto;
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.selection.unit = Some(id);
+                self.play.targeting = TargetingMode::Goto;
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(20, 24);
                 let point = self.world_screen_position(target.0, target.1);
                 set_review_pointer(Some(point));
@@ -685,8 +685,8 @@ impl Game {
             }
             scenes::FOG_TRANSITIONS => {
                 let unit = self.sim.review_fixture().fog();
-                self.selection.unit = Some(unit);
-                self.map_camera.zoom = if Self::viewport_rect().w < 760.0 {
+                self.play.selection.unit = Some(unit);
+                self.play.map_camera.zoom = if Self::viewport_rect().w < 760.0 {
                     0.55
                 } else {
                     0.7
@@ -707,7 +707,7 @@ impl Game {
                 let (unit, _, _) = self.sim.review_fixture().army_combat_setup(attacking);
                 self.select_unit_group(vec![unit], Some(unit));
                 self.playback.review_progress = Some(0.0);
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
             }
             scenes::AIR_BOMBARD | scenes::AIR_SAM_INTERCEPT => {
                 let (unit, target) = self
@@ -716,7 +716,7 @@ impl Game {
                     .air_combat_setup(scene == scenes::AIR_SAM_INTERCEPT);
                 self.select_unit_group(vec![unit], Some(unit));
                 self.playback.review_progress = Some(0.0);
-                self.map_camera.zoom = 1.25;
+                self.play.map_camera.zoom = 1.25;
                 self.focus_camera_on((20 + target.0) / 2, target.1);
                 return;
             }
@@ -727,7 +727,7 @@ impl Game {
                     .nuclear_setup(scene == scenes::NUKE_SDI_INTERCEPT);
                 self.select_unit_group(vec![unit], Some(unit));
                 self.playback.review_progress = Some(0.0);
-                self.map_camera.zoom = 1.15;
+                self.play.map_camera.zoom = 1.15;
                 self.focus_camera_on(target.0, target.1);
                 return;
             }
@@ -739,7 +739,7 @@ impl Game {
                     .sim
                     .review_fixture()
                     .animation_setup(scene != scenes::UNIT_MOVEMENT);
-                self.selection.unit = Some(unit);
+                self.play.selection.unit = Some(unit);
                 self.playback.review_progress = Some(if scene == scenes::CITY_COMBAT_EXPLOSION {
                     0.999
                 } else if scene == scenes::COMBAT_ANIMATION_FRAMES {
@@ -747,20 +747,20 @@ impl Game {
                 } else {
                     0.5
                 });
-                self.map_camera.zoom = 1.35;
+                self.play.map_camera.zoom = 1.35;
             }
             scenes::CITY_APPEARANCE => {
                 self.sim.review_fixture().city_appearance();
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
             }
             scenes::UNIT_STATUS => {
                 self.sim.review_fixture().unit_status();
-                self.map_camera.zoom = Self::ui_review_map_zoom();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
             }
             scenes::CITY_GARRISON_IDLE | scenes::CITY_GARRISON_SELECTED => {
-                self.map_camera.zoom = 1.5;
+                self.play.map_camera.zoom = 1.5;
                 if scene == scenes::CITY_GARRISON_SELECTED {
-                    self.selection.unit = self
+                    self.play.selection.unit = self
                         .sim
                         .review_state()
                         .units()
@@ -776,7 +776,7 @@ impl Game {
                     .generated_river_focus()
                     .expect("generated river example");
                 self.focus_camera_on(x, y);
-                self.map_camera.zoom = 1.15;
+                self.play.map_camera.zoom = 1.15;
                 return;
             }
             _ => {}
@@ -913,6 +913,6 @@ mod tests {
                     && game.sim.review_simulation().tile(x, y).visible
             })
         }));
-        assert_eq!(game.map_camera.zoom, ZOOMED_OUT);
+        assert_eq!(game.play.map_camera.zoom, ZOOMED_OUT);
     }
 }

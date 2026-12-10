@@ -123,8 +123,8 @@ impl Game {
         }
         self.flush_pending_notices();
         self.turn_flow.prepared_events.extend(prepared.ready);
-        self.selection.waiting.clear();
-        self.selection.skipped.clear();
+        self.play.selection.waiting.clear();
+        self.play.selection.skipped.clear();
         self.select_next_unit();
         match autosave {
             Some(Ok(payload)) => self.turn_flow.pending_autosave = Some(payload),

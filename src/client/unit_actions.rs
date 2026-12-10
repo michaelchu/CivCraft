@@ -17,7 +17,7 @@ impl Game {
     ) {
         let mut entries: Vec<(String, UiAction, bool)> = Vec::new();
         let mut automate_explores = false;
-        if let Some(unit_id) = self.selection.unit {
+        if let Some(unit_id) = self.play.selection.unit {
             if let Some(view) = self.sim.unit_action_view(unit_id) {
                 if let Some((target, price, affordable)) = view.upgrade {
                     entries.push((
@@ -213,7 +213,7 @@ impl Game {
                     entries.push(("Disband".to_owned(), UiAction::Disband(None), true));
                 }
             }
-        } else if let Some(city_id) = self.selection.city
+        } else if let Some(city_id) = self.play.selection.city
             && let Some(city) = self.sim.city_manager_view(city_id)
         {
             for kind in [
@@ -253,7 +253,7 @@ impl Game {
         let paginated = entries.len() > capacity;
         let page_size = capacity - usize::from(paginated);
         let pages = entries.len().div_ceil(page_size);
-        let page = self.action_page.min(pages - 1);
+        let page = self.play.action_page.min(pages - 1);
         let mut visible: Vec<_> = entries
             .into_iter()
             .skip(page * page_size)

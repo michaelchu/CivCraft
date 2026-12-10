@@ -94,7 +94,7 @@ impl Game {
     /// screen.
     pub(super) fn open_era_splash(&mut self, now: f64) {
         if self.screens.overlay != Overlay::None
-            || self.selection.city.is_some()
+            || self.play.selection.city.is_some()
             || self.turn_busy()
             || self.playback.pending()
         {
