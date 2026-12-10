@@ -33,7 +33,7 @@ const LINE: f32 = 19.0;
 /// Room kept between the frame and the window's edge.
 const MARGIN: f32 = 8.0;
 
-pub(super) struct WonderArt {
+pub(in crate::client) struct WonderArt {
     background: Texture2D,
     /// `Art/interface/wondersEye.pcx`: at rest, pointed at and pressed.
     eye: Texture2D,
@@ -57,7 +57,7 @@ fn splash_paths<'a>(
 }
 
 impl WonderArt {
-    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let background = pcx_texture(
             &media.resolve("Art/Wonder Splash/wonderBackground.pcx")?,
             &KEYS,
@@ -80,7 +80,7 @@ impl WonderArt {
     }
 
     /// Whether Civ III has a splash for the building of this catalog name.
-    pub(super) fn has_splash(&self, wonder: &str) -> bool {
+    pub(in crate::client) fn has_splash(&self, wonder: &str) -> bool {
         self.pictures.contains_key(&icon_key(wonder))
     }
 
@@ -92,10 +92,10 @@ impl WonderArt {
 
 /// A wonder one of our cities completed, waiting to be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Completion {
-    pub(super) city: CityId,
-    pub(super) city_name: String,
-    pub(super) wonder: &'static str,
+pub(in crate::client) struct Completion {
+    pub(in crate::client) city: CityId,
+    pub(in crate::client) city_name: String,
+    pub(in crate::client) wonder: &'static str,
 }
 
 fn words(line: &str, ruler: &str, wonder: &str, city: &str) -> String {
@@ -112,7 +112,7 @@ fn frame_scale(window: Vec2) -> f32 {
 
 impl Game {
     /// Queues a splash for each wonder our cities completed since last asked.
-    pub(super) fn queue_wonder_splashes(&mut self) {
+    pub(in crate::client) fn queue_wonder_splashes(&mut self) {
         for built in self.sim.take_built_wonders() {
             let city = built.city;
             let Some(city_name) = self.sim.city_name_view(city) else {
@@ -130,7 +130,10 @@ impl Game {
     }
 
     /// Drops the queued wonders Civ III has no picture for.
-    pub(super) fn drop_wonders_without_splash(&mut self, has_splash: impl Fn(&str) -> bool) {
+    pub(in crate::client) fn drop_wonders_without_splash(
+        &mut self,
+        has_splash: impl Fn(&str) -> bool,
+    ) {
         self.presentation
             .ceremonies
             .wonder_splashes
@@ -138,7 +141,7 @@ impl Game {
     }
 
     /// Brings the next splash up once nothing else holds the screen.
-    pub(super) fn open_wonder_splash(&mut self) {
+    pub(in crate::client) fn open_wonder_splash(&mut self) {
         if self.screens.overlay == Overlay::None
             && self.play.selection.city.is_none()
             && !self.turn_busy()
@@ -151,7 +154,7 @@ impl Game {
     }
 
     /// Closes the splash; the eye also opens the city that built the wonder.
-    pub(super) fn close_wonder_splash(&mut self, zoom: bool) {
+    pub(in crate::client) fn close_wonder_splash(&mut self, zoom: bool) {
         let shown = self.presentation.ceremonies.wonder_splashes.pop_front();
         self.screens.overlay.close(Overlay::WonderSplash);
         if zoom
@@ -162,13 +165,13 @@ impl Game {
         }
     }
 
-    pub(super) fn wonder_splash_keys(&mut self, enter: bool, escape: bool) {
+    pub(in crate::client) fn wonder_splash_keys(&mut self, enter: bool, escape: bool) {
         if enter || escape {
             self.perform_action(UiAction::CloseWonderSplash);
         }
     }
 
-    pub(super) fn draw_wonder_splash(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_wonder_splash(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(shown) = self.presentation.ceremonies.wonder_splashes.front() else {
             return vec![];
         };

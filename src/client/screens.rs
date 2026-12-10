@@ -1,6 +1,6 @@
 //! Full-screen views and dialogs: the city screen and governor, diplomacy,
 //! espionage, government and religion, research, the spaceship, demographics,
-//! standings, ranking, the verdict and the era splash.
+//! standings, ranking, the verdict and the era and wonder splashes.
 //!
 //! Moved here from the flat `client/` root; module names and paths are
 //! unchanged (`client.rs` re-exports each module). This `screens` module is
@@ -27,3 +27,4 @@ pub(in crate::client) mod research_view;
 pub(in crate::client) mod spaceship_view;
 pub(in crate::client) mod standings;
 pub(in crate::client) mod verdict;
+pub(in crate::client) mod wonder_splash;
