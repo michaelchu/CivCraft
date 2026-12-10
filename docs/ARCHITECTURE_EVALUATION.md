@@ -372,7 +372,7 @@ Split plan outcome: steps 0 (baselines) and 2 (eleven group folders; the `sim/` 
 
 Still open after the split plan:
 
-- **A1:** done for the client `Game` (see its Status line). Open inside A1: the `Simulation` split steps in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md) only.
+- **A1:** done. The client `Game` is decomposed and the AI boundary (step 5) is in place; the remaining `Simulation` split steps (3, 4, 6) were decided against in [`SIM_SPLIT_PLAN.md`](SIM_SPLIT_PLAN.md). Optional later: the AI's advice slots on `City` and core's back edges into `self.ai.*`.
 - **C1:** `client_views` and `ui_review` stay in the sim crate by decision; no display text remains to move except what the plan's Step 3 notes list.
 - **C2:** the crate-wide `allow(dead_code)` stays (the desktop views did not leave the crate).
 - **D9:** no crate split; compile time is unchanged by decision.
