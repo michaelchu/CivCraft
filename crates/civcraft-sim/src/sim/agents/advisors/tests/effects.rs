@@ -155,10 +155,10 @@ fn advisor_output_charges_civ3_pollution_by_improvements_not_by_shields() {
     let city = game.cities[0].clone();
     let mut factory = city.clone();
     factory.buildings.push(Building::FACTORY);
-    // BIQ BLDG Factory `pollution` 2: two points at the provisional ten
+    // BIQ BLDG Factory `pollution` 2: two points at the provisional two
     // percent per point.
     assert_eq!(game.pollution_risk(&city), 0);
-    assert_eq!(game.pollution_risk(&factory), 20);
+    assert_eq!(game.pollution_risk(&factory), 4);
     let mut forecast = game.city_forecast(&city);
     for shields in [0, 5] {
         forecast.shields = shields;
@@ -167,7 +167,7 @@ fn advisor_output_charges_civ3_pollution_by_improvements_not_by_shields() {
         assert_eq!(
             game.advisor_city_output_from_forecast(&city, &forecast)
                 - game.advisor_city_output_from_forecast(&factory, &forecast),
-            400.0,
+            80.0,
             "shields {shields}"
         );
     }

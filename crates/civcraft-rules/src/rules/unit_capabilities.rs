@@ -73,9 +73,11 @@ flag_vocabulary! {
     Nuclear,
     HiddenNationality,
     Army,
-    TacticalNuclear,
+    // BIQ PRTO `infiniteBombardRange` (the ICBM).
+    InfiniteRange,
     Stealth,
-    Icbm,
+    // BIQ PRTO `tacticalMissile` (the Tactical Nuke).
+    TacticalMissile,
     LethalLandBombard,
     LethalSeaBombard,
     GameLoss,
@@ -88,7 +90,8 @@ flag_vocabulary! {
     BuildFortress,
     JoinCity,
     AttackAir,
-    CarryIcbm,
+    // BIQ PRTO `transportsOnlyTacticalMissiles` (the Nuclear Submarine).
+    CarryTacticalMissile,
     CarryAir,
     CarryFootOnly,
     Worker,

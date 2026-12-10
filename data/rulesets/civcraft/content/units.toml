@@ -425,7 +425,7 @@ moves = 1
 bombard_range = 6
 required_technology = "TECH_Space_Flight"
 required_resources = ["Aluminum", "Uranium"]
-capabilities = ["Nuclear", "Icbm", "Fortify", "Embark"]
+capabilities = ["Nuclear", "TacticalMissile", "Fortify", "Embark"]
 ai_roles = ["TacticalNuke"]
 domain = "Land"
 
@@ -439,7 +439,7 @@ defense = 0
 moves = 1
 required_technology = "TECH_Satellites"
 required_resources = ["Aluminum", "Uranium"]
-capabilities = ["Nuclear", "TacticalNuclear", "Fortify"]
+capabilities = ["Nuclear", "InfiniteRange", "Fortify"]
 ai_roles = ["Icbm"]
 domain = "Land"
 
@@ -634,7 +634,7 @@ moves = 5
 capacity = 1
 required_technology = "TECH_Fission"
 required_resources = ["Uranium"]
-capabilities = ["Submarine", "Fortify", "Disembark", "CarryIcbm"]
+capabilities = ["Submarine", "Fortify", "Disembark", "CarryTacticalMissile"]
 ai_roles = ["NavalPower", "NavalMissileTransport"]
 domain = "Sea"
 

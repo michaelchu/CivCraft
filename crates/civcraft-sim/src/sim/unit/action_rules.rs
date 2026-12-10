@@ -249,8 +249,17 @@ impl Simulation {
         target_city: Option<&super::City>,
         city_tile_center_override: Option<((i32, i32), bool)>,
     ) -> Result<bool, ActionEvaluationError> {
+        // An empty Army has no attack, so like other units without one it
+        // neither fights nor takes cities (owner decision, AGENTS.md).
         if actor.kind == UnitKind::Army
-            && matches!(action, ActionId::Attack | ActionId::CaptureUnits)
+            && matches!(
+                action,
+                ActionId::Attack
+                    | ActionId::CaptureUnits
+                    | ActionId::ConquerCityShrink
+                    | ActionId::ConquerCityShrink2
+                    | ActionId::ConquerCityShrink3
+            )
             && self.unit_attack_strength(actor) <= 0
         {
             return Ok(false);

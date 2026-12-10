@@ -73,10 +73,10 @@ const POLLUTION_FREE_CITIZENS: i32 = 12;
 
 /// Percent chance per city pollution point that a polluted tile appears this
 /// turn. PROVISIONAL: AGENTS.md "Pollution (Civ III model)" records that no
-/// definite source gives this chance, so it is a plain placeholder (ten
-/// points of pollution make a tile certain). Do not tune it without asking
-/// the owner.
-const POLLUTION_CHANCE_PER_POINT: i32 = 10;
+/// definite source gives this chance; the owner chose 2%, the top of the
+/// community estimate of 1-2% per point. Do not tune it without asking the
+/// owner.
+const POLLUTION_CHANCE_PER_POINT: i32 = 2;
 
 /// A city's Civ III pollution points, split into its two pools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,9 +322,11 @@ mod tests {
         game.create_city(HUMAN, 10, 20);
         let city = game.cities[0].clone();
         assert_eq!(game.pollution_risk(&city), 0);
-        // Iron Works 4 + Factory 2 + Mfg. Plant 2 + Power Plant 2 = 10 points,
-        // which makes a polluted tile certain.
+        // Iron Works 4 + Factory 2 + Mfg. Plant 2 + Power Plant 2 = 10 building
+        // points plus 40 from 52 citizens: 50 points make a polluted tile
+        // certain at two percent per point.
         let mut city = city;
+        city.size = 52;
         city.buildings.extend([
             Building::IRON_WORKS,
             Building::FACTORY,
@@ -488,7 +490,7 @@ mod tests {
         city.size = 15;
         city.buildings = vec![Building::FACTORY];
         assert_eq!(game.pollution_risk(&city), 5 * POLLUTION_CHANCE_PER_POINT);
-        city.size = 30;
+        city.size = 70;
         assert_eq!(game.pollution_risk(&city), 100);
     }
 

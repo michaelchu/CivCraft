@@ -605,7 +605,9 @@ but give no numbers. The research is in
   12. A Recycling Center (`reduceBldgPollution`) reduces building pollution to at
   most 1, and Mass Transit (`removePopPollution`) reduces population pollution
   to at most 1. The Solar Plant has no reduction flag in the BIQ. The per-turn
-  chance that a polluted tile appears is provisional and has no source.
+  chance that a polluted tile appears is **2% per pollution point** (owner
+  decision, 2026-12-10, the top of the community estimate of 1–2%; no definite
+  source). Do not tune it without asking the owner.
 - **Bombardment defence.** Walls (land) and Coastal Fortress (naval) are
   separate bombard targets with bombard defence 8 (BIQ). They are not bonuses
   added to the city. Citizens and buildings defend at `buildingDefensiveBonus`
@@ -613,6 +615,16 @@ but give no numbers. The research is in
   TERR, and city size from RULE (town 0, city 50, metropolis 100). A shot hits
   with probability B / (B + D). The composition comes from community
   debug-seed tests.
+
+Further owner decisions (2026-12-10, after waves 1–4):
+
+- **Empty Armies.** An Army carrying no units has no attack, so like other
+  units without one it can neither attack nor take a city (the conquer
+  actions are refused). A loaded Army may.
+- **Promotion.** A promotion's extra hit point is added to current HP as well as
+  maximum HP, as Civ III shows a promoted unit.
+- **Martial law.** The per-government police limit comes from GOVT (Feudalism
+  allows 3), and the AI's martial-law priority follows that limit.
 
 ## Comparison source checkout
 

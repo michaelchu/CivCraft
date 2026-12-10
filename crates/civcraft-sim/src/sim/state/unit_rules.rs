@@ -126,8 +126,8 @@ impl UnitRule {
     pub(in crate::sim) fn unit_class(&self) -> crate::sim::unit_catalog::UnitClass {
         use crate::sim::unit_catalog::UnitClass as C;
         if self.has_capability(Capability::CruiseMissile)
-            || self.has_capability(Capability::TacticalNuclear)
-            || self.has_capability(Capability::Icbm)
+            || self.has_capability(Capability::InfiniteRange)
+            || self.has_capability(Capability::TacticalMissile)
         {
             return C::Missile;
         }
@@ -198,14 +198,14 @@ impl UnitRule {
         set_flag(
             F::Nuclear,
             self.has_capability(Capability::Nuclear)
-                || self.has_capability(Capability::TacticalNuclear)
-                || self.has_capability(Capability::Icbm),
+                || self.has_capability(Capability::InfiniteRange)
+                || self.has_capability(Capability::TacticalMissile),
         );
         set_flag(
             F::OneAttack,
             self.has_capability(Capability::CruiseMissile)
-                || self.has_capability(Capability::TacticalNuclear)
-                || self.has_capability(Capability::Icbm),
+                || self.has_capability(Capability::InfiniteRange)
+                || self.has_capability(Capability::TacticalMissile),
         );
         set_flag(F::Bombarder, self.bombard_strength > 0);
         set_flag(F::Fortress, self.has_capability(Capability::BuildFortress));

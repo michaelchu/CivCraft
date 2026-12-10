@@ -263,8 +263,8 @@ pub(in crate::sim) fn can_carry(carrier: UnitKind, passenger: UnitKind) -> bool 
             && cargo.capacity == 0
             && !passenger.is_nuclear_weapon();
     }
-    if source.has_capability(Capability::CarryIcbm) {
-        return cargo.has_capability(Capability::Icbm);
+    if source.has_capability(Capability::CarryTacticalMissile) {
+        return cargo.has_capability(Capability::TacticalMissile);
     }
     if source.has_capability(Capability::CarryAir) {
         return cargo.unit_type == 2;

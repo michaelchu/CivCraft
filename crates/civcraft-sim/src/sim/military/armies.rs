@@ -400,13 +400,9 @@ mod tests {
         let army = game.spawn_unit(HUMAN, UnitKind::Army, 10, 20);
         let target = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         game.create_city(1, target.0, target.1);
-        // The empty-Army guard used to list "Conquer City" too, which is not a
-        // Freeciv action (the conquer actions are "Conquer City Shrink" and
-        // "Conquer City Shrink 2"), so it never applied and this assertion
-        // passed only through the misspelling. Typed actions expose that: the
-        // conquer action is open to an empty Army, as `can_occupy_city`
-        // ("or an Army") allows. Pinned as current behavior.
-        assert!(game.action_available_for_unit_fail_closed(
+        // An empty Army has no attack, so it cannot take a city either
+        // (owner decision, AGENTS.md "Empty Armies").
+        assert!(!game.action_available_for_unit_fail_closed(
             game.unit_by_id(army).unwrap(),
             ActionId::ConquerCityShrink,
             target
