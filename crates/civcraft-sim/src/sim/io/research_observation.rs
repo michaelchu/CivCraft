@@ -81,8 +81,8 @@ pub struct ResearchSnapshot {
     pub civilizations: Vec<CivilizationResearch>,
     pub changes: Vec<TechnologyChange>,
 }
-pub(super) type Knowledge = BTreeMap<usize, BTreeMap<usize, i32>>;
-pub(super) struct ResearchLedger {
+pub(in crate::sim) type Knowledge = BTreeMap<usize, BTreeMap<usize, i32>>;
+pub(in crate::sim) struct ResearchLedger {
     pub since_turn: i32,
     pub known: Knowledge,
     pub changes: Vec<TechnologyChange>,
@@ -144,7 +144,7 @@ impl ResearchLedger {
     }
 }
 impl trace::Collector {
-    pub(super) fn technology_changed(
+    pub(in crate::sim) fn technology_changed(
         &mut self,
         turn: i32,
         owner: usize,
@@ -180,7 +180,13 @@ impl trace::Collector {
             || change,
         );
     }
-    pub(super) fn research_output(&mut self, owner: usize, turn: i32, gross: i32, upkeep: i32) {
+    pub(in crate::sim) fn research_output(
+        &mut self,
+        owner: usize,
+        turn: i32,
+        gross: i32,
+        upkeep: i32,
+    ) {
         if let Some(ledger) = &mut self.research {
             ledger.output.insert(
                 owner,

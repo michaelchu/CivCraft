@@ -37,17 +37,11 @@ pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffe
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod headless;
-pub mod military_observation;
-pub mod observation;
-pub mod research_observation;
-pub mod trace;
 pub use government::Government;
-pub mod lifecycle;
 mod presentation;
 pub use crate::random::GameRng;
-pub use presentation::VisualEvent;
-mod save;
 use crate::rules::game_rules::{GameRules, Handicaps};
+pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
 use climate::{ClimatePressure, ClimateState};
@@ -74,6 +68,7 @@ mod environment;
 pub(in crate::sim) use environment::terrain_work;
 mod agents;
 mod finance;
+mod io;
 mod military;
 mod mobility;
 mod politics;
@@ -107,6 +102,13 @@ pub use governor_production::{
     Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
     ProductionOrders, Scope,
 };
+pub use io::lifecycle;
+pub use io::military_observation;
+pub use io::observation;
+pub use io::research_observation;
+#[cfg(any(test, feature = "desktop"))]
+pub(in crate::sim) use io::save;
+pub use io::trace;
 pub(in crate::sim) use military::bases;
 pub(in crate::sim) use military::combat_rules;
 pub(in crate::sim) use military::pillage;

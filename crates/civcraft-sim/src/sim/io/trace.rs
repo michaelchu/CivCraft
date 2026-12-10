@@ -50,7 +50,7 @@ pub struct Event {
 #[derive(Default)]
 pub struct Collector {
     lifecycle: Option<super::lifecycle::Ledger>,
-    pub(super) research: Option<super::research_observation::ResearchLedger>,
+    pub(in crate::sim) research: Option<super::research_observation::ResearchLedger>,
     enabled: bool,
     kinds: BTreeSet<String>,
     capacity: usize,
@@ -145,10 +145,10 @@ impl Clone for Collector {
     }
 }
 impl Collector {
-    pub(super) fn current_phase(&self) -> Phase {
+    pub(in crate::sim) fn current_phase(&self) -> Phase {
         self.phase
     }
-    pub(super) fn enable_lifecycle(
+    pub(in crate::sim) fn enable_lifecycle(
         &mut self,
         turn: i32,
         units: Vec<super::lifecycle::UnitRecord>,
@@ -156,7 +156,7 @@ impl Collector {
     ) {
         self.lifecycle = Some(super::lifecycle::Ledger::new(turn, units, cities));
     }
-    pub(super) fn lifecycle(&self) -> Option<&super::lifecycle::Ledger> {
+    pub(in crate::sim) fn lifecycle(&self) -> Option<&super::lifecycle::Ledger> {
         self.lifecycle.as_ref()
     }
     pub fn clear_lifecycle_changes(&mut self) {
@@ -164,7 +164,7 @@ impl Collector {
             ledger.clear_changes();
         }
     }
-    pub(super) fn lifecycle_change(
+    pub(in crate::sim) fn lifecycle_change(
         &mut self,
         turn: i32,
         make: impl FnOnce() -> super::lifecycle::Change,
@@ -185,7 +185,7 @@ impl Collector {
         let entities = change.entities();
         self.emit(turn, || entities, || change);
     }
-    pub(super) fn reconcile_lifecycle(
+    pub(in crate::sim) fn reconcile_lifecycle(
         &mut self,
         turn: i32,
         units: Vec<super::lifecycle::UnitRecord>,

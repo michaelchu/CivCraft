@@ -159,7 +159,7 @@ impl trace::Payload for Change {
     const KIND: &'static str = "lifecycle.changed";
 }
 impl Change {
-    pub(super) fn entities(&self) -> Vec<trace::Entity> {
+    pub(in crate::sim) fn entities(&self) -> Vec<trace::Entity> {
         use trace::Entity::{City, Civilization, Unit};
         match self {
             Self::UnitCreated { unit, origin } => {
@@ -264,7 +264,7 @@ pub struct LifecycleSnapshot {
     pub changes: Vec<TimedChange>,
 }
 
-pub(super) struct Ledger {
+pub(in crate::sim) struct Ledger {
     since_turn: i32,
     unobserved: u64,
     units: BTreeMap<u32, UnitRecord>,
@@ -274,7 +274,7 @@ pub(super) struct Ledger {
     changes: Vec<TimedChange>,
 }
 impl Ledger {
-    pub(super) fn new(turn: i32, units: Vec<UnitRecord>, cities: Vec<CityRecord>) -> Self {
+    pub(in crate::sim) fn new(turn: i32, units: Vec<UnitRecord>, cities: Vec<CityRecord>) -> Self {
         let mut ledger = Self {
             since_turn: turn,
             unobserved: 0,
@@ -309,7 +309,7 @@ impl Ledger {
             ..Default::default()
         })
     }
-    pub(super) fn record(&mut self, turn: i32, phase: trace::Phase, change: Change) {
+    pub(in crate::sim) fn record(&mut self, turn: i32, phase: trace::Phase, change: Change) {
         match &change {
             Change::UnitCreated { unit, origin } => {
                 match origin {
@@ -414,7 +414,11 @@ impl Ledger {
         });
     }
     /// Detect uninstrumented mutations without inventing a destruction/conquest cause.
-    pub(super) fn differences(&self, units: &[UnitRecord], cities: &[CityRecord]) -> Vec<Change> {
+    pub(in crate::sim) fn differences(
+        &self,
+        units: &[UnitRecord],
+        cities: &[CityRecord],
+    ) -> Vec<Change> {
         let mut changes = Vec::new();
         let current: BTreeMap<_, _> = units.iter().map(|u| (u.id, u)).collect();
         for unit in self.units.values() {
@@ -479,11 +483,15 @@ impl Ledger {
         }
         changes
     }
-    pub(super) fn refresh_rosters(&mut self, units: Vec<UnitRecord>, cities: Vec<CityRecord>) {
+    pub(in crate::sim) fn refresh_rosters(
+        &mut self,
+        units: Vec<UnitRecord>,
+        cities: Vec<CityRecord>,
+    ) {
         self.units = units.into_iter().map(|u| (u.id, u)).collect();
         self.cities = cities.into_iter().map(|c| (c.id, c)).collect();
     }
-    pub(super) fn clear_changes(&mut self) {
+    pub(in crate::sim) fn clear_changes(&mut self) {
         self.changes.clear();
     }
     fn snapshot(&self) -> LifecycleSnapshot {
@@ -501,19 +509,19 @@ impl Ledger {
 }
 
 impl trace::Collector {
-    pub(super) fn unit_created(&mut self, turn: i32, unit: &Unit, origin: UnitOrigin) {
+    pub(in crate::sim) fn unit_created(&mut self, turn: i32, unit: &Unit, origin: UnitOrigin) {
         self.lifecycle_change(turn, || Change::UnitCreated {
             unit: unit.into(),
             origin,
         });
     }
-    pub(super) fn unit_removed(&mut self, turn: i32, unit: &Unit, reason: UnitRemoval) {
+    pub(in crate::sim) fn unit_removed(&mut self, turn: i32, unit: &Unit, reason: UnitRemoval) {
         self.lifecycle_change(turn, || Change::UnitRemoved {
             unit: unit.into(),
             reason,
         });
     }
-    pub(super) fn unit_transferred(
+    pub(in crate::sim) fn unit_transferred(
         &mut self,
         turn: i32,
         unit: &Unit,
@@ -528,16 +536,16 @@ impl trace::Collector {
             });
         }
     }
-    pub(super) fn unit_upgraded(&mut self, turn: i32, unit: &Unit, new_kind: UnitKind) {
+    pub(in crate::sim) fn unit_upgraded(&mut self, turn: i32, unit: &Unit, new_kind: UnitKind) {
         self.lifecycle_change(turn, || Change::UnitUpgraded {
             unit: unit.into(),
             new_kind: new_kind.name().into(),
         });
     }
-    pub(super) fn city_created(&mut self, turn: i32, city: &City) {
+    pub(in crate::sim) fn city_created(&mut self, turn: i32, city: &City) {
         self.lifecycle_change(turn, || Change::CityCreated { city: city.into() });
     }
-    pub(super) fn city_transferred(
+    pub(in crate::sim) fn city_transferred(
         &mut self,
         turn: i32,
         city: &City,
@@ -552,7 +560,7 @@ impl trace::Collector {
             });
         }
     }
-    pub(super) fn city_destroyed(
+    pub(in crate::sim) fn city_destroyed(
         &mut self,
         turn: i32,
         city: &City,
