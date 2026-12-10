@@ -235,6 +235,57 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
 }
 
 #[test]
+fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.players[1].known.push(Tech::MASONRY);
+    game.cities[0].size = 3;
+    let city = game.cities[0].clone();
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Warrior)),
+        Some(Building::CITY_WALLS)
+    );
+    // An inland city cannot build Coastal Defense, and Walls do nothing
+    // against ships, so nothing answers a naval attacker.
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Ironclad)),
+        None
+    );
+    // effect_table `city_walls_0`: Walls give no DefendBonus past size 6,
+    // where the city-size bonus takes over.
+    game.cities[0].size = 7;
+    let city = game.cities[0].clone();
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Warrior)),
+        None
+    );
+    // A NULL attacker still skips class requirements (native FIXME).
+    assert_eq!(
+        game.defense_building_provider(&city, None),
+        Some(Building::CITY_WALLS)
+    );
+}
+
+#[test]
+fn defender_choice_counts_any_certain_city_defense_effect_as_walls() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.cities[0].size = 3;
+    assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
+    // effect_table `civil_defense` has no unit requirement, so Freeciv's
+    // city_got_defense_effect(pcity, NULL) counts it although the private
+    // base list this replaced (Fortress or Airbase) did not.
+    game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
+    assert!(game.advisor_city_has_defense_effect(&game.cities[0]));
+}
+
+#[test]
 fn big_land_city_defense_does_not_receive_terrain_defense() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();

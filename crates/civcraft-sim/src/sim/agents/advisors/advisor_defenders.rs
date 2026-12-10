@@ -1,6 +1,6 @@
 //! Advisor evaluation of city defense needs and defender production.
 
-use super::super::{Base, Unit, unit_catalog};
+use super::super::{Unit, unit_catalog};
 use super::{
     ADVISOR_POWER_DIVIDER, City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag,
     UnitKind,
@@ -164,10 +164,9 @@ impl Simulation {
         // source PRTO Defense AI strategy. Fuelled fighters and Carrier
         // (capacity8) are excluded from this land/sea defender list.
         let wallvalue = if assessment.danger > 0 { 90 } else { 5 };
-        let walls = matches!(
-            self.tile(city.x, city.y).base,
-            Some(Base::Fortress | Base::Airbase)
-        );
+        // daimilitary.c: `walls = city_got_defense_effect(pcity, NULL)`, read
+        // from the effect table rather than a private list of bases.
+        let walls = self.advisor_city_has_defense_effect(city);
         let mut best = None;
         let mut best_desire = -1.0_f32;
         let mut best_cost = 1;

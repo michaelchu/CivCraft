@@ -393,10 +393,15 @@ impl Simulation {
         city: &City,
         attacker: Option<UnitKind>,
     ) -> Option<Building> {
-        // dai_find_source_building picks the greatest single effect, with
-        // strict greater-than preserving ruleset order on ties. All three
-        // Defend_Bonus providers have value100. A NULL type deliberately
-        // skips class requirements, matching the native advisor's FIXME.
+        // dai_find_source_building walks the Defend_Bonus providers in
+        // ruleset order. A NULL type deliberately skips class requirements,
+        // matching the native advisor's FIXME. For a known attacker, the
+        // effect table decides whether the building would raise the city's
+        // DefendBonus against it (so Walls stop counting past size 6, or
+        // where the Great Wall already acts as Walls), instead of a private
+        // copy of each building's unit classes.
+        let current =
+            attacker.map(|kind| self.defend_bonus_against(city.owner, kind, city.x, city.y, None));
         [
             Building::CITY_WALLS,
             Building::COASTAL_DEFENSE,
@@ -405,11 +410,9 @@ impl Simulation {
         .into_iter()
         .find(|&building| {
             self.building_blocker(city, building).is_none()
-                && attacker.is_none_or(|kind| match building {
-                    Building::CITY_WALLS => !kind.is_aircraft() && !kind.is_naval(),
-                    Building::COASTAL_DEFENSE => kind.is_naval(),
-                    Building::SAM_BATTERY => kind.is_aircraft() && !kind.is_missile(),
-                    _ => false,
+                && attacker.zip(current).is_none_or(|(kind, current)| {
+                    self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
+                        > current
                 })
         })
     }
