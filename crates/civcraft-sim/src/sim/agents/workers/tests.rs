@@ -2,6 +2,7 @@
 
 use super::super::{Contamination, MOVE_FRAGMENTS, Pact, Resource, Tech, offset_native_by_map};
 use super::*;
+use crate::sim::HUMAN;
 
 mod helpers;
 
@@ -530,6 +531,55 @@ fn same_worker_task_preserves_goal_and_displaced_null_goal_is_not_recreated() {
     });
     game.run_worker_phase_with_requests(1, &mut requests);
     assert!(!game.goto_orders.has(id));
+}
+
+#[test]
+fn ai_controlled_viewer_slot_takes_request_goto_like_other_ai() {
+    // AD-6: headless runs make slot 0 AI-controlled. Its request-driven
+    // workers must follow the default-AI path (goto the request tile), not
+    // the interactive player's NULL-target autoworker path.
+    let request_goto = |game: &mut Simulation, owner: usize, x: i32| {
+        game.create_city(owner, x, 20);
+        game.tile_mut(x, 20).road = false;
+        let city = game.cities.last().unwrap().id;
+        let id = game.spawn_unit(owner, UnitKind::Worker, x, 20);
+        let mut requests = vec![WorkerRequest {
+            city,
+            destination: (x, 20),
+            activity: WorkKind::Road,
+            want: 1,
+        }];
+        game.run_worker_phase_with_requests(owner, &mut requests);
+        assert!(game.ai.memory.worker_tasks.contains(&id));
+        game.goto_orders.get(id)
+    };
+
+    let mut all_ai = game();
+    all_ai.enable_all_civilizations_as_ai();
+    assert_eq!(request_goto(&mut all_ai, HUMAN, 10), Some((10, 20)));
+    assert_eq!(request_goto(&mut all_ai, 1, 30), Some((30, 20)));
+
+    // The interactive viewer keeps native's human autoworker NULL target.
+    let mut interactive = game();
+    interactive.create_city(HUMAN, 10, 20);
+    interactive.tile_mut(10, 20).road = false;
+    let city = interactive.cities.last().unwrap().id;
+    let id = interactive.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+    interactive
+        .units
+        .iter_mut()
+        .find(|u| u.id == id)
+        .unwrap()
+        .automated = true;
+    let mut requests = vec![WorkerRequest {
+        city,
+        destination: (10, 20),
+        activity: WorkKind::Road,
+        want: 1,
+    }];
+    interactive.run_worker_phase_with_requests(HUMAN, &mut requests);
+    assert!(interactive.ai.memory.worker_tasks.contains(&id));
+    assert!(!interactive.goto_orders.has(id));
 }
 
 #[test]
