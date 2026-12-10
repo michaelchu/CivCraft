@@ -69,13 +69,11 @@ use spaceship::{SpaceRace, Spaceship};
 mod drive;
 #[cfg(any(test, feature = "scenarios"))]
 mod fixtures;
-mod research;
 #[cfg(test)]
 mod research_phase_tests;
 #[cfg(any(test, feature = "desktop"))]
 mod ui_review;
 pub use commands::Command;
-mod military_research;
 mod offense;
 #[cfg(test)]
 mod roster_actions_tests;
@@ -91,6 +89,7 @@ mod finance;
 mod military;
 mod mobility;
 mod politics;
+mod science;
 mod state;
 mod unit;
 mod urban;
@@ -128,6 +127,7 @@ pub use politics::religion;
 pub(in crate::sim) use politics::score;
 pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
+pub(in crate::sim) use science::research;
 pub(in crate::sim) use state::caches;
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;

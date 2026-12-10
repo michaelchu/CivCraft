@@ -11,7 +11,7 @@ use crate::rules::TechEra;
 use crate::rules::engine_rules::ResearchRulesetSettings;
 use crate::sim::action_rules::SimulationRequirementContext;
 
-pub(super) fn campaign_research_settings() -> &'static ResearchRulesetSettings {
+pub(in crate::sim) fn campaign_research_settings() -> &'static ResearchRulesetSettings {
     &ResearchRulesetSettings::CAMPAIGN
 }
 
@@ -118,11 +118,15 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn research_path(&self, owner: usize, goal: Tech) -> Vec<Tech> {
+    pub(in crate::sim) fn research_path(&self, owner: usize, goal: Tech) -> Vec<Tech> {
         self.shared_research_path(owner, goal).to_vec()
     }
 
-    pub(super) fn shared_research_path(&self, owner: usize, goal: Tech) -> std::sync::Arc<[Tech]> {
+    pub(in crate::sim) fn shared_research_path(
+        &self,
+        owner: usize,
+        goal: Tech,
+    ) -> std::sync::Arc<[Tech]> {
         self.trace.count_operation("research_path.calls", 1);
         if let Some(path) = self
             .caches
@@ -188,7 +192,7 @@ impl Simulation {
         path
     }
 
-    pub(super) fn research_target(&self, owner: usize) -> Tech {
+    pub(in crate::sim) fn research_target(&self, owner: usize) -> Tech {
         let goal = self.research_goal_for_target(owner);
         self.shared_research_path(owner, goal)
             .first()
@@ -203,7 +207,7 @@ impl Simulation {
     /// Select a new target when Freeciv would call choose_tech(). Goal steps
     /// take precedence; without one, choose_random_tech() reservoir-samples
     /// every currently researchable advance in source ID order.
-    pub(super) fn choose_research_target(&mut self, owner: usize) -> Tech {
+    pub(in crate::sim) fn choose_research_target(&mut self, owner: usize) -> Tech {
         let goal = self.research_goal_for_target(owner);
         if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
             return step;
@@ -237,7 +241,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn next_ai_research_target(&mut self, owner: usize) -> Tech {
+    pub(in crate::sim) fn next_ai_research_target(&mut self, owner: usize) -> Tech {
         self.select_ai_research(owner).0
     }
 
@@ -369,7 +373,7 @@ impl Simulation {
         (values, goals)
     }
 
-    pub(super) fn manage_ai_research(&mut self, owner: usize) {
+    pub(in crate::sim) fn manage_ai_research(&mut self, owner: usize) {
         if !self.players[owner].ai || owner == BARBARIANS {
             return;
         }
@@ -398,7 +402,7 @@ impl Simulation {
     /// cache session technology, government and embassies are treated as
     /// frozen, as `counter_defender_request` already does, so the sum is
     /// memoized per (owner, goal).
-    pub(super) fn research_path_cost(&self, owner: usize, goal: Tech) -> i32 {
+    pub(in crate::sim) fn research_path_cost(&self, owner: usize, goal: Tech) -> i32 {
         let key = (owner, goal.0);
         let cache_enabled = self.ai.advisor_cache.active();
         if cache_enabled && let Some(cost) = self.ai.advisor_cache.memos().research_path_cost(key) {
@@ -549,7 +553,12 @@ impl Simulation {
     /// Conquests research switching: forfeits accumulated bulbs (except
     /// `free_bulbs` overflow from a just-completed discovery) with no saved
     /// project carryover.
-    pub(super) fn choose_research_tech(&mut self, owner: usize, tech: Tech, free_bulbs: i32) {
+    pub(in crate::sim) fn choose_research_tech(
+        &mut self,
+        owner: usize,
+        tech: Tech,
+        free_bulbs: i32,
+    ) {
         if !self.tech_available(owner, tech) {
             return;
         }
@@ -568,7 +577,12 @@ impl Simulation {
         player.researching = tech;
     }
 
-    pub(super) fn apply_research_penalty(&mut self, owner: usize, tech: Tech, percent: i32) {
+    pub(in crate::sim) fn apply_research_penalty(
+        &mut self,
+        owner: usize,
+        tech: Tech,
+        percent: i32,
+    ) {
         let penalty = self.target_cost(owner, tech).saturating_mul(percent) / 100;
         self.players[owner].research = self.players[owner].research.saturating_sub(penalty);
         self.players[owner].researching_saved = None;
@@ -698,7 +712,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn grant_cheapest_advance(&mut self, owner: usize) {
+    pub(in crate::sim) fn grant_cheapest_advance(&mut self, owner: usize) {
         let available: Vec<_> = Tech::all()
             .filter(|&tech| self.tech_available(owner, tech))
             .collect();
@@ -733,7 +747,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn discover(&mut self, owner: usize, tech: Tech) {
+    pub(in crate::sim) fn discover(&mut self, owner: usize, tech: Tech) {
         self.discover_with_source(
             owner,
             tech,
@@ -742,7 +756,7 @@ impl Simulation {
         );
     }
 
-    pub(super) fn discover_with_source(
+    pub(in crate::sim) fn discover_with_source(
         &mut self,
         owner: usize,
         tech: Tech,

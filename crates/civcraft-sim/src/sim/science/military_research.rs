@@ -43,7 +43,7 @@ fn choose_counter(candidates: &[CounterCandidate], want: i32) -> Option<(Tech, i
 }
 
 impl Simulation {
-    pub(super) fn counter_defender_request(
+    pub(in crate::sim) fn counter_defender_request(
         &self,
         city: &City,
         attacker: UnitKind,
@@ -130,7 +130,7 @@ impl Simulation {
         goal.map(|(tech, halve)| (tech, if halve { want / 2 } else { want }))
     }
 
-    pub(super) fn counter_defender_tech_feedback(&self, city: &City) -> Vec<(Tech, f32)> {
+    pub(in crate::sim) fn counter_defender_tech_feedback(&self, city: &City) -> Vec<(Tech, f32)> {
         let mut feedback = Vec::new();
         let mut city_defender_types = None;
         let mut city_defend_bonuses = vec![None; UnitKind::count()];
@@ -153,7 +153,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn counter_defender_tech_wants(&self, city: &City) -> Vec<f32> {
+    pub(in crate::sim) fn counter_defender_tech_wants(&self, city: &City) -> Vec<f32> {
         let mut wants = vec![0.0_f32; Tech::storage_len()];
         for (tech, delta) in self.counter_defender_tech_feedback(city) {
             wants[tech.0] += delta;
@@ -186,9 +186,10 @@ mod tests {
 
     #[test]
     fn counter_selection_matches_literal_native_c_vectors() {
-        for line in include_str!("../../../../tests/fixtures/freeciv_counter_research_vectors.tsv")
-            .lines()
-            .filter(|line| !line.starts_with('#'))
+        for line in
+            include_str!("../../../../../tests/fixtures/freeciv_counter_research_vectors.tsv")
+                .lines()
+                .filter(|line| !line.starts_with('#'))
         {
             let x: Vec<i32> = line
                 .split_whitespace()
