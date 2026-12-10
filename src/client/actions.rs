@@ -37,6 +37,9 @@ pub(crate) enum UiAction {
     LaunchSpaceship,
     /// Sets the science, tax and luxury split from a rate slider.
     SetRates([i32; 3]),
+    /// A rate slider's track: the same order as `SetRates`, but it also follows
+    /// the pointer while the button is held (see `follows_held_pointer`).
+    DragRates([i32; 3]),
     Specialist(u32, usize, i32),
     CityGovernorPage,
     /// Opens the City Governor popup's list on a row, or shuts it.
@@ -208,6 +211,15 @@ pub(crate) enum UiAction {
     FortifyUnits(Vec<u32>),
 }
 
+impl UiAction {
+    /// Whether holding the mouse button over this control keeps repeating it.
+    /// Only a slider's track does, since it names a place rather than a step:
+    /// a plus or minus button held down would otherwise step every frame.
+    pub(super) fn follows_held_pointer(&self) -> bool {
+        matches!(self, UiAction::DragRates(_))
+    }
+}
+
 impl Game {
     /// The screen as it opens on `target`: at the table if they have an offer.
     pub(super) fn meeting_with(&self, target: Option<usize>) -> diplomacy_screen::DiplomacyState {
@@ -337,7 +349,7 @@ impl Game {
                 }
                 self.screens.overlay.close(Overlay::Menu);
             }
-            UiAction::SetRates(rates) => {
+            UiAction::SetRates(rates) | UiAction::DragRates(rates) => {
                 self.sim.apply(Command::SetRates(rates));
             }
             UiAction::CityGovernorPage => {
@@ -1138,5 +1150,17 @@ impl Game {
                 self.screens.religion.draft = None;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod rate_control_tests {
+    use super::UiAction;
+
+    #[test]
+    fn only_a_slider_track_follows_a_held_pointer() {
+        assert!(UiAction::DragRates([30, 60, 10]).follows_held_pointer());
+        // The plus and minus buttons step once per click, however long it is held.
+        assert!(!UiAction::SetRates([30, 60, 10]).follows_held_pointer());
     }
 }

@@ -288,7 +288,7 @@ impl Game {
                     19.0,
                 );
                 let rates = rebalanced_rates(view.rates, view.max_rate, index, tick * 10);
-                actions.push((hit, UiAction::SetRates(rates)));
+                actions.push((hit, UiAction::DragRates(rates)));
             }
         }
         draw_text("Government", origin.x + 560.0, origin.y + 190.0, 16.0, INK);

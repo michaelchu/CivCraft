@@ -607,7 +607,7 @@ impl Game {
         }
         if (pressed || dragging_slider)
             && let Some(action) = Self::ui_action_at(mouse, buttons)
-            && (pressed || matches!(action, UiAction::SetRates(_)))
+            && (pressed || action.follows_held_pointer())
         {
             self.perform_action(action);
         }
