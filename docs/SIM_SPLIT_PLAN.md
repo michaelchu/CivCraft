@@ -82,14 +82,26 @@ order differs by seed.
    client_views + ui_review + review), `io/` (save + trace + observation). Real moves, no
    `#[path]`; one folder per commit; `git mv` so history follows. Do it with no other sim
    branch open (a move conflicts with every edit to the moved file).
-3. **Extract the client layer as `civcraft-sim-client`** (new first crate cut, was
-   "optionally later"). It is a leaf: `client_api`, `client`, `client_views/`, `ui_review/`,
-   `review` and `presentation/views` (5.7k lines) are referenced from core only by
-   `sim.rs`, `raze.rs`, `presentation.rs`, `review.rs` and a few test modules, and nothing in
-   core needs them back. It needs core to expose the read/command surface the façade
-   already defines. It also lets the crate-wide `#![cfg_attr(not(feature = "desktop"),
-   allow(dead_code))]` in `lib.rs` go, since the desktop-only code leaves core (C2 tail).
-   Consumers keep `civcraft_sim::client` and `::review` as re-exports.
+3. **Extract the read/command client layer as `civcraft-sim-client`** (new first crate cut,
+   was "optionally later"). `client_api` + `client` (1.0k lines) and `client_views/` (4.1k)
+   are a leaf: core references them only from `sim.rs`, `raze.rs`, `presentation.rs` and a
+   few test modules, and nothing in core needs them back. They need only the read and
+   command surface the `civcraft_sim::client` façade already defines, plus
+   `presentation/views` (the combat-clip constants).
+   - **`ui_review/` (1.9k lines) stays in core by default.** It stages screenshots by
+     mutating private `Simulation` internals, so moving it would force `#[doc(hidden)]`
+     mutators onto core's public surface (the same trade as step 6). It already sits behind
+     the hidden `review` façade; keep it there unless step 5's visibility list shows the
+     mutator set is small.
+   - **No re-export from `civcraft-sim`.** `civcraft-sim-client` depends on `civcraft-sim`,
+     so `civcraft-sim` cannot re-export it (a Cargo cycle). Only the root crate and
+     `clippy.toml` use `civcraft_sim::client`/`::review` today (`src/lib.rs`,
+     `src/client/*`, six `clippy.toml` paths), so point them at `civcraft_sim_client`
+     directly. If a re-exporting name is wanted later, it needs the step 6 façade crate
+     above both.
+   - The crate-wide `#![cfg_attr(not(feature = "desktop"), allow(dead_code))]` in `lib.rs`
+     can go only for what leaves core. `ui_review` and the desktop-only presentation code
+     that stay behind keep a narrower `cfg_attr`; do not delete it blindly (C2 tail).
 4. **Group the narrow fields into owned sub-states, only where it pays.** The candidates
    are `Campaign` (world_seed, map_seed, civilization_count, game_rules), `Calendar`
    (year, year_0_hack, game_over, game_result), `HumanSide`, `Presentation` (visual_events,
@@ -155,5 +167,5 @@ order differs by seed.
 | --- | --- | --- |
 | A1 "steps 2–5" | 2 sub-states, 3 directories, 4 `WorldView`, 5 crates | 4 (optional), 2, 5, 6 |
 | A2 (flat directory sprawl) | 3 | 2 |
-| C1/C2 tail (`client_views`/`ui_review` in sim, `allow(dead_code)`) | "optional, later" | 3 |
+| C1/C2 tail (`client_views`/`ui_review` in sim, `allow(dead_code)`) | "optional, later" | 3 (`client_views` moves; `ui_review` stays unless cheap) |
 | D9 (`civcraft-sim` compile time) | 5 | 0 (measure), then 6 |
