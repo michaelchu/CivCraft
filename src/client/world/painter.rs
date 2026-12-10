@@ -834,7 +834,8 @@ mod tests {
         use crate::client::tileset::UnitArtAction::{Fortify, FortifyHold};
         use crate::sim::{ClientSimulation, Command, HUMAN, PresentationEventView, Simulation};
 
-        let mut sim = ClientSimulation::new(Simulation::new(crate::test_support::seeded_map()));
+        let mut sim =
+            ClientSimulation::from_simulation(Simulation::new(crate::test_support::seeded_map()));
         let id = sim
             .rendered_unit_views()
             .into_iter()

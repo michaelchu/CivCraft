@@ -869,7 +869,7 @@ mod tests {
     #[test]
     fn one_scenario_cannot_mutate_its_baseline_or_another_scenario() {
         let initial = Simulation::new(crate::test_support::seeded_map());
-        let sources = UiReviewSources::new(&ClientSimulation::new(initial.clone()));
+        let sources = UiReviewSources::new(&ClientSimulation::from_simulation(initial.clone()));
         let mut a = Game::from_simulation(initial.clone());
         let mut b = Game::from_simulation(initial);
         a.prepare_ui_review(scenes::CAMPAIGN_AFTER_TURN, &sources);
@@ -905,7 +905,7 @@ mod tests {
             42,
             crate::world::topology::MapWrap::X,
         ));
-        let sources = UiReviewSources::new(&ClientSimulation::new(initial.clone()));
+        let sources = UiReviewSources::new(&ClientSimulation::from_simulation(initial.clone()));
         let mut game = Game::from_simulation(initial);
         game.prepare_ui_review(scenes::WORLD, &sources);
         assert!((0..game.sim.map_wrap().height()).all(|y| {

@@ -314,7 +314,7 @@ impl Game {
             }
             // Keeps this session's settings.
             Outcome::Load(simulation) => {
-                self.replace_campaign(Self::from_simulation(*simulation));
+                self.replace_campaign(Self::from_client_simulation(*simulation));
                 self.notify("Campaign loaded.");
             }
             Outcome::Stay | Outcome::Close => {}

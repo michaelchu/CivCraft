@@ -50,7 +50,9 @@ impl Simulation {
             .count_operation("advisor.stable_invalidations", invalidated);
     }
 
-    pub fn cached_settlement_choice(
+    /// Writes the city's settlement-advice cache; scenarios reach it through
+    /// [`Drive`](crate::sim::drive::Drive), since it mutates campaign state.
+    pub(in crate::sim) fn cached_settlement_choice(
         &mut self,
         city: &City,
         wonder_city: Option<u32>,

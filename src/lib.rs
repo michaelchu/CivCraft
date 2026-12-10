@@ -30,8 +30,21 @@ use civcraft_rules as rules;
 use civcraft_rules::map_palette;
 #[cfg(feature = "desktop")]
 use civcraft_rules::world;
-#[cfg(feature = "desktop")]
+// The desktop crate reaches the simulation only through its client facade,
+// which does not export the campaign model `Simulation`.
+#[cfg(all(feature = "desktop", not(test)))]
 use civcraft_sim::client as sim;
+/// Tests also stage campaigns on the model itself, built through the scenario
+/// facade, and wrap them with `ClientSimulation::from_simulation`.
+#[cfg(all(test, feature = "desktop"))]
+mod sim {
+    #[allow(
+        clippy::wildcard_imports,
+        reason = "tests see the whole client facade under the same `sim` name"
+    )]
+    pub(crate) use civcraft_sim::client::*;
+    pub(crate) use civcraft_sim::scenario::Simulation;
+}
 #[cfg(feature = "desktop")]
 mod paths;
 #[cfg(feature = "desktop")]

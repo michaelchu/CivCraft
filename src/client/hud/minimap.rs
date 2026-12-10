@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn minimap_tints_owned_tiles() {
-        let mut sim = ClientSimulation::new(crate::sim::Simulation::new(
+        let mut sim = ClientSimulation::from_simulation(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
         sim.review_fixture().leader_army();
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn minimap_texture_preserves_staggered_tiles_and_horizontal_seam() {
-        let mut sim = ClientSimulation::new(crate::sim::Simulation::new(
+        let mut sim = ClientSimulation::from_simulation(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
         sim.review_fixture().reveal_all_tiles();

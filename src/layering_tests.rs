@@ -10,6 +10,11 @@
 //! `#[cfg(test)]` and test files are skipped, so tests may reach across layers
 //! for fixtures. The scan does not follow relative `super::` paths out of a
 //! top-level module.
+//!
+//! The simulation crate's facades get their own checks: other crates may name
+//! `civcraft_sim` only through the facade `SIM_FACADES` gives their crate
+//! (tests may also use the hidden `review` fixtures), and production desktop
+//! code may not name the campaign model `Simulation` at all.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -596,4 +601,225 @@ const NOT_CODE: &str = "crate::world::InAString";
     assert_eq!(declared_module("    pub mod x;").as_deref(), Some("x"));
     assert_eq!(declared_module("mod y;").as_deref(), Some("y"));
     assert_eq!(declared_module("use crate::x;"), None);
+}
+
+/// The `civcraft_sim` facades each crate's production code may import. A crate
+/// without an entry may not name `civcraft_sim` at all. The keys are crate
+/// directories; `civcraft` is the root crate. `civcraft-sim` itself is exempt.
+const SIM_FACADES: &[(&str, &[&str])] = &[
+    ("civcraft", &["client"]),
+    ("civcraft-headless", &["scenario"]),
+    ("civcraft-scenarios", &["scenario"]),
+];
+
+/// Test code may also stage campaigns: through the scenario facade's model
+/// and fixtures, or through the hidden desktop `review` fixtures.
+const SIM_TEST_FACADES: &[&str] = &["client", "review", "scenario"];
+
+/// The crate directory a source root belongs to (`civcraft` for the root crate).
+fn crate_name(src_root: &Path) -> String {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crate_dir = src_root.parent().unwrap();
+    if crate_dir == manifest {
+        "civcraft".to_owned()
+    } else {
+        crate_dir
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
+/// Whether the character before or after a match continues an identifier.
+fn continues_identifier(c: Option<char>) -> bool {
+    c.is_some_and(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// The first path segment after each `civcraft_sim` in `text`: `client` for
+/// `civcraft_sim::client::X`, one per entry of a `civcraft_sim::{a, b}` group.
+/// A leading `::` counts too. Naming the crate root itself (an alias such as
+/// `use civcraft_sim as s;`, a glob, or a bare `civcraft_sim`) yields `""`.
+fn sim_facades_named(text: &str) -> Vec<String> {
+    const CRATE: &str = "civcraft_sim";
+    let mut found = Vec::new();
+    for (at, _) in text.match_indices(CRATE) {
+        let rest = &text[at + CRATE.len()..];
+        if continues_identifier(text[..at].chars().next_back())
+            || continues_identifier(rest.chars().next())
+        {
+            continue;
+        }
+        let Some(path) = rest.trim_start().strip_prefix("::") else {
+            found.push(String::new());
+            continue;
+        };
+        let path = path.trim_start();
+        if let Some(group) = path.strip_prefix('{') {
+            let mut depth = 0;
+            let mut start = 0;
+            for (k, c) in group.char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' if depth == 0 => {
+                        found.push(leading_identifier(&group[start..k]));
+                        break;
+                    }
+                    '}' => depth -= 1,
+                    ',' if depth == 0 => {
+                        found.push(leading_identifier(&group[start..k]));
+                        start = k + 1;
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            found.push(leading_identifier(path));
+        }
+    }
+    found
+}
+
+/// Each `civcraft_sim` path outside the simulation crate that skips the
+/// facade allowed there, as `crate: file -> civcraft_sim::segment`.
+fn sim_facade_violations() -> Vec<String> {
+    let mut violations = Vec::new();
+    for root in workspace_roots() {
+        let name = crate_name(&root);
+        if name == "civcraft-sim" {
+            continue;
+        }
+        let production: &[&str] = SIM_FACADES
+            .iter()
+            .find(|(crate_dir, _)| *crate_dir == name)
+            .map_or(&[], |(_, facades)| facades);
+        let mut files = Vec::new();
+        rust_files(&root, &mut files);
+        files.sort();
+        for path in files {
+            let relative = path.strip_prefix(&root).unwrap();
+            let raw = fs::read_to_string(&path).unwrap();
+            let mut checks = vec![(blank_literals(&raw), SIM_TEST_FACADES, "test")];
+            if !test_only_file(relative) {
+                checks.push((production_text(&raw), production, "production"));
+            }
+            for (text, allowed, kind) in checks {
+                for segment in sim_facades_named(&text) {
+                    if !allowed.contains(&segment.as_str()) {
+                        let segment = if segment.is_empty() {
+                            "<crate root>"
+                        } else {
+                            &segment
+                        };
+                        violations.push(format!(
+                            "{name}: {} ({kind} code) -> civcraft_sim::{segment}",
+                            relative.display()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    violations.dedup();
+    violations
+}
+
+#[test]
+fn other_crates_reach_the_simulation_only_through_its_facades() {
+    let violations = sim_facade_violations();
+    assert!(
+        violations.is_empty(),
+        "paths into civcraft_sim that bypass the facade allowed for their crate \
+         (production: SIM_FACADES; tests may also use {SIM_TEST_FACADES:?}):\n  {}",
+        violations.join("\n  ")
+    );
+}
+
+/// Whether the token `word` appears as a whole identifier in `text`.
+fn names_identifier(text: &str, word: &str) -> bool {
+    text.match_indices(word).any(|(at, _)| {
+        !continues_identifier(text[..at].chars().next_back())
+            && !continues_identifier(text[at + word.len()..].chars().next())
+    })
+}
+
+/// Files compiled only for tests: `tests` modules and the top-level
+/// test-only modules (`test_support`, `*_tests`) declared in `lib.rs`.
+fn test_only_file(relative: &Path) -> bool {
+    let stem = relative.file_stem().unwrap_or_default().to_string_lossy();
+    is_test_file(relative) || stem == "test_support" || stem.ends_with("_tests")
+}
+
+#[test]
+fn desktop_production_code_does_not_name_the_campaign_model() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&root, &mut files);
+    files.sort();
+    let offenders: Vec<String> = files
+        .iter()
+        .filter(|path| !test_only_file(path.strip_prefix(&root).unwrap()))
+        .filter(|path| {
+            names_identifier(
+                &production_text(&fs::read_to_string(path).unwrap()),
+                "Simulation",
+            )
+        })
+        .map(|path| path.strip_prefix(&root).unwrap().display().to_string())
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "production desktop code names `Simulation`; construct, load and save \
+         campaigns through `ClientSimulation` instead: {offenders:?}"
+    );
+}
+
+#[test]
+fn the_facade_scanner_reads_what_it_claims_to() {
+    let text = production_text(
+        r#"
+use civcraft_sim::client as sim;
+use ::civcraft_sim::scenario::Simulation;
+use civcraft_sim::{client::Command, review::ReviewFixture};
+use civcraft_sim as everything;
+use civcraft_sim::*;
+use civcraft_sim_other::Thing;
+#[cfg(test)]
+use civcraft_sim::review::Hidden;
+// civcraft_sim::InAComment
+const NOT_CODE: &str = "civcraft_sim::InAString";
+fn f(sim: &ClientSimulation) -> Simulation { todo!() }
+"#,
+    );
+    assert_eq!(
+        sim_facades_named(&text),
+        ["client", "scenario", "client", "review", "", ""]
+    );
+    assert!(names_identifier(&text, "Simulation"));
+    assert!(!names_identifier(
+        "fn f(_: &ClientSimulation) {}",
+        "Simulation"
+    ));
+    assert!(!names_identifier("struct SimulationState;", "Simulation"));
+    assert!(test_only_file(Path::new("layering_tests.rs")));
+    assert!(test_only_file(Path::new("client/world/tests.rs")));
+    assert!(!test_only_file(Path::new("client/saves.rs")));
+}
+
+/// `clippy.toml` keeps the review fixtures out of production desktop code,
+/// but its entries use `allow-invalid = true` (headless builds lack them), so
+/// renaming a fixture would silently disable the guard. Naming the guarded
+/// paths here makes such a rename fail to compile: update `clippy.toml` with it.
+#[cfg(feature = "desktop")]
+#[test]
+fn clippy_review_fixture_guard_paths_exist() {
+    let guarded = [
+        std::any::type_name::<civcraft_sim::review::ReviewFixture<'static>>(),
+        std::any::type_name::<civcraft_sim::review::ReviewState<'static>>(),
+    ];
+    assert!(guarded.iter().all(|name| name.contains("Review")));
+    let _ = civcraft_sim::client::ClientSimulation::review_fixture;
+    let _ = civcraft_sim::client::ClientSimulation::review_state;
+    let _ = civcraft_sim::client::ClientSimulation::fork_for_review;
+    let _ = civcraft_sim::client::ClientSimulation::review_simulation;
 }

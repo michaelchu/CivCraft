@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn stack_buttons_gather_the_units_free_to_march() {
-        let mut sim = ClientSimulation::new(crate::sim::Simulation::new(
+        let mut sim = ClientSimulation::from_simulation(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
         let first = sim.selectable_unit_ids_view().next().unwrap();

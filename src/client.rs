@@ -248,12 +248,14 @@ impl Game {
         Self::from_simulation(sim)
     }
 
-    /// Restores client state around a loaded simulation.
+    /// Creates client state around a campaign a test staged on the model.
+    #[cfg(test)]
     pub(crate) fn from_simulation(sim: crate::sim::Simulation) -> Self {
-        Self::from_client_simulation(ClientSimulation::new(sim))
+        Self::from_client_simulation(ClientSimulation::from_simulation(sim))
     }
 
-    pub(super) fn from_client_simulation(sim: ClientSimulation) -> Self {
+    /// Creates client state around a new or loaded campaign.
+    pub(crate) fn from_client_simulation(sim: ClientSimulation) -> Self {
         let (selected_unit, position) = sim.initial_client_focus_view();
         let seen_election = sim.last_election().map(|election| election.turn);
         let position = position.unwrap_or((0, 0));

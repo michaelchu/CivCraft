@@ -1,7 +1,7 @@
 //! Application entry point and runtime coordinator for CivCraft.
 //!
 //! Startup parses command-line options, chooses the map topology and
-//! tileset, then either creates a new [`sim::Simulation`] or restores one from
+//! tileset, then either creates a new [`sim::ClientSimulation`] or restores one from
 //! a campaign save. The same frame loop serves interactive play, screenshots,
 //! and UI review captures; automated modes disable ordinary
 //! input and autosaving so a run has reproducible side effects.
@@ -161,13 +161,14 @@ pub async fn run_desktop() {
     }
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
-        let simulation = sim::Simulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
-            eprintln!("Could not load campaign. {error}");
-            std::process::exit(1);
-        });
-        Game::from_simulation(simulation)
+        let simulation =
+            sim::ClientSimulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
+                eprintln!("Could not load campaign. {error}");
+                std::process::exit(1);
+            });
+        Game::from_client_simulation(simulation)
     } else if automated || named_world {
-        Game::from_simulation(sim::Simulation::new(world.generate(seed)))
+        Game::from_client_simulation(sim::ClientSimulation::new(world.generate(seed)))
     } else {
         let choice = client::title_screen(&asset_context, seed, &mut preferences)
             .await
@@ -179,13 +180,13 @@ pub async fn run_desktop() {
             client::TitleChoice::Exit => return,
             client::TitleChoice::Load(simulation) => {
                 loaded = true;
-                Game::from_simulation(*simulation)
+                Game::from_client_simulation(*simulation)
             }
             client::TitleChoice::New(chosen) => {
                 remember_world(&chosen);
                 world = chosen.world;
                 let map = world.generate(chosen.seed);
-                Game::from_simulation(sim::Simulation::new_chosen(
+                Game::from_client_simulation(sim::ClientSimulation::new_chosen(
                     map,
                     &chosen.roster,
                     chosen.rules,
@@ -295,8 +296,8 @@ pub async fn run_desktop() {
                         remember_world(&chosen);
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
-                            sim::Simulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        game.replace_campaign(Game::from_simulation(simulation));
+                            sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
+                        game.replace_campaign(Game::from_client_simulation(simulation));
                         buttons.clear();
                     }
                     // Backing out of the setup screens keeps this game.
@@ -313,14 +314,14 @@ pub async fn run_desktop() {
                 {
                     Ok(client::TitleChoice::Exit) => return,
                     Ok(client::TitleChoice::Load(simulation)) => {
-                        game.replace_campaign(Game::from_simulation(*simulation));
+                        game.replace_campaign(Game::from_client_simulation(*simulation));
                     }
                     Ok(client::TitleChoice::New(chosen)) => {
                         remember_world(&chosen);
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
-                            sim::Simulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        game.replace_campaign(Game::from_simulation(simulation));
+                            sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
+                        game.replace_campaign(Game::from_client_simulation(simulation));
                     }
                     Err(error) => {
                         game.notify_important(format!("Could not open the main menu. {error}"));

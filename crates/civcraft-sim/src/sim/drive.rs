@@ -10,7 +10,7 @@ use super::advisors::AiBuildChoice;
 use super::{Pact, Simulation, TreatyOffer, lifecycle};
 use crate::{
     rules::Tech,
-    sim::{MoveResult, Unit},
+    sim::{City, MoveResult, Unit},
 };
 
 pub trait Drive {
@@ -28,6 +28,12 @@ pub trait Drive {
     fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(u32, i32)]);
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool;
     fn capture_city_if_needed(&mut self, unit_id: u32, x: i32, y: i32);
+    /// The AI's settlement advice for `city`, refreshing its advice cache.
+    fn cached_settlement_choice(
+        &mut self,
+        city: &City,
+        wonder_city: Option<u32>,
+    ) -> Option<AiBuildChoice>;
     fn declare_ai_war_now(&mut self, owner: usize, target: usize);
     fn disband_unit(&mut self, id: u32, city_id: Option<u32>) -> bool;
     fn execute_offer(&mut self, a: usize, b: usize, offer: &TreatyOffer) -> bool;
@@ -96,6 +102,13 @@ impl Drive for Simulation {
     }
     fn capture_city_if_needed(&mut self, unit_id: u32, x: i32, y: i32) {
         Simulation::capture_city_if_needed(self, unit_id, x, y)
+    }
+    fn cached_settlement_choice(
+        &mut self,
+        city: &City,
+        wonder_city: Option<u32>,
+    ) -> Option<AiBuildChoice> {
+        Simulation::cached_settlement_choice(self, city, wonder_city)
     }
     fn declare_ai_war_now(&mut self, owner: usize, target: usize) {
         Simulation::declare_ai_war_now(self, owner, target)
@@ -179,5 +192,42 @@ impl Drive for Simulation {
     /// Moves along Civ III's eight-direction grid.
     fn try_move_unit(&mut self, unit_id: u32, direction: usize) -> MoveResult {
         Simulation::try_move_unit(self, unit_id, direction)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Drive;
+    use crate::sim::{Government, Simulation, fixtures::WorldBuilder};
+
+    /// B2: the settlement-advice mutator is reached through `Drive` (it is
+    /// `pub(in crate::sim)` on `Simulation`), and calling it fills the city's
+    /// advice cache exactly as the AI's own production pass does.
+    #[test]
+    fn drive_cached_settlement_choice_fills_the_advice_cache() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let mut world = WorldBuilder::new(&mut game);
+        world.clear_units_and_cities();
+        world.fertile_tiles(Some(1), Some(1));
+        world.government_state(1, Government::DESPOTISM);
+        let city_id = world.founding_city(1, (10, 24));
+        world.city_population(city_id, 4, Some([0; 3]));
+        Drive::reconcile_city_workers(&mut game);
+        let city = game.cities()[0].clone();
+        assert_eq!(city.settlement_advice_cache().1, None);
+
+        let choice = Drive::cached_settlement_choice(&mut game, &city, None);
+        assert!(choice.is_some(), "a young empire wants another city");
+        let (next, cached) = game.cities()[0].settlement_advice_cache();
+        assert!(next > game.turn, "the advice is cached for later turns");
+        assert_eq!(
+            cached.map(|(production, _)| production),
+            choice.map(|choice| choice.production)
+        );
+        let again = Drive::cached_settlement_choice(&mut game, &city, None);
+        assert_eq!(
+            again.map(|choice| choice.want),
+            choice.map(|choice| choice.want)
+        );
     }
 }

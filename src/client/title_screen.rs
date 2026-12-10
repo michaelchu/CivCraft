@@ -58,7 +58,7 @@ fn available(entry: Entry, has_save: bool, has_world: bool) -> bool {
 /// What the player picked; `Exit` leaves the program.
 pub(crate) enum TitleChoice {
     New(NewGame),
-    Load(Box<crate::sim::Simulation>),
+    Load(Box<crate::sim::ClientSimulation>),
     Exit,
 }
 
