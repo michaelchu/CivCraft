@@ -91,4 +91,83 @@ mod tests {
         assert_eq!(sim.is_ai_controlled(BARBARIANS), !ai);
         assert_eq!(sim.is_human_controlled(BARBARIANS), ai);
     }
+
+    /// Ratchet: new sim code should pick a named seat predicate instead of
+    /// comparing an owner with `HUMAN`. Lower the ceiling as sites migrate;
+    /// never raise it. See the AD-6 note in docs/ARCHITECTURE_REVIEW_2026-12-10.md.
+    const HUMAN_COMPARISON_CEILING: usize = 69;
+
+    #[test]
+    fn owner_comparisons_with_human_do_not_grow() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![root.join("sim.rs")];
+        let mut dirs = vec![root.join("sim")];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                if path.is_dir() {
+                    if name != "tests" && name != "fixtures" {
+                        dirs.push(path);
+                    }
+                } else if name.ends_with(".rs")
+                    && name != "tests.rs"
+                    && !name.ends_with("_tests.rs")
+                {
+                    files.push(path);
+                }
+            }
+        }
+        let mut found = Vec::new();
+        for path in files {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<_> = text.lines().collect();
+            for (index, line) in lines.iter().enumerate() {
+                let trimmed = line.trim();
+                // Stop at a trailing inline test module (`mod name {`, not
+                // an out-of-line `mod name;` declaration).
+                if trimmed == "#[cfg(test)]"
+                    && lines.get(index + 1).is_some_and(|next| {
+                        let next = next.trim();
+                        (next.starts_with("mod ") || next.starts_with("pub(crate) mod "))
+                            && next.ends_with('{')
+                    })
+                {
+                    break;
+                }
+                // The initial seat assignment in Simulation::new is allowed.
+                if trimmed.starts_with("//") || trimmed == "ai: i != HUMAN," {
+                    continue;
+                }
+                let compact: String = trimmed.split_whitespace().collect();
+                let hits = ["==HUMAN", "!=HUMAN", "HUMAN==", "HUMAN!="]
+                    .iter()
+                    .map(|needle| {
+                        compact
+                            .match_indices(needle)
+                            .filter(|(at, m)| {
+                                // Whole identifier only (not e.g. HUMAN_X or X_HUMAN).
+                                let ident = |c: char| c.is_alphanumeric() || c == '_';
+                                if m.starts_with('H') {
+                                    !compact[..*at].ends_with(ident)
+                                } else {
+                                    !compact[at + m.len()..].starts_with(ident)
+                                }
+                            })
+                            .count()
+                    })
+                    .sum::<usize>();
+                if hits > 0 {
+                    found.push(format!("{}:{}", path.display(), index + 1));
+                }
+            }
+        }
+        assert!(
+            found.len() <= HUMAN_COMPARISON_CEILING,
+            "{} lines compare an owner with HUMAN (ceiling {HUMAN_COMPARISON_CEILING}); \
+             use is_viewer / is_interactive_viewer / is_human_controlled instead:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
 }
