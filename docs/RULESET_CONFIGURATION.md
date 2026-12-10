@@ -121,7 +121,7 @@ identities and artwork mappings stay in their existing Rust adapters, and city
 economy and resource yield overrides live directly in `src/rules/native/`.
 
 Government definitions, prerequisites, and unit-support rules live directly in Rust
-(`src/rules/native/` and `src/sim/government.rs`), while `src/rules/engine_rules/effect_table.rs`
+(`src/rules/native/` and `src/sim/politics/government.rs`), while `src/rules/engine_rules/effect_table.rs`
 supplies the rate cap, empire size, and civil-war chance for every campaign
 government. Diplomacy policy parameters live directly in `src/rules/policies.rs`.
 

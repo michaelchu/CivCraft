@@ -52,9 +52,9 @@ victory conditions retain their existing rules.
 
 ## Ownership and integration
 
-- `sim/diplomacy/vassalage` owns directional agreements, independence, AI
+- `sim/politics/diplomacy/vassalage` owns directional agreements, independence, AI
   evaluation, configured thresholds and its save extension.
-- `sim/diplomacy/transitions` computes group changes before mutation. Native
+- `sim/politics/diplomacy/transitions` computes group changes before mutation. Native
   pact transitions remain in `pacts`; mandatory changes use its raw writer.
 - `TreatyOffer` carries the explicit master and agreement type. `offers`
   validates the complete settlement before executing it.

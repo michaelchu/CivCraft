@@ -189,10 +189,10 @@ history, and national declarations/policies/change turns. This is distinct from
 city culture and government. City ownership changes retain beliefs; city removal
 clears only its local religion record. Holy-city history remains after razing.
 
-`sim/religion/spread.rs` snapshots existing influence, city positions and route
+`sim/politics/religion/spread.rs` snapshots existing influence, city positions and route
 adjacency, computes bounded pressure, and commits results once per completed
 turn before diplomacy advances. Its indexes and attribution are temporary and
-are not saved. AI choices live in `sim/religion/ai.rs`. Public UI queries expose
+are not saved. AI choices live in `sim/politics/religion/ai.rs`. Public UI queries expose
 own-city shares and contacted civilizations' declared faith; headless religion
 snapshots deliberately expose full simulation state for diagnostics.
 

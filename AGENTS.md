@@ -110,7 +110,7 @@ upkeep is the practical limit on wide culture play. Headless reports include per
 
 The owner confirmed on 2026-11-18 that the existing custom espionage system is
 intentional and must be preserved. Its player-to-player embassy/Spy assets,
-mission costs, risk tiers and AI use remain in `crates/civcraft-sim/src/sim/diplomacy/espionage.rs`.
+mission costs, risk tiers and AI use remain in `crates/civcraft-sim/src/sim/politics/diplomacy/espionage.rs`.
 Propaganda (city incitement) pricing also counts the target city's buildings
 (wonders at double weight, Palace excluded) so a small wonder city is not
 cheap; this was added after a balance review and is covered by
@@ -243,8 +243,8 @@ Repeated unmet decisions compact in lean mode and remain complete in verbose.
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
 The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
-lacked. They live in `crates/civcraft-sim/src/sim/diplomacy/clauses.rs` (valuation, validation,
-execution) and `crates/civcraft-sim/src/sim/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
+lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (valuation, validation,
+execution) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
 Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
@@ -404,7 +404,7 @@ missiles retain their existing rules. AI counter-air production (`SAM_BATTERY`,
 threats (visible aircraft or recent air raids/interceptions), never omniscient
 fog peeking. Validate with `air-counter-defense` (6 turns), its parallel
 control `air-counter-defense-control` (6 turns), and `air-warfare` (10 turns)
-at seeds 42, 7 and 99, plus source-adjacent tests in `crates/civcraft-sim/src/sim/aviation/tests.rs`.
+at seeds 42, 7 and 99, plus source-adjacent tests in `crates/civcraft-sim/src/sim/mobility/aviation/tests.rs`.
 
 ### Recorded exception: nuclear weapons & fallout (Civ III Conquests)
 
@@ -425,7 +425,7 @@ floored at 1 HP). `SDI_DEFENSE` is an empire-wide Small Wonder that intercepts
 enemy nuclear strikes targeting any city, tile, or unit of its owner inside the
 3×3 blast zone with a 75% chance against ICBMs and 37.5% (75% detection with
 50% tactical evasion) against Tactical Nukes. Validate with `nuclear-warfare`
-(3 turns at seeds 42, 7 and 99) and the tests in `crates/civcraft-sim/src/sim/nuclear.rs`.
+(3 turns at seeds 42, 7 and 99) and the tests in `crates/civcraft-sim/src/sim/military/nuclear.rs`.
 
 ### Recorded exception: Civ III precedence for unit, building, technology and government rules
 
@@ -435,7 +435,7 @@ the conflict toward Civ III, and asks the owner when the Civ III behavior is
 unclear. City capture is the first applied case: a land unit with attack above
 zero, or an Army, can capture a city. Zero-attack bombard units (Catapult,
 Cannon, Artillery) and Helicopters cannot. This is defined once in
-`UnitRule::can_occupy_city` (`crates/civcraft-sim/src/sim/unit_rules.rs`) and read by the
+`UnitRule::can_occupy_city` (`crates/civcraft-sim/src/sim/unit/unit_rules.rs`) and read by the
 movement table, the `CanOccupyCity` class flag and `UnitKind::can_occupy_city`.
 Fortifying follows the same rule: only land units fortify, so ships and
 aircraft get neither the Fortify order nor the fortified/city-fortified defense
@@ -484,7 +484,7 @@ The Pentagon era gate and culture rates are owner-authorized deviations.
 War weariness follows Civ III too (owner-directed 2026-11-23): the Conquests GOVT
 rating (Republic and Feudalism 1, Democracy 2, others 0) lives in
 `NativeGovernment::war_weariness`. A war records its start turn and declarer on
-the diplomatic `Relation`; `crates/civcraft-sim/src/sim/war_weariness.rs` turns the rating into
+the diplomatic `Relation`; `crates/civcraft-sim/src/sim/military/war_weariness.rs` turns the rating into
 unhappy citizens after the final mood stage, so luxury and Make_Content effects
 cannot offset it (No_Unhappy can). Police Stations and Universal Suffrage each
 remove half. The Pedia gives no numbers, so the grace periods, per-turn rates
@@ -502,7 +502,7 @@ irrigation/mine/road bonuses, defense bonus, movement cost and city founding
 come from the 14 `TERR` records of `conquests.biq`, held in
 `rules::civ3_terrain` and checked against
 `tests/fixtures/civ3_terrain_records.json`. `Terrain` methods, city tile
-output (`crates/civcraft-sim/src/sim/economy/ruleset.rs`), `MovementRules` and the `CanMine`/
+output (`crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`), `MovementRules` and the `CanMine`/
 `CanIrrigate` requirements all read that one table; a worker may build only
 an improvement that adds output. Grassland with Shield is Grassland plus one
 shield (Conquests Civilopedia mine table). Lake uses the Coast record.
@@ -526,7 +526,7 @@ A struck city loses a third of its citizens (never its last) and survives, and
 takes no pollution or unit losses. The Conquests Civilopedia gives the smoke
 warning and the lava pollution; the period comes from owner-supplied community
 notes; the percentages and damage limits are design choices. The AI does not
-avoid volcanoes. Rules and tests live in `crates/civcraft-sim/src/sim/volcanoes.rs`.
+avoid volcanoes. Rules and tests live in `crates/civcraft-sim/src/sim/environment/volcanoes.rs`.
 
 ## Comparison source checkout
 

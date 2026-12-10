@@ -15,7 +15,7 @@ Status: implemented. Date: 2026-11-17.
 
 CivCraft's catalog already has a Civ III `Leader` unit, but nothing creates
 it in play and its one behavior is a stub: the "Help Wonder" action in
-`src/sim/leaders.rs` sets a city's stock to the item's cost for any building.
+`src/sim/agents/leaders.rs` sets a city's stock to the item's cost for any building.
 Worse, the Leader is buildable from the city screen at 0 shields (see goal
 4), so a player can build one every turn and complete any wonder for free.
 The project owner wants the Civ III mechanic instead: a rare **Great Leader**
@@ -27,8 +27,8 @@ wonder around, and AI civs benefit from them the same way players do.
 **Correction made during planning:** an earlier draft said the Leader is
 Freeciv's regicide (`GameLoss`) unit and that the AI hunts it. That was wrong.
 `freeciv_unit_type_flag(UnitKind::Leader, "GameLoss")` is asserted false, no
-unit in the installed roster carries `GameLoss`, `src/sim/ai/hunter.rs` is the
-AI's general hunter role, and `leader_paths` in `src/sim/leaders.rs` is general
+unit in the installed roster carries `GameLoss`, `src/sim/agents/ai/hunter.rs` is the
+AI's general hunter role, and `leader_paths` in `src/sim/agents/leaders.rs` is general
 AI path-finding used by exploration. None of that is Leader-specific, so none
 of it is removed by this work.
 
@@ -182,11 +182,11 @@ of it is removed by this work.
 
 Changes:
 - `Leader` gets the no-build flag (derived in
-  `src/sim/unit_rules.rs`, near `F::NoBuild`) and is no longer
+  `src/sim/unit/unit_rules.rs`, near `F::NoBuild`) and is no longer
   capturable (it currently is, because the capturable rule is attack 0 and
   defense 0). Its veteran status stays "no veterancy" so it never rolls for a
   Leader itself.
-- `help_wonder` / `can_help_wonder` in `src/sim/leaders.rs` are replaced by
+- `help_wonder` / `can_help_wonder` in `src/sim/agents/leaders.rs` are replaced by
   the validated completion command described above; the client's "Help
   wonder" button and `Command::HelpWonder` are renamed or reused for it.
 - New: creation hook in the combat/promotion code, the `created_leader` unit
@@ -195,8 +195,8 @@ Changes:
   exceptions.
 
 Does not change (checked, not Leader-specific):
-- `src/sim/ai/hunter.rs`: the AI's general hunter role.
-- `leader_paths` and `ai_movement_cost_order` in `src/sim/leaders.rs`:
+- `src/sim/agents/ai/hunter.rs`: the AI's general hunter role.
+- `leader_paths` and `ai_movement_cost_order` in `src/sim/agents/leaders.rs`:
   general AI path-finding used by exploration. The module name is misleading;
   renaming it is a possible follow-up, not part of this work.
 - The generic `GameLoss` support (`offense.rs`, `advisors/advisor_defenders.rs`,
