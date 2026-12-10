@@ -349,6 +349,58 @@ mod tests {
     }
 
     #[test]
+    fn tiles_worked_by_a_neighbor_leave_the_workable_area() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.create_city(HUMAN, 20, 24);
+        let city_id = sim.cities.last().unwrap().id;
+        sim.create_city(HUMAN, 22, 24);
+        let neighbor_id = sim.cities.last().unwrap().id;
+        let city = sim.city_by_id(city_id).unwrap();
+        let neighbor = sim.city_by_id(neighbor_id).unwrap();
+        let shared: Vec<_> = sim
+            .map_city_radius(city)
+            .map(|(_, _, x, y)| (x, y))
+            .filter(|&pos| {
+                pos != (20, 24)
+                    && pos != (22, 24)
+                    && sim
+                        .map_city_radius(neighbor)
+                        .any(|(_, _, x, y)| (x, y) == pos)
+            })
+            .take(2)
+            .collect();
+        assert_eq!(shared.len(), 2, "the two cities' radii should overlap");
+        for &(x, y) in &shared {
+            let tile = sim.tile_mut(x, y);
+            tile.terrain = Terrain::Plains;
+            tile.owner = Some(HUMAN);
+            tile.seen = true;
+            tile.visible = true;
+        }
+        for city in &mut sim.cities {
+            city.worked_tiles.retain(|pos| !shared.contains(pos));
+        }
+        sim.cities
+            .iter_mut()
+            .find(|city| city.id == neighbor_id)
+            .unwrap()
+            .worked_tiles
+            .push(shared[0]);
+        let view = sim.city_manager_view(city_id).unwrap();
+        let tile = |pos: (i32, i32)| {
+            view.map_tiles
+                .iter()
+                .find(|tile| (tile.x, tile.y) == pos)
+                .unwrap()
+        };
+        assert!(tile(shared[0]).worked_elsewhere);
+        assert!(!tile(shared[0]).workable);
+        assert!(!tile(shared[1]).worked_elsewhere);
+        assert!(tile(shared[1]).workable);
+        assert!(tile((20, 24)).workable);
+    }
+
+    #[test]
     fn city_map_labels_use_the_worked_tile_rules() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.create_city(HUMAN, 20, 24);

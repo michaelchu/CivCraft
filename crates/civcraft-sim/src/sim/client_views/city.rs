@@ -88,8 +88,11 @@ pub struct CityMapTileView {
     pub seen: bool,
     pub worked: bool,
     /// Inside the city's workable area: its own tile, a worked tile, or a
-    /// tile of the owner's territory without another city on it.
+    /// tile the city could put a citizen on right now.
     pub workable: bool,
+    /// Another city is working this tile; Civ III shades it and draws a dark
+    /// border, and it lies outside the workable area until that city frees it.
+    pub worked_elsewhere: bool,
     pub can_assign: bool,
     pub yields: (i32, i32, i32),
 }
@@ -164,44 +167,47 @@ impl Simulation {
                 }
             })
             .collect();
-        let city_map_tiles = self
-            .map_city_radius(city)
-            .map(|(dx, dy, x, y)| {
-                let tile = self.human_known_tile(x, y);
-                let is_city = (dx, dy) == (0, 0);
-                let worked = city.worked_tiles.contains(&(x, y));
-                CityMapTileView {
-                    dx,
-                    dy,
-                    x,
-                    y,
-                    is_city,
-                    seen: tile.is_some(),
-                    worked,
-                    workable: is_city
-                        || worked
-                        || (tile.is_some()
-                            && self.tile(x, y).owner == Some(city.owner)
-                            && !self.any_city_at_cached(x, y)),
-                    can_assign: !governor.active
-                        && !is_city
-                        && (worked
-                            || (city.total_specialists() > 0
-                                && self.can_assign_city_tile(city, x, y))),
-                    yields: tile.map_or((0, 0, 0), |tile| {
-                        self.ruleset_city_tile_yields(
-                            city,
-                            (x, y),
-                            tile,
-                            is_city,
-                            self.base_city_celebrating(city),
-                            None,
-                            self.players[city.owner].government,
-                        )
-                    }),
-                }
-            })
-            .collect();
+        let city_map_tiles =
+            self.map_city_radius(city)
+                .map(|(dx, dy, x, y)| {
+                    let tile = self.human_known_tile(x, y);
+                    let is_city = (dx, dy) == (0, 0);
+                    let worked = city.worked_tiles.contains(&(x, y));
+                    let worked_elsewhere = tile.is_some()
+                        && self.cities.iter().any(|other| {
+                            other.id != city.id && other.worked_tiles.contains(&(x, y))
+                        });
+                    CityMapTileView {
+                        dx,
+                        dy,
+                        x,
+                        y,
+                        is_city,
+                        seen: tile.is_some(),
+                        worked,
+                        workable: is_city
+                            || worked
+                            || (tile.is_some() && self.can_assign_city_tile(city, x, y)),
+                        worked_elsewhere,
+                        can_assign: !governor.active
+                            && !is_city
+                            && (worked
+                                || (city.total_specialists() > 0
+                                    && self.can_assign_city_tile(city, x, y))),
+                        yields: tile.map_or((0, 0, 0), |tile| {
+                            self.ruleset_city_tile_yields(
+                                city,
+                                (x, y),
+                                tile,
+                                is_city,
+                                self.base_city_celebrating(city),
+                                None,
+                                self.players[city.owner].government,
+                            )
+                        }),
+                    }
+                })
+                .collect();
         // Civ III luxury identities in the order of their icons, using the
         // existing city resource-supply network.
         let copies = self.city_resource_flood(city).0;
