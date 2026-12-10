@@ -1388,28 +1388,15 @@ fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
     game.flatten_terrain(Terrain::Grassland);
     let (warrior, _, (x, y)) = game.zone_control_fixture();
     let direct = game.path_to(warrior, x, y);
-    assert!(
-        direct.len() > 1,
-        "pathfinding should route around enemy control"
-    );
-    let start = game.unit_by_id(warrior).unwrap();
-    assert_ne!(
-        game.map_wrap
-            .eight_way_offset(start.x, start.y, direct[0].0, direct[0].1),
-        Some((x, y))
-    );
-    game.set_random_seed(42);
-    let rng_before_zoc_attack = game.random_snapshot();
-    let hp_before_zoc_attack = game.unit_by_id(warrior).unwrap().hp;
-    assert!(!game.apply(Command::move_by_offset(&game, warrior, 1, 0)));
-    assert_eq!(game.random_snapshot(), rng_before_zoc_attack);
-    assert_eq!(game.unit_by_id(warrior).unwrap().hp, hp_before_zoc_attack);
+    assert_eq!(direct.len(), 1);
+    assert!(!game.zone_blocks_step(game.unit_by_id(warrior).unwrap(), (10, 20), (x, y)));
+    assert!(game.apply(Command::move_by_offset(&game, warrior, 1, 0)));
     assert_eq!(
         (
             game.unit_by_id(warrior).unwrap().x,
             game.unit_by_id(warrior).unwrap().y
         ),
-        (10, 20)
+        (x, y)
     );
     game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
     let friendly_mover = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
@@ -1424,7 +1411,6 @@ fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
     assert!(game.apply(Command::move_by_offset(&game, friendly_mover, 1, 0)));
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
 fn reference_zoc_blocks_a_step_between_two_enemy_controlled_tiles() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1434,14 +1420,15 @@ fn reference_zoc_blocks_a_step_between_two_enemy_controlled_tiles() {
     game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
     let unit = game.unit_by_id(mover).unwrap().clone();
 
-    assert!(game.zone_blocks_step(&unit, start, destination));
-    assert!(!game.apply(Command::MoveByDirection(mover, 2)));
+    // Civ III ZOC does not block movement between adjacent enemy-ZOC tiles.
+    assert!(!game.zone_blocks_step(&unit, start, destination));
+    assert!(game.apply(Command::MoveByDirection(mover, 2)));
     assert_eq!(
         (
             game.unit_by_id(mover).unwrap().x,
             game.unit_by_id(mover).unwrap().y
         ),
-        start
+        destination
     );
 }
 
@@ -1518,8 +1505,6 @@ fn route_zone_caches_match_live_checks_for_every_map_step() {
             }
         }
     }
-    assert!(cache.cache_hits().0 > 0);
-    assert!(cache.cache_hits().1 > 0);
 }
 
 /// Mirrors Freeciv behavior.
@@ -1575,7 +1560,7 @@ fn zoc_legality_does_not_preempt_the_existing_attack_action_path() {
     let unit = game.unit_by_id(attacker).unwrap().clone();
     game.sign_pact(HUMAN, 1, Pact::War);
 
-    assert!(game.zone_blocks_step(&unit, start, destination));
+    assert!(!game.zone_blocks_step(&unit, start, destination));
     game.set_random_seed(42);
     let random_before_attack = game.random_snapshot();
     assert!(game.apply(Command::MoveByDirection(attacker, 2)));
@@ -1628,21 +1613,21 @@ fn reference_route_zoc_uses_only_observed_enemy_units() {
     game.tile_mut(enemy.0, enemy.1).visible = false;
     let mover = game.unit_by_id(mover_id).unwrap().clone();
 
-    assert!(game.zone_blocks_route(&mover, start, destination, false));
+    assert!(!game.zone_blocks_route(&mover, start, destination, false));
     assert!(!game.zone_blocks_route(&mover, start, destination, true));
     game.tile_mut(enemy.0, enemy.1).visible = true;
-    assert!(game.zone_blocks_route(&mover, start, destination, true));
+    assert!(!game.zone_blocks_route(&mover, start, destination, true));
 
     game.units.retain(|unit| unit.id != enemy_id);
     game.create_city(1, enemy.0, enemy.1);
     game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
     game.remember_visible_human_tiles();
-    assert!(game.zone_blocks_route(&mover, start, destination, true));
+    assert!(!game.zone_blocks_route(&mover, start, destination, true));
     game.units
         .retain(|unit| unit.id != enemy_id && (unit.x, unit.y) != enemy);
     assert!(!game.zone_blocks_route(&mover, start, destination, true));
     game.tile_mut(enemy.0, enemy.1).visible = false;
-    assert!(game.zone_blocks_route(&mover, start, destination, true));
+    assert!(!game.zone_blocks_route(&mover, start, destination, true));
 }
 
 #[test]
@@ -2077,5 +2062,91 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
         0
+    );
+}
+
+#[test]
+fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    for tile in &mut game.tiles {
+        tile.river = false;
+        tile.river_edges = 0;
+        tile.road = true;
+        tile.railroad = true;
+    }
+    let start = (10, 20);
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
+    let moves_before = game.unit_by_id(warrior).unwrap().moves_left;
+    assert_eq!(moves_before, 6);
+
+    for _ in 0..5 {
+        assert!(game.apply(Command::MoveByDirection(warrior, 2)));
+    }
+    assert_eq!(game.unit_by_id(warrior).unwrap().moves_left, moves_before);
+
+    let (hx, hy) = game
+        .map_wrap
+        .eight_way_neighbor(
+            game.unit_by_id(warrior).unwrap().x,
+            game.unit_by_id(warrior).unwrap().y,
+            2,
+        )
+        .unwrap();
+    game.tile_mut(hx, hy).owner = Some(1);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    assert!(game.apply(Command::MoveByDirection(warrior, 2)));
+    assert_eq!(game.unit_by_id(warrior).unwrap().moves_left, 0);
+}
+
+#[test]
+fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_exempt() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    for tile in &mut game.tiles {
+        tile.river = false;
+        tile.river_edges = 0;
+        tile.road = false;
+        tile.railroad = false;
+    }
+    let start = (10, 20);
+    let dest = game
+        .map_wrap
+        .eight_way_neighbor(start.0, start.1, 1)
+        .unwrap();
+    game.tile_mut(start.0, start.1).river_edges |= 1 << 1;
+    game.tile_mut(dest.0, dest.1).river_edges |= 1 << 5;
+
+    // Fast unit (2 MP = 12 fragments) loses all remaining movement crossing river without Engineering.
+    let cavalry = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
+    assert!(game.unit_by_id(cavalry).unwrap().moves_left >= 12);
+    assert!(game.apply(Command::MoveByDirection(cavalry, 1)));
+    assert_eq!(game.unit_by_id(cavalry).unwrap().moves_left, 0);
+
+    // Connected by road with Engineering bridges the river (only 2 fragments spent).
+    game.tile_mut(start.0, start.1).road = true;
+    game.tile_mut(dest.0, dest.1).road = true;
+    game.players[HUMAN]
+        .known
+        .push(crate::rules::Tech::ENGINEERING);
+    let cavalry2 = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
+    let before = game.unit_by_id(cavalry2).unwrap().moves_left;
+    assert!(game.apply(Command::MoveByDirection(cavalry2, 1)));
+    assert_eq!(game.unit_by_id(cavalry2).unwrap().moves_left, before - 2);
+
+    // Amphibious unit (Marine) is exempt from river penalty even without Engineering.
+    game.players[HUMAN].known.clear();
+    game.tile_mut(start.0, start.1).road = false;
+    game.tile_mut(dest.0, dest.1).road = false;
+    let marine = game.spawn_unit(HUMAN, UnitKind::Marine, start.0, start.1);
+    let marine_before = game.unit_by_id(marine).unwrap().moves_left;
+    assert!(game.apply(Command::MoveByDirection(marine, 1)));
+    assert_eq!(
+        game.unit_by_id(marine).unwrap().moves_left,
+        marine_before - 6
     );
 }

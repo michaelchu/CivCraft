@@ -72,6 +72,7 @@ impl SpaceRace {
         self.ships[owner].add_part(part);
     }
     /// Gives a civilization created during play its own empty ship.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn add_player(&mut self) {
         self.ships.push(Spaceship::default());
     }

@@ -145,9 +145,9 @@ static EXTRAS: &[ExtraSpec] = &[
 #[rustfmt::skip]
 pub static ROADS: &[RoadRule] = &[
     RoadRule { id: "road", name: "road", move_cost: 2, move_mode: None },
-    RoadRule { id: "railroad", name: "railroad", move_cost: 1, move_mode: None },
+    RoadRule { id: "railroad", name: "railroad", move_cost: 0, move_mode: None },
     RoadRule { id: "maglev", name: "maglev", move_cost: 0, move_mode: None },
-    RoadRule { id: "river", name: "river", move_cost: 2, move_mode: Some("Cardinal") },
+    RoadRule { id: "river", name: "river", move_cost: -1, move_mode: None },
 ];
 
 /// Every extra, in the order Freeciv lists them.

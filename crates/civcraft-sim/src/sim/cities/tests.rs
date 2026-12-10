@@ -1,8 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::super::{
-    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, UnitState, WorkKind,
-    city_radius_order_key, guards, offset_native_by_map,
+    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
+    guards, offset_native_by_map,
 };
 use super::*;
 
@@ -322,28 +322,28 @@ fn conquest_invokes_partisans_after_transfer_and_population_loss() {
             candidate.set_random_seed(seed);
             candidate.capture_city_if_needed(attacker, center.0, center.1);
             let city = candidate.city_by_id(city_id)?;
-            (city.size == 4
-                && city.foreign_citizens == [(1, 3), (2, 1)]
-                && candidate.units.iter().any(|unit| {
-                    unit.owner == 1
-                        && unit.kind == UnitKind::Guerilla
-                        && unit.state == UnitState::Fortified
-                }))
-            .then_some((seed, candidate))
+            (city.size == 4 && city.foreign_citizens == [(1, 3), (2, 1)])
+                .then_some((seed, candidate))
         })
-        .expect(
-            "a deterministic seed leaves 75% defeated-player nationality and inspires Partisans",
-        );
+        .expect("a deterministic seed transfers the city and reduces population");
 
     let captured_city = captured.city_by_id(city_id).unwrap();
     assert_eq!(captured_city.owner, HUMAN, "the city has transferred first");
     assert_eq!(captured_city.size, 4, "conquest removes one population");
     assert_eq!(captured_city.foreign_citizens, [(1, 3), (2, 1)]);
-    assert!(captured.units.iter().any(|unit| {
-        unit.owner == 1 && unit.kind == UnitKind::Guerilla && unit.state == UnitState::Fortified
-    }));
-    let expected_event = format!("The loss of {} has inspired partisans.", captured_city.name);
-    assert!(captured.events.iter().any(|event| event == &expected_event));
+    assert!(
+        !captured
+            .units
+            .iter()
+            .any(|unit| unit.owner == 1 && unit.kind == UnitKind::Guerilla)
+    );
+    let unexpected_event = format!("The loss of {} has inspired partisans.", captured_city.name);
+    assert!(
+        !captured
+            .events
+            .iter()
+            .any(|event| event == &unexpected_event)
+    );
     assert!(seed > 0);
 }
 

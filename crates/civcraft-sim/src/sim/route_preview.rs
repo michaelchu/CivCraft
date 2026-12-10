@@ -196,10 +196,10 @@ mod tests {
 
     #[test]
     fn river_road_and_rail_previews_match_actual_goto_movement() {
-        for (river, road, rail, remaining) in [
-            (true, false, false, 0),
-            (false, true, false, 0),
-            (false, true, true, 3),
+        for (river, road, rail, expected_turn, remaining) in [
+            (true, false, false, 2, 0),
+            (false, true, false, 0, 0),
+            (false, true, true, 0, 6),
         ] {
             let (mut sim, id) = fixture(UnitKind::Warrior);
             for tile in &mut sim.tiles {
@@ -210,12 +210,13 @@ mod tests {
             let target = offset_native_by_map(10, 24, 3, 0);
             let preview = sim.preview_goto(id, target.0, target.1).unwrap();
             let last = preview.points.last().unwrap();
-            assert_eq!((last.turn, last.moves_left), (0, remaining));
+            assert_eq!((last.turn, last.moves_left), (expected_turn, remaining));
+            let turn0_end = preview.points.iter().rfind(|p| p.turn == 0).unwrap_or(last);
             assert!(sim.apply(Command::GoTo(id, target.0, target.1)));
             let unit = sim.unit_by_id(id).unwrap();
             assert_eq!(
                 (unit.x, unit.y, unit.moves_left),
-                (last.x, last.y, last.moves_left)
+                (turn0_end.x, turn0_end.y, turn0_end.moves_left)
             );
         }
     }

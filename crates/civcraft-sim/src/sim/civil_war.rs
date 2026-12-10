@@ -1,47 +1,19 @@
 //! Civil war and civilization split resolution.
 
 use super::{
-    BARBARIANS, Building, City, EffectKind, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS,
-    Player, Simulation, Tech, TreatyMap, lifecycle, research_observation,
+    Building, City, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS, Player, Simulation, Tech,
+    TreatyMap, lifecycle, research_observation,
 };
 use crate::rules::engine_rules::RulesetData;
 
 impl Simulation {
-    pub(super) fn capital_loss_triggers_civil_war(&mut self, owner: usize) -> bool {
-        if owner == BARBARIANS || owner >= self.players.len() {
-            return false;
-        }
-
-        let normal_player_count = self.players.len().saturating_sub(1);
-        if normal_player_count >= PLAYER_SLOTS - 12 || !self.civil_war_possible(owner, true, true) {
-            return false;
-        }
-
-        // plrhand.c::civil_war_triggered consumes the trigger draw before
-        // evaluating either the government effect or city-status effects.
-        let dice = self.rand_below(100);
-        let player_context =
-            super::action_rules::SimulationRequirementContext::for_player_at(self, owner, None)
-                .with_government(self.players[owner].government);
-        let base_chance = player_context.effect(EffectKind::CivilWarChance);
-        let city_bonus: i64 = self
-            .player_cities_ordered(owner)
-            .map(|city| {
-                let luxury = self.city_trade(city, self.city_yields(city).2)[2];
-                let (disorder, happy) = self.city_mood(city, luxury);
-                let context = super::action_rules::SimulationRequirementContext::for_city_at(
-                    self,
-                    city,
-                    Some((city.x, city.y)),
-                )
-                .with_disordered(disorder)
-                .with_celebrating(city.was_happy && happy);
-                context.effect(EffectKind::CivilWarCityBonus)
-            })
-            .sum();
-        i64::from(dice) < base_chance - city_bonus
+    /// Civ III: Conquests does not trigger Freeciv capital-loss civil war splits.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) fn capital_loss_triggers_civil_war(&mut self, _owner: usize) -> bool {
+        false
     }
 
+    #[allow(dead_code)]
     fn civil_war_possible(
         &self,
         owner: usize,
@@ -72,6 +44,7 @@ impl Simulation {
         settings.city_threshold < 1000 && city_count >= settings.city_threshold
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn split_civil_war(&mut self, owner: usize) {
         let settings = crate::rules::engine_rules::CivilWarRulesetSettings::CAMPAIGN;
         let normal_player_count = self.players.len().saturating_sub(1);
@@ -237,6 +210,7 @@ impl Simulation {
         ));
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn city_hosts_game_loss_unit(&self, city: &City, owner: usize) -> bool {
         self.tile_units_ordered(city.x, city.y)
             .any(|unit| unit.owner == owner && super::native_unit_rules::get(unit.kind).game_loss)
@@ -306,5 +280,21 @@ impl Simulation {
                 self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::CivilWar);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capital_loss_does_not_trigger_civil_war_in_civ3() {
+        let mut game = Simulation::flat_world(super::super::Terrain::Grassland);
+        game.create_city(1, 10, 10);
+        game.create_city(1, 14, 10);
+        game.create_city(1, 18, 10);
+        game.create_city(1, 22, 10);
+        game.create_city(1, 26, 10);
+        assert!(!game.capital_loss_triggers_civil_war(1));
     }
 }

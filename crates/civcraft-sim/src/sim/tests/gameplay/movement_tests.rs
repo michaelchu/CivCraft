@@ -352,13 +352,14 @@ impl Simulation {
         let warrior = self.make_unit(0, HUMAN, UnitKind::Warrior, home.0, home.1);
         let chariot = self.make_unit(0, HUMAN, UnitKind::Chariot, home.0, home.1);
         let boat = self.make_unit(0, HUMAN, UnitKind::Galley, home.0, home.1);
-        let river = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(2)
-            && self.movement_cost_for(&chariot, dest.0, dest.1) == Some(6)
+        let river = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(6)
+            && self.movement_cost_for(&chariot, dest.0, dest.1) == Some(12)
             && self.movement_cost_for(&boat, dest.0, dest.1) == Some(6);
+        self.players[HUMAN].known.push(super::Tech::ENGINEERING);
         for p in [home, dest] {
             self.tile_mut(p.0, p.1).railroad = true;
         }
-        let rail = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(1);
+        let rail = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(0);
         self.tile_mut(dest.0, dest.1).owner = Some(1);
         let hostile = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(6);
         self.tile_mut(dest.0, dest.1).owner = None;

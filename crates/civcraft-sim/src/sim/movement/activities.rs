@@ -33,6 +33,18 @@ impl Simulation {
         {
             return false;
         }
+        if let WorkKind::Pillage(target) = kind {
+            if !self.can_pillage(&unit, target) {
+                return false;
+            }
+            let mp_cost = super::super::movement_rules::campaign_move_fragments();
+            let worker = &mut self.units[index];
+            worker.moves_left = (worker.moves_left - mp_cost).max(0);
+            worker.moved = true;
+            worker.state = UnitState::Idle;
+            self.finish_pillage(unit.owner, unit.x, unit.y, target);
+            return true;
+        }
         let tile = self.tile(unit.x, unit.y);
         let turns = match kind {
             WorkKind::Road if !tile.road => self.work_activity_time_fail_closed(kind, tile.terrain),
@@ -53,9 +65,6 @@ impl Simulation {
             }),
             WorkKind::BuildBase(base) => self.base_work_time(&unit, base).unwrap_or(0),
             WorkKind::Clean(target) if tile.has_contamination(target) => {
-                self.work_activity_time_fail_closed(kind, tile.terrain)
-            }
-            WorkKind::Pillage(target) if self.can_pillage(&unit, target) => {
                 self.work_activity_time_fail_closed(kind, tile.terrain)
             }
             WorkKind::OilWell | WorkKind::OilPlatform => {

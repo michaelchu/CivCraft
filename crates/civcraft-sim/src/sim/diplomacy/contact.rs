@@ -3,6 +3,7 @@
 use super::{BARBARIANS, DiplomaticMemory, EffectKind, HUMAN, Pact, Simulation};
 
 impl crate::sim::diplomacy::DiplomacyState {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(in crate::sim) fn clear_outgoing_embassies(&mut self, owner: usize) {
         for (&(a, b), relation) in &mut self.relations {
             if owner == a {
