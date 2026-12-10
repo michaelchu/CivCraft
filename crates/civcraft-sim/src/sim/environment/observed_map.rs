@@ -751,7 +751,7 @@ impl Simulation {
         let (_, _, trade) = self.city_yields(city);
         drop(_profile);
         let _profile = profiler.scope("observed_city.trade");
-        let luxury = self.city_trade(city, trade)[2];
+        let luxury = self.city_trade(city, trade)[crate::sim::TradeShare::Lux];
         drop(_profile);
         let _profile = profiler.scope("observed_city.era");
         let art_era = Tech::all()

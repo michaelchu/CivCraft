@@ -1288,9 +1288,9 @@ mod trade_cache_tests {
                 production: [0; 6],
                 idle: 0,
             };
-            partial.production[5] = citizens[0];
-            partial.production[3] = citizens[1];
-            partial.production[4] = citizens[2];
+            partial.production[output_slot::SCIENCE] = citizens[0];
+            partial.production[output_slot::GOLD] = citizens[1];
+            partial.production[output_slot::LUXURY] = citizens[2];
 
             let optimized = cache.candidate(&partial, 0);
             let actual = game.split_city_trade_from_citizens_cached(
@@ -1396,9 +1396,9 @@ mod trade_cache_tests {
                         production: [0; 6],
                         idle: 0,
                     };
-                    partial.production[5] = citizens[0];
-                    partial.production[3] = citizens[1];
-                    partial.production[4] = citizens[2];
+                    partial.production[output_slot::SCIENCE] = citizens[0];
+                    partial.production[output_slot::GOLD] = citizens[1];
+                    partial.production[output_slot::LUXURY] = citizens[2];
                     let trade = cache.candidate(&partial, 0);
                     assert_eq!(
                         game.split_city_trade_from_citizens_cached(
