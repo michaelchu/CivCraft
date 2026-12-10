@@ -6,10 +6,11 @@ use super::super::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 #[cfg(test)]
 use super::UnitKind;
 use super::{City, GotoTask, Simulation, Unit, diplomacy};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 pub(in crate::sim) type SharedInvasionSupport =
-    std::sync::Arc<std::collections::BTreeMap<u32, (i32, i32)>>;
+    std::sync::Arc<std::collections::BTreeMap<CityId, (i32, i32)>>;
 
 impl Simulation {
     pub(in crate::sim) fn run_coordinated_ground_order(
@@ -134,7 +135,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (UnitId, UnitId, u32) {
+    pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (UnitId, UnitId, CityId) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.ground_targets.clear();
@@ -217,7 +218,7 @@ impl Simulation {
         owner: usize,
         target_cities: &[&City],
         except: UnitId,
-    ) -> std::collections::BTreeMap<u32, (i32, i32)> {
+    ) -> std::collections::BTreeMap<CityId, (i32, i32)> {
         let _profile = self.trace.profiler().scope("ai.invasion_support");
         let targets: Vec<_> = target_cities
             .iter()

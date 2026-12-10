@@ -6,6 +6,7 @@ use super::{
 };
 use crate::rules::native::{HurryMethod, LABOR_RULES};
 use crate::rules::{Genus, Requirement};
+use crate::sim::CityId;
 
 /// How `government` hurries production: `conquests.biq` GOVT `hurrying`, as
 /// recorded in the native government table.
@@ -123,7 +124,7 @@ impl Simulation {
         Some(citizens)
     }
 
-    pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: u32) -> bool {
+    pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: CityId) -> bool {
         let Some(index) = self
             .cities
             .iter()
@@ -203,7 +204,7 @@ impl Simulation {
     pub(in crate::sim) fn sell_building(
         &mut self,
         owner: usize,
-        id: u32,
+        id: CityId,
         building: Building,
     ) -> bool {
         let Some(city) = self
@@ -664,7 +665,7 @@ impl Simulation {
 
     pub(in crate::sim) fn finish_building(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         owner: usize,
         building: Building,
         shields: i32,
@@ -752,7 +753,7 @@ pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize
 mod tests {
     use super::super::Command;
     use super::*;
-    use crate::sim::CityId;
+
     use crate::sim::HUMAN;
 
     fn building(name: &str) -> Building {
@@ -776,11 +777,11 @@ mod tests {
         let library = building("Library");
         let university = Production::Building(building("University"));
         let target = Production::Building(library);
-        assert!(!game.apply(Command::Produce(CityId::new(id), target)));
+        assert!(!game.apply(Command::Produce(id, target)));
         game.discover(HUMAN, Tech::LITERATURE);
         game.discover(HUMAN, Tech::EDUCATION);
         assert!(!game.can_produce(&game.cities[0], university));
-        assert!(game.apply(Command::Produce(CityId::new(id), target)));
+        assert!(game.apply(Command::Produce(id, target)));
         game.cities[0].shields = target.cost();
         let units = game.units.len();
         game.process_cities();
@@ -791,7 +792,7 @@ mod tests {
         assert_eq!(game.city_trade(&game.cities[0], 10), [9, 7, 0]);
         assert_eq!(game.building_upkeep(&game.cities[0]), library.data().upkeep);
         assert!(!game.can_produce(&game.cities[0], target));
-        assert!(game.apply(Command::Produce(CityId::new(id), university)));
+        assert!(game.apply(Command::Produce(id, university)));
     }
 
     #[test]
@@ -976,7 +977,7 @@ mod tests {
 mod transaction_tests {
     use super::super::Command;
     use super::*;
-    use crate::sim::CityId;
+
     use crate::sim::HUMAN;
 
     #[test]
@@ -994,12 +995,12 @@ mod transaction_tests {
         foreign.cities[0].foreign_citizens = vec![(1, 1)];
         assert_eq!(foreign.rush_cost(&foreign.cities[0]), Some(expected_cost));
         for game in [&mut domestic, &mut foreign] {
-            assert!(game.apply(Command::RushProduction(CityId::new(id))));
+            assert!(game.apply(Command::RushProduction(id)));
             assert_eq!(game.cities[0].shields, game.cities[0].production.cost());
             assert!(game.cities[0].bought_production);
             assert_eq!(game.players[HUMAN].gold, 17);
             assert!(
-                !game.apply(Command::RushProduction(CityId::new(id))),
+                !game.apply(Command::RushProduction(id)),
                 "cannot rush twice"
             );
         }
@@ -1019,35 +1020,29 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 24, 15);
         let id = game.cities[0].id;
-        assert!(!game.apply(Command::RushProduction(CityId::new(id))));
+        assert!(!game.apply(Command::RushProduction(id)));
         game.turn += 1;
         assert_eq!(game.rush_cost(&game.cities[0]), Some(80));
         game.players[HUMAN].gold = 79;
-        assert!(!game.apply(Command::RushProduction(CityId::new(id))));
+        assert!(!game.apply(Command::RushProduction(id)));
         assert_eq!(game.cities[0].shields, 0);
 
         game.players[HUMAN].known.push(Tech::POTTERY);
         assert!(game.apply(Command::Produce(
-            CityId::new(id),
+            id,
             Production::Building(Building::GRANARY)
         )));
         let price = Building::GRANARY.data().cost * 8;
         assert_eq!(game.rush_cost(&game.cities[0]), Some(price));
         game.players[HUMAN].gold = price;
-        assert!(game.apply(Command::RushProduction(CityId::new(id))));
+        assert!(game.apply(Command::RushProduction(id)));
         assert_eq!(game.players[HUMAN].gold, 0);
         assert!(!game.cities[0].has_building(Building::GRANARY));
-        assert!(!game.apply(Command::Produce(
-            CityId::new(id),
-            Production::Unit(UnitKind::Warrior)
-        )));
-        assert!(!game.apply(Command::RushProduction(CityId::new(id))));
+        assert!(!game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
+        assert!(!game.apply(Command::RushProduction(id)));
         game.process_cities();
         assert!(game.cities[0].has_building(Building::GRANARY));
-        assert!(game.apply(Command::Produce(
-            CityId::new(id),
-            Production::Unit(UnitKind::Warrior)
-        )));
+        assert!(game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
     }
 
     #[test]
@@ -1062,16 +1057,16 @@ mod transaction_tests {
             .buildings
             .extend([Building::GRANARY, Building::TEMPLE]);
         let gold = game.players[HUMAN].gold;
-        assert!(!game.apply(Command::SellBuilding(CityId::new(id), Building::PALACE)));
-        assert!(game.apply(Command::SellBuilding(CityId::new(id), Building::TEMPLE)));
+        assert!(!game.apply(Command::SellBuilding(id, Building::PALACE)));
+        assert!(game.apply(Command::SellBuilding(id, Building::TEMPLE)));
         assert!(!game.cities[0].has_building(Building::TEMPLE));
         assert_eq!(
             game.players[HUMAN].gold,
             gold + Building::TEMPLE.data().cost / 4
         );
-        assert!(!game.apply(Command::SellBuilding(CityId::new(id), Building::GRANARY)));
+        assert!(!game.apply(Command::SellBuilding(id, Building::GRANARY)));
         game.process_cities();
-        assert!(game.apply(Command::SellBuilding(CityId::new(id), Building::GRANARY)));
+        assert!(game.apply(Command::SellBuilding(id, Building::GRANARY)));
     }
 
     #[test]
@@ -1302,7 +1297,7 @@ mod transaction_tests {
         game.cities[0].bought_production = false;
         game.cities[0].pop_rushes.clear();
         let rush_turn = game.turn;
-        assert!(game.apply(Command::RushProduction(CityId::new(id))));
+        assert!(game.apply(Command::RushProduction(id)));
         assert_eq!(game.cities[0].size, 2);
         assert_eq!(game.cities[0].shields, Building::GRANARY.data().cost);
         assert!(game.cities[0].bought_production);

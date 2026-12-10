@@ -1,5 +1,6 @@
 //! Unit creation, loss, capture, and state cleanup.
 
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{City, Simulation, Unit, UnitKind, UnitState, ferries, lifecycle};
 
@@ -33,7 +34,7 @@ impl Simulation {
     }
 
     /// Gives a unit with no home city `city` as its home.
-    pub(in crate::sim) fn adopt_unit_home_city(&mut self, id: UnitId, city: u32) -> bool {
+    pub(in crate::sim) fn adopt_unit_home_city(&mut self, id: UnitId, city: CityId) -> bool {
         self.units
             .iter_mut()
             .find(|unit| unit.id == id)
@@ -50,7 +51,7 @@ impl Simulation {
     pub(in crate::sim) fn settle_formed_army(
         &mut self,
         army_id: UnitId,
-        city_id: u32,
+        city_id: CityId,
         leader_moves_left: i32,
     ) -> bool {
         self.units
@@ -160,7 +161,7 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn disband_unit(&mut self, id: UnitId, city_id: Option<u32>) -> bool {
+    pub(in crate::sim) fn disband_unit(&mut self, id: UnitId, city_id: Option<CityId>) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
         };

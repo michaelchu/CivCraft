@@ -3,6 +3,7 @@
 //! unit kill with survivor HP halving, and empire-wide SDI Defense).
 
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{
     Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
@@ -178,7 +179,7 @@ impl Simulation {
     }
 
     /// Removes `loss` citizens, which must leave the city at least one.
-    pub(in crate::sim) fn reduce_city_by(&mut self, city_id: u32, loss: i32) {
+    pub(in crate::sim) fn reduce_city_by(&mut self, city_id: CityId, loss: i32) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };
@@ -208,7 +209,7 @@ impl Simulation {
     /// Civ III nuclear city strike: halves population (never razing a size-1
     /// city) and destroys each non-wonder, non-Palace improvement with a 50%
     /// chance. Returns the number of destroyed improvements.
-    fn apply_nuclear_city_damage(&mut self, city_id: u32) -> i32 {
+    fn apply_nuclear_city_damage(&mut self, city_id: CityId) -> i32 {
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
         };
@@ -604,7 +605,7 @@ mod tests {
         game.remember_render_map(&remembered);
 
         game.cities.push(City::new(
-            10_000,
+            CityId::new(10_000),
             1,
             target.0,
             target.1,

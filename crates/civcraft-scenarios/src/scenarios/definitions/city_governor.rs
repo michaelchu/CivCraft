@@ -129,7 +129,7 @@ fn food_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn Scenari
     world.finish();
     for id in [city, neighbor] {
         game.apply(Command::SetCityGovernor {
-            city_id: CityId::new(id),
+            city_id: id,
             state: CityGovernor {
                 active: true,
                 settings: GovernorSettings::PRESETS[0].1,
@@ -186,8 +186,8 @@ fn setup(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn ScenarioRun>
 fn audit(
     mut game: Simulation,
     governed: bool,
-    food_shock: Option<u32>,
-    unrest_shock: Option<u32>,
+    food_shock: Option<CityId>,
+    unrest_shock: Option<CityId>,
 ) -> (Simulation, Box<dyn ScenarioRun>) {
     if unrest_shock.is_some() {
         WorldBuilder::new(&mut game).governors_active(false);
@@ -221,7 +221,7 @@ fn audit(
 
 #[derive(Serialize)]
 struct CitySample {
-    id: u32,
+    id: CityId,
     population: i32,
     governor_active: bool,
     worked_tiles: Vec<(i32, i32)>,
@@ -259,12 +259,12 @@ struct Totals {
 
 struct CampaignAudit {
     governed: bool,
-    food_shock: Option<u32>,
-    unrest_shock: Option<u32>,
+    food_shock: Option<CityId>,
+    unrest_shock: Option<CityId>,
     first_shock_food: Option<i64>,
     initial: Vec<CitySample>,
     totals: Totals,
-    last: BTreeSet<u32>,
+    last: BTreeSet<CityId>,
     human_seat: bool,
     complete_trace: bool,
 }

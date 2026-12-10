@@ -1,5 +1,6 @@
 //! Native player lists prepend new/received entities; tile lists prepend
 //! arrivals independently. Keep these orders separate from stable Vec storage.
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{City, MapWrap, Simulation, Unit};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(in crate::sim) struct ListOrder {
     pub(in crate::sim) next: u64,
     units: BTreeMap<UnitId, UnitOrder>,
-    cities: BTreeMap<u32, CityOrder>,
+    cities: BTreeMap<CityId, CityOrder>,
     /// Cargo order per transport. Saved by the campaign schema beside this value,
     /// not inside it, so the encoded bytes stay as they were.
     #[serde(skip)]
@@ -38,8 +39,8 @@ struct PlanningMembership {
     topology: MapWrap,
     tiles: Vec<Vec<UnitId>>,
     owners: BTreeMap<usize, Vec<UnitId>>,
-    cities: BTreeMap<usize, Vec<u32>>,
-    city_tiles: Vec<Option<u32>>,
+    cities: BTreeMap<usize, Vec<CityId>>,
+    city_tiles: Vec<Option<CityId>>,
 }
 
 impl PlanningMembership {
@@ -125,7 +126,7 @@ impl ListOrder {
         })
     }
 
-    pub(in crate::sim) fn city_id_at(&self, x: i32, y: i32) -> Option<u32> {
+    pub(in crate::sim) fn city_id_at(&self, x: i32, y: i32) -> Option<CityId> {
         let m = self.membership.as_ref()?;
         m.city_tiles[m.tile_index(x, y)?]
     }
@@ -437,7 +438,7 @@ impl Simulation {
 
     pub(in crate::sim) fn city_transfer_unit_ids(
         &self,
-        city_id: u32,
+        city_id: CityId,
         previous_owner: usize,
     ) -> Vec<UnitId> {
         let Some(city) = self.city_by_id(city_id) else {
@@ -590,7 +591,9 @@ impl Simulation {
                     .cities
                     .get(&city.id)
                     .filter(|order| order.owner == owner)
-                    .map_or((true, u64::from(city.id)), |order| (false, order.player)),
+                    .map_or((true, u64::from(city.id.get())), |order| {
+                        (false, order.player)
+                    }),
             )
         });
         cities.into_iter()

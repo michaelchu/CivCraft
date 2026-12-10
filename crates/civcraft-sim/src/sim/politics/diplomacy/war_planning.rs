@@ -7,6 +7,7 @@ use super::{
     BARBARIANS, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
     aggression_war_threshold,
 };
+use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::UnitId;
@@ -169,7 +170,7 @@ impl Simulation {
             }
         }
         candidates.sort_unstable_by_key(|&(key, _)| key);
-        let mut exhausted: HashMap<u32, Vec<bool>> = HashMap::new();
+        let mut exhausted: HashMap<CityId, Vec<bool>> = HashMap::new();
         let mut rejected_goals = HashSet::new();
         candidates
             .into_iter()
@@ -205,7 +206,7 @@ impl Simulation {
         continents: &[usize],
     ) -> Option<WarObjective> {
         let _profile = self.trace.profiler().scope("war_objective.naval");
-        type NavalObjectiveKey = (u8, i32, i32, u32, u32, i32, i32);
+        type NavalObjectiveKey = (u8, i32, i32, CityId, CityId, i32, i32);
         let mut best: Option<(NavalObjectiveKey, WarObjective)> = None;
         for home in self.cities_owned_by(owner) {
             let Some(transport_kind) = self.available_naval_transport_kind(owner, home) else {

@@ -1,6 +1,7 @@
 //! Typed units preparation for deterministic fixtures.
 
 use super::WorldBuilder;
+use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::Simulation;
 use crate::sim::{UnitId, UnitKind};
@@ -51,7 +52,7 @@ impl WorldBuilder<'_> {
         self.game.ai.previous_naval_positions.insert(id, position);
     }
 
-    pub fn unit_home_city(&mut self, unit_id: UnitId, home: u32) {
+    pub fn unit_home_city(&mut self, unit_id: UnitId, home: CityId) {
         assert!(self.game.city_by_id(home).is_some());
         self.unit_mut(unit_id).home_city = Some(home);
     }

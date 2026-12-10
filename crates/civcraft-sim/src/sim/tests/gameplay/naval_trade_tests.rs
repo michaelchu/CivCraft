@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn hunter_production_fixture(&mut self) -> (u32, UnitId) {
+    pub fn hunter_production_fixture(&mut self) -> (CityId, UnitId) {
         self.sign_pact(1, HUMAN, Pact::War);
         let (x, y) = (10, 20);
         let (tx, ty) = offset_native_by_map(x, y, 1, 0);

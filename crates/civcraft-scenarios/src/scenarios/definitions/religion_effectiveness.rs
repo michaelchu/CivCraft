@@ -71,7 +71,7 @@ fn setup(map: GeneratedMap, saturated: bool) -> (Simulation, Box<dyn ScenarioRun
             );
         }
     }
-    assert!(g.found_religion(1, CityId::new(ids[1]), 2));
+    assert!(g.found_religion(1, ids[1], 2));
     let mut w = WorldBuilder::new(&mut g);
     for &id in &sources {
         w.city_religion(id, &[(2, 300)], Some(2));
@@ -112,7 +112,7 @@ fn setup(map: GeneratedMap, saturated: bool) -> (Simulation, Box<dyn ScenarioRun
 struct Audit {
     control: Simulation,
     saturated: bool,
-    targets: Vec<u32>,
+    targets: Vec<CityId>,
     initial_culture: i64,
     culture_gain: [i64; 2],
     tolerant: bool,
@@ -144,7 +144,7 @@ impl ScenarioRun for Audit {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .find(|c| c["city"] == *id)
+                    .find(|c| c["city"] == id.get())
                     .unwrap()["influence"]
                     .clone()
             };

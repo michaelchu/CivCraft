@@ -2,6 +2,7 @@
 //! simulation. Grouped so the campaign struct names one AI field.
 
 use super::{diplomacy, ferries, government, guards, settlement};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 #[derive(Clone, Default)]
@@ -11,9 +12,9 @@ pub(in crate::sim) struct AiMemory {
     pub(in crate::sim) space_warnings: std::collections::BTreeMap<(usize, usize), i32>,
     pub(in crate::sim) free_bulbs: std::collections::BTreeMap<usize, i32>,
     pub(in crate::sim) tech_wants: std::collections::BTreeMap<usize, Vec<f32>>,
-    pub(in crate::sim) ground_targets: std::collections::BTreeMap<UnitId, u32>,
+    pub(in crate::sim) ground_targets: std::collections::BTreeMap<UnitId, CityId>,
     pub(in crate::sim) air_raid_turn: std::collections::BTreeMap<(usize, usize), i32>,
-    pub(in crate::sim) city_bombed_turn: std::collections::BTreeMap<u32, i32>,
+    pub(in crate::sim) city_bombed_turn: std::collections::BTreeMap<CityId, i32>,
     pub(in crate::sim) settlement_targets:
         std::collections::BTreeMap<UnitId, settlement::SettlementReservation>,
     pub(in crate::sim) relationship_memory:

@@ -111,7 +111,7 @@ pub struct DealView {
 pub struct TreatySideView {
     pub gold: i32,
     pub technologies: Vec<(Tech, String)>,
-    pub cities: Vec<(u32, String)>,
+    pub cities: Vec<(CityId, String)>,
     /// Gold per turn this side can still promise.
     pub spare_income: i32,
     /// Spare copies it could send; empty unless the capitals are connected.

@@ -250,7 +250,7 @@ fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_se
     assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
 }
 
-fn conquest_fixture() -> (Simulation, u32, UnitId, (i32, i32)) {
+fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -746,7 +746,7 @@ fn production_uses_population_before_growth() {
     game.cities[0].size = 2;
     game.cities[0].food = Simulation::growth_box(2) + 20;
     game.cities[0].shields = target.cost();
-    assert!(game.apply(Command::Produce(CityId::new(id), target)));
+    assert!(game.apply(Command::Produce(id, target)));
     game.process_cities();
     assert_eq!(game.cities[0].size, 3);
     assert!(
@@ -785,7 +785,7 @@ fn completed_aqueduct_allows_growth_in_the_same_turn() {
     let target = Production::Building(Building::AQUEDUCT);
     game.cities[0].size = 6;
     game.cities[0].food = Simulation::growth_box(6) + 20;
-    assert!(game.apply(Command::Produce(CityId::new(id), target)));
+    assert!(game.apply(Command::Produce(id, target)));
     game.cities[0].shields = target.cost();
     game.process_cities();
     assert!(game.cities[0].has_building(Building::AQUEDUCT));
@@ -910,28 +910,28 @@ fn overlapping_cities_reserve_worked_tiles_and_release_them_on_reassignment() {
     let second = game.cities[1].id;
     for id in [first, second] {
         assert!(game.apply(Command::Specialist {
-            city_id: CityId::new(id),
+            city_id: id,
             index: 2,
             delta: 1,
         }));
     }
     assert!(game.apply(Command::WorkCityTile {
-        city_id: CityId::new(first),
+        city_id: first,
         x: shared.0,
         y: shared.1,
     }));
     assert!(!game.apply(Command::WorkCityTile {
-        city_id: CityId::new(second),
+        city_id: second,
         x: shared.0,
         y: shared.1,
     }));
     assert!(game.apply(Command::WorkCityTile {
-        city_id: CityId::new(first),
+        city_id: first,
         x: shared.0,
         y: shared.1,
     }));
     assert!(game.apply(Command::WorkCityTile {
-        city_id: CityId::new(second),
+        city_id: second,
         x: shared.0,
         y: shared.1,
     }));
@@ -1037,7 +1037,7 @@ fn leader_is_not_capturable() {
     );
 }
 
-fn leader_test_game() -> (Simulation, u32) {
+fn leader_test_game() -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();

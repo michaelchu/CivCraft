@@ -6,6 +6,7 @@ use super::pathfinding::reconstruct_path;
 use super::{
     Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind, guards,
 };
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 mod connections;
@@ -22,7 +23,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashSet};
 /// callers with a request producer can pass them to the same planner.
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::sim) struct WorkerRequest {
-    pub(in crate::sim) city: u32,
+    pub(in crate::sim) city: CityId,
     pub(in crate::sim) destination: (i32, i32),
     pub(in crate::sim) activity: WorkKind,
     pub(in crate::sim) want: i32,

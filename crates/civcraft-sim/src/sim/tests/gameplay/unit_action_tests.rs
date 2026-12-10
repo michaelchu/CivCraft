@@ -29,7 +29,7 @@ impl Simulation {
         id
     }
 
-    pub fn veteran_fixture(&mut self) -> (u32, usize) {
+    pub fn veteran_fixture(&mut self) -> (CityId, usize) {
         let city = self
             .cities
             .iter_mut()

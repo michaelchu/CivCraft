@@ -7,11 +7,12 @@ use super::{
     UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
 use crate::rules::engine_rules::{ActionId, BombardDefense};
+use crate::sim::CityId;
 
 pub(super) enum CityBombardTarget {
     Unit(Unit),
-    Population(u32),
-    Building(u32, crate::rules::Building),
+    Population(CityId),
+    Building(CityId, crate::rules::Building),
 }
 
 pub(in crate::sim) fn bombardable_terrain_improvements(

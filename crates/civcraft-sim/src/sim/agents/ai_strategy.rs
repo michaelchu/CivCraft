@@ -1,6 +1,7 @@
 //! Shared, read-only AI policy. Advisor legality and emergency rules still apply.
 use super::{Building, Government, Pact, Simulation, Tech, ai_traits};
 use crate::rules::native::StrategyCatalog;
+use crate::sim::CityId;
 use serde::Serialize;
 
 fn policy() -> &'static StrategyCatalog {
@@ -84,7 +85,7 @@ impl Simulation {
     fn strategic_upkeep_buffer_with(
         &self,
         owner: usize,
-        forecasts: Option<&std::collections::HashMap<u32, crate::sim::economy::CityForecast>>,
+        forecasts: Option<&std::collections::HashMap<CityId, crate::sim::economy::CityForecast>>,
     ) -> i32 {
         let (buildings, city_support): (i32, i32) = self
             .cities_owned_by(owner)
@@ -163,7 +164,7 @@ impl Simulation {
         let base_reserve = self.ai_gold_reserve(owner);
         // Income and the upkeep buffer read the same per-city forecast at the
         // player's current rates; build it once for both.
-        let forecasts: std::collections::HashMap<u32, crate::sim::economy::CityForecast> = self
+        let forecasts: std::collections::HashMap<CityId, crate::sim::economy::CityForecast> = self
             .cities_owned_by(owner)
             .map(|city| (city.id, self.city_forecast(city)))
             .collect();

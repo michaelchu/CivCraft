@@ -1,7 +1,6 @@
 //! AI Leader eligibility, consumption and wonder completion.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
-use crate::sim::CityId;
 use crate::sim::drive::Drive;
 use crate::{
     rules::{Building, Tech},
@@ -105,10 +104,7 @@ fn army_formation(game: &mut Simulation, checks: &mut Checks) {
         game.city_by_id(city_id).unwrap(),
         Production::Building(Building::PENTAGON),
     );
-    let army_unbuildable = !game.apply(Command::Produce(
-        CityId::new(city_id),
-        Production::Unit(UnitKind::Army),
-    ));
+    let army_unbuildable = !game.apply(Command::Produce(city_id, Production::Unit(UnitKind::Army)));
     let mut formed = true;
     let mut leaders_consumed = true;
     for _ in 0..3 {

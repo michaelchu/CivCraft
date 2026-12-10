@@ -1,5 +1,6 @@
 //! Enemy danger is fixed during unit planning; defense is recomputed after moves.
 
+use crate::sim::CityId;
 use std::{cell::RefCell, collections::HashMap};
 
 #[derive(Clone, Copy)]
@@ -10,7 +11,7 @@ pub(super) struct GuardDanger {
 }
 
 #[derive(Clone, Default)]
-pub(in crate::sim) struct GuardDangerCache(RefCell<Option<HashMap<u32, GuardDanger>>>);
+pub(in crate::sim) struct GuardDangerCache(RefCell<Option<HashMap<CityId, GuardDanger>>>);
 
 impl GuardDangerCache {
     pub(in crate::sim) fn begin(&mut self) {
@@ -24,7 +25,7 @@ impl GuardDangerCache {
     // Only advisors may populate this cache, and it cannot store garrison defense.
     pub(super) fn get_or_init(
         &self,
-        city: u32,
+        city: CityId,
         build: impl FnOnce() -> GuardDanger,
     ) -> GuardDanger {
         if let Some(danger) = self

@@ -80,6 +80,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::UnitId;
     use crate::sim::{BARBARIANS, Base, Government, Tech, Terrain};
 
@@ -104,7 +105,7 @@ mod tests {
                 partisans_pct: 75
             }
         );
-        let mut city = City::new(7, HUMAN, 10, 10, "Test City".to_owned(), 0);
+        let mut city = City::new(CityId::new(7), HUMAN, 10, 10, "Test City".to_owned(), 0);
         city.size = 4;
         city.foreign_citizens = vec![(1, 2)];
         assert!(!city_has_partisan_local_support(&city, Some(1), 1, rules));

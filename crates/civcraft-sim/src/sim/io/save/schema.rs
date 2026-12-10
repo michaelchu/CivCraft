@@ -10,7 +10,7 @@ use super::super::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
     random_state::RandomState,
 };
-use crate::sim::UnitId;
+use crate::sim::{CityId, UnitId};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -45,7 +45,7 @@ struct SavedCore<'a> {
     year: i32,
     year_0_hack: bool,
     next_unit_id: UnitId,
-    next_city_id: u32,
+    next_city_id: CityId,
     rng: u64,
     notifications: Cow<'a, [notifications::Notification]>,
     next_notification_id: u64,
@@ -59,18 +59,18 @@ struct SavedCore<'a> {
 #[derive(Serialize, Deserialize)]
 struct SavedAi<'a> {
     ai_purchase_reserve: Cow<'a, BTreeMap<usize, i32>>,
-    city_founders: Cow<'a, BTreeMap<u32, usize>>,
+    city_founders: Cow<'a, BTreeMap<CityId, usize>>,
     ai_war_plans: Cow<'a, PairMemory<diplomacy::WarPlan>>,
     ai_space_warnings: Cow<'a, PairMemory<i32>>,
     ai_free_bulbs: Cow<'a, BTreeMap<usize, i32>>,
-    ai_ground_targets: Cow<'a, BTreeMap<UnitId, u32>>,
+    ai_ground_targets: Cow<'a, BTreeMap<UnitId, CityId>>,
     ai_settlement_targets: Cow<'a, BTreeMap<UnitId, settlement::SettlementReservation>>,
     ai_diplomatic_memory: Cow<'a, PairMemory<diplomacy::DiplomaticMemory>>,
     ai_relationship_memory: Cow<'a, PairMemory<diplomacy::relationships::RelationshipMemory>>,
     ai_ferries: Cow<'a, ferries::FerryRegistry>,
     ai_government_cache: Cow<'a, BTreeMap<usize, government::GovernmentAdvisorCache>>,
     ai_air_raid_turn: Cow<'a, PairMemory<i32>>,
-    ai_city_bombed_turn: Cow<'a, BTreeMap<u32, i32>>,
+    ai_city_bombed_turn: Cow<'a, BTreeMap<CityId, i32>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,10 +78,10 @@ struct SavedWorld<'a> {
     climate_current: [i32; 2],
     ai_guard_targets: Cow<'a, BTreeMap<UnitId, guards::GuardTarget>>,
     ai_unit_guards: Cow<'a, BTreeMap<UnitId, guards::GuardState>>,
-    city_governors: Cow<'a, BTreeMap<u32, CityGovernor>>,
-    production_governors: Cow<'a, BTreeMap<u32, ProductionOrders>>,
+    city_governors: Cow<'a, BTreeMap<CityId, CityGovernor>>,
+    production_governors: Cow<'a, BTreeMap<CityId, ProductionOrders>>,
     governor_default: Option<GovernorSheet>,
-    city_rapture: Cow<'a, BTreeMap<u32, i32>>,
+    city_rapture: Cow<'a, BTreeMap<CityId, i32>>,
     smoking_volcanoes: Cow<'a, BTreeMap<(i32, i32), i32>>,
     unit_goto_tiles: Cow<'a, BTreeMap<UnitId, (i32, i32)>>,
     list_order: list_order::ListOrder,

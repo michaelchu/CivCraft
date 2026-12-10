@@ -6,6 +6,7 @@
 use super::{City, Production, Simulation, Unit, UnitKind, trace};
 use crate::rules::Genus;
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -98,7 +99,7 @@ pub struct CombatEvent {
     pub defender_hp_after: i32,
     pub defender_cost: i32,
     pub tile: (i32, i32),
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     pub city_owner: Option<usize>,
     pub attack_power: i32,
     pub defense_power: i32,
@@ -133,7 +134,7 @@ pub struct LeaderEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub army_id: Option<UnitId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -166,7 +167,7 @@ pub struct BombardEvent {
     pub attacker_role: &'static str,
     pub precision: bool,
     pub tile: (i32, i32),
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     pub target_owner: Option<usize>,
     pub target_kind: &'static str,
     pub intercepted: bool,
@@ -270,7 +271,7 @@ pub struct NuclearStrikeEvent {
     pub kind: &'static str,
     pub action: &'static str,
     pub tile: (i32, i32),
-    pub city_id: Option<u32>,
+    pub city_id: Option<CityId>,
     pub target_owner: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub intercepted_by_sdi: Option<usize>,
@@ -311,7 +312,7 @@ impl trace::Payload for NuclearStrikeEvent {
 #[derive(Clone, Debug, Serialize)]
 pub struct MilitaryProductionDecisionEvent {
     pub owner: usize,
-    pub city_id: u32,
+    pub city_id: CityId,
     pub at_war: bool,
     pub on_war_footing: bool,
     pub upkeep_constrained: bool,
@@ -338,7 +339,7 @@ impl trace::Payload for MilitaryProductionDecisionEvent {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CoordinatedObjectiveStatus {
-    pub city_id: u32,
+    pub city_id: CityId,
     pub target_owner: usize,
     pub at_war_with_target: bool,
     pub staging_troops: usize,

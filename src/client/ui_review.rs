@@ -397,7 +397,7 @@ impl Game {
                 self.play.city_panel.worklist_page = (scene == scenes::WORKLIST).then_some(0);
             }
             scenes::CITY_SHARED_TILES => {
-                self.sim.review_fixture().shared_city_tiles(city.get());
+                self.sim.review_fixture().shared_city_tiles(city);
                 self.play.selection.city = Some(city);
             }
             scenes::RELIGION => {

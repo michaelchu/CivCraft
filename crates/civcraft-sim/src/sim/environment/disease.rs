@@ -1,6 +1,7 @@
 //! Disease from flood plains, jungle and marsh.
 
 use super::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +13,7 @@ const UNIT_RISK: i32 = 20;
 /// A city of ours that disease struck and we have not yet read about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outbreak {
-    pub city_id: u32,
+    pub city_id: CityId,
     pub terrain: Terrain,
 }
 

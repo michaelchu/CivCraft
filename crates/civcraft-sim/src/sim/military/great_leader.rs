@@ -3,6 +3,7 @@
 
 use crate::rules::Genus;
 use crate::rules::engine_rules::GreatLeaderSettings;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{
     BARBARIANS, Building, City, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
@@ -401,7 +402,7 @@ impl Simulation {
     /// Sets the city's stock to the item's cost and consumes the Leader. The
     /// production is then locked for the turn exactly as a purchase locks it,
     /// so the stock cannot be moved to a different item.
-    pub(in crate::sim) fn complete_production(&mut self, unit_id: UnitId, city_id: u32) -> bool {
+    pub(in crate::sim) fn complete_production(&mut self, unit_id: UnitId, city_id: CityId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
         };

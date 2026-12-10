@@ -1,7 +1,6 @@
 //! Concrete military purchase needs, upkeep buffers and protected research.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
-use crate::sim::CityId;
 use crate::sim::drive::Drive;
 use crate::{
     rules::Tech,
@@ -114,7 +113,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         .is_some();
     let mut choices = std::collections::BTreeMap::new();
     choices.insert(
-        CityId::new(home),
+        home,
         AiBuildChoice {
             production: transition.cities()[0].production,
             want: 0.0,

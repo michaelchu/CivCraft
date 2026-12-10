@@ -2,6 +2,7 @@
 
 use super::super::{EIGHT_WAY_DIRS, MoveResult, ferries};
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, UnitKind, diplomacy};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 impl Simulation {
@@ -147,7 +148,7 @@ impl Simulation {
             .collect();
         struct Pickup {
             cost: i32,
-            port: u32,
+            port: CityId,
             position: (i32, i32),
             troops: Vec<UnitId>,
             reinforcement: Option<(i32, i32)>,

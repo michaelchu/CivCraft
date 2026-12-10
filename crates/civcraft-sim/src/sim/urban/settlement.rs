@@ -2,6 +2,7 @@
 
 use super::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
 use super::pathfinding::reconstruct_path_to_root;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
@@ -701,7 +702,7 @@ impl Simulation {
         {
             return None;
         }
-        let city = City::new(u32::MAX, owner, x, y, String::new(), self.turn);
+        let city = City::new(CityId::VIRTUAL_MAX, owner, x, y, String::new(), self.turn);
         // Freeciv's advdata uses 1 when research is no longer useful, and
         // TRADE_WEIGHTING * 1.2 otherwise. Civ2Civ3 has no Tech_Parasite
         // effect, so Future Tech is the only false case in this campaign.

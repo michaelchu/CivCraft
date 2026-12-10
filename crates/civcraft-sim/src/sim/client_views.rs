@@ -355,7 +355,7 @@ mod tests {
         let city_id = sim.cities.last().unwrap().city_id();
         sim.create_city(HUMAN, 22, 24);
         let neighbor_id = sim.cities.last().unwrap().id;
-        let city = sim.city_by_id(city_id.get()).unwrap();
+        let city = sim.city_by_id(city_id).unwrap();
         let neighbor = sim.city_by_id(neighbor_id).unwrap();
         let shared: Vec<_> = sim
             .map_city_radius(city)

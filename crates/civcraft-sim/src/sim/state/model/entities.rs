@@ -79,7 +79,7 @@ pub struct Unit {
     pub owner: usize,
     pub kind: UnitKind,
     pub transport: Option<UnitId>,
-    pub home_city: Option<u32>,
+    pub home_city: Option<CityId>,
     pub(in crate::sim) home_order: u32,
     /// Civ III experience rank retained for source HP and display behavior.
     pub veteran: usize,
@@ -316,7 +316,7 @@ impl Specialist {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct City {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub x: i32,
     pub y: i32,
@@ -370,11 +370,11 @@ impl City {
     /// This city's persistent id as a typed [`CityId`]. The typed entry
     /// point later AD-5 passes migrate `.id` readers to.
     pub fn city_id(&self) -> CityId {
-        CityId::new(self.id)
+        self.id
     }
 
     pub(in crate::sim) fn new(
-        id: u32,
+        id: CityId,
         owner: usize,
         x: i32,
         y: i32,
@@ -520,6 +520,7 @@ impl Player {
 #[cfg(test)]
 mod slot_tests {
     use super::{City, Specialist, TradeShare, output_slot};
+    use crate::sim::CityId;
 
     /// The named slots must keep the positional layout saves and the trade
     /// split were written with: `[science, tax, luxury]`.
@@ -548,7 +549,7 @@ mod slot_tests {
 
     #[test]
     fn specialists_map_onto_the_saved_arrays() {
-        let mut city = City::new(1, 0, 0, 0, "Test".into(), 1);
+        let mut city = City::new(CityId::new(1), 0, 0, 0, "Test".into(), 1);
         city.specialists = [1, 2, 3];
         city.extra_specialists = [4, 5];
         assert_eq!(

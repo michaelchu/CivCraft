@@ -4,7 +4,7 @@ use super::super::super::{Government, Resource, Terrain};
 use super::*;
 use crate::sim::UnitId;
 
-fn worker_advisor_city(food_positive: bool) -> (Simulation, u32) {
+fn worker_advisor_city(food_positive: bool) -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -81,7 +81,7 @@ fn food_ineligible_city_does_not_choose_worker_production() {
 fn uncached_city_defenses(
     game: &mut Simulation,
     owner: usize,
-) -> std::collections::BTreeMap<u32, AiBuildChoice> {
+) -> std::collections::BTreeMap<CityId, AiBuildChoice> {
     let mut choices = std::collections::BTreeMap::new();
     let ids: Vec<_> = game
         .player_cities_ordered(owner)

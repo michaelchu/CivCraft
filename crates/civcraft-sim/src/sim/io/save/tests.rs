@@ -3,6 +3,7 @@ use super::super::{
     fixtures, government, notifications, trade_routes,
 };
 use super::*;
+use crate::sim::CityId;
 
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -387,7 +388,7 @@ fn invalid_campaign_state_is_rejected_on_load() {
     game.cities[0].history = 0;
     game.trade_routes.push(trade_routes::TradeRoute {
         from_city_id: game.cities[0].id,
-        to_city_id: game.cities[0].id + 1,
+        to_city_id: CityId::new(game.cities[0].id.get() + 1),
         goods_rule_name: "Goods".to_owned(),
     });
     game.save_campaign(&path).unwrap();
@@ -781,13 +782,16 @@ fn air_threat_memory_survives_reload() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ids.reserve_city_ids_below(2); // city 1 has been issued
     game.ai.memory.air_raid_turn.insert((0, 1), game.turn);
-    game.ai.memory.city_bombed_turn.insert(1, game.turn);
+    game.ai
+        .memory
+        .city_bombed_turn
+        .insert(CityId::new(1), game.turn);
     let path = temporary_save("air-threat-memory");
     game.save_campaign(&path).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();
     fs::remove_file(path).unwrap();
     assert_eq!(loaded.observed_air_raid_turn(0, 1), Some(game.turn));
-    assert_eq!(loaded.city_bombed_turn(1), Some(game.turn));
+    assert_eq!(loaded.city_bombed_turn(CityId::new(1)), Some(game.turn));
 }
 
 #[test]
@@ -800,7 +804,7 @@ fn corrupt_air_threat_memory_is_rejected_by_loader() {
             game.ai.memory.air_raid_turn.insert((0, 1), game.turn + 1);
         },
         |game| {
-            game.ai.memory.city_bombed_turn.insert(0, 1);
+            game.ai.memory.city_bombed_turn.insert(CityId::new(0), 1);
         },
         |game| {
             let unissued = game.ids.city_bound();

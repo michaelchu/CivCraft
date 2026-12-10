@@ -1,6 +1,6 @@
 use crate::rules::Tech;
 use crate::sim::movement_rules::MovementTile;
-use crate::sim::{CityId, Command, HUMAN, Simulation, UnitKind};
+use crate::sim::{Command, HUMAN, Simulation, UnitKind};
 
 #[test]
 fn entity_positions_revalidate_after_reordering_removal_and_insertion() {
@@ -37,7 +37,7 @@ fn entity_positions_revalidate_after_reordering_removal_and_insertion() {
     let created = game.create_city(HUMAN, 10, 24);
     assert_eq!(created, future, "create_city returns the id it allocated");
     assert_eq!(game.city_by_id(future).unwrap().owner, HUMAN);
-    assert_eq!(game.ids.city_bound(), future + 1);
+    assert_eq!(game.ids.city_bound().get(), future.get() + 1);
 }
 
 #[test]
@@ -52,13 +52,13 @@ fn typed_lookups_agree_with_raw_lookups() {
         assert_eq!(game.unit(typed).map(|u| u.id), Some(unit.id));
     }
     for city in &game.cities {
-        let typed = CityId::new(city.id);
+        let typed = city.id;
         assert_eq!(city.city_id(), typed);
         assert_eq!(game.city(typed).map(|c| c.id), Some(city.id));
     }
     let missing = game.ids.unit_bound();
     assert!(game.unit(missing).is_none());
-    let missing = CityId::new(game.ids.city_bound());
+    let missing = game.ids.city_bound();
     assert!(game.city(missing).is_none());
 }
 

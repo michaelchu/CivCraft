@@ -1,7 +1,6 @@
 //! Civ III resistance: citizens of a captured city who refuse to work until
 //! the garrison puts them down or their civilization makes peace.
 
-use crate::sim::CityId;
 use crate::sim::{BARBARIANS, City, Simulation, notifications};
 
 /// The chance that a citizen resists, by their civilization's culture against
@@ -118,7 +117,7 @@ impl Simulation {
             text,
             notifications::NotificationCategory::City,
             notifications::NotificationPriority::Important,
-            Some(CityId::new(id)),
+            Some(id),
             None,
         );
     }

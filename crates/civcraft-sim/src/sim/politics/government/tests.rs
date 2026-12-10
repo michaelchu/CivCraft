@@ -449,7 +449,7 @@ fn republic_content_turn_resets_disorder_revolution_counter() {
     assert_eq!(game.players[HUMAN].revolution_turn, None);
 }
 
-fn republic_disorder_scenario() -> (Simulation, u32) {
+fn republic_disorder_scenario() -> (Simulation, CityId) {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 12, 24);
     game.cities[0].size = 5;

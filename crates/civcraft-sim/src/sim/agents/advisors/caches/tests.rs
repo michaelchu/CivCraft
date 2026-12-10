@@ -1,9 +1,10 @@
 use super::*;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{Command, HUMAN, Pact, UnitKind};
 use crate::world::{Terrain, topology::offset_native_by_map};
 
-fn threatened_city() -> (Simulation, u32, UnitId) {
+fn threatened_city() -> (Simulation, CityId, UnitId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();

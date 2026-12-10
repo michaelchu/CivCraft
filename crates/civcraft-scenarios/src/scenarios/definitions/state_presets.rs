@@ -1,5 +1,6 @@
 //! Exercise existing governments, diplomatic access and a city trade route.
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
 
 use crate::sim::fixtures::{CivPreset, WorldBuilder};
 use serde::Serialize;
@@ -77,7 +78,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct Presets {
-    cities: [u32; 2],
+    cities: [CityId; 2],
     initial: State,
     turns: Vec<State>,
 }
@@ -92,7 +93,7 @@ struct State {
 }
 
 impl State {
-    fn capture(game: &Simulation, cities: [u32; 2]) -> Self {
+    fn capture(game: &Simulation, cities: [CityId; 2]) -> Self {
         let [from, to] = cities;
         State {
             governments: [REPUBLIC, MONARCHY].map(|owner| game.players()[owner].government),

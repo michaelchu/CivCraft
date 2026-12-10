@@ -230,14 +230,12 @@ impl Simulation {
             Connect(id, x, y) => self.start_connect_order(id, x, y),
             Patrol(id, x, y) => self.start_patrol_order(id, x, y),
             FoundCity(id) => self.found_city(id),
-            Disband { unit_id, city_id } => self.disband_unit(unit_id, city_id.map(CityId::get)),
+            Disband { unit_id, city_id } => self.disband_unit(unit_id, city_id),
             NuclearStrike(id, x, y) => self.launch_nuclear_strike(id, x, y),
-            CompleteProduction { unit_id, city_id } => {
-                self.complete_production(unit_id, city_id.get())
-            }
-            JoinCity { unit_id, city_id } => self.join_city(unit_id, city_id.get()),
+            CompleteProduction { unit_id, city_id } => self.complete_production(unit_id, city_id),
+            JoinCity { unit_id, city_id } => self.join_city(unit_id, city_id),
             Paradrop(id, x, y) => self.paradrop(id, x, y),
-            Airlift(id, city) => self.airlift(id, city.get()),
+            Airlift(id, city) => self.airlift(id, city),
             Work(id, kind) => self.begin_work(id, kind),
             Fortify(id) => self.fortify_unit(id),
             FormArmy(id) => self.form_army(id),
@@ -260,20 +258,20 @@ impl Simulation {
                 }
                 true
             }
-            EditWorklist { city_id, edit } => self.edit_worklist(city_id.get(), edit),
-            RushProduction(id) => self.rush_production(HUMAN, id.get()),
-            Draft(id) => self.draft(HUMAN, id.get()),
-            SellBuilding(id, building) => self.sell_building(HUMAN, id.get(), building),
+            EditWorklist { city_id, edit } => self.edit_worklist(city_id, edit),
+            RushProduction(id) => self.rush_production(HUMAN, id),
+            Draft(id) => self.draft(HUMAN, id),
+            SellBuilding(id, building) => self.sell_building(HUMAN, id, building),
             Produce(id, kind) => {
                 let Some(city) = self
                     .cities
                     .iter()
-                    .find(|city| city.id == id.get() && city.owner == HUMAN)
+                    .find(|city| city.id == id && city.owner == HUMAN)
                 else {
                     return false;
                 };
                 let name = city.name.clone();
-                if !self.change_production(id.get(), kind) {
+                if !self.change_production(id, kind) {
                     return false;
                 }
                 self.add_event(format!("{name} now produces {}.", kind.name()));
@@ -282,34 +280,34 @@ impl Simulation {
             Negotiate(other, pact) => self.negotiate(other, pact),
             ProposeTreaty(other, offer) => self.propose_treaty(other, offer),
             DemandTreaty(other, offer) => self.demand_treaty(other, offer),
-            ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city.get()),
+            ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
             ReleaseVassal(other) => self.release_vassal(HUMAN, other),
             CancelPact(other) => self.cancel_pact(HUMAN, other),
             CancelDeal(id) => self.cancel_deal(HUMAN, id),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
-            FoundReligion(city, faith) => self.found_religion(HUMAN, city.get(), faith),
+            FoundReligion(city, faith) => self.found_religion(HUMAN, city, faith),
             DeclareFaith(faith, policy) => self.declare_faith(HUMAN, faith, policy),
             Government(target) => self.change_government(HUMAN, target),
             Revolution => self.begin_revolution(HUMAN),
             Mobilize => self.mobilize(HUMAN),
             Espionage(owner, mission, city, risk) => {
-                self.perform_espionage(owner, mission, city.map(CityId::get), risk)
+                self.perform_espionage(owner, mission, city, risk)
             }
             SetRates(rates) => self.set_rates(HUMAN, rates),
-            SetCityGovernor { city_id, state } => self.set_city_governor(city_id.get(), state),
+            SetCityGovernor { city_id, state } => self.set_city_governor(city_id, state),
             OrderGovernor {
                 city_id,
                 values,
                 scopes,
                 default_for_new,
-            } => self.order_governor(city_id.get(), values, scopes, default_for_new),
-            WorkCityTile { city_id, x, y } => self.toggle_city_tile(city_id.get(), x, y),
+            } => self.order_governor(city_id, values, scopes, default_for_new),
+            WorkCityTile { city_id, x, y } => self.toggle_city_tile(city_id, x, y),
             Specialist {
                 city_id,
                 index,
                 delta,
-            } => self.assign_specialist(city_id.get(), index, delta),
+            } => self.assign_specialist(city_id, index, delta),
             BoardOrDeboard(id) => self.board_or_deboard(id),
             UnloadAll(id) => self.unload_all(id),
             UpgradeUnit {

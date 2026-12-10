@@ -405,10 +405,10 @@ fn airlift_uses_airport_capacity_and_resets_next_turn() {
     }
     game.create_city(HUMAN, 10, 20);
     let (first, second, destination) = game.airlift_fixture();
-    assert!(game.apply(Command::Airlift(first, CityId::new(destination))));
-    assert!(!game.apply(Command::Airlift(second, CityId::new(destination))));
+    assert!(game.apply(Command::Airlift(first, destination)));
+    assert!(!game.apply(Command::Airlift(second, destination)));
     assert!(game.apply(Command::EndTurn));
-    assert!(game.apply(Command::Airlift(second, CityId::new(destination))));
+    assert!(game.apply(Command::Airlift(second, destination)));
 }
 
 #[test]
@@ -2316,7 +2316,7 @@ mod stealth_tests {
             .find(|unit| unit.id == troop)
             .unwrap()
             .moves_left = 6;
-        let hidden_city_id = 50_000;
+        let hidden_city_id = CityId::new(50_000);
         game.cities.push(City::new(
             hidden_city_id,
             1,

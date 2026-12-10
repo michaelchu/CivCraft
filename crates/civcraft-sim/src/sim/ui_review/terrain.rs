@@ -4,6 +4,7 @@ use super::{
     Base, Building, HUMAN, ISOHEX_DIRS, ReviewFixture, Terrain, TerrainBase, UnitId, UnitKind,
     offset_native_by_map,
 };
+use crate::sim::CityId;
 
 impl ReviewFixture<'_> {
     /// Controlled artwork cases: diagonal desert course, bends, forks and a
@@ -116,7 +117,7 @@ impl ReviewFixture<'_> {
     }
 
     /// Controlled combinations through the normal shared world/city renderer.
-    pub fn terrain_layers(&mut self, layers: bool) -> Option<UnitId> {
+    pub fn terrain_layers(&mut self, layers: bool) -> Option<CityId> {
         let sim = &mut *self.0;
         sim.units.clear();
         sim.cities.clear();
@@ -177,7 +178,7 @@ impl ReviewFixture<'_> {
             sim.tile_mut(20, 24).road = true;
             crate::sim::topology::rebuild_river_edges(sim.map_wrap, &mut sim.tiles);
             sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
-            Some(UnitId::new(id))
+            Some(id)
         } else {
             for dy in -4..=4 {
                 for dx in -4..=4 {

@@ -2,7 +2,7 @@ use super::scenario::WorldProvenance;
 use crate::{
     mapgen::MapSize,
     sim::{
-        UnitId,
+        CityId, UnitId,
         trace::{Entity, ProfileSelection},
     },
     world_setup::{self, WorldSetup},
@@ -123,7 +123,7 @@ impl Config {
                     .parse::<u32>()
                     .map_err(|_| "entity ID must be a nonnegative integer")?;
                 entities.insert(match kind {
-                    "city" => Entity::City(id),
+                    "city" => Entity::City(CityId::new(id)),
                     "unit" => Entity::Unit(UnitId::new(id)),
                     "civilization" => Entity::Civilization(id as usize),
                     _ => return Err(format!("unknown entity kind {kind}")),

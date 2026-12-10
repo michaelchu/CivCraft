@@ -1,5 +1,5 @@
 //! Index positions are hints: validate their persistent IDs on every lookup.
-use crate::sim::state::entity_ids::UnitId;
+use crate::sim::state::entity_ids::{CityId, UnitId};
 use crate::sim::{City, Unit};
 use std::hash::Hash;
 use std::{cell::RefCell, collections::HashMap};
@@ -7,7 +7,7 @@ use std::{cell::RefCell, collections::HashMap};
 #[derive(Clone, Default)]
 pub(super) struct EntityIndexes {
     units: IdIndex<UnitId>,
-    cities: IdIndex<u32>,
+    cities: IdIndex<CityId>,
 }
 
 #[derive(Clone)]
@@ -41,7 +41,7 @@ impl EntityIndexes {
     pub(super) fn unit_index(&self, units: &[Unit], id: UnitId) -> Option<usize> {
         self.units.lookup(units, id, |unit| unit.id)
     }
-    pub(super) fn city_index(&self, cities: &[City], id: u32) -> Option<usize> {
+    pub(super) fn city_index(&self, cities: &[City], id: CityId) -> Option<usize> {
         self.cities.lookup(cities, id, |city| city.id)
     }
 }

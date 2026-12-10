@@ -125,7 +125,7 @@ impl ClientSimulation {
         self.simulation.city_faith_shares(city)
     }
     pub fn city_police(&self, city: CityId) -> Vec<UnitId> {
-        self.simulation.city_police(city.get())
+        self.simulation.city_police(city)
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
         self.simulation.public_faith_summary(owner)

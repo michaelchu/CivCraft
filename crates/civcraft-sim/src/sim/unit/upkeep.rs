@@ -1,6 +1,7 @@
 //! Unit support and upkeep calculations.
 
 use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
@@ -348,7 +349,7 @@ impl Simulation {
         i32::try_from(value).unwrap_or_else(|_| panic!("unit shield value exceeds i32"))
     }
 
-    pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<u32> {
+    pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<CityId> {
         if unit.kind.has_no_home() || unit.home_city.is_none() {
             return None;
         }
@@ -373,13 +374,13 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn release_city_support(&mut self, city_id: u32) {
+    pub(in crate::sim) fn release_city_support(&mut self, city_id: CityId) {
         self.release_city_support_except(city_id, None);
     }
 
     pub(in crate::sim) fn release_city_support_except(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         keep_owner: Option<usize>,
     ) {
         let mut lost = Vec::new();

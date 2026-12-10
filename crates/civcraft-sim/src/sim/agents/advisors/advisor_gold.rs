@@ -7,6 +7,7 @@ use crate::rules::engine_rules::{
     EffectRecord, Requirement, RequirementContext, RequirementValue, RulesetData,
 };
 use crate::rules::native::NativeRequirementKind;
+use crate::sim::CityId;
 
 impl Simulation {
     pub fn ai_gold_reserve(&self, owner: usize) -> i32 {
@@ -34,7 +35,12 @@ impl Simulation {
     /// Freeciv dai_manage_cities first sells one redundant, noncritical
     /// improvement per city, then sells other noncritical improvements only
     /// when its expected income cannot cover the current treasury deficit.
-    fn ai_sell_city_building(&mut self, owner: usize, city_id: u32, redundant_only: bool) -> bool {
+    fn ai_sell_city_building(
+        &mut self,
+        owner: usize,
+        city_id: CityId,
+        redundant_only: bool,
+    ) -> bool {
         let Some(city) = self
             .cities
             .iter()
@@ -55,7 +61,7 @@ impl Simulation {
 
     /// Freeciv's grave-danger path sells one eligible improvement, skipping
     /// any building with Defend_Bonus, then retries the urgent defender buy.
-    fn ai_sell_one_for_emergency_defense(&mut self, owner: usize, city_id: u32) -> bool {
+    fn ai_sell_one_for_emergency_defense(&mut self, owner: usize, city_id: CityId) -> bool {
         let Some(city) = self
             .cities
             .iter()
@@ -138,7 +144,7 @@ impl Simulation {
         &self,
         owner: usize,
         rates: [i32; 3],
-        forecasts: Option<&std::collections::HashMap<u32, crate::sim::economy::CityForecast>>,
+        forecasts: Option<&std::collections::HashMap<CityId, crate::sim::economy::CityForecast>>,
     ) -> (i32, i32) {
         let style = crate::sim::economy::ruleset::CityEconomySettings::campaign().gold_upkeep_style;
         let mut income = 0;
@@ -186,7 +192,7 @@ impl Simulation {
     pub(in crate::sim) fn fund_ai_upkeep_with_coinage(
         &mut self,
         owner: usize,
-        choices: &mut std::collections::BTreeMap<u32, AiBuildChoice>,
+        choices: &mut std::collections::BTreeMap<CityId, AiBuildChoice>,
     ) {
         let player = &self.players[owner];
         let gold = player.gold;
@@ -449,7 +455,7 @@ impl Simulation {
     pub(in crate::sim) fn spend_ai_defense_gold_with_choices(
         &mut self,
         owner: usize,
-        choices: &std::collections::BTreeMap<u32, AiBuildChoice>,
+        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
     ) {
         // Gold promised each turn is not there to spend, or a deal breaks.
         let held = self
@@ -462,7 +468,7 @@ impl Simulation {
     fn spend_ai_free_gold(
         &mut self,
         owner: usize,
-        choices: &std::collections::BTreeMap<u32, AiBuildChoice>,
+        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
     ) {
         let owned: Vec<_> = self.player_cities_ordered(owner).collect();
         let expenses: i32 = owned
@@ -581,8 +587,8 @@ impl Simulation {
         reserve: i32,
         expenses: i32,
         at_war: bool,
-        emergency_cities: &[u32],
-        choices: &std::collections::BTreeMap<u32, AiBuildChoice>,
+        emergency_cities: &[CityId],
+        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
     ) {
         let city_count = self
             .cities

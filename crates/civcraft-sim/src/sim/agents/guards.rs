@@ -5,12 +5,13 @@ use super::{
     BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, advisors,
     combat_win_chance, search_queue,
 };
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) enum GuardTarget {
     Unit(UnitId),
-    City(u32),
+    City(CityId),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -113,13 +113,13 @@ fn defense_building_baseline_respects_native_peace_love_and_war_danger() {
 #[test]
 fn treaty_concessions_round_trip_multiple_cities_and_maps() {
     let clauses = Concessions::default()
-        .set_city(Some(17))
-        .set_city(Some(29))
-        .set_city(Some(17))
+        .set_city(Some(CityId::new(17)))
+        .set_city(Some(CityId::new(29)))
+        .set_city(Some(CityId::new(17)))
         .set_map(Some(TreatyMap::World))
         .set_map(Some(TreatyMap::Sea));
 
-    assert_eq!(clauses.cities(), [17, 29]);
+    assert_eq!(clauses.cities(), [CityId::new(17), CityId::new(29)]);
     assert_eq!(
         clauses.maps().collect::<Vec<_>>(),
         [TreatyMap::World, TreatyMap::Sea]
@@ -130,8 +130,10 @@ fn treaty_concessions_round_trip_multiple_cities_and_maps() {
         clauses
     );
 
-    let removed = clauses.remove_city(17).remove_map(TreatyMap::Sea);
-    assert_eq!(removed.cities(), [29]);
+    let removed = clauses
+        .remove_city(CityId::new(17))
+        .remove_map(TreatyMap::Sea);
+    assert_eq!(removed.cities(), [CityId::new(29)]);
     assert_eq!(removed.maps().collect::<Vec<_>>(), [TreatyMap::World]);
     assert!(removed.set_city(None).cities().is_empty());
     for access in [1u64, 1 << 35, u64::MAX] {

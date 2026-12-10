@@ -5,7 +5,7 @@ use super::super::{
     offset_native_by_map,
 };
 use super::*;
-use crate::sim::{CityId, UnitId};
+use crate::sim::UnitId;
 
 mod helpers;
 
@@ -255,12 +255,9 @@ fn army_cannot_be_produced_or_queued_even_with_all_technologies_and_military_aca
     game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
     assert!(!game.unit_available(HUMAN, UnitKind::Army));
     assert!(!game.can_produce(&game.cities[0], Production::Unit(UnitKind::Army)));
-    assert!(!game.apply(Command::Produce(
-        CityId::new(city),
-        Production::Unit(UnitKind::Army)
-    )));
+    assert!(!game.apply(Command::Produce(city, Production::Unit(UnitKind::Army))));
     assert!(!game.apply(Command::EditWorklist {
-        city_id: CityId::new(city),
+        city_id: city,
         edit: WorklistEdit::Append(Production::Unit(UnitKind::Army))
     }));
     let enemy_leader = game.spawn_unit(1, UnitKind::Leader, 8, 12);

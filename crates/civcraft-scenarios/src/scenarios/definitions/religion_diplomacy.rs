@@ -1,6 +1,5 @@
 //! Faith-only counterfactuals exercise actual treaty acceptance and war planning.
 use super::{Check, Scenario, ScenarioRun};
-use crate::sim::CityId;
 use crate::{
     rules::Tech,
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -62,8 +61,8 @@ fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     }
     w.treasury(HUMAN, 10000);
     w.finish();
-    assert!(g.found_religion(HUMAN, CityId::new(ids[0]), 1));
-    assert!(g.found_religion(1, CityId::new(ids[1]), 3));
+    assert!(g.found_religion(HUMAN, ids[0], 1));
+    assert!(g.found_religion(1, ids[1], 3));
     // Both declarations are legal in the identical city population. Only the
     // national declaration/policy changes between each pair of campaigns.
     WorldBuilder::new(&mut g).city_religion(ids[1], &[(1, 150), (3, 300)], Some(3));

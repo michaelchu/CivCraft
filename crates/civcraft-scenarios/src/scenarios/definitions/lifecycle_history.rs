@@ -1,7 +1,6 @@
 //! Production, loss, founding, capture and transfer remain in lifecycle history.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
-use crate::sim::CityId;
 use crate::sim::drive::Drive;
 use crate::sim::{
     Pact, Production, Simulation, UnitKind,
@@ -52,7 +51,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     WorldBuilder::new(game).unit(1, UnitKind::Worker, (20, 24));
     let index = game.city_index_by_id(traded).unwrap();
     game.transfer_traded_city(index, 0);
-    game.remove_city_because(CityId::new(enemy), CityRemoval::Disaster, None);
+    game.remove_city_because(enemy, CityRemoval::Disaster, None);
     game.reconcile_lifecycle_observation();
     let history = game.observe_lifecycle();
     let changes = &history.changes;

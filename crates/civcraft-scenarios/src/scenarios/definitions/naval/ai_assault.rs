@@ -1,4 +1,5 @@
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::world::topology::offset_native_by_map;
 use crate::{
@@ -98,7 +99,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, Assault) {
 struct Assault {
     home: Position,
     island: [Position; 2],
-    target: u32,
+    target: CityId,
     ship: UnitId,
     ship_start: Position,
     troops: Vec<UnitId>,

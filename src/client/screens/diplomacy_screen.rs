@@ -754,7 +754,7 @@ impl Game {
         for &city in terms.cities() {
             let name = self
                 .sim
-                .city_name_view(crate::sim::CityId::new(city))
+                .city_name_view(city)
                 .unwrap_or_else(|| "Unavailable city".to_owned());
             let changed = without(&|o| o.terms[side] = terms.remove_city(city));
             rows.push((name, changed));

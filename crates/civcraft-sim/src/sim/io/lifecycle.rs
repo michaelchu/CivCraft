@@ -1,5 +1,6 @@
 //! Run-local, passive lifecycle accounting. Never serialized into campaigns.
 use super::{City, Simulation, Unit, UnitKind, trace};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -11,7 +12,7 @@ pub struct UnitRecord {
     pub kind: String,
     pub x: i32,
     pub y: i32,
-    pub home_city: Option<u32>,
+    pub home_city: Option<CityId>,
 }
 impl From<&Unit> for UnitRecord {
     fn from(unit: &Unit) -> Self {
@@ -27,7 +28,7 @@ impl From<&Unit> for UnitRecord {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CityRecord {
-    pub id: u32,
+    pub id: CityId,
     pub owner: usize,
     pub name: String,
     pub x: i32,
@@ -51,11 +52,11 @@ impl From<&City> for CityRecord {
 pub enum UnitOrigin {
     ArmyFormed {
         leader_id: UnitId,
-        city_id: u32,
+        city_id: CityId,
     },
     Spawned,
     Built {
-        city_id: u32,
+        city_id: CityId,
     },
     Transferred {
         previous_owner: usize,
@@ -269,7 +270,7 @@ pub(in crate::sim) struct Ledger {
     since_turn: i32,
     unobserved: u64,
     units: BTreeMap<UnitId, UnitRecord>,
-    cities: BTreeMap<u32, CityRecord>,
+    cities: BTreeMap<CityId, CityRecord>,
     unit_totals: BTreeMap<(usize, String), UnitTotals>,
     city_totals: BTreeMap<usize, CityTotals>,
     changes: Vec<TimedChange>,

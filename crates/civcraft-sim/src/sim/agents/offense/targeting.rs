@@ -5,17 +5,18 @@ use super::{
     City, NormalPaths, OffensivePlan, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
     campaign_move_fragments, kill_desire,
 };
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 /// Read-only inputs of one offensive target search.
 struct TargetSearchContext<'a> {
     seed: &'a Unit,
     output: i32,
-    assigned: &'a std::collections::HashMap<u32, (i32, i32)>,
+    assigned: &'a std::collections::HashMap<CityId, (i32, i32)>,
     virtual_unit: bool,
     rating: i32,
     connectivity: &'a crate::sim::ai::MovementConnectivity,
-    invasion_support: &'a std::collections::BTreeMap<u32, (i32, i32)>,
+    invasion_support: &'a std::collections::BTreeMap<CityId, (i32, i32)>,
 }
 
 /// What the search has found so far and the pathing state it reuses.
@@ -313,7 +314,7 @@ impl super::Simulation {
         &self,
         output: i32,
         seed: &Unit,
-        assigned: &std::collections::HashMap<u32, (i32, i32)>,
+        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> Option<OffensiveTarget> {
         self.offensive_target_plan(output, seed, assigned)
             .map(|plan| plan.target)
@@ -323,7 +324,7 @@ impl super::Simulation {
         &self,
         output: i32,
         seed: &Unit,
-        assigned: &std::collections::HashMap<u32, (i32, i32)>,
+        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> Option<OffensivePlan> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("offense.target_search");

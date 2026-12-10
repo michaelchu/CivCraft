@@ -2,6 +2,7 @@
 use super::{
     Government, HUMAN, MoveResult, Pact, Simulation, Terrain, UnitKind, offset_native_by_map,
 };
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 #[test]
@@ -10,11 +11,11 @@ fn malformed_home_ids_rehome_at_a_friendly_city_when_source_flags_allow_it() {
     game.cities.clear();
     game.create_city(HUMAN, 10, 20);
     let mut leader = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Leader, 10, 20);
-    leader.home_city = Some(u32::MAX);
+    leader.home_city = Some(CityId::VIRTUAL_MAX);
     assert!(!UnitKind::Leader.has_no_home());
     assert_eq!(game.home_city_target(&leader), Some(game.cities[0].id));
     let mut warrior = game.make_unit(UnitId::new(1), HUMAN, UnitKind::Warrior, 10, 20);
-    warrior.home_city = Some(u32::MAX);
+    warrior.home_city = Some(CityId::VIRTUAL_MAX);
     assert_eq!(game.home_city_target(&warrior), Some(game.cities[0].id));
 }
 

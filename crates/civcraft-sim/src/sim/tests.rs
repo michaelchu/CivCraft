@@ -456,8 +456,14 @@ fn defense_stages_and_research_costs_match_ruleset() {
     // fortification bonus. A City (size 7..=12) adds +50% Defend_Bonus:
     // 12 * 150% = 18, and fortifying adds +25%: 18 * 125% = 22.
     defender.state = UnitState::Idle;
-    game.cities
-        .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
+    game.cities.push(City::new(
+        CityId::new(999),
+        HUMAN,
+        x,
+        y,
+        "Test".to_owned(),
+        game.turn,
+    ));
     assert_eq!(game.defense_power(&defender, x, y), 12);
     game.cities.last_mut().unwrap().size = 7;
     assert_eq!(game.defense_power(&defender, x, y), 18);
@@ -764,8 +770,14 @@ fn the_culture_list_splits_each_rating_into_its_sources() {
     let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let mut game = Simulation::new_chosen(map, &Default::default(), Default::default());
     let (x, y) = (game.units[0].x, game.units[0].y);
-    game.cities
-        .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
+    game.cities.push(City::new(
+        CityId::new(999),
+        HUMAN,
+        x,
+        y,
+        "Test".to_owned(),
+        game.turn,
+    ));
     let city = game.cities.last_mut().unwrap();
     for building in [Building::TEMPLE, Building::COLOSSUS] {
         city.buildings.push(building);

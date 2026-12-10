@@ -7,6 +7,7 @@ use super::super::{
 use super::super::{EIGHT_WAY_DIRS, EffectKind, UnitState};
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit, combat_win_chance};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 impl Simulation {
@@ -377,11 +378,11 @@ impl Simulation {
             DefenderRouteKey,
             Vec<Option<i32>>,
         > = std::collections::HashMap::new();
-        let mut city_assessments: std::collections::HashMap<u32, (usize, i32)> =
+        let mut city_assessments: std::collections::HashMap<CityId, (usize, i32)> =
             std::collections::HashMap::new();
         let mut unit_move_rates: std::collections::HashMap<UnitId, i32> =
             std::collections::HashMap::new();
-        let threatened_city_ids: std::collections::HashSet<u32> =
+        let threatened_city_ids: std::collections::HashSet<CityId> =
             cities.iter().map(|&(id, _, _)| id).collect();
         for (city_index, &(city_id, _, ref threat_ids)) in cities.iter().enumerate() {
             let _profile = self

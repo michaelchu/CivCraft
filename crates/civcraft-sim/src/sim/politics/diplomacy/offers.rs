@@ -6,6 +6,7 @@ use super::TreatyMap;
 use super::{
     BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer,
 };
+use crate::sim::CityId;
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
@@ -34,7 +35,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(crate) fn treaty_trade_cities(&self, seller: usize, receiver: usize) -> Vec<u32> {
+    pub(crate) fn treaty_trade_cities(&self, seller: usize, receiver: usize) -> Vec<CityId> {
         if seller == receiver || seller >= self.players.len() || receiver >= self.players.len() {
             return Vec::new();
         }

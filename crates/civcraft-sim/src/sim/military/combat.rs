@@ -6,6 +6,7 @@ use super::super::{
     military_observation, percent_of,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{EffectKind, HUMAN, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
@@ -39,7 +40,7 @@ struct CombatRounds {
 
 /// Facts about the fight's start that only the combat trace reads.
 struct CombatObservation {
-    city_before: Option<(u32, usize)>,
+    city_before: Option<(CityId, usize)>,
     attacker_elite: bool,
     defender_elite: bool,
     attacker_army_members: usize,

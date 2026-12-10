@@ -1,6 +1,7 @@
 //! Typed cities preparation for deterministic fixtures.
 
 use super::WorldBuilder;
+use crate::sim::CityId;
 use crate::{
     rules::{Building, Genus},
     world::Terrain,
@@ -12,7 +13,7 @@ impl WorldBuilder<'_> {
         self.game.reconcile_city_workers();
     }
 
-    pub fn city_food(&mut self, city_id: u32, food: i32) {
+    pub fn city_food(&mut self, city_id: CityId, food: i32) {
         assert!(food >= 0);
         let index = self
             .game
@@ -28,7 +29,7 @@ impl WorldBuilder<'_> {
             .collect();
     }
 
-    pub fn city(&mut self, owner: usize, position: (i32, i32), size: i32) -> u32 {
+    pub fn city(&mut self, owner: usize, position: (i32, i32), size: i32) -> CityId {
         assert!(
             owner < self.game.civilization_count,
             "inactive scenario city owner {owner}"
@@ -50,7 +51,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Install a regular city improvement already in place at the start.
-    pub fn city_improvement(&mut self, city_id: u32, building: Building) {
+    pub fn city_improvement(&mut self, city_id: CityId, building: Building) {
         assert_eq!(
             building.data().genus,
             Genus::Improvement,
@@ -73,7 +74,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Select a deterministic initial assignment of ordinary workable tiles.
-    pub fn city_workers(&mut self, city_id: u32, count: usize) {
+    pub fn city_workers(&mut self, city_id: CityId, count: usize) {
         let index = self
             .game
             .city_index_by_id(city_id)
@@ -107,7 +108,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Preset the founding governor without recomputing citizen assignments.
-    pub fn founding_governor(&mut self, city_id: u32) {
+    pub fn founding_governor(&mut self, city_id: CityId) {
         assert!(self.game.city_by_id(city_id).is_some());
         self.game.governors.cities.insert(
             city_id,
@@ -119,7 +120,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Override installed improvements for a controlled economic stress fixture.
-    pub fn city_buildings(&mut self, city_id: u32, buildings: &[Building]) {
+    pub fn city_buildings(&mut self, city_id: CityId, buildings: &[Building]) {
         let index = self
             .game
             .city_index_by_id(city_id)
@@ -129,7 +130,7 @@ impl WorldBuilder<'_> {
 
     /// Install a culture-producing building and record its source age at the
     /// campaign's current year.
-    pub fn culture_building(&mut self, city_id: u32, building: Building) {
+    pub fn culture_building(&mut self, city_id: CityId, building: Building) {
         let index = self
             .game
             .city_index_by_id(city_id)
@@ -143,7 +144,7 @@ impl WorldBuilder<'_> {
 
     pub fn production_stock(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         production: crate::sim::Production,
         shields: i32,
     ) {
@@ -157,7 +158,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Place a city with the simulation's ordinary founding defaults.
-    pub fn founding_city(&mut self, owner: usize, position: (i32, i32)) -> u32 {
+    pub fn founding_city(&mut self, owner: usize, position: (i32, i32)) -> CityId {
         self.founding_city_on(owner, position, Terrain::Grassland)
     }
 
@@ -166,7 +167,7 @@ impl WorldBuilder<'_> {
         owner: usize,
         position: (i32, i32),
         terrain: Terrain,
-    ) -> u32 {
+    ) -> CityId {
         assert!(owner < self.game.civilization_count);
         assert!(!terrain.is_water());
         assert_eq!(
@@ -179,7 +180,7 @@ impl WorldBuilder<'_> {
         self.game.cities.last().expect("city was just created").id
     }
 
-    pub fn city_population(&mut self, city_id: u32, size: i32, specialists: Option<[i32; 3]>) {
+    pub fn city_population(&mut self, city_id: CityId, size: i32, specialists: Option<[i32; 3]>) {
         assert!(size > 0);
         let index = self
             .game
@@ -192,7 +193,7 @@ impl WorldBuilder<'_> {
         }
     }
 
-    pub fn city_history(&mut self, city_id: u32, history: i32) {
+    pub fn city_history(&mut self, city_id: CityId, history: i32) {
         assert!(history >= 0);
         let index = self
             .game
@@ -202,7 +203,7 @@ impl WorldBuilder<'_> {
     }
 
     /// Set a city's consecutive turns of disorder, as if it had been rioting.
-    pub fn city_disorder_streak(&mut self, city_id: u32, turns: i32) {
+    pub fn city_disorder_streak(&mut self, city_id: CityId, turns: i32) {
         assert!(turns >= 0);
         let index = self
             .game

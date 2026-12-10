@@ -4,12 +4,13 @@ use super::super::{Building, Pact, ai_traits};
 use super::{
     BTreeMap, City, FaithDefinition, FaithPolicy, Simulation, Tech, definition, rules, trace,
 };
+use crate::sim::CityId;
 use serde::Serialize;
 
 struct GoalContext {
     shared: StrategicPriorities,
     culture: i32,
-    cities: Vec<u32>,
+    cities: Vec<CityId>,
 }
 #[derive(Clone, Copy, Default, Serialize)]
 struct PolicyScore {
@@ -467,7 +468,7 @@ impl Simulation {
     }
 
     /// A tie preference for the actor-free trade adapter, using known sites only.
-    pub(in crate::sim) fn religious_trade_preference(&self, from: u32, to: u32) -> i32 {
+    pub(in crate::sim) fn religious_trade_preference(&self, from: CityId, to: CityId) -> i32 {
         let Some(source) = self.city_by_id(from) else {
             return 0;
         };
@@ -504,7 +505,7 @@ mod tests {
     use super::super::HUMAN;
     use super::*;
     use crate::sim::fixtures::WorldBuilder;
-    fn pair() -> (Simulation, u32, u32) {
+    fn pair() -> (Simulation, CityId, CityId) {
         let mut g = Simulation::new(crate::test_support::seeded_map());
         let mut w = WorldBuilder::new(&mut g);
         w.clear_units_and_cities();

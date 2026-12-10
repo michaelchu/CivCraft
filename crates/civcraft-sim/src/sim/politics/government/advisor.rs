@@ -7,9 +7,10 @@ use super::{
     BARBARIANS, Building, City, EffectKind, Government, GovernmentAdvisorCache, Simulation,
     SimulationRequirementContext, Tech, observation, rates_after_government_change,
 };
+use crate::sim::CityId;
 
 struct GovernmentEvaluationFacts {
-    supported_by_city: std::collections::HashMap<u32, i32>,
+    supported_by_city: std::collections::HashMap<CityId, i32>,
     land_units: i32,
     total_units: i32,
     womens_suffrage: bool,

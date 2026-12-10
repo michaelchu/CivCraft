@@ -1,6 +1,7 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
 use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{Pact, TreatyMap};
 
@@ -64,7 +65,7 @@ pub struct Concessions {
     // Map flags remain packed; city clauses are a list because Freeciv permits
     // several distinct cities in one treaty.
     access: u64,
-    cities: Vec<u32>,
+    cities: Vec<CityId>,
     /// Per-turn items: these start a deal instead of changing hands once.
     pub gold_per_turn: i32,
     resources: Vec<Resource>,
@@ -175,18 +176,18 @@ impl Concessions {
         self.edited(|c| c.access &= !map.flag())
     }
 
-    pub fn set_city(&self, city: Option<u32>) -> Self {
+    pub fn set_city(&self, city: Option<CityId>) -> Self {
         self.edited(|c| match city {
             Some(id) => insert_once(&mut c.cities, id),
             None => c.cities.clear(),
         })
     }
 
-    pub fn remove_city(&self, city: u32) -> Self {
+    pub fn remove_city(&self, city: CityId) -> Self {
         self.edited(|c| remove_every(&mut c.cities, &city))
     }
 
-    pub fn cities(&self) -> &[u32] {
+    pub fn cities(&self) -> &[CityId] {
         &self.cities
     }
 
@@ -196,7 +197,7 @@ impl Concessions {
     }
 
     #[cfg(test)]
-    fn with_city(&self, id: u32) -> Self {
+    fn with_city(&self, id: CityId) -> Self {
         self.set_city(Some(id))
     }
 
@@ -365,8 +366,8 @@ pub enum WarObjectiveKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WarObjective {
-    pub city: u32,
-    pub muster_city: u32,
+    pub city: CityId,
+    pub muster_city: CityId,
     pub staging: (i32, i32),
     #[serde(default)]
     pub kind: WarObjectiveKind,

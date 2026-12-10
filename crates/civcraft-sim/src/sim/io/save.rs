@@ -263,7 +263,9 @@ impl Simulation {
                 .city_bombed_turn
                 .iter()
                 .any(|(&city, &turn)| {
-                    city == 0 || city >= game.ids.city_bound() || !(0..=game.turn).contains(&turn)
+                    city.get() == 0
+                        || city >= game.ids.city_bound()
+                        || !(0..=game.turn).contains(&turn)
                 })
         {
             return Err(invalid("Invalid AI air threat memory"));

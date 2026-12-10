@@ -260,7 +260,7 @@ impl Simulation {
             text,
             notifications::NotificationCategory::City,
             notifications::NotificationPriority::Important,
-            Some(CityId::new(id)),
+            Some(id),
             None,
         );
     }
@@ -415,7 +415,7 @@ impl Simulation {
     }
 
     /// The units to mark as military police on the city screen.
-    pub(in crate::sim) fn city_police(&self, city_id: u32) -> Vec<UnitId> {
+    pub(in crate::sim) fn city_police(&self, city_id: CityId) -> Vec<UnitId> {
         let Some(city) = self.cities.iter().find(|city| city.id == city_id) else {
             return Vec::new();
         };

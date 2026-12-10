@@ -1,6 +1,7 @@
 //! Build a ferry and founder, transport that founder, and settle through normal turns.
 use super::{Check, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::{
     rules::Tech,
@@ -138,7 +139,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 }
 
 struct Voyage {
-    home: u32,
+    home: CityId,
     island: (i32, i32),
     ferry_queued: Option<u32>,
     ship: Option<UnitId>,
@@ -172,7 +173,7 @@ impl ScenarioRun for Voyage {
                     Some("unit_created")
                         if p["unit"]["owner"] == OWNER
                             && p["origin"]["source"] == "built"
-                            && p["origin"]["city_id"] == self.home =>
+                            && p["origin"]["city_id"] == self.home.get() =>
                     {
                         let id = UnitId::new(p["unit"]["id"].as_u64().unwrap() as u32);
                         if p["unit"]["kind"] == UnitKind::Galley.name() && self.ship.is_none() {

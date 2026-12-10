@@ -4,12 +4,13 @@
 use super::super::Production;
 use super::{City, GotoTask, Simulation, Unit, military_observation};
 use crate::rules::Genus;
+use crate::sim::CityId;
 
 impl Simulation {
     /// The owner's city whose current building a Leader should complete: the
     /// wonder city when it is building a wonder, otherwise the city with the
     /// most shields still to go, ties to the nearest city, then the lowest id.
-    pub(in crate::sim) fn great_leader_target(&self, unit: &Unit) -> Option<u32> {
+    pub(in crate::sim) fn great_leader_target(&self, unit: &Unit) -> Option<CityId> {
         let candidates: Vec<&City> = self
             .cities
             .iter()
@@ -132,7 +133,7 @@ mod tests {
         game
     }
 
-    fn city_with(game: &mut Simulation, x: i32, y: i32, production: Production) -> u32 {
+    fn city_with(game: &mut Simulation, x: i32, y: i32, production: Production) -> CityId {
         game.create_city(1, x, y);
         let index = game.cities.len() - 1;
         game.cities[index].production = production;

@@ -1897,7 +1897,6 @@ fn stack_losses_leave_units_the_winner_cannot_reach() {
 #[cfg(test)]
 mod transport_tests {
     use super::*;
-    use crate::sim::CityId;
 
     #[test]
     fn unload_all_deboards_every_eligible_cargo_unit() {
@@ -1993,11 +1992,11 @@ mod transport_tests {
         let caravel = Production::Unit(UnitKind::Caravel);
         let transport = Production::Unit(UnitKind::Transport);
         game.players[HUMAN].known.push(Tech::ASTRONOMY);
-        assert!(game.apply(Command::Produce(CityId::new(id), caravel)));
-        assert!(!game.apply(Command::Produce(CityId::new(id), transport)));
+        assert!(game.apply(Command::Produce(id, caravel)));
+        assert!(!game.apply(Command::Produce(id, transport)));
         game.players[HUMAN].known.push(Tech::COMBUSTION);
         game.players[HUMAN].known.push(Tech::REFINING);
-        assert!(!game.apply(Command::Produce(CityId::new(id), caravel)));
+        assert!(!game.apply(Command::Produce(id, caravel)));
         game.cities[0].shields = transport.cost();
         game.process_cities();
         let ship = game
@@ -2031,13 +2030,13 @@ mod transport_tests {
         let caravel = Production::Unit(UnitKind::Caravel);
         let galleon = Production::Unit(UnitKind::Galleon);
         game.players[HUMAN].known.push(Tech::ASTRONOMY);
-        assert!(!game.apply(Command::Produce(CityId::new(id), caravel)));
+        assert!(!game.apply(Command::Produce(id, caravel)));
         let (sx, sy) = game.map_wrap.eight_way_neighbors(x, y).next().unwrap();
         game.tile_mut(sx, sy).terrain = Terrain::Lake;
-        assert!(game.apply(Command::Produce(CityId::new(id), caravel)));
-        assert!(!game.apply(Command::Produce(CityId::new(id), galleon)));
+        assert!(game.apply(Command::Produce(id, caravel)));
+        assert!(!game.apply(Command::Produce(id, galleon)));
         game.players[HUMAN].known.push(Tech::MAGNETISM);
-        assert!(!game.apply(Command::Produce(CityId::new(id), caravel)));
+        assert!(!game.apply(Command::Produce(id, caravel)));
         game.cities.last_mut().unwrap().shields = galleon.cost();
         game.process_cities();
         assert!(

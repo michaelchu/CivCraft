@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn nuclear_fixture(&mut self, intercepted: bool) -> (UnitId, UnitId, u32) {
+    pub fn nuclear_fixture(&mut self, intercepted: bool) -> (UnitId, UnitId, CityId) {
         // Stage both cities explicitly for the launch and SDI checks.
         self.units.clear();
         self.cities.clear();
@@ -177,7 +177,7 @@ impl Simulation {
         (bomber, targets)
     }
 
-    pub fn airlift_fixture(&mut self) -> (UnitId, UnitId, u32) {
+    pub fn airlift_fixture(&mut self) -> (UnitId, UnitId, CityId) {
         let (x, y) = {
             let source = self
                 .cities

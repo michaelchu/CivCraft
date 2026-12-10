@@ -10,7 +10,7 @@ impl ReviewFixture<'_> {
         if !self.0.has_tech(HUMAN, Tech::MYSTICISM) {
             self.0.players[HUMAN].known.push(Tech::MYSTICISM);
         }
-        assert!(self.0.found_religion(HUMAN, city.get(), 1));
+        assert!(self.0.found_religion(HUMAN, city, 1));
     }
 
     /// Farmland, oil works and both airfields on open ground, with irrigation
@@ -47,7 +47,7 @@ impl ReviewFixture<'_> {
     /// A second city of ours two tiles east of `city`, working a tile the
     /// two cities share, so `city`'s screen shows Civ III's dark border on a
     /// tile another city is working. Returns that shared tile.
-    pub fn shared_city_tiles(&mut self, city: u32) -> (i32, i32) {
+    pub fn shared_city_tiles(&mut self, city: CityId) -> (i32, i32) {
         let sim = &mut *self.0;
         let (cx, cy) = sim.city_by_id(city).map(|c| (c.x, c.y)).unwrap();
         // Two native columns east: just outside the radius, which reaches

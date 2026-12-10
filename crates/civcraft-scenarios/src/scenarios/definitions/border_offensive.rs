@@ -2,6 +2,7 @@
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
@@ -112,7 +113,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, BorderOffensive) {
 #[derive(Clone)]
 struct BorderOffensive {
     home: (i32, i32),
-    target: u32,
+    target: CityId,
     defender: UnitId,
     staging: Option<(i32, i32)>,
     first_assembly: Option<u32>,

@@ -87,15 +87,22 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         Box::new(Audit {
             revenue,
             frontier,
-            ..Default::default()
+            shock: Default::default(),
+            baseline_science: Default::default(),
+            deficit: Default::default(),
+            lowest_post_shock_science: Default::default(),
+            restored: Default::default(),
+            forced_losses: Default::default(),
+            trace_dropped: Default::default(),
+            defended_turns: Default::default(),
+            observed_shock_turns: Default::default(),
         }),
     )
 }
 
-#[derive(Default)]
 struct Audit {
-    revenue: u32,
-    frontier: u32,
+    revenue: CityId,
+    frontier: CityId,
     shock: Option<(i32, i32, i32)>,
     baseline_science: Option<i32>,
     deficit: Option<(u32, i32)>,
@@ -123,7 +130,7 @@ impl ScenarioRun for Audit {
         {
             let before = game.ai_projected_income(OWNER);
             let gold = game.players()[OWNER].gold;
-            game.remove_city_because(CityId::new(self.revenue), CityRemoval::Disaster, None);
+            game.remove_city_because(self.revenue, CityRemoval::Disaster, None);
             self.shock = Some((before, game.ai_projected_income(OWNER), gold));
         }
     }

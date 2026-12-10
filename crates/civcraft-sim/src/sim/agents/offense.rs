@@ -2,6 +2,7 @@
 //! daimilitary.c:kill_something_with/process_attacker_want; target selection
 //! follows daiunit.c:find_something_to_kill (Normal's H_TARGETS policy).
 use super::advisors::AiBuildChoice;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 mod targeting;
@@ -13,7 +14,7 @@ use super::{City, Production, Simulation, Tech, Unit, UnitKind, campaign_move_fr
 pub(in crate::sim) struct OffensiveTarget {
     pub(in crate::sim) x: i32,
     pub(in crate::sim) y: i32,
-    pub(in crate::sim) city: Option<u32>,
+    pub(in crate::sim) city: Option<CityId>,
     pub(in crate::sim) path: Vec<(i32, i32)>,
     turns: i32,
     want: f32,
@@ -167,7 +168,7 @@ impl Simulation {
     pub(in crate::sim) fn assigned_attack_strength(
         &self,
         unit: &Unit,
-    ) -> std::collections::HashMap<u32, (i32, i32)> {
+    ) -> std::collections::HashMap<CityId, (i32, i32)> {
         let mut totals = std::collections::HashMap::new();
         for (&id, &target) in &self.ai.memory.ground_targets {
             if id == unit.id && unit.id != UnitId::VIRTUAL {
@@ -190,7 +191,7 @@ impl Simulation {
         &self,
         unit: &Unit,
         city: &City,
-        assigned: &std::collections::HashMap<u32, (i32, i32)>,
+        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> (i32, i32) {
         let (mut attack, mut cost) = assigned.get(&city.id).copied().unwrap_or_default();
         let mut nearby_ids = std::collections::HashSet::new();
@@ -306,7 +307,7 @@ impl Simulation {
     pub(in crate::sim) fn offensive_advice_for_wonder_city(
         &self,
         city: &City,
-        wonder_city: Option<u32>,
+        wonder_city: Option<CityId>,
     ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>) {
         let (prior, early, severe) =
             self.pre_offensive_military_advice_with_wonder_city(city, wonder_city);

@@ -5,6 +5,7 @@
 //! lifecycle rules are resolved by this subsystem from the active ruleset.
 
 use crate::rules::engine_rules::EffectKind;
+use crate::sim::CityId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::rules::engine_rules::{
@@ -24,13 +25,13 @@ fn campaign_settings() -> &'static TradeRouteRulesetSettings {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TradeRoute {
-    pub from_city_id: u32,
-    pub to_city_id: u32,
+    pub from_city_id: CityId,
+    pub to_city_id: CityId,
     pub goods_rule_name: String,
 }
 
 impl TradeRoute {
-    pub fn unordered_city_pair(&self) -> (u32, u32) {
+    pub fn unordered_city_pair(&self) -> (CityId, CityId) {
         if self.from_city_id < self.to_city_id {
             (self.from_city_id, self.to_city_id)
         } else {
@@ -145,8 +146,8 @@ impl Simulation {
     /// destinations with identical native route value.
     fn order_religious_trade_ties(
         &self,
-        from_id: u32,
-        targets: &mut [u32],
+        from_id: CityId,
+        targets: &mut [CityId],
         continents: &[usize],
         settings: &TradeRouteRulesetSettings,
     ) {
@@ -179,7 +180,7 @@ impl Simulation {
             return;
         };
         let mut values = Vec::new();
-        let mut groups: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
+        let mut groups: BTreeMap<i32, Vec<CityId>> = BTreeMap::new();
         for &id in targets.iter() {
             let value = self
                 .city_by_id(id)
@@ -207,7 +208,7 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn connected_trade_city_components(&self) -> BTreeMap<u32, usize> {
+    pub(in crate::sim) fn connected_trade_city_components(&self) -> BTreeMap<CityId, usize> {
         use crate::sim::harbor_network::{HARBOR_WATER_TIERS, harbor_water_tier_of};
         let tile_count = self.tiles.len();
         // Nodes: land tiles, then one copy of the water per Harbor tier
@@ -274,8 +275,8 @@ impl Simulation {
 
     fn create_trade_route(
         &mut self,
-        from_city_id: u32,
-        to_city_id: u32,
+        from_city_id: CityId,
+        to_city_id: CityId,
         good: &TradeGoodRulesetRecord,
         continents: &[usize],
         settings: &TradeRouteRulesetSettings,
@@ -471,7 +472,7 @@ impl Simulation {
         base * route_type.trade_percent / 100 / 12
     }
 
-    fn city_route_count(&self, city_id: u32) -> i32 {
+    fn city_route_count(&self, city_id: CityId) -> i32 {
         self.trade_routes
             .iter()
             .filter(|route| route.from_city_id == city_id || route.to_city_id == city_id)
@@ -502,7 +503,7 @@ impl Simulation {
     /// uses the `Cancel` policy for all ten route categories.
     /// Established pairs currently active under the route cancellation policy.
     /// Consumers must still apply their own diplomatic restrictions.
-    pub(in crate::sim) fn active_trade_city_pairs(&self) -> BTreeSet<(u32, u32)> {
+    pub(in crate::sim) fn active_trade_city_pairs(&self) -> BTreeSet<(CityId, CityId)> {
         let settings = campaign_settings();
         let continents = self.continent_labels();
         if self.trade_routes.is_empty() {
@@ -599,8 +600,8 @@ impl Simulation {
     #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn establish_scenario_trade_route(
         &mut self,
-        from: u32,
-        to: u32,
+        from: CityId,
+        to: CityId,
         goods: &str,
     ) -> bool {
         let settings = campaign_settings();
@@ -631,8 +632,8 @@ impl Simulation {
     #[cfg(test)]
     pub(crate) fn can_establish_trade_route(
         &self,
-        from_city_id: u32,
-        to_city_id: u32,
+        from_city_id: CityId,
+        to_city_id: CityId,
         good_rule_name: &str,
     ) -> bool {
         let settings = campaign_settings();
@@ -651,8 +652,8 @@ impl Simulation {
 
     fn can_establish_trade_route_with_continents(
         &self,
-        from_city_id: u32,
-        to_city_id: u32,
+        from_city_id: CityId,
+        to_city_id: CityId,
         good: &TradeGoodRulesetRecord,
         continents: &[usize],
         settings: &TradeRouteRulesetSettings,
@@ -711,7 +712,7 @@ impl Simulation {
 
     fn trade_route_removable_value(
         &self,
-        city_id: u32,
+        city_id: CityId,
         priority: i32,
         capacity: i32,
         continents: &[usize],
@@ -725,18 +726,18 @@ impl Simulation {
 
     fn trade_route_replacement_candidates(
         &self,
-        city_id: u32,
+        city_id: CityId,
         priority: i32,
         capacity: i32,
         continents: &[usize],
         settings: &TradeRouteRulesetSettings,
-    ) -> Vec<(i32, (u32, u32))> {
+    ) -> Vec<(i32, (CityId, CityId))> {
         let route_count = self.city_route_count(city_id);
         if route_count < capacity {
             return Vec::new();
         }
         if self.cities.iter().all(|city| city.id != city_id) {
-            return vec![(i32::MAX, (u32::MAX, u32::MAX))];
+            return vec![(i32::MAX, (CityId::VIRTUAL_MAX, CityId::VIRTUAL_MAX))];
         }
         let mut candidates: Vec<_> = self
             .trade_routes

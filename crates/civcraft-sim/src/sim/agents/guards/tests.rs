@@ -65,11 +65,12 @@ fn guard_links_are_typed_reciprocal_and_dismissed_after_death_or_transfer() {
     let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
     game.create_city(1, 10, 20);
-    game.cities.last_mut().unwrap().id = charge.get(); // local unit/city IDs overlap
+    let city = CityId::new(charge.get()); // local unit/city IDs overlap
+    game.cities.last_mut().unwrap().id = city;
     game.request_ai_guard(charge);
     assert!(game.assign_ai_guard(guard, GuardTarget::Unit(charge)));
     assert!(game.validate_ai_guards());
-    assert!(game.assign_ai_guard(guard, GuardTarget::City(charge.get())));
+    assert!(game.assign_ai_guard(guard, GuardTarget::City(city)));
     assert_eq!(game.ai_guard_state(charge), GuardState::None);
     assert!(game.validate_ai_guards());
     game.cities.last_mut().unwrap().owner = HUMAN;

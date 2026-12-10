@@ -54,12 +54,17 @@ impl fmt::Display for UnitId {
 pub struct CityId(u32);
 
 impl CityId {
-    /// Wraps a raw city id read from the model.
+    /// The id site evaluation gives a hypothetical (never founded) city. The
+    /// counter would have to wrap to issue it.
+    pub const VIRTUAL_MAX: Self = Self(u32::MAX);
+
+    /// Wraps a raw city id, for ids read from outside the model (tests,
+    /// scenario fixtures, external tools).
     pub const fn new(raw: u32) -> Self {
         Self(raw)
     }
 
-    /// The raw id the model and save layer still store.
+    /// The raw number, for arithmetic and for formats that need one.
     pub const fn get(self) -> u32 {
         self.0
     }

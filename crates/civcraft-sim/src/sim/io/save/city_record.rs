@@ -8,12 +8,13 @@
 //! field, so adding one to `City` fails to compile until it is placed here.
 
 use super::super::{Building, City, CultureBuildingAge, Production, advisors::CityAdvisorMemo};
+use crate::sim::CityId;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::sim) struct SavedCity<'a> {
-    id: u32,
+    id: CityId,
     owner: usize,
     x: i32,
     y: i32,

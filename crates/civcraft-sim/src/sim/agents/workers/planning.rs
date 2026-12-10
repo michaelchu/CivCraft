@@ -4,6 +4,7 @@ use super::super::{
     ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
 };
 use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 pub(super) const WORKER_FACTOR: f32 = 1024.0;
@@ -162,7 +163,7 @@ pub(in crate::sim) struct WorkMap {
     // worker-specific, while these yield projections are shared by every real
     // or virtual worker considered in the phase.
     pub(in crate::sim) worker_demographics: Option<WorkerDemographics>,
-    infrastructure: BTreeMap<u32, Vec<WorkerTileValueCache>>,
+    infrastructure: BTreeMap<CityId, Vec<WorkerTileValueCache>>,
     // Work action eligibility and terrain projection depend on player, unit
     // type, tile, and activity. This cache is phase-local and is invalidated
     // when a founder creates a city during the worker phase.

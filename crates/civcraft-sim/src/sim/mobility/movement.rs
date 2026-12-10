@@ -19,6 +19,7 @@ use super::{
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use std::collections::BTreeMap;
 
@@ -225,7 +226,7 @@ impl Simulation {
         &mut self,
         victim: &Unit,
         owner: usize,
-        home: Option<u32>,
+        home: Option<CityId>,
     ) -> UnitId {
         self.refresh_diplomatic_contact_at(owner, victim.x, victim.y);
         self.units.retain(|unit| unit.id != victim.id);

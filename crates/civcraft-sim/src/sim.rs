@@ -364,7 +364,7 @@ impl Simulation {
         self.cities.iter().filter(move |city| city.owner == owner)
     }
     /// Finds a city by its persistent identifier.
-    pub fn city_by_id(&self, id: u32) -> Option<&City> {
+    pub fn city_by_id(&self, id: CityId) -> Option<&City> {
         self.city_index_by_id(id).map(|index| &self.cities[index])
     }
     /// Finds the city occupying the given map coordinate.
@@ -384,13 +384,13 @@ impl Simulation {
             .position(|city| (city.x, city.y) == (x, y))
     }
     /// Finds a city's index by its persistent identifier.
-    pub fn city_index_by_id(&self, id: u32) -> Option<usize> {
+    pub fn city_index_by_id(&self, id: CityId) -> Option<usize> {
         self.caches.city_index(&self.cities, id)
     }
     /// Finds a city by its typed id. The typed entry point later AD-5 passes
     /// migrate `city_by_id` callers to.
     pub fn city(&self, id: CityId) -> Option<&City> {
-        self.city_by_id(id.get())
+        self.city_by_id(id)
     }
     /// Returns players in their stable slot order.
     pub fn players(&self) -> &[Player] {

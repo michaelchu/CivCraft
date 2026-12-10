@@ -6,6 +6,7 @@ use super::{
     trace,
 };
 use crate::rules::engine_rules::UnitUpkeepOutput;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::economy::{
     CityForecast,
@@ -15,7 +16,7 @@ use crate::sim::economy::{
 impl Simulation {
     fn resolve_city_shield_upkeep(
         &mut self,
-        city_id: u32,
+        city_id: CityId,
         forecast: &CityForecast,
     ) -> Option<(i32, bool)> {
         let _city_index = self.city_index_by_id(city_id)?;
@@ -103,7 +104,7 @@ impl Simulation {
         Some((surplus, mutated))
     }
 
-    fn first_food_upkeep_unit(&self, city_id: u32) -> Option<UnitId> {
+    fn first_food_upkeep_unit(&self, city_id: CityId) -> Option<UnitId> {
         let city = self.city_by_id(city_id)?;
         self.city_unit_upkeep(city)
             .per_unit
@@ -134,13 +135,17 @@ impl Simulation {
         ) > 0
     }
 
-    fn remove_city_after_upkeep_population_loss(&mut self, city_id: u32) {
+    fn remove_city_after_upkeep_population_loss(&mut self, city_id: CityId) {
         // One removal path, so religion, culture history and home cities are
         // cleaned up the same way as every other city loss (AD-7).
         self.remove_city_because(city_id, lifecycle::CityRemoval::Upkeep, None);
     }
 
-    pub(in crate::sim) fn change_production(&mut self, city_id: u32, target: Production) -> bool {
+    pub(in crate::sim) fn change_production(
+        &mut self,
+        city_id: CityId,
+        target: Production,
+    ) -> bool {
         let Some(index) = self.city_index_by_id(city_id) else {
             return false;
         };
@@ -154,7 +159,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(crate) fn choose_ai_production(&self, owner: usize, city_id: u32) -> Production {
+    pub(crate) fn choose_ai_production(&self, owner: usize, city_id: CityId) -> Production {
         let Some(city) = self.city_by_id(city_id) else {
             return Production::Unit(UnitKind::Warrior);
         };
@@ -181,7 +186,7 @@ impl Simulation {
     pub(in crate::sim) fn choose_ai_production_mut(
         &mut self,
         owner: usize,
-        city_id: u32,
+        city_id: CityId,
     ) -> Production {
         let Some(city) = self.city_by_id(city_id).cloned() else {
             return Production::Unit(UnitKind::Warrior);
@@ -236,7 +241,7 @@ impl Simulation {
         &mut self,
         owner: usize,
     ) -> (i32, Vec<(UnitId, i32)>) {
-        let mut city_ids: Vec<u32> = self
+        let mut city_ids: Vec<CityId> = self
             .player_cities_ordered(owner)
             .map(|city| city.id)
             .collect();
@@ -367,7 +372,7 @@ impl Simulation {
                     match target {
                         Production::Unit(_) => {
                             self.built_units_for_human.push(crate::sim::BuiltUnit {
-                                city: crate::sim::CityId::new(city_id),
+                                city: city_id,
                                 unit: built_unit,
                             });
                         }
@@ -378,7 +383,7 @@ impl Simulation {
                             ) =>
                         {
                             self.built_wonders_for_human.push(crate::sim::BuiltWonder {
-                                city: crate::sim::CityId::new(city_id),
+                                city: city_id,
                                 wonder: building.data().name,
                             });
                         }
@@ -664,7 +669,7 @@ mod upkeep_tests {
         game
     }
 
-    fn add_supported_unit(game: &mut Simulation, city_id: u32, kind: UnitKind) -> UnitId {
+    fn add_supported_unit(game: &mut Simulation, city_id: CityId, kind: UnitKind) -> UnitId {
         let city = game.city_by_id(city_id).unwrap();
         let id = game.spawn_unit(HUMAN, kind, city.x, city.y);
         let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
@@ -875,11 +880,11 @@ mod upkeep_tests {
             built,
             [
                 crate::sim::BuiltWonder {
-                    city: crate::sim::CityId::new(city_id),
+                    city: city_id,
                     wonder: Building::PYRAMIDS.data().name,
                 },
                 crate::sim::BuiltWonder {
-                    city: crate::sim::CityId::new(city_id),
+                    city: city_id,
                     wonder: Building::INTELLIGENCE_AGENCY.data().name,
                 },
             ]

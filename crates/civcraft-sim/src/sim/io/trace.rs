@@ -1,4 +1,5 @@
 //! Passive runtime instrumentation. No callbacks or gameplay decisions live here.
+use crate::sim::CityId;
 use crate::sim::UnitId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +26,7 @@ pub enum Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "id", rename_all = "snake_case")]
 pub enum Entity {
-    City(u32),
+    City(CityId),
     Unit(UnitId),
     Civilization(usize),
 }
@@ -484,8 +485,17 @@ mod integration_tests {
     fn subscriptions_order_causes_and_overflow_are_observable() {
         let mut collector = Collector::enabled(BTreeSet::from(["example.*".into()]), 2);
         collector.phase(Phase::CityProcessing);
-        let first = collector.emit(1, || vec![Entity::City(1)], || Example { value: 1 });
-        collector.emit_caused(1, first, || vec![Entity::City(1)], || Example { value: 2 });
+        let first = collector.emit(
+            1,
+            || vec![Entity::City(CityId::new(1))],
+            || Example { value: 1 },
+        );
+        collector.emit_caused(
+            1,
+            first,
+            || vec![Entity::City(CityId::new(1))],
+            || Example { value: 2 },
+        );
         collector.emit(1, Vec::new, || Example { value: 3 });
         let events = collector.drain();
         assert_eq!(events.len(), 2);

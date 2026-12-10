@@ -164,6 +164,7 @@ impl AnalysisOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::CityId;
     use crate::sim::UnitId;
     use serde_json::json;
     #[test]
@@ -174,7 +175,7 @@ mod tests {
             out.check(
                 "city:1".into(),
                 "stall",
-                vec![Entity::City(1)],
+                vec![Entity::City(CityId::new(1))],
                 active,
                 "explanation",
                 json!({"turn":turn}),
@@ -190,7 +191,7 @@ mod tests {
         out.check(
             "city:2".into(),
             "stall",
-            vec![Entity::City(2)],
+            vec![Entity::City(CityId::new(2))],
             false,
             "",
             json!({}),

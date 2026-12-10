@@ -7,6 +7,7 @@ use super::{
     Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
     UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
+use crate::sim::CityId;
 
 mod bombard;
 mod paradrop;
@@ -55,7 +56,7 @@ impl Simulation {
             .copied()
     }
 
-    pub fn city_bombed_turn(&self, city_id: u32) -> Option<i32> {
+    pub fn city_bombed_turn(&self, city_id: CityId) -> Option<i32> {
         self.ai.memory.city_bombed_turn.get(&city_id).copied()
     }
 
@@ -603,7 +604,7 @@ impl Simulation {
         &mut self,
         victim_owner: usize,
         attacker_owner: usize,
-        city_id: Option<u32>,
+        city_id: Option<CityId>,
     ) {
         if victim_owner != attacker_owner {
             self.ai

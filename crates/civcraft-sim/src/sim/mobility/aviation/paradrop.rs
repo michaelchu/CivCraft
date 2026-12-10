@@ -3,6 +3,7 @@
 use super::super::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
 use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
 use crate::rules::engine_rules::ActionId;
+use crate::sim::CityId;
 use crate::sim::UnitId;
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
@@ -84,7 +85,7 @@ impl Simulation {
                 .is_some_and(|source| source.id != destination.id)
     }
 
-    pub(in crate::sim) fn airlift(&mut self, id: UnitId, destination: u32) -> bool {
+    pub(in crate::sim) fn airlift(&mut self, id: UnitId, destination: CityId) -> bool {
         let Some(index) = self.unit_index_by_id(id) else {
             return false;
         };
