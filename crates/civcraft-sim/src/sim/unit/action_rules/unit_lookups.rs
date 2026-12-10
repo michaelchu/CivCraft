@@ -39,9 +39,7 @@ pub(crate) fn unit_combat_bonuses(
 ///
 /// Reads the Freeciv unit fuel value.
 pub(crate) fn unit_type_fuel_capacity(unit: UnitKind) -> Option<u8> {
-    Some(u8::from(
-        unit.conquests_rule().unit_type == 2 || unit.is_missile(),
-    ))
+    Some(u8::from(unit.is_air_type()))
 }
 
 /// Reads Freeciv-style transport defense rules.
@@ -83,7 +81,7 @@ pub(crate) fn unit_type_flag(unit: UnitKind, flag: &str) -> Option<bool> {
 /// Freeciv targets every reachable unit class by default and only requires an
 /// explicit `targets` entry for classes marked `Unreachable`.
 pub(crate) fn unit_can_target_class(attacker: UnitKind, defender: UnitKind) -> Option<bool> {
-    let target_is_air = defender.conquests_rule().unit_type == 2 || defender.is_missile();
+    let target_is_air = defender.is_air_type();
     Some(
         !target_is_air
             || attacker

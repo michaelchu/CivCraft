@@ -101,7 +101,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         }
     }
     let ground = class.is_ground();
-    let aerial = rule.unit_type == 2 || class == UnitClass::Missile;
+    let aerial = kind.is_air_type();
     let class_flags = [
         (UnitClassFlag::Ground, ground),
         (UnitClassFlag::TerrainSpeed, ground),
@@ -308,5 +308,46 @@ mod single_definition_tests {
         assert!(!UnitKind::Destroyer.can_fortify());
         assert!(!UnitKind::Fighter.can_fortify());
         assert!(UnitKind::Spearman.can_fortify());
+    }
+
+    /// "Civ III air-type unit" has one definition (`UnitKind::is_air_type`):
+    /// fuel, targetability, the Aerial class flag and the advisor's anti-air
+    /// check all read it, so none of them can drift from the others.
+    #[test]
+    fn air_type_drives_fuel_targeting_and_the_aerial_flag() {
+        use crate::sim::action_rules::{
+            unit_can_target_class, unit_class_flag, unit_type_fuel_capacity,
+        };
+        let ground_attacker = UnitKind::Spearman;
+        assert!(
+            !ground_attacker
+                .conquests_rule()
+                .has_capability(Capability::AttackAir)
+        );
+        let mut air_types = 0;
+        for kind in UnitKind::all() {
+            let air = kind.is_air_type();
+            air_types += usize::from(air);
+            assert_eq!(
+                kind.is_air_type(),
+                kind.is_air_domain() || kind.is_missile()
+            );
+            assert_eq!(
+                unit_type_fuel_capacity(kind),
+                Some(u8::from(air)),
+                "{kind:?}"
+            );
+            assert_eq!(
+                unit_can_target_class(ground_attacker, kind),
+                Some(!air),
+                "{kind:?}"
+            );
+            assert_eq!(unit_class_flag(kind, "Aerial").unwrap(), air, "{kind:?}");
+        }
+        assert!(air_types > 0);
+        // Missiles are land-domain in the BIQ but still air-type units.
+        assert!(UnitKind::CruiseMissile.is_air_type());
+        assert!(!UnitKind::CruiseMissile.is_air_domain());
+        assert!(UnitKind::Helicopter.is_air_domain());
     }
 }

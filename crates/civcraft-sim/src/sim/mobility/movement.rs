@@ -260,8 +260,10 @@ impl Simulation {
             // budget; mission radius is governed by operational_range/rebase_range.
             return fragments;
         }
-        if unit.kind.conquests_rule().unit_type == 2 {
-            // Missiles and helicopters execute within their source range.
+        if unit.kind.is_air_domain() {
+            // Air-domain units that are not fixed-wing (helicopters) execute
+            // within their source range. Missiles are land-domain in the BIQ
+            // and keep their unit move rate here.
             return unit.kind.operational_range().max(1) * fragments;
         }
         let (_, class) = MovementRules::campaign_unit_movement_data(unit.kind);
