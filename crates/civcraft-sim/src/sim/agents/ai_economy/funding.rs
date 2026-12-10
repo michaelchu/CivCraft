@@ -35,7 +35,7 @@ pub struct FundingDecision {
     refill_science_floor: i32,
     urgent_purchase_affordable: bool,
     projected_income: i32,
-    net_science: i32,
+    science: i32,
     target_met: bool,
     reason: &'static str,
 }
@@ -159,10 +159,7 @@ impl Simulation {
         }
         let maxrate = self.players[owner].government.max_rate();
         let mut rates = native_rates;
-        let (mut income, gross_science) = self.ai_projected_budget_at_rates(owner, rates);
-        let science_upkeep = self.technology_upkeep(owner);
-        let mut net_science = gross_science - science_upkeep;
-        let baseline_science = net_science;
+        let (mut income, mut science) = self.ai_projected_budget_at_rates(owner, rates);
         // Discretionary refills share revenue according to the common
         // priorities. Scientific preferences survive an unaffordable rush
         // request; urgent funding can override this floor only if it can
@@ -211,18 +208,10 @@ impl Simulation {
                 break;
             }
             let (next_income, next_science) = self.ai_projected_budget_at_rates(owner, candidate);
-            let next_net_science = next_science - science_upkeep;
-            // Refilling discretionary reserves must not create research debt.
-            // An imminent upkeep default or an unfunded urgent defense retains
-            // the native willingness to sacrifice science to survive.
-            if next_income > income
-                && (next_net_science >= baseline_science.min(0)
-                    || gold.saturating_add(income) < 0
-                    || urgent_override)
-            {
+            if next_income > income {
                 rates = candidate;
                 income = next_income;
-                net_science = next_net_science;
+                science = next_science;
             }
         }
         FundingDecision {
@@ -244,7 +233,7 @@ impl Simulation {
             refill_science_floor,
             urgent_purchase_affordable,
             projected_income: income,
-            net_science,
+            science,
             target_met: income >= required_income,
             reason,
         }

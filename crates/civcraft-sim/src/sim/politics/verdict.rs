@@ -44,6 +44,11 @@ impl Simulation {
         ends
     }
 
+    /// How the game ended and who won, once it has ended.
+    pub fn game_result(&self) -> Option<(VictoryKind, Option<usize>)> {
+        self.game_result.map(|result| (result.kind, result.winner))
+    }
+
     pub fn verdict_view(&self) -> Option<VerdictView> {
         let GameResult { kind, winner } = self.game_result?;
         let won = winner == Some(HUMAN);

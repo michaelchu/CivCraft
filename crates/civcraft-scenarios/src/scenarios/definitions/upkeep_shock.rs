@@ -233,7 +233,7 @@ impl ScenarioRun for Audit {
             .into_iter()
             .find(|nation| nation.owner == OWNER)
             .and_then(|nation| nation.science_output)
-            .map(|science| science.net);
+            .map(|output| output.science);
         let rates = game.players()[OWNER].rates;
         if self.shock.is_none() && turn < SHOCK_TURN {
             if let Some(science) = science {
@@ -274,7 +274,7 @@ impl ScenarioRun for Audit {
             }
         }
         json!({"shock_income_before_after_and_treasury": self.shock, "rates": rates,
-            "net_science": science, "projected_income": strategy.projected_income,
+            "science": science, "projected_income": strategy.projected_income,
             "first_post_shock_deficit": self.deficit,
             "treasury": game.players()[OWNER].gold, "frontier_guarded": guarded,
             "at_war": game.at_war(OWNER, HUMAN), "upkeep_shortfalls": shortfalls})

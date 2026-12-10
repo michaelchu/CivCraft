@@ -7,8 +7,8 @@ use crate::sim::CityId;
 use crate::{
     rules::{Building, Tech},
     sim::{
-        HUMAN, Simulation, drive::Drive, fixtures::space_victory_campaign, lifecycle::CityRemoval,
-        trace::Entity,
+        HUMAN, Simulation, VictoryKind, drive::Drive, fixtures::space_victory_campaign,
+        lifecycle::CityRemoval, trace::Entity,
     },
     world::GeneratedMap,
 };
@@ -58,6 +58,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, SpaceVictory) {
             first_part: Default::default(),
             completed: Default::default(),
             victory: Default::default(),
+            contender_won: Default::default(),
             at_war_at_victory: Default::default(),
             held_frontier: Default::default(),
         },
@@ -71,8 +72,15 @@ struct SpaceVictory {
     first_part: Option<u32>,
     completed: Option<u32>,
     victory: Option<u32>,
+    contender_won: bool,
     at_war_at_victory: bool,
     held_frontier: bool,
+}
+
+/// The contender, not the Roman seat (which knows every advance and can race
+/// too), ended the game by launching its ship.
+fn contender_won_space_race(game: &Simulation) -> bool {
+    game.game_result() == Some((VictoryKind::Space, Some(CONTENDER)))
 }
 
 impl ScenarioRun for SpaceVictory {
@@ -106,11 +114,12 @@ impl ScenarioRun for SpaceVictory {
         if built != [0; 10] {
             self.first_part.get_or_insert(turn);
         }
-        if built == [1; 10] || rival == [1; 10] {
+        if built == [1; 10] {
             self.completed.get_or_insert(turn);
         }
         if game.game_over().is_some() && self.victory.is_none() {
             self.victory = Some(turn);
+            self.contender_won = contender_won_space_race(game);
             // Recorded, not required: with no ceasefire to lapse, the old
             // war usually ends in a lasting peace before the ship is done.
             self.at_war_at_victory = game.at_war(CONTENDER, HUMAN);
@@ -151,13 +160,17 @@ impl ScenarioRun for SpaceVictory {
             },
             Check {
                 name: "space_builds_full_ship_and_wins",
-                passed: self
-                    .completed
-                    .zip(self.victory)
-                    .is_some_and(|(complete, victory)| complete == victory && victory <= DEADLINE),
+                passed: self.contender_won
+                    && self
+                        .completed
+                        .zip(self.victory)
+                        .is_some_and(|(complete, victory)| {
+                            complete == victory && victory <= DEADLINE
+                        }),
                 detail: format!(
-                    "Tenth part on {:?}, victory on {:?} within {DEADLINE} turns",
-                    self.completed, self.victory
+                    "Contender's tenth part on {:?}, game over on {:?} within {DEADLINE} turns, \
+                     contender won the space race {}",
+                    self.completed, self.victory, self.contender_won
                 ),
             },
             Check {
@@ -198,6 +211,7 @@ fn setup_industrial_loss(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>
             completed_part_sites: Default::default(),
             replacement: Default::default(),
             victory: Default::default(),
+            contender_won: Default::default(),
             defended_at_victory: Default::default(),
             at_war_at_victory: Default::default(),
         }),
@@ -212,6 +226,7 @@ struct IndustrialLoss {
     completed_part_sites: Vec<CityId>,
     replacement: Option<(u32, CityId)>,
     victory: Option<u32>,
+    contender_won: bool,
     defended_at_victory: bool,
     at_war_at_victory: bool,
 }
@@ -281,6 +296,7 @@ impl ScenarioRun for IndustrialLoss {
             }
             if game.game_over().is_some() && self.victory.is_none() {
                 self.victory = Some(turn);
+                self.contender_won = contender_won_space_race(game);
                 self.defended_at_victory = frontier_guarded;
                 self.at_war_at_victory = war;
             }
@@ -319,10 +335,15 @@ impl ScenarioRun for IndustrialLoss {
             Check {
                 name: "space_wins_after_industrial_loss",
                 passed: self.victory.is_some_and(|turn| turn <= RECOVERY_DEADLINE)
+                    && self.contender_won
                     && self.defended_at_victory,
                 detail: format!(
-                    "Victory {:?} by turn {RECOVERY_DEADLINE}, defended frontier {}, war {}",
-                    self.victory, self.defended_at_victory, self.at_war_at_victory
+                    "Game over {:?} by turn {RECOVERY_DEADLINE}, contender won the space race {}, \
+                     defended frontier {}, war {}",
+                    self.victory,
+                    self.contender_won,
+                    self.defended_at_victory,
+                    self.at_war_at_victory
                 ),
             },
         ]

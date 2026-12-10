@@ -33,7 +33,7 @@ impl Simulation {
                 return (inland, coastal, false);
             }
             let cost = self.target_cost(1, tech);
-            self.resolve_research_turn(1, cost + self.technology_upkeep(1));
+            self.resolve_research_turn(1, cost);
         }
         let next = self.players[1].researching;
         let advanced = self.has_tech(1, Tech::MAP_MAKING)

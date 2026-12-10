@@ -32,7 +32,6 @@ pub trait Drive {
     fn advance_diplomacy(&mut self);
     fn advance_diplomatic_offers_for(&mut self, owner: usize);
     fn advance_proactive_trades_for(&mut self, owner: usize);
-    fn apply_research_upkeep(&mut self, owner: usize, income: i32);
     fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(UnitId, i32)]);
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool;
     fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32);
@@ -104,9 +103,6 @@ impl Drive for Simulation {
     }
     fn advance_proactive_trades_for(&mut self, owner: usize) {
         Simulation::advance_proactive_trades_for(self, owner)
-    }
-    fn apply_research_upkeep(&mut self, owner: usize, income: i32) {
-        Simulation::apply_research_upkeep(self, owner, income)
     }
     fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(UnitId, i32)]) {
         Simulation::balance_unit_gold_upkeep(self, owner, paid)

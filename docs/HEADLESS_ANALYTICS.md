@@ -792,19 +792,18 @@ The default `research` provider records each civilization's sorted
 `goal_technology_id`, current `progress`/`cost`, and `science_rate_percent`.
 Resolve technology IDs using the report's single `technology_catalog` (ID, name,
 era and prerequisites). Names and prerequisites are not repeated in every snapshot.
-Unset targets/goals have null IDs; progress can be negative during a science deficit.
+Unset targets/goals have null IDs.
 Barbarians and unused civilization slots are excluded from the civilization rows.
 
-`science_output` records the last actual accounting phase: its turn, gross science,
-technology upkeep and net output. It is null before the first observed accounting
-phase. An inactive civilization can retain an older output record; inspect its turn.
-This records the upkeep actually charged, rather than recalculating it after new
-technologies have changed maintenance costs.
+`science_output` records the last actual accounting phase: its turn and the
+science it put into research. There is no technology upkeep (Civ III), so this is
+the whole gross output. It is null before the first observed accounting phase. An
+inactive civilization can retain an older output record; inspect its turn.
 
 `changes` contains acquisitions and losses since the previous snapshot, with turn,
 phase, technology ID, owner, source and other owner where applicable. Sources
 include `research`, `trade` (including treaty gifts), `espionage`, `conquest`,
-`village`, `free_advance`, `first_discovery_bonus`, `civil_war`, `upkeep` and
+`village`, `free_advance`, `first_discovery_bonus`, `civil_war` and
 `transfer_loss`. Test-fixture grants without a more specific source use `unspecified`.
 A technology gained and lost within one turn retains both records. Future Tech
 completions and losses count individually and also update `future_techs`.
@@ -825,8 +824,8 @@ jq '.summary.research.civilizations[] | {name, known_count, science_rate_percent
 jq -c '.changes[] | select(.provider == "research.changes") | .events[]' report.json.changes.jsonl
 ```
 
-Run `--scenario research-history --turns 1` to exercise actual research completion,
-treaty transfer and upkeep-driven loss with four regression checks. Select
+Run `--scenario research-history --turns 1` to exercise actual research completion
+and treaty transfer with three regression checks. Select
 `--snapshot-providers research` for research-only data, or exclude `research` to
 omit it and the shared catalog. The final-only `minimap` export is independent.
 
@@ -1102,7 +1101,7 @@ The report's general analytics and sidecars describe the Rome campaign.
 
 `economy.funding_decision` records native advice and selected `[science, tax,
 luxury]` rates, the saved-rate income, reserve/target, concrete military purchase
-costs, required net income and the selected-rate forecast. Normal cash targets
+costs, required net income and the selected-rate income and science forecast. Normal cash targets
 refill over `StrategyCatalog`'s `reserve_refill_turns`; `upkeep_buffer_turns` keeps
 operating cash behind discretionary purchases and trade. Routine preparation
 purchases include the cash floor enforced by spending. Only eligible selected
@@ -1120,9 +1119,8 @@ spending retains its existing override. Later growth, production, citizen
 rearrangement, combat or discoveries can change actual accounting. `target_met`
 means the selected rates meet the current forecast, not that an unaffordable
 purchase can be bought immediately. A search that cannot improve income keeps
-the original rates. Refilling discretionary reserves cannot create research
-debt; imminent treasury default or urgent defense retains the ability to
-prioritize survival.
+the original rates. Research cannot fall into debt: there is no technology
+upkeep (Civ III).
 
 Lean compaction keeps changes in selected rates, reason or target satisfaction;
 verbose mode retains every collected decision and its financial inputs. Both

@@ -219,14 +219,6 @@ impl Simulation {
             let remaining = cost.saturating_sub(player.research.max(0)).max(0);
             value = value * i64::from(remaining) / i64::from(cost);
         }
-        let researched = player.known.len() as i32 + player.future_techs + 1;
-        let minimum = (self.technology_upkeep(owner) / researched).max(1);
-        if ai && player.last_science < minimum {
-            if player.research < 0 {
-                return Err("research_deficit");
-            }
-            value /= 2;
-        }
         Ok(value.max(0))
     }
 

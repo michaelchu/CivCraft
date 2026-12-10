@@ -318,7 +318,6 @@ identifier_enum! {
         UnitRecover => "Unit_Recover",
         UpgradeUnit => "Upgrade_Unit",
         UpkeepFree => "Upkeep_Free",
-        TechUpkeepFree => "Tech_Upkeep_Free",
         NoUnhappy => "No_Unhappy",
         VeteranBuild => "Veteran_Build",
         VeteranCombat => "Veteran_Combat",

@@ -9,7 +9,6 @@ mod funding;
 const RESERVE_TURNS: i32 = 10;
 const RAPTURE_DELAY: i32 = 1;
 const DELTA_TAX_PERCENT: i32 = 50;
-const DELTA_SCIENCE_PERCENT: i32 = 10;
 
 struct TaxBudget {
     maxrate: i32,
@@ -19,9 +18,6 @@ struct TaxBudget {
     income: i32,
     gold: i32,
     gold_reserve: i32,
-    science_upkeep: i32,
-    bulbs: i32,
-    last_science: i32,
     wants_science: bool,
     war_footing: bool,
 }
@@ -29,11 +25,11 @@ struct TaxBudget {
 struct TaxDecision {
     rates: [i32; 3],
     #[cfg(test)]
-    delta: [i32; 2],
+    delta_tax: i32,
     #[cfg(test)]
-    minimum: [i32; 2],
+    tax_minimum: i32,
     #[cfg(test)]
-    balance: [Option<i32>; 2],
+    tax_balance: Option<i32>,
 }
 
 fn remaining(rates: [i32; 3]) -> i32 {
@@ -87,57 +83,13 @@ fn native_tax_decision(budget: TaxBudget) -> TaxDecision {
     }
     let tax_minimum = tax_minimum.unwrap_or(maxrate);
 
-    // Native code deliberately retains the FINAL TAX LOOP distribution
-    // here, rather than recomputing it with the saved original rates.
-    let delta_science = result[Science] - budget.science_upkeep - budget.last_science;
-    let mut science_minimum = None;
-    let mut science_balance = None;
-    rates = [(100 - maxrate * 2).max(0), maxrate, 0];
-    rates[Lux] = 100 - rates[Science] - rates[Tax];
-    while rates[Science] <= maxrate && rates[Tax] >= 0 && rates[Lux] >= 0 {
-        result = Simulation::distribute_trade(budget.trade, rates);
-        let balance =
-            result[Science] - budget.science_upkeep - delta_science * DELTA_SCIENCE_PERCENT / 100;
-        let minimum = -(budget.bulbs / reserve_turns);
-        if science_minimum.is_none() && balance > minimum {
-            science_minimum = Some(rates[Science]);
-        }
-        if budget.science_upkeep == 0 || balance > 0 {
-            science_balance = Some(rates[Science]);
-            break;
-        }
-        rates[Science] += 10;
-        if rates[Lux] > 0 {
-            rates[Lux] -= 10;
-        } else {
-            rates[Tax] -= 10;
-        }
-    }
-    let science_minimum = science_minimum.unwrap_or(maxrate);
-
+    // Without technology upkeep (Civ III), the native science loop accepts
+    // its first, lowest rate at once, and that rate always fits beside the
+    // tax balance, so neither of its fallbacks can run.
+    let science = (100 - maxrate * 2).max(0);
     rates = [0; 3];
-    match (tax_balance, science_balance) {
-        (Some(tax), Some(science)) if tax + science <= 100 => {
-            rates[Science] = science;
-            rates[Tax] = tax;
-        }
-        (_, Some(science)) => {
-            rates[Science] = science;
-            rates[Tax] = maxrate.min(remaining(rates));
-        }
-        (Some(tax), None) => {
-            rates[Tax] = tax;
-            rates[Science] = maxrate.min(remaining(rates));
-        }
-        (None, None) if !budget.wants_science || budget.war_footing => {
-            rates[Tax] = maxrate;
-            rates[Science] = maxrate.min(remaining(rates));
-        }
-        (None, None) => {
-            rates[Science] = maxrate.max(science_minimum);
-            rates[Tax] = maxrate.min(remaining(rates));
-        }
-    }
+    rates[Science] = science;
+    rates[Tax] = tax_balance.unwrap_or(maxrate);
     let order = if !budget.wants_science {
         [Tax, Lux, Science]
     } else if budget.war_footing {
@@ -152,11 +104,11 @@ fn native_tax_decision(budget: TaxBudget) -> TaxDecision {
     TaxDecision {
         rates,
         #[cfg(test)]
-        delta: [delta_science, delta_tax],
+        delta_tax,
         #[cfg(test)]
-        minimum: [science_minimum, tax_minimum],
+        tax_minimum,
         #[cfg(test)]
-        balance: [science_balance, tax_balance],
+        tax_balance,
     }
 }
 
@@ -188,9 +140,6 @@ impl Simulation {
             income,
             gold: player.gold,
             gold_reserve: strategy.gold_reserve,
-            science_upkeep: self.technology_upkeep(owner),
-            bulbs: player.research,
-            last_science: player.last_science,
             // No Tech_Parasite effects exist in Civ2Civ3; Future is the
             // only supported adv_wants_science=false condition.
             wants_science: player.researching != Tech::FUTURE,
