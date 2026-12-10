@@ -735,6 +735,20 @@ Locations: [crates/civcraft-sim/src/sim/state/model/entities.rs:75-81](../crates
 
 **Verifier.** Verified. built_units_for_human is `Vec<(u32, u32)>` (sim.rs:231), with its order known only from the push at production.rs:377. transfer_traded_city(index: usize, buyer: usize) is at cities.rs:325, set_transport(index: usize, carrier: Option<u32>) at transports.rs:251, `pub type ReligionId = u32` at religion.rs:21, and City.id/owner are u32/usize. Minor citation slip: upkeep.rs:357 is change_home_city(unit_index), not a mixed-ID signature. This is a broad primitive-obsession surface with no specific bug shown, so med is appropriate.
 
+**Status (2026-12-10, pass 1): typed at the Command write boundary only.** Partly done on `wave4/structure`; no gameplay change (golden save 178_427 / 0xb208_693a_9edb_f348 unchanged, split-baseline reports unchanged). Not resolved: inside the model, ids are still raw `u32`, so swaps such as `join_city(unit_id, city_id)` below `Simulation::apply` still compile.
+
+- `UnitId` and `CityId` are in [state/entity_ids.rs](../crates/civcraft-sim/src/sim/state/entity_ids.rs). They are `#[serde(transparent)]` with no `From`/`Into`/`PartialEq<u32>`, and tests lock their bincode, JSON (including map keys), ordering and hashing (FastHasher and SipHash) to `u32`, which the model pass relies on.
+- Typed entry points: `Unit::unit_id`, `City::city_id`, `Simulation::unit` and `Simulation::city`.
+- `built_units_for_human` is now `Vec<BuiltUnit { city, unit }>`, and `take_built_units` returns it.
+- Eleven `index: usize` row parameters are renamed `city_index`/`unit_index`, including `transfer_traded_city` (also on the scenario `Drive` trait) and `set_transport`.
+- Every unit and city payload in `Command` is typed (`Airlift(UnitId, CityId)`, `Disband { unit_id: UnitId, city_id: Option<CityId> }`, `GoToGroup(Vec<UnitId>, ..)` and so on). `apply` converts to raw only in its dispatch arms. Player slots, the `DeclareFaith` religion id, the `CancelDeal` deal id and `Specialist.index` stay raw.
+- Raw boundary baseline: `rg "UnitId::new\(|CityId::new\(" crates src` counts 353 (57 in the desktop crate), mostly call-site wrappers that later passes remove.
+
+Deferred:
+1. Pass 2 (read facade): typed `ClientSimulation` query parameters, the client view `id` fields, `Notification.related_city` (saved, so guarded by the encoding tests and the golden), desktop selection state, the scenario `Drive` trait, and `pub(crate)` typed row lookups (`unit_row`/`city_row`), which were left out because nothing outside tests would call them yet.
+2. Pass 3 (model and save): `Unit.id`/`transport`/`home_city`, `City.id`, `Tile.border_city`, typed `Ids` allocation, the `EntityIndexes` key, `*_by_id` signatures and the save-schema `BTreeMap` keys, one entity at a time with the golden checked after each.
+3. Pass 4: `PlayerSlot(usize)` now that AD-6's seat predicates exist, and real newtypes for `ReligionId` and the deal id.
+
 #### AD-10
 
 **Global-constant coordinate helpers sit beside per-campaign MapWrap, and native/map coordinates share the same (i32, i32)** — severity med → **low** (partially), effort S
