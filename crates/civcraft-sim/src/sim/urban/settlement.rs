@@ -794,5 +794,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "settlement/tests.rs"]
 mod tests;

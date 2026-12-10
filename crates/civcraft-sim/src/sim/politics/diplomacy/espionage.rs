@@ -1112,7 +1112,6 @@ fn propaganda_culture_modifier(attacker_culture: i64, defender_culture: i64) -> 
 }
 
 #[cfg(test)]
-#[path = "espionage/tests.rs"]
 mod tests;
 
 #[cfg(test)]

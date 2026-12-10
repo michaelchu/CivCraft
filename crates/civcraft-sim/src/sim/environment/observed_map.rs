@@ -1336,5 +1336,4 @@ fn ruleset_unit_vision_radius_sq(
 }
 
 #[cfg(test)]
-#[path = "observed_map/tests.rs"]
 mod tests;

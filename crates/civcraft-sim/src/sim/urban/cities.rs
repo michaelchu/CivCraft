@@ -1054,5 +1054,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "cities/tests.rs"]
 mod tests;

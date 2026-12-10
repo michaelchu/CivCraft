@@ -506,5 +506,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "economy/city_manager_tests.rs"]
 mod city_manager_tests;

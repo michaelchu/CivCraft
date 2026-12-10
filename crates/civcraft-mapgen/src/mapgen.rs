@@ -1253,5 +1253,4 @@ fn finalize_polar_ocean_boundary(
 }
 
 #[cfg(test)]
-#[path = "mapgen/tests.rs"]
 mod tests;

@@ -1900,5 +1900,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "movement/tests.rs"]
 mod tests;

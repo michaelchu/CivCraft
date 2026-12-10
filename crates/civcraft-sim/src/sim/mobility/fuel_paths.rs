@@ -688,7 +688,6 @@ impl FuelPaths {
 }
 
 #[cfg(test)]
-#[path = "fuel_paths/tests.rs"]
 mod tests;
 
 impl Simulation {}

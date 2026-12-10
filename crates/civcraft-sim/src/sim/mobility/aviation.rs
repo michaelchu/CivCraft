@@ -2070,5 +2070,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "aviation/tests.rs"]
 mod tests;

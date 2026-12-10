@@ -732,7 +732,6 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "exploration/tests.rs"]
 mod tests;
 
 #[cfg(test)]

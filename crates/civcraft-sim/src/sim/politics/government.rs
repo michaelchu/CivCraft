@@ -520,7 +520,6 @@ fn rates_after_government_change(rates: [i32; 3], cap: i32) -> [i32; 3] {
 }
 
 #[cfg(test)]
-#[path = "government/tests.rs"]
 mod tests;
 
 #[cfg(test)]

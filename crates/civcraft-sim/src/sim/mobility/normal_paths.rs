@@ -1154,7 +1154,6 @@ impl Simulation {
 }
 
 #[cfg(test)]
-#[path = "normal_paths/tests.rs"]
 mod tests;
 
 #[cfg(test)]
