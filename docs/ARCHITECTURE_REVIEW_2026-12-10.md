@@ -664,6 +664,28 @@ Locations: [crates/civcraft-sim/src/sim.rs:178-180](../crates/civcraft-sim/src/s
 
 **Verifier.** headless.rs:7-10 sets `.ai = true` for every campaign civilization, including slot 0. workers.rs:348 branches on `actor.owner == HUMAN && plan.request.is_some()`. Requests are generated for every owner (workers.rs:454-456), so a slot-0 AI worker cancels its goto while the other AIs set one. That is an observable headless bias. cities.rs:126-127 and governor_production.rs:487 check both concepts. There are about 187 non-test `== HUMAN`/`!= HUMAN` sites.
 
+**Status (2026-12-10, pass 1).** Partly done on `wave4/structure`.
+
+*Seats.* [sim/state/seats.rs](../crates/civcraft-sim/src/sim/state/seats.rs) adds five predicates on `Simulation`:
+
+- `viewer()` is the slot the client presents and commands (always `HUMAN` today).
+- `is_viewer(owner)` is for events, notifications, visual events, client views and command guards. It holds whether or not the viewer slot is AI-controlled.
+- `is_human_controlled(owner)` / `is_ai_controlled(owner)` read `Player.ai`. Both are false past the player list, so they are not each other's negation.
+- `is_interactive_viewer(owner)` = `is_viewer && is_human_controlled`. Sim control decisions that a person at the client makes use this, not plain `is_human_controlled`, because test fixtures set `ai = false` on every slot to mean "inert", not "human".
+
+`HUMAN` stays as the viewer-seat constant. The desktop client and civcraft-scenarios keep using it as such.
+
+*What moved.* The composite sites (city-founding governor, governor production and refresh, raze choice, UN vote, move visibility, disease report, game-over check, bombard eligibility) use the matching predicate. Every `== HUMAN` in agents/ and urban/, and the event and notification guards in military/, mobility/, environment/, politics/, finance/, science/ and unit/, use `is_viewer`. All of these are exact substitutions: the golden save and the split-baseline reports are unchanged. The one behavior change is workers.rs: the NULL-target city-request branch and the "end automation" branch now use `is_interactive_viewer`, matching native's `!is_ai(pplayer)` split. An all-AI slot 0 now walks to request tiles like every other AI. A ratchet test in seats.rs caps the remaining non-test owner/`HUMAN` comparisons at 69.
+
+*Deferred.*
+
+1. Viewer visibility state (observed_map.rs `tile.seen`/`tile.visible`, borders.rs claim reveal, diplomacy/vision.rs, the visibility batches in orders.rs and combat.rs). This belongs with AD-8.
+2. bombard.rs:244-268 picks slot-0 bombard targets by the viewer's `tile.visible` even when slot 0 is AI-controlled. It is a second headless bias of the same kind as the workers fix, and needs its own test and headless diff.
+3. Viewer-by-nature sites, which can take a mechanical `is_viewer` swap: client_views/, presentation.rs, ui_review/, commands.rs, io/save.rs, route_preview.rs, unit order and worker-assignment command guards, the religion desktop views, the verdict rival list and the espionage shield.
+4. Control decisions still keyed on slot 0: the government rate reset (marked TODO), treaty proposal and acceptance guards in offers.rs and deals.rs, borders.rs governor retention, and the production repeat-units preference (TODO, kept on `is_viewer`).
+5. Widening `is_interactive_viewer` to plain `is_human_controlled` (hotseat, several human seats). This needs `Player.ai` replaced by a `ControlMode { Human, Ai, Inert }` so fixtures stop overloading `ai = false`. That is a save-format and golden change.
+6. Making `viewer()` a stored field (a spectator seat), and exposing it through the `civcraft_sim::client` facade so the client can drop `HUMAN`.
+
 #### AD-8
 
 **Human-only view state is stored on the shared world Tile, duplicating known_by[HUMAN]** — severity med → **med** (confirmed), effort M
