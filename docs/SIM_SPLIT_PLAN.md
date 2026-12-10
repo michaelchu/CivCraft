@@ -221,6 +221,44 @@ order differs by seed.
      one only after step 5 shows its calls into core are a small, listed API; the step 0
      timings say whether the smaller crate is still worth it.
 
+## Step 2 layout
+
+Proposed 2026-12-09 from the real `use`/call picture of `crates/civcraft-sim/src/sim/`, not
+from the sketch in step 2 (which had `client/` and `rules/*` folders; the client layer waits
+for step 3, and `rules/*` would have been seven thin folders). Eleven groups, none with a
+single file. A `foo.rs` + `foo/` pair moves together, keeping its module name; **no module is
+renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
+
+| group | files (each with its `foo/` folder, if any) |
+| --- | --- |
+| `state/` | model, topology, ids, caches, fast_hash, random_state, list_order, goto_orders, notifications |
+| `environment/` | climate, disasters, disease, volcanoes, pollution, sea_hazard, borders, villages, terrain_work, harbor_network, observed_map |
+| `mobility/` | movement, movement_rules, pathfinding, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
+| `unit/` | unit_lifecycle, unit_rules, native_unit_rules, unit_catalog, unit_catalog_data, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules |
+| `military/` | combat_rules, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
+| `urban/` | cities, citizens, city_records, buildings, worklist, governor, governor_production, settlement, culture, migration, uprisings, spaceship, achievements |
+| `finance/` | economy, trade_routes, output_effects |
+| `politics/` | diplomacy, tech_trade, civil_war, united_nations, government, religion, verdict, score |
+| `science/` | research, military_research |
+| `agents/` (computer players) | ai, advisors, ai_economy, ai_memory, ai_strategy, ai_traits, offense, guards, exploration, workers, settlement_ferries, ferries, leaders |
+| `io/` | save, trace, observation, military_observation, research_observation, lifecycle |
+
+Stay at the `sim/` root: `commands`, `turn`, `presentation` (+ `presentation/views`), the
+façades and fixtures (`scenario`, `headless`, `drive`, `fixtures`, `review`), the step 3
+client layer (`client`, `client_api`, `client_views`, `ui_review`) and the sim-level test
+modules (`tests`, `research_phase_tests`, `roster_actions_tests`).
+
+Mechanics (no behavior change, no module renames):
+- Each group is a `sim/<group>.rs` file declaring its modules as `pub(in crate::sim) mod`
+  (`pub mod` where the module was `pub`) and starting with `use super::*;`. Moved files keep
+  their `use super::...` / `super::super::...` lines: the group re-imports the whole `sim`
+  namespace, so those paths still resolve to the same items. No visibility is widened;
+  `pub(super)` items of a moved file become `pub(in crate::sim)`, which is what they meant.
+- `sim.rs` re-exports every moved module (`pub(in crate::sim) use <group>::<module>;`, `pub use`
+  for the public ones), so `civcraft_sim::...`, scenarios, headless and the root crate see the
+  same paths.
+- `include_str!("../../...")` fixture paths gain one `../`.
+
 ## Risks
 
 - Random-stream order: any reordering of rule calls changes reports. Keep moves textual.
