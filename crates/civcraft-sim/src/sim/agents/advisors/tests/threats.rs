@@ -3,6 +3,31 @@
 use super::super::super::{HUMAN, Resource, Terrain, offset_native_by_map};
 use super::*;
 
+/// AI estimates and real combat share one attack power (review DRY-8). A
+/// Cruise Missile has PRTO attack 0 but strikes with its bombard strength, so
+/// the advisor must see an enemy missile as a threat to the city.
+#[test]
+fn ai_attack_power_matches_combat_and_sees_cruise_missiles() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 24);
+    let city = game.cities[0].clone();
+    for kind in UnitKind::all() {
+        let unit = game.make_unit(0, 1, kind, city.x, city.y);
+        assert_eq!(
+            Simulation::attack_power(&unit),
+            unit.veteran_attack_power(),
+            "{kind:?}"
+        );
+    }
+    let missile = game.make_unit(0, 1, UnitKind::CruiseMissile, city.x, city.y);
+    assert_eq!(UnitKind::CruiseMissile.stats().attack, 0);
+    assert_eq!(
+        missile.veteran_attack_power(),
+        UnitKind::CruiseMissile.conquests_rule().bombard_strength * POWER_FACTOR
+    );
+    assert!(game.advisor_threat_vulnerability(&city, &missile) > 1);
+}
+
 #[test]
 fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
     let mut game = Simulation::new(crate::test_support::seeded_map());

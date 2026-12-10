@@ -108,10 +108,13 @@ impl Unit {
         selected_veteran_level(self).power_factor
     }
 
-    /// Attack strength in power units, scaled by veteran level.
+    /// Attack strength in power units, scaled by veteran level. The base is
+    /// the strength real combat uses (`UnitKind::attack_strength`: PRTO
+    /// attack, or a Cruise Missile's bombard strength), so AI estimates and
+    /// combat agree.
     pub(in crate::sim) fn veteran_attack_power(&self) -> i32 {
         super::percent_of(
-            self.kind.stats().attack * super::POWER_FACTOR,
+            self.kind.attack_strength() * super::POWER_FACTOR,
             self.veteran_power(),
         )
     }

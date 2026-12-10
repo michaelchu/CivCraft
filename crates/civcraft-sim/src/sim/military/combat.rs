@@ -86,7 +86,7 @@ impl Simulation {
     }
 
     pub fn attack_power(unit: &Unit) -> i32 {
-        Self::attack_power_with_base(unit, unit.kind.attack_strength())
+        unit.veteran_attack_power()
     }
 
     fn attack_power_with_base(unit: &Unit, attack: i32) -> i32 {
