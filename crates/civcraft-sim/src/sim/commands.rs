@@ -74,6 +74,7 @@ pub enum Command {
     #[allow(dead_code)]
     Negotiate(usize, super::Pact),
     ProposeTreaty(usize, super::TreatyOffer),
+    DemandTreaty(usize, super::TreatyOffer),
     ShareTreatyCityMap(usize, u32),
     CancelPact(usize),
     // Sent by the diplomacy screen from stage 2.
@@ -278,6 +279,7 @@ impl Simulation {
             }
             Negotiate(other, pact) => self.negotiate(other, pact),
             ProposeTreaty(other, offer) => self.propose_treaty(other, offer),
+            DemandTreaty(other, offer) => self.demand_treaty(other, offer),
             ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
             ReleaseVassal(other) => self.release_vassal(HUMAN, other),
             CancelPact(other) => self.cancel_pact(HUMAN, other),

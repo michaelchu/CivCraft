@@ -49,6 +49,9 @@ pub(crate) enum Said {
     },
     Thanks,
     Declined,
+    /// They gave in to our threat, or called its bluff.
+    Yielded,
+    Defied,
     /// Our own words, where Civ III has none.
     Words(String),
 }
@@ -71,6 +74,11 @@ impl Said {
             }
             Self::Thanks => ("AITHANKS", "It is agreed."),
             Self::Declined => ("AIREJECTRESPONSE", "As you wish."),
+            Self::Yielded => (
+                "AIGIVETRIBUTE",
+                "Very well. We will give you what you ask, for now.",
+            ),
+            Self::Defied => ("AIREJECTTHREAT", "Your threats do not frighten us."),
             Self::Words(words) => ("", words),
         }
     }
@@ -525,12 +533,20 @@ impl Game {
             let decline = reply("USERREJECT", "No, we decline.");
             frame.reply(&decline, 668.0, UiAction::DeclineOffer(owner));
         } else if editable && !empty {
+            // Civ III lets us force anything we ask for, whatever they think of it.
+            let threaten = offer.pact.is_none()
+                && offer.vassalage.is_none()
+                && offer.terms[1] != Default::default();
+            let ask_price = offer.vassalage.is_none()
+                && (offer.pact.is_some() || offer.terms[1] != Default::default());
+            // The replies sit in rows ending just above "Forget it".
+            let rows = 1 + usize::from(ask_price) + usize::from(threaten);
+            let mut y = 690.0 - 22.0 * rows as f32;
             let propose = reply("USEROFFER", "Will you accept this deal?");
             let proposing = UiAction::ProposeTreaty(owner, offer.clone());
-            frame.reply(&propose, 646.0, proposing);
-            if offer.vassalage.is_none()
-                && (offer.pact.is_some() || offer.terms[1] != Default::default())
-            {
+            frame.reply(&propose, y, proposing);
+            if ask_price {
+                y += 22.0;
                 let wanted: Vec<_> = self
                     .term_rows(offer, 1)
                     .into_iter()
@@ -551,7 +567,12 @@ impl Game {
                 let ask = art.speeches.say(tag, &speaker);
                 let ask = ask.as_deref().unwrap_or("What would you need for this?");
                 let asking = UiAction::AskPrice(owner, offer.clone());
-                frame.reply(&format!("\"{ask}\""), 668.0, asking);
+                frame.reply(&format!("\"{ask}\""), y, asking);
+            }
+            if threaten {
+                y += 22.0;
+                let threat = reply("USERTHREAT", "Accept this deal or pay the consequences!");
+                frame.reply(&threat, y, UiAction::DemandTreaty(owner, offer.clone()));
             }
         }
         let forget = reply("USERNEVERMIND", "Forget it.");

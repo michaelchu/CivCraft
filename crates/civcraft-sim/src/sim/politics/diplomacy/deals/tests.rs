@@ -661,3 +661,29 @@ fn paying_five_if_ended(game: &mut Simulation) {
         paying_five(game);
     }
 }
+
+#[test]
+fn a_demand_takes_what_the_price_would_not() {
+    let mut game = trading_game(1);
+    game.players[HUMAN].gold = 100;
+    game.players[1].ai = true;
+    let mut offer = TreatyOffer::default();
+    offer.terms[1] = Concessions::default().set_gold(40);
+    let before = game.players[1].gold;
+    assert!(!game.execute_offer(HUMAN, 1, &offer));
+    assert!(game.demand_treaty(1, offer));
+    assert_eq!(game.players[1].gold, before - 40);
+    assert_eq!(game.players[HUMAN].gold, 140);
+}
+
+#[test]
+fn a_demand_costs_trust_and_cannot_take_what_they_lack() {
+    let mut game = trading_game(1);
+    let key = (HUMAN, 1);
+    let trust = |game: &Simulation| game.diplomacy.relations.get(&key).map_or(0, |r| r.trust[1]);
+    let mut offer = TreatyOffer::default();
+    offer.terms[1] = Concessions::default().set_gold(game.players[1].gold + 1);
+    let before = trust(&game);
+    assert!(!game.demand_treaty(1, offer));
+    assert!(trust(&game) <= before);
+}

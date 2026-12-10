@@ -38,6 +38,7 @@ pub trait Drive {
     fn manage_ai_taxes(&mut self, owner: usize);
     fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(u32, i32)>);
     fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool;
+    fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool;
     fn reconcile_city_workers(&mut self);
     fn remove_city_because(
         &mut self,
@@ -122,6 +123,9 @@ impl Drive for Simulation {
     }
     fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
         Simulation::propose_treaty(self, other, offer)
+    }
+    fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
+        Simulation::demand_treaty(self, other, offer)
     }
     fn reconcile_city_workers(&mut self) {
         Simulation::reconcile_city_workers(self)

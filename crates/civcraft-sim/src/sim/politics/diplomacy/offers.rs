@@ -7,6 +7,9 @@ use super::{
     BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer,
 };
 
+/// Trust lost for a demand, granted or not.
+const DEMAND_RESENTMENT: i32 = 3000;
+
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
         self.relations
@@ -94,6 +97,33 @@ impl Simulation {
             self.players[other].name
         ));
         true
+    }
+
+    /// Takes what the offer asks of `other` whatever they think of the price,
+    /// as long as the terms are valid. They resent being forced.
+    pub(in crate::sim) fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
+        if other == HUMAN
+            || other >= self.players.len()
+            || !self.can_negotiate(other)
+            || offer.pact.is_some()
+            || offer.vassalage.is_some()
+            || offer.terms[0].gold > self.players[HUMAN].gold
+        {
+            return false;
+        }
+        let yielded = self.execute_offer_as(HUMAN, other, &offer, true);
+        let key = Self::relation_key(HUMAN, other);
+        if let Some(relation) = self.diplomacy.relations.get_mut(&key) {
+            let love = &mut relation.trust[usize::from(other > HUMAN)];
+            *love = love.saturating_sub(DEMAND_RESENTMENT);
+        }
+        let name = self.players[other].name.clone();
+        self.add_event(if yielded {
+            format!("{name} gave in to your demands.")
+        } else {
+            format!("{name} refused your demands.")
+        });
+        yielded
     }
 
     pub(in crate::sim) fn accept_offer(&mut self, other: usize, offer: TreatyOffer) -> bool {
@@ -216,8 +246,13 @@ impl Simulation {
         b: usize,
         offer: &TreatyOffer,
     ) -> bool {
+        self.execute_offer_as(a, b, offer, false)
+    }
+
+    /// `forced` skips the AI's valuation of the terms, not their validity.
+    fn execute_offer_as(&mut self, a: usize, b: usize, offer: &TreatyOffer, forced: bool) -> bool {
         let previous = self.contacted_pact(a, b);
-        let accepted = self.execute_offer_inner(a, b, offer);
+        let accepted = self.execute_offer_inner(a, b, offer, forced);
         self.trace_diplomacy(
             a,
             b,
@@ -237,7 +272,13 @@ impl Simulation {
         accepted
     }
 
-    fn execute_offer_inner(&mut self, a: usize, b: usize, offer: &TreatyOffer) -> bool {
+    fn execute_offer_inner(
+        &mut self,
+        a: usize,
+        b: usize,
+        offer: &TreatyOffer,
+        forced: bool,
+    ) -> bool {
         if a == b || a >= self.players.len() || b >= self.players.len() {
             return false;
         }
@@ -256,7 +297,7 @@ impl Simulation {
             self.establish_vassalage(a, b, terms, changes);
             return true;
         }
-        let Some(gifts) = self.accepted_gifts(a, b, offer) else {
+        let Some(gifts) = self.accepted_gifts_as(a, b, offer, forced) else {
             return false;
         };
         let key = Self::relation_key(a, b);
@@ -313,6 +354,16 @@ impl Simulation {
         a: usize,
         b: usize,
         offer: &TreatyOffer,
+    ) -> Option<Vec<(usize, i64)>> {
+        self.accepted_gifts_as(a, b, offer, false)
+    }
+
+    fn accepted_gifts_as(
+        &self,
+        a: usize,
+        b: usize,
+        offer: &TreatyOffer,
+        forced: bool,
     ) -> Option<Vec<(usize, i64)>> {
         if offer.pact.is_some()
             && (!self.pact_transition_allowed(a, b) || self.vassal_master(b).is_some())
@@ -384,7 +435,7 @@ impl Simulation {
                 balance += value;
                 gift &= value >= 0;
             }
-            if balance < 0 {
+            if balance < 0 && !forced {
                 return None;
             }
             if gift && balance > 0 {

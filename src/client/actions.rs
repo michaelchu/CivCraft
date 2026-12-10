@@ -163,6 +163,7 @@ pub(crate) enum UiAction {
     AskPrice(usize, TreatyOffer),
     CancelDeal(u32),
     ProposeTreaty(usize, TreatyOffer),
+    DemandTreaty(usize, TreatyOffer),
     CancelPact(usize),
     ReleaseVassal(usize),
     DeclineOffer(usize),
@@ -797,6 +798,7 @@ impl Game {
                 self.screens.diplomacy.scroll = [0; 4];
             }
             UiAction::ProposeTreaty(owner, offer) => self.propose_treaty(owner, offer),
+            UiAction::DemandTreaty(owner, offer) => self.demand_treaty(owner, offer),
             UiAction::ReleaseVassal(other) => {
                 self.sim.apply(Command::ReleaseVassal(other));
             }
@@ -1063,6 +1065,21 @@ impl Game {
             }
         }
         self.set_table(owner, offer);
+    }
+
+    fn demand_treaty(&mut self, owner: usize, offer: TreatyOffer) {
+        let outcome = self
+            .sim
+            .apply_with_outcome(Command::DemandTreaty(owner, offer));
+        if outcome.accepted {
+            self.set_table(owner, TreatyOffer::default());
+        }
+        let said = if outcome.accepted {
+            Said::Yielded
+        } else {
+            Said::Defied
+        };
+        self.screens.diplomacy.say(owner, said);
     }
 
     fn propose_treaty(&mut self, owner: usize, offer: TreatyOffer) {
