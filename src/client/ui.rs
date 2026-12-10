@@ -297,6 +297,8 @@ pub(super) const COMBO_HEIGHT: f32 = 24.0;
 pub(super) const COMBO_ROW: f32 = 19.0;
 /// Room the arrow takes at the right of a combo box.
 pub(super) const COMBO_ARROW: f32 = 23.0;
+/// The size of a combo box's words; its list's rows are one smaller.
+const COMBO_TEXT: u16 = 16;
 /// `comboTopBar.pcx` holds three 84 pixel pieces between magenta guide
 /// columns: the bevelled left end, a plain middle and the bevelled right end.
 const COMBO_PIECE: f32 = 84.0;
@@ -345,11 +347,19 @@ impl ComboArt {
     /// A closed combo box over `hit`: `shown` centred beside the arrow,
     /// which turns yellow under the pointer.
     pub(super) fn draw(&self, hit: Rect, shown: &str) {
+        self.draw_sized(hit, shown, COMBO_TEXT);
+    }
+
+    /// The same with its words at `size`, for a screen whose own words are
+    /// smaller.
+    pub(super) fn draw_sized(&self, hit: Rect, shown: &str, size: u16) {
         self.field(hit);
         let room = hit.w - COMBO_ARROW - 6.0;
-        let shown = fit_text(shown, 16.0, room);
-        let centre = vec2(hit.x + (hit.w - COMBO_ARROW) / 2.0, hit.y + 17.0);
-        centred(&shown, centre, 16, DARK_INK);
+        let shown = fit_text(shown, f32::from(size), room);
+        // 17 below the top at the usual size, rising half a pixel a size.
+        let baseline = hit.y + 17.0 - f32::from(COMBO_TEXT - size) / 2.0;
+        let centre = vec2(hit.x + (hit.w - COMBO_ARROW) / 2.0, baseline);
+        centred(&shown, centre, size, DARK_INK);
         let column = if hit.contains(ui_pointer()) {
             21.0
         } else {
@@ -374,11 +384,19 @@ pub(super) fn combo_edge(list: Rect) {
 
 /// One row of an open combo list, lit under the pointer or when `picked`.
 pub(super) fn combo_row(hit: Rect, label: &str, picked: bool) {
+    combo_row_sized(hit, label, picked, COMBO_TEXT - 1);
+}
+
+/// The same with its words at `size`.
+pub(super) fn combo_row_sized(hit: Rect, label: &str, picked: bool, size: u16) {
     let lit = picked || hit.contains(ui_pointer());
     let fill = if lit { COMBO_LIT } else { COMBO_LIST };
     draw_rectangle(hit.x, hit.y, hit.w, hit.h, fill);
-    let label = fit_text(label, 15.0, hit.w - 4.0);
-    draw_text(&label, hit.x + 2.0, hit.y + 15.0, 15.0, DARK_INK);
+    let size_f = f32::from(size);
+    let label = fit_text(label, size_f, hit.w - 4.0);
+    // 15 below the row's top at the usual size, as for the field above.
+    let baseline = hit.y + 15.0 - f32::from(COMBO_TEXT - 1 - size) / 2.0;
+    draw_text(&label, hit.x + 2.0, baseline, size_f, DARK_INK);
 }
 
 /// A popup's text and choices are laid out by these.

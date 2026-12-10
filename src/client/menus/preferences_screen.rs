@@ -8,8 +8,11 @@ use super::{
     ui_pointer, vec2,
 };
 use crate::client::ui::{
-    COMBO_HEIGHT, COMBO_ROW, DARK_INK, SCREEN_SIZE, centred, combo_edge, combo_row, sprite,
+    COMBO_HEIGHT, COMBO_ROW, DARK_INK, SCREEN_SIZE, centred, combo_edge, combo_row_sized, sprite,
 };
+
+/// The size of each option's words; the headings keep their own.
+const OPTION: u16 = 13;
 
 const GREYED: Color = Color::new(0.27, 0.25, 0.2, 1.0);
 
@@ -300,7 +303,7 @@ impl PreferencesArt {
         }
         let mut check = |centre: Vec2, label: &str, ticked: bool, change: Option<Change>| {
             let at = origin + centre;
-            let width = measure_cached(label, 14).width;
+            let width = measure_cached(label, OPTION).width;
             let hit = Rect::new(at.x - 8.0, at.y - 10.0, width + 23.0, 20.0);
             let column = if ticked {
                 33.0
@@ -315,7 +318,7 @@ impl PreferencesArt {
                 at - vec2(7.0, 7.0),
             );
             let color = if change.is_some() { DARK_INK } else { GREYED };
-            draw_text(label, at.x + 12.0, at.y + 5.0, 14.0, color);
+            draw_text(label, at.x + 12.0, at.y + 5.0, f32::from(OPTION), color);
             if let Some(change) = change {
                 actions.push((hit, UiAction::Preference(change)));
             }
@@ -349,10 +352,11 @@ impl PreferencesArt {
         }
         // Map Scroll Speed is the city governor's combo box, over the box the
         // background art draws for it.
-        centred(words.get(0), origin + vec2(794.0, 218.0), 15, DARK_INK);
+        centred(words.get(0), origin + vec2(794.0, 218.0), OPTION, DARK_INK);
         let picked = usize::from(preferences.scroll_speed) % SCROLL_SPEEDS.len();
         let field = speed_field(origin);
-        self.combo.draw(field, SCROLL_SPEEDS[picked].0);
+        self.combo
+            .draw_sized(field, SCROLL_SPEEDS[picked].0, OPTION);
         actions.push((field, UiAction::ToggleScrollSpeeds));
 
         for (row, (channel, _, volume)) in sliders.into_iter().enumerate() {
@@ -410,7 +414,7 @@ impl PreferencesArt {
         for (index, (label, _)) in SCROLL_SPEEDS.iter().enumerate() {
             let y = field.bottom() + index as f32 * COMBO_ROW;
             let hit = Rect::new(field.x, y, field.w, COMBO_ROW);
-            combo_row(hit, label, index == picked);
+            combo_row_sized(hit, label, index == picked, OPTION);
             let speed = Change::SetScrollSpeed(index as u8);
             actions.push((hit, UiAction::PickScrollSpeed(speed)));
         }
