@@ -248,11 +248,7 @@ impl Simulation {
                 continue;
             }
             (actor.x, actor.y) = (x, y);
-            let remaining = if spent < initial {
-                initial - spent
-            } else {
-                rate - (spent - initial) % rate
-            };
+            let remaining = super::movement::remaining_moves_after(spent, initial, rate);
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
                     continue;

@@ -55,10 +55,9 @@ impl Simulation {
                 .observed_move_cost_with_profile(&actor, x, y, remembered, &profile)
                 .or_else(|| {
                     ((x, y) == (tx.rem_euclid(self.map_wrap.width()), ty)
-                        && self.tile(x, y).visible
-                        && self.tile(x, y).terrain.is_water()
-                        && self.boarding_target(unit, x, y).is_some())
-                    .then(|| self.raw_move_cost_with_profile(&actor, x, y, &profile))
+                        && self.tile(x, y).visible)
+                        .then(|| self.terminal_boarding_cost(unit, &actor, x, y, &profile))
+                        .flatten()
                 })?;
             remaining -= cost.min(remaining);
             (actor.x, actor.y) = (x, y);
