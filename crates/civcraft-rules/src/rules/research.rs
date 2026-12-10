@@ -31,6 +31,7 @@ pub struct Tech(pub usize);
 
 pub struct Advance {
     pub name: &'static str,
+    pub cost: i32,
     pub prerequisites: &'static [Tech],
     pub requirement_count: i32,
     pub first_discovery_bonus: bool,
@@ -232,6 +233,12 @@ impl Tech {
         })
     }
 
+    /// Civ III Conquests base technology cost from `technologies.toml`.
+    pub fn cost(self) -> Option<i32> {
+        self.is_researchable_advance()
+            .then(|| self.data().expect("researchable Civ III advance").cost)
+    }
+
     /// Freeciv linear requirement count: this advance plus every unique
     /// transitive prerequisite in the native campaign graph.
     ///
@@ -348,6 +355,7 @@ fn build_tech_catalog() -> TechCatalog {
             .to_owned();
         advances[raw.tech.0] = Some(Advance {
             name: Box::leak(display_name.into_boxed_str()),
+            cost: native.cost,
             prerequisites,
             requirement_count,
             first_discovery_bonus: native

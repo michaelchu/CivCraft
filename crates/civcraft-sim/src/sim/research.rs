@@ -419,6 +419,23 @@ impl Simulation {
         cost
     }
 
+    pub(crate) fn has_contact(&self, owner: usize, other: usize) -> bool {
+        owner != other
+            && self
+                .diplomacy
+                .relations
+                .get(&Self::relation_key(owner, other))
+                .is_some_and(|relation| relation.first_contact.is_some())
+    }
+
+    pub(crate) fn map_tech_rate(&self) -> i32 {
+        let area = self.tiles.len();
+        [(60, 160), (80, 200), (100, 240), (130, 320)]
+            .into_iter()
+            .find(|&(side, _)| area <= side * side)
+            .map_or(400, |(_, rate)| rate)
+    }
+
     pub fn target_cost(&self, owner: usize, tech: Tech) -> i32 {
         self.technology_cost(owner, tech, false)
     }
@@ -432,6 +449,39 @@ impl Simulation {
             return 0;
         }
         let settings = campaign_research_settings();
+        if settings.cost_style == crate::rules::engine_rules::ResearchCostStyle::Conquests {
+            let tech_rate = f64::from(self.map_tech_rate());
+            let tech_cost = if tech == Tech::FUTURE {
+                300.0
+            } else {
+                f64::from(
+                    tech.cost()
+                        .expect("researchable C3 technology has a Conquests cost"),
+                )
+            };
+            let alive_civs = (0..self.civilization_count)
+                .filter(|&other| self.player_alive(other))
+                .count()
+                .max(1) as f64;
+            let known_by_contacted = (0..self.civilization_count)
+                .filter(|&other| {
+                    other != owner
+                        && self.player_alive(other)
+                        && self.has_contact(owner, other)
+                        && if tech == Tech::FUTURE {
+                            self.players[other].future_techs > player.future_techs
+                        } else {
+                            self.has_tech(other, tech)
+                        }
+                })
+                .count() as f64;
+            let contact_factor = 1.0 - known_by_contacted / (alive_civs * 1.75);
+            let difficulty_factor = self.ai_handicaps(owner).map_or(1.0, |handicaps| {
+                f64::from(handicaps.ai_cost_percent) / 100.0
+            });
+            let cost = (tech_rate * tech_cost / 10.0) * contact_factor * difficulty_factor;
+            return (cost.floor() as i32).max(1);
+        }
         let base = match settings.cost_style {
             crate::rules::engine_rules::ResearchCostStyle::Linear => {
                 if tech == Tech::FUTURE {
@@ -454,6 +504,7 @@ impl Simulation {
                         .max(i64::from(settings.min_tech_cost))
                 }
             }
+            crate::rules::engine_rules::ResearchCostStyle::Conquests => unreachable!(),
         };
 
         // common/research.c::research_total_bulbs_required applies the
@@ -495,9 +546,9 @@ impl Simulation {
         cost as i32
     }
 
-    /// Port of `server/techtools.c::choose_tech` for C2C3's non-multiresearch
-    /// setting. Free bulbs from a completed discovery are exempt from the
-    /// switch penalty; one abandoned project is retained for resumption.
+    /// Conquests research switching: forfeits accumulated bulbs (except
+    /// `free_bulbs` overflow from a just-completed discovery) with no saved
+    /// project carryover.
     pub(super) fn choose_research_tech(&mut self, owner: usize, tech: Tech, free_bulbs: i32) {
         if !self.tech_available(owner, tech) {
             return;
@@ -507,17 +558,13 @@ impl Simulation {
             return;
         }
         let investable = player.research.saturating_sub(free_bulbs);
-        if investable > 0 && player.researching_saved.is_none() {
-            player.research_saved = player.research;
-            player.researching_saved = Some(player.researching);
+        if investable > 0 {
             let loss =
                 investable.saturating_mul(campaign_research_settings().tech_penalty_percent) / 100;
             player.research = player.research.saturating_sub(loss).max(0);
-        } else if player.researching_saved == Some(tech) {
-            player.research = player.research_saved;
-            player.research_saved = 0;
-            player.researching_saved = None;
         }
+        player.research_saved = 0;
+        player.researching_saved = None;
         player.researching = tech;
     }
 
@@ -580,14 +627,8 @@ impl Simulation {
         let upkeep = self.technology_upkeep(owner);
         self.players[owner].last_science = income - upkeep;
         self.trace.research_output(owner, self.turn, income, upkeep);
-        // Freeciv's per-city update_bulbs() adds normal science output to the
-        // suspended project's pool. The later negative upkeep update runs
-        // after researching_saved is cleared, so only city science belongs
-        // here; do not add net income after upkeep.
-        if self.players[owner].researching_saved.is_some() {
-            self.players[owner].research_saved =
-                self.players[owner].research_saved.saturating_add(income);
-        }
+        self.players[owner].researching_saved = None;
+        self.players[owner].research_saved = 0;
         self.players[owner].research += income - upkeep;
         let settings = campaign_research_settings();
         let forgiveness = settings.tech_loss_forgiveness_percent;
@@ -832,7 +873,47 @@ impl Simulation {
                 .all(|player| !player.known.contains(&tech))
     }
 
+    pub(in crate::sim) fn apply_great_library(&mut self, owner: usize) {
+        if owner >= self.civilization_count
+            || !self.player_alive(owner)
+            || self.has_tech(owner, Tech::EDUCATION)
+            || !self.has_active_wonder(owner, super::Building::GREAT_LIBRARY)
+        {
+            return;
+        }
+        let granted: Vec<Tech> = Tech::all()
+            .filter(|&tech| {
+                tech.is_researchable_advance()
+                    && !self.has_tech(owner, tech)
+                    && (0..self.civilization_count)
+                        .filter(|&other| {
+                            other != owner
+                                && self.player_alive(other)
+                                && self.has_contact(owner, other)
+                                && self.has_tech(other, tech)
+                        })
+                        .count()
+                        >= 2
+            })
+            .collect();
+        for tech in granted {
+            let was_researching = self.players[owner].researching == tech;
+            self.discover_with_source(
+                owner,
+                tech,
+                research_observation::TechnologySource::FreeAdvance,
+                None,
+            );
+            if was_researching && !self.players[owner].ai {
+                let free = self.players[owner].research;
+                let next = self.choose_research_target(owner);
+                self.choose_research_tech(owner, next, free);
+            }
+        }
+    }
+
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
+        self.apply_great_library(owner);
         self.apply_research_upkeep(owner, science);
         loop {
             let current = self.players[owner].researching;

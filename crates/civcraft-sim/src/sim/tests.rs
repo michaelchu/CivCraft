@@ -456,13 +456,10 @@ fn defense_stages_and_research_costs_match_ruleset() {
         .push(City::new(999, HUMAN, x, y, "Test".to_owned(), game.turn));
     assert_eq!(game.defense_power(&defender, x, y), 27);
 
-    // C2C3 linear costs come from the Civ III graph through the selected
-    // ruleset's base cost and Tech_Cost_Pct effect.
+    // Conquests costs: map_tech_rate * tech.cost() / 10 (Tiny = 160).
     game.players[HUMAN].known.clear();
-    assert_eq!(game.target_cost(HUMAN, Tech::ALPHABET), 30);
-    // Freeciv's Linear style counts the advance and all recursive Civ III
-    // prerequisites. The BIQ graph gives Iron Working six records here.
-    assert_eq!(game.target_cost(HUMAN, Tech::IRON_WORKING), 60);
+    assert_eq!(game.target_cost(HUMAN, Tech::ALPHABET), 80);
+    assert_eq!(game.target_cost(HUMAN, Tech::IRON_WORKING), 96);
 }
 
 #[test]

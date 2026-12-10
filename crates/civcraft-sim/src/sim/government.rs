@@ -111,6 +111,13 @@ impl Government {
             .map_or(0, |record| record.war_weariness)
     }
 
+    /// Conquests worker speed modifier in percent (Anarchy 50%, standard 100%,
+    /// Democracy 150%, Fascism 200%).
+    pub(crate) fn worker_speed_percent(self) -> i32 {
+        self.native_record()
+            .map_or(100, |record| record.worker_speed_percent)
+    }
+
     fn native_record(self) -> Option<&'static crate::rules::native::NativeGovernment> {
         crate::rules::native::governments().governments.get(self.0)
     }

@@ -27,6 +27,9 @@ pub struct NativeGovernment {
     /// Conquests government "War Weariness" rating (BIQ GOVT field): 0 none,
     /// 1 low (Republic, Feudalism), 2 high (Democracy).
     pub war_weariness: i32,
+    /// Conquests worker speed modifier in percent (50 Anarchy, 100 standard,
+    /// 150 Democracy, 200 Fascism).
+    pub worker_speed_percent: i32,
 }
 
 /// One government as written in source, with named fields instead of the
@@ -42,6 +45,7 @@ struct GovernmentSpec {
     metropolis_free_units: i32,
     cost_per_excess_unit_gold: i32,
     war_weariness: i32,
+    worker_speed_percent: i32,
 }
 
 /// Table order is the catalog order and is observable (UI lists, AI ties).
@@ -57,6 +61,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 0,
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
+        worker_speed_percent: 50,
     },
     GovernmentSpec {
         government: "despotism",
@@ -69,6 +74,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 4,
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
+        worker_speed_percent: 100,
     },
     GovernmentSpec {
         government: "monarchy",
@@ -81,6 +87,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 8,
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
+        worker_speed_percent: 100,
     },
     GovernmentSpec {
         government: "communism",
@@ -93,6 +100,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 6,
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
+        worker_speed_percent: 100,
     },
     GovernmentSpec {
         government: "republic",
@@ -105,6 +113,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 4,
         cost_per_excess_unit_gold: 2,
         war_weariness: 1,
+        worker_speed_percent: 100,
     },
     GovernmentSpec {
         government: "democracy",
@@ -117,6 +126,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 0,
         cost_per_excess_unit_gold: 1,
         war_weariness: 2,
+        worker_speed_percent: 150,
     },
     GovernmentSpec {
         government: "fascism",
@@ -129,6 +139,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 10,
         cost_per_excess_unit_gold: 1,
         war_weariness: 0,
+        worker_speed_percent: 200,
     },
     GovernmentSpec {
         government: "feudalism",
@@ -141,6 +152,7 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         metropolis_free_units: 1,
         cost_per_excess_unit_gold: 3,
         war_weariness: 1,
+        worker_speed_percent: 100,
     },
 ];
 
@@ -157,6 +169,7 @@ impl From<&GovernmentSpec> for NativeGovernment {
             metropolis_free_units: spec.metropolis_free_units,
             cost_per_excess_unit_gold: spec.cost_per_excess_unit_gold,
             war_weariness: spec.war_weariness,
+            worker_speed_percent: spec.worker_speed_percent,
         }
     }
 }

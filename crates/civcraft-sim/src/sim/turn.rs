@@ -11,13 +11,8 @@
 //! here in the reference-compatible sequence. Save and unit tests behavior also
 //! depends on this ordering.
 
-use super::{BARBARIANS, Building, EffectKind, HUMAN, Simulation, Tech, trace};
-use crate::rules::engine_rules::RequirementKind;
-use crate::rules::engine_rules::{
-    EffectContext, EffectEvaluationError, Requirement, RequirementContext,
-    RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
-    RulesetData, VictoryCondition, effect_value,
-};
+use super::{BARBARIANS, Building, HUMAN, Simulation, trace};
+use crate::rules::engine_rules::VictoryCondition;
 
 impl Simulation {
     pub fn victory_enabled(&self, condition: VictoryCondition) -> bool {
@@ -31,30 +26,14 @@ impl Simulation {
     }
 
     fn advance_calendar(&mut self) {
-        let ruleset = RulesetData::campaign_default();
-        let (year, year_0_hack) = next_calendar_state(
-            self.year,
-            self.year_0_hack,
-            &self.global_advances,
-            self.victory_enabled(VictoryCondition::SpaceRace),
-            ruleset,
-        )
-        .unwrap_or_else(|error| panic!("campaign calendar evaluation failed: {error:?}"));
+        let (year, year_0_hack) = next_calendar_state(self.year, self.year_0_hack, self.turn);
         self.year = year;
         self.year_0_hack = year_0_hack;
     }
 
     /// The game years the current turn covers.
     pub(super) fn years_this_turn(&self) -> i32 {
-        let (year, _) = next_calendar_state(
-            self.year,
-            self.year_0_hack,
-            &self.global_advances,
-            self.victory_enabled(VictoryCondition::SpaceRace),
-            RulesetData::campaign_default(),
-        )
-        .unwrap_or_else(|error| panic!("campaign calendar evaluation failed: {error:?}"));
-        (year - self.year).max(1)
+        years_for_turn(self.turn)
     }
 
     fn advance_turn_clock(&mut self) {
@@ -253,103 +232,39 @@ impl Simulation {
     }
 }
 
-struct CalendarContext<'a> {
-    year: i32,
-    global_advances: &'a [Tech],
-}
-
-impl RequirementContext for CalendarContext<'_> {
-    fn is_present(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let unsupported = || RequirementEvaluationError::Unsupported {
-            kind: requirement.kind.name().to_owned(),
-            name: requirement.name.clone(),
-        };
-        if requirement.range != RequirementRange::World {
-            return Err(unsupported());
-        }
-        if requirement.kind == RequirementKind::MinYear {
-            let threshold = match &requirement.name {
-                RequirementValue::String(value) => value.parse::<i32>().ok(),
-                RequirementValue::Integer(value) => i32::try_from(*value).ok(),
-                RequirementValue::Bool(_) => None,
-            }
-            .ok_or_else(unsupported)?;
-            return Ok(self.year >= threshold);
-        }
-        if requirement.kind == RequirementKind::Tech && requirement.survives {
-            let tech = match requirement.resolved {
-                Some(ResolvedRequirementValue::Tech(tech)) => tech,
-                _ => match &requirement.name {
-                    RequirementValue::String(name) => {
-                        Tech::from_name(name).ok_or_else(unsupported)?
-                    }
-                    _ => return Err(unsupported()),
-                },
-            };
-            return Ok(self.global_advances.contains(&tech));
-        }
-        Err(unsupported())
+/// Civ III: Conquests fixed 540-turn year schedule:
+/// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
+pub(super) fn years_for_turn(turn: i32) -> i32 {
+    match turn {
+        ..=25 => 50,
+        26..=50 => 40,
+        51..=90 => 25,
+        91..=140 => 20,
+        141..=240 => 10,
+        241..=340 => 5,
+        341..=440 => 2,
+        _ => 1,
     }
 }
 
-impl EffectContext for CalendarContext<'_> {
-    fn multiplier_percent(&self, _multiplier: &str) -> Option<i64> {
-        None
-    }
-}
-
-/// Apply the selected ruleset's calendar effects to one transition. The
-/// current C2C3 campaign sets `fragments=0`; nonzero fragments require their
-/// own persistent counter before they can be enabled safely.
-fn next_calendar_state(
-    current_year: i32,
-    mut year_0_hack: bool,
-    global_advances: &[Tech],
-    space_race: bool,
-    ruleset: &RulesetData,
-) -> Result<(i32, bool), EffectEvaluationError> {
+fn next_calendar_state(current_year: i32, mut year_0_hack: bool, turn: i32) -> (i32, bool) {
     let settings = crate::rules::engine_rules::CalendarSettings::campaign();
     assert_eq!(
         settings.fragments_per_year, 0,
         "calendar fragments need persistent fragment-count state"
     );
-    let context = CalendarContext {
-        year: current_year,
-        global_advances,
-    };
-    let mut increase = i32::try_from(effect_value(
-        &ruleset.effects,
-        EffectKind::TurnYears,
-        &context,
-    )?)
-    .map_err(|_| EffectEvaluationError::Overflow)?;
-
-    if space_race {
-        let slowdown = effect_value(&ruleset.effects, EffectKind::SlowDownTimeline, &context)?;
-        if slowdown >= 3 {
-            increase = increase.min(1);
-        } else if slowdown >= 2 {
-            increase = increase.min(2);
-        } else if slowdown >= 1 {
-            increase = increase.min(5);
-        }
-    }
-
-    // Freeciv evaluates calendar effects from the displayed year first, then
-    // resets a skipped year zero before adding that already-computed step.
+    let increase = years_for_turn(turn);
     let mut next_year = current_year;
     if year_0_hack {
         next_year = 0;
         year_0_hack = false;
     }
-    next_year = next_year
-        .checked_add(increase)
-        .ok_or(EffectEvaluationError::Overflow)?;
+    next_year += increase;
     if next_year == 0 && settings.skip_year_0 {
         next_year = 1;
         year_0_hack = true;
     }
-    Ok((next_year, year_0_hack))
+    (next_year, year_0_hack)
 }
 
 impl Simulation {
@@ -437,56 +352,47 @@ mod tests {
         }
     }
 
-    fn ruleset() -> &'static RulesetData {
-        RulesetData::campaign_default()
-    }
-
-    fn transition(year: i32, global_advances: &[Tech]) -> (i32, bool) {
-        next_calendar_state(year, false, global_advances, true, ruleset()).unwrap()
-    }
-
-    /// Mirrors the civ2civ3 ruleset and Civ III behavior.
+    /// Verifies Conquests' fixed 540-turn year schedule from 4000 BCE to 2050 CE.
     #[test]
-    fn calendar_uses_ruleset_year_threshold_effects() {
-        for (year, expected) in [
-            (-1001, -951),
-            (-1000, -975),
-            (-1, 24),
-            (0, 20),
-            (999, 1019),
-            (1000, 1010),
-            (1499, 1509),
-            (1500, 1505),
-            (1749, 1754),
-            (1750, 1752),
-            (1899, 1901),
-            (1900, 1901),
-        ] {
-            assert_eq!(transition(year, &[]), (expected, false), "year {year}");
+    fn calendar_follows_conquests_540_turn_schedule() {
+        let mut year = -4000;
+        let mut year_0_hack = false;
+        for turn in 1..=540 {
+            let (next_year, next_hack) = next_calendar_state(year, year_0_hack, turn);
+            year = next_year;
+            year_0_hack = next_hack;
+            match turn {
+                25 => assert_eq!(year, -2750),
+                50 => assert_eq!(year, -1750),
+                90 => assert_eq!(year, -750),
+                140 => assert_eq!(year, 250),
+                240 => assert_eq!(year, 1250),
+                340 => assert_eq!(year, 1750),
+                440 => assert_eq!(year, 1950),
+                540 => assert_eq!(year, 2050),
+                _ => {}
+            }
         }
+        assert_eq!(years_for_turn(1), 50);
+        assert_eq!(years_for_turn(25), 50);
+        assert_eq!(years_for_turn(26), 40);
+        assert_eq!(years_for_turn(51), 25);
+        assert_eq!(years_for_turn(91), 20);
+        assert_eq!(years_for_turn(141), 10);
+        assert_eq!(years_for_turn(241), 5);
+        assert_eq!(years_for_turn(341), 2);
+        assert_eq!(years_for_turn(441), 1);
+        assert_eq!(years_for_turn(540), 1);
         assert_eq!(year_label(-4000), "4000 BCE");
-        assert_eq!(year_label(4000), "4000 CE");
+        assert_eq!(year_label(2050), "2050 CE");
     }
 
-    #[test]
-    fn timeline_technology_effects_cap_year_increase() {
-        assert_eq!(transition(1450, &[]), (1460, false));
-        assert_eq!(transition(1450, &[Tech::SPACE_FLIGHT]), (1455, false));
-        assert_eq!(
-            transition(1450, &[Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR]),
-            (1452, false)
-        );
-    }
-
-    /// Mirrors Freeciv behavior.
+    /// Mirrors skip-year-zero behavior if a transition lands exactly on 0.
     #[test]
     fn calendar_skip_year_zero_carries_reference_hack_state() {
-        let (year, year_0_hack) = next_calendar_state(-25, false, &[], true, ruleset()).unwrap();
+        let (year, year_0_hack) = next_calendar_state(-50, false, 1);
         assert_eq!((year, year_0_hack), (1, true));
-        assert_eq!(
-            next_calendar_state(year, year_0_hack, &[], true, ruleset()).unwrap(),
-            (20, false)
-        );
+        assert_eq!(next_calendar_state(year, year_0_hack, 1), (50, false));
     }
 
     #[test]

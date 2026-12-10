@@ -418,12 +418,94 @@ fn retained_government_base_values_match_the_effects_used_by_gameplay() {
             "{government:?}"
         );
     }
-    assert_eq!(Government::FASCISM.max_rate(), 70);
+    assert_eq!(Government::FASCISM.max_rate(), 100);
     assert_eq!(Government::FASCISM.empire_size(), 20);
     assert_eq!(Government::FASCISM.civil_war_chance(), 60);
-    assert_eq!(Government::FEUDALISM.max_rate(), 60);
+    assert_eq!(Government::FEUDALISM.max_rate(), 100);
     assert_eq!(Government::FEUDALISM.empire_size(), 14);
     assert_eq!(Government::FEUDALISM.civil_war_chance(), 20);
+    assert_eq!(Government::DESPOTISM.max_rate(), 60);
+    assert_eq!(Government::MONARCHY.max_rate(), 70);
+    assert_eq!(Government::COMMUNISM.max_rate(), 100);
+    assert_eq!(Government::REPUBLIC.max_rate(), 100);
+    assert_eq!(Government::DEMOCRACY.max_rate(), 100);
+}
+
+#[test]
+fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
+    use super::super::{Terrain, UnitKind};
+
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    let (cx, cy) = (10, 20);
+    game.tile_mut(cx, cy).terrain = Terrain::Grassland;
+    game.create_city(HUMAN, cx, cy);
+    let (tx, ty) = (11, 20);
+    game.tile_mut(tx, ty).terrain = Terrain::Grassland;
+    game.tile_mut(tx, ty).resource = None;
+    game.tile_mut(tx, ty).river = false;
+    game.tile_mut(tx, ty).irrigation = true;
+    game.tile_mut(tx, ty).road = true;
+    // Irrigated grassland produces 3 food (base 2 + irrigation 1) and 1 trade (road 1).
+    let city = game.cities[0].clone();
+
+    let grass_tile = game.tile(tx, ty).clone();
+    let ocean_tile = {
+        let (ox, oy) = (12, 20);
+        game.tile_mut(ox, oy).terrain = Terrain::Ocean;
+        game.tile(ox, oy).clone()
+    };
+    let tile_yield =
+        |sim: &Simulation, xy: (i32, i32), tile: &super::super::Tile, gov: Government| {
+            sim.ruleset_city_tile_yields(&city, xy, tile, false, false, None, gov)
+        };
+
+    // Despotism & Anarchy: -1 penalty on 3+ yields even if Pyramids or Steam Power exist.
+    game.players[HUMAN].government = Government::DESPOTISM;
+    assert_eq!(
+        tile_yield(&game, (tx, ty), &grass_tile, Government::DESPOTISM),
+        (2, 0, 1)
+    );
+    game.players[HUMAN].known.push(Tech::STEAM_POWER);
+    assert_eq!(
+        tile_yield(&game, (tx, ty), &grass_tile, Government::DESPOTISM),
+        (2, 0, 1)
+    );
+    assert_eq!(
+        tile_yield(&game, (tx, ty), &grass_tile, Government::ANARCHY),
+        (2, 0, 1)
+    );
+
+    // Republic & Democracy: +1 commerce on tiles already producing >= 1 commerce (land & ocean).
+    for gov in [Government::REPUBLIC, Government::DEMOCRACY] {
+        game.players[HUMAN].government = gov;
+        assert_eq!(tile_yield(&game, (tx, ty), &grass_tile, gov), (3, 0, 2));
+        let (_, _, base_ocean_trade) =
+            tile_yield(&game, (12, 20), &ocean_tile, Government::MONARCHY);
+        let (_, _, gov_ocean_trade) = tile_yield(&game, (12, 20), &ocean_tile, gov);
+        if base_ocean_trade >= 1 {
+            assert_eq!(gov_ocean_trade, base_ocean_trade + 1);
+        }
+    }
+
+    // Martial Law limits: Despotism 2, Monarchy 3, Communism 4, Feudalism 2, Fascism 4, Republic/Democracy/Anarchy 0.
+    for _ in 0..5 {
+        game.spawn_unit(HUMAN, UnitKind::Warrior, cx, cy);
+    }
+    let martial_law_limit = |gov: Government| {
+        let context = SimulationRequirementContext::for_city_at(&game, &city, Some((cx, cy)))
+            .with_government(gov);
+        context.effect(EffectKind::MartialLawMax)
+    };
+    assert_eq!(martial_law_limit(Government::ANARCHY), 0);
+    assert_eq!(martial_law_limit(Government::DESPOTISM), 2);
+    assert_eq!(martial_law_limit(Government::MONARCHY), 3);
+    assert_eq!(martial_law_limit(Government::COMMUNISM), 4);
+    assert_eq!(martial_law_limit(Government::FEUDALISM), 2);
+    assert_eq!(martial_law_limit(Government::FASCISM), 4);
+    assert_eq!(martial_law_limit(Government::REPUBLIC), 0);
+    assert_eq!(martial_law_limit(Government::DEMOCRACY), 0);
 }
 
 #[test]
