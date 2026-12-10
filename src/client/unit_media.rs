@@ -12,19 +12,25 @@ impl<'a> UnitMedia<'a> {
         Self { media }
     }
     pub fn catalog_ini(&self, edition: &str, folder: &str) -> AssetResult<PathBuf> {
-        let class = match edition {
-            "base" => MediaClass::Base,
-            "ptw" => MediaClass::Ptw,
-            "conquests" => MediaClass::Conquests,
+        // Like Civ III, a later edition's copy of a unit folder replaces the
+        // earlier one (PTW's redrawn Cannon, Conquests' Destroyer, ...). The
+        // installation roots are already ordered Conquests, PTW, base.
+        let editions: &[MediaClass] = match edition {
+            "base" => &[MediaClass::Conquests, MediaClass::Ptw, MediaClass::Base],
+            "ptw" => &[MediaClass::Conquests, MediaClass::Ptw],
+            "conquests" => &[MediaClass::Conquests],
             _ => return Err(format!("Unknown unit art edition '{edition}'").into()),
         };
+        let classes = [
+            MediaClass::Scenario,
+            MediaClass::Packaged,
+            MediaClass::Explicit,
+        ]
+        .into_iter()
+        .chain(editions.iter().copied())
+        .collect::<Vec<_>>();
         self.media
-            .classes(&[
-                MediaClass::Scenario,
-                MediaClass::Packaged,
-                MediaClass::Explicit,
-                class,
-            ])
+            .classes(&classes)
             .resolve(&format!("Art/Units/{folder}/{folder}.ini"))
     }
     fn resolver(&self, owner: &Path) -> AssetResult<MediaResolver> {

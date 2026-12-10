@@ -10,13 +10,15 @@
 pub(super) fn unit_art(id: &str, name: &str) -> (String, String) {
     let folder = match id {
         "modern_paratrooper" => "Paratrooper",
+        // conquests.biq PRTO_WWII_Paratrooper; PediaIcons.txt #ANIMNAME_PRTO_WWII_Paratrooper.
+        "paratrooper" => "WWII Paratrooper",
         "aegis_cruiser" => "Aegis Cruiser",
         "leader" => {
             "Leader Ancient Times|Leader Middle Ages|Leader Industrial Ages|Leader Modern Times"
         }
         "army" => "Army Ancient Times|Army Middle Ages|Army Industrial Ages|Army Modern Times",
-        "worker" => "Worker|Worker|Worker|Worker Modern Times",
-        "settler" => "Settler|Settler|Settler|Settler Modern Times",
+        "worker" => "Worker|Worker|Worker Industrial Ages|Worker Modern Times",
+        "settler" => "Settler|Settler|Settler Industrial Ages|Settler Modern Times",
         "numidian_mercenary" => "Libyan Mercenary",
         "hwach_a" => "Hwacha",
         "three_man_chariot" => "Three Man Chariot",
@@ -206,12 +208,32 @@ pub(super) fn civilization_art(id: &str) -> Option<CivilizationArt> {
 mod tests {
     use super::unit_art;
 
+    /// `Art/Units/Settler Industrial Ages` and `Worker Industrial Ages` hold
+    /// only an INI that points at the Modern Times animations, so Civ III
+    /// shows the modern look from the Industrial Ages on.
     #[test]
-    fn workers_and_settlers_change_their_look_in_modern_times() {
+    fn workers_and_settlers_change_their_look_in_industrial_times() {
         for (id, name) in [("worker", "Worker"), ("settler", "Settler")] {
             let (folder, root) = unit_art(id, name);
-            assert_eq!(folder, format!("{name}|{name}|{name}|{name} Modern Times"));
+            assert_eq!(
+                folder,
+                format!("{name}|{name}|{name} Industrial Ages|{name} Modern Times")
+            );
             assert_eq!(root, "base|base|base|base");
         }
+    }
+
+    /// conquests.biq's Paratrooper is PRTO_WWII_Paratrooper, whose
+    /// `#ANIMNAME` in Conquests `PediaIcons.txt` is "WWII Paratrooper".
+    #[test]
+    fn the_conquests_paratrooper_wears_the_wwii_art() {
+        assert_eq!(
+            unit_art("paratrooper", "Paratrooper"),
+            ("WWII Paratrooper".to_owned(), "conquests".to_owned())
+        );
+        assert_eq!(
+            unit_art("modern_paratrooper", "Modern Paratrooper").0,
+            "Paratrooper"
+        );
     }
 }
