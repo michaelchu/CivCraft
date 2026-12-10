@@ -143,11 +143,7 @@ impl Simulation {
     /// action/native requirements continue to use `pf_native_tile` above.
     #[cfg(test)]
     pub(in crate::sim) fn pf_movement_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        let rules = MovementRules::campaign();
-        let class = rules
-            .unit_class_for_kind(kind)
-            .expect("campaign C2C3 unit class binding");
-        self.pf_movement_native_to_class(class, x, y)
+        self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
     }
 
     pub(in crate::sim) fn pf_movement_native_to_class(

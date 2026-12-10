@@ -388,12 +388,11 @@ impl NormalPaths {
         let Some(base) = sim.tile(x, y).base else {
             return false;
         };
-        let rules = MovementRules::campaign();
-        let class = rules
-            .unit_class_for_kind(kind)
-            .expect("selected C2C3 unit class");
-        rules
-            .extra_is_native_to_class(base.extra_rule_name(), class)
+        MovementRules::campaign()
+            .extra_is_native_to_class(
+                base.extra_rule_name(),
+                MovementRules::campaign_unit_class(kind),
+            )
             .expect("selected C2C3 base extra nativity")
     }
 

@@ -158,6 +158,60 @@ impl MovementCache {
 mod tests {
     use super::*;
 
+    /// Combat defense, existence and PF scope read nativity and class data
+    /// through these caches; they must answer exactly what the uncached
+    /// MovementRules lookups do.
+    #[test]
+    fn cached_nativity_and_class_data_match_movement_rules() {
+        let cache = MovementCache;
+        let rules = MovementRules::campaign();
+        let bases = [
+            None,
+            Some(Base::Fort),
+            Some(Base::Fortress),
+            Some(Base::Airstrip),
+            Some(Base::Airbase),
+        ];
+        for (class, _) in UnitClass::RULE_NAMES {
+            assert_eq!(
+                *MovementRules::campaign_class_data(class),
+                rules.unit_class_movement_data(class),
+                "{class:?}"
+            );
+            for terrain in Terrain::ALL {
+                for (road, railroad, river) in [
+                    (false, false, false),
+                    (true, false, false),
+                    (true, true, false),
+                    (false, false, true),
+                    (true, true, true),
+                ] {
+                    for base in bases {
+                        let tile = MovementTile::new(terrain, road, railroad, river, base);
+                        assert_eq!(
+                            cache.native_to_class(tile, class),
+                            rules
+                                .movement_tile_native_to_class(
+                                    terrain, road, railroad, river, base, class,
+                                )
+                                .unwrap(),
+                            "{class:?} {terrain:?} road={road} rail={railroad} river={river} {base:?}"
+                        );
+                    }
+                }
+            }
+        }
+        for kind in crate::sim::UnitKind::all() {
+            let (class, data) = MovementRules::campaign_unit_movement_data(kind);
+            assert_eq!(*class, rules.unit_class_for_kind(kind).unwrap(), "{kind:?}");
+            assert_eq!(MovementRules::campaign_unit_class(kind), *class);
+            let class_data = rules.unit_class_movement_data(*class);
+            assert_eq!(data.terrain_defense, class_data.terrain_defense, "{kind:?}");
+            assert_eq!(data.non_native_def_pct, class_data.non_native_def_pct);
+            assert_eq!(data.build_anywhere, class_data.build_anywhere, "{kind:?}");
+        }
+    }
+
     #[test]
     fn static_step_cost_matches_movement_rules_exhaustively() {
         let cache = MovementCache;

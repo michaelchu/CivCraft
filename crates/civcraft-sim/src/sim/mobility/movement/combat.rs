@@ -205,10 +205,8 @@ impl Simulation {
         // Defend_Bonus, unit-type dividers, extras, then fortification.
         let mut power = unit.veteran_defense_power();
         let movement_rules = MovementRules::campaign();
-        let defender_class = movement_rules
-            .unit_class_for_kind(unit.kind)
-            .expect("campaign C2C3 defender unit class is explicitly mapped");
-        let class_rules = movement_rules.unit_class_movement_data(defender_class);
+        let (defender_class, class_rules) = MovementRules::campaign_unit_movement_data(unit.kind);
+        let defender_class = *defender_class;
         let tile = self.tile(x, y);
         if class_rules.terrain_defense {
             let terrain_bonus = movement_rules
@@ -216,16 +214,7 @@ impl Simulation {
                 .expect("campaign C2C3 terrain defense is explicitly mapped");
             power = apply_percent_bonus(power, terrain_bonus);
         }
-        let native = movement_rules
-            .movement_tile_native_to_class(
-                tile.terrain,
-                tile.road,
-                tile.railroad,
-                tile.river,
-                tile.base,
-                defender_class,
-            )
-            .expect("campaign C2C3 defender tile nativity is supported");
+        let native = self.pf_movement_native_to_class(defender_class, x, y);
         if !native {
             power = power * class_rules.non_native_def_pct / 100;
         }
@@ -333,21 +322,7 @@ impl Simulation {
     }
 
     fn combat_unit_is_native_at(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        let movement = MovementRules::campaign();
-        let class = movement
-            .unit_class_for_kind(kind)
-            .expect("campaign C2C3 unit class is explicitly mapped");
-        let tile = self.tile(x, y);
-        movement
-            .movement_tile_native_to_class(
-                tile.terrain,
-                tile.road,
-                tile.railroad,
-                tile.river,
-                tile.base,
-                class,
-            )
-            .expect("campaign C2C3 unit nativity is supported")
+        self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
     }
 
     pub(in crate::sim) fn defender_rank(
@@ -395,12 +370,9 @@ impl Simulation {
             return true;
         }
 
-        let movement_rules = MovementRules::campaign();
-        let defender_class = movement_rules
-            .unit_class_for_kind(defender)
-            .expect("campaign C2C3 defender unit class is explicitly mapped");
+        let defender_class = MovementRules::campaign_unit_class(defender);
         self.tile(x, y).base.is_some_and(|base| {
-            movement_rules
+            MovementRules::campaign()
                 .extra_is_native_to_class(base.extra_rule_name(), defender_class)
                 .expect("campaign C2C3 combat base nativity is supported")
         })
@@ -505,24 +477,8 @@ impl Simulation {
     /// apply; cities still admit BuildAnywhere classes and classes native at
     /// the city center or an adjacent tile.
     fn combat_unit_can_exist_at_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        let movement = MovementRules::campaign();
-        let Some(class) = movement.unit_class_for_kind(unit.kind).ok() else {
-            return false;
-        };
-        let class_rules = movement.unit_class_movement_data(class);
-        let native_at = |tx, ty| {
-            let tile = self.tile(tx, ty);
-            movement
-                .movement_tile_native_to_class(
-                    tile.terrain,
-                    tile.road,
-                    tile.railroad,
-                    tile.river,
-                    tile.base,
-                    class,
-                )
-                .expect("campaign C2C3 unit nativity is supported")
-        };
+        let (class, class_rules) = MovementRules::campaign_unit_movement_data(unit.kind);
+        let native_at = |tx, ty| self.pf_movement_native_to_class(*class, tx, ty);
         let tile = self.tile(x, y);
         if self.city_at(x, y).is_some() {
             return class_rules.build_anywhere
