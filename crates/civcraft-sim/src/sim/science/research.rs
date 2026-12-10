@@ -3,13 +3,13 @@
 mod cache;
 pub(in crate::sim) use cache::ResearchCache;
 
-use super::{
-    BARBARIANS, EffectKind, Resource, Simulation, Tech, UnitKind, ai_strategy, notifications,
-    research_observation,
-};
 use crate::rules::TechEra;
 use crate::rules::engine_rules::ResearchRulesetSettings;
 use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{
+    BARBARIANS, EffectKind, Resource, Simulation, Tech, UnitKind, ai_strategy, notifications,
+    research_observation,
+};
 
 pub(in crate::sim) fn campaign_research_settings() -> &'static ResearchRulesetSettings {
     &ResearchRulesetSettings::CAMPAIGN
@@ -891,7 +891,7 @@ impl Simulation {
         if owner >= self.civilization_count
             || !self.player_alive(owner)
             || self.has_tech(owner, Tech::EDUCATION)
-            || !self.has_active_wonder(owner, super::Building::GREAT_LIBRARY)
+            || !self.has_active_wonder(owner, crate::sim::Building::GREAT_LIBRARY)
         {
             return;
         }

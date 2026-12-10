@@ -20,7 +20,7 @@
 //! [`HUMAN`] remains the viewer seat constant; the client and scenarios keep
 //! using it as such.
 
-use super::{HUMAN, Simulation};
+use crate::sim::{HUMAN, Simulation};
 
 impl Simulation {
     /// The slot the client presents and commands. Always [`HUMAN`] today.
@@ -57,7 +57,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{BARBARIANS, HUMAN, Simulation};
+    use crate::sim::{BARBARIANS, HUMAN, Simulation};
 
     #[test]
     fn new_game_viewer_is_interactive() {

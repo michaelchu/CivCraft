@@ -1,5 +1,5 @@
 //! Unit metadata types and the Conquests-backed unit metadata accessor.
-use super::{Government, Tech, UnitKind};
+use crate::sim::{Government, Tech, UnitKind};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

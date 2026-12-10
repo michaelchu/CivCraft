@@ -1,6 +1,6 @@
 //! Unit catalog accessors over the static Civ2Civ3 metadata.
 pub(in crate::sim) use super::unit_catalog_data::{UnitAiStrategy, UnitClass, UnitFlag};
-use super::{Government, UnitKind};
+use crate::sim::{Government, UnitKind};
 
 impl UnitKind {
     pub(in crate::sim) fn unit_class(self) -> UnitClass {
@@ -48,8 +48,8 @@ impl UnitKind {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Resource, Simulation, Tech};
     use super::*;
+    use crate::sim::{Resource, Simulation, Tech};
 
     #[test]
     fn catalog_fixture_checks_source_stats_capabilities_and_independent_native_order() {

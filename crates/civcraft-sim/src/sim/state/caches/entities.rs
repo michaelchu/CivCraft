@@ -1,5 +1,5 @@
 //! Index positions are hints: validate their persistent IDs on every lookup.
-use super::super::{City, Unit};
+use crate::sim::{City, Unit};
 use std::{cell::RefCell, collections::HashMap};
 
 #[derive(Clone, Default)]

@@ -1,6 +1,6 @@
 //! Simulation compatibility exports for shared map topology.
 
-use super::Tile;
+use crate::sim::Tile;
 
 pub use crate::world::topology::*;
 

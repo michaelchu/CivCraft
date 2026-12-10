@@ -4,7 +4,7 @@
 //! identities, knowledge or complete movement descriptors instead of mutating maps.
 //! Durable fog-of-war memory and scheduled AI decisions are not query caches.
 
-use super::{City, Unit, pf_actions::MovementCache, research::ResearchCache};
+use crate::sim::{City, Unit, pf_actions::MovementCache, research::ResearchCache};
 mod entities;
 
 #[derive(Clone, Default)]

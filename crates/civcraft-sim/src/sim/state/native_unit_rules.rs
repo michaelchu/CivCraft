@@ -2,9 +2,9 @@
 //! or parallel stat catalog participate in this view. Unit type flags are
 //! strings, the vocabulary of the retained generic requirement evaluator;
 //! class flags are a typed set whose names ruleset requirements resolve to.
-use super::UnitKind;
 use super::unit_catalog::{UnitAiStrategy, UnitClass, UnitFlag};
 use crate::rules::unit_capabilities::{Capability, UnitClassFlag, UnitClassFlagSet};
+use crate::sim::UnitKind;
 use std::sync::OnceLock;
 
 pub(in crate::sim) struct UnitCapabilities {

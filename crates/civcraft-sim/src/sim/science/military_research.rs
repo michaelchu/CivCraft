@@ -1,6 +1,6 @@
 //! Threat-counter research feedback from daitech.c:dai_wants_defender_against.
-use super::unit_catalog::UnitFlag;
-use super::{City, Simulation, Tech, UnitKind};
+use crate::sim::unit_catalog::UnitFlag;
+use crate::sim::{City, Simulation, Tech, UnitKind};
 
 #[derive(Clone, Copy)]
 struct CounterCandidate {
@@ -164,8 +164,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Terrain;
     use super::*;
+    use crate::sim::Terrain;
 
     #[test]
     fn attacker_specific_aegis_bonus_requests_a_nominally_weaker_defender() {

@@ -1,6 +1,6 @@
 //! Native player lists prepend new/received entities; tile lists prepend
 //! arrivals independently. Keep these orders separate from stable Vec storage.
-use super::{City, MapWrap, Simulation, Unit};
+use crate::sim::{City, MapWrap, Simulation, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -594,8 +594,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{HUMAN, Terrain, UnitKind};
     use super::*;
+    use crate::sim::{HUMAN, Terrain, UnitKind};
 
     fn city_activity_order_game() -> Simulation {
         let map_wrap = crate::world::topology::MapWrap::with_dimensions(36, 48)
