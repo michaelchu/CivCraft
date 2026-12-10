@@ -28,6 +28,8 @@ impl Payload for ProductionCompleted {
 pub struct ProductionRushed {
     pub item: String,
     pub gold: i32,
+    /// Citizens sacrificed by a forced-labor hurry; zero for a gold rush.
+    pub citizens: i32,
 }
 impl Payload for ProductionRushed {
     const KIND: &'static str = "production.rushed";

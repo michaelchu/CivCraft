@@ -131,6 +131,26 @@ upkeep debt settlement and the original 64 native tax vectors remain unchanged.
 The `wartime-funding` scenario covers funded war, purchases, upkeep, urgent
 defense and a read-only forecast.
 
+Forced-labor governments (Despotism, Feudalism, Communism, Fascism: Conquests
+GOVT `hurrying` = 1) cannot buy with gold, so the AI hurries with population
+instead (owner decision "AI pop-rushing", 2026-12-10). The costs are the Civ III
+rules in `pop_rush_cost` (one citizen per 20 missing shields) and the 20-turn
+whip resentment; which cities and builds are hurried is custom policy in
+`agents/advisors/advisor_pop_rush.rs`, run after gold spending on the same
+cached city choices and ordered like Freeciv's `dai_spend_gold`: defenders for
+undefended cities with an attacker one turn away first (the gold spender's
+emergency override), then defenders for threatened cities and combat units
+(strength above 1) while at war or preparing for one, then Settlers and Workers (under the gold spender's founder
+limits), then improvements. Only cities of size 3 or more are hurried
+(improvements: size 5); a routine hurry keeps the city at size 2 (a founder at
+size 1 after it is built, as natural completion does), keeps resentful
+citizens to at most half the city, uses at least half of the last citizen's
+shields and saves at least three turns. No hurry may leave the city in
+disorder or starving, judged on the city as the city manager would rearrange
+it after the sacrifice. The emergency defender may cut the city to size 1 and
+ignores the resentment, waste and turns-saved limits. Pop rushes emit the
+same `production.rushed` event as gold rushes, with `citizens` set.
+
 ## Pinned reference
 
 - Freeciv checkout: `../reference/freeciv`
