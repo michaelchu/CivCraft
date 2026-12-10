@@ -1,6 +1,6 @@
 //! Unit action, selection, and context projections.
 
-use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitOrder};
+use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitId, UnitOrder};
 use super::{
     Base, Contamination, PillageTarget, RenderedUnitView, TransportAction, UnitKind, UnitState,
     WorkKind,
@@ -152,12 +152,12 @@ pub struct UnitCityActionView {
 }
 
 pub struct SelectableUnitView {
-    pub id: u32,
+    pub id: UnitId,
     pub transported: bool,
 }
 
 pub struct UnitFidgetView {
-    pub id: u32,
+    pub id: UnitId,
     pub kind: UnitKind,
     pub dress: UnitDress,
     pub state: UnitState,
@@ -165,8 +165,9 @@ pub struct UnitFidgetView {
 }
 
 impl Simulation {
-    pub fn unit_action_view(&self, id: u32) -> Option<UnitActionView> {
-        let unit = self.unit_by_id(id)?;
+    pub fn unit_action_view(&self, unit_id: UnitId) -> Option<UnitActionView> {
+        let unit = self.unit(unit_id)?;
+        let id = unit.id;
         let owner_gold = self.players[unit.owner].gold;
         let stats = unit.kind.stats();
         let tile = self.tile(unit.x, unit.y);
@@ -341,7 +342,7 @@ impl Simulation {
             .rev()
             .filter(|unit| unit.owner == HUMAN && (unit.x, unit.y) == (x, y))
             .map(|unit| SelectableUnitView {
-                id: unit.id,
+                id: unit.unit_id(),
                 transported: unit.transport.is_some(),
             })
             .collect::<Vec<_>>();
@@ -363,32 +364,32 @@ impl Simulation {
         })
     }
 
-    pub fn selectable_unit_ids_view(&self) -> impl Iterator<Item = u32> + '_ {
-        self.selectable_units().map(|unit| unit.id)
+    pub fn selectable_unit_ids_view(&self) -> impl Iterator<Item = UnitId> + '_ {
+        self.selectable_units().map(Unit::unit_id)
     }
 
     #[cfg(test)]
     pub(crate) fn selectable_units_view(&self) -> Vec<SelectableUnitView> {
         self.selectable_units()
             .map(|unit| SelectableUnitView {
-                id: unit.id,
+                id: unit.unit_id(),
                 transported: unit.transport.is_some(),
             })
             .collect()
     }
 
-    pub fn unit_position_view(&self, id: u32) -> Option<(i32, i32)> {
-        self.unit_by_id(id).map(|unit| (unit.x, unit.y))
+    pub fn unit_position_view(&self, id: UnitId) -> Option<(i32, i32)> {
+        self.unit(id).map(|unit| (unit.x, unit.y))
     }
 
     pub fn newest_city_id_view(&self) -> Option<CityId> {
         self.cities.last().map(City::city_id)
     }
 
-    pub fn unit_fidget_view(&self, id: u32) -> Option<UnitFidgetView> {
-        let unit = self.unit_by_id(id)?;
+    pub fn unit_fidget_view(&self, id: UnitId) -> Option<UnitFidgetView> {
+        let unit = self.unit(id)?;
         Some(UnitFidgetView {
-            id: unit.id,
+            id: unit.unit_id(),
             kind: unit.kind,
             dress: self.unit_dress(unit),
             state: unit.state,
@@ -486,7 +487,7 @@ impl Simulation {
         unit.context.clone()
     }
 
-    pub fn unit_context_view_by_id(&self, id: u32) -> Option<UnitContextView> {
-        self.unit_by_id(id).map(|unit| self.unit_context_view(unit))
+    pub fn unit_context_view_by_id(&self, id: UnitId) -> Option<UnitContextView> {
+        self.unit(id).map(|unit| self.unit_context_view(unit))
     }
 }

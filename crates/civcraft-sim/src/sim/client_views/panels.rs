@@ -1,6 +1,6 @@
 //! Campaign status, government, research, and dialog projections.
 
-use super::super::{HUMAN, Simulation, unit_rules};
+use super::super::{HUMAN, Simulation, Unit, UnitId, unit_rules};
 use super::{Building, Government, Production, Tech, TechEra, UnitKind};
 
 /// Research progress and goal for a single player.
@@ -120,12 +120,12 @@ impl Simulation {
         .flatten()
     }
 
-    pub fn initial_client_focus_view(&self) -> (Option<u32>, Option<(i32, i32)>) {
+    pub fn initial_client_focus_view(&self) -> (Option<UnitId>, Option<(i32, i32)>) {
         let focus = self
             .units_owned_by(HUMAN)
             .find(|unit| unit.kind == UnitKind::Settler)
             .or_else(|| self.units_owned_by(HUMAN).next());
-        let selected_unit = focus.map(|unit| unit.id);
+        let selected_unit = focus.map(Unit::unit_id);
         let position = focus.map(|unit| (unit.x, unit.y)).or_else(|| {
             self.cities_owned_by(HUMAN)
                 .next()

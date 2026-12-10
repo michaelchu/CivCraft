@@ -1,7 +1,7 @@
 //! Diplomacy, treaty, and city deal projections.
 
 use super::super::diplomacy::Concessions;
-use super::super::{CityId, HUMAN, Simulation, UnitKind};
+use super::super::{CityId, HUMAN, Simulation, UnitId, UnitKind};
 use super::{Pact, Resource, Tech, TreatyOffer};
 
 pub struct DiplomacyRivalView {
@@ -359,9 +359,8 @@ impl Simulation {
     }
 
     /// The worker's kind and position, if it still exists.
-    pub fn worker_view(&self, unit_id: u32) -> Option<(UnitKind, i32, i32)> {
-        self.unit_by_id(unit_id)
-            .map(|unit| (unit.kind, unit.x, unit.y))
+    pub fn worker_view(&self, unit_id: UnitId) -> Option<(UnitKind, i32, i32)> {
+        self.unit(unit_id).map(|unit| (unit.kind, unit.x, unit.y))
     }
 
     pub fn city_name_view(&self, city_id: CityId) -> Option<String> {

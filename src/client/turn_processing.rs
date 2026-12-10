@@ -120,7 +120,7 @@ impl Game {
         self.queue_city_notices(&before, &after);
         self.presentation.ceremonies.city_states = Some(after);
         let built = self.sim.take_built_units();
-        let new_unit = built.first().map(|built| built.unit.get());
+        let new_unit = built.first().map(|built| built.unit);
         if self.shell.preferences.is_on(Toggle::BuildOrders) {
             self.presentation
                 .ceremonies

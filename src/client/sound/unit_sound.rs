@@ -5,13 +5,15 @@ mod backend;
 #[cfg(feature = "desktop-audio")]
 mod worker;
 
+#[cfg(test)]
+use crate::sim::UnitId;
 use crate::sim::{UnitDress, UnitKind};
 use std::path::PathBuf;
 
 #[derive(Clone)]
 pub(crate) struct UnitSoundRequest {
     #[cfg(test)]
-    pub(crate) unit_id: u32,
+    pub(crate) unit_id: UnitId,
     pub(crate) kind: UnitKind,
     pub(crate) dress: UnitDress,
     pub(crate) action: String,

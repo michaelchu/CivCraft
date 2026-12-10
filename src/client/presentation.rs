@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 #[cfg(any(test, feature = "ui-review"))]
 use crate::sim::COMBAT_CLIP_SECONDS;
 use crate::sim::COMBAT_IMPACT_SECONDS as COMBAT_EXPLOSION_SECONDS;
-use crate::sim::CityId;
+use crate::sim::{CityId, UnitId};
 
 mod draw;
 mod sounds;
@@ -258,7 +258,7 @@ fn combat_phase(
 #[derive(Default)]
 pub(super) struct Playback {
     events: VecDeque<PresentationEventView>,
-    unit_overrides: BTreeMap<u32, RenderedUnitView>,
+    unit_overrides: BTreeMap<UnitId, RenderedUnitView>,
     city_overrides: BTreeMap<CityId, RenderedCityView>,
     started: f64,
     front_sound_started: bool,
@@ -270,7 +270,7 @@ impl Playback {
         &mut self,
         incoming: VecDeque<PresentationEventView>,
         now: f64,
-        active_unit: Option<u32>,
+        active_unit: Option<UnitId>,
     ) {
         if self.events.is_empty() {
             self.started = now;
@@ -416,10 +416,10 @@ impl Playback {
     pub(super) fn city_overrides(&self) -> &BTreeMap<CityId, RenderedCityView> {
         &self.city_overrides
     }
-    pub(super) fn overrides(&self) -> &BTreeMap<u32, RenderedUnitView> {
+    pub(super) fn overrides(&self) -> &BTreeMap<UnitId, RenderedUnitView> {
         &self.unit_overrides
     }
-    pub(super) fn is_active(&self, id: u32) -> bool {
+    pub(super) fn is_active(&self, id: UnitId) -> bool {
         self.events
             .front()
             .is_some_and(|event| event.actors().any(|unit| unit.id == id))

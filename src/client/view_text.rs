@@ -3,7 +3,7 @@
 
 use crate::sim::{
     Attitude, BestCity, CityGrowth, CityProduction, ClientSimulation, DealItem, LeaderRole,
-    Resource, TileFeature, TileInfoView, TreatyWorker, UnitKind,
+    Resource, TileFeature, TileInfoView, TreatyWorker, UnitId, UnitKind,
 };
 
 pub(super) fn deal_item(item: &DealItem) -> String {
@@ -27,7 +27,7 @@ pub(super) fn player_name(sim: &ClientSimulation, owner: usize) -> String {
         .unwrap_or_else(|| "Unknown nation".to_owned())
 }
 
-pub(super) fn worker_name(sim: &ClientSimulation, unit: u32) -> String {
+pub(super) fn worker_name(sim: &ClientSimulation, unit: UnitId) -> String {
     sim.worker_view(unit).map_or_else(
         || "Unavailable worker".to_owned(),
         |(kind, x, y)| format!("{} ({x}, {y})", kind.name()),
@@ -264,8 +264,12 @@ mod tests {
     #[test]
     fn worker_name_shows_kind_and_position_or_a_fallback() {
         let sim = client();
-        assert_eq!(worker_name(&sim, u32::MAX), "Unavailable worker");
+        assert_eq!(
+            worker_name(&sim, UnitId::new(u32::MAX)),
+            "Unavailable worker"
+        );
         let (id, (kind, x, y)) = (0..10_000u32)
+            .map(UnitId::new)
             .find_map(|id| sim.worker_view(id).map(|view| (id, view)))
             .expect("seeded map has a unit");
         assert_eq!(worker_name(&sim, id), format!("{} ({x}, {y})", kind.name()));

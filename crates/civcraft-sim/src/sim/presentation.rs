@@ -424,8 +424,8 @@ mod tests {
             let mut unobserved = observed.clone();
             unobserved.visual_events = VisualEvents::default();
             assert_eq!(
-                observed.apply(Command::move_by_offset(&observed, UnitId::new(id), 1, 0)),
-                unobserved.apply(Command::move_by_offset(&unobserved, UnitId::new(id), 1, 0))
+                observed.apply(Command::move_by_offset(&observed, id, 1, 0)),
+                unobserved.apply(Command::move_by_offset(&unobserved, id, 1, 0))
             );
             assert_eq!(
                 observed.encode_campaign().unwrap(),
@@ -489,13 +489,8 @@ mod tests {
                 .army_combat_setup(attacking);
             let mut unobserved = observed.clone();
             unobserved.visual_events = VisualEvents::default();
-            assert!(observed.apply(Command::move_by_offset(&observed, UnitId::new(actor), 1, 0)));
-            assert!(unobserved.apply(Command::move_by_offset(
-                &unobserved,
-                UnitId::new(actor),
-                1,
-                0
-            )));
+            assert!(observed.apply(Command::move_by_offset(&observed, actor, 1, 0)));
+            assert!(unobserved.apply(Command::move_by_offset(&unobserved, actor, 1, 0)));
             assert_eq!(observed.random.native, unobserved.random.native);
             assert_eq!(
                 observed.encode_campaign().unwrap(),
@@ -535,7 +530,7 @@ mod tests {
                 assert_eq!(if attacking { hp.0 } else { hp.1 }, 0);
             }
             assert!(
-                observed.unit_by_id(army).is_none(),
+                observed.unit(army).is_none(),
                 "queued member snapshots survive the Army's removal"
             );
         }

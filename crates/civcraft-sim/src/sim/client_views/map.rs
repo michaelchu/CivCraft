@@ -1,7 +1,7 @@
 //! Map, minimap, and world rendering projections.
 
 use super::super::observed_map::ObservedCity;
-use super::super::{City, CityId, HUMAN, Simulation, Unit};
+use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitId};
 use super::{
     Base, Building, Production, Resource, Terrain, TerrainBase, UnitContextView, UnitDress,
     UnitKind, UnitState, WorkKind,
@@ -134,14 +134,14 @@ pub enum CityProduction {
 /// Unit data consumed by world rendering and animation selection.
 #[derive(Clone)]
 pub struct RenderedUnitView {
-    pub id: u32,
+    pub id: UnitId,
     pub kind: UnitKind,
     pub owner: usize,
     pub dress: UnitDress,
     pub x: i32,
     pub y: i32,
     pub facing: u8,
-    pub transport: Option<u32>,
+    pub transport: Option<UnitId>,
     pub is_transporter: bool,
     pub work_kind: Option<WorkKind>,
     pub state: UnitState,
@@ -350,14 +350,14 @@ impl Simulation {
     fn rendered_unit_view(&self, unit: &Unit) -> RenderedUnitView {
         let stats = unit.kind.stats();
         RenderedUnitView {
-            id: unit.id,
+            id: unit.unit_id(),
             kind: unit.kind,
             owner: unit.owner,
             dress: self.unit_dress(unit),
             x: unit.x,
             y: unit.y,
             facing: unit.facing,
-            transport: unit.transport,
+            transport: unit.transport.map(UnitId::new),
             is_transporter: unit.kind.transport_capacity() > 0,
             work_kind: unit.work_kind,
             state: unit.state,

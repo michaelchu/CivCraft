@@ -1111,7 +1111,7 @@ impl Simulation {
 
     /// Civ III Conquests rebase mission.
     fn ai_rebase_aircraft(&mut self, aircraft: &Unit, at_war: bool) -> bool {
-        let bases = self.rebaseable_bases_in_range(aircraft.id);
+        let bases = self.rebaseable_bases_in_range(aircraft.unit_id());
         if bases.is_empty() {
             return false;
         }

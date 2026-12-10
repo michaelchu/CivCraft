@@ -191,7 +191,7 @@ mod tests {
         // Rebase targets: the city, both airfields and the carrier, not the
         // Fortress or the troop Transport.
         let unit = game.unit_by_id(fighter).unwrap().clone();
-        let bases = game.rebaseable_bases_in_range(fighter);
+        let bases = game.rebaseable_bases_in_range(unit.unit_id());
         for (x, y) in [(8, 20), (8, 28), (16, 24)] {
             assert!(bases.contains(&(x, y)), "rebase to {x},{y}: {bases:?}");
             assert!(game.aircraft_base_at(&unit, x, y));

@@ -539,7 +539,7 @@ impl Game {
                     .units()
                     .iter()
                     .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
-                    .map(|u| u.id);
+                    .map(|u| u.unit_id());
             }
             scenes::TOUCHING_BORDERS => {
                 self.sim.review_fixture().touching_borders();
@@ -768,7 +768,7 @@ impl Game {
                         .units()
                         .iter()
                         .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
-                        .map(|u| u.id);
+                        .map(|u| u.unit_id());
                 }
             }
             scenes::RIVERS_GENERATED => {

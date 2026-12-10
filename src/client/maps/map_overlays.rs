@@ -120,7 +120,7 @@ mod tests {
     fn rendered_for(kind: UnitKind) -> RenderedUnitView {
         let stats = kind.stats();
         RenderedUnitView {
-            id: 1,
+            id: crate::sim::UnitId::new(1),
             kind,
             owner: HUMAN,
             dress: UnitDress {

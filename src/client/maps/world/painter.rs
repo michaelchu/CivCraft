@@ -827,7 +827,6 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::{contamination_sprite_index, irrigation_sprite_index, route_sprite_index};
-    use crate::sim::UnitId;
 
     #[test]
     fn fortify_order_plays_once_then_holds_across_turns() {
@@ -857,7 +856,7 @@ mod tests {
             }).count()
         };
 
-        assert!(sim.apply(Command::Fortify(UnitId::new(id))));
+        assert!(sim.apply(Command::Fortify(id)));
         assert_eq!(fortify_events(&mut sim), 1);
         assert_eq!(action(&sim), Fortify);
         for _ in 0..2 {

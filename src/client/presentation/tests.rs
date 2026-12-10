@@ -6,7 +6,7 @@ use crate::sim::{Contamination, PillageTarget, Simulation};
 fn sound_requests_for(
     sim: &Simulation,
     event: VisualEvent,
-    active_unit: Option<u32>,
+    active_unit: Option<UnitId>,
 ) -> Vec<super::super::unit_sound::UnitSoundRequest> {
     let event = sim.presentation_event_view_for_test(event);
     sound_requests(&event, active_unit)
@@ -16,8 +16,8 @@ fn sound_requests_for(
 fn playback_is_clock_driven_and_drops_all_overrides_at_completion() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, target) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    let before = sim.unit_by_id(id).unwrap().clone();
-    assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(id), 1, 0)));
+    let before = sim.unit(id).unwrap().clone();
+    assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
     let mut playback = Playback::default();
     playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
     assert!(playback.pending());
@@ -27,7 +27,7 @@ fn playback_is_clock_driven_and_drops_all_overrides_at_completion() {
     );
     assert_eq!(
         {
-            let unit = sim.unit_by_id(id).unwrap();
+            let unit = sim.unit(id).unwrap();
             (unit.x, unit.y)
         },
         target
@@ -44,7 +44,7 @@ fn playback_is_clock_driven_and_drops_all_overrides_at_completion() {
 fn playback_overrides_follow_queue_append_completion_and_finish() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, target) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
-    let attacker = sim.unit_by_id(id).unwrap().clone();
+    let attacker = sim.unit(id).unwrap().clone();
     let defender = sim
         .units()
         .iter()
@@ -93,7 +93,7 @@ fn playback_overrides_follow_queue_append_completion_and_finish() {
 fn playback_overrides_preserve_first_retained_snapshot_when_queue_is_capped() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    let unit = sim.rendered_unit_override_view(sim.unit_by_id(id).unwrap());
+    let unit = sim.rendered_unit_override_view(sim.unit(id).unwrap());
     let event = |x| {
         let mut unit = unit.clone();
         unit.x = x;
@@ -122,7 +122,7 @@ fn playback_overrides_preserve_first_retained_snapshot_when_queue_is_capped() {
 fn movement_sound_request_is_emitted_once_when_the_event_starts() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(id), 1, 0)));
+    assert!(sim.apply(Command::move_by_offset(&sim, id, 1, 0)));
     let mut playback = Playback::default();
     playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
     let requests = playback.take_sound_requests();
@@ -137,7 +137,7 @@ fn movement_sound_request_is_emitted_once_when_the_event_starts() {
 fn combat_rounds_complete_before_damage_and_result_clips_start() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
-    let attacker = sim.unit_by_id(id).unwrap().clone();
+    let attacker = sim.unit(id).unwrap().clone();
     let defender = sim
         .units()
         .iter()
@@ -182,7 +182,7 @@ fn combat_rounds_complete_before_damage_and_result_clips_start() {
 fn combat_sounds_follow_each_attack_and_terminal_result() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (attacker_id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
-    let attacker = sim.unit_by_id(attacker_id).unwrap().clone();
+    let attacker = sim.unit(attacker_id).unwrap().clone();
     let defender = sim
         .units()
         .iter()
@@ -213,7 +213,7 @@ fn combat_sounds_follow_each_attack_and_terminal_result() {
 fn worker_order_uses_its_ini_action_name() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    let unit = sim.unit_by_id(id).unwrap().clone();
+    let unit = sim.unit(id).unwrap().clone();
     let requests = sound_requests_for(
         &sim,
         VisualEvent::WorkStarted {
@@ -230,7 +230,7 @@ fn worker_order_uses_its_ini_action_name() {
 fn unit_events_use_the_matching_ini_sound_action() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    let unit = sim.unit_by_id(id).unwrap().clone();
+    let unit = sim.unit(id).unwrap().clone();
 
     for (event, expected_action) in [
         (
@@ -246,9 +246,9 @@ fn unit_events_use_the_matching_ini_sound_action() {
         (VisualEvent::Fortify { unit: unit.clone() }, "FORTIFY"),
         (VisualEvent::EnterHut { unit: unit.clone() }, "HUT"),
     ] {
-        let requests = sound_requests_for(&sim, event, Some(unit.id));
+        let requests = sound_requests_for(&sim, event, Some(unit.unit_id()));
         assert_eq!(requests.len(), 1, "{expected_action} request count");
-        assert_eq!(requests[0].unit_id, unit.id);
+        assert_eq!(requests[0].unit_id, unit.unit_id());
         assert_eq!(requests[0].action, expected_action);
         assert_eq!(requests[0].delay_seconds, 0.0);
     }
@@ -262,7 +262,7 @@ fn unit_events_use_the_matching_ini_sound_action() {
 fn worker_orders_map_to_their_ini_sound_actions() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
-    let unit = sim.unit_by_id(id).unwrap().clone();
+    let unit = sim.unit(id).unwrap().clone();
     let cases = [
         (WorkKind::Road, Some("ROAD")),
         (WorkKind::Railroad, Some("ROAD")),
@@ -295,7 +295,7 @@ fn worker_orders_map_to_their_ini_sound_actions() {
         match expected_action {
             Some(action) => {
                 assert_eq!(requests.len(), 1, "{kind:?} request count");
-                assert_eq!(requests[0].unit_id, unit.id);
+                assert_eq!(requests[0].unit_id, unit.unit_id());
                 assert_eq!(requests[0].action, action, "{kind:?}");
             }
             None => assert!(requests.is_empty(), "{kind:?} should stay silent"),
@@ -307,7 +307,7 @@ fn worker_orders_map_to_their_ini_sound_actions() {
 fn combat_sound_uses_death_and_victory_for_either_loser() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (attacker_id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
-    let attacker = sim.unit_by_id(attacker_id).unwrap().clone();
+    let attacker = sim.unit(attacker_id).unwrap().clone();
     let defender = sim
         .units()
         .iter()
@@ -327,7 +327,7 @@ fn combat_sound_uses_death_and_victory_for_either_loser() {
             trajectory: None,
             battle_ended: true,
         }));
-        let requests = sound_requests_for(&sim, event, Some(attacker.id));
+        let requests = sound_requests_for(&sim, event, Some(attacker.unit_id()));
         assert_eq!(requests.len(), 2);
         assert_eq!(requests[0].action, "ATTACK1");
         assert_eq!(
@@ -338,7 +338,7 @@ fn combat_sound_uses_death_and_victory_for_either_loser() {
                 "DEATH"
             }
         );
-        assert_eq!(requests[1].unit_id, attacker.id);
+        assert_eq!(requests[1].unit_id, attacker.unit_id());
         assert_ne!(loser_id, winner_id);
     }
 }
@@ -348,7 +348,7 @@ fn army_playback_switches_member_art_health_and_sounds_and_delays_victory_until_
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (actor, _, army) =
             civcraft_sim::review::ReviewFixture::new(&mut sim).army_combat_setup(attacking);
-        assert!(sim.apply(Command::move_by_offset(&sim, UnitId::new(actor), 1, 0)));
+        assert!(sim.apply(Command::move_by_offset(&sim, actor, 1, 0)));
         let mut playback = Playback {
             review_progress: Some(0.0),
             ..Default::default()
@@ -408,7 +408,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     let (bomber, (tx, ty)) =
         civcraft_sim::review::ReviewFixture::new(&mut sim).air_combat_setup(false);
-    let bomber_unit = sim.unit_by_id(bomber).unwrap().clone();
+    let bomber_unit = sim.unit(bomber).unwrap().clone();
     let (sx, sy) = (bomber_unit.x, bomber_unit.y);
     let defender_unit = sim
         .units()
@@ -463,7 +463,11 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             .iter()
             .map(|r| (r.unit_id, r.action.as_str()))
             .collect::<Vec<_>>(),
-        vec![(bomber, "RUN"), (bomber, "VICTORY"), (defender, "DEATH")]
+        vec![
+            (bomber, "RUN"),
+            (bomber, "VICTORY"),
+            (UnitId::new(defender), "DEATH")
+        ]
     );
     assert!(sounds[1].delay_seconds > sounds[0].delay_seconds);
     assert!(sounds[2].delay_seconds > sounds[1].delay_seconds);
@@ -513,7 +517,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             .collect::<Vec<_>>(),
         vec![
             (bomber, UnitKind::Bomber, "RUN"),
-            (flak, UnitKind::MobileSAM, "ATTACK1"),
+            (UnitId::new(flak), UnitKind::MobileSAM, "ATTACK1"),
             (bomber, UnitKind::Bomber, "DEATH"),
         ]
     );
@@ -547,7 +551,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             trajectory: Some(crate::sim::Trajectory::Hit(2)),
             battle_ended: true,
         })),
-        Some(artillery),
+        Some(UnitId::new(artillery)),
     );
     assert_eq!(
         art_sounds
@@ -571,7 +575,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
                 trajectory: Some(trajectory),
                 battle_ended: true,
             })),
-            Some(artillery),
+            Some(UnitId::new(artillery)),
         );
         assert_eq!(sounds.last().map(|r| r.action.as_str()), Some(action));
     }
@@ -650,13 +654,17 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
                 city: None,
             },
         })),
-        Some(106),
+        Some(UnitId::new(106)),
     );
     assert_eq!(
         cruise_sounds
             .iter()
             .map(|r| (r.unit_id, r.action.as_str()))
             .collect::<Vec<_>>(),
-        vec![(106, "RUN"), (106, "DEATH"), (defender, "DEATH")]
+        vec![
+            (UnitId::new(106), "RUN"),
+            (UnitId::new(106), "DEATH"),
+            (UnitId::new(defender), "DEATH")
+        ]
     );
 }

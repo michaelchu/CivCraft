@@ -2,6 +2,7 @@
 use super::{
     Base, HUMAN, PresentationEventView, RenderedUnitView, WorkKind, combat_impact_duration,
 };
+use crate::sim::UnitId;
 
 fn trajectory_sound(trajectory: crate::sim::Trajectory) -> &'static str {
     match trajectory {
@@ -13,7 +14,7 @@ fn trajectory_sound(trajectory: crate::sim::Trajectory) -> &'static str {
 
 pub(super) fn sound_requests(
     event: &PresentationEventView,
-    active_unit: Option<u32>,
+    active_unit: Option<UnitId>,
 ) -> Vec<super::super::unit_sound::UnitSoundRequest> {
     if let PresentationEventView::AirMission(mission) = event {
         let selected_matches =
