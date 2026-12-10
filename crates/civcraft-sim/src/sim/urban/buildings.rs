@@ -1,0 +1,1121 @@
+//! Building completion, availability, and effects.
+
+use super::{
+    BARBARIANS, Building, City, HUMAN, Production, Resource, Simulation, Tech, Terrain, UnitKind,
+    spaceship, trace,
+};
+use crate::rules::{Genus, Requirement};
+
+/// The resource a building `Resource` requirement index names; the order is
+/// `RESOURCE_TARGETS` in `rules/native/buildings.rs`.
+pub(in crate::sim) fn requirement_resource(id: usize) -> Option<Resource> {
+    [
+        Resource::Aluminum,
+        Resource::Coal,
+        Resource::Horses,
+        Resource::Iron,
+        Resource::Oil,
+        Resource::Rubber,
+        Resource::Saltpeter,
+        Resource::Uranium,
+        Resource::Ivory,
+    ]
+    .get(id)
+    .copied()
+}
+
+impl Simulation {
+    pub(crate) fn great_wonder_available(&self, building: Building) -> bool {
+        building.data().genus == Genus::GreatWonder && !self.completed_wonders.contains(&building)
+    }
+
+    pub(crate) fn can_change_production(&self, city: &City, target: Production) -> bool {
+        (!city.bought_production || city.shields <= 0) && self.can_produce(city, target)
+    }
+
+    pub fn rush_cost(&self, city: &City) -> Option<i32> {
+        if city.resisting() > 0
+            || city.founded_turn == self.turn
+            || city.bought_production
+            || !self.can_produce(city, city.production)
+        {
+            return None;
+        }
+        let missing = self.production_cost(city.owner, city.production) - city.shields;
+        if missing <= 0 {
+            return None;
+        }
+        let cost = match city.production {
+            Production::Unit(_) => {
+                if self.city_forecast(city).disorder {
+                    return None;
+                }
+                4 * missing
+            }
+            Production::Building(building) => match building.data().genus {
+                Genus::Convert | Genus::GreatWonder => return None,
+                _ => 4 * missing,
+            },
+        };
+        Some(cost * if city.shields == 0 { 2 } else { 1 })
+    }
+
+    pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: u32) -> bool {
+        let Some(index) = self
+            .cities
+            .iter()
+            .position(|city| city.id == id && city.owner == owner)
+        else {
+            return false;
+        };
+        let Some(cost) = self.rush_cost(&self.cities[index]) else {
+            return false;
+        };
+        if cost > self.players[owner].gold {
+            return false;
+        }
+        self.players[owner].gold -= cost;
+        let needed = self.production_cost(owner, self.cities[index].production);
+        let city = &mut self.cities[index];
+        city.shields = needed;
+        city.bought_production = true;
+        self.trace.emit(
+            self.turn,
+            || vec![trace::Entity::City(id), trace::Entity::Civilization(owner)],
+            || super::cities::observations::ProductionRushed {
+                item: city.production.name().into(),
+                gold: cost,
+            },
+        );
+        let message = format!(
+            "{} rushed {} for {cost} gold.",
+            city.name,
+            city.production.name()
+        );
+        if owner == HUMAN {
+            self.add_event(message);
+        }
+        true
+    }
+
+    pub(crate) fn building_sale_price(city: &City, building: Building) -> Option<i32> {
+        (!city.sold_building
+            && building.data().genus == Genus::Improvement
+            && city.buildings.contains(&building))
+        .then_some((building.data().cost / 4).max(1))
+    }
+
+    pub(in crate::sim) fn sell_building(
+        &mut self,
+        owner: usize,
+        id: u32,
+        building: Building,
+    ) -> bool {
+        let Some(city) = self
+            .cities
+            .iter_mut()
+            .find(|city| city.id == id && city.owner == owner)
+        else {
+            return false;
+        };
+        let Some(price) = Self::building_sale_price(city, building) else {
+            return false;
+        };
+        city.buildings.retain(|&built| built != building);
+        city.forget_culture_building(building);
+        city.sold_building = true;
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        self.players[owner].gold += price;
+        let message = format!(
+            "{} sold {} for {price} gold.",
+            city.name,
+            building.data().name
+        );
+        if owner == HUMAN {
+            self.add_event(message);
+        }
+        true
+    }
+
+    pub fn can_produce(&self, city: &City, target: Production) -> bool {
+        match target {
+            Production::Unit(kind) => {
+                self.unit_buildable(city, kind) && self.production_successor(city, kind).is_none()
+            }
+            Production::Building(building) => self.building_blocker(city, building).is_none(),
+        }
+    }
+
+    pub(crate) fn production_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
+        self.buildable_unit_successor(city, kind)
+    }
+
+    // Native obsolescence walks the entire chain using player requirements,
+    // independently of whether this particular city can launch the successor.
+    pub(in crate::sim) fn available_unit_successor(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+    ) -> Option<UnitKind> {
+        let mut next = kind.obsolete_by();
+        let mut best = None;
+        while let Some(candidate) = next {
+            if self.unit_available(owner, candidate) {
+                best = Some(candidate);
+            }
+            next = candidate.obsolete_by();
+        }
+        best
+    }
+
+    /// Obsolescence for city production: a unit is only obsoleted in `city`
+    /// if a successor in its upgrade chain is both unlocked for the player
+    /// and has its required strategic resources connected to `city`.
+    fn buildable_unit_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
+        self.buildable_unit_successor_with(city, kind, &mut |resource| {
+            self.resource_connected_to_city(city, resource)
+        })
+    }
+
+    fn buildable_unit_successor_with(
+        &self,
+        city: &City,
+        kind: UnitKind,
+        connected: &mut impl FnMut(Resource) -> bool,
+    ) -> Option<UnitKind> {
+        let mut next = kind.obsolete_by();
+        let mut best = None;
+        while let Some(candidate) = next {
+            if self.unit_available(city.owner, candidate)
+                && candidate
+                    .required_resources()
+                    .iter()
+                    .all(|&resource| connected(resource))
+            {
+                best = Some(candidate);
+            }
+            next = candidate.obsolete_by();
+        }
+        best
+    }
+
+    pub(in crate::sim) fn unit_buildable(&self, city: &City, kind: UnitKind) -> bool {
+        self.unit_available(city.owner, kind)
+            && self.unit_resources_available(city, kind)
+            && self.buildable_unit_successor(city, kind).is_none()
+            && (kind.unit_class().buildable_in_any_city()
+                || kind.is_aircraft()
+                || self.naval_city_access(city, kind))
+    }
+
+    /// The subset of `kinds` the city can build, in order. Outside an advisor
+    /// pass this floods the city's trade network once for all of them rather
+    /// than once per unit type and resource.
+    pub(in crate::sim) fn buildable_units(
+        &self,
+        city: &City,
+        kinds: impl IntoIterator<Item = UnitKind>,
+    ) -> Vec<UnitKind> {
+        if self.ai.advisor_cache.active() {
+            return kinds
+                .into_iter()
+                .filter(|&kind| self.unit_buildable(city, kind))
+                .collect();
+        }
+        let mut connected: Option<Vec<Resource>> = None;
+        let mut has = |resource: Resource| {
+            connected
+                .get_or_insert_with(|| self.city_connected_resources(city))
+                .contains(&resource)
+        };
+        kinds
+            .into_iter()
+            .filter(|&kind| {
+                self.unit_available(city.owner, kind)
+                    && kind.required_resources().iter().all(|&r| has(r))
+                    && self
+                        .buildable_unit_successor_with(city, kind, &mut has)
+                        .is_none()
+                    && (kind.unit_class().buildable_in_any_city()
+                        || kind.is_aircraft()
+                        || self.naval_city_access(city, kind))
+            })
+            .collect()
+    }
+
+    fn unit_resources_available(&self, city: &City, kind: UnitKind) -> bool {
+        kind.required_resources()
+            .iter()
+            .all(|&resource| self.resource_connected_to_city(city, resource))
+    }
+
+    pub(in crate::sim) fn resource_connected_to_city(
+        &self,
+        city: &City,
+        resource: Resource,
+    ) -> bool {
+        let center = self.tile(city.x, city.y);
+        if center.active_resource() == Some(resource) {
+            return true;
+        }
+        // The early-exit search below knows nothing of imports.
+        if self.ai.advisor_cache.active()
+            || self
+                .diplomacy
+                .imported_resources(city.owner)
+                .contains(&resource)
+        {
+            return self.connected_resources(city).contains(&resource);
+        }
+        let mut connected = false;
+        self.walk_resource_network(city, |_, _, tile, hub| {
+            if tile.owner == Some(city.owner)
+                && (tile.road || hub)
+                && tile.active_resource() == Some(resource)
+            {
+                connected = true;
+                return std::ops::ControlFlow::Break(());
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        connected
+    }
+
+    /// Every resource on the city's trade network. While advisors run, the
+    /// network is flooded once per city and pass instead of once per question.
+    pub(in crate::sim) fn connected_resources(&self, city: &City) -> std::sync::Arc<[Resource]> {
+        if !self.ai.advisor_cache.active() {
+            return self.city_connected_resources(city).into();
+        }
+        let memos = self.ai.advisor_cache.memos();
+        memos.connected_resources(city.id).unwrap_or_else(|| {
+            let connected: std::sync::Arc<[Resource]> = self.city_connected_resources(city).into();
+            memos.remember_connected_resources(city.id, connected.clone());
+            connected
+        })
+    }
+
+    /// Every resource `resource_connected_to_city` would report for `city`,
+    /// found with one flood of its trade network.
+    fn city_connected_resources(&self, city: &City) -> Vec<Resource> {
+        let (found, reached) = self.city_resource_flood(city);
+        let mut found: Vec<_> = found.into_iter().map(|(resource, _)| resource).collect();
+        let imports = self.diplomacy.imported_resources(city.owner);
+        if !imports.is_empty()
+            && self
+                .capital_of(city.owner)
+                .is_some_and(|capital| reached[self.map_wrap.index(capital.x, capital.y)])
+        {
+            for resource in imports {
+                if !found.contains(&resource) {
+                    found.push(resource);
+                }
+            }
+        }
+        found
+    }
+
+    /// The resources on the city's trade network, with how many tiles of each,
+    /// and the tiles the network reaches.
+    pub(in crate::sim) fn city_resource_flood(
+        &self,
+        city: &City,
+    ) -> (Vec<(Resource, i32)>, Vec<bool>) {
+        let mut found: Vec<(Resource, i32)> = Vec::new();
+        let reached = self.walk_resource_network(city, |x, y, tile, hub| {
+            if ((x, y) == (city.x, city.y) || tile.owner == Some(city.owner) && (tile.road || hub))
+                && let Some(resource) = tile.active_resource()
+            {
+                match found.iter_mut().find(|(known, _)| *known == resource) {
+                    Some((_, copies)) => *copies += 1,
+                    None => found.push((resource, 1)),
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        (found, reached)
+    }
+
+    /// Breadth-first walk of a city's trade network: roads on tiles its owner
+    /// holds or nobody owns, jumping between the owner's Harbors on water its
+    /// techs let them use (see `harbor_network`) and between its Airports. `visit` gets each reached tile, whether one of the owner's
+    /// cities stands on it, and may stop the walk early. Returns the tiles
+    /// reached so far, indexed by `map_wrap.index`.
+    fn walk_resource_network(
+        &self,
+        city: &City,
+        mut visit: impl FnMut(i32, i32, &crate::sim::Tile, bool) -> std::ops::ControlFlow<()>,
+    ) -> Vec<bool> {
+        let mut reached = vec![false; self.tiles.len()];
+        let mut queue = std::collections::VecDeque::new();
+        reached[self.map_wrap.index(city.x, city.y)] = true;
+        queue.push_back((city.x, city.y));
+
+        // Harbor links depend on which water bodies the owner may cross.
+        // Label it on the first Harbor reached; expand each body once.
+        let mut harbor_water: Option<Vec<Option<u32>>> = None;
+        let mut expanded_water: Vec<u32> = Vec::new();
+        let mut air_network_expanded = false;
+        while let Some((x, y)) = queue.pop_front() {
+            // City tiles are unique, so the indexed lookup (O(1) while an
+            // advisor or planning index is active) matches the old scan.
+            let hub = self
+                .city_at_cached(x, y)
+                .filter(|candidate| candidate.owner == city.owner);
+            if visit(x, y, self.tile(x, y), hub.is_some()).is_break() {
+                break;
+            }
+            if let Some(hub) = hub {
+                if hub.has_building(Building::HARBOR) {
+                    let labels = harbor_water.get_or_insert_with(|| {
+                        self.harbor_water_labels(self.harbor_water_tier(city.owner))
+                    });
+                    for body in self.harbor_water_labels_beside(labels, hub.x, hub.y) {
+                        if expanded_water.contains(&body) {
+                            continue;
+                        }
+                        expanded_water.push(body);
+                        for peer in self.cities.iter().filter(|peer| {
+                            peer.owner == city.owner
+                                && peer.has_building(Building::HARBOR)
+                                && self
+                                    .harbor_water_labels_beside(labels, peer.x, peer.y)
+                                    .contains(&body)
+                        }) {
+                            let idx = self.map_wrap.index(peer.x, peer.y);
+                            if !reached[idx] {
+                                reached[idx] = true;
+                                queue.push_back((peer.x, peer.y));
+                            }
+                        }
+                    }
+                }
+                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
+                    air_network_expanded = true;
+                    for peer in self.cities.iter().filter(|peer| {
+                        peer.owner == city.owner && peer.has_building(Building::AIRPORT)
+                    }) {
+                        let idx = self.map_wrap.index(peer.x, peer.y);
+                        if !reached[idx] {
+                            reached[idx] = true;
+                            queue.push_back((peer.x, peer.y));
+                        }
+                    }
+                }
+            }
+            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
+                let index = self.map_wrap.index(nx, ny);
+                let next = self.tile(nx, ny);
+                if next.owner.is_none_or(|owner| owner == city.owner)
+                    && next.road
+                    && !reached[index]
+                {
+                    reached[index] = true;
+                    queue.push_back((nx, ny));
+                }
+            }
+        }
+        reached
+    }
+
+    // common/city.c:can_city_build_unit_later deliberately ignores the
+    // candidate's current technology/government requirements, but not an
+    // already available successor or the city's native terrain access.
+    pub(in crate::sim) fn unit_buildable_later(&self, city: &City, kind: UnitKind) -> bool {
+        !kind.has_no_build()
+            && self.available_unit_successor(city.owner, kind).is_none()
+            && (kind.unit_class().buildable_in_any_city()
+                || kind.is_aircraft()
+                || self.naval_city_access(city, kind))
+    }
+
+    fn building_requirement_met(
+        &self,
+        city: &City,
+        requirement: Requirement,
+        present: bool,
+        granted: Option<Tech>,
+    ) -> bool {
+        let nearby = || {
+            std::iter::once(self.tile(city.x, city.y)).chain(
+                self.map_wrap
+                    .eight_way_neighbors(city.x, city.y)
+                    .map(|(x, y)| self.tile(x, y)),
+            )
+        };
+        let matches = match requirement {
+            Requirement::Tech(id) => {
+                granted == Some(Tech(id)) || self.has_tech(city.owner, Tech(id))
+            }
+            Requirement::Improvement(id) => city.buildings.contains(&Building(id)),
+            Requirement::River => nearby().any(|tile| tile.river),
+            Requirement::Lake => nearby().any(|tile| tile.terrain == Terrain::Lake),
+            Requirement::Sea => nearby()
+                .any(|tile| matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),
+            Requirement::Water => nearby().any(|tile| tile.terrain.is_water()),
+            Requirement::MinSize(size) => city.size >= size,
+            Requirement::OwnerCityCount(count) => {
+                self.cities
+                    .iter()
+                    .filter(|other| other.owner == city.owner)
+                    .count()
+                    >= count
+            }
+            Requirement::OwnerBuildingCount(id, count) => {
+                self.cities
+                    .iter()
+                    .filter(|other| other.owner == city.owner && other.has_building(Building(id)))
+                    .count()
+                    >= count
+            }
+            Requirement::OwnerArmyCount(count) => {
+                self.units
+                    .iter()
+                    .filter(|unit| unit.owner == city.owner && unit.kind == UnitKind::Army)
+                    .count()
+                    >= count
+            }
+            Requirement::OwnerEliteUnit => self.owner_has_elite_unit(city.owner),
+            // Civ III: a resource requirement is met by a resource connected to
+            // the city, the same test units use, not only by one in its radius.
+            Requirement::Resource(id) => requirement_resource(id)
+                .is_some_and(|resource| self.resource_connected_to_city(city, resource)),
+        };
+        matches == present
+    }
+
+    pub(in crate::sim) fn building_is_obsolete(
+        &self,
+        city: &City,
+        building: Building,
+        granted: Option<Tech>,
+    ) -> bool {
+        if let Some(obsolete) =
+            super::action_rules::selected_building_is_obsolete(self, city, building, granted)
+        {
+            return obsolete;
+        }
+        // A Civ III building with no native source binding retains the stable
+        // catalog fallback until its explicit TOML mapping is added.
+        building
+            .data()
+            .obsolete
+            .iter()
+            .any(|&(requirement, present)| {
+                self.building_requirement_met(city, requirement, present, granted)
+            })
+    }
+
+    /// Apollo and the ship parts are left out of a campaign without a space race.
+    pub(in crate::sim) fn building_excluded(&self, building: Building) -> bool {
+        (building == Building::APOLLO_PROGRAM || spaceship_part(building).is_some())
+            && !self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
+    }
+
+    pub(crate) fn building_blocker(&self, city: &City, building: Building) -> Option<String> {
+        self.building_blocker_with_tech(city, building, None)
+    }
+
+    pub(in crate::sim) fn building_blocker_with_tech(
+        &self,
+        city: &City,
+        building: Building,
+        granted: Option<Tech>,
+    ) -> Option<String> {
+        let data = building.data();
+        if self.building_excluded(building) {
+            return Some("The space race is off".into());
+        }
+        if city.buildings.contains(&building) {
+            return Some("Built".into());
+        }
+        if data.genus == Genus::GreatWonder && self.completed_wonders.contains(&building) {
+            return Some("Wonder already completed".into());
+        }
+        if data.genus == Genus::SmallWonder
+            && self
+                .cities
+                .iter()
+                .any(|other| other.owner == city.owner && other.has_building(building))
+        {
+            return Some("Small Wonder already completed by this civilization".into());
+        }
+        if let Some((part, limit)) = spaceship_part(building) {
+            if !self.space_race.apollo_completed() {
+                return Some("Needs the Apollo Program".into());
+            }
+            if city.owner == BARBARIANS || self.space_race.ship(city.owner).built[part] >= limit {
+                return Some("Spaceship part unavailable".into());
+            }
+        }
+        let met = |&(requirement, present)| {
+            self.building_requirement_met(city, requirement, present, granted)
+        };
+        if let Some(&(requirement, _)) = data.obsolete.iter().find(|&req| met(req)) {
+            return Some(format!("Obsolete with {}", requirement_name(requirement)));
+        }
+        data.requirements
+            .iter()
+            .find(|&req| !met(req))
+            .map(|&(requirement, present)| {
+                let name = requirement_name(requirement);
+                if present {
+                    format!("Needs {name}")
+                } else {
+                    format!("Blocked by {name}")
+                }
+            })
+    }
+
+    pub(in crate::sim) fn finish_building(
+        &mut self,
+        city_id: u32,
+        owner: usize,
+        building: Building,
+        shields: i32,
+    ) {
+        match building.data().genus {
+            Genus::Convert => {
+                self.players[owner].gold += shields;
+                return;
+            }
+            Genus::Special => {
+                if let Some((part, _)) = spaceship_part(building) {
+                    self.complete_space_part(owner, part);
+                }
+                return;
+            }
+            Genus::GreatWonder => self.completed_wonders.push(building),
+            Genus::SmallWonder => {
+                for city in self.cities.iter_mut().filter(|city| city.owner == owner) {
+                    city.buildings.retain(|&built| built != building);
+                    city.forget_culture_building(building);
+                }
+                if building == Building::APOLLO_PROGRAM {
+                    self.space_race.complete_apollo();
+                }
+            }
+            Genus::Improvement => {}
+        }
+        let city = self
+            .cities
+            .iter_mut()
+            .find(|city| city.id == city_id)
+            .unwrap();
+        city.buildings.push(building);
+        city.record_culture_building(building, owner, self.year);
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        if building == Building::GREAT_LIBRARY {
+            self.apply_great_library(owner);
+        }
+        if matches!(
+            building,
+            Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
+        ) {
+            self.grant_cheapest_advance(owner);
+        }
+        if building == Building::THEORY_OF_EVOLUTION {
+            self.grant_cheapest_advance(owner);
+            self.grant_cheapest_advance(owner);
+        }
+    }
+}
+
+fn requirement_name(requirement: Requirement) -> String {
+    match requirement {
+        Requirement::Tech(id) => Tech(id).name().into(),
+        Requirement::Improvement(id) => Building(id).data().name.into(),
+        Requirement::River => "a nearby river".into(),
+        Requirement::Lake => "a nearby lake".into(),
+        Requirement::Sea => "a sea coast".into(),
+        Requirement::Water => "nearby sea or lake".into(),
+        Requirement::MinSize(size) => format!("city size {size}"),
+        Requirement::OwnerCityCount(count) => format!("{count} cities"),
+        Requirement::OwnerArmyCount(count) => format!("{count} armies"),
+        Requirement::OwnerEliteUnit => "an elite unit".into(),
+        Requirement::OwnerBuildingCount(id, count) => {
+            format!("{count} {} buildings", Building(id).data().name)
+        }
+        Requirement::Resource(id) => format!(
+            "{} connected to the city",
+            requirement_resource(id).map_or_else(
+                || "resource".to_owned(),
+                |resource| resource.name().to_owned()
+            )
+        ),
+    }
+}
+
+pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
+    spaceship::SPACE_PART_PROJECTS
+        .iter()
+        .enumerate()
+        .find_map(|(part, &(project, limit))| (project == building).then_some((part, limit)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Command;
+    use super::*;
+
+    fn building(name: &str) -> Building {
+        Building::all()
+            .find(|building| building.data().name == name)
+            .unwrap()
+    }
+
+    #[test]
+    fn researched_building_completes_and_unlocks_its_successor() {
+        assert_eq!(Building::all().count(), 83);
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let settler = game
+            .units
+            .iter()
+            .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
+            .unwrap()
+            .clone();
+        assert!(game.apply(Command::FoundCity(settler.id)));
+        let id = game.cities[0].id;
+        let library = building("Library");
+        let university = Production::Building(building("University"));
+        let target = Production::Building(library);
+        assert!(!game.apply(Command::Produce(id, target)));
+        game.discover(HUMAN, Tech::LITERATURE);
+        game.discover(HUMAN, Tech::EDUCATION);
+        assert!(!game.can_produce(&game.cities[0], university));
+        assert!(game.apply(Command::Produce(id, target)));
+        game.cities[0].shields = target.cost();
+        let units = game.units.len();
+        game.process_cities();
+        assert_eq!(game.units.len(), units);
+        assert!(game.cities[0].buildings.contains(&library));
+        // Library adds 50% science; the starting Despotism capital adds
+        // 75% gold through its Palace (6*1.5=9 and 4*1.75=7).
+        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 7, 0]);
+        assert_eq!(game.building_upkeep(&game.cities[0]), library.data().upkeep);
+        assert!(!game.can_produce(&game.cities[0], target));
+        assert!(game.apply(Command::Produce(id, university)));
+    }
+
+    #[test]
+    fn strategic_resource_requirements_need_a_connected_resource() {
+        let map = crate::test_support::seeded_map();
+        let (x, y) = map.starts[0];
+        let mut game = Simulation::new(map);
+        game.create_city(HUMAN, x, y);
+        let neighbors: Vec<_> = game.map_wrap.eight_way_neighbors(x, y).collect();
+        for &(nx, ny) in &neighbors {
+            let tile = game.tile_mut(nx, ny);
+            tile.terrain = Terrain::Plains;
+            tile.resource = None;
+        }
+        for name in ["Industrialization", "Mathematics"] {
+            game.discover(HUMAN, Tech::all().find(|tech| tech.name() == name).unwrap());
+        }
+        let factory = building("Factory");
+        let zeus = building("Statue of Zeus");
+        let blocked =
+            |game: &Simulation, building| game.building_blocker(&game.cities[0], building);
+        // Civ III: a Factory needs Iron and the Statue of Zeus needs Ivory.
+        assert!(blocked(&game, factory).is_some());
+        assert!(blocked(&game, zeus).is_some());
+        // The resource counts once its tile is owned and road-connected.
+        let (ix, iy) = neighbors[0];
+        {
+            let tile = game.tile_mut(ix, iy);
+            tile.terrain = Terrain::Hills;
+            tile.resource = Some(Resource::Iron);
+            tile.owner = Some(HUMAN);
+        }
+        assert!(blocked(&game, factory).is_some());
+        game.tile_mut(ix, iy).road = true;
+        assert!(blocked(&game, factory).is_none());
+        // One resource does not satisfy the other building's requirement.
+        assert!(blocked(&game, zeus).is_some());
+        let (vx, vy) = neighbors[1];
+        {
+            let tile = game.tile_mut(vx, vy);
+            tile.resource = Some(Resource::Ivory);
+            tile.owner = Some(HUMAN);
+            tile.road = true;
+        }
+        assert!(blocked(&game, zeus).is_none());
+    }
+
+    #[test]
+    fn coastal_and_aqueduct_requirements_distinguish_lakes_sea_and_rivers() {
+        let map = crate::test_support::seeded_map();
+        let (x, y) = map.starts[0];
+        let mut game = Simulation::new(map);
+        game.create_city(HUMAN, x, y);
+        let adjacent: Vec<_> = game.map_wrap.eight_way_neighbors(x, y).collect();
+        for (nx, ny) in std::iter::once((x, y)).chain(adjacent.iter().copied()) {
+            let tile = game.tile_mut(nx, ny);
+            tile.terrain = Terrain::Plains;
+            tile.river = false;
+        }
+        for name in ["Map Making", "Construction"] {
+            game.discover(HUMAN, Tech::all().find(|tech| tech.name() == name).unwrap());
+        }
+        let harbor = building("Harbor");
+        let aqueduct = building("Aqueduct");
+        // A diagonal Civ III neighbor also satisfies city-local terrain rules.
+        let (nx, ny) = adjacent[1];
+        assert!(game.building_blocker(&game.cities[0], aqueduct).is_none());
+        game.tile_mut(nx, ny).terrain = Terrain::Lake;
+        game.tile_mut(x, y).river = true;
+        assert_eq!(
+            game.building_blocker(&game.cities[0], harbor).as_deref(),
+            Some("Needs a sea coast")
+        );
+        // A city beside fresh water never needs an Aqueduct (Civ III).
+        assert!(game.building_blocker(&game.cities[0], aqueduct).is_some());
+        game.tile_mut(nx, ny).terrain = Terrain::Sea;
+        assert!(game.building_blocker(&game.cities[0], harbor).is_none());
+        assert!(game.building_blocker(&game.cities[0], aqueduct).is_some());
+    }
+
+    #[test]
+    fn added_unit_resource_requirements_need_owned_road_connected_resources() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        let city = game.cities[0].clone();
+        assert!(!game.unit_resources_available(&city, UnitKind::Privateer));
+        let (iron_x, iron_y) = game.map_wrap.offset(city.x, city.y, 1, 0).unwrap();
+        let iron = game.tile_mut(iron_x, iron_y);
+        iron.terrain = Terrain::Hills;
+        iron.resource = Some(Resource::Iron);
+        iron.owner = Some(HUMAN);
+        iron.road = true;
+        let (salt_x, salt_y) = game.map_wrap.offset(city.x, city.y, -1, 0).unwrap();
+        let salt = game.tile_mut(salt_x, salt_y);
+        salt.terrain = Terrain::Desert;
+        salt.resource = Some(Resource::Saltpeter);
+        salt.owner = Some(HUMAN);
+        salt.road = true;
+        assert!(game.unit_resources_available(&city, UnitKind::Privateer));
+    }
+
+    /// Mirrors Civ III behavior.
+    #[test]
+    fn native_wonder_catalog_uses_small_wonder_uniqueness_for_apollo_and_sdi() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        game.create_city(HUMAN, 20, 20);
+        assert_eq!(Building::all().count(), 83);
+        assert_eq!(Building::APOLLO_PROGRAM.data().genus, Genus::SmallWonder);
+        assert_eq!(Building::SDI_DEFENSE.data().genus, Genus::SmallWonder);
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
+        assert_eq!(
+            game.building_blocker(&game.cities[1], Building::APOLLO_PROGRAM)
+                .as_deref(),
+            Some("Small Wonder already completed by this civilization")
+        );
+    }
+
+    #[test]
+    fn missing_conquests_culture_wonders_use_appended_catalog_ids_and_source_requirements() {
+        assert_eq!(Building::SISTINE_CHAPEL.data().name, "Sistine Chapel");
+        assert_eq!(Building::SISTINE_CHAPEL.data().cost, 600);
+        assert_eq!(Building::SISTINE_CHAPEL.data().genus, Genus::GreatWonder);
+        assert!(
+            Building::SISTINE_CHAPEL
+                .data()
+                .requirements
+                .contains(&(Requirement::Tech(Tech::THEOLOGY.0), true))
+        );
+
+        assert_eq!(Building::KNIGHTS_TEMPLAR.data().name, "Knights Templar");
+        assert_eq!(Building::KNIGHTS_TEMPLAR.data().cost, 300);
+        assert_eq!(Building::KNIGHTS_TEMPLAR.data().genus, Genus::GreatWonder);
+        assert!(
+            Building::KNIGHTS_TEMPLAR
+                .data()
+                .requirements
+                .contains(&(Requirement::Tech(Tech::CHIVALRY.0), true))
+        );
+        assert!(
+            Building::KNIGHTS_TEMPLAR
+                .data()
+                .obsolete
+                .contains(&(Requirement::Tech(Tech::STEAM_POWER.0), true))
+        );
+    }
+
+    #[test]
+    fn great_wonder_cannot_finish_in_two_cities() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let starts = crate::test_support::seeded_map().starts;
+        let wonder = building("Pyramids");
+        let target = Production::Building(wonder);
+        for (owner, (x, y)) in starts.into_iter().take(2).enumerate() {
+            game.create_city(owner, x, y);
+            for &(requirement, present) in wonder.data().requirements {
+                if let Requirement::Tech(id) = requirement
+                    && present
+                {
+                    game.discover(owner, Tech(id));
+                }
+            }
+            let id = game.cities[owner].id;
+            assert!(game.change_production(id, target));
+            game.cities[owner].shields = target.cost();
+        }
+        game.process_cities();
+        assert_eq!(
+            game.cities
+                .iter()
+                .filter(|city| city.buildings.contains(&wonder))
+                .count(),
+            1
+        );
+        assert!(!game.can_produce(&game.cities[1], target));
+    }
+}
+
+#[cfg(test)]
+mod transaction_tests {
+    use super::super::Command;
+    use super::*;
+
+    #[test]
+    fn foreign_nationality_preserves_rush_cost_and_command_effects() {
+        let mut domestic = Simulation::new(crate::test_support::seeded_map());
+        domestic.create_city(HUMAN, 24, 15);
+        domestic.turn += 1;
+        let id = domestic.cities[0].id;
+        let expected_cost = domestic
+            .rush_cost(&domestic.cities[0])
+            .expect("rushable domestic fixture");
+        domestic.players[HUMAN].gold = expected_cost + 17;
+        let mut foreign = domestic.clone();
+        foreign.cities[0].foreign_citizens = vec![(1, 1)];
+        assert_eq!(foreign.rush_cost(&foreign.cities[0]), Some(expected_cost));
+        for game in [&mut domestic, &mut foreign] {
+            assert!(game.apply(Command::RushProduction(id)));
+            assert_eq!(game.cities[0].shields, game.cities[0].production.cost());
+            assert!(game.cities[0].bought_production);
+            assert_eq!(game.players[HUMAN].gold, 17);
+            assert!(
+                !game.apply(Command::RushProduction(id)),
+                "cannot rush twice"
+            );
+        }
+    }
+
+    #[test]
+    fn rush_fills_shield_stock_at_reference_prices_and_locks_the_target() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for (_, _, x, y) in Simulation::city_radius_at(24, 15) {
+            let tile = game.tile_mut(x, y);
+            tile.terrain = Terrain::Grassland;
+            tile.road = true;
+            tile.river = true;
+            tile.irrigation = true;
+        }
+        game.tile_mut(24, 15).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 24, 15);
+        let id = game.cities[0].id;
+        assert!(!game.apply(Command::RushProduction(id)));
+        game.turn += 1;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(80));
+        game.players[HUMAN].gold = 79;
+        assert!(!game.apply(Command::RushProduction(id)));
+        assert_eq!(game.cities[0].shields, 0);
+
+        game.players[HUMAN].known.push(Tech::POTTERY);
+        assert!(game.apply(Command::Produce(
+            id,
+            Production::Building(Building::GRANARY)
+        )));
+        let price = Building::GRANARY.data().cost * 8;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(price));
+        game.players[HUMAN].gold = price;
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(game.players[HUMAN].gold, 0);
+        assert!(!game.cities[0].has_building(Building::GRANARY));
+        assert!(!game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
+        assert!(!game.apply(Command::RushProduction(id)));
+        game.process_cities();
+        assert!(game.cities[0].has_building(Building::GRANARY));
+        assert!(game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
+    }
+
+    #[test]
+    fn only_regular_buildings_can_be_sold_and_only_one_per_turn() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
+            game.tile_mut(x, y).terrain = Terrain::Grassland;
+        }
+        game.create_city(HUMAN, 10, 20);
+        let id = game.cities[0].id;
+        game.cities[0]
+            .buildings
+            .extend([Building::GRANARY, Building::TEMPLE]);
+        let gold = game.players[HUMAN].gold;
+        assert!(!game.apply(Command::SellBuilding(id, Building::PALACE)));
+        assert!(game.apply(Command::SellBuilding(id, Building::TEMPLE)));
+        assert!(!game.cities[0].has_building(Building::TEMPLE));
+        assert_eq!(
+            game.players[HUMAN].gold,
+            gold + Building::TEMPLE.data().cost / 4
+        );
+        assert!(!game.apply(Command::SellBuilding(id, Building::GRANARY)));
+        game.process_cities();
+        assert!(game.apply(Command::SellBuilding(id, Building::GRANARY)));
+    }
+
+    #[test]
+    fn unit_obsolescence_requires_successor_resources() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.tile_mut(10, 20).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 10, 20);
+        game.players[HUMAN].known.extend([
+            Tech::MOTORIZED_TRANSPORTATION,
+            Tech::SYNTHETIC_FIBERS,
+            Tech::REFINING,
+            Tech::REPLACEABLE_PARTS,
+            Tech::ROCKETRY,
+        ]);
+        let neighbors: Vec<_> = game.map_wrap.eight_way_neighbors(10, 20).collect();
+        for &(x, y) in &neighbors[..3] {
+            let tile = game.tile_mut(x, y);
+            tile.owner = Some(HUMAN);
+            tile.road = true;
+        }
+        game.tile_mut(neighbors[0].0, neighbors[0].1).terrain = Terrain::Desert;
+        game.tile_mut(neighbors[0].0, neighbors[0].1).resource = Some(Resource::Oil);
+        game.tile_mut(neighbors[1].0, neighbors[1].1).terrain = Terrain::Jungle;
+        game.tile_mut(neighbors[1].0, neighbors[1].1).resource = Some(Resource::Rubber);
+
+        // Without Aluminum, Modern Armor is unbuildable so Tank must remain buildable.
+        assert!(game.unit_buildable(&game.cities[0], UnitKind::Tank));
+        assert!(!game.unit_buildable(&game.cities[0], UnitKind::ModernArmor));
+
+        // Connecting Aluminum unlocks Modern Armor and obsoletes Tank.
+        game.tile_mut(neighbors[2].0, neighbors[2].1).terrain = Terrain::Hills;
+        game.tile_mut(neighbors[2].0, neighbors[2].1).resource = Some(Resource::Aluminum);
+        assert!(game.unit_buildable(&game.cities[0], UnitKind::ModernArmor));
+        assert!(!game.unit_buildable(&game.cities[0], UnitKind::Tank));
+    }
+
+    #[test]
+    fn harbor_and_airport_share_strategic_resources_across_water() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.tile_mut(10, 20).terrain = Terrain::Grassland;
+        game.tile_mut(30, 20).terrain = Terrain::Desert;
+        game.create_city(HUMAN, 10, 20);
+        game.create_city(HUMAN, 30, 20);
+        game.players[HUMAN].known.push(Tech::REFINING);
+        game.tile_mut(30, 20).resource = Some(Resource::Oil);
+        // Two one-tile islands in an open ocean.
+        for index in 0..game.tiles.len() {
+            if ![(10, 20), (30, 20)].contains(&game.map_wrap.position(index)) {
+                game.tiles[index].terrain = Terrain::Ocean;
+                game.tiles[index].road = false;
+            }
+        }
+
+        // Separate landmasses with no port or airport cannot share Oil.
+        assert!(!game.resource_connected_to_city(&game.cities[0], Resource::Oil));
+
+        // Connecting both cities with Harbors shares Oil across water, once
+        // the owner may cross ocean (Navigation; see harbor_network).
+        game.players[HUMAN].known.push(Tech::NAVIGATION);
+        game.cities[0].buildings.push(Building::HARBOR);
+        game.cities[1].buildings.push(Building::HARBOR);
+        assert!(game.resource_connected_to_city(&game.cities[0], Resource::Oil));
+
+        // Replacing ports with Airports also shares Oil.
+        game.cities[0].buildings.clear();
+        game.cities[1].buildings.clear();
+        game.cities[0].buildings.push(Building::AIRPORT);
+        game.cities[1].buildings.push(Building::AIRPORT);
+        assert!(game.resource_connected_to_city(&game.cities[0], Resource::Oil));
+    }
+
+    #[test]
+    fn civil_defense_and_commercial_dock_follow_the_civ3_pedia() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        game.players[HUMAN].known = Tech::all().collect();
+        let civil = Building::CIVIL_DEFENSE;
+        assert_eq!(
+            game.building_blocker(&game.cities[0], civil).as_deref(),
+            Some("Needs Barracks")
+        );
+        game.cities[0].buildings.push(Building::BARRACKS);
+        assert_eq!(game.building_blocker(&game.cities[0], civil), None);
+        let dock = Building::COMMERCIAL_DOCK;
+        assert_ne!(
+            game.building_blocker(&game.cities[0], dock).as_deref(),
+            None
+        );
+        let effects = &crate::rules::engine_rules::RulesetData::campaign_default().effects;
+        assert!(
+            effects
+                .iter()
+                .any(|e| e.rule_name == "civil_defense" && e.value == 50)
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| e.rule_name == "commercial_dock" && e.value == 1)
+        );
+    }
+
+    #[test]
+    fn spaceship_parts_need_apollo_and_connected_strategic_resources() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        game.players[HUMAN].known = Tech::all().collect();
+        let casing = Building::SS_EXTERIOR_CASING;
+        assert_eq!(
+            game.building_blocker(&game.cities[0], casing).as_deref(),
+            Some("Needs the Apollo Program")
+        );
+        game.space_race.complete_apollo();
+        assert!(
+            game.building_blocker(&game.cities[0], casing)
+                .is_some_and(|reason| reason.contains("connected to the city"))
+        );
+        // Each of the ten parts has its own record; none repeats.
+        let parts: std::collections::BTreeSet<_> = spaceship::SPACE_PART_PROJECTS
+            .iter()
+            .map(|(part, _)| part.0)
+            .collect();
+        assert_eq!(parts.len(), 10);
+    }
+
+    #[test]
+    fn conquests_rush_cost_and_great_wonder_ban() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+
+        // 0 shields invested -> 8g per missing shield.
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = 0;
+        assert_eq!(
+            game.rush_cost(&game.cities[0]),
+            Some(Building::GRANARY.data().cost * 8)
+        );
+
+        // >0 shields invested -> 4g per missing shield.
+        game.cities[0].shields = 10;
+        assert_eq!(
+            game.rush_cost(&game.cities[0]),
+            Some((Building::GRANARY.data().cost - 10) * 4)
+        );
+
+        // Great Wonders cannot be gold-rushed.
+        game.cities[0].production = Production::Building(Building::PYRAMIDS);
+        game.cities[0].shields = 10;
+        assert_eq!(game.rush_cost(&game.cities[0]), None);
+    }
+}

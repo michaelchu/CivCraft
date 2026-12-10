@@ -16,29 +16,17 @@
 //! Preserve deterministic ordering and random-stream boundaries when changing
 //! rules: tests and reference fixtures depend on both, and several derived
 //! fields are deliberately skipped during save serialization.
+//!
+//! The modules live in subsystem folders: `state` (entities, ids, caches),
+//! `environment` (climate, disasters, borders, observed map), `mobility`
+//! (movement and path finding), `unit`, `military`, `urban` (cities),
+//! `finance`, `politics` (diplomacy, government, religion, score), `science`,
+//! `agents` (computer players) and `io` (saves, traces, observation).
+//! Presentation, commands, the turn pipeline and the client layer stay at this
+//! level.
 
-mod action_rules;
-pub mod religion;
-pub use religion::FaithPolicy;
-mod advisors;
-mod ai;
-mod ai_economy;
-mod ai_memory;
-mod ai_strategy;
-mod ai_traits;
-mod armies;
-mod aviation;
-mod bases;
-mod borders;
-mod buildings;
-mod caches;
-mod civilization_start_rules;
-mod native_unit_rules;
-mod nuclear;
-mod unit_rules;
 pub use bases::Base;
-mod cities;
-mod civil_war;
+pub use religion::FaithPolicy;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
 #[cfg(feature = "desktop")]
@@ -52,71 +40,18 @@ pub mod scenario;
 mod client_api;
 #[cfg(any(test, feature = "desktop"))]
 mod client_views;
-mod combat_rules;
 mod commands;
-mod diplomacy;
-mod disease;
+pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
-mod harbor_network;
-mod sea_hazard;
-mod tech_trade;
-mod trade_routes;
-pub use diplomacy::{EspionageMission, EspionageRisk, Pact, TreatyMap, TreatyOffer};
-mod economy;
-mod exploration;
-mod fast_hash;
-mod government;
-mod guards;
 mod headless;
-pub mod military_observation;
-pub mod observation;
-pub mod research_observation;
-pub mod trace;
 pub use government::Government;
-mod achievements;
-mod citizens;
-mod city_records;
-mod climate;
-mod culture;
-mod disasters;
-mod draft;
-mod ferries;
-mod fuel_paths;
-mod goto_orders;
-mod great_leader;
-mod ids;
-mod leaders;
-pub mod lifecycle;
-mod list_order;
-mod migration;
-mod movement;
-mod movement_rules;
-mod notifications;
 mod presentation;
-mod random_state;
-pub use presentation::VisualEvent;
-mod normal_paths;
-mod observed_map;
-mod output_effects;
-mod partisans;
-mod pathfinding;
-mod pf_actions;
-mod pillage;
-mod pollution;
-mod route_preview;
 pub use crate::random::GameRng;
-mod save;
-mod score;
-mod settlement;
-mod settlement_ferries;
-mod spaceship;
 use crate::rules::game_rules::{GameRules, Handicaps};
+pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
-mod unit_lifecycle;
-mod unit_recovery;
-mod united_nations;
 use climate::{ClimatePressure, ClimateState};
 pub use pillage::PillageTarget;
 pub use pollution::Contamination;
@@ -125,52 +60,118 @@ use spaceship::{SpaceRace, Spaceship};
 mod drive;
 #[cfg(any(test, feature = "scenarios"))]
 mod fixtures;
-mod research;
 #[cfg(test)]
 mod research_phase_tests;
-mod terrain_work;
 #[cfg(any(test, feature = "desktop"))]
 mod ui_review;
 pub use commands::Command;
-mod military_research;
-mod model;
-mod offense;
-mod raze;
-mod resistance;
 #[cfg(test)]
 mod roster_actions_tests;
-pub mod topology;
-mod unit_catalog;
-mod unit_catalog_data;
-mod upgrades;
-mod upkeep;
-mod uprisings;
-mod verdict;
 pub use verdict::{GameResult, VictoryKind};
-mod veterancy;
-mod villages;
-mod volcanoes;
 use volcanoes::VolcanoState;
-mod war_weariness;
-mod workers;
-mod worklist;
 pub use worklist::WorklistEdit;
 
+// Subsystem folders. Each declares its modules and `sim.rs` re-exports them
+// below, so `super::movement`-style paths and the public `civcraft_sim::...`
+// paths do not depend on which folder a module lives in. See
+// `docs/SIM_SPLIT_PLAN.md` ("Step 2 layout").
+mod agents;
+mod environment;
+mod finance;
+mod io;
+mod military;
+mod mobility;
+mod politics;
+mod science;
+mod state;
+mod unit;
+mod urban;
 use crate::rules::engine_rules::EffectKind;
 use crate::rules::{Building, Tech};
-pub use model::*;
-mod governor;
-mod governor_production;
+pub(in crate::sim) use agents::advisors;
+pub(in crate::sim) use agents::ai;
+pub(in crate::sim) use agents::ai_memory;
+pub(in crate::sim) use agents::ai_strategy;
+pub(in crate::sim) use agents::ai_traits;
+pub(in crate::sim) use agents::exploration;
+pub(in crate::sim) use agents::ferries;
+pub(in crate::sim) use agents::guards;
+pub(in crate::sim) use agents::offense;
+pub(in crate::sim) use agents::settlement_ferries;
+pub(in crate::sim) use environment::climate;
+pub(in crate::sim) use environment::disease;
+pub(in crate::sim) use environment::harbor_network;
+pub(in crate::sim) use environment::observed_map;
+pub(in crate::sim) use environment::pollution;
+#[cfg(test)]
+pub(in crate::sim) use environment::terrain_work;
+pub(in crate::sim) use environment::villages;
+pub(in crate::sim) use environment::volcanoes;
+pub(in crate::sim) use finance::economy;
+pub(in crate::sim) use finance::trade_routes;
 pub use governor::{CityGovernor, GovernorOrders, GovernorSettings};
 pub use governor_production::{
     Frequency, GeneralOrder, GovernorScopes, GovernorSetting, GovernorSheet, ProductionKind,
     ProductionOrders, Scope,
 };
+pub use io::lifecycle;
+pub use io::military_observation;
+pub use io::observation;
+pub use io::research_observation;
+#[cfg(any(test, feature = "desktop"))]
+pub(in crate::sim) use io::save;
+pub use io::trace;
+pub(in crate::sim) use military::bases;
+pub(in crate::sim) use military::combat_rules;
+pub(in crate::sim) use military::pillage;
+pub(in crate::sim) use military::raze;
+pub(in crate::sim) use mobility::movement;
+pub(in crate::sim) use mobility::movement_rules;
+pub(in crate::sim) use mobility::normal_paths;
+pub(in crate::sim) use mobility::pathfinding;
+pub(in crate::sim) use mobility::pf_actions;
+#[cfg(any(test, feature = "desktop"))]
+pub(in crate::sim) use mobility::route_preview;
+pub use model::*;
+pub(in crate::sim) use politics::diplomacy;
+pub(in crate::sim) use politics::government;
+pub use politics::religion;
+pub(in crate::sim) use politics::score;
+pub(in crate::sim) use politics::united_nations;
+pub(in crate::sim) use politics::verdict;
+pub(in crate::sim) use science::research;
+pub(in crate::sim) use state::caches;
+pub(in crate::sim) use state::fast_hash;
+pub(in crate::sim) use state::goto_orders;
+pub(in crate::sim) use state::ids;
+pub(in crate::sim) use state::list_order;
+pub(in crate::sim) use state::model;
+pub(in crate::sim) use state::notifications;
+pub(in crate::sim) use state::random_state;
+pub use state::topology;
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"
 )]
 use topology::*;
+pub(in crate::sim) use unit::action_rules;
+pub(in crate::sim) use unit::civilization_start_rules;
+pub(in crate::sim) use unit::native_unit_rules;
+pub(in crate::sim) use unit::unit_catalog;
+pub(in crate::sim) use unit::unit_catalog_data;
+pub(in crate::sim) use unit::unit_rules;
+pub(in crate::sim) use unit::upkeep;
+pub(in crate::sim) use unit::veterancy;
+pub(in crate::sim) use urban::buildings;
+pub(in crate::sim) use urban::cities;
+pub(in crate::sim) use urban::city_records;
+pub(in crate::sim) use urban::culture;
+pub(in crate::sim) use urban::governor;
+pub(in crate::sim) use urban::governor_production;
+pub(in crate::sim) use urban::migration;
+pub(in crate::sim) use urban::settlement;
+pub(in crate::sim) use urban::spaceship;
+pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
 pub use crate::world::MAX_CIVILIZATIONS;

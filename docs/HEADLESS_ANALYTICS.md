@@ -10,9 +10,9 @@ state and never participate in gameplay decisions.
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | CLI and orchestration | `src/headless_sim.rs`, `src/lib.rs`, `crates/civcraft-headless/src/headless/` | Configuration, advancing turns, dispatch, checkpoints |
-| Runtime collector and event envelope | `crates/civcraft-sim/src/sim/trace.rs` | Lazy capture, subscriptions, phase labels, sequence IDs, overflow accounting |
-| Domain event payloads | `crates/civcraft-sim/src/sim/cities/observations.rs`, `crates/civcraft-sim/src/sim/settlement/observations.rs` | Typed, versioned facts about actual execution |
-| Read-only adapters and typed snapshots | `crates/civcraft-sim/src/sim/observation.rs` | Expose observational state without JSON strings or mutation |
+| Runtime collector and event envelope | `crates/civcraft-sim/src/sim/io/trace.rs` | Lazy capture, subscriptions, phase labels, sequence IDs, overflow accounting |
+| Domain event payloads | `crates/civcraft-sim/src/sim/urban/cities/observations.rs`, `crates/civcraft-sim/src/sim/urban/settlement/observations.rs` | Typed, versioned facts about actual execution |
+| Read-only adapters and typed snapshots | `crates/civcraft-sim/src/sim/io/observation.rs` | Expose observational state without JSON strings or mutation |
 | Snapshot provider registry | `crates/civcraft-headless/src/analytics/providers.rs` | Capture requested domains once per observation boundary |
 | Analyzer interface and registry | `crates/civcraft-headless/src/analytics.rs`, `crates/civcraft-headless/src/analytics/registry.rs` | Select independent modules and union their requirements |
 | Analyzers | `crates/civcraft-headless/src/analytics/analyzers/` | State, thresholds, findings, metrics |

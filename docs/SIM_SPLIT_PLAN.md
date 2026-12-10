@@ -144,13 +144,16 @@ order differs by seed.
 1. **Done: root cleanup.** `sim.rs` holds only module wiring, the struct, its constructor
    and accessors; the combat-odds and start-shuffle RNG helpers moved to `combat_rules` and
    `random_state`.
-2. **Directory grouping, no visibility changes** (was step 3; now first because it is
-   purely mechanical and branches are few). Move the ~104 flat `sim/*.rs` files under
-   subsystem folders: `world/`, `rules/{movement,combat,cities,economy,research,diplomacy,
-   religion}`, `ai/{advisors,strategy,…}`, `presentation/`, `client/` (client_api +
-   client_views + ui_review + review), `io/` (save + trace + observation). Real moves, no
-   `#[path]`; one folder per commit; `git mv` so history follows. Do it with no other sim
-   branch open (a move conflicts with every edit to the moved file).
+2. **Done (2026-12-09): directory grouping.** 97 of the flat `sim/*.rs` files (with their
+   `foo/` folders) moved by `git mv` into eleven group folders, one commit each, every commit
+   compiling in all three configurations (workspace all-targets, headless, `-p civcraft-sim`
+   all-targets). Final layout in "Step 2 layout" below; commits: `affa8d7a` state/, `0aacb85d` environment/, `5b77ed52` mobility/, `e8b3be2b` unit/, `d6ac22d0` military/, `b274a418` urban/, `c3c575d9` finance/, `2f14d8b8` politics/, `00b8292d` science/, `209c424f` agents/, `c954cce1` io/, plus a doc
+   commit for `sim.rs` (`3eb58f58`). No module was renamed, no visibility widened, no
+   `#[path]`. Verified: fmt, clippy (workspace and headless), `cargo test --workspace
+   --all-targets` and `--doc` (golden save bytes unchanged), and `split-baseline.sh compare`
+   against a release build of `3db32a2d` (the tip of `main` with the Civ III Tier 1 & 2 work; the earlier `6b437557` reports went stale) (seeds 42, 7, 99, army-combat, air-warfare,
+   nuclear-warfare all identical). `client`, `client_api`, `client_views`, `ui_review`,
+   `review` and `presentation` stayed at the root for step 3.
 3. **Extract the read/command client layer as `civcraft-sim-client`** (new first crate cut,
    was "optionally later"). `client_api` + `client` (1.0k lines) and `client_views/` (4.1k)
    are a leaf: core references them only from `sim.rs`, `raze.rs`, `presentation.rs` and a
@@ -220,6 +223,49 @@ order differs by seed.
      sim. The extra modules are entangled with movement and pathfinding rules, so move each
      one only after step 5 shows its calls into core are a small, listed API; the step 0
      timings say whether the smaller crate is still worth it.
+
+## Step 2 layout
+
+Implemented 2026-12-09 (commits in step 2 above), proposed from the real `use`/call picture of `crates/civcraft-sim/src/sim/`, not
+from the sketch in step 2 (which had `client/` and `rules/*` folders; the client layer waits
+for step 3, and `rules/*` would have been seven thin folders). Eleven groups, none with a
+single file. A `foo.rs` + `foo/` pair moves together, keeping its module name; **no module is
+renamed**, so every `super::foo` and `crate::sim::foo` path keeps working.
+
+| group | files (each with its `foo/` folder, if any) |
+| --- | --- |
+| `state/` | model, topology, ids, caches, fast_hash, random_state, list_order, goto_orders, notifications |
+| `environment/` | climate, disasters, disease, volcanoes, pollution, sea_hazard, borders, villages, terrain_work, harbor_network, observed_map |
+| `mobility/` | movement, movement_rules, pathfinding, pf_actions, normal_paths, fuel_paths, route_preview, aviation |
+| `unit/` | unit_lifecycle, unit_rules, native_unit_rules, unit_catalog, unit_catalog_data, upkeep, upgrades, veterancy, unit_recovery, action_rules, civilization_start_rules |
+| `military/` | combat_rules, armies, nuclear, partisans, pillage, raze, bases, great_leader, war_weariness, resistance, draft |
+| `urban/` | cities, citizens, city_records, buildings, worklist, governor, governor_production, settlement, culture, migration, uprisings, spaceship, achievements |
+| `finance/` | economy, trade_routes, output_effects |
+| `politics/` | diplomacy, tech_trade, civil_war, united_nations, government, religion, verdict, score |
+| `science/` | research, military_research |
+| `agents/` (computer players) | ai, advisors, ai_economy, ai_memory, ai_strategy, ai_traits, offense, guards, exploration, workers, settlement_ferries, ferries, leaders |
+| `io/` | save, trace, observation, military_observation, research_observation, lifecycle |
+
+Re-applied on `3db32a2d` after the Civ III Tier 1 & 2 merge: that work added no new file or
+folder at the `sim/` root (the root listing is the same 110 names as before), so the table is
+unchanged; its edits landed inside the moved files.
+
+Stay at the `sim/` root: `commands`, `turn`, `presentation` (+ `presentation/views`), the
+façades and fixtures (`scenario`, `headless`, `drive`, `fixtures`, `review`), the step 3
+client layer (`client`, `client_api`, `client_views`, `ui_review`) and the sim-level test
+modules (`tests`, `research_phase_tests`, `roster_actions_tests`).
+
+Mechanics (no behavior change, no module renames):
+- Each group is a `sim/<group>.rs` file declaring its modules as `pub(in crate::sim) mod`
+  (`pub mod` where the module was `pub`) and starting with `use super::*;`. (Visibility paths
+  that named a moved module, `pub(in crate::sim::diplomacy)`, gained the group segment.) Moved files keep
+  their `use super::...` / `super::super::...` lines: the group re-imports the whole `sim`
+  namespace, so those paths still resolve to the same items. No visibility is widened;
+  `pub(super)` items of a moved file become `pub(in crate::sim)`, which is what they meant.
+- `sim.rs` re-exports every moved module (`pub(in crate::sim) use <group>::<module>;`, `pub use`
+  for the public ones), so `civcraft_sim::...`, scenarios, headless and the root crate see the
+  same paths.
+- `include_str!("../../...")` fixture paths gain one `../`.
 
 ## Risks
 

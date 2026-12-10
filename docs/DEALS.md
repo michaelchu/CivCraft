@@ -1,7 +1,7 @@
 # Deals that keep running
 
 Civ III style agreements that last beyond the turn they are made. The rules
-live in `src/sim/diplomacy/deals.rs`.
+live in `src/sim/politics/diplomacy/deals.rs`.
 
 ## What a deal holds
 
