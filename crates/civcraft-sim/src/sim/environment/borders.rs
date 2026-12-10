@@ -134,16 +134,19 @@ impl Simulation {
     fn rebuild_city_ownership_inner(&mut self, city_event: Option<u32>) {
         self.refresh_ai_ferries();
         self.refresh_ai_guards();
-        self.governors.cities.retain(|id, _| {
-            self.cities
-                .iter()
-                .any(|city| city.id == *id && city.owner == HUMAN)
-        });
-        self.governors.production.retain(|id, _| {
-            self.cities
-                .iter()
-                .any(|city| city.id == *id && city.owner == HUMAN)
-        });
+        // City governors are kept for the viewer's cities whoever controls
+        // the seat: they only act for the interactive viewer, and dropping
+        // them when the seat turns AI would lose the person's settings.
+        let governed: Vec<u32> = self
+            .cities
+            .iter()
+            .filter(|city| self.is_viewer(city.owner))
+            .map(|city| city.id)
+            .collect();
+        self.governors.cities.retain(|id, _| governed.contains(id));
+        self.governors
+            .production
+            .retain(|id, _| governed.contains(id));
         let cities = &self.cities;
         self.city_records
             .retain_rapture(|id| cities.iter().any(|city| city.id == id));

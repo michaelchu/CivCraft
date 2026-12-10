@@ -384,10 +384,9 @@ impl Simulation {
                 if !self.advance_city_worklist(index) {
                     // The repeat preference keeps the finished unit in production; a
                     // governor would otherwise pick the next build.
-                    // TODO(AD-6): a control preference; kept on is_viewer so this
-                    // pass stays exact (headless runs leave the preference off).
+                    // The preference belongs to the person at the client.
                     let repeat = self.human_build_preferences.repeat_units
-                        && self.is_viewer(snapshot.owner)
+                        && self.is_interactive_viewer(snapshot.owner)
                         && matches!(target, Production::Unit(kind)
                             if self.cities[index].size > kind.stats().pop_cost)
                         && self.can_produce(&self.cities[index], target);
