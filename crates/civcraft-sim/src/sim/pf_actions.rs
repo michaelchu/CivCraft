@@ -58,7 +58,13 @@ impl Simulation {
             .into_iter()
             .flatten()
             .any(|owner| self.at_war(unit.owner, owner));
-        self.raw_move_cost_for_tiles((unit.x, unit.y), (x, y), restricted, class, ignores)
+        let mut cost =
+            self.raw_move_cost_for_tiles((unit.x, unit.y), (x, y), restricted, class, ignores);
+        if self.river_crossing_penalty_applies(unit, (unit.x, unit.y), (x, y), restricted, ignores)
+        {
+            cost = cost.max(unit.moves_left);
+        }
+        cost
     }
 
     /// The cost of a step whose tile indices and direction the caller already

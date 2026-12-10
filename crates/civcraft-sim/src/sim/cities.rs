@@ -494,9 +494,6 @@ impl Simulation {
         let city_name = self.cities[city_index].name.clone();
         let city_size = self.cities[city_index].size;
         let had_palace = self.cities[city_index].has_building(Building::PALACE);
-        // citytools.c checks and rolls for a capital-triggered civil war
-        // before size-one destruction, loot, and conquest-technology RNG.
-        let civil_war = had_palace && self.capital_loss_triggers_civil_war(old_owner);
         // As in Civ III, the ship under construction is lost with the capital.
         if had_palace {
             self.destroy_spaceship(old_owner);
@@ -507,9 +504,6 @@ impl Simulation {
         if city_size <= 1 {
             self.remove_city_because(city_id, lifecycle::CityRemoval::Conquest, Some(unit.owner));
             self.conquests.ruins.insert((x, y), 0);
-            if civil_war {
-                self.split_civil_war(old_owner);
-            }
             self.refresh_visibility();
             if unit.owner == HUMAN || old_owner == HUMAN {
                 self.add_contextual_notification(
@@ -632,15 +626,6 @@ impl Simulation {
             self.cities[city_index].production = self.choose_ai_production_mut(unit.owner, city_id);
         }
         self.rebuild_city_ownership_for_city_event(city_id);
-        if civil_war {
-            self.split_civil_war(old_owner);
-        }
-        // The inherited default.lua city_transferred callback runs after the
-        // city population loss and any resulting civil war. It is only emitted
-        // for a city that survived the transfer.
-        if let Some(index) = self.city_index_by_id(city_id) {
-            self.inspire_partisans(index, old_owner);
-        }
         self.refresh_diplomatic_contact_at(unit.owner, x, y);
         self.refresh_visibility();
         if unit.owner == HUMAN || old_owner == HUMAN {

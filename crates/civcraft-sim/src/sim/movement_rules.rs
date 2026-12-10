@@ -1702,9 +1702,9 @@ mod tests {
         let adapter = MovementRules::campaign();
         for (road, expected) in [
             (RoadType::Road, 2),
-            (RoadType::Railroad, 1),
+            (RoadType::Railroad, 0),
             (RoadType::Maglev, 0),
-            (RoadType::River, 2),
+            (RoadType::River, -1),
         ] {
             assert_eq!(adapter.road_move_cost(road).unwrap(), expected, "{road:?}");
         }
@@ -1725,13 +1725,20 @@ mod tests {
         );
 
         let river = MovementTile::new(Terrain::Grassland, false, false, true, None);
-        let river_cost = rules.road_move_cost(RoadType::River).unwrap();
+        let grassland_cost =
+            rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments();
         assert_eq!(
             rules
                 .step_cost(river, river, UnitClass::SmallLand, true, false, false)
                 .unwrap(),
-            (rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments())
-                .min(river_cost)
+            grassland_cost
+        );
+        let rail = MovementTile::new(Terrain::Grassland, true, true, false, None);
+        assert_eq!(
+            rules
+                .step_cost(rail, rail, UnitClass::SmallLand, true, false, false)
+                .unwrap(),
+            0
         );
         assert_eq!(
             rules
@@ -1771,15 +1778,15 @@ mod tests {
         ));
     }
 
-    /// Mirrors Freeciv behavior.
     #[test]
     fn road_move_modes_use_rule_values_and_the_reference_default() {
         let adapter = MovementRules::campaign();
-        assert_eq!(
-            adapter.road_move_mode(RoadType::River).unwrap(),
-            RoadMoveMode::Cardinal
-        );
-        for road in [RoadType::Road, RoadType::Railroad, RoadType::Maglev] {
+        for road in [
+            RoadType::Road,
+            RoadType::Railroad,
+            RoadType::Maglev,
+            RoadType::River,
+        ] {
             assert_eq!(
                 adapter.road_move_mode(road).unwrap(),
                 RoadMoveMode::FastAlways

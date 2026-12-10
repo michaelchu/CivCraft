@@ -219,6 +219,7 @@ impl<'a> SimulationRequirementContext<'a> {
     /// Freeciv uses this for effects such as `Inspire_Partisans`, where the
     /// transferred city supplies local requirements but the defeated owner
     /// supplies player requirements.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn for_player_in_city(
         simulation: &'a Simulation,
         owner: usize,
@@ -280,6 +281,7 @@ impl<'a> SimulationRequirementContext<'a> {
         self
     }
 
+    #[allow(dead_code)]
     pub(crate) fn with_disordered(mut self, disordered: bool) -> Self {
         self.disordered = Some(disordered);
         self

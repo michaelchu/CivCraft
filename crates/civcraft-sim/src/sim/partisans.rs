@@ -6,14 +6,18 @@
 //! population. The caller is responsible for invoking this only for the
 //! `"conquest"` transfer reason and only if the city survived conquest.
 
-use super::{City, EffectKind, HUMAN, Simulation, UnitKind, UnitState, city_radius_order_key};
+use super::Simulation;
+#[cfg(test)]
+use super::{City, EffectKind, HUMAN, UnitKind};
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PartisanCitizenSettings {
     nationality: bool,
     partisans_pct: i32,
 }
 
+#[cfg(test)]
 fn selected_partisan_citizen_settings() -> PartisanCitizenSettings {
     let native = &crate::rules::native::settlements().citizens;
     let nationality = native.nationality;
@@ -28,6 +32,7 @@ fn selected_partisan_citizen_settings() -> PartisanCitizenSettings {
     }
 }
 
+#[cfg(test)]
 fn city_has_partisan_local_support(
     city: &City,
     original_owner: Option<usize>,
@@ -48,6 +53,7 @@ fn city_has_partisan_local_support(
             >= i64::from(settings.partisans_pct)
 }
 
+#[cfg(test)]
 fn selected_partisan_unit() -> UnitKind {
     static UNIT: std::sync::OnceLock<UnitKind> = std::sync::OnceLock::new();
     *UNIT.get_or_init(|| {
@@ -64,74 +70,10 @@ fn selected_partisan_unit() -> UnitKind {
 }
 
 impl Simulation {
-    /// Evaluate and apply the inherited Freeciv post-conquest partisan
-    /// callback for an already transferred city.
-    ///
-    /// Hook contract: call after the city owner and citizen nationalities have
-    /// been transferred, after conquest population loss, and after civil-war
-    /// resolution; pass the defeated owner. Call only for a surviving city
-    /// whose transfer reason is `conquest`. Returns the number of units placed.
-    pub(super) fn inspire_partisans(&mut self, index: usize, defender: usize) -> usize {
-        if index >= self.cities.len() || defender >= self.players.len() {
-            return 0;
-        }
-        let city = self.cities[index].clone();
-        let settings = selected_partisan_citizen_settings();
-        let original_owner = self.city_records.founder(city.id);
-        if !city_has_partisan_local_support(&city, original_owner, defender, settings) {
-            return 0;
-        }
-
-        // `api_methods_city_inspire_partisans()` evaluates this effect for the
-        // defeated owner, not the new city owner. Its selected C2C3 effects
-        // supply government, Communism, Gunpowder, world Guerilla Warfare, and
-        // non-barbarian requirements through the shared evaluator.
-        let effect_context = super::action_rules::SimulationRequirementContext::for_player_in_city(
-            self, defender, &city,
-        );
-        let inspiration = effect_context.effect(EffectKind::InspirePartisans);
-        if inspiration <= 0 {
-            return 0;
-        }
-
-        let partisan_unit = selected_partisan_unit();
-        let partisans = (self.rand_below(2 + (city.size + 1) / 2) + 1).min(8);
-        let center = self.map_wrap.index(city.x, city.y);
-        let labels = self.continent_labels();
-        let mut sites: Vec<_> = self
-            .map_city_radius(&city)
-            .filter(|&(_, _, x, y)| {
-                self.pf_native_tile(partisan_unit, x, y)
-                    && !self.cities.iter().any(|city| (city.x, city.y) == (x, y))
-                    && !self.units.iter().any(|unit| (unit.x, unit.y) == (x, y))
-            })
-            .collect();
-        sites.sort_by_key(|&(dx, dy, _, _)| city_radius_order_key(dx, dy));
-        let mut placed = 0;
-        for _ in 0..partisans {
-            let mut best = None;
-            for (site_index, &(_, _, x, y)) in sites.iter().enumerate() {
-                let mut value = self.virtual_defense_power(defender, partisan_unit, x, y) * 10;
-                if labels[self.map_wrap.index(x, y)] != labels[center] {
-                    value /= 2;
-                }
-                value -= self.rand_below(value / 3);
-                if best.is_none_or(|(_, previous)| value > previous) {
-                    best = Some((site_index, value));
-                }
-            }
-            let Some((site_index, _)) = best else {
-                break;
-            };
-            let (_, _, x, y) = sites.remove(site_index);
-            self.spawn_unit(defender, partisan_unit, x, y);
-            self.units.last_mut().unwrap().state = UnitState::Fortified;
-            placed += 1;
-        }
-        if defender == HUMAN || city.owner == HUMAN {
-            self.add_event(format!("The loss of {} has inspired partisans.", city.name));
-        }
-        placed
+    /// Civ III: Conquests does not spawn Freeciv post-conquest partisans.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) fn inspire_partisans(&mut self, _index: usize, _defender: usize) -> usize {
+        0
     }
 }
 
@@ -230,9 +172,8 @@ mod tests {
         assert!(combat_score > virtual_score);
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn ruleset_partisan_callback_spawns_only_when_selected_effects_match() {
+    fn ruleset_partisan_callback_is_disabled_in_civ3() {
         let (mut game, city) = captured_city_fixture();
         game.players[1].government = Government::COMMUNISM;
         game.players[1]
@@ -241,14 +182,8 @@ mod tests {
         assert_eq!(game.inspire_partisans(city, 1), 0);
 
         game.players[HUMAN].known.push(Tech::NATIONALISM);
-        let placed = game.inspire_partisans(city, 1);
-        assert!(placed > 0);
-        assert!(placed <= 8);
-        assert!(game.units.iter().all(|unit| {
-            unit.owner == 1
-                && unit.kind == selected_partisan_unit()
-                && unit.state == UnitState::Fortified
-        }));
+        assert_eq!(game.inspire_partisans(city, 1), 0);
+        assert!(game.units.is_empty());
     }
 
     #[test]

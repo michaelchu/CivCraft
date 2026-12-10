@@ -1,6 +1,8 @@
 //! Pillage target selection and improvement removal.
 
-use super::{Base, HUMAN, Simulation, Unit, WorkKind};
+#[cfg(test)]
+use super::WorkKind;
+use super::{Base, HUMAN, Simulation, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum PillageTarget {
@@ -42,15 +44,9 @@ impl PillageTarget {
 impl Simulation {
     pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
         if unit.transport.is_some()
+            || unit.moves_left <= 0
             || !self.action_available_for_unit_fail_closed(unit, "Pillage", (unit.x, unit.y))
         {
-            return false;
-        }
-        if self.units.iter().any(|other| {
-            other.id != unit.id
-                && (other.x, other.y) == (unit.x, unit.y)
-                && other.work_kind == Some(WorkKind::Pillage(target))
-        }) {
             return false;
         }
         self.pillage_target_present(unit.x, unit.y, target)
@@ -117,14 +113,20 @@ mod tests {
         let railroad = WorkKind::Pillage(PillageTarget::Railroad);
         assert!(!game.apply(Command::Work(cannon, railroad)));
         assert!(game.apply(Command::Work(warrior, railroad)));
+        assert!(!game.tile(x, y).railroad && game.tile(x, y).road);
+        assert_eq!(game.unit_by_id(warrior).unwrap().moves_left, 0);
+        // Unit with 0 MP left cannot pillage again on the same turn.
+        assert!(!game.apply(Command::Work(
+            warrior,
+            WorkKind::Pillage(PillageTarget::Road)
+        )));
         assert!(!game.apply(Command::Work(other, railroad)));
         assert!(game.apply(Command::Work(
             other,
             WorkKind::Pillage(PillageTarget::Farmland)
         )));
-        assert!(game.tile(x, y).railroad && game.tile(x, y).farmland);
-        game.update_activities_and_restore();
         let tile = game.tile(x, y);
         assert!(tile.road && tile.irrigation && !tile.railroad && !tile.farmland);
+        assert_eq!(game.unit_by_id(other).unwrap().moves_left, 0);
     }
 }

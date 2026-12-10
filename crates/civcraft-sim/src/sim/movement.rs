@@ -28,6 +28,7 @@ use std::{cmp::Reverse, collections::BinaryHeap, sync::OnceLock};
 #[cfg(any(test, feature = "desktop"))]
 pub use transports::TransportAction;
 
+#[allow(dead_code)]
 pub(super) struct WorkerRouteZoneCache {
     city_owners: Vec<Option<usize>>,
     city_indices: Vec<Option<usize>>,
@@ -40,6 +41,7 @@ pub(super) struct WorkerRouteZoneCache {
 
 /// What one owner's route search needs to know about the units on each tile,
 /// gathered in a single pass over the unit list.
+#[allow(dead_code)]
 struct RouteStacks {
     owner: usize,
     occupied: Vec<bool>,
@@ -82,6 +84,7 @@ impl StepMovementProfile {
 #[derive(Clone, Copy)]
 pub(super) struct WorkerRouteMovementProfile {
     pub(super) step: StepMovementProfile,
+    #[allow(dead_code)]
     ignores_zoc: bool,
     pub(super) unknown_tile_cost: i32,
 }
@@ -94,8 +97,8 @@ pub(super) enum PathZone {
 }
 
 impl PathZone {
-    pub(super) fn blocks_entry_from(self, source: Self) -> bool {
-        self == Self::Hostile && source != Self::Unrestricted
+    pub(super) fn blocks_entry_from(self, _source: Self) -> bool {
+        false
     }
 }
 
@@ -121,6 +124,7 @@ impl WorkerRouteZoneCache {
 
     /// Route searches run where no per-tile unit index exists, so asking for
     /// the units on a tile scans the whole unit list. Index them once instead.
+    #[allow(dead_code)]
     fn stacks(&mut self, sim: &Simulation, owner: usize) -> &RouteStacks {
         if self
             .stacks
@@ -362,14 +366,64 @@ impl Simulation {
                     .owner
                     .is_some_and(|owner| self.at_war(unit.owner, owner))
         });
-        Some(self.caches.movement().step_cost(
+        let mut cost = self.caches.movement().step_cost(
             from,
             to,
             class,
             self.movement_is_cardinal((unit.x, unit.y), (x, y)),
             restricted,
             profile.ignores_terrain,
-        ))
+        );
+        if destination_known
+            && source.is_some()
+            && self.river_crossing_penalty_applies(
+                unit,
+                (unit.x, unit.y),
+                (x, y),
+                restricted,
+                profile.ignores_terrain,
+            )
+        {
+            cost = cost.max(unit.moves_left);
+        }
+        Some(cost)
+    }
+
+    pub(super) fn river_crossing_penalty_applies(
+        &self,
+        unit: &Unit,
+        from: (i32, i32),
+        to: (i32, i32),
+        restricted: bool,
+        ignores_terrain: bool,
+    ) -> bool {
+        if ignores_terrain
+            || unit.kind.has_marine_attack()
+            || unit.kind.is_aircraft()
+            || unit.kind.is_naval()
+        {
+            return false;
+        }
+        let source = self.tile(from.0, from.1);
+        let dest = self.tile(to.0, to.1);
+        if source.terrain.is_water() || dest.terrain.is_water() {
+            return false;
+        }
+        let crosses_river = if source.river_edges != 0 || dest.river_edges != 0 {
+            (0..8)
+                .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
+                .is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
+        } else {
+            source.river || dest.river
+        };
+        if !crosses_river {
+            return false;
+        }
+        let connected_by_road = (source.road || source.railroad) && (dest.road || dest.railroad);
+        let has_engineering = self.players[unit.owner]
+            .known
+            .contains(&super::Tech::ENGINEERING);
+        !(!restricted && connected_by_road && has_engineering)
     }
 
     pub(super) fn movement_cost_for(&self, unit: &Unit, nx: i32, ny: i32) -> Option<i32> {
@@ -433,14 +487,28 @@ impl Simulation {
             .into_iter()
             .flatten()
             .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
-        self.caches.movement().step_cost(
+        let mut cost = self.caches.movement().step_cost(
             MovementTile::from(source),
             MovementTile::from(destination),
             profile.step.class,
             Self::movement_direction_is_cardinal(direction),
             restricted,
             profile.step.ignores_terrain,
-        )
+        );
+        if !profile.step.ignores_terrain
+            && !source.terrain.is_water()
+            && !destination.terrain.is_water()
+        {
+            let crosses_river = if source.river_edges != 0 || destination.river_edges != 0 {
+                (source.river_edges & (1 << direction)) != 0
+            } else {
+                source.river || destination.river
+            };
+            if crosses_river {
+                cost = cost.max(campaign_move_fragments());
+            }
+        }
+        cost
     }
 
     fn movement_cost_for_step(
@@ -728,43 +796,21 @@ impl Simulation {
 
     fn zone_blocks_step_with_observation(
         &self,
-        unit: &Unit,
-        from: (i32, i32),
-        to: (i32, i32),
-        observed: bool,
+        _unit: &Unit,
+        _from: (i32, i32),
+        _to: (i32, i32),
+        _observed: bool,
     ) -> bool {
-        if Self::unit_ignores_zoc(unit.kind) {
-            return false;
-        }
-        if self.allied_unit_at(unit.owner, to.0, to.1, observed) {
-            return false;
-        }
-
-        let route_tile = |position: (i32, i32)| {
-            if observed {
-                self.observed_route_tile(position.0, position.1)
-            } else {
-                Some(self.live_route_tile(position.0, position.1))
-            }
-        };
-        let source = route_tile(from);
-        let destination = route_tile(to);
-        if source.is_some_and(|tile| tile.city_owner.is_some())
-            || destination.is_some_and(|tile| tile.city_owner.is_some())
-            || source.is_some_and(|tile| Self::terrain_has_no_zoc(tile.terrain))
-            || destination.is_some_and(|tile| Self::terrain_has_no_zoc(tile.terrain))
-        {
-            return false;
-        }
-
-        self.enemy_zoc_controls_tile(unit.owner, from.0, from.1, observed)
-            && self.enemy_zoc_controls_tile(unit.owner, to.0, to.1, observed)
+        // Civ III Zone of Control does not block movement between enemy-ZOC
+        // tiles; instead it triggers a free defensive potshot in `resolve_zoc_attacks`.
+        false
     }
 
     pub(super) fn zone_blocks_step(&self, unit: &Unit, from: (i32, i32), to: (i32, i32)) -> bool {
         self.zone_blocks_step_with_observation(unit, from, to, false)
     }
 
+    #[allow(dead_code)]
     fn enemy_zoc_controls_tile_for_worker_route(
         &self,
         owner: usize,
@@ -810,40 +856,13 @@ impl Simulation {
 
     pub(super) fn zone_blocks_worker_route_step_with_profile(
         &self,
-        unit: &Unit,
-        from: (i32, i32),
-        to: (i32, i32),
-        cache: &mut WorkerRouteZoneCache,
-        profile: &WorkerRouteMovementProfile,
+        _unit: &Unit,
+        _from: (i32, i32),
+        _to: (i32, i32),
+        _cache: &mut WorkerRouteZoneCache,
+        _profile: &WorkerRouteMovementProfile,
     ) -> bool {
-        if profile.ignores_zoc {
-            return false;
-        }
-        let destination = self.map_wrap.index(to.0, to.1);
-        let allied_unit = match cache.allied_unit[destination] {
-            Some(value) => {
-                cache.allied_unit_hits += 1;
-                value
-            }
-            None => {
-                let value = cache.stacks(self, unit.owner).friendly[destination];
-                cache.allied_unit[destination] = Some(value);
-                value
-            }
-        };
-        if allied_unit {
-            return false;
-        }
-        let source = self.map_wrap.index(from.0, from.1);
-        if cache.city_owners[source].is_some()
-            || cache.city_owners[destination].is_some()
-            || Self::terrain_has_no_zoc(self.tile(from.0, from.1).terrain)
-            || Self::terrain_has_no_zoc(self.tile(to.0, to.1).terrain)
-        {
-            return false;
-        }
-        self.enemy_zoc_controls_tile_for_worker_route(unit.owner, from, cache)
-            && self.enemy_zoc_controls_tile_for_worker_route(unit.owner, to, cache)
+        false
     }
 
     pub(super) fn zone_blocks_route(

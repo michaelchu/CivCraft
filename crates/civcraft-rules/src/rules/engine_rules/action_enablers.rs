@@ -728,7 +728,10 @@ static ENABLERS: &[Enabler] = &[
     enabler(
         "pillage",
         "Pillage",
-        &[is(UnitClassFlag, "CanPillage", Local)],
+        &[
+            is(UnitClassFlag, "CanPillage", Local),
+            is(MinMoveFrags, "1", Local),
+        ],
         &[],
     ),
     enabler("clean", "Clean", &[is(UnitTypeFlag, "Workers", Local)], &[]),
