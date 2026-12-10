@@ -1,9 +1,7 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::super::{
-    Building, Government, Production, Terrain, UnitKind, offset_native_by_map,
-};
 use super::*;
+use crate::sim::{Building, Government, Production, Terrain, UnitKind, offset_native_by_map};
 
 impl Simulation {
     pub fn diplomacy_test_friendship(&mut self) {

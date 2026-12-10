@@ -1,7 +1,7 @@
 //! Treaty and pact state transitions.
 
-use super::super::{lifecycle, movement_rules};
 use super::{BARBARIANS, DiplomaticMemory, HUMAN, Pact, Relation, Simulation, TreatyOffer};
+use crate::sim::{lifecycle, movement_rules};
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Civ III allies: partners in a running Military Alliance against a
@@ -340,7 +340,7 @@ impl Simulation {
     /// other's borders go home to their nearest city. Right of Passage lets
     /// an army stay; a unit with no city to go to is disbanded.
     pub(super) fn withdraw_units_after_peace(&mut self, a: usize, b: usize) {
-        let trespassing = |unit: &super::super::Unit| {
+        let trespassing = |unit: &crate::sim::Unit| {
             let host = if unit.owner == a { b } else { a };
             (unit.owner == a || unit.owner == b)
                 && self.tile(unit.x, unit.y).owner == Some(host)

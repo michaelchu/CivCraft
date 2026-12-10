@@ -1,6 +1,6 @@
 //! Proactive, trait-aware economic diplomacy. Treaty legality stays in offers.
-use super::super::{UnitKind, ai_strategy, ai_traits, trace};
 use super::{Simulation, Tech, TreatyOffer};
+use crate::sim::{UnitKind, ai_strategy, ai_traits, trace};
 
 use crate::rules::native::{DiplomacyCatalog, NegotiationPolicy, RelationshipPolicy};
 use serde::Serialize;

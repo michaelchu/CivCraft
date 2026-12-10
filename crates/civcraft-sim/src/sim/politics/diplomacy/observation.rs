@@ -1,6 +1,6 @@
 //! Read-only relationship state and structured diplomatic transitions.
-use super::super::trace;
 use super::{BARBARIANS, Pact, Simulation, TreatyOffer, WarObjective, WarPlan, WarReason};
+use crate::sim::trace;
 use serde::Serialize;
 
 #[derive(Clone, Serialize)]

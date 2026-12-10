@@ -1,7 +1,7 @@
-use super::super::{Pact, lifecycle, trade_routes};
 use super::*;
 use crate::sim::CityId;
 use crate::sim::fixtures::WorldBuilder;
+use crate::sim::{Pact, lifecycle, trade_routes};
 
 fn campaign() -> (Simulation, CityId, CityId) {
     let mut g = Simulation::new(crate::test_support::seeded_map());

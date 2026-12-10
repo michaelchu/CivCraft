@@ -2,9 +2,9 @@
 use crate::sim::CityId;
 pub mod observation;
 
-use super::{BARBARIANS, Building, City, EffectKind, Simulation, Tech};
 use crate::sim::Government;
 use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::{BARBARIANS, Building, City, EffectKind, Simulation, Tech};
 
 mod advisor;
 

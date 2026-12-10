@@ -1,10 +1,10 @@
 //! Regression tests for diplomacy behavior, including edge cases and interactions with the simulation.
 
-use super::super::{
-    Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
-};
 use super::*;
 use crate::rules::engine_rules::ActionId;
+use crate::sim::{
+    Building, Command, Government, Production, Terrain, UnitKind, offset_native_by_map,
+};
 
 #[test]
 fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {

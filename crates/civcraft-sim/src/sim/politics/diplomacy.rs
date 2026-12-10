@@ -1,8 +1,8 @@
 //! Diplomatic state, contact, offers, treaties, and war planning.
 
-use super::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
 use crate::sim::{Pact, TreatyMap};
 
 pub(in crate::sim) use deals::DealState;
@@ -675,10 +675,11 @@ impl Simulation {
         victim: Option<usize>,
         target: (i32, i32),
     ) {
-        let context =
-            super::action_rules::SimulationRequirementContext::for_unit_at(self, actor, target)
-                .with_action(action)
-                .with_relation_target(victim);
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
+            self, actor, target,
+        )
+        .with_action(action)
+        .with_relation_target(victim);
         let value = context.effect(EffectKind::CasusBelliSuccess);
         if value > 0
             && let Some(victim) = victim
@@ -694,10 +695,11 @@ impl Simulation {
         victim: Option<usize>,
         target: (i32, i32),
     ) {
-        let context =
-            super::action_rules::SimulationRequirementContext::for_unit_at(self, actor, target)
-                .with_action(action)
-                .with_relation_target(victim);
+        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
+            self, actor, target,
+        )
+        .with_action(action)
+        .with_relation_target(victim);
         let value = context.effect(EffectKind::CasusBelliCaught);
         if value > 0
             && let Some(victim) = victim

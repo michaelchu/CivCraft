@@ -4,9 +4,9 @@
 //! Passage, protection and embargo keep running, so they live on the deals in
 //! `deals.rs`. Contacts and workers change hands once.
 
-use super::super::lifecycle;
 use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer, Unit};
 use crate::sim::UnitId;
+use crate::sim::lifecycle;
 
 /// The AI's clause valuations, kept with the other diplomacy policy in
 /// `civcraft-rules/src/rules/policies.rs`.

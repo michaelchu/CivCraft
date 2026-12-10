@@ -1,11 +1,11 @@
 //! Owner-authorized religion: bounded influence, automatic spread and public faith.
-#[cfg(any(test, feature = "desktop"))]
-use super::HUMAN;
-use super::notifications::{NotificationCategory, NotificationPriority};
-use super::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 pub use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
 use crate::sim::CityId;
+#[cfg(any(test, feature = "desktop"))]
+use crate::sim::HUMAN;
+use crate::sim::notifications::{NotificationCategory, NotificationPriority};
+use crate::sim::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

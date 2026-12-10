@@ -1,6 +1,6 @@
-use super::super::super::{Building, UnitKind};
 use super::super::{HUMAN, war_planning_game};
 use super::*;
+use crate::sim::{Building, UnitKind};
 
 fn fixture() -> Simulation {
     let mut game = war_planning_game();

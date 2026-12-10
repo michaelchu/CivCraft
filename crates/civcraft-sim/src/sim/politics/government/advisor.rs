@@ -1,13 +1,13 @@
 //! Implements advisor behavior within the government subsystem.
 
-use super::super::{Pact, trace};
-#[cfg(test)]
-use super::super::{Resource, Terrain};
 use super::{
     BARBARIANS, Building, City, EffectKind, Government, GovernmentAdvisorCache, Simulation,
     SimulationRequirementContext, Tech, observation, rates_after_government_change,
 };
 use crate::sim::CityId;
+use crate::sim::{Pact, trace};
+#[cfg(test)]
+use crate::sim::{Resource, Terrain};
 
 struct GovernmentEvaluationFacts {
     supported_by_city: std::collections::HashMap<CityId, i32>,

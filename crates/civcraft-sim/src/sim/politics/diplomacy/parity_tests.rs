@@ -1,5 +1,5 @@
-use super::super::{Building, Terrain, UnitKind, trace};
 use super::*;
+use crate::sim::{Building, Terrain, UnitKind, trace};
 
 fn peaceful_fixture() -> Simulation {
     let mut game = war_planning_game();

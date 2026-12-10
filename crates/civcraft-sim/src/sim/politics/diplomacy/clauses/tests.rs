@@ -1,9 +1,9 @@
-use super::super::super::{Terrain, UnitKind};
 use super::super::{Tech, TreatyMap};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::diplomacy::deals::Deal;
 use crate::sim::diplomacy::war_planning_game;
+use crate::sim::{Terrain, UnitKind};
 
 /// Players 0, 1 and 2 with cities; 0 and 1 at peace and 1 friendly to 0.
 fn game() -> Simulation {

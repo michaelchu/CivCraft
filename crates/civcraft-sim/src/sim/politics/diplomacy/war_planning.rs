@@ -1,8 +1,5 @@
 //! AI planning for declaring, preparing, and conducting wars.
 
-#[cfg(test)]
-use super::super::Terrain;
-use super::super::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use super::{
     BARBARIANS, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
     aggression_war_threshold,
@@ -10,8 +7,11 @@ use super::{
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
+#[cfg(test)]
+use crate::sim::Terrain;
 use crate::sim::UnitId;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
+use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use std::collections::{HashMap, HashSet};
 
 const BEHAVIOR_READINESS_TIMEOUT: u16 = 4;
@@ -968,8 +968,8 @@ impl Simulation {
         if self.is_viewer(target) {
             self.add_contextual_notification(
                 format!("{} declared war on you.", self.players[owner].name),
-                super::super::notifications::NotificationCategory::Diplomacy,
-                super::super::notifications::NotificationPriority::Important,
+                crate::sim::notifications::NotificationCategory::Diplomacy,
+                crate::sim::notifications::NotificationPriority::Important,
                 None,
                 Some(owner),
             );

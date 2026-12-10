@@ -1,8 +1,8 @@
 //! Rule-level invariants; scenarios cover the actual command and turn paths.
-use super::super::super::{Terrain, UnitKind, trace};
 use super::super::war_planning_game;
 use super::*;
 use crate::sim::commands::Command;
+use crate::sim::{Terrain, UnitKind, trace};
 
 fn fixture() -> Simulation {
     let mut game = war_planning_game();

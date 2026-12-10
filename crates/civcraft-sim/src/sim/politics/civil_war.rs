@@ -1,11 +1,11 @@
 //! Civil war and civilization split resolution.
 
-use super::{
+use crate::rules::engine_rules::ActionId;
+use crate::rules::engine_rules::RulesetData;
+use crate::sim::{
     Building, City, ControlMode, Government, NationScore, PLAYER_COUNT, PLAYER_SLOTS, Player,
     Simulation, Tech, TreatyMap, lifecycle, research_observation,
 };
-use crate::rules::engine_rules::ActionId;
-use crate::rules::engine_rules::RulesetData;
 
 impl Simulation {
     /// Civ III: Conquests does not trigger Freeciv capital-loss civil war splits.
@@ -22,10 +22,11 @@ impl Simulation {
         honour_server_option: bool,
     ) -> bool {
         let rules = RulesetData::campaign_default();
-        let player_context =
-            super::action_rules::SimulationRequirementContext::for_player_at(self, owner, None)
-                .with_action(ActionId::CivilWar)
-                .with_relation_target(Some(owner));
+        let player_context = crate::sim::action_rules::SimulationRequirementContext::for_player_at(
+            self, owner, None,
+        )
+        .with_action(ActionId::CivilWar)
+        .with_relation_target(Some(owner));
         let action_enabled = rules
             .action_enabled(ActionId::CivilWar, &player_context, &player_context)
             .expect("campaign C2C3 Civil War action requirements are supported");
@@ -213,8 +214,9 @@ impl Simulation {
 
     #[cfg_attr(not(test), allow(dead_code))]
     fn city_hosts_game_loss_unit(&self, city: &City, owner: usize) -> bool {
-        self.tile_units_ordered(city.x, city.y)
-            .any(|unit| unit.owner == owner && super::native_unit_rules::get(unit.kind).game_loss)
+        self.tile_units_ordered(city.x, city.y).any(|unit| {
+            unit.owner == owner && crate::sim::native_unit_rules::get(unit.kind).game_loss
+        })
     }
 
     pub(in crate::sim) fn resolve_split_stacks(&mut self, original: usize, rebel: usize) {
@@ -290,7 +292,7 @@ mod tests {
 
     #[test]
     fn capital_loss_does_not_trigger_civil_war_in_civ3() {
-        let mut game = Simulation::flat_world(super::super::Terrain::Grassland);
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
         game.create_city(1, 10, 10);
         game.create_city(1, 14, 10);
         game.create_city(1, 18, 10);

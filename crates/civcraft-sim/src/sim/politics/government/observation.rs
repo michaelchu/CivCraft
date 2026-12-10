@@ -1,6 +1,6 @@
 //! Passive government advice and adoption evidence. Never refresh the advisor here.
-use super::super::trace;
 use super::{Government, Simulation};
+use crate::sim::trace;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

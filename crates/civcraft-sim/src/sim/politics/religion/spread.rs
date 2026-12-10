@@ -1,10 +1,10 @@
 //! Simultaneous influence resolution from a frozen source snapshot.
-use super::super::Pact;
 use super::{
     BTreeMap, BTreeSet, FaithPolicy, NotificationCategory, NotificationPriority, ReligionId,
     Simulation, definition, dominant, rules,
 };
 use crate::sim::CityId;
+use crate::sim::Pact;
 impl Simulation {
     pub(in crate::sim) fn advance_religion(&mut self) {
         let r = rules();

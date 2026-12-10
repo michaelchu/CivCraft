@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Command, HUMAN, Pact, Terrain, UnitKind};
 use super::*;
+use crate::sim::{Command, HUMAN, Pact, Terrain, UnitKind};
 
 #[test]
 fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
@@ -547,7 +547,7 @@ fn retained_government_base_values_match_the_effects_used_by_gameplay() {
 
 #[test]
 fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
-    use super::super::{Terrain, UnitKind};
+    use crate::sim::{Terrain, UnitKind};
 
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -571,7 +571,7 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
         game.tile(ox, oy).clone()
     };
     let tile_yield =
-        |sim: &Simulation, xy: (i32, i32), tile: &super::super::Tile, gov: Government| {
+        |sim: &Simulation, xy: (i32, i32), tile: &crate::sim::Tile, gov: Government| {
             sim.ruleset_city_tile_yields(&city, xy, tile, false, false, None, gov)
         };
 

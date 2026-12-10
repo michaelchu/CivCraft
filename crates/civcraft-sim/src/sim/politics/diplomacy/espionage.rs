@@ -4,9 +4,9 @@
 //! not map units. Mission calculations are kept here so the UI never changes
 //! campaign state directly.
 
-use super::super::{Building, City, Government, lifecycle, research_observation};
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
 use crate::sim::CityId;
+use crate::sim::{Building, City, Government, lifecycle, research_observation};
 
 const STANDARD_ESPIONAGE_TECH_RATE: i64 = 240;
 

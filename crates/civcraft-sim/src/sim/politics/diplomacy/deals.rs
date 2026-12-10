@@ -1,6 +1,6 @@
 //! Civ III deals that keep flowing: gold and resources per turn.
-use super::super::{Building, City, UnitKind};
 use super::{BARBARIANS, Concessions, HUMAN, Pact, Resource, Simulation, Tech, TreatyOffer};
+use crate::sim::{Building, City, UnitKind};
 
 /// A deal cannot be cancelled before it has run this long.
 ///

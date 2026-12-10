@@ -1,12 +1,12 @@
 //! Diplomatic offer creation, validation, and resolution.
 
-use super::super::{Building, City, UnitKind};
 #[cfg(test)]
 use super::TreatyMap;
 use super::{
     BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer,
 };
 use crate::sim::CityId;
+use crate::sim::{Building, City, UnitKind};
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {

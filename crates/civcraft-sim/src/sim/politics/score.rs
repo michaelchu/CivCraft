@@ -1,6 +1,6 @@
 //! Civilization score and ranking calculations.
 
-use super::{BARBARIANS, Simulation, percent_of};
+use crate::sim::{BARBARIANS, Simulation, percent_of};
 
 pub(in crate::sim) const TURN_LIMIT: i32 = 540;
 /// Percent of the world's land and of its people that dominates it.
@@ -191,7 +191,7 @@ impl Simulation {
             });
         if let Some(winner) = winner {
             self.finish_game(
-                super::VictoryKind::Domination,
+                crate::sim::VictoryKind::Domination,
                 Some(winner),
                 format!("{} wins a domination victory.", self.players[winner].name),
             );
@@ -203,7 +203,7 @@ impl Simulation {
         if self.turn > TURN_LIMIT {
             let (winner, score) = self.score_standings()[0];
             self.finish_game(
-                super::VictoryKind::Score,
+                crate::sim::VictoryKind::Score,
                 Some(winner),
                 format!(
                     "Turn limit reached. {} leads with {score} points.",
@@ -242,8 +242,8 @@ mod tests {
         assert_eq!(super::title_for(i32::MAX), 14);
     }
 
-    use super::super::{Building, HUMAN};
     use super::*;
+    use crate::sim::{Building, HUMAN};
 
     #[test]
     fn score_is_the_average_of_every_turns_points() {

@@ -1,9 +1,9 @@
 //! Elections for the United Nations Secretary-General, and with them the
 //! diplomatic victory.
 
-use super::{BARBARIANS, HUMAN, Pact, Simulation};
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
+use crate::sim::{BARBARIANS, HUMAN, Pact, Simulation};
 
 /// Turns from one chance to hold an election to the next.
 const INTERVAL: i32 = 11;
@@ -208,7 +208,7 @@ impl Simulation {
         });
         if let Some(winner) = winner {
             self.finish_game(
-                super::VictoryKind::Diplomatic,
+                crate::sim::VictoryKind::Diplomatic,
                 Some(winner),
                 format!(
                     "{} wins a diplomatic victory in the United Nations.",
