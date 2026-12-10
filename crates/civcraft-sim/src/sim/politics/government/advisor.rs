@@ -181,14 +181,13 @@ impl super::Simulation {
                 scores[government.index()] = 0.0;
                 continue;
             }
-            self.players[owner].government = government;
-            self.players[owner].rates = if self.players[owner].ai {
+            let trial_rates = if self.players[owner].ai {
                 rates
             } else {
                 rates_after_government_change(rates, government.max_rate())
             };
             let _profile = profiler.scope("government.worker_arrangement");
-            self.arrange_government_workers(owner);
+            self.place_under_government_for_evaluation(owner, government, trial_rates);
             drop(_profile);
             let mut value = 0.0_f32;
             let _profile = profiler.scope("government.city_scoring");
@@ -218,9 +217,7 @@ impl super::Simulation {
                 f64::from((f64::from(value) * (23.0_f64 / 24.0).powi(distance)) as f32);
             drop(_profile);
         }
-        self.players[owner].government = original;
-        self.players[owner].rates = rates;
-        self.arrange_government_workers(owner);
+        self.place_under_government_for_evaluation(owner, original, rates);
         scores
     }
 

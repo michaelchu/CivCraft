@@ -153,6 +153,21 @@ impl Government {
 }
 
 impl Simulation {
+    /// Puts `owner` under `government` with `rates` and rearranges its city
+    /// workers, so the government advisor can value the cities as they would
+    /// be run. The advisor calls it once per candidate and once more to put
+    /// the real government and rates back.
+    pub(in crate::sim) fn place_under_government_for_evaluation(
+        &mut self,
+        owner: usize,
+        government: Government,
+        rates: [i32; 3],
+    ) {
+        self.players[owner].government = government;
+        self.players[owner].rates = rates;
+        self.arrange_government_workers(owner);
+    }
+
     pub fn can_mobilize(&self, owner: usize) -> bool {
         owner < self.civilization_count
             && !self.players[owner].mobilized

@@ -12,6 +12,21 @@ pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i3
 }
 
 impl Simulation {
+    /// Runs `evaluate` with `tile` standing in for the real tile at `position`,
+    /// then puts the real tile back. The swap runs no callbacks, so ownership,
+    /// units, activity and the random stream stay as they were.
+    pub(in crate::sim) fn with_virtual_tile<R>(
+        &mut self,
+        position: (i32, i32),
+        tile: crate::sim::Tile,
+        evaluate: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let original = std::mem::replace(self.tile_mut(position.0, position.1), tile);
+        let result = evaluate(self);
+        *self.tile_mut(position.0, position.1) = original;
+        result
+    }
+
     pub fn terrain_work(&self, unit: &Unit, kind: WorkKind) -> Option<(Terrain, i32)> {
         let tile = self.tile(unit.x, unit.y);
         let rules = super::movement_rules::MovementRules::campaign();

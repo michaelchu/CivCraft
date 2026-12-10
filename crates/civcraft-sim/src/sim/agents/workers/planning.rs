@@ -440,16 +440,16 @@ impl Simulation {
     ) -> f32 {
         // Infrastructure caches evaluate a virtual tile. Swapping without
         // callbacks likewise leaves ownership, units, activity and RNG intact.
-        let original = std::mem::replace(self.tile_mut(position.0, position.1), tile);
-        let (food, shield, trade) = self.city_tile_yields_under_government(
-            city,
-            position.0,
-            position.1,
-            (city.x, city.y) == position,
-            None,
-            self.worker_valuation_government(city.owner),
-        );
-        *self.tile_mut(position.0, position.1) = original;
+        let (food, shield, trade) = self.with_virtual_tile(position, tile, |sim| {
+            sim.city_tile_yields_under_government(
+                city,
+                position.0,
+                position.1,
+                (city.x, city.y) == position,
+                None,
+                sim.worker_valuation_government(city.owner),
+            )
+        });
         let mut value = (food * 30) as f32;
         if food > 0 {
             value += 15.0;
