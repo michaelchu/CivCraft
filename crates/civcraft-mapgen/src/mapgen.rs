@@ -388,6 +388,21 @@ impl MapRng {
     }
 }
 
+/// Civ III's Grassland (Shield) on generated campaign maps. The C2C3 terrain
+/// table has no record for it, so the campaign path only makes plain
+/// Grassland; this turns some of it into the bonus variant afterwards, as the
+/// legacy terrain pass does. Civ III documents the variant but not its
+/// frequency (`conquests.biq` TERR holds none), so the 1-in-4 share is the
+/// same project heuristic. Tiles with a resource keep plain Grassland, and
+/// start scoring already reads the bonus variant as Grassland.
+fn place_bonus_grassland(tiles: &mut [GeneratedTile], rng: &mut MapRng) {
+    for tile in tiles {
+        if tile.terrain == Terrain::Grassland && tile.resource.is_none() && rng.below(4) == 0 {
+            tile.terrain = Terrain::GrasslandShield;
+        }
+    }
+}
+
 trait BoundedRandom {
     fn below(&mut self, limit: i32) -> i32;
 }
@@ -780,6 +795,10 @@ impl Generator {
                 &mut start_rng,
             ) {
                 landmass.after_starts(self, &tiles, &mut start_rng);
+                // After the starts, so the variant changes no start site.
+                if terrain_properties.is_some() {
+                    place_bonus_grassland(&mut tiles, &mut rng);
+                }
                 return GeneratedMap {
                     seed: game_seed,
                     map_seed: current_map_seed,

@@ -850,7 +850,7 @@ fn byte_stability_campaign() -> Simulation {
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
 const GOLDEN_SAVE_LEN: usize = 178_432;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x2a0a_1d11_7204_dd8f;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x2991_5bdc_a9f0_8c7d;
 
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
