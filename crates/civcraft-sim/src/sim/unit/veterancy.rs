@@ -206,7 +206,13 @@ impl Simulation {
         let Some(index) = self.unit_index_by_id(id) else {
             return;
         };
-        self.units[index].set_veteran_level(promoted_level);
+        let promoted = &mut self.units[index];
+        let max_hp_before = promoted.max_hit_points();
+        promoted.set_veteran_level(promoted_level);
+        // The new rank's extra health block arrives filled, as the combat
+        // playback contract in presentation.rs expects (a promotion adds
+        // exactly the new rank's HP to the surviving unit).
+        promoted.hp += (promoted.max_hit_points() - max_hp_before).max(0);
         // Name the promotion after the Civ III rank the unit panel shows
         // (`rank_name`), so the event and the panel agree.
         let promoted_name = crate::sim::unit_rules::experience_rank(self.units[index].veteran).name;
@@ -353,8 +359,8 @@ mod tests {
     /// AD-1 regression: a battlefield promotion moves the unit to "the next
     /// level" and the rank sets its health-bar blocks (Conquests Civilopedia
     /// `#GCON_Experience`, Civilopedia.txt lines 1450-1458 and 1470-1472), so
-    /// the displayed rank and max HP follow the promotion. Current HP is
-    /// unchanged.
+    /// the displayed rank and max HP follow the promotion. The new health
+    /// block arrives filled (the presentation.rs combat playback contract).
     #[test]
     fn a_real_combat_promotes_both_survivors_and_their_native_hp_rank() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -381,8 +387,8 @@ mod tests {
             attacker.max_hit_points(),
             original_attacker.max_hit_points() + 1
         );
-        assert_eq!(attacker.hp, original_attacker.hp);
-        assert_eq!(defender.hp, original_defender.hp);
+        assert_eq!(attacker.hp, original_attacker.hp + 1);
+        assert_eq!(defender.hp, original_defender.hp + 1);
         assert!(
             game.events
                 .iter()
