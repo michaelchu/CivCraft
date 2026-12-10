@@ -148,6 +148,7 @@ impl Simulation {
                 || super::cities::observations::ProductionRushed {
                     item: city.production.name().into(),
                     gold: cost,
+                    citizens: 0,
                 },
             );
             let message = format!(
@@ -181,6 +182,7 @@ impl Simulation {
             || super::cities::observations::ProductionRushed {
                 item: city.production.name().into(),
                 gold: 0,
+                citizens,
             },
         );
         let message = format!(
