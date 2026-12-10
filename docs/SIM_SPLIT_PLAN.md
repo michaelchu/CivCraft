@@ -91,10 +91,14 @@ order differs by seed.
    allow(dead_code))]` in `lib.rs` go, since the desktop-only code leaves core (C2 tail).
    Consumers keep `civcraft_sim::client` and `::review` as re-exports.
 4. **Group the narrow fields into owned sub-states, only where it pays.** The candidates
-   are unchanged (`Campaign`: world_seed, map_seed, civilization_count, game_rules;
-   `Calendar`: turn, year, year_0_hack, game_over, game_result; `HumanSide`;
-   `Presentation`; `WorldEvents`), following `caches::QueryCaches` / `ai::AiState`. This is
-   cosmetic for coupling: the eight "everywhere" fields stay. Do a group only if it removes
+   are `Campaign` (world_seed, map_seed, civilization_count, game_rules), `Calendar`
+   (year, year_0_hack, game_over, game_result), `HumanSide`, `Presentation` (visual_events,
+   notifications only) and `WorldEvents`, following `caches::QueryCaches` / `ai::AiState`. This is
+   cosmetic for coupling: the eight "everywhere" fields stay. Two corrections from review:
+   `recon_revealed_tiles` is gameplay visibility state (written by `aviation.rs`, read by
+   `observed_map.rs`, cleared in `advance_turn_clock`), so it goes with `observed_map` and
+   `visibility_refresh`, not `Presentation`; and `turn` is not a narrow field (66 files),
+   so it is its own commit, after routing reads through a `turn()` accessor. Do a group only if it removes
    a real cross-module dependency or step 5 needs it; skip the rest. Needs the step 0 byte
    test; one commit per group.
 5. **Make the AI boundary explicit inside the crate.** No new crate yet.
@@ -106,17 +110,35 @@ order differs by seed.
      small `pub(in crate::sim)` API), so the turn → AI call is one seam, not many.
    - Where the AI calls rule code, list the exact methods it needs; that list is the
      future public API (blocker 4). No blanket `pub`.
-   A read-only `WorldView<'_>` is optional and only worth it if the clone sites go away.
+   Use two patterns, because the AI is two different kinds of code:
+   - **Pure advisors** (production, research, government, governor layout, spending): take
+     a read-only `&WorldView` and return a typed decision. These fit a view cleanly.
+   - **Imperative drivers** (unit, worker, offense, settlement, exploration loops): one
+     unit's move immediately changes tiles, visibility, units, `AiState`, caches and RNG,
+     and the next unit plans against that. A batched action sink would change behavior or
+     RNG order. They take a `&mut` rule-execution façade (read-only queries plus immediate
+     rule methods, like `Drive` for scenarios) and `&mut AiState`.
+   A `WorldView` for the first group is optional and only worth it if the clone sites go
+   away.
 6. **`civcraft-ai` crate, only if step 0 shows a payoff and step 5 is done.**
-   - The AI crate depends on core; core owns `Simulation`, `AiState` storage and the turn
-     pipeline and calls the AI through the step 5 hook; a thin composing crate (or the
-     existing `civcraft-sim` name as a re-exporting façade) injects the real AI, so
-     consumers do not change.
+   - The AI crate depends on core, so the turn → AI calls cannot be direct. Choose one:
+     (a) a thin top-level `civcraft-sim` crate above both core and `civcraft-ai` owns the
+     turn pipeline and `save`; or (b) core defines an `AiDriver` trait, calls it from
+     `turn.rs`, and a composing crate injects the real implementation. Either way the
+     persistent AI data core and its saves depend on stays in core: `AiState`, the
+     `SavedAi` fields in `save/schema.rs` (war plans, settlement targets, ferries,
+     government cache, guard targets), and the policy data core rules read
+     (`ai_strategy`/`ai_traits` are used by `diplomacy/trade_policy.rs`, and core calls
+     `reconcile_city_workers` and `refresh_city_governors` from `cities/production.rs`).
+     The `civcraft-sim` name stays as a re-exporting façade so consumers do not change.
    - AI tests move with the AI crate; shared fixtures come from a public, `#[doc(hidden)]`
      module in core (no Cargo feature).
-   - Likely owned by the AI crate: `ai/`, `advisors/`, `ai_*`, `government/advisor*`,
-     diplomacy AI. The AI-driven unit work (offense, guards, exploration, workers, leaders)
-     is entangled with movement rules; decide per module, do not move it by default.
+   - Scope decides whether it is worth it. `ai/` + `advisors/` alone are about 12–14k
+     lines (about 11%); with the AI-driven unit work (offense, workers, settlement,
+     exploration, guards, ferries, leaders, governors) the AI side is about 22–25% of the
+     sim. The extra modules are entangled with movement and pathfinding rules, so move each
+     one only after step 5 shows its calls into core are a small, listed API; the step 0
+     timings say whether the smaller crate is still worth it.
 
 ## Risks
 
