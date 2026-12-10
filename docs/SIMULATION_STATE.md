@@ -5,10 +5,15 @@ cache extraction is incremental, with each owner defining its keys and lifetime.
 
 ## Query caches
 
-`sim/caches::QueryCaches` owns reconstructible query memoizations. Its storage is
-private. Simulation systems use typed lookups rather than borrowing the cache maps.
-Research and movement cache implementations are private children of their rule
-modules; only those modules can insert the corresponding computed results.
+Reconstructible query memoizations live with their owners. Their storage is
+private, and simulation systems use typed lookups rather than borrowing the cache
+maps. `state/caches::QueryCaches` (the `Simulation::caches` field) holds only the
+entity row indexes. The research cache is a private child of
+`science/research`, held in the `Simulation::research_cache` field, so only that
+module can insert computed results. The movement cache
+(`pf_actions::MovementCache`) is a zero-sized handle to process-wide static
+tables; it stores nothing per campaign. `Simulation::clear_query_caches` clears
+the per-campaign stores.
 
 | Cache | Validity and invalidation |
 | --- | --- |
@@ -262,8 +267,9 @@ must match a `BACK_EDGES` entry that says why. Each entry is a debt item:
 removing the edge makes the entry stale, and a stale entry fails the test, so
 the table only shrinks. A new folder fails until it is given a rank. The same
 file keeps `GLOB_GROUPS`, the group files that still glob the sim namespace
-with `use super::*;`. `state`, `unit`, `military`, `science` and `finance` no longer do, so the
-compiler makes their modules spell `crate::sim::NAME`; leaves never glob.
+with `use super::*;`. It is empty: no group globs the sim namespace, so the
+compiler makes every module name a sibling as `super::sibling` and anything
+else as `crate::sim::NAME`; leaves never glob.
 
 The limit: the scan sees named paths only. Most coupling between folders goes
 through `Simulation` methods and fields (`self.ai.*`, `ai_goto_unit`,
