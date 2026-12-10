@@ -1,7 +1,15 @@
 # Splitting the `sim` module and `Simulation` struct (plan)
 
-Measured on 2026-12-09 (main 1d67b416 plus the façade and accessor commits): `Simulation` has 44
-fields. Non-test files touching each field (via `self.`/`game.`/`sim.`):
+Reviewed 2026-12-09 against `main` bc418643. The first version of this plan (measured at
+1d67b416) ended in "`civcraft-sim-core` + `civcraft-ai`". The review below found four
+blockers in that last step, a cheaper first crate cut, and a missing payoff check, so the
+order of steps changed. Step numbers in `ARCHITECTURE_EVALUATION.md` (A1 "steps 2–5", A2,
+D9) refer to the **old** numbering; the table at the end maps them.
+
+## Measurements
+
+`Simulation` has 44 fields (`sim.rs`, 809 lines). Non-test files touching each field (via
+`self.`/`game.`/`sim.`), measured at 1d67b416:
 
 | reach | fields |
 | --- | --- |
@@ -9,43 +17,121 @@ fields. Non-test files touching each field (via `self.`/`game.`/`sim.`):
 | broad (10–42) | diplomacy 42, civilization_count 25, goto_orders 24, list_order 16, year 14, space_race 13, nation_scores 13, game_over 13, game_rules 12, city_records 11, religion 10, completed_wonders 10 |
 | narrow (≤9) | random, notifications, ids, governors, observed_map, visual_events, trade_routes, global_advances, visibility_refresh, conquests, caches, year_0_hack, world_seed, volcanoes, recon_revealed_tiles, outbreaks, climate, human_build_preferences, government_adoptions, game_result, founder_phase, built_units_for_human, map_seed |
 
-So a crate split is not the next step: the "world" (players/cities/units/tiles/map)
-is read by nearly every rule and AI module, and AI (`ai`, advisors, 7.5k + 4.8k LOC)
-mutates the same state the rules do. The split has to go through owned sub-states
-first, then module groups, and only then crates.
+Code sizes (lines, main bc418643; the sim crate is about 114k with about 28k of that test code):
 
-## Steps (each one behavior-neutral, checked by the seed-42 60-turn report)
+| area | lines |
+| --- | --- |
+| `ai/` 4.8k + `advisors/` 7.6k (the old plan had these two swapped) | 12.4k |
+| `ai_*.rs` (economy, strategy, memory, traits) | 0.6k |
+| `government/advisor*` + diplomacy AI (needs, war planning, trade policy, attitude) | 3.1k |
+| AI-driven unit work: offense, guards, exploration, settlement(+ferries), workers, leaders | 8.2k |
+| **everything an "AI crate" could plausibly own** | **about 24k (21%)** |
+| client layer: `client_api`, `client`, `client_views/`, `ui_review/`, `review`, `presentation/views` | 5.7k |
 
-1. **Done — root cleanup.** `sim.rs` holds only module wiring, the struct, its
-   constructor and accessors; the combat-odds helpers and start-shuffle RNG helpers
-   moved to `combat_rules` and `random_state` (re-imported, callers unchanged).
-2. **Group the narrow fields into owned sub-states**, following the existing
-   `caches::QueryCaches` / `ai::AiState` pattern (private storage, typed methods):
-   - `Campaign` setup: world_seed, map_seed, civilization_count, game_rules (C5 made
-     these accessor-only outside sim; ~40 internal refs).
-   - `Calendar`/outcome: turn, year, year_0_hack, game_over, game_result.
-   - `HumanSide`: human_build_preferences, built_units_for_human, governors.
-   - `Presentation`: visual_events, notifications, recon_revealed_tiles.
-   - `WorldEvents`: volcanoes, climate, outbreaks, conquests.
-   Each is one commit; the save schema already maps fields explicitly
-   (`save/schema.rs`), so field moves must keep encoded bytes identical (add a
-   save round-trip byte test before the first move).
-3. **Directory grouping without visibility changes.** Move the ~104 flat `sim/*.rs`
-   files under subsystem folders (`world/`, `rules/{movement,combat,cities,economy,
-   research,diplomacy,religion}`, `ai/{advisors,strategy,…}`, `presentation/`,
-   `client/` = client_api + client_views, `io/` = save + trace + observation).
-   Use `#[path]`-free real moves plus `pub(in crate::sim)` where a module now sits
-   one level deeper. Do it one folder per commit so rebases stay mechanical.
-4. **Cut the AI off from raw state.** Give advisors/AI a read-only `WorldView<'_>`
-   (players, cities, units, tiles, map) plus an explicit action sink, the same way
-   `ClientSimulation` and `Drive` already bound the client and scenarios. Count
-   `self.<field> =` writes in `ai*`/`advisors` first; move writes behind rule methods.
-5. **Then crates.** Once AI only sees `WorldView` + actions: `civcraft-sim-core`
-   (model, rules, turn, save) and `civcraft-ai` (ai, advisors, governors' planning),
-   with `client_views`/`ui_review` either staying behind the `client`/`review` façades
-   or moving to a `civcraft-sim-client` crate. The façade modules from A2 become the
-   crates' public APIs, so consumers do not change.
+The AI reads the world everywhere but writes it rarely: in `ai/` + `advisors/` only 52 of
+201 `self` methods take `&mut self`, and there are about 35 direct writes to
+`players`/`cities`/`units`/`diplomacy` (none to `tiles` or `goto_orders`).
 
-Risks: random-stream order (any reordering of rule calls changes reports — keep
-moves textual), save byte layout (step 2), and parallel branches touching sim.rs
-(do steps 2–3 when few other branches are open).
+## Why the old step 5 (`civcraft-sim-core` + `civcraft-ai`) does not work as written
+
+1. **Dependency cycle.** `turn.rs` calls the AI directly (`run_ai_worker_phase`,
+   `run_ai_player_planning`, `share_ai_threat_routes`, `self.ai.*`). A crate cannot depend
+   on a crate that depends on it. Either the turn pipeline moves to the top crate, or core
+   exposes a hook trait that the AI crate implements and a composing crate injects.
+2. **AI state lives inside `Simulation`** (`self.ai: AiState`, also in the save schema,
+   `save/schema.rs`). Core must keep owning (or be generic over) AI state, or saves break.
+3. **The AI clones the whole `Simulation` to try moves** (`ai/hunter.rs` ×3,
+   `advisors/advisor_research.rs`, `advisors/advisor_production.rs` ×2). A read-only
+   `WorldView` plus action sink cannot express "apply this to a copy and look". The AI
+   needs `Clone` and full mutation access on the core type for those previews, or each
+   preview needs a purpose-built what-if API in core.
+4. **Visibility.** The crate has 643 `pub(in crate::sim)` and 218 `pub(crate)` items.
+   Anything the AI calls across a crate boundary must become `pub`, undoing the C2
+   narrowing (220 names in Batch 4) unless the boundary is a deliberate, listed API.
+   Tests: about 28k lines of sim tests reach internals, and the `test-support` features were
+   removed in `ac39c134`, so AI tests need public (hidden) fixtures from core.
+
+Payoff is also modest: even a perfect cut leaves core at about 90k lines. The win is that an
+AI edit would not rebuild core and the two crates would compile in parallel. That has to be
+measured (step 0) before paying for blockers 1–4.
+
+## Steps (each one behavior-neutral)
+
+**Acceptance for every step:** `cargo fmt --all -- --check`; `cargo clippy --workspace
+--all-targets -- -D warnings`; headless clippy (`--no-default-features --features scenarios
+--bin headless_sim --bin report_read`, the configuration that broke once); `cargo test
+--workspace --all-targets` and `--doc`; and a release `headless_sim` lean report at seeds 42,
+7 and 99 (60 turns) plus `army-combat`, `air-warfare` and `nuclear-warfare`, identical to the
+pre-step reports except file names and elapsed times. One seed is not enough: random-stream
+order differs by seed.
+
+0. **Baseline and payoff check (before any move).**
+   - Save the reference reports above from a clean `main` build; add a save round-trip
+     **byte** test (`save/tests.rs` has semantic round trips, not byte identity) so field
+     moves are provably layout-neutral.
+   - Run `cargo build --timings` and a touch-one-file rebuild of `civcraft-sim`. If sim
+     is not on the critical path or an incremental edit is already fast, drop step 6 and keep
+     the rest as maintainability work. Record the numbers here.
+1. **Done: root cleanup.** `sim.rs` holds only module wiring, the struct, its constructor
+   and accessors; the combat-odds and start-shuffle RNG helpers moved to `combat_rules` and
+   `random_state`.
+2. **Directory grouping, no visibility changes** (was step 3; now first because it is
+   purely mechanical and branches are few). Move the ~104 flat `sim/*.rs` files under
+   subsystem folders: `world/`, `rules/{movement,combat,cities,economy,research,diplomacy,
+   religion}`, `ai/{advisors,strategy,…}`, `presentation/`, `client/` (client_api +
+   client_views + ui_review + review), `io/` (save + trace + observation). Real moves, no
+   `#[path]`; one folder per commit; `git mv` so history follows. Do it with no other sim
+   branch open (a move conflicts with every edit to the moved file).
+3. **Extract the client layer as `civcraft-sim-client`** (new first crate cut, was
+   "optionally later"). It is a leaf: `client_api`, `client`, `client_views/`, `ui_review/`,
+   `review` and `presentation/views` (5.7k lines) are referenced from core only by
+   `sim.rs`, `raze.rs`, `presentation.rs`, `review.rs` and a few test modules, and nothing in
+   core needs them back. It needs core to expose the read/command surface the façade
+   already defines. It also lets the crate-wide `#![cfg_attr(not(feature = "desktop"),
+   allow(dead_code))]` in `lib.rs` go, since the desktop-only code leaves core (C2 tail).
+   Consumers keep `civcraft_sim::client` and `::review` as re-exports.
+4. **Group the narrow fields into owned sub-states, only where it pays.** The candidates
+   are unchanged (`Campaign`: world_seed, map_seed, civilization_count, game_rules;
+   `Calendar`: turn, year, year_0_hack, game_over, game_result; `HumanSide`;
+   `Presentation`; `WorldEvents`), following `caches::QueryCaches` / `ai::AiState`. This is
+   cosmetic for coupling: the eight "everywhere" fields stay. Do a group only if it removes
+   a real cross-module dependency or step 5 needs it; skip the rest. Needs the step 0 byte
+   test; one commit per group.
+5. **Make the AI boundary explicit inside the crate.** No new crate yet.
+   - Move the ~35 direct AI writes to world state behind rule methods (count
+     `self.<field> =` / `.push` / `.insert` in `ai*`/`advisors` first, as step 0 data).
+   - Decide the preview pattern: keep `Simulation: Clone` for previews, or replace each
+     of the six clone sites with a what-if method. Record the choice.
+   - Give turn processing one narrow AI entry point (a trait or a single module with a
+     small `pub(in crate::sim)` API), so the turn → AI call is one seam, not many.
+   - Where the AI calls rule code, list the exact methods it needs; that list is the
+     future public API (blocker 4). No blanket `pub`.
+   A read-only `WorldView<'_>` is optional and only worth it if the clone sites go away.
+6. **`civcraft-ai` crate, only if step 0 shows a payoff and step 5 is done.**
+   - The AI crate depends on core; core owns `Simulation`, `AiState` storage and the turn
+     pipeline and calls the AI through the step 5 hook; a thin composing crate (or the
+     existing `civcraft-sim` name as a re-exporting façade) injects the real AI, so
+     consumers do not change.
+   - AI tests move with the AI crate; shared fixtures come from a public, `#[doc(hidden)]`
+     module in core (no Cargo feature).
+   - Likely owned by the AI crate: `ai/`, `advisors/`, `ai_*`, `government/advisor*`,
+     diplomacy AI. The AI-driven unit work (offense, guards, exploration, workers, leaders)
+     is entangled with movement rules; decide per module, do not move it by default.
+
+## Risks
+
+- Random-stream order: any reordering of rule calls changes reports. Keep moves textual.
+- Save byte layout (steps 4 and 6): add the byte test first.
+- Parallel branches: steps 2 and 3 conflict with any open sim work; do them back to back
+  with no other sim branch open, after pending cleanups (B2 and C1 tail) have merged.
+- Visibility creep (steps 3 and 6): every `pub(in crate::sim)` that becomes `pub` is a
+  deliberate API decision, not a find-and-replace.
+
+## Mapping from the old numbering
+
+| `ARCHITECTURE_EVALUATION.md` reference | old step | now |
+| --- | --- | --- |
+| A1 "steps 2–5" | 2 sub-states, 3 directories, 4 `WorldView`, 5 crates | 4 (optional), 2, 5, 6 |
+| A2 (flat directory sprawl) | 3 | 2 |
+| C1/C2 tail (`client_views`/`ui_review` in sim, `allow(dead_code)`) | "optional, later" | 3 |
+| D9 (`civcraft-sim` compile time) | 5 | 0 (measure), then 6 |
