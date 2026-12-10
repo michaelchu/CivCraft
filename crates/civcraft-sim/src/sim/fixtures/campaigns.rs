@@ -70,17 +70,18 @@ pub fn funding_campaign_fixture(game: &mut Simulation) {
 
 /// Late-game industrial contender missing only Space Flight and Superconductor,
 /// returning `(game, capital_city_id, frontier_city_id)`.
+///
+/// The Roman rival lacks the same two advances, so both nations start the
+/// space race level and the contender's larger industrial base decides it.
+/// A rival that already knew every advance began with a head start in the
+/// race and won it with two cities before the contender could research
+/// Superconductor.
 pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, CityId, CityId) {
     const CONTENDER: usize = 1;
     const MISSING: [Tech; 2] = [Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
 
     let known: Vec<_> = Tech::all()
-        .filter(|tech| tech.is_researchable_advance())
-        .collect();
-    let contender_known: Vec<_> = known
-        .iter()
-        .copied()
-        .filter(|tech| !MISSING.contains(tech))
+        .filter(|tech| tech.is_researchable_advance() && !MISSING.contains(tech))
         .collect();
     let mut game = WorldBuilder::ocean_campaign(
         map,
@@ -91,10 +92,14 @@ pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, CityId, CityId)
             },
             CivPreset {
                 id: "greece",
-                technologies: Some(&contender_known),
+                technologies: Some(&known),
             },
         ],
     );
+    // The staged war only pressures the contender's frontier. With two
+    // nations, an early capitulation (docs/VASSAL_STATES.md) would leave one
+    // independent civilization and end the race by conquest before any part.
+    game.game_rules.victories.conquest = false;
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(350, 1800);
     world.map_surface(TileSurface {

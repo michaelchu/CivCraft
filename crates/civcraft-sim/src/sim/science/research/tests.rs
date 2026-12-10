@@ -175,7 +175,9 @@ fn ruleset_tech_switch_forfeits_accumulated_bulbs_without_carryover() {
 }
 
 #[test]
-fn research_upkeep_applies_net_science_without_saved_project_carryover() {
+fn research_income_applies_gross_science_without_saved_project_carryover() {
+    // Civ III has no technology upkeep: every city that knows many advances
+    // still puts its whole science output into the current project.
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.players[HUMAN].known = Tech::all().collect();
@@ -183,27 +185,13 @@ fn research_upkeep_applies_net_science_without_saved_project_carryover() {
     game.players[HUMAN].researching_saved = Some(Tech::ALPHABET);
     game.players[HUMAN].research_saved = 40;
     game.players[HUMAN].research = 100;
-    let upkeep = game.technology_upkeep(HUMAN);
 
-    game.apply_research_upkeep(HUMAN, 20);
+    game.apply_research_income(HUMAN, 20);
 
     assert_eq!(game.players[HUMAN].research_saved, 0);
-    assert_eq!(game.players[HUMAN].research, 120 - upkeep);
+    assert_eq!(game.players[HUMAN].research, 120);
+    assert_eq!(game.players[HUMAN].last_science, 20);
     assert_eq!(game.players[HUMAN].researching_saved, None);
-}
-
-#[test]
-fn losing_a_technology_does_not_retarget_the_active_project() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[HUMAN].known = vec![Tech::ALPHABET];
-    game.players[HUMAN].research_goal = Tech::UNSET;
-    game.players[HUMAN].researching = Tech::BRONZE_WORKING;
-    game.players[HUMAN].research = 0;
-
-    game.apply_research_upkeep(HUMAN, -1);
-
-    assert!(!game.has_tech(HUMAN, Tech::ALPHABET));
-    assert_eq!(game.players[HUMAN].researching, Tech::BRONZE_WORKING);
 }
 
 #[test]
@@ -459,8 +447,7 @@ fn discovery_overflow_can_complete_the_next_goal_in_the_same_update() {
     game.players[1].researching = Tech::BRONZE_WORKING;
     game.players[1].research =
         game.target_cost(1, Tech::BRONZE_WORKING) + game.target_cost(1, Tech::ALPHABET) + 7;
-    let upkeep = game.technology_upkeep(1);
-    game.resolve_research_turn(1, upkeep);
+    game.resolve_research_turn(1, 0);
     assert!(game.has_tech(1, Tech::BRONZE_WORKING));
     assert!(game.has_tech(1, Tech::ALPHABET));
     assert_eq!(game.players[1].researching, Tech::FUTURE);
@@ -524,8 +511,8 @@ fn only_the_first_researcher_can_earn_a_scientific_leader() {
             sim.players[1].known.push(Tech::POTTERY);
         }
         if forgotten {
-            // Discovered earlier and since lost to technology upkeep: nobody
-            // knows it now, but it is not a world first.
+            // Discovered earlier and since lost: nobody knows it now, but
+            // it is not a world first.
             sim.global_advances.push(Tech::POTTERY);
         }
         sim.players[HUMAN].research_goal = Tech::POTTERY;
@@ -634,8 +621,7 @@ fn a_human_redirecting_overflow_after_a_discovery_keeps_every_bulb() {
     sim.players[HUMAN].research_goal = Tech::UNSET;
     sim.players[HUMAN].researching = Tech::POTTERY;
     sim.players[HUMAN].research = sim.target_cost(HUMAN, Tech::POTTERY) + 5;
-    let upkeep = sim.technology_upkeep(HUMAN);
-    sim.resolve_research_turn(HUMAN, upkeep);
+    sim.resolve_research_turn(HUMAN, 0);
     assert!(sim.has_tech(HUMAN, Tech::POTTERY));
     let overflow = sim.players[HUMAN].research;
     let other = [Tech::ALPHABET, Tech::BRONZE_WORKING]

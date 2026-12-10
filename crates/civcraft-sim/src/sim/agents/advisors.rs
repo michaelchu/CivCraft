@@ -4,6 +4,7 @@ use crate::sim::CityId;
 mod advisor_buildings;
 mod advisor_defenders;
 mod advisor_gold;
+mod advisor_pop_rush;
 mod advisor_production;
 mod advisor_research;
 mod advisor_threats;

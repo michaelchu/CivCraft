@@ -15,7 +15,6 @@ pub enum TechnologySource {
     FreeAdvance,
     FirstDiscoveryBonus,
     CivilWar,
-    Upkeep,
     TransferLoss,
     #[cfg(test)]
     Unspecified,
@@ -43,9 +42,7 @@ impl trace::Payload for TechnologyChange {
 #[derive(Clone, Debug, Serialize)]
 pub struct ScienceOutput {
     pub turn: i32,
-    pub gross: i32,
-    pub upkeep: i32,
-    pub net: i32,
+    pub science: i32,
 }
 #[derive(Clone, Default, Serialize)]
 pub struct ResearchTotals {
@@ -181,23 +178,9 @@ impl trace::Collector {
             || change,
         );
     }
-    pub(in crate::sim) fn research_output(
-        &mut self,
-        owner: usize,
-        turn: i32,
-        gross: i32,
-        upkeep: i32,
-    ) {
+    pub(in crate::sim) fn research_output(&mut self, owner: usize, turn: i32, science: i32) {
         if let Some(ledger) = &mut self.research {
-            ledger.output.insert(
-                owner,
-                ScienceOutput {
-                    turn,
-                    gross,
-                    upkeep,
-                    net: gross - upkeep,
-                },
-            );
+            ledger.output.insert(owner, ScienceOutput { turn, science });
         }
     }
     pub fn clear_research_changes(&mut self) {
@@ -337,7 +320,7 @@ mod tests {
         g
     }
     #[test]
-    fn research_trade_and_same_interval_loss_survive_disabled_or_overflowed_events() {
+    fn research_and_trade_survive_disabled_or_overflowed_events() {
         let mut g = game();
         g.players[0].researching = Tech::POTTERY;
         g.trace = trace::Collector::enabled(BTreeSet::from(["*".into()]), 1);
@@ -345,17 +328,12 @@ mod tests {
         let cost = g.target_cost(0, Tech::POTTERY);
         g.resolve_research_turn(0, cost);
         assert!(g.transfer_treaty_technology(0, 1, Tech::POTTERY));
-        // Force the normal upkeep-loss path after both acquisitions in this interval.
-        g.players[0].researching = Tech::BRONZE_WORKING;
-        g.players[0].research = 0;
-        g.apply_research_upkeep(0, -1);
         g.reconcile_research_observation();
         let s = g.observe_research();
         assert!(s.complete_since_start);
         for (owner, action, source) in [
             (0, TechnologyAction::Acquired, TechnologySource::Research),
             (1, TechnologyAction::Acquired, TechnologySource::Trade),
-            (0, TechnologyAction::Lost, TechnologySource::Upkeep),
         ] {
             assert!(
                 s.changes.iter().any(|c| c.owner == owner
@@ -367,15 +345,12 @@ mod tests {
             );
         }
         assert!(g.trace.dropped() > 0);
-        assert!(s.civilizations[0].known_technology_ids.is_empty());
-        assert!(
-            s.civilizations[1]
-                .known_technology_ids
-                .contains(&Tech::POTTERY.0)
-        );
+        for civilization in &s.civilizations[..2] {
+            assert!(civilization.known_technology_ids.contains(&Tech::POTTERY.0));
+        }
         let science = s.civilizations[0].science_output.as_ref().unwrap();
-        assert_eq!(science.net, science.gross - science.upkeep);
-        assert_eq!(science.net, g.players[0].last_science);
+        assert_eq!(science.science, cost);
+        assert_eq!(science.science, g.players[0].last_science);
         let before = g.encode_campaign().unwrap();
         let _ = g.observe_research();
         assert_eq!(before, g.encode_campaign().unwrap());

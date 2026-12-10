@@ -35,7 +35,7 @@ pub(super) const CONTROL: Scenario = Scenario::new(
 
 pub(super) const FOOD_SHOCK: Scenario = Scenario::new(
     "city-governor-food-shock",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -45,7 +45,7 @@ pub(super) const FOOD_SHOCK: Scenario = Scenario::new(
 .turns(1);
 pub(super) const FOOD_SHOCK_CONTROL: Scenario = Scenario::new(
     "city-governor-food-shock-control",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -56,7 +56,7 @@ pub(super) const FOOD_SHOCK_CONTROL: Scenario = Scenario::new(
 
 pub(super) const UNREST_SHOCK: Scenario = Scenario::new(
     "city-governor-unrest-shock",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -66,7 +66,7 @@ pub(super) const UNREST_SHOCK: Scenario = Scenario::new(
 .turns(1);
 pub(super) const UNREST_SHOCK_CONTROL: Scenario = Scenario::new(
     "city-governor-unrest-shock-control",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -97,11 +97,14 @@ fn unrest_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn Scena
             }
         }
     }
-    let city = world.city(HUMAN, (8, 8), 5);
+    // Size 3 at Regent: two content citizens (conquests.biq DIFF), so three
+    // workers riot, and one entertainer keeps order at zero food. A larger
+    // Despotism city on bare grassland cannot do both.
+    let city = world.city(HUMAN, (8, 8), 3);
     world.city(HUMAN, (18, 8), 1);
     world.city(1, (25, 22), 1);
     world.finish();
-    WorldBuilder::new(&mut game).city_workers(city, 4);
+    WorldBuilder::new(&mut game).city_workers(city, 3);
     audit(game, governed, None, Some(city))
 }
 
@@ -127,7 +130,9 @@ fn food_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn Scenari
             }
         }
     }
-    let city = world.city(HUMAN, (8, 8), 4);
+    // Size 3 so the governor can hold order and feed the city (two workers,
+    // one entertainer); see `unrest_shock`.
+    let city = world.city(HUMAN, (8, 8), 3);
     let neighbor = world.city(HUMAN, (18, 8), 1);
     world.city(1, (25, 22), 1);
     world.finish();

@@ -441,8 +441,10 @@ fn setup_land_claims(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut world = WorldBuilder::new(&mut game);
     capitals(&mut world);
     let ids = [coast, island, unseen, seam, pole].map(|position| world.city(HUMAN, position, 3));
-    // The unseen-tile city starts one point short of its radius-3 expansion.
-    for (id, culture) in ids.into_iter().zip([100, 10, 99, 100, 100]) {
+    // The unseen-tile city starts at radius 1 and jumps straight to radius 3.
+    // Owned tiles reveal one ring beyond the border, so a one-step expansion
+    // only claims tiles already known; two steps reach past that ring.
+    for (id, culture) in ids.into_iter().zip([100, 10, 9, 100, 100]) {
         world.city_history(id, culture);
     }
     world.settle_borders();
@@ -495,7 +497,7 @@ fn shape_tiles(game: &Simulation, center: (i32, i32), radius: i32) -> Vec<(i32, 
 impl ScenarioRun for LandAudit {
     fn before_turn(&mut self, game: &mut Simulation, completed: u32) {
         if completed == 0 {
-            // Cross the threshold on the first turn: the new border claims
+            // Cross both thresholds on the first turn: the new border claims
             // tiles beyond the city's sight and reveals them to its owner.
             game.stage_city_culture(self.ids[2], 100);
         }
@@ -574,7 +576,7 @@ impl ScenarioRun for LandAudit {
                 name: "unseen_tiles_are_claimed_and_revealed",
                 passed: self.unknown_before && all_true(&self.unseen),
                 detail: format!(
-                    "The tile three steps out at {:?} was unknown before the expansion ({}); once culture reaches 100 every shape tile is claimed and known",
+                    "The tile three steps out at {:?} was unknown before the expansion ({}); once culture jumps from 9 to 100 (radius 1 to 3) every shape tile is claimed and known",
                     self.far_corner, self.unknown_before
                 ),
             },

@@ -1,14 +1,10 @@
-//! Complete research, treaty transfer and upkeep loss through engine operations.
+//! Complete research and treaty transfer through engine operations.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
 use crate::sim::drive::Drive;
 use crate::{
     rules::Tech,
-    sim::{
-        Simulation,
-        fixtures::WorldBuilder,
-        research_observation::{TechnologyAction, TechnologySource},
-    },
+    sim::{Simulation, fixtures::WorldBuilder, research_observation::TechnologySource},
 };
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "research-history",
@@ -31,11 +27,9 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         })
         .expect("fixture has a common available advance");
     WorldBuilder::new(game).research_project(0, tech, 0);
-    let science = game.target_cost(0, tech) + game.technology_upkeep(0);
+    let science = game.target_cost(0, tech);
     game.resolve_research_turn(0, science);
     let traded = game.transfer_treaty_technology(0, 1, tech);
-    WorldBuilder::new(game).research_progress(0, 0);
-    game.apply_research_upkeep(0, -1);
     game.reconcile_research_observation();
     let s = game.observe_research();
     checks.extend([
@@ -53,15 +47,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
                     c.owner == 1 && c.source == TechnologySource::Trade && c.other_owner == Some(0)
                 }),
             "Technology transfer is distinct from research".into(),
-        ),
-        (
-            "technology_lost",
-            s.changes.iter().any(|c| {
-                c.owner == 0
-                    && c.source == TechnologySource::Upkeep
-                    && c.action == TechnologyAction::Lost
-            }),
-            "Negative science uses the engine's upkeep-driven technology loss".into(),
         ),
         (
             "research_history_complete",

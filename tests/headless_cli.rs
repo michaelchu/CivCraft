@@ -428,7 +428,7 @@ fn research_snapshots_have_compact_ids_and_survive_disabled_events() {
         .assert()
         .success();
     let output = read_report(&report);
-    assert_eq!(output["summary"]["scenario_checks_passed"], 4);
+    assert_eq!(output["summary"]["scenario_checks_passed"], 3);
     assert!(
         output["technology_catalog"]
             .as_array()

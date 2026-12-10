@@ -9,7 +9,7 @@
 pub use super::{
     BARBARIANS, City, CityGovernor, CityId, Command, FaithPolicy, Government, GovernorSettings,
     HUMAN, MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer, Unit, UnitId,
-    UnitKind, UnitOrder, UnitState, lifecycle, military_observation, observation,
+    UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation, observation,
     research_observation, trace,
 };
 

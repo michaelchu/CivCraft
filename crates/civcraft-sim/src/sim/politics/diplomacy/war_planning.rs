@@ -15,6 +15,11 @@ use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use std::collections::{HashMap, HashSet};
 
 const BEHAVIOR_READINESS_TIMEOUT: u16 = 4;
+/// Capture chance a coordinated land offensive waits for before declaring.
+const READY_CAPTURE_CHANCE: f64 = 0.70;
+/// Once the AI's unit cap stops the muster growing, a staged force that is
+/// better than even goes ahead instead of waiting for a force it cannot build.
+const SATURATED_CAPTURE_CHANCE: f64 = 0.50;
 
 impl WarReason {
     fn requires_readiness(self) -> bool {
@@ -480,18 +485,32 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn war_force_ready(&self, owner: usize, objective: WarObjective) -> bool {
+        self.war_force_capture_chance(owner, objective) >= READY_CAPTURE_CHANCE
+    }
+
+    /// Whether a force short of `war_force_ready` should still go: the unit
+    /// cap (`ai_unit_upkeep_constrained`) keeps the muster from growing, so
+    /// waiting cannot raise the odds, and the staged force is better than even.
+    fn war_force_saturated(&self, owner: usize, objective: WarObjective) -> bool {
+        self.ai_unit_upkeep_constrained(owner)
+            && self.war_force_capture_chance(owner, objective) >= SATURATED_CAPTURE_CHANCE
+    }
+
+    /// Estimated chance that the troops staged for `objective` take its city,
+    /// or 0 when the muster city is unguarded or fewer than two have staged.
+    fn war_force_capture_chance(&self, owner: usize, objective: WarObjective) -> f64 {
         let Some(city) = self.city_by_id(objective.city) else {
-            return false;
+            return 0.0;
         };
         let Some(home) = self.city_by_id(objective.muster_city) else {
-            return false;
+            return 0.0;
         };
         if !self.war_muster_has_garrison(home) {
-            return false;
+            return 0.0;
         }
         let troops = self.staged_objective_troops(owner, objective);
         if troops.len() < 2 {
-            return false;
+            return 0.0;
         }
         // Cities conceal their garrison. Estimate that garrison separately
         // from troops that can visibly reinforce it from surrounding tiles.
@@ -525,7 +544,7 @@ impl Simulation {
                     && self.unit_visible_to(owner, unit)
             }));
         }
-        self.assault_capture_chance_against(city, &troops, &defenders) >= 0.70
+        self.assault_capture_chance_against(city, &troops, &defenders)
     }
 
     pub(super) fn map_size_factor(&self) -> i32 {
@@ -838,7 +857,10 @@ impl Simulation {
                             {
                                 "other_strategic_commitment"
                             }
-                            Some(objective) if !self.war_force_ready(owner, objective) => {
+                            Some(objective)
+                                if !self.war_force_ready(owner, objective)
+                                    && !self.war_force_saturated(owner, objective) =>
+                            {
                                 "assembling_force"
                             }
                             Some(_) => {

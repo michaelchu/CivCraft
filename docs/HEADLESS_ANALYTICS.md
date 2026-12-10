@@ -147,16 +147,14 @@ world.finish();
 The builder also supports `government(owner, government)` for an unlocked
 starting government, `embassy(holder, host)` and
 `shared_vision(giver, receiver)` for directional access between contacted
-civilizations, and `trade_route(from_city_id, to_city_id, goods)` for an
-established route. Set governments, cities, and diplomacy before adding
-routes. Routes must be legal for their goods, endpoints, and current pact,
-and both cities must have a free route slot. Presetting a route does not pay
-a delivery bonus. Normal AI and route rules apply after setup.
+civilizations. CivCraft has no per-city trade routes (Civ III trades over
+connected networks instead), so the remaining `trade_route` builder only
+feeds the disabled Freeciv route code: the next turn clears its record and
+it pays nothing.
 
-Run `--scenario campaign-state-presets --seed 42 --turns 2` to see the four
+Run `--scenario campaign-state-presets --seed 42 --turns 2` to see the
 presets in action. The check verifies the starting governments at setup and
-tracks diplomatic access, live sight of a remote capital, and route income
-at both endpoints over two campaign turns. The report also shows later
+tracks diplomatic access over two campaign turns. The report also shows later
 government changes made by the AI.
 
 Use `world.tile(position, TilePreset::new(terrain, base_terrain))` to lay out
@@ -166,10 +164,12 @@ and the builder rebuilds reciprocal river edges when the map changes.
 `world.city_improvement(city_id, building)` places a regular improvement that
 satisfies the city's normal construction requirements.
 
-Run `--scenario harbor-trade-route --seed 42 --turns 1` to check that two
-coastal cities with harbors start without a trade route and establish one
-during normal turn processing. A third coastal city without a harbor serves
-as a control. The report shows the route's goods and income at both ports.
+Run `--scenario harbor-trade-route --seed 42 --turns 1` to check Civ III
+domestic trade over Harbors (Conquests Civilopedia `GCON_Trade`): England's
+two Harbor cities, with Astronomy to cross Sea, share the Wine on one port's
+tile before and after a normal turn, while its coastal city without a Harbor
+does not. Germany's identical ports, without Astronomy, stay apart. No
+per-city trade route forms and none pays income.
 The building catalog marks Harbor as infrastructure so the AI accounts for
 its trade network role before deciding which improvements to sell.
 
@@ -254,15 +254,16 @@ done
 ```
 
 To test recovery directly, run `city-governor-food-shock` and
-`city-governor-food-shock-control` for one turn. Both start with the capital
-working tiles that have just lost their food yields. Replacement tiles
+`city-governor-food-shock-control` for one turn. Both start with the size-three
+capital working tiles that have just lost their food yields. Replacement tiles
 remain available. The governed arm must apply nonnegative food in the
 first city turn, and the control must apply a deficit. This checks the
 actual city result after reassignment.
 
 To test unrest handling, run `city-governor-unrest-shock` and
 `city-governor-unrest-shock-control` with the same seed for one turn. Both
-start with two size-five human cities on grassland. The report records whether
+start with a size-three human city working three grassland tiles (its two
+Regent content citizens cannot hold three workers) and a size-one neighbour. The report records whether
 the target city forecasts disorder before turn processing and whether any city
 enters disorder after processing. The governed case must start with a disorder
 risk and finish without disorder; the control must exhibit disorder. This
@@ -791,19 +792,18 @@ The default `research` provider records each civilization's sorted
 `goal_technology_id`, current `progress`/`cost`, and `science_rate_percent`.
 Resolve technology IDs using the report's single `technology_catalog` (ID, name,
 era and prerequisites). Names and prerequisites are not repeated in every snapshot.
-Unset targets/goals have null IDs; progress can be negative during a science deficit.
+Unset targets/goals have null IDs.
 Barbarians and unused civilization slots are excluded from the civilization rows.
 
-`science_output` records the last actual accounting phase: its turn, gross science,
-technology upkeep and net output. It is null before the first observed accounting
-phase. An inactive civilization can retain an older output record; inspect its turn.
-This records the upkeep actually charged, rather than recalculating it after new
-technologies have changed maintenance costs.
+`science_output` records the last actual accounting phase: its turn and the
+science it put into research. There is no technology upkeep (Civ III), so this is
+the whole gross output. It is null before the first observed accounting phase. An
+inactive civilization can retain an older output record; inspect its turn.
 
 `changes` contains acquisitions and losses since the previous snapshot, with turn,
 phase, technology ID, owner, source and other owner where applicable. Sources
 include `research`, `trade` (including treaty gifts), `espionage`, `conquest`,
-`village`, `free_advance`, `first_discovery_bonus`, `civil_war`, `upkeep` and
+`village`, `free_advance`, `first_discovery_bonus`, `civil_war` and
 `transfer_loss`. Test-fixture grants without a more specific source use `unspecified`.
 A technology gained and lost within one turn retains both records. Future Tech
 completions and losses count individually and also update `future_techs`.
@@ -824,8 +824,8 @@ jq '.summary.research.civilizations[] | {name, known_count, science_rate_percent
 jq -c '.changes[] | select(.provider == "research.changes") | .events[]' report.json.changes.jsonl
 ```
 
-Run `--scenario research-history --turns 1` to exercise actual research completion,
-treaty transfer and upkeep-driven loss with four regression checks. Select
+Run `--scenario research-history --turns 1` to exercise actual research completion
+and treaty transfer with three regression checks. Select
 `--snapshot-providers research` for research-only data, or exclude `research` to
 omit it and the shared catalog. The final-only `minimap` export is independent.
 
@@ -1089,8 +1089,9 @@ comparison. The scenario clones the initial campaign and changes the subject's
 civilization from Rome (Commercial/Militaristic) to Korea
 (Commercial/Scientific). Starting assets, opponents, and RNG state are shared.
 The report's `run.scenario.observations[].state` contains both campaigns' city
-queues, production completions, rush purchases, research, accepted technology
-trades, and border-war objectives. The scenario checks that Rome starts preparing
+queues, production completions, rush purchases (gold or, under Despotism's
+forced labor, population: each `production.rushed` payload carries `gold` and
+`citizens`), research, accepted technology trades, and border-war objectives. The scenario checks that Rome starts preparing
 before Korea in this matchup. Compare the other outcomes in the observations.
 Both campaigns are observed through the same turn, up to the requested turn
 limit or an earlier game-over in the Rome campaign.
@@ -1100,7 +1101,7 @@ The report's general analytics and sidecars describe the Rome campaign.
 
 `economy.funding_decision` records native advice and selected `[science, tax,
 luxury]` rates, the saved-rate income, reserve/target, concrete military purchase
-costs, required net income and the selected-rate forecast. Normal cash targets
+costs, required net income and the selected-rate income and science forecast. Normal cash targets
 refill over `StrategyCatalog`'s `reserve_refill_turns`; `upkeep_buffer_turns` keeps
 operating cash behind discretionary purchases and trade. Routine preparation
 purchases include the cash floor enforced by spending. Only eligible selected
@@ -1118,9 +1119,8 @@ spending retains its existing override. Later growth, production, citizen
 rearrangement, combat or discoveries can change actual accounting. `target_met`
 means the selected rates meet the current forecast, not that an unaffordable
 purchase can be bought immediately. A search that cannot improve income keeps
-the original rates. Refilling discretionary reserves cannot create research
-debt; imminent treasury default or urgent defense retains the ability to
-prioritize survival.
+the original rates. Research cannot fall into debt: there is no technology
+upkeep (Civ III).
 
 Lean compaction keeps changes in selected rates, reason or target satisfaction;
 verbose mode retains every collected decision and its financial inputs. Both

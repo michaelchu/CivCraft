@@ -186,6 +186,53 @@ fn hatred_prepares_war_and_stubbornness_expires_separately() {
     assert!(game.pact_refusal(1, HUMAN, Pact::Peace).is_none());
 }
 
+/// A readiness-gated war whose muster the AI unit cap has stopped growing
+/// goes ahead with a better-than-even staged force instead of waiting forever.
+#[test]
+fn a_capped_muster_declares_with_a_better_than_even_force() {
+    let mut game = war_planning_game();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.known_by.set(1, true);
+    }
+    game.spawn_unit(1, UnitKind::Spearman, 12, 24);
+    game.begin_ai_war_plan(1, HUMAN, 0, WarReason::Hatred);
+    game.advance_ai_war_plans_for(1);
+    assert!(!game.at_war(1, HUMAN));
+    let objective = game.coordinated_war_objective(1).unwrap();
+    let (x, y) = objective.staging;
+    let first = game.spawn_unit(1, UnitKind::Swordsman, x, y);
+    let second = game.spawn_unit(1, UnitKind::Swordsman, x, y);
+    // Wound the staged pair until the estimate is better than even but short
+    // of ready.
+    let mut hp = game.unit_by_id(first).unwrap().hp;
+    loop {
+        let chance = game.war_force_capture_chance(1, objective);
+        if chance < READY_CAPTURE_CHANCE {
+            assert!(chance >= SATURATED_CAPTURE_CHANCE, "chance {chance}");
+            break;
+        }
+        hp -= 1;
+        for id in [first, second] {
+            game.units.iter_mut().find(|unit| unit.id == id).unwrap().hp = hp;
+        }
+    }
+    assert!(!game.ai_unit_upkeep_constrained(1));
+    game.advance_ai_war_plans_for(1);
+    assert!(
+        !game.at_war(1, HUMAN),
+        "an uncapped muster keeps assembling"
+    );
+
+    // Fill the unit cap away from the staging tile.
+    while !game.ai_unit_upkeep_constrained(1) {
+        game.spawn_unit(1, UnitKind::Warrior, 12, 24);
+    }
+    assert!(!game.war_force_ready(1, objective));
+    game.advance_ai_war_plans_for(1);
+    assert!(game.at_war(1, HUMAN));
+}
+
 #[test]
 fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
     let mut game = war_planning_game();

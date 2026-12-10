@@ -8,9 +8,8 @@
 use super::{
     CalendarSettings, CaravanBonusStyle, CombatRulesetSettings, FreeTechnologyStyle,
     GoodsSelection, ResearchCostStyle, ResearchRulesetSettings, RevolutionType,
-    TechnologyLeakageStyle, TechnologyUpkeepStyle, TradeGoodRulesetRecord, TradeRevenueStyle,
-    TradeRouteBonus, TradeRouteCancellation, TradeRouteRulesetSettings, TradeRouteType,
-    TradeRouteTypeSettings,
+    TechnologyLeakageStyle, TradeGoodRulesetRecord, TradeRevenueStyle, TradeRouteBonus,
+    TradeRouteCancellation, TradeRouteRulesetSettings, TradeRouteType, TradeRouteTypeSettings,
 };
 use std::sync::OnceLock;
 
@@ -62,19 +61,14 @@ impl ResearchRulesetSettings {
         base_tech_cost: 10,
         min_tech_cost: 10,
         leakage_style: TechnologyLeakageStyle::Embassies,
-        upkeep_style: TechnologyUpkeepStyle::Cities,
-        upkeep_divider: 6000,
         free_technology_style: FreeTechnologyStyle::Cheapest,
         tech_steal_allow_holes: false,
         tech_trade_allow_holes: false,
         tech_trade_loss_allow_holes: false,
         tech_parasite_allow_holes: false,
-        tech_loss_allow_holes: false,
         sciencebox_percent: 100,
         tech_penalty_percent: 100,
         tech_leak_percent: 100,
-        tech_loss_forgiveness_percent: 0,
-        tech_loss_restore_percent: 50,
         tech_lost_recv_percent: 0,
         tech_lost_donor_percent: 0,
         diplomatic_bulb_cost_percent: 0,
@@ -220,8 +214,6 @@ mod tests {
         assert_eq!(settings.cost_style, ResearchCostStyle::Conquests);
         assert_eq!(settings.tech_penalty_percent, 100);
         assert_eq!((settings.base_tech_cost, settings.min_tech_cost), (10, 10));
-        assert_eq!(settings.upkeep_divider, 6000);
-        assert_eq!(settings.tech_loss_restore_percent, 50);
         assert_eq!(settings.revolution_type, RevolutionType::RandomQuick);
         assert_eq!(settings.revolution_length, 5);
         assert!(!settings.tech_trade_allow_holes);

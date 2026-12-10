@@ -464,6 +464,9 @@ impl Simulation {
             .gold_promised(owner)
             .min(self.players[owner].gold.max(0));
         self.with_gold_held(owner, held, |sim| sim.spend_ai_free_gold(owner, choices));
+        // Forced-labor governments cannot buy with gold; they hurry with
+        // population instead (custom policy, see advisor_pop_rush).
+        self.spend_ai_population(owner, choices);
     }
 
     fn spend_ai_free_gold(

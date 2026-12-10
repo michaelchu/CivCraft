@@ -582,127 +582,14 @@ impl Simulation {
         self.players[owner].research_saved = 0;
     }
 
-    pub fn technology_upkeep(&self, owner: usize) -> i32 {
-        let player = &self.players[owner];
-        let settings = campaign_research_settings();
-        let known_cost: i64 = player
-            .known
-            .iter()
-            .filter(|tech| tech.is_researchable_advance())
-            .map(|tech| {
-                let count = tech
-                    .linear_requirement_count()
-                    .expect("known C3 advance has a Freeciv requirement count");
-                (i64::from(settings.base_tech_cost) * i64::from(count))
-                    .max(i64::from(settings.min_tech_cost))
-            })
-            .sum();
-        let future = i64::from(player.future_techs);
-        let techs_researched = player
-            .known
-            .iter()
-            .filter(|tech| tech.is_researchable_advance())
-            .count() as i64
-            + future
-            + 1;
-        let future_cost = if future > 0 {
-            i64::from(settings.base_tech_cost)
-                * (future * (2 * techs_researched + future + 1) + 2 * techs_researched)
-                / 2
-        } else {
-            0
-        };
-        let cost_percent = self.player_effect(owner, EffectKind::TechCostPct);
-        let free = self.player_effect(owner, EffectKind::TechUpkeepFree);
-        let cities = match settings.upkeep_style {
-            crate::rules::engine_rules::TechnologyUpkeepStyle::Cities => {
-                self.cities
-                    .iter()
-                    .filter(|city| city.owner == owner)
-                    .count() as f64
-            }
-        };
-        let base = (known_cost + future_cost) as f64;
-        let upkeep = base
-            * (cost_percent as f64 / 100.0 + 1.0)
-            * (f64::from(settings.sciencebox_percent) / 100.0)
-            / f64::from(settings.upkeep_divider);
-        ((upkeep - free as f64).max(0.0) * cities) as i32
-    }
-
-    pub(in crate::sim) fn apply_research_upkeep(&mut self, owner: usize, income: i32) {
-        let upkeep = self.technology_upkeep(owner);
-        self.players[owner].last_science = income - upkeep;
-        self.trace.research_output(owner, self.turn, income, upkeep);
+    /// Civ III has no technology upkeep: a turn's gross science all goes to
+    /// the current advance.
+    pub(in crate::sim) fn apply_research_income(&mut self, owner: usize, income: i32) {
+        self.players[owner].last_science = income;
+        self.trace.research_output(owner, self.turn, income);
         self.players[owner].researching_saved = None;
         self.players[owner].research_saved = 0;
-        self.players[owner].research += income - upkeep;
-        let settings = campaign_research_settings();
-        let forgiveness = settings.tech_loss_forgiveness_percent;
-        let loss_threshold = -self
-            .target_cost(owner, self.players[owner].researching)
-            .saturating_mul(forgiveness)
-            / 100;
-        if self.players[owner].research >= 0
-            || forgiveness < 0
-            || self.players[owner].research >= loss_threshold
-        {
-            return;
-        }
-        let lost = if self.players[owner].future_techs > 0 {
-            Some(Tech::FUTURE)
-        } else {
-            let known = &self.players[owner].known;
-            let eligible: Vec<_> = Tech::all()
-                .filter(|tech| {
-                    known.contains(tech)
-                        && (settings.tech_loss_allow_holes
-                            || known.iter().all(|other| {
-                                !other.catalog_prerequisites().unwrap_or(&[]).contains(tech)
-                            }))
-                })
-                .collect();
-            if eligible.is_empty() {
-                None
-            } else {
-                Some(eligible[self.rand_below(eligible.len() as i32) as usize])
-            }
-        };
-        let Some(tech) = lost else {
-            return;
-        };
-        let restore_percent = campaign_research_settings().tech_loss_restore_percent;
-        if restore_percent < 0 {
-            self.players[owner].research = 0;
-        } else {
-            self.players[owner].research +=
-                self.technology_cost(owner, tech, true) * restore_percent / 100;
-        }
-        if tech == Tech::FUTURE {
-            self.players[owner].future_techs -= 1;
-        } else {
-            self.players[owner].known.retain(|&known| known != tech);
-        }
-        self.trace.technology_changed(
-            self.turn,
-            owner,
-            tech,
-            research_observation::TechnologyAction::Lost,
-            research_observation::TechnologySource::Upkeep,
-            None,
-        );
-        self.invalidate_stable_city_advice_for_owner(owner);
-        self.players[owner].researching_saved = None;
-        self.players[owner].research_saved = 0;
-        if self.is_viewer(owner) {
-            self.add_event(format!(
-                "Insufficient science to maintain {}. The technology was lost.",
-                tech.name()
-            ));
-        }
-        if tech != Tech::FUTURE {
-            self.handle_government_tech_loss(owner, tech);
-        }
+        self.players[owner].research += income;
     }
 
     pub(in crate::sim) fn grant_cheapest_advance(&mut self, owner: usize) {
@@ -997,8 +884,8 @@ impl Simulation {
 
     /// Whether researching `tech` now would be a world first: it is an actual
     /// advance that no nation knows and that was never discovered before
-    /// (`global_advances` is the history, so a technology that upkeep made its
-    /// last owner forget is not a world first). Judged before the discovery.
+    /// (`global_advances` is the history, so a technology its last owner
+    /// lost is not a world first). Judged before the discovery.
     pub(in crate::sim) fn is_world_first_discovery(&self, tech: Tech) -> bool {
         tech.is_researchable_advance()
             && !self.global_advances.contains(&tech)
@@ -1067,7 +954,7 @@ impl Simulation {
 
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
         self.apply_great_library(owner);
-        self.apply_research_upkeep(owner, science);
+        self.apply_research_income(owner, science);
         loop {
             let current = self.players[owner].researching;
             let cost = self.target_cost(owner, current);

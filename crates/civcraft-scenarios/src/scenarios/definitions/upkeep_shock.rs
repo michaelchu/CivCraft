@@ -44,23 +44,80 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     );
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(80, -1000);
+    // Irrigated, roaded grassland: every city is fed before and after the
+    // shock, so the AI city manager never trades food for order.
     world.map_surface(TileSurface {
         terrain: Some(Terrain::GrasslandShield),
         road: Some(true),
+        irrigation: Some(true),
         ..Default::default()
     });
+    // The revenue city sits on a river valley, so its trade (and its tax
+    // take under Marketplace and Bank) carries the empire.
+    for x in 4..=12 {
+        for y in 30..=38 {
+            world.tile_surface(
+                (x, y),
+                TileSurface {
+                    river: Some(true),
+                    ..Default::default()
+                },
+            );
+        }
+    }
     let front = (14, 22);
     let enemy = offset_native_by_map(front.0, front.1, 5, 0);
+    // AI cities start with two content citizens. Each city holds enough
+    // Make_Content buildings to stay orderly with every citizen working and
+    // without martial law, since the AI marches its garrisons out on turn 1.
+    // The capital and frontier carry more upkeep than their own tax covers,
+    // so the revenue city keeps the empire solvent and its loss forces a
+    // deficit; the capital's Library and University let research recover.
     let capital = world.city(OWNER, (7, 20), 5);
-    world.city_buildings(capital, &[Building::PALACE, Building::MARKETPLACE]);
+    world.city_buildings(
+        capital,
+        &[
+            Building::PALACE,
+            Building::MARKETPLACE,
+            Building::TEMPLE,
+            Building::LIBRARY,
+            Building::COLOSSEUM,
+            Building::UNIVERSITY,
+            Building::AQUEDUCT,
+            Building::GRANARY,
+            Building::COURTHOUSE,
+            Building::CATHEDRAL,
+        ],
+    );
     world.city_workers(capital, 5);
     let revenue = world.city(OWNER, (8, 34), 12);
     world.city_buildings(
         revenue,
-        &[Building::AQUEDUCT, Building::MARKETPLACE, Building::BANK],
+        &[
+            Building::AQUEDUCT,
+            Building::MARKETPLACE,
+            Building::BANK,
+            Building::TEMPLE,
+            Building::COLOSSEUM,
+            Building::CATHEDRAL,
+            Building::COURTHOUSE,
+            Building::POLICE_STATION,
+        ],
     );
     world.city_workers(revenue, 12);
     let frontier = world.city(OWNER, front, 4);
+    world.city_buildings(
+        frontier,
+        &[
+            Building::TEMPLE,
+            Building::COLOSSEUM,
+            Building::GRANARY,
+            Building::LIBRARY,
+            Building::COURTHOUSE,
+            Building::CATHEDRAL,
+            Building::UNIVERSITY,
+        ],
+    );
     world.city_workers(frontier, 4);
     let rival = world.city(HUMAN, enemy, 5);
     world.production_stock(rival, Production::Building(Building::COINAGE), 0);
@@ -78,7 +135,10 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     for _ in 0..4 {
         world.unit(OWNER, UnitKind::Pikeman, (8, 34));
     }
-    world.government_state(OWNER, Government::REPUBLIC);
+    // Communism is the AI's preferred government with these advances, so it
+    // does not revolt (and fall into Anarchy) mid-scenario, and it has no war
+    // weariness to erode order during the 25-turn war.
+    world.government_state(OWNER, Government::COMMUNISM);
     world.economy(OWNER, 50, [50, 50, 0]);
     world.diplomacy(OWNER, HUMAN, Pact::War, 1, [-10_000; 2]);
     world.mark_known(OWNER, enemy);
@@ -89,6 +149,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             revenue,
             frontier,
             shock: Default::default(),
+            pre_shock_science: Default::default(),
             baseline_science: Default::default(),
             deficit: Default::default(),
             lowest_post_shock_science: Default::default(),
@@ -105,6 +166,7 @@ struct Audit {
     revenue: CityId,
     frontier: CityId,
     shock: Option<(i32, i32, i32)>,
+    pre_shock_science: Vec<i32>,
     baseline_science: Option<i32>,
     deficit: Option<(u32, i32)>,
     lowest_post_shock_science: Option<i32>,
@@ -132,7 +194,14 @@ impl ScenarioRun for Audit {
             let before = game.ai_projected_income(OWNER);
             let gold = game.players()[OWNER].gold;
             game.remove_city_because(self.revenue, CityRemoval::Disaster, None);
-            self.shock = Some((before, game.ai_projected_income(OWNER), gold));
+            let after = game.ai_projected_income(OWNER);
+            self.shock = Some((before, after, gold));
+            // The loss itself can push the standing rates into deficit; the
+            // AI may rebalance within the same turn, before the end-of-turn
+            // observation below ever sees a negative projection.
+            if after < 0 {
+                self.deficit = Some((completed + 1, after));
+            }
         }
     }
 
@@ -164,10 +233,20 @@ impl ScenarioRun for Audit {
             .into_iter()
             .find(|nation| nation.owner == OWNER)
             .and_then(|nation| nation.science_output)
-            .map(|science| science.net);
+            .map(|output| output.science);
         let rates = game.players()[OWNER].rates;
-        if turn + 1 == SHOCK_TURN {
-            self.baseline_science = science;
+        if self.shock.is_none() && turn < SHOCK_TURN {
+            if let Some(science) = science {
+                self.pre_shock_science.push(science);
+            }
+            // The baseline is the mean over every pre-shock turn, rounded
+            // up, so one turn's rate swing cannot set the bar.
+            let samples = self.pre_shock_science.len() as i32;
+            if samples > 0 {
+                let total: i32 = self.pre_shock_science.iter().sum();
+                self.baseline_science =
+                    Some(total.div_euclid(samples) + i32::from(total.rem_euclid(samples) != 0));
+            }
         }
         if self.shock.is_some() && turn <= DEADLINE {
             self.forced_losses += shortfalls.len();
@@ -195,7 +274,7 @@ impl ScenarioRun for Audit {
             }
         }
         json!({"shock_income_before_after_and_treasury": self.shock, "rates": rates,
-            "net_science": science, "projected_income": strategy.projected_income,
+            "science": science, "projected_income": strategy.projected_income,
             "first_post_shock_deficit": self.deficit,
             "treasury": game.players()[OWNER].gold, "frontier_guarded": guarded,
             "at_war": game.at_war(OWNER, HUMAN), "upkeep_shortfalls": shortfalls})
@@ -234,8 +313,11 @@ impl ScenarioRun for Audit {
                     .is_some_and(|(lowest, before)| lowest < before)
                     && self.restored.is_some(),
                 detail: format!(
-                    "Pre-shock net science {:?}, post-shock low {:?}, restored under solvent rates on {:?} by turn {DEADLINE}",
-                    self.baseline_science, self.lowest_post_shock_science, self.restored
+                    "Pre-shock mean net science {:?} over {} turns, post-shock low {:?}, restored under solvent rates on {:?} by turn {DEADLINE}",
+                    self.baseline_science,
+                    self.pre_shock_science.len(),
+                    self.lowest_post_shock_science,
+                    self.restored
                 ),
             },
         ]

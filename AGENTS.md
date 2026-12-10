@@ -655,6 +655,22 @@ Further owner decisions (2026-12-10, after waves 1–4):
   the Science Advisor, the rest from the Domestic Advisor, at the top right
   like every advisor popup (`NEWS_TAGS` in `src/client/reports/notices.rs`).
 
+Owner decisions after the wave-6 scenario investigation (2026-12-10):
+
+- **Border sight.** Owned territory reveals one ring of tiles beyond the
+  border (c0f2a6a0). The Civilopedia (`GCON_Territory`) only promises sight
+  inside friendly territory; the extra ring is kept as an owner exception.
+- **No technology upkeep.** Civ III has no tech upkeep, so the Freeciv
+  civ2civ3 per-city upkeep is removed: gross research goes to the current
+  advance.
+- **AI pop-rushing.** Where a government forbids gold rushing (Despotism,
+  Feudalism, Communism), the AI hurries with population under the Civ III
+  pop-rush rules instead of never hurrying. Its policy (which cities and builds)
+  is custom; no Civ III source defines it.
+- **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
+  by the unit cap declares once the staged force's capture estimate reaches
+  50% (the uncapped threshold stays 70%). Custom AI policy.
+
 ## Comparison source checkout
 
 The Freeciv source submodule at `reference/freeciv` tracks the public upstream
