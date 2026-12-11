@@ -232,3 +232,65 @@ impl ReviewFixture<'_> {
         sim.warn_of_low_treasury(HUMAN);
     }
 }
+
+impl ReviewFixture<'_> {
+    /// Two rivals sign a military alliance against us:
+    /// `MILITARYALLIANCEAGAINSTUS`.
+    pub fn alliance_against_us(&mut self) {
+        self.contacts();
+        let sim = &mut *self.0;
+        let deal = crate::sim::politics::diplomacy::deals::Deal {
+            parties: (1, 2),
+            alliance: vec![sim.viewer()],
+            ..Default::default()
+        };
+        sim.report_deal_signed(&deal);
+    }
+
+    /// A rival completes the great wonder our capital is building:
+    /// `WONDERPRODUCE`, then `WONDERCHANGE`.
+    pub fn rival_wonder(&mut self) {
+        self.contacts();
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(ours) = sim.cities.iter().position(|city| city.owner == viewer) else {
+            return;
+        };
+        let Some(theirs) = sim
+            .cities
+            .iter()
+            .find(|city| city.owner != viewer && city.owner != crate::sim::BARBARIANS)
+            .map(|city| (city.id, city.owner))
+        else {
+            return;
+        };
+        let wonders: Vec<Building> = Building::all()
+            .filter(|building| building.data().genus == crate::rules::Genus::GreatWonder)
+            .filter(|&building| sim.can_produce(&sim.cities[ours], Production::Building(building)))
+            .collect();
+        let Some(&wonder) = wonders.first() else {
+            return;
+        };
+        sim.cities[ours].production = Production::Building(wonder);
+        sim.finish_building(theirs.0, theirs.1, wonder, 0);
+    }
+
+    /// We take the last of a rival's cities and units:
+    /// `CIV_DESTROYED_BY_PLAYER`.
+    pub fn civ_destroyed(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        sim.announce_destroyed_civs(&[]);
+        let Some(victim) = sim
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .find(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
+        else {
+            return;
+        };
+        sim.cities.retain(|city| city.owner != victim);
+        sim.units.retain(|unit| unit.owner != victim);
+        sim.announce_destroyed_civs(&[viewer, victim]);
+    }
+}

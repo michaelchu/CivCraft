@@ -499,6 +499,14 @@ pub struct Player {
     /// until first taken in.
     #[serde(default)]
     pub small_wonders_open: Option<Vec<crate::rules::Building>>,
+    /// Whether the civilization had been destroyed at the last look; `None`
+    /// until first taken in, so that an older save's dead are not news.
+    #[serde(default)]
+    pub destroyed: Option<bool>,
+    /// The rival cities heard to be building great wonders at the last
+    /// look; `None` until first taken in.
+    #[serde(default)]
+    pub wonders_heard_of: Option<Vec<(crate::sim::CityId, crate::rules::Building)>>,
     pub known: Vec<Tech>,
     pub researching: Tech,
     /// Freeciv's single suspended project in non-multiresearch games.

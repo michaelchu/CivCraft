@@ -23,6 +23,7 @@ mod contact;
 pub(in crate::sim) mod deals;
 mod espionage;
 mod needs;
+mod news;
 pub mod observation;
 mod observer;
 mod offers;

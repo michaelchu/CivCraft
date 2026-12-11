@@ -116,7 +116,7 @@ impl Simulation {
                 decision.former,
                 decision.loot,
             );
-            self.check_game_over();
+            self.check_game_over_by(&[self.viewer()]);
         }
         true
     }

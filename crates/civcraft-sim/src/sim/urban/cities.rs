@@ -704,6 +704,7 @@ impl Simulation {
             };
             self.in_script_words_at(notice, tag, &values);
         }
+        self.announce_destroyed_civs(&[unit.owner, old_owner]);
     }
 
     fn transfer_conquered_city_units(

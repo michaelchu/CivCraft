@@ -430,7 +430,7 @@ impl Simulation {
         // city and territory effects, and let the selected C2C3
         // Casus_Belli_Success effect determine whether a provocation is due.
         self.action_success_casus_belli(weapon, action, self.tile(x, y).owner, (x, y));
-        self.check_game_over();
+        self.check_game_over_by(&[weapon.owner]);
         let detail = if buildings_destroyed > 0 {
             format!(
                 "A nuclear weapon detonated: {casualties} units destroyed, {units_damaged} damaged, {buildings_destroyed} improvements destroyed."

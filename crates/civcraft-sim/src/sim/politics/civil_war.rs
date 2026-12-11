@@ -101,6 +101,8 @@ impl Simulation {
             resources_reached: None,
             treasury_warned: false,
             small_wonders_open: None,
+            destroyed: Some(false),
+            wonders_heard_of: None,
             known: original.known.clone(),
             researching: original.researching,
             researching_saved: original.researching_saved,

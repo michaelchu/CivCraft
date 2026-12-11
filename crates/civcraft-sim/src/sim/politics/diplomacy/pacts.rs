@@ -270,6 +270,8 @@ impl Simulation {
                     ],
                 );
             }
+        } else if made_peace && previous.is_some() && proposed == Pact::Peace {
+            self.report_rival_peace(a, b);
         }
         if withdraw {
             self.withdraw_units_after_peace(a, b);
@@ -388,6 +390,7 @@ impl Simulation {
             pact.name().to_lowercase(),
             self.players[other].name
         ));
+        self.report_declared_war(owner, other);
         if !forced && self.at_war(owner, other) {
             self.invoke_mutual_protection(owner, other);
         }

@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 31] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 41] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -40,6 +40,17 @@ pub(in crate::client) const NEWS_TAGS: [&str; 31] = [
     "HAVE_LUXURY",
     "SUMMARY_LOW_TREASURY",
     "SUMMARY_NEW_SMALL_WONDER",
+    // Other nations' moves against us, and world events.
+    "MILITARYALLIANCEAGAINSTUS",
+    "MILITARYALLIANCEWARONUS",
+    "MUTUALPROTECTIONWARONUS",
+    "TRADEEMBARGO",
+    "TRADEEMBARGOENDS",
+    "CIV_DESTROYED_BY_PLAYER",
+    "VERBOSE_CIV_DESTROYED",
+    "VERBOSE_CIV_DESTROYED_BY_CIV",
+    "WONDERPRODUCE",
+    "WONDERCHANGE",
     // Refused orders (`move_refusal`, `found_city`).
     "ALREADYMOVED",
     "NONCOMBATANT",
@@ -89,7 +100,14 @@ pub(in crate::client) fn plurals(words: &str, line: &ScriptLine) -> String {
 /// `popup`'s words for `line` on one line of text: its values put in, the
 /// ruler addressed as `ruler`, and Civ III's breaks and emphasis dropped.
 pub(in crate::client) fn script_words(popup: &Popup, line: &ScriptLine, ruler: &str) -> String {
-    let words = plurals(&popup.words, line);
+    let mut words = plurals(&popup.words, line);
+    // A value that ends a sentence with its own stop, "A.Smith's Trading
+    // Co.", takes the place of the line's.
+    for (name, value) in &line.values {
+        if value.ends_with('.') {
+            words = words.replace(&format!("{name}."), name);
+        }
+    }
     let mut values: Vec<(&str, &str)> = line
         .values
         .iter()
@@ -97,6 +115,7 @@ pub(in crate::client) fn script_words(popup: &Popup, line: &ScriptLine, ruler: &
         .collect();
     values.push(("$RULER_TITLE0", ruler));
     values.push(("$RULER_TITLE1", ruler));
+    values.push(("$RULER_TITLE2", ruler));
     let link = values
         .iter()
         .find(|(name, _)| *name == "$LINK0")
@@ -212,6 +231,20 @@ mod tests {
             plurals(words, &five),
             "Our $UNIT0 has been converted into $NUM0 shields."
         );
+    }
+
+    #[test]
+    fn a_value_ending_in_a_stop_takes_the_place_of_the_lines() {
+        let popup = Popup {
+            words: "Completed $LINK0. Well done...".to_owned(),
+            ..Popup::default()
+        };
+        let said = script_words(
+            &popup,
+            &line("WONDERPRODUCE", &[("$LINK0", "A.Smith's Trading Co.")]),
+            "Sire",
+        );
+        assert_eq!(said, "Completed A.Smith's Trading Co. Well done...");
     }
 
     #[test]

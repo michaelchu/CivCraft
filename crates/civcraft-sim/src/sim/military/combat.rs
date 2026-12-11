@@ -885,7 +885,7 @@ impl Simulation {
         if self.is_viewer(attacker.owner) || self.is_viewer(defender.owner) {
             self.refresh_visibility();
         }
-        self.check_game_over();
+        self.check_game_over_by(&[attacker.owner, defender.owner]);
     }
 
     /// What the combat trace needs from before the fight, when it is observed.

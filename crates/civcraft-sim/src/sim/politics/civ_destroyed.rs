@@ -1,0 +1,91 @@
+//! The news that a civilization has been destroyed, in Civ III's words:
+//! by us (`CIV_DESTROYED_BY_PLAYER`), by another nation's forces
+//! (`VERBOSE_CIV_DESTROYED_BY_CIV`) or with no one to name
+//! (`VERBOSE_CIV_DESTROYED`).
+//!
+//! Civ III's `$CULTURAL_LEVEL3`, a word for the fallen nation's culture,
+//! comes from rules the game does not read, so it is left out.
+
+use crate::sim::{BARBARIANS, Simulation};
+
+impl Simulation {
+    /// Tells the viewer of each civilization destroyed since the last look.
+    /// The one of `combatants` that survived is named as its destroyer.
+    pub(in crate::sim) fn announce_destroyed_civs(&mut self, combatants: &[usize]) {
+        let viewer = self.viewer();
+        for civ in self.campaign_civilizations() {
+            let dead = !self.player_alive(civ);
+            let was = self.players[civ].destroyed.replace(dead);
+            if civ == viewer || !dead || was != Some(false) {
+                continue;
+            }
+            let destroyer = combatants
+                .iter()
+                .copied()
+                .find(|&other| other != civ && other != BARBARIANS);
+            let noun = self.civilization_noun(civ);
+            let culture = ("$CULTURAL_LEVEL3", String::new());
+            match destroyer {
+                Some(us) if us == viewer => {
+                    self.add_event(format!("We have destroyed the {noun}."));
+                    self.in_script_words(
+                        "CIV_DESTROYED_BY_PLAYER",
+                        &[("$CIVNOUN0", noun), culture],
+                    );
+                }
+                Some(other) => {
+                    let adjective = self.civilization_adjective(other);
+                    self.add_event(format!("The {noun} were destroyed by {adjective} forces."));
+                    self.in_script_words(
+                        "VERBOSE_CIV_DESTROYED_BY_CIV",
+                        &[("$CIVNOUN0", noun), ("$CIVADJ1", adjective), culture],
+                    );
+                }
+                None => {
+                    self.add_event(format!("The {noun} were destroyed."));
+                    self.in_script_words("VERBOSE_CIV_DESTROYED", &[("$CIVNOUN0", noun), culture]);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sim::{HUMAN, Simulation, UnitKind};
+
+    fn tags(game: &Simulation) -> Vec<String> {
+        game.notifications
+            .iter()
+            .filter_map(|notice| notice.script.as_ref().map(|line| line.tag.clone()))
+            .filter(|tag| tag.contains("DESTROYED"))
+            .collect()
+    }
+
+    #[test]
+    fn a_civilization_destroyed_is_news_once_naming_who_did_it() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.units.clear();
+        game.spawn_unit(HUMAN, UnitKind::Warrior, 4, 10);
+        game.spawn_unit(1, UnitKind::Warrior, 20, 30);
+        game.spawn_unit(2, UnitKind::Warrior, 30, 30);
+        // As in an older save, the first look takes in those already gone.
+        for player in &mut game.players {
+            player.destroyed = None;
+        }
+        game.announce_destroyed_civs(&[]);
+        assert!(tags(&game).is_empty());
+
+        game.units.retain(|unit| unit.owner != 1);
+        game.announce_destroyed_civs(&[HUMAN, 1]);
+        game.announce_destroyed_civs(&[HUMAN, 1]);
+        game.units.retain(|unit| unit.owner != 2);
+        game.announce_destroyed_civs(&[2, 1]);
+
+        assert_eq!(
+            tags(&game),
+            ["CIV_DESTROYED_BY_PLAYER", "VERBOSE_CIV_DESTROYED_BY_CIV"]
+        );
+    }
+}

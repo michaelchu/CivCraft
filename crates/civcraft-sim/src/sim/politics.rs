@@ -5,6 +5,7 @@
 //! `super::sibling` and everything else as `crate::sim::NAME` (B5, see
 //! `layering_tests.rs`).
 
+pub(in crate::sim) mod civ_destroyed;
 pub(in crate::sim) mod civil_war;
 pub(in crate::sim) mod diplomacy;
 pub(in crate::sim) mod government;

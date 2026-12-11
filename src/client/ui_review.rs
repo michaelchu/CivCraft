@@ -146,6 +146,10 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "luxury-news",
     "low-treasury-news",
     "trade-embargo",
+    "alliance-news",
+    "wonder-news",
+    "wonder-change-news",
+    "civ-destroyed-news",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -306,6 +310,10 @@ pub(crate) mod scenes {
     pub(crate) const LUXURY_NEWS: usize = scene("luxury-news");
     pub(crate) const LOW_TREASURY_NEWS: usize = scene("low-treasury-news");
     pub(crate) const TRADE_EMBARGO: usize = scene("trade-embargo");
+    pub(crate) const ALLIANCE_NEWS: usize = scene("alliance-news");
+    pub(crate) const WONDER_NEWS: usize = scene("wonder-news");
+    pub(crate) const WONDER_CHANGE_NEWS: usize = scene("wonder-change-news");
+    pub(crate) const CIV_DESTROYED_NEWS: usize = scene("civ-destroyed-news");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -656,6 +664,26 @@ impl Game {
                     self.sim.review_fixture().low_treasury();
                 }
                 self.open_advisor_prompt();
+                return;
+            }
+            scenes::ALLIANCE_NEWS
+            | scenes::WONDER_NEWS
+            | scenes::WONDER_CHANGE_NEWS
+            | scenes::CIV_DESTROYED_NEWS => {
+                // News is counted from here, as in a game under way.
+                self.open_advisor_prompt();
+                self.presentation.ceremonies.prompts.clear();
+                self.screens.overlay = Overlay::None;
+                match scene {
+                    scenes::ALLIANCE_NEWS => self.sim.review_fixture().alliance_against_us(),
+                    scenes::CIV_DESTROYED_NEWS => self.sim.review_fixture().civ_destroyed(),
+                    _ => self.sim.review_fixture().rival_wonder(),
+                }
+                self.open_advisor_prompt();
+                if scene == scenes::WONDER_CHANGE_NEWS {
+                    self.answer_prompt();
+                    self.open_advisor_prompt();
+                }
                 return;
             }
             scenes::TRADE_ADVISOR_LONG => {

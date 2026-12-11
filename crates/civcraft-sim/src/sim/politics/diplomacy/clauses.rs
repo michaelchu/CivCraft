@@ -379,6 +379,14 @@ impl Simulation {
                                 ("$CIVNAME1", self.civilization_name(target)),
                             ],
                         );
+                    } else if self.is_viewer(target) {
+                        self.in_script_words(
+                            "MILITARYALLIANCEWARONUS",
+                            &[
+                                ("$CIVNAME0", self.civilization_name(joiner)),
+                                ("$CIVNAME1", self.civilization_name(partner)),
+                            ],
+                        );
                     }
                 }
             }
@@ -402,7 +410,8 @@ impl Simulation {
             self.record_provocation(protector, aggressor);
             if self.cancel_pact_inner(protector, aggressor, true) {
                 self.remember_relationship(victim, protector, "ally_supported");
-                if self.is_viewer(protector) || self.is_viewer(victim) {
+                if self.is_viewer(protector) || self.is_viewer(victim) || self.is_viewer(aggressor)
+                {
                     self.add_event(format!(
                         "{} honours its protection pact with {} and declares war on {}.",
                         self.players[protector].name,
@@ -415,6 +424,14 @@ impl Simulation {
                             &[
                                 ("$CIVNAME0", self.civilization_name(aggressor)),
                                 ("$CIVNAME1", self.civilization_name(victim)),
+                            ],
+                        );
+                    } else if self.is_viewer(aggressor) {
+                        self.in_script_words(
+                            "MUTUALPROTECTIONWARONUS",
+                            &[
+                                ("$CIVNAME0", self.civilization_name(victim)),
+                                ("$CIVNAME1", self.civilization_name(protector)),
                             ],
                         );
                     }

@@ -580,6 +580,7 @@ impl Simulation {
             self.announce_new_resources(owner);
             self.announce_new_small_wonders(owner);
             self.warn_of_low_treasury(owner);
+            self.announce_wonders_begun(owner);
             let paid = self.national_unit_gold_upkeep(owner).paid;
             self.players[owner].gold -= paid.iter().map(|(_, cost)| cost).sum::<i32>();
             self.balance_unit_gold_upkeep(owner, &paid);

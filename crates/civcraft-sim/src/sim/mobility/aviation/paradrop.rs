@@ -330,7 +330,7 @@ impl Simulation {
             }
             self.remove_units_with_cargo(vec![id]);
             self.refresh_visibility();
-            self.check_game_over();
+            self.check_game_over_by(&[unit.owner]);
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
                     to: Some((x, y)),
@@ -381,7 +381,7 @@ impl Simulation {
             }
             self.remove_units_with_cargo(vec![id]);
             self.refresh_visibility();
-            self.check_game_over();
+            self.check_game_over_by(&[unit.owner]);
             if self.trace.wants::<military_observation::AirMissionEvent>() {
                 self.trace_air_mission(military_observation::AirMissionEvent {
                     to: Some((x, y)),
@@ -409,7 +409,7 @@ impl Simulation {
         }
         self.action_success_casus_belli(&unit, action, actual_owner, (x, y));
         self.refresh_visibility();
-        self.check_game_over();
+        self.check_game_over_by(&[unit.owner]);
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
                 to: Some((x, y)),

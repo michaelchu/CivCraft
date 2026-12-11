@@ -328,6 +328,7 @@ impl Simulation {
                 end.reason()
             ));
         }
+        self.report_deal_ended(&deal);
     }
 
     /// Ends every deal between the two, for war or the like.
@@ -638,7 +639,7 @@ impl Simulation {
     /// Starts the deal for an accepted offer's per-turn items, if it has any.
     pub(super) fn start_deal(&mut self, a: usize, b: usize, offer: &TreatyOffer) {
         if offer.terms.iter().any(Concessions::has_per_turn) {
-            self.add_deal(Deal {
+            let deal = Deal {
                 id: 0,
                 parties: Self::relation_key(a, b),
                 gold_per_turn: std::array::from_fn(|side| offer.terms[side].gold_per_turn),
@@ -648,7 +649,9 @@ impl Simulation {
                 protection: offer.terms.iter().all(Concessions::protection),
                 embargo: std::array::from_fn(|side| offer.terms[side].embargoes().to_vec()),
                 alliance: offer.terms[0].alliances().to_vec(),
-            });
+            };
+            self.report_deal_signed(&deal);
+            self.add_deal(deal);
             let previous = self.contacted_pact(a, b);
             self.trace_diplomacy(a, b, "deal_started", "per_turn", previous, Some(offer));
         }

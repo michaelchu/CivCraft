@@ -787,6 +787,9 @@ impl Simulation {
             self.grant_cheapest_advance(owner);
             self.grant_cheapest_advance(owner);
         }
+        if building.data().genus == Genus::GreatWonder {
+            self.wonder_completed(city_id, owner, building);
+        }
     }
 }
 

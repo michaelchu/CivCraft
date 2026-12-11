@@ -252,9 +252,16 @@ fn next_calendar_state(current_year: i32, mut year_0_hack: bool, turn: i32) -> (
 
 impl Simulation {
     pub(in crate::sim) fn check_game_over(&mut self) {
+        self.check_game_over_by(&[]);
+    }
+
+    /// `check_game_over` after a blow between `combatants`, who are named as
+    /// the destroyers of whichever of them it finished off.
+    pub(in crate::sim) fn check_game_over_by(&mut self, combatants: &[usize]) {
         if self.game_over.is_some() {
             return;
         }
+        self.announce_destroyed_civs(combatants);
         let viewer = self.viewer();
         let ai_only = !self.is_human_controlled(viewer);
         if !self.player_alive(viewer) && !ai_only {
