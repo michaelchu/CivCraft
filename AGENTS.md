@@ -806,7 +806,7 @@ order.
   bonus before changing the effect row. Fortified (+25%), Fortress (+50%),
   river (+25%) and the city-size bonus already match the `RULE` and `TERR`
   records; veterans add hit points, not strength.
-- **Retreat (pending).** Implement retreat per
+- **Retreat (applied 2026-12-11).** Implement retreat per
   `docs/superpowers/specs/2026-12-11-retreat-design.md`: fast attackers and
   fast defenders can both retreat, the chance is `100 * A / (D + 50)` (which
   reproduces the loaded 34/50/58/66% against a Regular opponent), the attacker
