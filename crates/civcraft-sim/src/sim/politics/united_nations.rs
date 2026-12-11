@@ -3,7 +3,7 @@
 
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
-use crate::sim::{BARBARIANS, HUMAN, Pact, Simulation};
+use crate::sim::{BARBARIANS, Pact, Simulation};
 
 /// Turns from one chance to hold an election to the next.
 const INTERVAL: i32 = 11;
@@ -106,7 +106,7 @@ impl Simulation {
         }
         self.diplomacy.united_nations.waiting = None;
         if hold {
-            let candidates = self.election_candidates(HUMAN);
+            let candidates = self.election_candidates(self.viewer());
             if candidates.len() >= 2 {
                 self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
             }
@@ -227,6 +227,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::diplomacy::war_planning_game;
 
     /// The human holds the United Nations.

@@ -185,7 +185,7 @@ impl ReviewFixture<'_> {
             tile.base = None;
             tile.owner = None;
         }
-        sim.set_human_view_everywhere(true, true);
+        sim.set_viewer_view_everywhere(true, true);
         let styles = [
             (0, "Roman"),
             (1, "European"),
@@ -208,7 +208,7 @@ impl ReviewFixture<'_> {
         }
         sim.reconcile_city_workers();
         sim.refresh_visibility();
-        sim.set_human_view_everywhere(true, true);
+        sim.set_viewer_view_everywhere(true, true);
     }
 
     pub fn city_appearance(&mut self) {
@@ -223,7 +223,7 @@ impl ReviewFixture<'_> {
                 tile.hut = false;
                 tile.base = None;
                 tile.owner = None;
-                sim.set_human_view_at(x, y, true, true);
+                sim.set_viewer_view_at(x, y, true, true);
             }
         }
         for (owner, x, y, size, name, tech, walls) in [
@@ -258,6 +258,6 @@ impl ReviewFixture<'_> {
         }
         sim.reconcile_city_workers();
         sim.refresh_visibility();
-        sim.set_human_view_everywhere(true, true);
+        sim.set_viewer_view_everywhere(true, true);
     }
 }

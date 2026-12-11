@@ -12,7 +12,7 @@
 //! depends on this ordering.
 
 use super::agents::turn as ai_turn;
-use super::{BARBARIANS, Building, HUMAN, Simulation, trace};
+use super::{BARBARIANS, Building, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
 use crate::sim::UnitId;
 
@@ -59,7 +59,7 @@ impl Simulation {
         let _profile = profiler.scope("turn.revolutions_and_automation");
         self.finish_revolutions();
         let automated: Vec<UnitId> = self
-            .player_units_ordered(HUMAN)
+            .player_units_ordered(self.viewer())
             .filter(|u| u.automated && !u.kind.is_worker())
             .map(|u| u.id)
             .collect();
@@ -308,6 +308,7 @@ impl Simulation {
 mod tests {
     use super::super::{PLAYER_SLOTS, Terrain, UnitKind, year_label};
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn breakaway_civilizations_get_unit_and_production_ai_turns() {
@@ -398,7 +399,7 @@ mod tests {
             tile.known_by = [true; PLAYER_SLOTS].into();
         }
         for index in 0..game.tiles.len() {
-            game.set_human_visible(index, true);
+            game.set_viewer_visible(index, true);
         }
         let city_position = (10, 20);
         game.create_city(HUMAN, city_position.0, city_position.1);

@@ -195,7 +195,7 @@ impl Simulation {
             * fearfulness;
         // Applied even to units ignoring ZOC: it estimates being delayed,
         // and is not the PF callback that tests legal movement.
-        if self.under_foreign_control(unit.owner, x, y, false) {
+        if self.under_foreign_control(unit.owner, x, y, None) {
             risk += (PF_TURN_FACTOR * 20) as f64;
         }
         risk as i64
@@ -419,7 +419,7 @@ impl Simulation {
             if self.map_distance(x, y, enemy.x, enemy.y) != 1
                 || !self.at_war(unit.owner, enemy.owner)
                 || enemy.kind.stats().attack <= 0
-                || (!self.is_ai_controlled(unit.owner) && !self.human_sees_at(enemy.x, enemy.y))
+                || (!self.is_ai_controlled(unit.owner) && !self.viewer_sees_at(enemy.x, enemy.y))
                 || !self.pf_physical_attack(enemy, unit.kind, x, y)
                 || (has_untransported
                     && !self.any_unit_at(x, y, |target| {

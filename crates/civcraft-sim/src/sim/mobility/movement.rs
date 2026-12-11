@@ -15,10 +15,12 @@
 
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
+#[cfg(test)]
+use crate::sim::HUMAN;
 use crate::sim::UnitId;
 use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
 use crate::sim::{
-    City, EIGHT_WAY_DIRS, EffectKind, HUMAN, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
+    City, EIGHT_WAY_DIRS, EffectKind, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
 use std::collections::BTreeMap;
@@ -306,18 +308,23 @@ impl Simulation {
         tile
     }
 
-    pub(in crate::sim) fn observed_route_tile(&self, x: i32, y: i32) -> Option<RouteTile> {
-        self.route_tile_for(HUMAN, x, y)
-    }
-
-    fn route_tile_for(&self, observer: usize, x: i32, y: i32) -> Option<RouteTile> {
+    /// The route facts `observer` knows about a tile: live under its current
+    /// sight, else its last observation; `None` for a tile it never saw.
+    pub(in crate::sim) fn observed_route_tile(
+        &self,
+        observer: usize,
+        x: i32,
+        y: i32,
+    ) -> Option<RouteTile> {
         let mut route = RouteTile::from(self.known_tile_for(observer, x, y)?);
         route.city_owner = self.observed_city_owner(observer, x, y);
         Some(route)
     }
 
+    /// The cost of `unit` stepping to (x, y) as `observer` sees the map.
     pub(in crate::sim) fn observed_move_cost_with_profile(
         &self,
+        observer: usize,
         unit: &Unit,
         x: i32,
         y: i32,
@@ -341,14 +348,16 @@ impl Simulation {
             river: false,
             city_owner: None,
         });
-        let source = self.observed_route_tile(unit.x, unit.y);
+        let source = self.observed_route_tile(observer, unit.x, unit.y);
         let to_movement_tile = |tile: RouteTile, x: i32, y: i32, known: bool| {
             MovementTile::new(
                 tile.terrain,
                 tile.road,
                 tile.railroad,
                 tile.river,
-                known.then(|| self.render_tile(x, y).base).flatten(),
+                known
+                    .then(|| self.known_or_live_tile(observer, x, y).base)
+                    .flatten(),
             )
         };
         let from = source.map_or_else(
@@ -360,7 +369,7 @@ impl Simulation {
         if destination_known
             && destination.city_owner.is_none()
             && profile.coast_strict
-            && !self.safe_ocean_at(x, y, Some(HUMAN))
+            && !self.safe_ocean_at(x, y, Some(observer))
         {
             return None;
         }
@@ -370,18 +379,19 @@ impl Simulation {
                 .city_owner
                 .is_some_and(|owner| self.diplomacy.military_access(owner, unit.owner))
                 && self.map_wrap.eight_way_neighbors(x, y).any(|(nx, ny)| {
-                    self.observed_route_tile(nx, ny).is_none_or(|tile| {
-                        self.cached_movement_native_to_class(
-                            MovementTile::new(
-                                tile.terrain,
-                                tile.road,
-                                tile.railroad,
-                                tile.river,
-                                self.render_tile(nx, ny).base,
-                            ),
-                            class,
-                        )
-                    })
+                    self.observed_route_tile(observer, nx, ny)
+                        .is_none_or(|tile| {
+                            self.cached_movement_native_to_class(
+                                MovementTile::new(
+                                    tile.terrain,
+                                    tile.road,
+                                    tile.railroad,
+                                    tile.river,
+                                    self.known_or_live_tile(observer, nx, ny).base,
+                                ),
+                                class,
+                            )
+                        })
                 });
             if !native && !port {
                 return None;
@@ -396,9 +406,9 @@ impl Simulation {
             }
         }
         let restricted = [(unit.x, unit.y), (x, y)].into_iter().any(|(tx, ty)| {
-            self.observed_route_tile(tx, ty).is_some()
+            self.observed_route_tile(observer, tx, ty).is_some()
                 && self
-                    .render_tile(tx, ty)
+                    .known_or_live_tile(observer, tx, ty)
                     .owner
                     .is_some_and(|owner| self.at_war(unit.owner, owner))
         });
@@ -921,7 +931,7 @@ impl Simulation {
         if carrier.is_some() {
             self.record_transport_change(unit_id, carrier);
         }
-        // An AI-controlled HUMAN slot was already refreshed by enter_tile.
+        // An AI-controlled viewer seat was already refreshed by enter_tile.
         if self.is_interactive_viewer(unit.owner) {
             self.refresh_visibility();
         }
@@ -929,7 +939,7 @@ impl Simulation {
     }
 
     /// Moves refresh only the tiles around the mover unless an interactive
-    /// player needs the immediate full refresh. An AI-controlled HUMAN slot,
+    /// player needs the immediate full refresh. An AI-controlled viewer seat,
     /// as in headless runs, behaves like any other AI civilization.
     fn moves_use_scoped_visibility(&self, owner: usize) -> bool {
         !self.is_interactive_viewer(owner)

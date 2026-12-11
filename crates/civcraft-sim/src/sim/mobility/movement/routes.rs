@@ -22,18 +22,20 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn path_for_unit(&self, unit: &Unit, tx: i32, ty: i32) -> Vec<(i32, i32)> {
-        self.search_route(unit, tx, ty, false, i32::MAX)
+        self.search_route(unit, tx, ty, None, i32::MAX)
             .map_or_else(Vec::new, |(path, _)| path)
     }
 
+    /// Plans a route over the live map (`observer` None) or over what
+    /// `observer` knows and sees, as goto orders do for the viewer.
     pub(in crate::sim) fn plan_route(
         &self,
         unit: &Unit,
         tx: i32,
         ty: i32,
-        observed: bool,
+        observer: Option<usize>,
     ) -> Vec<(i32, i32)> {
-        self.search_grid_route(unit, tx, ty, observed, i32::MAX)
+        self.search_grid_route(unit, tx, ty, observer, i32::MAX)
             .map_or_else(Vec::new, |(path, _)| path)
     }
 
@@ -43,10 +45,10 @@ impl Simulation {
         unit: &Unit,
         tx: i32,
         ty: i32,
-        observed: bool,
+        observer: Option<usize>,
         limit: i32,
     ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_route_graph(unit, tx, ty, observed, limit)
+        self.search_route_graph(unit, tx, ty, observer, limit)
     }
 
     /// Return route costs to several destinations from one shared search.
@@ -82,7 +84,7 @@ impl Simulation {
             .count_operation("movement.route_search_graph_calls", 1);
         self.trace
             .count_operation("movement.route_search_graph_multi_calls", 1);
-        let (best, _, expanded) = self.search_route_graph_map(unit, &goals, limit, false, false);
+        let (best, _, expanded) = self.search_route_graph_map(unit, &goals, limit, None, false);
         self.trace
             .count_operation("movement.route_search_graph_expansions", expanded);
         self.trace
@@ -98,10 +100,10 @@ impl Simulation {
         unit: &Unit,
         tx: i32,
         ty: i32,
-        observed: bool,
+        observer: Option<usize>,
         limit: i32,
     ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_grid_route(unit, tx, ty, observed, limit)
+        self.search_grid_route(unit, tx, ty, observer, limit)
     }
 
     fn search_route_graph(
@@ -109,7 +111,7 @@ impl Simulation {
         unit: &Unit,
         tx: i32,
         ty: i32,
-        observed: bool,
+        observer: Option<usize>,
         limit: i32,
     ) -> Option<(Vec<(i32, i32)>, i32)> {
         let profiler = self.trace.profiler();
@@ -122,7 +124,7 @@ impl Simulation {
             return Some((Vec::new(), 0));
         }
         let (best, previous, expanded) =
-            self.search_route_graph_map(unit, &[goal], limit, observed, true);
+            self.search_route_graph_map(unit, &[goal], limit, observer, true);
         self.trace
             .count_operation("movement.route_search_graph_expansions", expanded);
         let previous = previous.expect("single-destination route search records its path");
@@ -136,7 +138,7 @@ impl Simulation {
         unit: &Unit,
         goals: &[usize],
         limit: i32,
-        observed: bool,
+        observer: Option<usize>,
         capture_path: bool,
     ) -> RouteSearchResult {
         let start = self.map_wrap.index(unit.x, unit.y);
@@ -190,16 +192,19 @@ impl Simulation {
                 if best[ni] <= (spent, steps + 1) {
                     continue;
                 }
-                let remembered = observed.then(|| self.observed_route_tile(nx, ny)).flatten();
-                let cost = if observed {
-                    self.observed_move_cost_with_profile(&step_unit, nx, ny, remembered, &profile)
+                let remembered = observer.and_then(|seat| self.observed_route_tile(seat, nx, ny));
+                let cost = if let Some(seat) = observer {
+                    self.observed_move_cost_with_profile(
+                        seat, &step_unit, nx, ny, remembered, &profile,
+                    )
                 } else {
                     self.movement_cost_with_profile(&step_unit, nx, ny, &profile)
                 };
-                let fallback =
-                    (cost.is_none() && goal_tiles[ni] && (!observed || self.human_sees_at(nx, ny)))
-                        .then(|| self.terminal_boarding_cost(unit, unit, nx, ny, &profile))
-                        .flatten();
+                let fallback = (cost.is_none()
+                    && goal_tiles[ni]
+                    && observer.is_none_or(|seat| self.seat_sees_at(seat, nx, ny)))
+                .then(|| self.terminal_boarding_cost(unit, unit, nx, ny, &profile))
+                .flatten();
                 let terminal_fallback = fallback.is_some();
                 let cost = cost.or(fallback);
                 let Some(cost) = cost else {
@@ -214,16 +219,16 @@ impl Simulation {
                     continue;
                 }
                 let enemy_block;
-                if observed {
+                if let Some(seat) = observer {
                     let mut blocked = !unit.kind.is_civilian()
                         && self
-                            .displayed_tile_owner(nx, ny)
+                            .displayed_tile_owner_for(seat, nx, ny)
                             .is_some_and(|owner| self.pact(unit.owner, owner) == Pact::Peace);
                     let mut has_war_rival = false;
                     if !blocked {
                         for owner in self
                             .tile_units_ordered(nx, ny)
-                            .filter(|other| self.unit_visible_to_human(other))
+                            .filter(|other| self.unit_visible_to_seat(seat, other))
                             .map(|other| other.owner)
                             .chain(remembered.and_then(|tile| tile.city_owner))
                         {
@@ -253,8 +258,10 @@ impl Simulation {
                     }
                 }
                 if !enemy_block
-                    && (!observed || (remembered.is_some() && self.human_has_seen_at(cx, cy)))
-                    && self.zone_blocks_route(unit, (cx, cy), (nx, ny), observed)
+                    && observer.is_none_or(|seat| {
+                        remembered.is_some() && self.seat_has_seen(seat, current)
+                    })
+                    && self.zone_blocks_route(unit, (cx, cy), (nx, ny), observer)
                 {
                     continue;
                 }

@@ -188,7 +188,7 @@ impl Simulation {
                     continue;
                 }
                 let Some((_, pickup_cost)) =
-                    self.search_route(&boat, port.x, port.y, false, i32::MAX)
+                    self.search_route(&boat, port.x, port.y, None, i32::MAX)
                 else {
                     continue;
                 };

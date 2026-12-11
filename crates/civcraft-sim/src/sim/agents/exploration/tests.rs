@@ -343,7 +343,7 @@ fn paused_exploration_clears_human_automation_without_a_dangerous_last_step() {
     game.spawn_unit(1, UnitKind::Warrior, enemy.0, enemy.1);
     game.tile_mut(10, 20).known_by.set(HUMAN, true);
     game.tile_mut(next.0, next.1).known_by.set(HUMAN, true);
-    game.set_human_visible_at(enemy.0, enemy.1, true);
+    game.set_viewer_visible_at(enemy.0, enemy.1, true);
     let actor = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
     actor.moves_left = 2;
     actor.automated = true;
@@ -363,7 +363,7 @@ fn end_of_turn_danger_uses_native_combined_attack_and_terrain_defense() {
     game.spawn_unit(1, UnitKind::Cavalry, enemy_tile.0, enemy_tile.1);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.refresh_visibility();
-    game.set_human_visible_at(enemy_tile.0, enemy_tile.1, true);
+    game.set_viewer_visible_at(enemy_tile.0, enemy_tile.1, true);
     let unit = game.unit_by_id(id).unwrap();
     assert!(!game.explorer_danger_at(unit, 10, 20));
     assert!(game.explorer_danger_at(unit, next.0, next.1));

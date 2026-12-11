@@ -156,7 +156,7 @@ impl Simulation {
                 // Foreign city attribution is only public while the city is visible.
                 let visible = self
                     .city_by_id(city)
-                    .is_some_and(|c| self.human_sees_at(c.x, c.y));
+                    .is_some_and(|c| self.viewer_sees_at(c.x, c.y));
                 if self.is_viewer(owner) || (own_source.is_some() && visible) {
                     let label = faith
                         .map(|id| self.religion.religion_name(id).to_owned())

@@ -229,7 +229,7 @@ fn incoming_pressure_is_capped_and_foreign_source_names_stay_hidden() {
             to_city_id: b,
             goods_rule_name: "Goods".into(),
         });
-        g.set_human_visible_at(position.0, position.1, false);
+        g.set_viewer_visible_at(position.0, position.1, false);
     }
     g.sign_pact(HUMAN, 1, Pact::Peace);
     g.religion

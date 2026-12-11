@@ -1,5 +1,5 @@
 //! Owner-authorized Civ IV-style subordination, independent of symmetric pacts.
-use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyOffer};
+use super::{BARBARIANS, Pact, Simulation, Tech, TreatyOffer};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -102,16 +102,16 @@ impl Simulation {
 
     pub(crate) fn vassal_offer_view(&self, other: usize) -> Result<TreatyOffer, String> {
         let terms = VassalTerms {
-            master: HUMAN,
-            kind: if self.at_war(HUMAN, other) {
+            master: self.viewer(),
+            kind: if self.at_war(self.viewer(), other) {
                 VassalKind::Capitulation
             } else {
                 VassalKind::Voluntary
             },
         };
-        self.plan_vassalage(HUMAN, other, terms)
+        self.plan_vassalage(self.viewer(), other, terms)
             .map_err(str::to_owned)?;
-        if !self.ai_accepts_vassalage(HUMAN, other, terms) {
+        if !self.ai_accepts_vassalage(self.viewer(), other, terms) {
             return Err("They are not willing to surrender their independence.".to_owned());
         }
         Ok(TreatyOffer {

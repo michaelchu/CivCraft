@@ -1,7 +1,7 @@
 //! Map, minimap, and world rendering projections.
 
 use super::super::observed_map::ObservedCity;
-use super::super::{City, CityId, HUMAN, Simulation, Unit, UnitId};
+use super::super::{City, CityId, Simulation, Unit, UnitId};
 use super::{
     Base, Building, Production, Resource, Terrain, TerrainBase, UnitContextView, UnitDress,
     UnitKind, UnitState, WorkKind,
@@ -157,7 +157,7 @@ pub struct RenderedUnitView {
 
 impl Simulation {
     pub fn territory_border_owner_view(&self, x: i32, y: i32) -> Option<usize> {
-        self.human_has_seen_at(x, y)
+        self.viewer_has_seen_at(x, y)
             .then_some(self.tile(x, y).owner)
             .flatten()
     }
@@ -179,31 +179,33 @@ impl Simulation {
     }
 
     pub fn minimap_tile_view(&self, x: i32, y: i32) -> MinimapTileView {
-        let known = self.human_known_tile(x, y);
+        let known = self.viewer_known_tile(x, y);
         let tile = known.unwrap_or_else(|| self.tile(x, y));
         MinimapTileView {
             terrain: tile.terrain,
             owner: self.territory_border_owner_view(x, y),
             seen: known.is_some(),
             // `tile` is the live tile only while in sight; a memory snapshot is
-            // never visible, so this equals the live human sight either way.
-            visible: self.human_sees_at(x, y),
+            // never visible, so this equals the viewer's live sight either way.
+            visible: self.viewer_sees_at(x, y),
         }
     }
 
     pub fn render_tile_view(&self, x: i32, y: i32) -> RenderTileView {
-        let known = self.human_known_tile(x, y);
+        let known = self.viewer_known_tile(x, y);
         let tile = known.unwrap_or_else(|| self.tile(x, y));
         RenderTileView {
             terrain: tile.terrain,
             base_terrain: tile.base_terrain,
             resource: tile
                 .active_resource()
-                .filter(|&resource| self.resource_visible_to(HUMAN, resource)),
+                .filter(|&resource| self.resource_visible_to(self.viewer(), resource)),
             hut: tile.hut,
             // A snapshot is returned only for a seen tile, so `tile.seen` and
             // the live human `seen` agree in every branch.
-            ruins: self.ruins_at(x, y).filter(|_| self.human_has_seen_at(x, y)),
+            ruins: self
+                .ruins_at(x, y)
+                .filter(|_| self.viewer_has_seen_at(x, y)),
             river_edges: tile.river_edges,
             road: tile.road,
             railroad: tile.railroad,
@@ -212,19 +214,19 @@ impl Simulation {
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
-            smoking: self.human_sees_at(x, y) && self.volcanoes.is_smoking((x, y)),
+            smoking: self.viewer_sees_at(x, y) && self.volcanoes.is_smoking((x, y)),
             base: tile.base,
             mine: tile.mine,
             oil_well: tile.oil_well,
             oil_platform: tile.oil_platform,
             seen: known.is_some(),
-            visible: self.human_sees_at(x, y),
+            visible: self.viewer_sees_at(x, y),
         }
     }
 
     /// What the Terrain Info panel says about a tile the player has seen.
     pub fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
-        let tile = self.human_known_tile(x, y)?;
+        let tile = self.viewer_known_tile(x, y)?;
         // Output depends on who works the tile, so ask the nearest own city.
         // Before the first one, give what the land yields by nature.
         let nearest = self
@@ -246,12 +248,12 @@ impl Simulation {
         } else {
             let resource = tile
                 .active_resource()
-                .filter(|&resource| self.resource_visible_to(HUMAN, resource));
+                .filter(|&resource| self.resource_visible_to(self.viewer(), resource));
             tile.terrain.yields_with_resource(resource, tile.river)
         };
         let resource = tile
             .active_resource()
-            .filter(|&resource| self.resource_visible_to(HUMAN, resource));
+            .filter(|&resource| self.resource_visible_to(self.viewer(), resource));
         let features = [
             (tile.river, TileFeature::River),
             (tile.road, TileFeature::Road),
@@ -323,7 +325,7 @@ impl Simulation {
     ) -> Vec<RenderedUnitView> {
         self.units
             .iter()
-            .filter(|unit| tiles.contains(&(unit.x, unit.y)) && self.unit_visible_to_human(unit))
+            .filter(|unit| tiles.contains(&(unit.x, unit.y)) && self.unit_visible_to_viewer(unit))
             .map(|unit| self.rendered_unit_view(unit))
             .collect()
     }
@@ -336,7 +338,7 @@ impl Simulation {
     pub fn rendered_unit_views(&self) -> Vec<RenderedUnitView> {
         self.units
             .iter()
-            .filter(|unit| self.unit_visible_to_human(unit))
+            .filter(|unit| self.unit_visible_to_viewer(unit))
             .map(|unit| self.rendered_unit_view(unit))
             .collect()
     }
@@ -369,7 +371,7 @@ impl Simulation {
             defense: self
                 .army_combat_member(unit, false)
                 .map_or(stats.defense, |u| u.kind.stats().defense),
-            visible: self.unit_visible_to_human(unit),
+            visible: self.unit_visible_to_viewer(unit),
             context: None,
         }
     }
@@ -463,6 +465,7 @@ impl Simulation {
 mod tests {
     use super::super::{UnitKind, UnitLook};
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn captured_workers_and_scientific_leaders_get_their_own_looks() {
@@ -537,8 +540,8 @@ mod tests {
         sim.create_city(1, x, y);
         assert_eq!(sim.tile(x, y).owner, Some(1));
 
-        sim.set_human_view_at(x, y, true, false);
-        sim.set_human_last_seen_owner_at(x, y, Some(1));
+        sim.set_viewer_view_at(x, y, true, false);
+        sim.set_viewer_last_seen_owner_at(x, y, Some(1));
 
         assert_eq!(sim.territory_border_owner_view(x, y), Some(1));
 
@@ -553,7 +556,7 @@ mod tests {
     fn territory_border_owner_hides_never_seen_tiles() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (20, 20);
-        sim.set_human_view_at(x, y, false, false);
+        sim.set_viewer_view_at(x, y, false, false);
         sim.tile_mut(x, y).owner = Some(1);
 
         assert_eq!(sim.territory_border_owner_view(x, y), None);

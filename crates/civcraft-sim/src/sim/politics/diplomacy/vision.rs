@@ -1,6 +1,6 @@
 //! Vassal sight and diplomatic map knowledge.
 
-use super::{HUMAN, Simulation, TreatyMap, Unit};
+use super::{Simulation, TreatyMap, Unit};
 use crate::sim::CityId;
 
 impl crate::sim::diplomacy::DiplomacyState {
@@ -42,7 +42,7 @@ impl Simulation {
             return false;
         };
         if !self
-            .treaty_trade_cities(city.owner, HUMAN)
+            .treaty_trade_cities(city.owner, self.viewer())
             .contains(&city_id)
             && !self
                 .treaty_trade_cities(city.owner, other)
@@ -68,7 +68,7 @@ impl Simulation {
             .collect();
         // Freeciv uses the packet sender's private map for a city clause.
         for recipient in self.diplomacy.vision_recipients(receiver) {
-            self.transfer_map_observations(HUMAN, recipient, TreatyMap::World, |index| {
+            self.transfer_map_observations(self.viewer(), recipient, TreatyMap::World, |index| {
                 scope.contains(&index)
             });
         }
@@ -86,20 +86,26 @@ impl Simulation {
         }
     }
 
-    pub(crate) fn unit_visible_to_human(&self, unit: &Unit) -> bool {
-        let allied = unit.owner == HUMAN;
-        // The human map shows city defenders whenever current sight permits it.
-        allied
-            || (self.human_sees_at(unit.x, unit.y)
+    pub(crate) fn unit_visible_to_viewer(&self, unit: &Unit) -> bool {
+        self.unit_visible_to_seat(self.viewer(), unit)
+    }
+
+    /// Whether `seat`'s map shows this unit: its own units always, others
+    /// under its current sight (city defenders included) unless carried or,
+    /// on a stealth layer, undetected.
+    pub(crate) fn unit_visible_to_seat(&self, seat: usize, unit: &Unit) -> bool {
+        unit.owner == seat
+            || (self.seat_sees_at(seat, unit.x, unit.y)
                 && unit.transport.is_none()
                 && (!self.unit_vision_layer_for(unit.kind).requires_detection()
-                    || self.human_detects_stealth_at(unit.x, unit.y)))
+                    || self.seat_detects_stealth_at(seat, unit.x, unit.y)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
 
     #[test]
     fn sea_map_transfers_the_sellers_last_observation() {
@@ -139,7 +145,7 @@ mod tests {
             tile.known_by.fill(false);
         }
         for index in 0..game.tiles.len() {
-            game.set_human_seen(index, false);
+            game.set_viewer_seen(index, false);
         }
         game.tile_mut(city.x, city.y).known_by.set(1, true);
         game.tile_mut(city.x, city.y).known_by.set(HUMAN, true);

@@ -21,7 +21,7 @@ fn prepare_zoc_test_map(game: &mut Simulation) {
         tile.hut = false;
         tile.owner = None;
     }
-    game.set_human_view_everywhere(true, true);
+    game.set_viewer_view_everywhere(true, true);
 }
 
 fn blocked_zoc_positions(game: &Simulation) -> ((i32, i32), (i32, i32), (i32, i32)) {
@@ -1014,11 +1014,11 @@ fn player_goto_continues_across_turns_until_destination() {
         tile.base = None;
         tile.hut = false;
     }
-    game.set_human_view_everywhere(true, true);
+    game.set_viewer_view_everywhere(true, true);
     let start = (10, 24);
     let destination = game.map_wrap.offset(start.0, start.1, 4, 0).unwrap();
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-    game.remember_visible_human_tiles();
+    game.remember_visible_viewer_tiles();
 
     assert!(game.player_goto(id, destination.0, destination.1));
     let first_turn_position = {
@@ -1173,7 +1173,7 @@ fn moved_units_retain_the_matching_native_flic_direction_row() {
         tile.base = None;
         tile.hut = false;
     }
-    game.set_human_view_everywhere(true, true);
+    game.set_viewer_view_everywhere(true, true);
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
     game.units.last_mut().unwrap().moves_left = 100;
     game.enable_visual_events();
@@ -1763,25 +1763,25 @@ fn reference_route_zoc_uses_only_observed_enemy_units() {
     let (start, destination, enemy) = blocked_zoc_positions(&game);
     let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
     let enemy_id = game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
-    game.remember_visible_human_tiles();
-    game.set_human_visible_at(enemy.0, enemy.1, false);
+    game.remember_visible_viewer_tiles();
+    game.set_viewer_visible_at(enemy.0, enemy.1, false);
     let mover = game.unit_by_id(mover_id).unwrap().clone();
 
-    assert!(!game.zone_blocks_route(&mover, start, destination, false));
-    assert!(!game.zone_blocks_route(&mover, start, destination, true));
-    game.set_human_visible_at(enemy.0, enemy.1, true);
-    assert!(!game.zone_blocks_route(&mover, start, destination, true));
+    assert!(!game.zone_blocks_route(&mover, start, destination, None));
+    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
+    game.set_viewer_visible_at(enemy.0, enemy.1, true);
+    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
 
     game.units.retain(|unit| unit.id != enemy_id);
     game.create_city(1, enemy.0, enemy.1);
     game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
-    game.remember_visible_human_tiles();
-    assert!(!game.zone_blocks_route(&mover, start, destination, true));
+    game.remember_visible_viewer_tiles();
+    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
     game.units
         .retain(|unit| unit.id != enemy_id && (unit.x, unit.y) != enemy);
-    assert!(!game.zone_blocks_route(&mover, start, destination, true));
-    game.set_human_visible_at(enemy.0, enemy.1, false);
-    assert!(!game.zone_blocks_route(&mover, start, destination, true));
+    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
+    game.set_viewer_visible_at(enemy.0, enemy.1, false);
+    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
 }
 
 #[test]

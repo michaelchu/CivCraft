@@ -8,7 +8,7 @@ use super::super::{
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{EffectKind, HUMAN, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
+use crate::sim::{EffectKind, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PhysicalAttackResult {
@@ -882,7 +882,7 @@ impl Simulation {
                 missile_expended,
             });
         }
-        if attacker.owner == HUMAN || defender.owner == HUMAN {
+        if self.is_viewer(attacker.owner) || self.is_viewer(defender.owner) {
             self.refresh_visibility();
         }
         self.check_game_over();
@@ -1403,6 +1403,7 @@ impl Simulation {
 mod tests {
     use super::super::super::Pact;
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::Terrain;
 
     fn flat_combat_game() -> Simulation {

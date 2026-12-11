@@ -5,7 +5,7 @@
 
 use crate::sim::CityId;
 use crate::sim::{
-    Base, City, HUMAN, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
+    Base, City, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
     UnitState, VisualEvent, lifecycle, military_observation, presentation,
 };
 
@@ -262,14 +262,15 @@ impl Simulation {
                 }
             }
         }
+        let viewer = self.viewer();
         if self
             .diplomacy
             .vision_recipients(unit.owner)
-            .contains(&HUMAN)
+            .contains(&viewer)
         {
             for (tx, ty) in patch {
                 let index = self.map_wrap.index(tx, ty);
-                self.grant_human_sight(index, false);
+                self.grant_seat_sight(viewer, index, false);
             }
         }
         if let Some(live) = self.units.iter_mut().find(|candidate| candidate.id == id) {

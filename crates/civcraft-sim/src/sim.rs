@@ -325,8 +325,11 @@ pub struct Simulation {
     outbreaks: OutbreakReports,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
-    /// The human seat's current sight and remembered border owners.
-    human_view: observed_map::HumanView,
+    /// The seat the client presents and commands (AD-6). Saved.
+    viewer: usize,
+    /// Each seat's current sight (only the viewer's is live) and
+    /// remembered border owners (AD-8).
+    seat_views: observed_map::SeatViews,
     /// Founders and celebration history per city.
     city_records: city_records::CityRecords,
     recon_revealed_tiles: std::collections::BTreeMap<usize, Vec<(i32, i32)>>,
@@ -616,7 +619,8 @@ impl Simulation {
             outbreaks: Default::default(),
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
-            human_view: Default::default(),
+            viewer: HUMAN,
+            seat_views: Default::default(),
             city_records: Default::default(),
             recon_revealed_tiles: Default::default(),
             governors: Default::default(),

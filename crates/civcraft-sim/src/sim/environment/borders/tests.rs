@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::HUMAN;
 use crate::sim::Terrain;
 
 /// AD-7 regression: the ownership rebuild drops religion state keyed by a
@@ -326,7 +327,7 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
         tile.owner = None;
         tile.border_city = None;
     }
-    sim.set_human_view_everywhere(false, false);
+    sim.set_viewer_view_everywhere(false, false);
     sim.create_city(HUMAN, 20, 24);
     sim.cities.last_mut().unwrap().history = 100;
     sim.rebuild_city_ownership();
@@ -346,10 +347,10 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
     assert!(rendered.seen);
     assert!(rendered.visible);
     assert_eq!(
-        sim.human_known_tile(x, y).unwrap().terrain,
+        sim.viewer_known_tile(x, y).unwrap().terrain,
         Terrain::Grassland
     );
-    assert_eq!(sim.human_last_seen_owner_at(x, y), Some(HUMAN));
+    assert_eq!(sim.viewer_last_seen_owner_at(x, y), Some(HUMAN));
     assert!(!sim.render_tile_view(30, 24).seen);
 }
 

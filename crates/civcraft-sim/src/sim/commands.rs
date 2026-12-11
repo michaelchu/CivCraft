@@ -8,7 +8,7 @@
 //! rule methods after choosing their actions.
 
 use super::{
-    CityGovernor, CityId, HUMAN, MoveResult, Production, Simulation, UnitId, UnitKind, UnitState,
+    CityGovernor, CityId, MoveResult, Production, Simulation, UnitId, UnitKind, UnitState,
     WorkKind, WorklistEdit,
 };
 use crate::rules::{Building, Tech};
@@ -153,6 +153,8 @@ impl Simulation {
         if self.game_over.is_some() {
             return false;
         }
+        // Every seat-taking command below acts for the presented seat.
+        let viewer = self.viewer();
         let unit_id = match command {
             MoveByDirection(id, _)
             | CaptureUnits(id, ..)
@@ -262,9 +264,9 @@ impl Simulation {
                 true
             }
             EditWorklist { city_id, edit } => self.edit_worklist(city_id, edit),
-            RushProduction(id) => self.rush_production(HUMAN, id),
-            Draft(id) => self.draft(HUMAN, id),
-            SellBuilding(id, building) => self.sell_building(HUMAN, id, building),
+            RushProduction(id) => self.rush_production(viewer, id),
+            Draft(id) => self.draft(viewer, id),
+            SellBuilding(id, building) => self.sell_building(viewer, id, building),
             Produce(id, kind) => {
                 let Some(city) = self
                     .cities
@@ -284,21 +286,21 @@ impl Simulation {
             ProposeTreaty(other, offer) => self.propose_treaty(other, offer),
             DemandTreaty(other, offer) => self.demand_treaty(other, offer),
             ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
-            ReleaseVassal(other) => self.release_vassal(HUMAN, other),
-            CancelPact(other) => self.cancel_pact(HUMAN, other),
-            CancelDeal(id) => self.cancel_deal(HUMAN, id),
+            ReleaseVassal(other) => self.release_vassal(viewer, other),
+            CancelPact(other) => self.cancel_pact(viewer, other),
+            CancelDeal(id) => self.cancel_deal(viewer, id),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
             RefuseAudience(other) => self.refuse_audience(other),
-            FoundReligion(city, faith) => self.found_religion(HUMAN, city, faith),
-            DeclareFaith(faith, policy) => self.declare_faith(HUMAN, faith, policy),
-            Government(target) => self.change_government(HUMAN, target),
-            Revolution => self.begin_revolution(HUMAN),
-            Mobilize => self.mobilize(HUMAN),
+            FoundReligion(city, faith) => self.found_religion(viewer, city, faith),
+            DeclareFaith(faith, policy) => self.declare_faith(viewer, faith, policy),
+            Government(target) => self.change_government(viewer, target),
+            Revolution => self.begin_revolution(viewer),
+            Mobilize => self.mobilize(viewer),
             Espionage(owner, mission, city, risk) => {
                 self.perform_espionage(owner, mission, city, risk)
             }
-            SetRates(rates) => self.set_rates(HUMAN, rates),
+            SetRates(rates) => self.set_rates(viewer, rates),
             SetCityGovernor { city_id, state } => self.set_city_governor(city_id, state),
             OrderGovernor {
                 city_id,
@@ -323,15 +325,15 @@ impl Simulation {
             Research(goal) => {
                 if ((goal.data().is_none() || !goal.is_researchable_advance())
                     && goal != Tech::FUTURE)
-                    || self.has_tech(HUMAN, goal)
+                    || self.has_tech(viewer, goal)
                 {
                     return false;
                 }
-                self.players[HUMAN].research_goal = goal;
-                let next = self.choose_research_target(HUMAN);
+                self.players[viewer].research_goal = goal;
+                let next = self.choose_research_target(viewer);
                 // The overflow of a discovery made this turn moves for free.
-                let free = self.ai.memory.free_bulbs.get(&HUMAN).copied().unwrap_or(0);
-                self.choose_research_tech(HUMAN, next, free);
+                let free = self.ai.memory.free_bulbs.get(&viewer).copied().unwrap_or(0);
+                self.choose_research_tech(viewer, next, free);
                 true
             }
             EndTurn => {

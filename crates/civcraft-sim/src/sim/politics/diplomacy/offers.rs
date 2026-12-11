@@ -2,23 +2,17 @@
 
 #[cfg(test)]
 use super::TreatyMap;
-use super::{
-    BARBARIANS, Concessions, DiplomaticMemory, HUMAN, Pact, Simulation, Tech, TreatyOffer,
-};
+use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::CityId;
 use crate::sim::{Building, City, UnitKind};
 
-impl crate::sim::diplomacy::DiplomacyState {
-    pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
-        self.relations
-            .get(&Self::relation_key(HUMAN, other))
-            .and_then(|relation| relation.offer.clone())
-    }
-}
-
 impl Simulation {
+    /// The offer `other` has put to the viewer and that awaits an answer.
     pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
-        self.diplomacy.treaty_offer(other)
+        self.diplomacy
+            .relations
+            .get(&Self::relation_key(self.viewer(), other))
+            .and_then(|relation| relation.offer.clone())
     }
     #[cfg(test)]
     pub(crate) fn pact_offer(&self, other: usize) -> Option<Pact> {
@@ -26,7 +20,7 @@ impl Simulation {
     }
 
     pub fn can_negotiate(&self, other: usize) -> bool {
-        self.diplomatic_meeting_possible(HUMAN, other)
+        self.diplomatic_meeting_possible(self.viewer(), other)
     }
 
     /// Whether the computer answers the viewer's treaty dialog for `other`:
@@ -61,26 +55,26 @@ impl Simulation {
         if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
         }
-        if offer.terms[0].gold > self.players[HUMAN].gold {
+        if offer.terms[0].gold > self.players[self.viewer()].gold {
             self.add_event("Your treasury cannot cover that treaty offer.");
             return false;
         }
         if let Some(pact) = offer.pact
-            && let Some(reason) = self.pact_refusal(other, HUMAN, pact)
+            && let Some(reason) = self.pact_refusal(other, self.viewer(), pact)
         {
             self.add_event(format!("{} declined. {reason}", self.players[other].name));
             return false;
         }
-        if !self.execute_offer(HUMAN, other, &offer) {
+        if !self.execute_offer(self.viewer(), other, &offer) {
             if let Some(pact) = offer.pact
                 && let Some((terms_balance, _)) = self.ai_treaty_clause_balance(
                     other,
-                    HUMAN,
+                    self.viewer(),
                     &offer.terms[1],
                     &offer.terms[0],
                     pact,
                 )
-                && let balance = terms_balance + self.pact_clause_value(other, HUMAN, pact)
+                && let balance = terms_balance + self.pact_clause_value(other, self.viewer(), pact)
                 && balance < 0
             {
                 let additional = (-balance).min(i64::from(i32::MAX));
@@ -106,18 +100,19 @@ impl Simulation {
     /// Takes what the offer asks of `other` whatever they think of the price,
     /// as long as the terms are valid. They resent being forced.
     pub(in crate::sim) fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
+        let viewer = self.viewer();
         if !self.computer_answers_for(other)
             || !self.can_negotiate(other)
             || offer.pact.is_some()
             || offer.vassalage.is_some()
-            || offer.terms[0].gold > self.players[HUMAN].gold
+            || offer.terms[0].gold > self.players[viewer].gold
         {
             return false;
         }
-        let yielded = self.execute_offer_as(HUMAN, other, &offer, true);
-        let key = Self::relation_key(HUMAN, other);
+        let yielded = self.execute_offer_as(viewer, other, &offer, true);
+        let key = Self::relation_key(viewer, other);
         if let Some(relation) = self.diplomacy.relations.get_mut(&key) {
-            let love = &mut relation.trust[usize::from(other > HUMAN)];
+            let love = &mut relation.trust[usize::from(other > viewer)];
             *love = love.saturating_sub(
                 crate::rules::native::diplomacy()
                     .negotiations
@@ -142,7 +137,7 @@ impl Simulation {
         {
             return false;
         }
-        if !self.execute_offer(HUMAN, other, &offer) {
+        if !self.execute_offer(self.viewer(), other, &offer) {
             self.decline_offer(other);
             self.add_event("That treaty offer is no longer valid.");
             return false;
@@ -550,18 +545,18 @@ impl Simulation {
         let Some(relation) = self
             .diplomacy
             .relations
-            .get_mut(&Self::relation_key(HUMAN, other))
+            .get_mut(&Self::relation_key(self.viewer(), other))
         else {
             return false;
         };
         let offer = relation.offer.take();
         if let Some(offer) = &offer {
             self.trace_diplomacy(
-                HUMAN,
+                self.viewer(),
                 other,
                 "offer_declined",
                 "explicit_decline",
-                self.contacted_pact(HUMAN, other),
+                self.contacted_pact(self.viewer(), other),
                 Some(offer),
             );
         }
@@ -574,7 +569,7 @@ impl Simulation {
         if !self.decline_offer(other) {
             return false;
         }
-        self.remember_relationship(other, HUMAN, "audience_refused");
+        self.remember_relationship(other, self.viewer(), "audience_refused");
         true
     }
 }

@@ -1,5 +1,6 @@
 use super::super::{VassalKind, VassalTerms};
 use super::*;
+use crate::sim::HUMAN;
 use crate::sim::Terrain;
 use crate::sim::client_views::{Attitude, DealItem};
 use crate::sim::commands::Command;

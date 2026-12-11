@@ -20,15 +20,37 @@
 //! governor, automation that hands control back): the viewer seat while a
 //! person controls it.
 //!
-//! [`HUMAN`] remains the viewer seat constant; the client and scenarios keep
-//! using it as such.
+//! The viewer is a stored, saved seat (`Simulation.viewer`). A new campaign
+//! presents [`HUMAN`](crate::sim::HUMAN), which remains only the default
+//! seat; [`Simulation::set_viewer`] presents another one (hotseat or a
+//! spectator) and recomputes live sight for it.
 
-use crate::sim::{ControlMode, HUMAN, Simulation};
+use crate::sim::{ControlMode, Simulation};
 
 impl Simulation {
-    /// The slot the client presents and commands. Always [`HUMAN`] today.
+    /// The slot the client presents and commands.
     pub(in crate::sim) fn viewer(&self) -> usize {
-        HUMAN
+        self.viewer
+    }
+
+    /// Present and command another campaign seat. Live sight belongs to the
+    /// viewer only, so every seat's current sight is dropped and recomputed
+    /// for `seat`; remembered border owners stay with each seat. A seat that
+    /// has never been the viewer starts from the border owners its nation's
+    /// observed map remembers. Returns false, changing nothing, for a seat
+    /// that is not a campaign civilization.
+    pub(in crate::sim) fn set_viewer(&mut self, seat: usize) -> bool {
+        if seat >= self.civilization_count {
+            return false;
+        }
+        if seat != self.viewer {
+            self.viewer = seat;
+            self.seed_seat_view(seat);
+            self.clear_live_sight();
+            self.refresh_visibility();
+            self.clear_query_caches();
+        }
+        true
     }
 
     /// Whether `owner` is the presented/commanded seat. Use for events,
@@ -98,17 +120,13 @@ mod tests {
         assert!(sim.is_human_controlled(BARBARIANS));
     }
 
-    /// Ratchet: new sim code should pick a named seat predicate instead of
-    /// comparing an owner with `HUMAN`. Lower the ceiling as sites migrate;
-    /// never raise it. The remaining sites are the viewer visibility state
-    /// that belongs to AD-8 (observed_map.rs, borders.rs claim reveal,
-    /// diplomacy/vision.rs, the orders.rs and combat.rs visibility batches,
-    /// the ui_review render-map staging). See the AD-6 note in
-    /// docs/ARCHITECTURE_REVIEW_2026-12-10.md.
-    const HUMAN_COMPARISON_CEILING: usize = 12;
-
+    /// Ratchet, now at zero: sim code picks a named seat predicate
+    /// (`is_viewer`, `is_interactive_viewer`, `is_human_controlled`) or the
+    /// stored `viewer()` instead of comparing an owner with `HUMAN`. Every
+    /// site has migrated (AD-6/AD-8, wave 10); only the initial seat
+    /// assignment in `Simulation::new` is exempt.
     #[test]
-    fn owner_comparisons_with_human_do_not_grow() {
+    fn no_owner_is_compared_with_human() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = vec![root.join("sim.rs")];
         let mut dirs = vec![root.join("sim")];
@@ -173,9 +191,9 @@ mod tests {
             }
         }
         assert!(
-            found.len() <= HUMAN_COMPARISON_CEILING,
-            "{} lines compare an owner with HUMAN (ceiling {HUMAN_COMPARISON_CEILING}); \
-             use is_viewer / is_interactive_viewer / is_human_controlled instead:\n{}",
+            found.is_empty(),
+            "{} lines compare an owner with HUMAN; \
+             use is_viewer / is_interactive_viewer / is_human_controlled / viewer() instead:\n{}",
             found.len(),
             found.join("\n")
         );

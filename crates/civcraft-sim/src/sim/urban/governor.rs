@@ -2,7 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::GovernorSettings;
-use crate::sim::{HUMAN, Simulation, trace};
+use crate::sim::{Simulation, trace};
 
 /// Every city governor and production order sheet in the campaign.
 #[derive(Clone, Default)]
@@ -124,7 +124,7 @@ impl Simulation {
             return;
         }
         let ids: Vec<_> = self
-            .player_cities_ordered(HUMAN)
+            .player_cities_ordered(self.viewer())
             .filter(|city| self.governor_controls(city.id))
             .map(|city| city.id)
             .collect();
@@ -148,9 +148,10 @@ impl Simulation {
             } else {
                 self.governors.cities.get_mut(&id).unwrap().active = false;
                 let name = city.name.clone();
+                let viewer = self.viewer();
                 self.trace.emit(
                     self.turn,
-                    || vec![trace::Entity::City(id), trace::Entity::Civilization(HUMAN)],
+                    || vec![trace::Entity::City(id), trace::Entity::Civilization(viewer)],
                     || GovernorReleased {},
                 );
                 self.add_event(format!("The governor could not meet the requirements for {name}. City returned to manual control."));
@@ -164,6 +165,7 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::CityId;
+    use crate::sim::HUMAN;
     use crate::sim::{Command, Resource, Terrain, UnitKind};
 
     #[test]

@@ -324,7 +324,7 @@ fn a_territory_map_carries_only_the_givers_borders() {
         tile.known_by.fill(false);
     }
     for index in 0..game.tiles.len() {
-        game.set_human_seen(index, false);
+        game.set_viewer_seen(index, false);
     }
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.create_city(1, 10, 24);
