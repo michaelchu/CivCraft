@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 48] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 50] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -42,6 +42,8 @@ pub(in crate::client) const NEWS_TAGS: [&str; 48] = [
     "SUMMARY_LOW_TREASURY",
     "SUMMARY_NEW_SMALL_WONDER",
     "SUMMARY_GOLDEN_AGE",
+    "COLONY_BARBS",
+    "COLONY_CIV",
     "SUMMARY_END_GOLDEN_AGE",
     // Other nations' moves against us, and world events.
     "MILITARYALLIANCEAGAINSTUS",
@@ -209,6 +211,19 @@ mod tests {
     fn popups_follow_the_advisor_flag_of_the_barbarian_lines() {
         assert!(NEWS_TAGS.contains(&"SUMMARY_BARBARIAN_EXPLOSION_CITY"));
         assert!(!NEWS_TAGS.contains(&"BARBARIAN_ATTACK"));
+    }
+
+    /// The two colony lines and both Golden Age lines carry an `#advisor`.
+    #[test]
+    fn colony_and_golden_age_lines_are_advisor_popups() {
+        for tag in [
+            "COLONY_BARBS",
+            "COLONY_CIV",
+            "SUMMARY_GOLDEN_AGE",
+            "SUMMARY_END_GOLDEN_AGE",
+        ] {
+            assert!(NEWS_TAGS.contains(&tag), "{tag}");
+        }
     }
 
     #[test]

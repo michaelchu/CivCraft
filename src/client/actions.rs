@@ -204,6 +204,7 @@ pub(crate) enum UiAction {
     Irrigate,
     TerrainWork(WorkKind),
     Mine,
+    Colony,
     Fortify,
     Wait,
     /// Dismiss the unit for the rest of the turn without giving it an order.
@@ -527,6 +528,11 @@ impl Game {
             UiAction::TerrainWork(kind) => {
                 if let Some(id) = self.play.selection.unit {
                     self.order_work(id, kind);
+                }
+            }
+            UiAction::Colony => {
+                if let Some(id) = self.play.selection.unit {
+                    self.order_work(id, WorkKind::Colony);
                 }
             }
             UiAction::Mine => {

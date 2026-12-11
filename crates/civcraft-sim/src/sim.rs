@@ -332,6 +332,8 @@ pub struct Simulation {
     /// Seconds spent playing this game, counted by the client (it is the one
     /// with a clock) and shown when the game ends. Saved; no rule reads it.
     play_seconds: u64,
+    /// The colonies on resource tiles outside every border. Saved.
+    colonies: Vec<urban::colonies::Colony>,
     /// Each seat's current sight (only the viewer's is live) and
     /// remembered border owners (AD-8).
     seat_views: observed_map::SeatViews,
@@ -640,6 +642,7 @@ impl Simulation {
             observed_map: Default::default(),
             viewer: HUMAN,
             play_seconds: 0,
+            colonies: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),
             recon_revealed_tiles: Default::default(),

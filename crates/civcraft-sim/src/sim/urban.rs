@@ -10,6 +10,7 @@ pub(in crate::sim) mod buildings;
 pub(in crate::sim) mod cities;
 pub(in crate::sim) mod citizens;
 pub(in crate::sim) mod city_records;
+pub(in crate::sim) mod colonies;
 pub(in crate::sim) mod culture;
 pub(in crate::sim) mod golden_age;
 pub(in crate::sim) mod governor;

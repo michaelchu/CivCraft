@@ -753,14 +753,21 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
   `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
   viewer.
-- **Colonies.** (Owner, 2026-12-11; not built yet.) A Worker builds a colony
+- **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
   colony adds nothing to our borders. If a rival takes the tile, the colony is
   lost (`script.txt` `COLONY_BARBS` and `COLONY_CIV`, Military Advisor
   popups, say it was overrun by barbarians or by a civilization). While a
   road no longer joins the colony to one of our cities, we lose the resource
   it was built on, exactly as for any other cut trade link. This replaces the
-  earlier note that colonies are deferred.
+  earlier note that colonies are deferred. As built: the order is `B` on a
+  Worker standing on a luxury or strategic resource that nobody's border
+  covers, takes as long as a road on that ground (our guess; no source gives
+  the time), and is checked by `colony_resource`, not by an action enabler.
+  "Takes the tile" is read as a rival or barbarian soldier (attack above 0,
+  at war with us) standing on it, or a rival's border over it, checked once
+  a turn. AI Workers do not build colonies yet, and the map shows no colony
+  art.
 
 ## Comparison source checkout
 

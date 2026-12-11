@@ -26,6 +26,8 @@ pub enum WorkKind {
     OilWell,
     OilPlatform,
     Mine,
+    /// A colony on a resource outside our borders.
+    Colony,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -68,6 +70,7 @@ impl WorkKind {
             Self::OilWell => "oil well",
             Self::OilPlatform => "oil platform",
             Self::Mine => "mine",
+            Self::Colony => "colony",
         }
     }
 }

@@ -135,6 +135,9 @@ impl Game {
                 if let Some(enabled) = view.found_city {
                     entries.push(("Found city [B]".to_owned(), UiAction::FoundCity, enabled));
                 }
+                if let Some(enabled) = view.colony_action {
+                    entries.push(("Build colony [B]".to_owned(), UiAction::Colony, enabled));
+                }
                 for (work, offered, action) in [
                     (view.road_work, view.road_action, UiAction::Road),
                     (
@@ -379,6 +382,7 @@ pub(super) fn unit_action_icon(action: UiAction) -> HudIcon {
         UiAction::Road => HudIcon::Road,
         UiAction::Irrigate => HudIcon::Water,
         UiAction::Mine => HudIcon::Pickaxe,
+        UiAction::Colony => HudIcon::City,
         UiAction::TerrainWork(WorkKind::Cultivate) => HudIcon::Wheat,
         UiAction::TerrainWork(WorkKind::Plant) => HudIcon::Tree,
         UiAction::Disband(Some(_)) => HudIcon::Cycle,

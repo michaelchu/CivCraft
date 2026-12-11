@@ -407,6 +407,41 @@ impl ReviewFixture<'_> {
 }
 
 impl ReviewFixture<'_> {
+    /// A rival's border grows over our colony beside the capital: `COLONY_CIV`.
+    pub fn colony_overrun(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        let (cx, cy) = (capital.x, capital.y);
+        let Some(rival) = sim
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .find(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
+        else {
+            return;
+        };
+        let Some((x, y)) = sim.map_wrap.offset(cx, cy, 0, 4) else {
+            return;
+        };
+        let tile = sim.tile_mut(x, y);
+        tile.terrain = crate::sim::Terrain::Plains;
+        tile.resource = Some(crate::sim::Resource::Horses);
+        tile.owner = None;
+        sim.colonies.push(crate::sim::urban::colonies::Colony {
+            x,
+            y,
+            owner: viewer,
+        });
+        // The rival's border has grown over it (the two are at peace here).
+        sim.tile_mut(x, y).owner = Some(rival);
+        sim.resolve_colonies();
+    }
+}
+
+impl ReviewFixture<'_> {
     /// Our civilization's Golden Age begins: `SUMMARY_GOLDEN_AGE`.
     pub fn golden_age_begins(&mut self) {
         let sim = &mut *self.0;

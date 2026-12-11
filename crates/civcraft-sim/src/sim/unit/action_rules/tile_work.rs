@@ -16,7 +16,11 @@ pub(super) fn build_extra_for_work(kind: WorkKind) -> Option<&'static str> {
         WorkKind::BuildBase(Base::Fortress) => Some("Fortress"),
         WorkKind::BuildBase(Base::Airstrip) => Some("Airstrip"),
         WorkKind::BuildBase(Base::Airbase) => Some("Airbase"),
-        WorkKind::Cultivate | WorkKind::Plant | WorkKind::Pillage(_) | WorkKind::Clean(_) => None,
+        WorkKind::Cultivate
+        | WorkKind::Plant
+        | WorkKind::Colony
+        | WorkKind::Pillage(_)
+        | WorkKind::Clean(_) => None,
     }
 }
 
@@ -85,7 +89,11 @@ fn set_work_tile_extra(tile: &mut Tile, kind: WorkKind) -> bool {
         WorkKind::OilWell => tile.oil_well = true,
         WorkKind::OilPlatform => tile.oil_platform = true,
         WorkKind::BuildBase(base) => tile.base = Some(base),
-        WorkKind::Cultivate | WorkKind::Plant | WorkKind::Pillage(_) | WorkKind::Clean(_) => {
+        WorkKind::Cultivate
+        | WorkKind::Plant
+        | WorkKind::Colony
+        | WorkKind::Pillage(_)
+        | WorkKind::Clean(_) => {
             return false;
         }
     }

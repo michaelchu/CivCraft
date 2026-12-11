@@ -182,7 +182,7 @@ pub(super) fn sound_requests(
                 WorkKind::Irrigation | WorkKind::Farmland | WorkKind::Cultivate => "IRRIGATE",
                 WorkKind::Plant => "PLANT",
                 WorkKind::BuildBase(Base::Fortress) => "FORTRESS",
-                WorkKind::BuildBase(_) | WorkKind::Clean(_) => "BUILD",
+                WorkKind::BuildBase(_) | WorkKind::Clean(_) | WorkKind::Colony => "BUILD",
                 WorkKind::Pillage(_) => return Vec::new(),
             };
             request(unit, action, 0.0);

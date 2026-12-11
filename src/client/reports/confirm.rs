@@ -619,6 +619,7 @@ fn job_words(job: WorkKind) -> String {
         WorkKind::Farmland => "build farmland".to_owned(),
         WorkKind::Mine => "build a mine".to_owned(),
         WorkKind::Pillage(_) => "pillage".to_owned(),
+        WorkKind::Colony => "build a colony".to_owned(),
         other => format!("build {}", other.name()),
     }
 }

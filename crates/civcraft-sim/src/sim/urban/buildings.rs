@@ -430,9 +430,8 @@ impl Simulation {
             return self.connected_resources(city).contains(&resource);
         }
         let mut connected = false;
-        self.walk_resource_network(city, |_, _, tile, hub| {
-            if tile.owner == Some(city.owner)
-                && (tile.road || hub)
+        self.walk_resource_network(city, |x, y, tile, hub| {
+            if self.trade_tile_counts(city.owner, x, y, tile, hub)
                 && tile.active_resource() == Some(resource)
             {
                 connected = true;
@@ -441,6 +440,21 @@ impl Simulation {
             std::ops::ControlFlow::Continue(())
         });
         connected
+    }
+
+    /// Whether the resource on a tile the trade network reached gives its
+    /// owner's cities the resource: the tile is the owner's, with a road or a
+    /// city, or it carries the owner's colony and a road joins it to the city.
+    fn trade_tile_counts(
+        &self,
+        owner: usize,
+        x: i32,
+        y: i32,
+        tile: &crate::sim::Tile,
+        hub: bool,
+    ) -> bool {
+        tile.owner == Some(owner) && (tile.road || hub)
+            || tile.road && self.is_colony_of(x, y, owner)
     }
 
     /// Whether `resource` reaches the city over its trade network (Civ III
@@ -492,7 +506,7 @@ impl Simulation {
     ) -> (Vec<(Resource, i32)>, Vec<bool>) {
         let mut found: Vec<(Resource, i32)> = Vec::new();
         let reached = self.walk_resource_network(city, |x, y, tile, hub| {
-            if ((x, y) == (city.x, city.y) || tile.owner == Some(city.owner) && (tile.road || hub))
+            if ((x, y) == (city.x, city.y) || self.trade_tile_counts(city.owner, x, y, tile, hub))
                 && let Some(resource) = tile.active_resource()
             {
                 match found.iter_mut().find(|(known, _)| *known == resource) {

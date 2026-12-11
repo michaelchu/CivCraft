@@ -48,7 +48,13 @@ impl Simulation {
             return false;
         };
         let unit = self.units[index].clone();
-        if !self.work_action_available_fail_closed(unit_id, kind, (unit.x, unit.y))
+        // A colony has no action enabler: its site is checked directly.
+        let allowed = if kind == WorkKind::Colony {
+            self.colony_resource(&unit).is_some()
+        } else {
+            self.work_action_available_fail_closed(unit_id, kind, (unit.x, unit.y))
+        };
+        if !allowed
             || unit.work_left > 0
             || (unit.transport.is_some() && kind != WorkKind::OilPlatform)
         {
@@ -85,6 +91,7 @@ impl Simulation {
                 self.work_activity_time_fail_closed(kind, tile.terrain)
             }),
             WorkKind::BuildBase(base) => self.base_work_time(&unit, base).unwrap_or(0),
+            WorkKind::Colony => self.work_activity_time_fail_closed(kind, tile.terrain),
             WorkKind::Clean(target) if tile.has_contamination(target) => {
                 self.work_activity_time_fail_closed(kind, tile.terrain)
             }
@@ -287,6 +294,9 @@ impl Simulation {
         if let WorkKind::Pillage(target) = kind {
             self.finish_pillage(owner, x, y, target);
             return true;
+        }
+        if kind == WorkKind::Colony {
+            return self.found_colony(id);
         }
         let tile = self.tile(x, y);
         let valid = self.work_action_available_fail_closed(id, kind, (x, y))
