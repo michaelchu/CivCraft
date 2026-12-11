@@ -9,7 +9,7 @@ use crate::sim::CityId;
 use crate::sim::MapWrap;
 use crate::sim::{
     BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
-    VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
+    VisualEvent, lifecycle, notifications, percent_of, trace,
 };
 
 mod production;
@@ -567,20 +567,8 @@ impl Simulation {
         self.players[unit.owner].gold = self.players[unit.owner].gold.saturating_add(loot);
         self.players[old_owner].gold -= loot;
 
-        // citytools.c tries the conquest technology effect after loot and
-        // before transferring the city. The selected C2C3 effect is 100%.
-        let city_for_effect = self.cities[city_index].clone();
-        let conquest_tech_pct =
-            crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-                self,
-                &city_for_effect,
-                Some((x, y)),
-            )
-            .with_unit_preserving_owner(&unit)
-            .effect(EffectKind::ConquestTechPct);
-        if i64::from(self.rand_below(100)) < conquest_tech_pct {
-            self.steal_conquest_technology(unit.owner, old_owner);
-        }
+        // Capturing a city grants no technology (Civ III; owner decision
+        // 2026-12-11), so there is no conquest technology roll here.
 
         let first_city_for_taker = !self.cities.iter().any(|city| city.owner == unit.owner);
         let center = (x, y);
@@ -953,71 +941,6 @@ impl Simulation {
                     self.bounce_unit(occupant_id);
                 }
             }
-        }
-    }
-
-    fn steal_conquest_technology(&mut self, taker: usize, victim: usize) {
-        let settings = *crate::sim::research::campaign_research_settings();
-        let eligible = Tech::all()
-            .filter(|&tech| {
-                tech.is_researchable_advance()
-                    && self.has_tech(victim, tech)
-                    && !self.has_tech(taker, tech)
-                    && (settings.tech_steal_allow_holes || self.tech_available(taker, tech))
-            })
-            .collect::<Vec<_>>();
-        let stolen = if eligible.is_empty() {
-            (self.players[victim].future_techs > self.players[taker].future_techs)
-                .then_some(Tech::FUTURE)
-        } else {
-            Some(eligible[self.rand_below(eligible.len() as i32) as usize])
-        };
-        let Some(tech) = stolen else {
-            return;
-        };
-
-        if settings.tech_lost_donor_percent > 0
-            && (settings.tech_trade_loss_allow_holes
-                || self.players[victim]
-                    .known
-                    .iter()
-                    .all(|&known| !known.catalog_prerequisites().unwrap_or(&[]).contains(&tech)))
-            && self.rand_below(100) < settings.tech_lost_donor_percent
-        {
-            self.trace.technology_changed(
-                self.turn,
-                victim,
-                tech,
-                research_observation::TechnologyAction::Lost,
-                research_observation::TechnologySource::TransferLoss,
-                Some(taker),
-            );
-            if tech == Tech::FUTURE {
-                self.players[victim].future_techs -= 1;
-            } else {
-                self.players[victim].known.retain(|&known| known != tech);
-                self.handle_government_tech_loss(victim, tech);
-            }
-        }
-
-        if !self.technology_transfer_succeeds(settings.tech_lost_recv_percent) {
-            return;
-        }
-
-        let was_researching = self.players[taker].researching == tech;
-        let free_bulbs = self.players[taker].research;
-        // Freeciv's engine default GAME_DEFAULT_CONQUERCOST is 0 for this
-        // pinned ruleset; it is not a C2C3 ruleset field.
-        self.apply_research_penalty(taker, tech, 0);
-        self.discover_with_source(
-            taker,
-            tech,
-            research_observation::TechnologySource::Conquest,
-            Some(victim),
-        );
-        if was_researching {
-            let next = self.choose_research_target(taker);
-            self.choose_research_tech(taker, next, free_bulbs);
         }
     }
 

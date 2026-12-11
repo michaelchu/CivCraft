@@ -125,7 +125,28 @@ pub struct Civ3WorldSize {
     pub width: i32,
     pub height: i32,
     pub civilizations: usize,
+    /// Culture an empire needs for a cultural victory on this size. Not a
+    /// `WSIZ` field: community figures adopted by the owner (see the culture
+    /// design), kept beside the size record so one lookup serves both.
+    pub empire_culture_target: i64,
 }
+
+impl Civ3WorldSize {
+    /// The `WSIZ` record whose area (width x height) is closest to a map's tile
+    /// count; a tie goes to the smaller size. Every size-keyed rule (tech rate,
+    /// cultural victory target) reads the record through this one choice.
+    pub fn closest_to_area(tiles: usize) -> &'static Civ3WorldSize {
+        CIV3_WORLD_SIZES
+            .iter()
+            .min_by_key(|size| (size.width as i64 * size.height as i64).abs_diff(tiles as i64))
+            .expect("world size table is not empty")
+    }
+}
+
+/// `conquests.biq` RULE `futureTechCost`
+/// (tests/fixtures/civ3_rule_records.json): the base cost of a future
+/// technology, scaled like an ordinary advance's cost.
+pub const CIV3_FUTURE_TECH_COST: i32 = 400;
 
 /// The five Conquests `WSIZ` records, smallest first.
 pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
@@ -135,6 +156,7 @@ pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
         tech_rate: i32,
         dimension: i32,
         civilizations: usize,
+        empire_culture_target: i64,
     ) -> Civ3WorldSize {
         Civ3WorldSize {
             name,
@@ -143,14 +165,15 @@ pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
             width: dimension,
             height: dimension,
             civilizations,
+            empire_culture_target,
         }
     }
     [
-        size("Tiny", 14, 160, 60, 4),
-        size("Small", 17, 200, 80, 6),
-        size("Standard", 20, 240, 100, 8),
-        size("Large", 28, 320, 130, 12),
-        size("Huge", 36, 400, 160, 16),
+        size("Tiny", 14, 160, 60, 4, 60_000),
+        size("Small", 17, 200, 80, 6, 80_000),
+        size("Standard", 20, 240, 100, 8, 100_000),
+        size("Large", 28, 320, 130, 12, 130_000),
+        size("Huge", 36, 400, 160, 16, 160_000),
     ]
 };
 
@@ -327,6 +350,32 @@ mod tests {
                 "{name} optimal cities"
             );
         }
+    }
+
+    #[test]
+    fn future_tech_cost_follows_the_civ3_rule_record() {
+        let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/civ3_rule_records.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            i64::from(CIV3_FUTURE_TECH_COST),
+            records[0]["future_tech_cost"].as_i64().unwrap()
+        );
+    }
+
+    #[test]
+    fn the_closest_world_size_is_chosen_by_tile_count() {
+        let name = |tiles| Civ3WorldSize::closest_to_area(tiles).name;
+        // Civ III's 36x48 campaign preset (1,728 tiles) is nearest Tiny.
+        assert_eq!(name(36 * 48), "Tiny");
+        assert_eq!(name(60 * 60), "Tiny");
+        // Midway between Tiny (3,600) and Small (6,400) the smaller wins.
+        assert_eq!(name(5_000), "Tiny");
+        assert_eq!(name(5_001), "Small");
+        assert_eq!(name(100 * 100), "Standard");
+        assert_eq!(name(130 * 130), "Large");
+        assert_eq!(name(200 * 200), "Huge");
     }
 
     #[test]

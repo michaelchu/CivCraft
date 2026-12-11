@@ -894,8 +894,8 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-const GOLDEN_SAVE_LEN: usize = 176_184;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x625d_10dc_6c3b_b8cb;
+const GOLDEN_SAVE_LEN: usize = 176_201;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xad98_602d_68c4_6749;
 
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {

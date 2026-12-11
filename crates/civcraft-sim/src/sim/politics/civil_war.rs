@@ -110,6 +110,7 @@ impl Simulation {
             research_saved: original.research_saved,
             research_goal: original.research_goal,
             future_techs: original.future_techs,
+            pending_free_advance: None,
             research: 0,
             last_science: 0,
             control: ControlMode::Ai,

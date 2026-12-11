@@ -170,7 +170,6 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     game.set_random_seed(42);
     let mut expected_random = game.clone();
     let loot = expected_random.rand_below(11) + 200 * 4 / 200;
-    expected_random.rand_below(100); // Conquest_Tech_Pct = 100.
     let razechance = crate::sim::combat_rules::selected().razechance;
     let city_walls_razed = expected_random.rand_below(100) < razechance;
     // Library and Temple produce culture, so conquest destroys them without a
@@ -214,14 +213,13 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
 }
 
 #[test]
-fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_settings() {
+fn conquest_grants_no_technology() {
+    // Civ III: capturing a city gives no advance (owner decision 2026-12-11).
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     game.create_city(1, 20, 24);
     game.cities[0].size = 3;
-    game.players[1].gold = 0;
-    game.players[HUMAN].gold = 0;
     for player in &mut game.players {
         player.known.clear();
         player.future_techs = 0;
@@ -233,24 +231,15 @@ fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_se
                     .catalog_prerequisites()
                     .is_some_and(|prerequisites| prerequisites.is_empty())
         })
-        .expect("the C2C3 tree has a root technology");
+        .expect("the tree has a root technology");
     game.players[1].known.push(tech);
-    let mut expected_random = game.clone();
-    expected_random.rand_below(1); // Zero-loot roll does not advance Freeciv RNG.
-    expected_random.rand_below(100); // Conquest_Tech_Pct roll.
-    expected_random.rand_below(1); // Exactly one eligible advance.
-    expected_random.rand_below(100); // tech_transfer always rolls receiver loss.
-    for _ in 0..2 {
-        expected_random.rand_below(100); // Each citizen may resist.
-    }
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(HUMAN, UnitKind::Swordsman, 20, 24);
 
     game.capture_city_if_needed(attacker, 20, 24);
 
-    assert!(game.has_tech(HUMAN, tech));
-    assert!(game.has_tech(1, tech), "default donor loss chance is zero");
-    assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
+    assert!(!game.has_tech(HUMAN, tech));
+    assert!(game.has_tech(1, tech));
 }
 
 fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {

@@ -709,3 +709,95 @@ fn a_discovery_that_retires_our_wonder_says_so() {
         "{texts:?}"
     );
 }
+
+fn philosophy() -> Tech {
+    Tech::from_name("Philosophy").expect("Philosophy is in the catalog")
+}
+
+/// A research turn that discovers Philosophy first in the world.
+fn philosophy_first(owner: usize) -> Simulation {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    for player in &mut sim.players {
+        player.known.clear();
+    }
+    sim.players[owner]
+        .known
+        .extend([Tech::ALPHABET, Tech::WRITING]);
+    sim.players[owner].researching = philosophy();
+    sim.players[owner].research_goal = Tech::UNSET;
+    sim.players[owner].research = sim.target_cost(owner, philosophy());
+    sim.resolve_research_turn(owner, 0);
+    sim
+}
+
+#[test]
+fn the_human_chooses_philosophys_free_advance_among_the_eras_available_advances() {
+    let mut sim = philosophy_first(HUMAN);
+    assert!(sim.has_tech(HUMAN, philosophy()));
+    assert_eq!(sim.players[HUMAN].pending_free_advance, Some(philosophy()));
+    let choices = sim.free_advance_choices(HUMAN);
+    assert!(choices.len() > 1, "a real choice: {choices:?}");
+    assert!(choices.iter().all(|&tech| tech.era() == philosophy().era()));
+    assert!(choices.iter().all(|&tech| sim.tech_available(HUMAN, tech)));
+    let known_before = sim.players[HUMAN].known.len();
+
+    // An advance outside the choices is refused.
+    let outside = Tech::all()
+        .find(|tech| tech.is_researchable_advance() && !choices.contains(tech))
+        .unwrap();
+    assert!(!sim.apply(Command::ChooseFreeAdvance(outside)));
+    assert_eq!(sim.players[HUMAN].known.len(), known_before);
+
+    let pick = *choices.last().unwrap();
+    assert!(sim.apply(Command::ChooseFreeAdvance(pick)));
+    assert!(sim.has_tech(HUMAN, pick));
+    assert_eq!(sim.players[HUMAN].pending_free_advance, None);
+    assert!(sim.free_advance_choices(HUMAN).is_empty());
+    assert!(
+        !sim.apply(Command::ChooseFreeAdvance(pick)),
+        "nothing pending"
+    );
+}
+
+#[test]
+fn an_unmade_free_advance_choice_is_picked_automatically_next_research_turn() {
+    let mut sim = philosophy_first(HUMAN);
+    let known = sim.players[HUMAN].known.len();
+    sim.resolve_research_turn(HUMAN, 0);
+    assert_eq!(sim.players[HUMAN].pending_free_advance, None);
+    assert_eq!(sim.players[HUMAN].known.len(), known + 1);
+}
+
+#[test]
+fn the_ai_takes_philosophys_free_advance_at_once() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    assert!(sim.is_ai_controlled(1));
+    for player in &mut sim.players {
+        player.known.clear();
+    }
+    sim.players[1].known.extend([Tech::ALPHABET, Tech::WRITING]);
+    sim.players[1].researching = philosophy();
+    sim.players[1].research = sim.target_cost(1, philosophy());
+    sim.resolve_research_turn(1, 0);
+    assert_eq!(sim.players[1].pending_free_advance, None);
+    assert_eq!(
+        sim.players[1].known.len(),
+        4,
+        "Philosophy plus its free advance"
+    );
+}
+
+#[test]
+fn future_technology_costs_the_civ3_rule_record_times_the_map_rate() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    for player in &mut sim.players {
+        player.known = Tech::all()
+            .filter(|t| t.is_researchable_advance())
+            .collect();
+        player.future_techs = 0;
+    }
+    // Tiny rate 160 x future_tech_cost 400 / 10, with no contact discount.
+    let rate = sim.map_tech_rate();
+    assert_eq!(rate, 160, "the 36x48 campaign map resolves to Tiny");
+    assert_eq!(sim.target_cost(HUMAN, Tech::FUTURE), rate * 400 / 10);
+}

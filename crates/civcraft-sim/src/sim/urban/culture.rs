@@ -1,6 +1,7 @@
 //! Core Civ III Conquests culture and victory rules with CivCraft border integration.
 
 use crate::rules::engine_rules::EffectKind;
+use crate::rules::game_rules::Civ3WorldSize;
 use crate::rules::{Building, Genus};
 use crate::sim::CityId;
 use crate::sim::action_rules::SimulationRequirementContext;
@@ -64,13 +65,10 @@ fn empire_cultural_victory_winner(
     best.filter(|_| best_value >= target && best_value >= second_value.saturating_mul(2))
 }
 
-/// Civ III's target for a whole empire on each of its map sizes; a custom map
-/// takes that of the smallest size that holds it.
+/// Civ III's target for a whole empire: that of the world size closest to the
+/// map's tile count.
 fn empire_culture_target(map_area: usize) -> i64 {
-    [(60, 60_000), (80, 80_000), (100, 100_000), (130, 130_000)]
-        .into_iter()
-        .find(|&(side, _)| map_area <= side * side)
-        .map_or(160_000, |(_, target)| target)
+    Civ3WorldSize::closest_to_area(map_area).empire_culture_target
 }
 
 impl Simulation {
@@ -446,6 +444,7 @@ mod tests {
         assert_eq!(empire_culture_target(130 * 130), 130_000);
         assert_eq!(empire_culture_target(160 * 160), 160_000);
         assert_eq!(empire_culture_target(200 * 200), 160_000);
+        assert_eq!(empire_culture_target(36 * 48), 60_000);
     }
 
     #[test]

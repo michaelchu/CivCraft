@@ -59,6 +59,9 @@ pub enum Command {
     AbandonCity(CityId),
     StopWork(UnitId),
     Research(Tech),
+    /// Takes the free advance a first discovery (Philosophy) earned, chosen
+    /// among the era's available advances; see `Simulation::free_advance_choices`.
+    ChooseFreeAdvance(Tech),
     /// Sets the science, tax and luxury split; see `Simulation::set_rates`.
     SetRates([i32; 3]),
     Government(super::Government),
@@ -345,6 +348,7 @@ impl Simulation {
                 self.choose_research_tech(viewer, next, free);
                 true
             }
+            ChooseFreeAdvance(tech) => self.choose_free_advance(viewer, tech),
             EndTurn => {
                 self.end_turn();
                 return true;

@@ -66,7 +66,6 @@ pub struct NativeGreatLeaderRules {
 }
 
 pub struct NativeVillageRules {
-    pub barbarian_onset_turn: i32,
     pub outcomes: Vec<NativeVillageOutcome>,
     pub map_reveal_radius_squared: i32,
 }
@@ -164,7 +163,6 @@ pub fn settlements() -> &'static SettlementCatalog {
                 scientific_leader_trait_percent: 5,
             },
             villages: NativeVillageRules {
-                barbarian_onset_turn: 60,
                 map_reveal_radius_squared: 30,
                 outcomes: vec![
                     NativeVillageOutcome {
