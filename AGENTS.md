@@ -755,6 +755,97 @@ settings in the UI remain no-ops for AI behaviour. The `ai_cheat_*` and
 record for corruption and maximum anarchy turns are unchanged. The AI's logic is
 out of scope for Civ III porting until a definite source supports a replacement;
 reopen this exception only on the owner's request.
+The owner also decided on 2026-12-11 that the AI keeps paying the difficulty
+record's cost factor on research and production (`ai_cost_percent`, DIFF
+`cost_factor`), and that research keeps multiplying by that factor. This is
+the one use of the DIFF record for AI strength; do not extend it to other AI
+handicaps.
+
+### Recorded exceptions: Civ III evidence pass decisions (2026-12-11)
+
+The owner answered the evidence pass questions on 2026-12-11. The audit and
+evidence are in the "CivCraft gameplay audit: Freeciv vs Civ III" doc. Each
+item below is an owner decision that wins over Freeciv. Items marked
+*pending* are decided but not yet in code, so a mismatch with the current
+code is expected until the work lands; implement them under these terms and
+cite the source named in each item. Keep other mechanics on the authority
+order.
+
+- **Civilopedia mirror.** The Civilopedia text on civfanatics.com counts as a
+  definite source, like the in-game Civilopedia, for the values it states.
+  Cite the page when using it. Forum posts, wikis and manuals stay
+  non-definite.
+- **Continental wonders (pending).** Where a `BLDG` record has
+  `gain_on_continent`, the wonder acts as that building in every city the
+  owner has on the wonder's continent: Pyramids (Granary), Temple of Artemis
+  (Temple), Sun Tzu (Barracks), Hoover Dam (Hydro Plant, needs a river),
+  Internet (Research Lab). Remove their Freeciv effect rows and the Freeciv
+  free advances of the Internet and Newton's College.
+- **Wonder effects from BIQ flags and the Pedia (pending).** Copernicus and
+  Newton double science in their own city (`doublesResearchOutput`). Remove the
+  Freeciv science rows of the Great Library, the veteran row of Magellan's,
+  the Apollo map reveal and the United Nations rows. Adam Smith's pays upkeep
+  for buildings flagged `tradeInstallation`. Hanging Gardens give +3 content in
+  their city and +1 elsewhere, the Oracle doubles the content of Temples,
+  Shakespeare's Theater makes 8 citizens content in its city, and J.S. Bach's
+  removes 2 unhappy per city on its continent (Pedia mirror). The Colosseum
+  gives 2 content and the Temple, Colosseum and Cathedral tech bonuses are
+  removed. Courthouse and Police Station give no content (BIQ flags and Pedia
+  list none). The Mausoleum (3 content in its city) and Statue of Zeus (a free
+  unit every 5 turns) follow community descriptions, an owner choice with no
+  definite source; their details need a design pass first.
+- **Costs (pending).** Building and wonder shield costs are the BIQ
+  `source_cost` times 10, which matches the Civ III costs found for every
+  improvement checked and 19 of 22 wonders. This replaces the provisional
+  times-5 scale of the 12 new records and the civ2civ3-style costs. Review the
+  Great Wall, Great Lighthouse and Shakespeare's Theater, which differ, and
+  run the scenario suite afterwards.
+- **City Walls.** +50% against land attackers at every city size (`BLDG` Walls
+  `defence_bonus` 50, no size limit). Check how it combines with the city-size
+  bonus before changing the effect row. Fortified (+25%), Fortress (+50%),
+  river (+25%) and the city-size bonus already match the `RULE` and `TERR`
+  records; veterans add hit points, not strength.
+- **Retreat (pending).** Implement retreat with the odds already loaded
+  (`retreat_bonus_percent`: 34, 50, 58 and 66%). The odds and eligibility are
+  community-sourced; eligibility needs a design pass.
+- **Zones of control (pending).** The hard Freeciv ZOC block is replaced by a
+  1-hit-point roll when a unit moves between hostile-controlled tiles.
+  Community sources disagree on the odds, so they need a design pass. Killstack
+  stays off. Healing rates stay as implemented and are provisional.
+- **Celebration.** The celebration trade bonus applies to Republic and
+  Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
+  `wltkd_minimum_pop`.
+- **Granary (pending).** The Granary halves the food needed to grow (`BLDG`
+  `doublesCityGrowthRate`; Pedia mirror), replacing the Freeciv 50% food
+  carry-over. The 20/40/60 food box table has no source and stays provisional;
+  more research is pending.
+- **City capture (pending).** Culture-producing buildings are always destroyed
+  when a city is captured; other buildings keep the 10% chance. Community
+  description with no numbers.
+- **Upkeep shortfall (pending).** A treasury that cannot pay forces at most one
+  loss per turn (a sold building or a disbanded unit), chosen at random.
+  Community report, single source.
+- **Technologies (pending).** Capturing a city grants no technology. The human
+  chooses Philosophy's free advance among the era's available advances; the
+  AI keeps its own choice.
+- **Barbarians (pending).** Village barbarians have no onset turn. Uprisings
+  and the village outcome table stay Freeciv.
+- **Map size buckets (pending).** The tech rate (`WSIZ` `tech_rate`) and the
+  cultural victory target follow the world-size record closest to the actual
+  tile count instead of the current area bucket.
+- **Future tech cost.** Use `RULE` `future_tech_cost` (400), not 300 (pending).
+- **Golden Ages.** Not implemented. Write a design spec first (duration 20
+  from `RULE` `golden_age_duration`; the rest is community-sourced) and get the
+  owner's sign-off before any code.
+- **Provisional values.** The UN election interval (11 turns) and candidate cap
+  (3), the score formula and titles, research minimum and maximum time, and the
+  food box table have no definite source. Do not tune them without asking the
+  owner.
+- **Still open.** Anarchy's empire-size term, the human base content check
+  against DIFF `content_citizens`, the village outcome table and odds, the
+  upgrade formula, tech trading details, barbarian camps and era waves,
+  entertainer-scientist-taxman yields and the Conquests plague event need more
+  research; keep the current behaviour until the owner decides.
 
 ## Comparison source checkout
 
