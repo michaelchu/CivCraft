@@ -160,6 +160,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "golden-age-news",
     "colony-news",
     "iron-exhausted-news",
+    "ransack-news",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -334,6 +335,7 @@ pub(crate) mod scenes {
     pub(crate) const GOLDEN_AGE_NEWS: usize = scene("golden-age-news");
     pub(crate) const COLONY_NEWS: usize = scene("colony-news");
     pub(crate) const IRON_EXHAUSTED_NEWS: usize = scene("iron-exhausted-news");
+    pub(crate) const RANSACK_NEWS: usize = scene("ransack-news");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -696,6 +698,7 @@ impl Game {
             | scenes::GOLDEN_AGE_NEWS
             | scenes::COLONY_NEWS
             | scenes::IRON_EXHAUSTED_NEWS
+            | scenes::RANSACK_NEWS
             | scenes::WARMING_NEWS => {
                 // News is counted from here, as in a game under way.
                 self.open_advisor_prompt();
@@ -710,6 +713,7 @@ impl Game {
                     scenes::GOLDEN_AGE_NEWS => self.sim.review_fixture().golden_age_begins(),
                     scenes::COLONY_NEWS => self.sim.review_fixture().colony_overrun(),
                     scenes::IRON_EXHAUSTED_NEWS => self.sim.review_fixture().iron_exhausted(),
+                    scenes::RANSACK_NEWS => self.sim.review_fixture().barbarians_ransack(),
                     scenes::WARMING_NEWS => self.sim.review_fixture().warming_and_airdrop(),
                     _ => self.sim.review_fixture().rival_wonder(),
                 }

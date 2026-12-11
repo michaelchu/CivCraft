@@ -16,6 +16,7 @@ pub(in crate::sim) mod golden_age;
 pub(in crate::sim) mod governor;
 pub(in crate::sim) mod governor_production;
 pub(in crate::sim) mod migration;
+pub(in crate::sim) mod ransack;
 pub(in crate::sim) mod resource_depletion;
 pub(in crate::sim) mod resource_news;
 pub(in crate::sim) mod settlement;

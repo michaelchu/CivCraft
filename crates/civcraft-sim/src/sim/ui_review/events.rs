@@ -407,6 +407,25 @@ impl ReviewFixture<'_> {
 }
 
 impl ReviewFixture<'_> {
+    /// Barbarians ransack our capital and carry off gold:
+    /// `BARBARIAN_CAPTURE_CITY_GOLD`.
+    pub fn barbarians_ransack(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(index) = sim.cities.iter().position(|city| city.owner == viewer) else {
+            return;
+        };
+        // Gold is all there is to take.
+        sim.cities[index].size = 1;
+        sim.cities[index].shields = 0;
+        sim.players[viewer].gold = 240;
+        let (x, y) = (sim.cities[index].x, sim.cities[index].y);
+        let barbarian = sim.spawn_unit(crate::sim::BARBARIANS, crate::sim::UnitKind::Warrior, x, y);
+        sim.capture_city_if_needed(barbarian, x, y);
+    }
+}
+
+impl ReviewFixture<'_> {
     /// A source of Iron our cities draw on is exhausted: `GOODDISAPPEARED`.
     pub fn iron_exhausted(&mut self) {
         let sim = &mut *self.0;

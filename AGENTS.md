@@ -753,6 +753,19 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
   `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
   viewer.
+- **Barbarians sack cities, they do not keep them** (Owner, 2026-12-11;
+  `sim/urban/ransack.rs`). When a barbarian walks into an empty city it takes
+  one thing and is gone, and the city stays with its owner. Players' tests on
+  CivFanatics found Civ III barbarians pillage and ransack but never capture;
+  no source gives the choice or the amounts, so ours: one of the losses that
+  apply, drawn at random (the work in progress; a citizen, only above size 1;
+  a share of the treasury, which is the treasury divided by the number of
+  cities the owner holds, at least 1). A size-1 city is never destroyed by
+  them. The three lines are `BARBARIAN_CAPTURE_CITY_PRODUCTION`, `_POPULATION`
+  and `_GOLD`, Military Advisor popups. `BARBARIAN_DESTROY_WALLS` is not used:
+  no source says when it happens. Replaces the old rule that barbarians
+  captured cities with an extra 30% raze chance. Other civilizations still
+  capture normally.
 - **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Each
   turn a strategic resource tile that some city draws on (its trade network,
   colonies included) has a one in N chance of being exhausted, N being the
