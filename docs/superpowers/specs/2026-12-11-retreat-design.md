@@ -199,3 +199,12 @@ disturb Leader odds) and `scripts/run-scenarios.sh`.
 - RNG-stream shift (above).
 - Retreating defenders on a Fortress or hill keep their terrain advantage and
   can chain survival; the 1 HP floor and the single roll limit that.
+
+## Owner decisions (2026-12-11)
+
+- Q1: fast defenders and fast attackers can both retreat.
+- Q2: use `100 * A / (D + 50)` rather than the flat `retreat_bonus_percent` figures.
+- Q3: the attacker does not move into the tile a retreating defender leaves.
+- Q5: Armies never retreat.
+- Q4: a unit that starts the battle at 1 HP can still retreat (the single-post exception is not adopted).
+- Q6 (what counts as a fast unit, whether it needs attack above 0): open; use the spec's recommendation until the owner decides.

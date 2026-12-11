@@ -186,3 +186,11 @@ late combination (OPEN Q2).
   `culture-wide-vs-tall` check. Test before enabling for AI.
 - A despotic Golden Age is "a wasted GA" (Arrian); the AI should not choose
   wonders for it, which this change does not add.
+
+## Owner decisions (2026-12-11)
+
+- Q1: the bonus applies to shields and commerce on tiles already producing at least one.
+- Q2/Q3: only owned, non-obsolete wonders count toward trait coverage; the Internet counts as all traits and may trigger every civilization's age once.
+- Q4: the Scientific Leader's "Age of Science" gets a separate spec later.
+- Q6: use the unique-unit golden-age flag from `conquests.biq` (PRTO), excluding barbarians and only for the first age. The flag must be extracted into a fixture first; the install is not available here, so this part waits.
+- Q5 and Q7 (notification text, difficulty gating): open; use the spec's recommendations (difficulty never blocks it).

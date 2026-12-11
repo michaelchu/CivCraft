@@ -206,3 +206,12 @@ goldens only after review.
   cache; run the full pathing tests and a profiled 20-turn window.
 - AGENTS.md must record the potshot (it is currently an unrecorded custom
   mechanic) once the owner signs off.
+
+## Owner decisions (2026-12-11)
+
+- Q1: hit odds are the community formula `A / (A + 16 * D)`, replacing the current `A / (A + D)`. Evidence is weak (one poster and one corroboration); record it as an owner-chosen value, not tuned without asking.
+- Q2: any adjacent shooter exerts ZOC; it is no longer required that the same unit is adjacent to both the tile left and the tile entered.
+- Q3: Freeciv's own-city and allied-stack exemptions stay. Units in size 1-6 Walled cities exert ZOC (secondhand source).
+- Q4: a ZOC roll and a Fortress bombard shot cannot both hit on the same step; the stronger applies.
+- Q5: no AI path penalty now; add it later.
+- The dead ZOC computation in `normal_paths.rs` is deleted and the potshot is recorded in AGENTS.md.

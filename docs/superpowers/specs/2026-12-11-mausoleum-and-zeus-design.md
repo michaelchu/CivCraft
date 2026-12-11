@@ -212,3 +212,11 @@ the Freeciv Walls/Courthouse rows have no Civ III support at all.
 - Removing `MakeContentMil` and the upkeep row changes AI wonder valuation; AI
   wonder choice may shift away from Zeus.
 - Without the installed Civilopedia text the wording is manual/community only.
+
+## Owner decisions (2026-12-11)
+
+- Q2: accept the printed Conquests manual plus community text as the source; record it as an owner decision without a definite source.
+- Q3/Q4: the first Statue of Zeus unit appears 5 turns after completion, and the unit is exempt from upkeep.
+- Q5/Q6: skip the spawn when the unit cap or tile blocks it; Zeus works only while the Ivory connection holds.
+- Q7: Zeus becomes obsolete when its owner learns Metallurgy.
+- Q1: remove the Freeciv `incite_city` Mausoleum clauses if they are live (implementation check).

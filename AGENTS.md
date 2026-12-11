@@ -805,13 +805,23 @@ order.
   bonus before changing the effect row. Fortified (+25%), Fortress (+50%),
   river (+25%) and the city-size bonus already match the `RULE` and `TERR`
   records; veterans add hit points, not strength.
-- **Retreat (pending).** Implement retreat with the odds already loaded
-  (`retreat_bonus_percent`: 34, 50, 58 and 66%). The odds and eligibility are
-  community-sourced; eligibility needs a design pass.
-- **Zones of control (pending).** The hard Freeciv ZOC block is replaced by a
-  1-hit-point roll when a unit moves between hostile-controlled tiles.
-  Community sources disagree on the odds, so they need a design pass. Killstack
-  stays off. Healing rates stay as implemented and are provisional.
+- **Retreat (pending).** Implement retreat per
+  `docs/superpowers/specs/2026-12-11-retreat-design.md`: fast attackers and
+  fast defenders can both retreat, the chance is `100 * A / (D + 50)` (which
+  reproduces the loaded 34/50/58/66% against a Regular opponent), the attacker
+  does not advance into a vacated tile, Armies never retreat, and a unit that
+  starts the battle at 1 HP may still retreat. Community and manual sources
+  only; the open questions in the spec keep its recommendations.
+- **Zones of control (pending).** The hard Freeciv ZOC block is already gone;
+  what remains is a one-hit-point roll when a unit moves between hostile-
+  controlled tiles (`combat.rs`, previously unrecorded). Owner decisions
+  (2026-12-11, spec `2026-12-11-zone-of-control-design.md`): the hit chance is
+  the community `A / (A + 16 * D)` (weak evidence; do not tune without asking),
+  any adjacent shooter exerts it, units in size 1-6 Walled cities exert it,
+  Freeciv's own-city and allied-stack exemptions stay, a ZOC roll and a
+  Fortress bombard shot cannot both hit on one step, and the dead ZOC path code
+  is deleted. No AI path penalty yet. Killstack stays off. Healing rates stay
+  as implemented and are provisional.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
@@ -834,9 +844,22 @@ order.
   cultural victory target follow the world-size record closest to the actual
   tile count instead of the current area bucket.
 - **Future tech cost.** Use `RULE` `future_tech_cost` (400), not 300 (pending).
-- **Golden Ages.** Not implemented. Write a design spec first (duration 20
-  from `RULE` `golden_age_duration`; the rest is community-sourced) and get the
-  owner's sign-off before any code.
+- **Golden Ages (pending).** Not implemented. Spec:
+  `docs/superpowers/specs/2026-12-11-golden-age-design.md`. Duration 20 from
+  `RULE` `golden_age_duration` (definite); the rest is community-sourced. Owner
+  decisions: +1 shield and +1 commerce on tiles already producing one; only
+  owned, non-obsolete wonders count toward trait coverage and the Internet
+  counts as all traits; the unique-unit trigger uses the `conquests.biq` PRTO
+  flag (not barbarians, first age only), which must be extracted into a fixture
+  first. The Scientific Leader's Age of Science is a separate later spec.
+- **Mausoleum and Statue of Zeus (pending).** Follow the printed Conquests
+  manual and community text (no definite source; the Civilopedia mirror has no
+  entry): the Mausoleum gives 3 content in its city; Zeus produces a free
+  Ancient Cavalry unit every 5 turns, starting 5 turns after completion, with
+  no upkeep, skipped when the cap or tile blocks it, working only while the
+  Ivory connection holds, obsolete when its owner learns Metallurgy. Remove the
+  Freeciv Walls/Courthouse content rows and Zeus's military-content and upkeep
+  rows. Spec: `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
   (3), the score formula and titles, research minimum and maximum time, and the
   food box table have no definite source. Do not tune them without asking the
