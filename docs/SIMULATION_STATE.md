@@ -223,10 +223,13 @@ loading does not replay founding or presence events. Legacy readers are retained
 ## Module layering
 
 Dependencies between the top-level modules point one way and contain no cycles.
-`world` (map types, constants) and `random` are the lowest layer. `rules` and
-`mapgen` build on `world`. `map_palette` uses `world` and `rules`. `sim` builds on
-`rules`, `world`, `random` and `map_palette`. `client`, `scenarios`, `headless`
-and `analytics` depend on `sim` and nothing depends back on them. Keep it that
+`random`, `profile_schema` and `paths` depend on nothing; `world` (map types,
+constants) builds on `random`. `rules` and `mapgen` build on `world` (`mapgen`
+also on `random`), `world_setup` on `mapgen` and `world`, and `map_palette` on
+`world` and `rules`. `sim` builds on `rules`, `world`, `random`, `map_palette`
+and `profile_schema`; `tools` uses only `profile_schema`. `client`, `desktop`,
+`scenarios`, `headless` and `analytics` depend on `sim` and nothing depends back
+on them. The `ALLOWED` table in `src/layering_tests.rs` is the full list. Keep it that
 way: a `world` or `rules` type that needs a `sim` value belongs one layer up, and
 the engine must not spawn threads or name desktop-only modules. `sim` returns
 the background turn as a job (`ClientSimulation::begin_background_turn`) and the

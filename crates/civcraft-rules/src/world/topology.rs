@@ -178,7 +178,10 @@ pub fn wrapped_map_vector(from_x: i32, from_y: i32, to_x: i32, to_y: i32) -> (i3
     (to_map_x - from_map_x, to_map_y - from_map_y)
 }
 
-/// Per-campaign geometry. Never global: different saves can coexist in tests.
+/// Per-campaign geometry. A value, not a global, so different saves can
+/// coexist in tests. The free helpers above (`wrap_native`,
+/// `offset_native_by_map`, `wrapped_map_vector`) still wrap by the fixed
+/// `MAP_W`/`MAP_H`; use the methods here for a campaign's own size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MapWrap {
     width: i32,

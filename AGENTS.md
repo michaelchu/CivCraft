@@ -561,7 +561,7 @@ The discount applies through `Simulation::production_cost`, so completion,
 rush prices and the city screen agree. Golden Ages are not
 implemented. Tests pinned to reference output formulas use
 `use_output_neutral_civilization` (Japan) so trait bonuses stay out of their
-numbers. Covered by `tests/gameplay/trait_tests.rs`.
+numbers. Covered by `crates/civcraft-sim/src/sim/tests/gameplay/trait_tests.rs`.
 
 ### Recorded exception: volcanic eruptions (Civ III Conquests)
 

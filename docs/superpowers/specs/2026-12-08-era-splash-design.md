@@ -1,5 +1,7 @@
 # Era splash
 
+Status: implemented (`src/client/screens/era_splash.rs`). Date: 2026-12-08.
+
 ## Intent
 Show Civ III's era splash when the player enters a new era. Its art is installed
 and unused (`CIV3_SPRITE_USAGE_GAPS.md`).

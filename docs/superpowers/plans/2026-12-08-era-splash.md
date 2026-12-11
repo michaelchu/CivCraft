@@ -1,8 +1,10 @@
 # Era Splash Implementation Plan
 
+**Status: shipped.** The splash is in `src/client/screens/era_splash.rs`; this plan is kept as a decision record.
+
 **Spec:** `docs/superpowers/specs/2026-12-08-era-splash-design.md`
 
-**Architecture:** `src/client/era_splash.rs` compares the player's era with the
+**Architecture:** `src/client/era_splash.rs` (now `src/client/screens/era_splash.rs`) compares the player's era with the
 last one seen and draws the popup. No sim rules or save fields change.
 
 ## Task 1: State and behaviour

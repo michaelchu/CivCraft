@@ -126,15 +126,19 @@ supplies the rate cap, empire size, and civil-war chance for every campaign
 government. Every government's rate cap is 100%, as in Civ III, where only what
 the player can afford limits science and entertainment funding.
 
-Some government economics do not come from `effect_table.rs` at all; they are
-hand-coded in the simulation:
+Some government economics do not come from `effect_table.rs` at all:
 
-- Corruption and waste: `conquests_waste_fraction` and its optimal-city ladder
-  in `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
+- Corruption and waste: the formula is `conquests_waste_fraction` and its
+  optimal-city ladder in `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
+  It reads each government's BIQ GOVT corruption class from
+  `crates/civcraft-rules/src/rules/native/governments.rs`; its provisional
+  parameters live in `crates/civcraft-rules/src/rules/native/waste.rs`.
 - Pollution: `city_pollution` and `pollution_risk` in
   `crates/civcraft-sim/src/sim/environment/pollution.rs`, reading the BIQ
   `pollution` value of each building in `buildings.toml`.
-- Hurry methods and draft limits: `rush_cost`/`pop_rush_cost` in
+- Hurry methods and draft limits: the BIQ GOVT `hurrying` and `draftLimit`
+  fields on each government in `crates/civcraft-rules/src/rules/native/governments.rs`,
+  applied by `rush_cost`/`pop_rush_cost` in
   `crates/civcraft-sim/src/sim/urban/buildings.rs` and `draft_limit` in
   `crates/civcraft-sim/src/sim/military/draft.rs`.
 

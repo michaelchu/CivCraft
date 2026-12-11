@@ -182,7 +182,7 @@ of it is removed by this work.
 
 Changes:
 - `Leader` gets the no-build flag (derived in
-  `crates/civcraft-sim/src/sim/unit/unit_rules.rs`, near `F::NoBuild`) and is no longer
+  `crates/civcraft-sim/src/sim/state/unit_rules.rs`, near `F::NoBuild`) and is no longer
   capturable (it currently is, because the capturable rule is attack 0 and
   defense 0). Its veteran status stays "no veterancy" so it never rolls for a
   Leader itself.
