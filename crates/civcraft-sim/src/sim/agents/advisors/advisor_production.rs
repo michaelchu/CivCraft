@@ -419,6 +419,60 @@ impl Simulation {
         })
     }
 
+    /// Freeciv assess_danger's `danger_reduced[]`: for each enemy, the
+    /// first Defend_Bonus building that would help against its type
+    /// (`dai_find_source_building(.., utype)`) collects its vulnerability,
+    /// squared and discounted by arrival time. Only buildings the city can
+    /// still build appear, with a positive amount.
+    pub(in crate::sim) fn defense_building_danger_reduced(
+        &self,
+        city: &City,
+    ) -> Vec<(Building, i64)> {
+        let mut reduced: Vec<(Building, i64)> = Vec::new();
+        let mut city_defender_types = None;
+        let mut providers: Vec<Option<Option<Building>>> = vec![None; UnitKind::count()];
+        for (enemy, _, turns) in self.city_threat_arrivals(city) {
+            let Some(building) = *providers[enemy.kind.index()]
+                .get_or_insert_with(|| self.defense_building_provider(city, Some(enemy.kind)))
+            else {
+                continue;
+            };
+            let defenders =
+                *city_defender_types.get_or_insert_with(|| self.city_threat_defender_types(city));
+            let vulnerability = i64::from(
+                self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders),
+            );
+            // Native danger_reduced discounts the already time-discounted
+            // vulnerability once more, independently of total danger.
+            let amount = vulnerability * vulnerability / i64::from(turns.max(1)).pow(2);
+            match reduced.iter_mut().find(|(known, _)| *known == building) {
+                Some((_, total)) => *total += amount,
+                None => reduced.push((building, amount)),
+            }
+        }
+        reduced.retain(|&(_, amount)| amount > 0);
+        reduced
+    }
+
+    /// Freeciv `dai_reevaluate_building`: raise a defense building's want
+    /// (`value`, its building_want) for the danger it would reduce.
+    pub(super) fn reevaluate_defense_building(
+        value: f32,
+        reduced: i64,
+        assessment: GuardCityAssessment,
+    ) -> f32 {
+        if value == 0.0 || reduced <= 0 {
+            return value;
+        }
+        let mut want = value.max((100 + assessment.urgency) as f32);
+        if assessment.urgency > 0 && reduced > i64::from(assessment.defense_igwall) * 2 {
+            want += 100.0;
+        } else if assessment.defense_igwall != 0 && reduced > i64::from(assessment.defense_igwall) {
+            want = want.max((reduced * 100 / i64::from(assessment.defense_igwall)) as f32);
+        }
+        want
+    }
+
     pub(super) fn native_defense_building_want(
         &self,
         city: &City,
@@ -429,33 +483,56 @@ impl Simulation {
         if initial == 0.0 {
             return 0.0;
         }
-        let mut city_defender_types = None;
-        let reduced: i64 = self
-            .city_threat_arrivals(city)
-            .filter(|(enemy, _, _)| {
-                self.defense_building_provider(city, Some(enemy.kind)) == Some(building)
-            })
-            .map(|(enemy, _, turns)| {
-                let defenders = *city_defender_types
-                    .get_or_insert_with(|| self.city_threat_defender_types(city));
-                let vulnerability = i64::from(
-                    self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders),
-                );
-                // Native danger_reduced discounts the already time-discounted
-                // vulnerability once more, independently of total danger.
-                vulnerability * vulnerability / i64::from(turns.max(1)).pow(2)
-            })
-            .sum();
-        if reduced <= 0 {
-            return f64::from(initial);
+        let reduced = self
+            .defense_building_danger_reduced(city)
+            .into_iter()
+            .find(|&(known, _)| known == building)
+            .map_or(0, |(_, amount)| amount);
+        f64::from(Self::reevaluate_defense_building(
+            initial, reduced, assessment,
+        ))
+    }
+
+    /// The domestic side of assess_danger for the SAM Battery: its
+    /// building_want as `dai_reevaluate_building` raised it this turn, seen
+    /// by the improvement advisor (wonder-city division, Builder trait and
+    /// the domestic cap applied as in `domestic_build_choice`). Freeciv
+    /// rewrites these wants on every assess_danger, so this is evaluated each
+    /// turn rather than kept with the cached building choice.
+    ///
+    /// Freeciv reevaluates City Walls and Coastal Defense the same way. Here
+    /// those two still reach production only through the military advisor's
+    /// wall candidate (`native_city_defense_choice`): porting their domestic
+    /// side too is a separate change to land and sea defence that, tried with
+    /// this one, built 30 City Walls and delayed the contender's space
+    /// victory by 20 turns in space-industrial-loss at seed 42.
+    pub(in crate::sim) fn danger_defense_building_choice(
+        &self,
+        city: &City,
+        wonder_city: Option<CityId>,
+    ) -> Option<AiBuildChoice> {
+        let assessment = self.advisor_guard_city_assessment(city);
+        if assessment.danger == 0 {
+            return None;
         }
-        let mut want = initial.max((100 + assessment.urgency) as f32);
-        if assessment.urgency > 0 && reduced > i64::from(assessment.defense_igwall) * 2 {
-            want += 100.0;
-        } else if assessment.defense_igwall != 0 && reduced > i64::from(assessment.defense_igwall) {
-            want = want.max((reduced * 100 / i64::from(assessment.defense_igwall)) as f32);
-        }
-        f64::from(want)
+        let divisor = if wonder_city == Some(city.id) {
+            5.0
+        } else {
+            1.0
+        };
+        self.defense_building_danger_reduced(city)
+            .into_iter()
+            .filter(|&(building, _)| building == Building::SAM_BATTERY)
+            .filter_map(|(building, reduced)| {
+                let value = self.domestic_improvement_want(city, building) as f32 / divisor;
+                let want = Self::reevaluate_defense_building(value, reduced, assessment)
+                    * super::super::ai_traits::builder_building_want_factor();
+                (want > 0.0).then_some(AiBuildChoice {
+                    production: Production::Building(building),
+                    want: f64::from(want).min(DOMESTIC_WANT_MAX),
+                })
+            })
+            .max_by(|a, b| a.want.total_cmp(&b.want))
     }
 
     pub(in crate::sim) fn native_city_defense_choice(
@@ -1172,6 +1249,9 @@ impl Simulation {
             if let Some(choice) =
                 self.cached_building_choice(city, wonder_city, space_plan.is_some())
             {
+                consider(choice.production, choice.want);
+            }
+            if let Some(choice) = self.danger_defense_building_choice(city, wonder_city) {
                 consider(choice.production, choice.want);
             }
             drop(_profile);

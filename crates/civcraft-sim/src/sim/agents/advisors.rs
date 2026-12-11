@@ -154,10 +154,10 @@ impl Simulation {
         let mut best = None;
         let mut best_value = 0;
         for &city in &owned {
-            if self
-                .city_threat_arrivals(city)
-                .any(|(_, _, turns)| turns <= 1)
-            {
+            // dai_consider_wonder_city: only grave danger (a unit that can
+            // take the city, or carry one that can, within a turn) bars it.
+            // A bomber in range or a ship offshore does not.
+            if self.city_has_grave_danger(city) {
                 continue;
             }
             let mut value = self.city_forecast(city).shield_surplus();
