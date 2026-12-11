@@ -44,6 +44,8 @@ pub struct DomesticView {
     pub treasury: i32,
     /// 0 ancient through 3 modern, for the portraits.
     pub era: usize,
+    /// Turns of anarchy left, while it lasts.
+    pub anarchy_turns: Option<i32>,
 }
 
 impl Simulation {
@@ -164,6 +166,13 @@ impl Simulation {
             unit_costs,
             treasury,
             era,
+            anarchy_turns: (self.players[owner].government
+                == super::super::Government::during_revolution())
+            .then(|| {
+                self.players[owner]
+                    .revolution_turn
+                    .map_or(1, |end| (end - self.turn).max(1))
+            }),
         }
     }
 }

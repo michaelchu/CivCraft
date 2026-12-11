@@ -6,12 +6,14 @@ use super::hud::button_state;
 use super::list_state::{last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
+use super::script_text::{ANGRY, HAPPY, SAD};
 use super::view_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, text_in, vec2,
 };
+use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{INK, advisor_head, centred, exit_box, screen_origin, speech_bubble};
 use crate::sim::{ArmyView, ListedUnit, MilitaryView, UnitGroup};
 use std::f32::consts::FRAC_PI_2;
@@ -138,18 +140,50 @@ impl Game {
         let rival = self.shown_rival(&view);
 
         // The advisor compares the two armies on screen.
-        let (mood, advice) = match rival {
-            Some(rival) if total > rival.total() * 5 / 4 => {
-                (0, "Compared to these guys, we have a strong military!")
+        // In Civ III's words (`MILITARYADVICERANK_*`).
+        let rank = match rival {
+            Some(rival) if total > rival.total() * 5 / 4 => Some((
+                "MILITARYADVICERANK_STRONG",
+                "Compared to these guys, we have a strong military!",
+                HAPPY,
+            )),
+            Some(rival) if total * 5 / 4 < rival.total() => Some((
+                "MILITARYADVICERANK_WEAK",
+                "Compared to these guys, our military is weak!",
+                ANGRY,
+            )),
+            Some(_) => Some((
+                "MILITARYADVICERANK_AVERAGE",
+                "Compared to them, we have an average military.",
+                SAD,
+            )),
+            // With no rival to compare, the support advice.
+            None => match view.free_units {
+                Some(free) if (total as i64) > free => Some((
+                    "MILITARYADVICESUPPORT_TOO_COSTLY",
+                    "Unless we get more gold, we cannot support more of our glorious armies.",
+                    SAD,
+                )),
+                Some(free) if (total as i64) < free => Some((
+                    "MILITARYADVICESUPPORT_NOTENOUGHUNITS",
+                    "We could support a larger military.",
+                    HAPPY,
+                )),
+                _ => None,
+            },
+        };
+        let (advice, mood) = match rank {
+            Some((tag, ours, mood)) => {
+                let ruler = self.ruler_title();
+                advisor_says(assets.standings().popup(tag), tag, ours, &[], &ruler, mood)
             }
-            Some(rival) if total * 5 / 4 < rival.total() => {
-                (2, "Compared to these guys, our military is weak.")
-            }
-            Some(_) => (0, "Our military is about a match for theirs."),
-            None => (0, "With an embassy I could compare our army with theirs."),
+            None => (
+                "With an embassy I could compare our army with theirs.".to_owned(),
+                HAPPY,
+            ),
         };
         advisor_head(&art.advisor, view.era, mood, at(860.0, 0.0));
-        speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[advice], 16.0);
+        speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[&advice], 16.0);
 
         let title =
             |army: &ArmyView| format!("The Army of {} - {}", army.civilization, army.government);

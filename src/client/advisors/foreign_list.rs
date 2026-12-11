@@ -4,12 +4,13 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::new_game_art::RACES;
-use super::script_text;
+use super::script_text::{self, HAPPY};
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, YELLOW,
     clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
     draw_texture_ex, measure_cached, mouse_position, vec2,
 };
+use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{
     INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite, wrap,
 };
@@ -368,7 +369,7 @@ impl Game {
             actions.push((hit, UiAction::ForeignClick(leader.owner)));
         }
 
-        self.draw_foreign_advice(art, &view, chosen, origin);
+        self.draw_foreign_advice(assets, art, &view, chosen, origin);
         self.draw_foreign_tabs(art, origin, &mut actions);
         match self.screens.foreign.tab {
             ForeignTab::Treaties => self.draw_treaty_filters(art, &view, origin, &mut actions),
@@ -451,6 +452,7 @@ impl Game {
 
     fn draw_foreign_advice(
         &self,
+        assets: &Assets,
         art: &ForeignArt,
         view: &ForeignView,
         chosen: usize,
@@ -462,15 +464,33 @@ impl Game {
             None if view.leaders.len() == 1 => (0, "We have not met anyone else yet.".to_owned()),
             None => (0, "We are not at war with anyone.".to_owned()),
         };
+        let script = assets.standings();
+        // At peace with everyone met: Civ III's rank advice.
+        let advice = if enemy.is_none() && view.leaders.len() > 1 {
+            let tag = "FOREIGNADVICERANK";
+            advisor_says(script.popup(tag), tag, &advice, &[], "", HAPPY).0
+        } else {
+            advice
+        };
         // Report on the chosen rival, or else on any an embassy covers.
         let report = std::iter::once(&view.leaders[chosen])
             .chain(&view.leaders)
             .find_map(|leader| {
                 let unit = leader.best_unit?;
-                Some(format!(
-                    "The best unit of the {}, that we know of, is the {unit}.",
-                    leader.nation
-                ))
+                // `FA_BEST_UNIT`, in Civ III's words.
+                let tag = "FA_BEST_UNIT";
+                let (words, _) = advisor_says(
+                    script.popup(tag),
+                    tag,
+                    "The best unit the $CIVNOUN0 have, that we know of, is the $UNIT1.",
+                    &[
+                        ("$CIVNOUN0", leader.nation.clone()),
+                        ("$UNIT1", unit.to_owned()),
+                    ],
+                    "",
+                    HAPPY,
+                );
+                Some(words)
             });
         let advice = match report {
             Some(report) if enemy.is_none() || view.leaders[chosen].best_unit.is_some() => report,

@@ -7,12 +7,13 @@ use super::hud::button_state;
 use super::list_state::{highlight_hovered_row, last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
-use super::script_text;
+use super::script_text::{self, ANGRY, HAPPY, SAD};
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, text_in, vec2,
 };
+use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{
     INK, advisor_head, centred, exit_box, measure_cached, screen_origin, speech_bubble, sprite,
 };
@@ -125,15 +126,37 @@ impl Game {
         draw_treasury(&view, origin);
         self.draw_rates(assets, origin, &mut actions);
 
-        // The advisor's mood follows the cities.
+        // The advisor speaks in Civ III's words: anarchy, then a city in
+        // disorder, else the rank advice.
         let rioting = view.cities.iter().find(|city| city.disorder);
-        let mood = usize::from(rioting.is_some());
-        art.draw_head(view.era, mood, origin + vec2(860.0, 0.0));
-        let advice = match rioting {
-            Some(city) => format!("The citizens of {} are rioting!", city.name),
-            None if view.cities.is_empty() => "We have not founded a city yet.".to_owned(),
-            None => "Our citizens are content.".to_owned(),
+        let script = assets.standings();
+        let ruler = self.ruler_title();
+        let say = |tag: &str, ours: &str, values: &[(&str, String)], mood| {
+            advisor_says(script.popup(tag), tag, ours, values, &ruler, mood)
         };
+        let (advice, mood) = match (view.anarchy_turns, rioting) {
+            (Some(turns), _) => say(
+                "DOMESTICADVICEANARCHY",
+                "We are in anarchy for about $NUM0 more turns.",
+                &[("$NUM0", turns.to_string())],
+                SAD,
+            ),
+            (None, Some(city)) => say(
+                "DOMESTICADVICEHAPPINESS",
+                "$RULER_TITLE0, our citizens in $CITY1 are $HAPPY2.",
+                &[
+                    ("$RULER_TITLE0", ruler.to_string()),
+                    ("$CITY1", city.name.clone()),
+                    ("$HAPPY2", "unhappy".to_owned()),
+                ],
+                ANGRY,
+            ),
+            (None, None) if view.cities.is_empty() => {
+                ("We have not founded a city yet.".to_owned(), HAPPY)
+            }
+            (None, None) => say("DOMESTICADVICERANK", "Build more cities!", &[], HAPPY),
+        };
+        art.draw_head(view.era, mood, origin + vec2(860.0, 0.0));
         speech_bubble(
             &art.speech,
             origin + vec2(808.0, 103.0),

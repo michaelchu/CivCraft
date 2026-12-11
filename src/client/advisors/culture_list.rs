@@ -5,11 +5,13 @@ use super::asset_error::AssetResult;
 use super::list_state::{highlight_hovered_row, last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
+use super::script_text::HAPPY;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
     clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
     mouse_wheel, text_in, vec2,
 };
+use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{
     INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite,
 };
@@ -107,15 +109,27 @@ impl Game {
         let date = format!("Current Date: {}", year_label(view.year));
         centred(&date, at(596.0, 213.0), 17, INK);
 
-        let advice = if view.cities.is_empty() {
-            "We have not founded a city yet."
-        } else if view.cities.iter().all(|city| city.per_turn == 0) {
-            "Our cities produce no culture. Temples and libraries would change that."
-        } else {
-            "Our culture is growing."
+        // In Civ III's words: build libraries while there is no culture,
+        // then the rank advice.
+        let ruler = self.ruler_title();
+        let say = |tag: &str, ours: &str| {
+            advisor_says(assets.standings().popup(tag), tag, ours, &[], &ruler, HAPPY)
         };
-        advisor_head(&art.advisor, view.era, 0, at(860.0, 0.0));
-        speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[advice], 16.0);
+        let (advice, mood) = if view.cities.is_empty() {
+            ("We have not founded a city yet.".to_owned(), HAPPY)
+        } else if view.cities.iter().all(|city| city.per_turn == 0) {
+            say(
+                "CULTURALADVICELIBRARIES",
+                "Our cities produce no culture. Libraries and Colosseums would change that.",
+            )
+        } else {
+            say(
+                "CULTURALADVICERANK",
+                "Building cultural improvements in our cities will expand our empire!",
+            )
+        };
+        advisor_head(&art.advisor, view.era, mood, at(860.0, 0.0));
+        speech_bubble(&art.speech, at(808.0, 103.0), 132.0, &[&advice], 16.0);
 
         draw_text("Cities", origin.x + 124.0, origin.y + 273.0, 16.0, INK);
         centred("Culture", at(257.0, 272.0), 15, INK);

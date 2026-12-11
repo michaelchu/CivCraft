@@ -108,6 +108,39 @@ pub(in crate::client) fn script_words(popup: &Popup, line: &ScriptLine, ruler: &
         .join(" ")
 }
 
+/// An advisor's line on their own screen: `popup`'s words for `tag` with
+/// `values` put in, and the mood its `#advisor` line names; or `ours` in
+/// `mood` when the install lacks the section.
+pub(in crate::client) fn advisor_says(
+    popup: Option<&Popup>,
+    tag: &str,
+    ours: &str,
+    values: &[(&str, String)],
+    ruler: &str,
+    mood: usize,
+) -> (String, usize) {
+    let line = ScriptLine {
+        tag: tag.to_owned(),
+        values: values
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), value.clone()))
+            .collect(),
+    };
+    match popup.filter(|popup| !popup.words.is_empty()) {
+        Some(popup) => {
+            let said = popup.speaker.as_ref().map_or(mood, |speaker| speaker.mood);
+            (script_words(popup, &line, ruler), said)
+        }
+        None => {
+            let mut words = ours.to_owned();
+            for (name, value) in values {
+                words = words.replace(name, value);
+            }
+            (words, mood)
+        }
+    }
+}
+
 /// What `notice` says: Civ III's section when it has one in `script`, else
 /// our own text.
 pub(in crate::client) fn notice_words<'a>(
@@ -128,6 +161,19 @@ pub(in crate::client) fn notice_words<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_advisor_without_the_section_says_ours_with_values() {
+        let (words, mood) = advisor_says(
+            None,
+            "MISSING",
+            "Rome is $HAPPY2.",
+            &[("$HAPPY2", "unhappy".to_owned())],
+            "Sire",
+            2,
+        );
+        assert_eq!((words.as_str(), mood), ("Rome is unhappy.", 2));
+    }
 
     fn line(tag: &str, values: &[(&str, &str)]) -> ScriptLine {
         ScriptLine {
