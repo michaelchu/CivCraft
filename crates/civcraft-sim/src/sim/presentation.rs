@@ -92,6 +92,12 @@ pub enum VisualEvent {
         x: i32,
         y: i32,
     },
+    /// The notice `notice`, said above the tile `x`, `y` where it happened.
+    Caption {
+        x: i32,
+        y: i32,
+        notice: u64,
+    },
     /// We Love the King Day starting or ending in the named city at `x`, `y`.
     Celebration {
         x: i32,
@@ -183,7 +189,7 @@ impl VisualEvent {
         match self {
             Self::Move { .. } => 0.030, // native smooth_move_unit_msec
             // A report, not an animation.
-            Self::Celebration { .. } => 0.0,
+            Self::Celebration { .. } | Self::Caption { .. } => 0.0,
             Self::Eruption { .. } => 2.0,
             Self::WorkStarted { .. } | Self::Fortify { .. } | Self::EnterHut { .. } => 0.0,
             // The original Settler, Worker, ICBM, and Tactical Nuke INIs use
@@ -285,6 +291,19 @@ impl Simulation {
         }
     }
 
+    /// Says the last notice above the tile `(x, y)` on the map too, as Civ
+    /// III does where an event happens. Only a notice in Civ III's words is
+    /// captioned: where `script.txt` has no line, the map stays quiet.
+    pub(in crate::sim) fn caption_last_notice_at(&mut self, x: i32, y: i32) {
+        let Some(notice) = self.notifications.last() else {
+            return;
+        };
+        if notice.script.is_some() {
+            let notice = notice.id;
+            self.publish_visual_event(VisualEvent::Caption { x, y, notice });
+        }
+    }
+
     pub(super) fn publish_visual_event(&mut self, event: VisualEvent) {
         if !self.visual_events.enabled {
             return;
@@ -292,7 +311,8 @@ impl Simulation {
         // Combat reveals the actual participants, including the defender in
         // a city. Ordinary movement still observes stealth/cargo visibility.
         let observable = match &event {
-            VisualEvent::Celebration { .. } => true,
+            // Captions are only published for notices the viewer gets.
+            VisualEvent::Celebration { .. } | VisualEvent::Caption { .. } => true,
             VisualEvent::Eruption { x, y } => self.viewer_sees_at(*x, *y),
             VisualEvent::Move { unit, to, .. } => {
                 let mut observed = unit.clone();

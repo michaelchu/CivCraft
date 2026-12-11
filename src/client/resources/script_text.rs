@@ -167,6 +167,8 @@ pub(in crate::client) struct Popup {
     /// questions with no `#itemlist` (`MIMIMI`, `REALLYRETIRE`) put their
     /// answers there.
     pub(in crate::client) later: Vec<String>,
+    /// Whether its `#map_center` line brings the view to the event.
+    pub(in crate::client) map_center: bool,
 }
 
 /// The column of a mood word in an `#advisor` line; none or an unknown one is
@@ -219,6 +221,8 @@ pub(in crate::client) fn popup(text: &str, tag: &str) -> Popup {
             popup.active = active.trim().parse().ok();
         } else if line == "#itemlist" {
             listing = true;
+        } else if line.starts_with("#map_center") {
+            popup.map_center = true;
         } else if line.starts_with(['#', ';']) {
             continue;
         } else if listing {

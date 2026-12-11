@@ -355,6 +355,7 @@ impl Simulation {
                     ],
                 );
             }
+            self.caption_last_notice_at(x, y);
             if self
                 .trace
                 .wants::<military_observation::NuclearStrikeEvent>()
@@ -387,9 +388,7 @@ impl Simulation {
         let affected = self.nuclear_blast_tiles(x, y);
 
         let mut casualties = 0;
-        let mut units_damaged = 0;
         let mut cities_hit = 0;
-        let mut buildings_destroyed = 0;
         let mut fallout_tiles = 0;
         for &(tx, ty) in &affected {
             let unit_ids = self
@@ -420,14 +419,13 @@ impl Simulation {
                 } else if let Some(unit) = self.units.iter_mut().find(|u| u.id == unit_id) {
                     let damage = (unit.hp + 1) / 2;
                     unit.hp = (unit.hp - damage).max(1);
-                    units_damaged += 1;
                     self.sync_army_damage(unit_id);
                 }
             }
             if let Some(index) = self.city_index_at(tx, ty) {
                 cities_hit += 1;
                 let city_id = self.cities[index].id;
-                buildings_destroyed += self.apply_nuclear_city_damage(city_id);
+                self.apply_nuclear_city_damage(city_id);
             }
             let had_fallout = self.tile(tx, ty).fallout;
             self.place_nuclear_fallout(tx, ty);
@@ -442,16 +440,8 @@ impl Simulation {
         // Casus_Belli_Success effect determine whether a provocation is due.
         self.action_success_casus_belli(weapon, action, self.tile(x, y).owner, (x, y));
         self.check_game_over_by(&[weapon.owner]);
-        let detail = if buildings_destroyed > 0 {
-            format!(
-                "A nuclear weapon detonated: {casualties} units destroyed, {units_damaged} damaged, {buildings_destroyed} improvements destroyed."
-            )
-        } else {
-            format!(
-                "A nuclear weapon detonated: {casualties} units destroyed, {units_damaged} damaged."
-            )
-        };
-        self.add_event(detail);
+        // Civ III's script.txt has no line for a nuke that goes off: the
+        // blast speaks for itself, so no turn message is written.
         if self
             .trace
             .wants::<military_observation::NuclearStrikeEvent>()
@@ -846,6 +836,6 @@ mod tests {
             .push(Building::SDI_DEFENSE);
         game.random.native = Some(GameRng::new(32));
         assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
-        assert!(game.events.iter().any(|event| event.contains("detonated")));
+        assert!(game.events.iter().all(|event| !event.contains("SDI")));
     }
 }

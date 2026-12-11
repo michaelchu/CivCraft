@@ -153,6 +153,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "lost-luxury-news",
     "resisters-news",
     "warming-news",
+    "nuke-caption",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -320,6 +321,7 @@ pub(crate) mod scenes {
     pub(crate) const LOST_LUXURY_NEWS: usize = scene("lost-luxury-news");
     pub(crate) const RESISTERS_NEWS: usize = scene("resisters-news");
     pub(crate) const WARMING_NEWS: usize = scene("warming-news");
+    pub(crate) const NUKE_CAPTION: usize = scene("nuke-caption");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -690,6 +692,12 @@ impl Game {
                     scenes::RESISTERS_NEWS => self.sim.review_fixture().resisters(),
                     scenes::WARMING_NEWS => self.sim.review_fixture().warming_and_airdrop(),
                     _ => self.sim.review_fixture().rival_wonder(),
+                }
+                if scene == scenes::WARMING_NEWS {
+                    // The captions are held still for the picture.
+                    let events = self.sim.take_presentation_event_views();
+                    self.presentation.playback.review_reach_captions(&events);
+                    self.presentation.caption_clock = Some(0.0);
                 }
                 self.open_advisor_prompt();
                 if scene == scenes::WONDER_CHANGE_NEWS {
@@ -1097,11 +1105,14 @@ impl Game {
                 self.focus_camera_on((20 + target.0) / 2, target.1);
                 return;
             }
-            scenes::NUKE_DETONATION | scenes::NUKE_SDI_INTERCEPT | scenes::NUKE_FALLOUT => {
-                let (unit, target) = self
-                    .sim
-                    .review_fixture()
-                    .nuclear_setup(scene == scenes::NUKE_SDI_INTERCEPT);
+            scenes::NUKE_DETONATION
+            | scenes::NUKE_SDI_INTERCEPT
+            | scenes::NUKE_FALLOUT
+            | scenes::NUKE_CAPTION => {
+                let (unit, target) = self.sim.review_fixture().nuclear_setup(matches!(
+                    scene,
+                    scenes::NUKE_SDI_INTERCEPT | scenes::NUKE_CAPTION
+                ));
                 self.select_unit_group(vec![unit], Some(unit));
                 self.presentation.playback.review_progress = Some(0.0);
                 self.play.map_camera.zoom = 1.15;

@@ -340,18 +340,23 @@ impl ReviewFixture<'_> {
     /// in sight: `GLOBALWARMING` and `MADEAIRDROP` among the turn's messages.
     pub fn warming_and_airdrop(&mut self) {
         let sim = &mut *self.0;
+        sim.enable_visual_events();
         let viewer = sim.viewer();
         let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
             return;
         };
         let (x, y) = (capital.x, capital.y);
         // Warming strikes at random: here it takes a plain beside the capital.
-        if let Some((px, py)) = sim.map_wrap.offset(x, y, 1, 0) {
+        if let Some((px, py)) = sim.map_wrap.offset(x, y, 0, 2) {
             let tile = sim.tile_mut(px, py);
             tile.owner = Some(viewer);
             sim.alter_terrain(px, py, crate::sim::Terrain::Desert);
             sim.add_event("Global warming has occurred.");
-            sim.report_warmed_tile(crate::sim::Terrain::Plains, crate::sim::Terrain::Desert);
+            sim.report_warmed_tile(
+                (px, py),
+                crate::sim::Terrain::Plains,
+                crate::sim::Terrain::Desert,
+            );
         }
         if let Some(rival) = sim
             .cities
@@ -359,7 +364,14 @@ impl ReviewFixture<'_> {
             .map(|city| city.owner)
             .find(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
         {
-            sim.report_airdrop(rival, x, y);
+            // The paratroopers come down on the plain west of the capital.
+            if let Some((ax, ay)) = sim.map_wrap.offset(x, y, -1, 0) {
+                let tile = sim.tile_mut(ax, ay);
+                tile.terrain = crate::sim::Terrain::Grassland;
+                sim.spawn_unit(rival, crate::sim::UnitKind::Paratrooper, ax, ay);
+                sim.set_viewer_view_at(ax, ay, true, true);
+                sim.report_airdrop(rival, ax, ay);
+            }
         }
     }
 }

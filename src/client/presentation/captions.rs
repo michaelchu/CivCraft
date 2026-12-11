@@ -1,0 +1,141 @@
+//! Civ III says some events above the place where they happened: rival
+//! paratroopers landing, a nuke, a tile that global warming changed. Each
+//! caption stays on the map for a few seconds; a section marked
+//! `#map_center` also brings the view there.
+
+use super::{Color, Game, get_time, world};
+use crate::client::resources::font::draw_text;
+use crate::client::ui::{measure_cached, wrap};
+use macroquad::prelude::{draw_rectangle, draw_rectangle_lines};
+
+/// How long a caption stays on the map, its last second fading out.
+pub(in crate::client) const CAPTION_SECONDS: f64 = 4.0;
+const SIZE: u16 = 10;
+const WIDTH: f32 = 240.0;
+const LINE: f32 = 12.0;
+
+/// A notice said above its tile.
+pub(in crate::client) struct MapCaption {
+    pub(in crate::client) at: (i32, i32),
+    pub(in crate::client) text: String,
+    pub(in crate::client) born: f64,
+}
+
+/// How opaque a caption `age` seconds old is.
+pub(in crate::client) fn caption_alpha(age: f64) -> f32 {
+    ((CAPTION_SECONDS - age).clamp(0.0, 1.0)) as f32
+}
+
+impl Game {
+    /// Takes in the captions whose moment in the playback has come, and drops
+    /// those whose time is up.
+    pub(in crate::client) fn take_in_captions(&mut self, assets: &super::Assets, now: f64) {
+        let now = self.presentation.caption_clock.unwrap_or(now);
+        let reached = self.presentation.playback.take_reached_captions();
+        if !reached.is_empty() {
+            let standings = assets.standings();
+            let ruler = self.ruler_title().into_owned();
+            for (at, id) in reached {
+                let Some(notice) = self
+                    .sim
+                    .campaign_notifications_view()
+                    .iter()
+                    .find(|notice| notice.id == id)
+                else {
+                    continue;
+                };
+                // A line an advisor already says in a popup is not said over
+                // the map as well.
+                if crate::client::reports::notices::is_news(notice) {
+                    continue;
+                }
+                let text = crate::client::reports::notices::notice_words(
+                    |tag| standings.popup(tag),
+                    notice,
+                    &ruler,
+                )
+                .into_owned();
+                let center = notice
+                    .script
+                    .as_ref()
+                    .and_then(|line| standings.popup(&line.tag))
+                    .is_some_and(|popup| popup.map_center);
+                if center {
+                    self.focus_camera_on(at.0, at.1);
+                }
+                self.presentation.captions.push(MapCaption {
+                    at,
+                    text,
+                    born: now,
+                });
+            }
+        }
+        self.presentation
+            .captions
+            .retain(|caption| now - caption.born < CAPTION_SECONDS);
+    }
+
+    /// Each caption in a box above its tile; several on one tile stack up.
+    pub(in crate::client) fn draw_map_captions(&self, view: world::WorldMapView) {
+        let now = self.presentation.caption_clock.unwrap_or_else(get_time);
+        let wrap_map = self.sim.map_wrap();
+        let mut stacked: Vec<((i32, i32), f32)> = Vec::new();
+        for caption in &self.presentation.captions {
+            let alpha = caption_alpha(now - caption.born);
+            if alpha <= 0.0 {
+                continue;
+            }
+            let lines = wrap(&caption.text, SIZE, WIDTH);
+            let width = lines
+                .iter()
+                .map(|line| measure_cached(line, SIZE).width)
+                .fold(0.0, f32::max)
+                + 12.0;
+            let height = lines.len() as f32 * LINE + 5.0;
+            let center = view.project(wrap_map, caption.at.0, caption.at.1);
+            let raised = stacked
+                .iter()
+                .filter(|(at, _)| *at == caption.at)
+                .map(|(_, h)| h + 4.0)
+                .sum::<f32>();
+            stacked.push((caption.at, height));
+            let x = center.x - width / 2.0;
+            let y = center.y - 34.0 * view.zoom - height - raised;
+            let fade = |color: Color| Color {
+                a: color.a * alpha,
+                ..color
+            };
+            draw_rectangle(x, y, width, height, fade(Color::from_rgba(16, 20, 20, 150)));
+            draw_rectangle_lines(
+                x,
+                y,
+                width,
+                height,
+                1.0,
+                fade(Color::from_rgba(196, 170, 104, 255)),
+            );
+            for (row, line) in lines.iter().enumerate() {
+                draw_text(
+                    line,
+                    x + 6.0,
+                    y + 11.0 + row as f32 * LINE,
+                    f32::from(SIZE),
+                    fade(Color::from_rgba(240, 236, 214, 255)),
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_caption_holds_then_fades_in_its_last_second() {
+        assert_eq!(caption_alpha(0.0), 1.0);
+        assert_eq!(caption_alpha(CAPTION_SECONDS - 1.0), 1.0);
+        assert!((caption_alpha(CAPTION_SECONDS - 0.5) - 0.5).abs() < 1e-6);
+        assert_eq!(caption_alpha(CAPTION_SECONDS), 0.0);
+    }
+}

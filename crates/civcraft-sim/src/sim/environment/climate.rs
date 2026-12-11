@@ -243,13 +243,19 @@ impl Simulation {
     }
 
     /// Global warming changed a tile of our own land: `GLOBALWARMING`.
-    pub(in crate::sim) fn report_warmed_tile(&mut self, from: Terrain, to: Terrain) {
+    pub(in crate::sim) fn report_warmed_tile(
+        &mut self,
+        (x, y): (i32, i32),
+        from: Terrain,
+        to: Terrain,
+    ) {
         let (from, to) = (from.name(), to.name());
         self.add_event(format!("Global Warming has turned {from} into {to}!"));
         self.in_script_words(
             "GLOBALWARMING",
             &[("$TERRAIN0", from.to_owned()), ("$TERRAIN1", to.to_owned())],
         );
+        self.caption_last_notice_at(x, y);
     }
 
     pub(in crate::sim) fn change_climate(&mut self, warming: bool, mut strength: i32) {
@@ -279,7 +285,7 @@ impl Simulation {
                 let before = self.tiles[index].terrain;
                 if before != target {
                     if warming && self.tiles[index].owner == Some(viewer) {
-                        ours.push((before, target));
+                        ours.push(((x, y), before, target));
                     }
                     self.alter_terrain(x, y, target);
                 }
@@ -293,8 +299,8 @@ impl Simulation {
         });
         // GLOBALWARMING_FOREST_JUNGLE is not used: its words carry a stray
         // quotation mark, and a forest's change reads as well this way.
-        for (from, to) in ours {
-            self.report_warmed_tile(from, to);
+        for (at, from, to) in ours {
+            self.report_warmed_tile(at, from, to);
         }
     }
 }

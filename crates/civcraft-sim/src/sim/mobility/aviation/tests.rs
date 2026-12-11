@@ -3320,6 +3320,25 @@ fn bombard_destroys_town_walls_before_anything_else() {
     assert!(walls_fell, "some bombard should breach the walls");
 }
 
+/// Only a notice in Civ III's words is said above its tile.
+#[test]
+fn only_a_line_in_civ_iii_words_is_captioned_on_the_map() {
+    use crate::sim::presentation::VisualEvent;
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.enable_visual_events();
+    game.take_visual_events();
+    game.add_event("A nuclear weapon detonated.");
+    game.caption_last_notice_at(10, 20);
+    assert!(game.take_visual_events().is_empty());
+    game.set_viewer_view_everywhere(true, true);
+    game.report_airdrop(1, 10, 20);
+    let notice = game.last_notification_id();
+    assert!(matches!(
+        game.take_visual_events().into_iter().collect::<Vec<_>>()[..],
+        [VisualEvent::Caption { x: 10, y: 20, notice: id }] if id == notice
+    ));
+}
+
 /// Rival paratroopers are news only where we can see them land.
 #[test]
 fn rival_paratroopers_landing_in_sight_are_news() {

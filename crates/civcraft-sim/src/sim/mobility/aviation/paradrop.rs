@@ -302,6 +302,7 @@ impl Simulation {
         let adjective = self.civilization_adjective(owner);
         self.add_event(format!("{adjective} Paratroopers have landed!"));
         self.in_script_words("MADEAIRDROP", &[("$CIVADJ0", adjective)]);
+        self.caption_last_notice_at(x, y);
     }
 
     pub(in crate::sim) fn paradrop(&mut self, id: UnitId, x: i32, y: i32) -> bool {
@@ -338,6 +339,7 @@ impl Simulation {
                     self.tile(x, y).terrain.name()
                 ));
                 self.in_script_words("AIRDROPFAILED", &[]);
+                self.caption_last_notice_at(x, y);
             }
             self.remove_units_with_cargo(vec![id]);
             self.refresh_visibility();
@@ -390,6 +392,7 @@ impl Simulation {
             if self.is_viewer(unit.owner) {
                 self.add_event("Paratroopers were lost landing on enemy units.");
                 self.in_script_words("AIRDROPFAILED", &[]);
+                self.caption_last_notice_at(x, y);
             }
             self.remove_units_with_cargo(vec![id]);
             self.refresh_visibility();
