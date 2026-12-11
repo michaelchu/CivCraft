@@ -670,6 +670,23 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
   by the unit cap declares once the staged force's capture estimate reaches
   50% (the uncapped threshold stays 70%). Custom AI policy.
+- **City defenders hold the city.** As Freeciv's `dai_military_rampage`
+  does, the adjacent-attack threshold rises with the game's `occupychance`, so
+  at occupychance 100 a city defender, bodyguard or paratrooper does not attack
+  a neighbour it would then occupy, even when another unit would still guard
+  the city. No Civ III source; Freeciv behaviour.
+- **Counter-air under bombing.** A city bombed within the last 3 turns with no
+  SAM Battery, anti-air unit or air-superiority fighter treats counter-air as
+  severe danger, at want 750 + 20 × threat (above the domestic maximum, below
+  the 1000 emergency level). Custom AI policy with no Civ III or Freeciv
+  numbers; tune only with the owner.
+- **AI danger counts aircraft.** The AI's danger assessment counts aircraft as
+  Freeciv's `assess_danger` does, with Civ III bombard and range values in
+  place of Freeciv attack and moves. No Civ III source; Freeciv behaviour.
+- **Staged scenario maps.** `WorldBuilder::ocean_campaign` maps play without
+  barbarians (a game-setup option, not a rule), because uprisings on the open
+  staged land capture staged cities. A scenario that wants barbarians turns
+  them back on with `WorldBuilder::barbarians`.
 
 ## Comparison source checkout
 

@@ -7,7 +7,6 @@ use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::CityId;
 use crate::{
-    rules::game_rules::Barbarians,
     sim::{
         HUMAN, Simulation,
         drive::Drive,
@@ -65,10 +64,6 @@ fn prepared(map: GeneratedMap, all_known: bool) -> Simulation {
     );
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(80, -1000);
-    // Barbarian uprisings on the open grassland would capture staged cities
-    // (seeds 7 and 99), and a captured city restarts its culture. The case
-    // studies stage every culture value and city loss themselves.
-    world.barbarians(Barbarians::None);
     world.map_surface(TileSurface {
         terrain: Some(Terrain::Grassland),
         ..Default::default()

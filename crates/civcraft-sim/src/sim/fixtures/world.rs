@@ -141,6 +141,10 @@ impl WorldBuilder<'_> {
         let mut game = Simulation::new_with_roster(map, Default::default(), roster);
         // A few staged islands would otherwise count as most of the world.
         game.game_rules.victories.domination = false;
+        // Uprisings on the open staged land capture staged cities and pull
+        // garrisons away, so staged campaigns play without barbarians; a
+        // scenario that wants them turns them back on with `barbarians`.
+        game.game_rules.barbarians = crate::rules::game_rules::Barbarians::None;
         game
     }
 

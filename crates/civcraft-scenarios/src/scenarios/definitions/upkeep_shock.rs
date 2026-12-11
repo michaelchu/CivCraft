@@ -4,7 +4,7 @@ use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::CityId;
 use crate::{
-    rules::{Building, Tech, game_rules::Barbarians},
+    rules::{Building, Tech},
     sim::{
         Government, HUMAN, Pact, Production, Simulation, UnitKind,
         drive::Drive,
@@ -44,10 +44,6 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     );
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(80, -1000);
-    // The AI settles the open grassland around its cities; a barbarian
-    // uprising beside a new colony draws the frontier garrison out to retake
-    // it (seed 42). The scenario's only enemy is the staged Roman front.
-    world.barbarians(Barbarians::None);
     // Irrigated, roaded grassland: every city is fed before and after the
     // shock, so the AI city manager never trades food for order.
     world.map_surface(TileSurface {
