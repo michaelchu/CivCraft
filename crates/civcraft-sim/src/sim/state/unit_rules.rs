@@ -53,7 +53,6 @@ pub(in crate::sim) struct UnitRule {
 pub(in crate::sim) struct ExperienceRule {
     pub(in crate::sim) name: &'static str,
     pub(in crate::sim) base_hit_points: i32,
-    #[allow(dead_code)]
     pub(in crate::sim) retreat_bonus_percent: i32,
     #[allow(dead_code)] // Retained source experience value for veteran promotion behavior.
     pub(in crate::sim) promotion_chance_per_mille: i32,
@@ -151,6 +150,14 @@ impl UnitRule {
     /// Every consumer (movement, action enablers, AI) reads this one result.
     pub(in crate::sim) fn can_occupy_city(&self) -> bool {
         self.unit_class().is_ground() && (self.attack > 0 || self.id == "army")
+    }
+
+    /// A fast land unit (two or more moves, with an attack) may retreat from
+    /// a lost fight against a slow opponent. Armies and Leaders never do.
+    /// Eligibility is community-sourced; see the retreat design spec
+    /// (Q6, fast means `moves >= 2` and attack above zero, pending the owner).
+    pub(in crate::sim) fn is_fast(&self) -> bool {
+        self.unit_class().is_ground() && self.moves >= 2 && self.attack > 0 && self.id != "army"
     }
 
     /// Civ III: only land units fortify, so ships and aircraft neither take

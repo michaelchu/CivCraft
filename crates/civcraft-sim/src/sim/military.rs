@@ -15,4 +15,5 @@ pub(in crate::sim) mod partisans;
 pub(in crate::sim) mod pillage;
 pub(in crate::sim) mod raze;
 pub(in crate::sim) mod resistance;
+pub(in crate::sim) mod retreat;
 pub(in crate::sim) mod war_weariness;
