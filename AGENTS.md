@@ -734,6 +734,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   barbarians (a game-setup option, not a rule), because uprisings on the open
   staged land capture staged cities. A scenario that wants barbarians turns
   them back on with `WorldBuilder::barbarians`.
+- **Wonder lost to a rival.** When a rival completes a great wonder that one of
+  our cities is building, that city switches at once to another great wonder
+  it can build (else the usual production choice), keeping its shields, and
+  the advisor reports it (script.txt WONDERCHANGE). AI cities are left to
+  choose again on their own turn. Civ III behaviour.
 
 ## Comparison source checkout
 
