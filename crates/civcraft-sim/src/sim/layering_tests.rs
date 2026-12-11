@@ -27,8 +27,9 @@
 //!
 //! No group module (`agents.rs`, ...) globs the sim namespace any more, so
 //! the compiler makes a leaf name a sibling as `super::sibling` and every
-//! other sim-wide name as `crate::sim::NAME`. `GLOB_GROUPS` lists any group
-//! that still does `use super::*;` (none today), and leaves never glob.
+//! other sim-wide name as `crate::sim::NAME`. `GLOB_GROUPS` lists any file
+//! that still globs an in-crate module (`use super::*;`, `use crate::sim::x::*;`
+//! and the like; none today), and leaves never glob.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -539,13 +540,70 @@ fn every_sim_folder_is_ranked() {
     }
 }
 
+/// The wildcard imports of in-crate modules in `text`: any `use` rooted at
+/// `super`, `crate` or `self` that ends a lowercase (module) segment with
+/// `::*`, at any depth and inside `{...}` groups. A glob over an enum's
+/// variants (`use Mission::*;`, uppercase segment) and globs of other crates
+/// are allowed.
+fn module_globs(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for statement in text.split(';') {
+        let compact: String = statement.chars().filter(|c| !c.is_whitespace()).collect();
+        let Some(start) = compact.rfind("use") else {
+            continue;
+        };
+        let used = &compact[start + 3..];
+        let root = used.trim_start_matches("::");
+        if !["super::", "crate::", "self::"]
+            .iter()
+            .any(|prefix| root.starts_with(prefix))
+        {
+            continue;
+        }
+        for (at, _) in used.match_indices("::*") {
+            let before = &used[..at];
+            let segment = before.rsplit([':', '{', ',']).next().unwrap_or("");
+            if segment
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase())
+            {
+                found.push(used.to_string());
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn module_glob_detection_covers_nested_and_grouped_forms() {
+    for flagged in [
+        "use super::*;",
+        "use super::super::*;",
+        "use crate::sim::*;",
+        "use crate::sim::urban::*;",
+        "pub(in crate::sim) use self::cities::*;",
+        "use crate::sim::{\n    Unit,\n    military::*,\n};",
+    ] {
+        assert!(!module_globs(flagged).is_empty(), "missed {flagged}");
+    }
+    for allowed in [
+        "use EspionageMission::*;",
+        "use crate::sim::Production::*;",
+        "use std::collections::*;",
+        "use crate::sim::{Unit, City};",
+        "fn f() { let x = a::b; }",
+    ] {
+        assert!(module_globs(allowed).is_empty(), "flagged {allowed}");
+    }
+}
+
 #[test]
 fn sim_namespace_globs_are_listed() {
     let layout = Layout::load();
     let mut globbing = BTreeSet::new();
     for (path, text) in scanned_files(&layout) {
-        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-        if compact.contains("usesuper::*;") || compact.contains("usecrate::sim::*;") {
+        if !module_globs(&text).is_empty() {
             globbing.insert(format!("{path}.rs"));
         }
     }

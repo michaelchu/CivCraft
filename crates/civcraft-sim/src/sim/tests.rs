@@ -43,6 +43,7 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
 }
 
 use super::*;
+use crate::world::topology::{MAP_LINEAR_SCALE, MAP_TARGET_TILES, wrapped_map_vector};
 
 /// Mirrors Civ III behavior.
 #[test]
