@@ -19,7 +19,7 @@ Start here for the project’s current sources of truth:
 - [`CIV3_SPRITE_USAGE_GAPS.md`](CIV3_SPRITE_USAGE_GAPS.md) — unused and missing Civ III art, as a work list.
 - [`CIV3_UNIT_ROSTER.md`](CIV3_UNIT_ROSTER.md) — campaign units, unique units and their source art.
 - [`RULESET_CONFIGURATION.md`](RULESET_CONFIGURATION.md) — editable gameplay, compiled technology tree, and retained metadata boundaries.
-- [`AI_BRAINS_PLAN.md`](AI_BRAINS_PLAN.md) — plan (not started): pluggable computer players, so a second AI can run a seat beside the current one.
+- [`AI_BRAINS_PLAN.md`](AI_BRAINS_PLAN.md) — plan (not started): pluggable computer players. The current AI sits behind an internal brain table, and new brains implement a public, player-shaped interface (seat view in, commands out).
 - [`reference/freeciv`](../reference/freeciv) — pinned Freeciv source and ruleset authority.
 
 Focused audits remain beside the source-of-truth document they support.
