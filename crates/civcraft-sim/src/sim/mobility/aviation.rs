@@ -25,6 +25,16 @@ fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
 }
 
 /// Fighter-class air superiority per Civ III Conquests aircraft rules.
+/// A city SAM Battery's anti-air strength (Civ III airPower 8), rolled
+/// against the plane's defense. The battery's only effect (AGENTS.md
+/// aircraft exception: no DefendBonus).
+pub(in crate::sim) const SAM_BATTERY_AA: i32 = 8;
+/// Percent chance a SAM Battery fires at a normal fixed-wing bombard run;
+/// firing aborts the run even when the plane survives.
+pub(in crate::sim) const SAM_BATTERY_FIRE_PERCENT: i32 = 50;
+/// Percent chance it fires at a stealth aircraft.
+pub(in crate::sim) const SAM_BATTERY_STEALTH_FIRE_PERCENT: i32 = 5;
+
 pub(in crate::sim) fn is_air_superiority_unit(kind: UnitKind) -> bool {
     matches!(
         kind,
@@ -498,12 +508,11 @@ impl Simulation {
             .map(|city| (city.owner, city.name.clone()))
         {
             let fire_chance = if attacker.kind.is_stealth_aircraft() {
-                5
+                SAM_BATTERY_STEALTH_FIRE_PERCENT
             } else {
-                50
+                SAM_BATTERY_FIRE_PERCENT
             };
             if self.rand_below(100) < fire_chance {
-                const SAM_BATTERY_AA: i32 = 8;
                 let shot_down = self.rand_below(SAM_BATTERY_AA + plane_defense) < SAM_BATTERY_AA;
                 if shot_down {
                     self.remove_units_with_cargo_because(

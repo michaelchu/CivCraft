@@ -105,7 +105,7 @@ impl Simulation {
         // cannot remove the defender and hide the SAM damage comparison.
         let defender = self.spawn_unit(1, UnitKind::MechInfantry, nx, ny);
         self.sign_pact(HUMAN, 1, Pact::War);
-        self.set_random_seed(91); // All three native rolls distinguish SAM defense.
+        self.set_random_seed(91); // Fixed rolls for the SAM shot and combat.
         self.refresh_visibility();
         (bomber, defender)
     }

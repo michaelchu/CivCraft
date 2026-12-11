@@ -24,23 +24,23 @@ fn defense_effect_capital_and_ocean_city_preserve_native_integer_divisions() {
         invasions: false,
     };
     assert_eq!(
-        Simulation::native_defense_effect_value(&context, true, false),
+        Simulation::native_defense_effect_value(&context, 100, true, false),
         3.0
     );
     context.capital = true;
     assert_eq!(
-        Simulation::native_defense_effect_value(&context, false, false),
+        Simulation::native_defense_effect_value(&context, 100, false, false),
         11.0
     );
     context.capital = false;
     context.ocean_city = true;
     assert_eq!(
-        Simulation::native_defense_effect_value(&context, false, true),
+        Simulation::native_defense_effect_value(&context, 100, false, true),
         7.0
     );
     context.ocean_threat = true;
     assert_eq!(
-        Simulation::native_defense_effect_value(&context, false, true),
+        Simulation::native_defense_effect_value(&context, 100, false, true),
         19.0
     );
 }
@@ -106,7 +106,7 @@ fn defense_baseline_counts_untrusted_armistice_and_trusted_ceasefire_cities() {
     assert!(game.advisor_player_dangerous(1, HUMAN));
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        83.0
+        41.0
     );
     game.diplomacy_test_friendship();
     // The reusable friendship setup also creates a disliked alternate
@@ -116,7 +116,7 @@ fn defense_baseline_counts_untrusted_armistice_and_trusted_ceasefire_cities() {
     assert!(!game.advisor_player_dangerous(1, HUMAN));
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        3.0
+        1.0
     );
 }
 
@@ -233,6 +233,73 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
         Production::Building(Building::CITY_WALLS)
     );
     assert!(choice.want > 0.0);
+    // Past size 6 Walls add nothing (Civilopedia BLDG_Walls; effect_table
+    // `city_walls_0`), so the military advisor no longer offers them
+    // against the same Warrior, although the NULL-type provider would.
+    game.cities[0].size = 7;
+    let city = &game.cities[0];
+    assert_eq!(
+        game.defense_building_provider(city, None),
+        Some(Building::CITY_WALLS)
+    );
+    assert!(game.defense_building_danger_reduced(city).is_empty());
+    assert_ne!(
+        game.native_city_defense_choice(city)
+            .0
+            .map(|choice| choice.production),
+        Some(Production::Building(Building::CITY_WALLS))
+    );
+}
+
+#[test]
+fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.cities[0].buildings.clear();
+    game.cities[0].size = 3;
+    // A hostile city on the continent: daieffects.c's continent threat.
+    game.create_city(HUMAN, 22, 40);
+    game.sign_pact(1, HUMAN, Pact::War);
+    let value = |game: &Simulation, building| {
+        game.defensive_building_effect_want(&game.cities[0], building)
+    };
+    let context = game.defense_effect_context(&game.cities[0]);
+    assert!(context.continent_threat);
+    // conquests.biq BLDG "Walls" defence_bonus 50, against land units only.
+    let walls = Simulation::native_defense_effect_value(&context, 50, true, false);
+    assert_eq!(walls, 41.0);
+    assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
+    // A Town becoming a City loses the Walls bonus (Civilopedia BLDG_Walls).
+    game.cities[0].size = 7;
+    assert_eq!(value(&game, Building::CITY_WALLS), 0.0);
+    // The Great Wall already acts as Walls in every town on its continent
+    // (`great_wall`, which Walls switch off), so Walls add nothing there.
+    game.cities[0].size = 3;
+    game.create_city(1, 10, 30);
+    game.cities[2].buildings.push(Building::GREAT_WALL);
+    assert_eq!(value(&game, Building::CITY_WALLS), 0.0);
+    game.cities[2].buildings.clear();
+    assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
+
+    // An inland city can never use Coastal Defense.
+    assert_eq!(value(&game, Building::COASTAL_DEFENSE), 0.0);
+    let coast = offset_native_by_map(10, 24, 1, 0);
+    game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
+    let context = game.defense_effect_context(&game.cities[0]);
+    // Two +50 rows, Sea and Trireme (conquests.biq BLDG "Coastal Fortress"
+    // naval_defence_bonus 50): ships only, never the +100 of civ2civ3.
+    let coastal = Simulation::native_defense_effect_value(&context, 50, false, true);
+    assert_eq!(
+        value(&game, Building::COASTAL_DEFENSE),
+        f64::from(2.0 * coastal)
+    );
+    // The SAM Battery has no DefendBonus row; its anti-air shot (fires at
+    // half of all fixed-wing runs) is valued as one +100 Air row, a class
+    // that moves over land and sea alike. Helicopters are not fired upon.
+    assert_eq!(Simulation::sam_battery_defend_equivalent(), 100);
+    let sam = Simulation::native_defense_effect_value(&context, 100, true, true);
+    assert!(sam > 0.0);
+    assert_eq!(value(&game, Building::SAM_BATTERY), f64::from(sam));
 }
 
 #[test]
@@ -441,14 +508,15 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             base: None,
             expected: &[(UnitKind::Swordsman, 50)],
         },
-        // SAM Battery against Air/Helicopter, SDI against missiles.
+        // SDI against missiles. The SAM Battery gives no DefendBonus (AGENTS.md
+        // aircraft exception, Civ III); only its anti-air shot remains.
         Case {
             size: 3,
             buildings: &[Building::SAM_BATTERY, Building::SDI_DEFENSE],
             base: None,
             expected: &[
-                (UnitKind::Bomber, 100),
-                (UnitKind::Helicopter, 100),
+                (UnitKind::Bomber, 0),
+                (UnitKind::Helicopter, 0),
                 (UnitKind::CruiseMissile, 100),
                 (UnitKind::Swordsman, 0),
             ],

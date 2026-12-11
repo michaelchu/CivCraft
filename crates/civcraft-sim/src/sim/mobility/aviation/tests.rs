@@ -665,8 +665,8 @@ fn cruise_missile_uses_missile_class_city_defense_and_sdi_bonus() {
     let defense =
         |game: &Simulation| game.defense_power_against(&target, target.x, target.y, attacker.kind);
     // The imported Mech Infantry has 12 defense. C2C3 maps Cruise Missile to
-    // the Aerial Missile class, so it receives neither the SAM Air nor
-    // Helicopter effect. Only Conquests Grassland's +10% applies (no
+    // the Aerial Missile class (and the SAM Battery gives no DefendBonus at
+    // all). Only Conquests Grassland's +10% applies (no
     // city-center fortification stage in Civ III): 12 * 15 * 110% = 198.
     // SDI also adds its selected +100% Missile-class Defend_Bonus, bringing
     // the result to 396; its Nuke_Proof effect is a separate nuclear-action rule.
@@ -768,12 +768,13 @@ fn city_defenses_use_the_attacking_units_class_with_imported_defender_stats() {
     // Mech Infantry's imported defense is 12, scaled by Civ III's combat
     // power factor of 15, plus Conquests Grassland's +10% (198). C2C3
     // evaluates these defense effects against the
-    // attacking unit class: SAM adds 100%, Coastal Defense 50% against ships
+    // attacking unit class: the SAM Battery adds nothing (its only effect is
+    // the anti-air shot, AGENTS.md aircraft exception), Coastal Defense 50% against ships
     // (BIQ Coastal Fortress navalDefenceBonus). Ground attackers face the
     // town's City Walls (+50%); the Great Wall's walls on the same continent
     // do not stack with them. Civ III has no city-center fortification stage.
-    assert_eq!(defense(&game, UnitKind::Bomber), 396);
-    assert_eq!(defense(&game, UnitKind::Helicopter), 396);
+    assert_eq!(defense(&game, UnitKind::Bomber), 198);
+    assert_eq!(defense(&game, UnitKind::Helicopter), 198);
     assert_eq!(defense(&game, UnitKind::Caravel), 297);
     assert_eq!(defense(&game, UnitKind::Musketman), 297);
     // Cruise Missiles belong to the Aerial Missile class, not Ground, Air,

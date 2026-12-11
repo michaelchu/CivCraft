@@ -407,7 +407,9 @@ runs also face passive anti-aircraft defense: city `SAM_BATTERY` (50% normal /
 5% stealth fire chance, `8 / (8 + defense)` kill chance, firing aborts the run
 even on miss) and up to 4 strongest hostile tile AA units (`air_defense > 0`),
 each rolling `air_defense / (air_defense + 10 * defense)`. Helicopters and
-missiles retain their existing rules. AI counter-air production (`SAM_BATTERY`,
+missiles retain their existing rules.
+SAM Battery gives no defense bonus; its only effect is the anti-air shot (Civ III: conquests.biq SAM has no defence_bonus, airPower 8; overrides civ2civ3 +100% vs Air/Helicopter). Owner decision 2026-12-11; the Conquests Civilopedia (BLDG_SAM_Missile_Battery) likewise says only that the battery attacks enemy air units attacking its city.
+AI counter-air production (`SAM_BATTERY`,
 `MobileSAM`/`Flak`, and CAP fighters) responds only to observable enemy air
 threats (visible aircraft or recent air raids/interceptions), never omniscient
 fog peeking. Validate with `air-counter-defense` (6 turns), its parallel

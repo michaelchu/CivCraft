@@ -400,6 +400,20 @@ impl Simulation {
         }
     }
 
+    /// The Defend_Bonus providers in effect-table order.
+    const DEFENSE_BUILDINGS: [Building; 3] = [
+        Building::CITY_WALLS,
+        Building::COASTAL_DEFENSE,
+        Building::SAM_BATTERY,
+    ];
+
+    fn defense_building_order(building: Building) -> usize {
+        Self::DEFENSE_BUILDINGS
+            .iter()
+            .position(|&known| known == building)
+            .unwrap_or(usize::MAX)
+    }
+
     pub(super) fn defense_building_provider(
         &self,
         city: &City,
@@ -414,17 +428,21 @@ impl Simulation {
         // copy of each building's unit classes.
         let current =
             attacker.map(|kind| self.defend_bonus_against(city.owner, kind, city.x, city.y, None));
-        [
-            Building::CITY_WALLS,
-            Building::COASTAL_DEFENSE,
-            Building::SAM_BATTERY,
-        ]
-        .into_iter()
-        .find(|&building| {
+        Self::DEFENSE_BUILDINGS.into_iter().find(|&building| {
             self.building_blocker(city, building).is_none()
                 && attacker.zip(current).is_none_or(|(kind, current)| {
-                    self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
-                        > current
+                    // The SAM Battery raises no DefendBonus (AGENTS.md
+                    // aircraft exception); it helps against the attackers
+                    // its anti-air shot fires at, the fixed-wing aircraft
+                    // of `try_anti_aircraft_defense`.
+                    (building == Building::SAM_BATTERY && kind.is_fixed_wing_aircraft())
+                        || self.defend_bonus_against(
+                            city.owner,
+                            kind,
+                            city.x,
+                            city.y,
+                            Some(building),
+                        ) > current
                 })
         })
     }
@@ -487,17 +505,13 @@ impl Simulation {
         &self,
         city: &City,
         building: Building,
+        reduced: i64,
         assessment: GuardCityAssessment,
     ) -> f64 {
         let initial = self.domestic_improvement_want(city, building) as f32;
         if initial == 0.0 {
             return 0.0;
         }
-        let reduced = self
-            .defense_building_danger_reduced(city)
-            .into_iter()
-            .find(|&(known, _)| known == building)
-            .map_or(0, |(_, amount)| amount);
         f64::from(Self::reevaluate_defense_building(
             initial, reduced, assessment,
         ))
@@ -571,9 +585,19 @@ impl Simulation {
             );
         }
         let mut choice = None;
+        // military_advisor_choose_build asks dai_find_source_building with a
+        // NULL unit type, which skips every class requirement and so offers
+        // City Walls against ships or aircraft, and past size 6 where Walls
+        // give nothing (Civilopedia BLDG_Walls; `city_walls_0`). Offer
+        // instead the first provider, in the same ruleset order, that would
+        // reduce the danger some current enemy poses: assess_danger's
+        // danger_reduced, which asks the effect table per attacker type.
         if assessment.danger > 0
             && assessment.defense != 0
-            && let Some(building) = self.defense_building_provider(city, None)
+            && let Some((building, reduced)) = self
+                .defense_building_danger_reduced(city)
+                .into_iter()
+                .min_by_key(|&(building, _)| Self::defense_building_order(building))
         {
             // This is the pure impr_buy_gold_cost quote, not the action's
             // founded-this-turn/disorder/bought-production legality gate.
@@ -583,7 +607,7 @@ impl Simulation {
                     .max(0)
                 * if city.shields == 0 { 2 } else { 1 };
             let affordable = self.players[city.owner].gold > price;
-            let want = self.native_defense_building_want(city, building, assessment);
+            let want = self.native_defense_building_want(city, building, reduced, assessment);
             if want > 0.0 && (danger < 101 || count > 1 || assessment.grave == 0 && affordable) {
                 let builder_factor = super::super::ai_traits::builder_building_want_factor();
                 let want = f64::from(want as f32 * builder_factor);

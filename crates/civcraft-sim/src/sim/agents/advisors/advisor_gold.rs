@@ -398,7 +398,10 @@ impl Simulation {
         crate::rules::native::building_rule(building.0)
     }
 
-    fn ai_requirement_names_building(requirement: &Requirement, building: Building) -> bool {
+    pub(super) fn ai_requirement_names_building(
+        requirement: &Requirement,
+        building: Building,
+    ) -> bool {
         let RequirementValue::String(name) = &requirement.name else {
             return false;
         };
