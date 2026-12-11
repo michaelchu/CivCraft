@@ -171,6 +171,7 @@ pub(super) fn sound_requests(
     match event {
         PresentationEventView::Eruption { .. } => {}
         PresentationEventView::Celebration { .. } => {} // The clip is silent.
+        PresentationEventView::Caption { .. } => {}
         PresentationEventView::Move { unit, .. } => request(unit, "RUN", 0.0),
         PresentationEventView::Capture { unit, .. } => request(unit, "CAPTURE", 0.0),
         PresentationEventView::FoundCity { unit, .. } => request(unit, "BUILD", 0.0),

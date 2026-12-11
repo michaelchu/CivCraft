@@ -433,7 +433,8 @@ impl Game {
             let mut clip_duration = event.duration() as f32;
             let action = match event {
                 PresentationEventView::Eruption { .. }
-                | PresentationEventView::Celebration { .. } => unreachable!("has no actors"),
+                | PresentationEventView::Celebration { .. }
+                | PresentationEventView::Caption { .. } => unreachable!("has no actors"),
                 PresentationEventView::Move { .. } => Action::Run,
                 PresentationEventView::Capture { .. } => Action::Capture,
                 PresentationEventView::Shot(shot) => {

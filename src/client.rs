@@ -731,6 +731,7 @@ impl Game {
             .unit_audio
             .sound_requests
             .extend(self.presentation.playback.take_sound_requests());
+        self.take_in_captions(assets, now);
         if !self.presentation.ceremonies.wonder_splashes.is_empty() {
             let art = assets.wonders();
             self.drop_wonders_without_splash(|wonder| art.has_splash(wonder));

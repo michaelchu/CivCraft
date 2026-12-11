@@ -128,6 +128,10 @@ pub(crate) struct Presentation {
     pub(super) turn_flow: TurnFlow,
     pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     pub(crate) hud_elements_drawn: usize,
+    /// Notices said above their tiles on the map.
+    pub(super) captions: Vec<presentation::captions::MapCaption>,
+    /// A fixed time for captions to be drawn at, for UI review.
+    pub(super) caption_clock: Option<f64>,
 }
 
 impl Presentation {
@@ -170,6 +174,8 @@ impl Presentation {
             turn_flow: Default::default(),
             minimap_cache: Default::default(),
             hud_elements_drawn: 0,
+            captions: Vec::new(),
+            caption_clock: None,
         }
     }
 }

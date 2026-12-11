@@ -15,6 +15,13 @@ pub enum PresentationEventView {
         y: i32,
         duration: f64,
     },
+    /// The notice `notice`, said above the tile `x`, `y`.
+    Caption {
+        x: i32,
+        y: i32,
+        notice: u64,
+        duration: f64,
+    },
     Celebration {
         x: i32,
         y: i32,
@@ -127,6 +134,7 @@ impl PresentationEventView {
         match self {
             Self::Eruption { duration, .. }
             | Self::Celebration { duration, .. }
+            | Self::Caption { duration, .. }
             | Self::Move { duration, .. }
             | Self::Capture { duration, .. }
             | Self::FoundCity { duration, .. }
@@ -141,7 +149,7 @@ impl PresentationEventView {
 
     pub fn actors(&self) -> impl Iterator<Item = &RenderedUnitView> {
         match self {
-            Self::Eruption { .. } | Self::Celebration { .. } => [None, None],
+            Self::Eruption { .. } | Self::Celebration { .. } | Self::Caption { .. } => [None, None],
             Self::Move { unit, .. }
             | Self::Capture { unit, .. }
             | Self::FoundCity { unit, .. }
@@ -192,6 +200,12 @@ impl Simulation {
         let duration = event.duration();
         match event {
             VisualEvent::Eruption { x, y } => PresentationEventView::Eruption { x, y, duration },
+            VisualEvent::Caption { x, y, notice } => PresentationEventView::Caption {
+                x,
+                y,
+                notice,
+                duration,
+            },
             VisualEvent::Celebration { x, y, city, ended } => PresentationEventView::Celebration {
                 x,
                 y,

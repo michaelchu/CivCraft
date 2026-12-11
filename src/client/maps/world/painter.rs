@@ -804,6 +804,7 @@ impl<'a> WorldPainter<'a> {
             );
         }
         game.draw_playback(assets, view);
+        game.draw_map_captions(view);
         if view.interactive {
             game.draw_goto_preview(assets);
         }

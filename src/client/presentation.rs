@@ -11,6 +11,7 @@ use crate::sim::COMBAT_CLIP_SECONDS;
 use crate::sim::COMBAT_IMPACT_SECONDS as COMBAT_EXPLOSION_SECONDS;
 use crate::sim::{CityId, UnitId};
 
+pub(in crate::client) mod captions;
 mod draw;
 mod sounds;
 #[cfg(test)]
@@ -263,6 +264,8 @@ pub(super) struct Playback {
     started: f64,
     front_sound_started: bool,
     sound_requests: VecDeque<super::unit_sound::UnitSoundRequest>,
+    /// Captions whose moment in the playback has come: tile and notice.
+    reached_captions: Vec<((i32, i32), u64)>,
     pub(super) review_progress: Option<f32>,
 }
 impl Playback {
@@ -298,6 +301,9 @@ impl Playback {
             if !self.front_sound_started {
                 self.sound_requests
                     .extend(sound_requests(event, active_unit));
+                if let PresentationEventView::Caption { x, y, notice, .. } = *event {
+                    self.reached_captions.push(((x, y), notice));
+                }
                 self.front_sound_started = true;
             }
             if now - self.started < event.duration() {
@@ -314,6 +320,18 @@ impl Playback {
     }
     pub(super) fn take_sound_requests(&mut self) -> VecDeque<super::unit_sound::UnitSoundRequest> {
         std::mem::take(&mut self.sound_requests)
+    }
+    pub(super) fn take_reached_captions(&mut self) -> Vec<((i32, i32), u64)> {
+        std::mem::take(&mut self.reached_captions)
+    }
+    /// Every queued caption reached at once, for UI review.
+    #[cfg(any(test, feature = "ui-review"))]
+    pub(super) fn review_reach_captions(&mut self, events: &VecDeque<PresentationEventView>) {
+        for event in events.iter().chain(self.events.iter()) {
+            if let PresentationEventView::Caption { x, y, notice, .. } = *event {
+                self.reached_captions.push(((x, y), notice));
+            }
+        }
     }
     #[cfg(any(test, feature = "ui-review"))]
     pub(super) fn finish(&mut self) {
@@ -441,6 +459,7 @@ impl Playback {
             }
             PresentationEventView::Eruption { .. }
             | PresentationEventView::Celebration { .. }
+            | PresentationEventView::Caption { .. }
             | PresentationEventView::WorkStarted { .. }
             | PresentationEventView::Fortify { .. }
             | PresentationEventView::EnterHut { .. } => Vec::new(),

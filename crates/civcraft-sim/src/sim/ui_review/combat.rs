@@ -216,12 +216,16 @@ impl ReviewFixture<'_> {
         sim.spawn_unit(HUMAN, UnitKind::Explorer, 20, 25);
         sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
         sim.random.native = None;
+        sim.refresh_visibility();
+        ReviewFixture::new(sim).record_knowledge();
+        sim.enable_visual_events();
+        // The roll is chosen last, on the finished setup, so that nothing
+        // else draws from it before the strike.
+        let mut chosen = 42;
         if with_sdi {
             for seed in 0..40_u64 {
                 let mut probe = sim.clone();
                 probe.random.legacy = seed;
-                probe.refresh_visibility();
-                probe.enable_visual_events();
                 let _ = probe.apply(Command::NuclearStrike(icbm, target.0, target.1));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
@@ -235,16 +239,13 @@ impl ReviewFixture<'_> {
                             )
                     )
                 }) {
-                    sim.random.legacy = seed;
+                    chosen = seed;
                     break;
                 }
             }
-        } else {
-            sim.random.legacy = 42;
         }
-        sim.refresh_visibility();
-        ReviewFixture::new(sim).record_knowledge();
-        sim.enable_visual_events();
+        sim.take_visual_events();
+        sim.random.legacy = chosen;
         (icbm, target)
     }
 }

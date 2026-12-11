@@ -66,6 +66,7 @@ const AIR_BOMBARD: usize = scene("air-bombard");
 const AIR_SAM_INTERCEPT: usize = scene("air-sam-intercept");
 const NUKE_DETONATION: usize = scene("nuke-detonation");
 const NUKE_SDI_INTERCEPT: usize = scene("nuke-sdi-intercept");
+const NUKE_CAPTION: usize = scene("nuke-caption");
 const NUKE_FALLOUT: usize = scene("nuke-fallout");
 const ESPIONAGE: usize = scene("espionage");
 const CELEBRATION: usize = scene("celebration");
@@ -108,7 +109,12 @@ const STEPS: &[(&[usize], StepFn)] = &[
     (&[GOTO_PREVIEW], Game::review_goto_preview),
     (&[FOG_TRANSITIONS], Game::review_fog_transitions),
     (
-        &[NUKE_DETONATION, NUKE_SDI_INTERCEPT, NUKE_FALLOUT],
+        &[
+            NUKE_DETONATION,
+            NUKE_SDI_INTERCEPT,
+            NUKE_FALLOUT,
+            NUKE_CAPTION,
+        ],
         Game::review_nuclear,
     ),
     (&[AIR_BOMBARD, AIR_SAM_INTERCEPT], Game::review_air_missions),
@@ -914,6 +920,21 @@ impl Game {
             )?;
         }
         if phase == 6 {
+            if scene == NUKE_CAPTION {
+                // The SDI has stopped our missile: the Military Advisor says
+                // so in a popup, so nothing is said over the city as well.
+                self.presentation
+                    .playback
+                    .review_reach_captions(&Default::default());
+                self.presentation.playback.finish();
+                self.presentation.caption_clock = Some(0.0);
+                self.take_in_captions(step.assets, 0.0);
+                sequence.check(
+                    "intercept_popup_has_no_caption",
+                    self.presentation.captions.is_empty(),
+                )?;
+                return Ok(true);
+            }
             if scene == NUKE_FALLOUT {
                 self.presentation.playback.finish();
                 // `render_tile_view` shows the remembered snapshot for tiles the
@@ -1307,6 +1328,8 @@ mod tests {
             (51..=56).collect(),
             (23..=25).collect(),
             (13..=15).collect(),
+            // Scenes registered since.
+            vec![NUKE_CAPTION],
         ]
         .concat();
         expected.sort_unstable();
