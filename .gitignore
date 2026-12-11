@@ -10,3 +10,5 @@
 /civcraft-last-world.json
 /civcraft-autosave.save
 /civcraft*.save.*.tmp
+__pycache__/
+*.pyc
