@@ -407,6 +407,15 @@ impl ReviewFixture<'_> {
 }
 
 impl ReviewFixture<'_> {
+    /// We ask a leader out of touch for talks: `NODIPLOMACY`.
+    pub fn envoy_refused(&mut self) {
+        let sim = &mut *self.0;
+        sim.diplomacy.relations.clear();
+        sim.apply(crate::sim::Command::RequestTalks(1));
+    }
+}
+
+impl ReviewFixture<'_> {
     /// Barbarians ransack our capital and carry off gold:
     /// `BARBARIAN_CAPTURE_CITY_GOLD`.
     pub fn barbarians_ransack(&mut self) {

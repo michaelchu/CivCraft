@@ -14,7 +14,7 @@ use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{
     INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite, wrap,
 };
-use crate::sim::{ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
+use crate::sim::{Command, ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
 
 /// The two a link joins.
 fn pair(link: &TreatyLink) -> (usize, usize) {
@@ -419,6 +419,8 @@ impl Game {
         if willing {
             self.perform_action(UiAction::OpenDiplomacyWith(owner));
         } else {
+            // Civ III: the leader will not see our envoy.
+            self.sim.apply(Command::RequestTalks(owner));
             self.screens.foreign.picked = vec![owner];
         }
     }

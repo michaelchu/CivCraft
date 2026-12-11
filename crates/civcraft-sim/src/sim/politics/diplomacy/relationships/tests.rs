@@ -180,3 +180,32 @@ fn turning_away_an_audience_drops_the_offer_and_leaves_a_small_grievance() {
     assert!(!game.apply(crate::sim::Command::RefuseAudience(1)));
     assert_eq!(game.relationship_memory(1, HUMAN).grievance, snub);
 }
+
+#[test]
+fn asking_for_talks_with_a_leader_out_of_touch_is_refused_in_civ_iii_words() {
+    let mut game = war_planning_game();
+    game.diplomacy.relations.clear();
+    game.players[1].civilization_id = Some("rome".into());
+    assert!(!game.can_negotiate(1), "out of touch");
+    let last = game.notifications.last().map_or(0, |notice| notice.id);
+    assert!(game.apply(crate::sim::Command::RequestTalks(1)));
+    assert_eq!(game.script_tags_since(last), ["NODIPLOMACY"]);
+    let notice = game.notifications.last().unwrap();
+    assert_eq!(notice.text, "The Romans refused to acknowledge our envoy!");
+    assert_eq!(
+        notice.script.as_ref().unwrap().values,
+        [("$CIVNOUN0".to_owned(), "Romans".to_owned())]
+    );
+}
+
+#[test]
+fn a_leader_we_can_talk_to_is_never_refused_and_barbarians_are_not_asked() {
+    let mut game = war_planning_game();
+    game.make_diplomatic_contact(HUMAN, 1);
+    assert!(game.can_negotiate(1));
+    let last = game.notifications.last().map_or(0, |notice| notice.id);
+    assert!(!game.apply(crate::sim::Command::RequestTalks(1)));
+    assert!(!game.apply(crate::sim::Command::RequestTalks(crate::sim::BARBARIANS)));
+    assert!(!game.apply(crate::sim::Command::RequestTalks(HUMAN)));
+    assert!(game.script_tags_since(last).is_empty());
+}

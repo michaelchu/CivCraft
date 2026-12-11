@@ -753,6 +753,15 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
   `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
   viewer.
+- **Refused talks** (Owner, 2026-12-11; `Simulation::request_talks`). When the
+  human asks a computer leader for talks from the Foreign Advisor and the
+  leader cannot be reached (no contact or embassy, or a `No_Diplomacy`
+  civilization), the Foreign Advisor says `NODIPLOMACY`: "The [civ] refused
+  to acknowledge our envoy!", an angry-advisor popup. The owner remembers Civ
+  III showing it when a player asks the UI for diplomacy and the AI rejects
+  it; `script.txt` has the line and the advisor but no trigger, and no online
+  source was found. Barbarians are never asked. Civ III's other reasons an AI
+  might refuse (mood, war) are not modelled.
 - **Barbarians sack cities, they do not keep them** (Owner, 2026-12-11;
   `sim/urban/ransack.rs`). When a barbarian walks into an empty city it takes
   one thing and is gone, and the city stays with its owner. Players' tests on
