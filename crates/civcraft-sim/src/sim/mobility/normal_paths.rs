@@ -1,7 +1,6 @@
 //! Default-AI GOTO profiles and native PF_NORMAL iteration. Fuelled actors
 //! use PF_FUEL; human
 //! click routes deliberately remain a separate client policy.
-use super::movement::PathZone;
 use super::pf_actions::PfAction;
 use super::search_queue::IndexedExplorerQueue;
 use crate::sim::UnitId;
@@ -71,7 +70,6 @@ struct Node {
     known: bool,
     scope: u8,
     extra_tile: u16,
-    zone: Option<PathZone>,
 }
 impl Default for Node {
     fn default() -> Self {
@@ -85,7 +83,6 @@ impl Default for Node {
             known: false,
             scope: 0,
             extra_tile: 0,
-            zone: None,
         }
     }
 }
@@ -128,7 +125,6 @@ pub(in crate::sim) struct NormalPaths {
     policy: TilePolicy,
     movement_class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
-    ignores_zoc: bool,
     coast_strict: bool,
     class_build_anywhere: bool,
     class_can_occupy_city: bool,
@@ -327,7 +323,6 @@ impl NormalPaths {
             policy,
             movement_class,
             ignores_terrain,
-            ignores_zoc: Simulation::unit_ignores_zoc(unit.kind),
             coast_strict,
             class_build_anywhere: class_rules.build_anywhere,
             class_can_occupy_city: class_rules.can_occupy_city,
@@ -608,13 +603,6 @@ impl NormalPaths {
         }
     }
 
-    fn path_zone(&mut self, sim: &Simulation, index: usize) -> PathZone {
-        *self.nodes[index].zone.get_or_insert_with(|| {
-            let (x, y) = self.map_wrap.position(index);
-            sim.live_path_zone(self.actor.owner, x, y)
-        })
-    }
-
     fn iterate(&mut self, sim: &Simulation) -> bool {
         sim.trace.count_operation("normal_paths.expansions", 1);
         self.expanded += 1;
@@ -646,11 +634,6 @@ impl NormalPaths {
             let (x, y) = self.map_wrap.position(current);
             let ferry_on_non_land =
                 self.style == Style::FerrySearch && node.scope & (NATIVE | CITY) == 0;
-            let from_zone = if self.ignores_zoc {
-                PathZone::Unrestricted
-            } else {
-                self.path_zone(sim, current)
-            };
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
                 sim.trace.count_operation("normal_paths.neighbor_checks", 1);
                 sim.trace.count_operation(neighbor_counter, 1);
@@ -672,14 +655,6 @@ impl NormalPaths {
                     continue;
                 }
                 let dest = self.nodes[next];
-                // Freeciv PF_NORMAL classifies ZOC per node. Retain live
-                // occupancy and the attack exception for this stationary map.
-                if from_zone != PathZone::Unrestricted && dest.action != PfAction::Attack && {
-                    sim.trace.count_operation("normal_paths.zoc_checks", 1);
-                    self.path_zone(sim, next).blocks_entry_from(from_zone)
-                } {
-                    continue;
-                }
                 let cost = if self.style == Style::FerrySearch {
                     if dest.scope & (NATIVE | CITY) == 0 {
                         0

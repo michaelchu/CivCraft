@@ -257,14 +257,6 @@ impl Simulation {
                         continue;
                     }
                 }
-                if !enemy_block
-                    && observer.is_none_or(|seat| {
-                        remembered.is_some() && self.seat_has_seen(seat, current)
-                    })
-                    && self.zone_blocks_route(unit, (cx, cy), (nx, ny), observer)
-                {
-                    continue;
-                }
                 best[ni] = candidate;
                 terminal_only[ni] = terminal_fallback || enemy_block;
                 if let Some(previous) = &mut previous {

@@ -24,33 +24,6 @@ fn prepare_zoc_test_map(game: &mut Simulation) {
     game.set_viewer_view_everywhere(true, true);
 }
 
-fn blocked_zoc_positions(game: &Simulation) -> ((i32, i32), (i32, i32), (i32, i32)) {
-    let start = (10, 20);
-    let destination = game
-        .map_wrap
-        .eight_way_neighbor(start.0, start.1, 2)
-        .unwrap();
-    let enemy = game
-        .map_wrap
-        .eight_way_neighbors(start.0, start.1)
-        .find(|&candidate| {
-            candidate != destination
-                && game.map_wrap.step_distance(
-                    destination.0,
-                    destination.1,
-                    candidate.0,
-                    candidate.1,
-                ) == 1
-        })
-        .unwrap();
-    assert_eq!(
-        game.map_wrap
-            .step_distance(start.0, start.1, enemy.0, enemy.1),
-        1
-    );
-    (start, destination, enemy)
-}
-
 #[test]
 fn activity_completion_is_immediate_and_old_mp_controls_only_work_count() {
     let game = Simulation::new(crate::test_support::seeded_map());
@@ -1543,7 +1516,6 @@ fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
     let (warrior, _, (x, y)) = game.zone_control_fixture();
     let direct = game.path_to(warrior, x, y);
     assert_eq!(direct.len(), 1);
-    assert!(!game.zone_blocks_step(game.unit_by_id(warrior).unwrap(), (10, 20), (x, y)));
     assert!(game.apply(Command::move_by_offset(&game, warrior, 1, 0)));
     assert_eq!(
         (
@@ -1563,27 +1535,6 @@ fn pathfinding_routes_around_control_and_friendly_stacks_allow_entry() {
         Some((x, y))
     );
     assert!(game.apply(Command::move_by_offset(&game, friendly_mover, 1, 0)));
-}
-
-#[test]
-fn reference_zoc_blocks_a_step_between_two_enemy_controlled_tiles() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    prepare_zoc_test_map(&mut game);
-    let (start, destination, enemy) = blocked_zoc_positions(&game);
-    let mover = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-    game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
-    let unit = game.unit_by_id(mover).unwrap().clone();
-
-    // Civ III ZOC does not block movement between adjacent enemy-ZOC tiles.
-    assert!(!game.zone_blocks_step(&unit, start, destination));
-    assert!(game.apply(Command::MoveByDirection(mover, 2)));
-    assert_eq!(
-        (
-            game.unit_by_id(mover).unwrap().x,
-            game.unit_by_id(mover).unwrap().y
-        ),
-        destination
-    );
 }
 
 #[test]
@@ -1624,83 +1575,6 @@ fn prepared_step_costs_match_direct_movement_for_land_sea_and_air() {
 }
 
 #[test]
-fn route_zone_caches_match_live_checks_for_every_map_step() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    prepare_zoc_test_map(&mut game);
-    let start = (10, 20);
-    let mover = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-    for (x, y) in [(12, 20), (14, 21), (18, 23)] {
-        game.spawn_unit(1, UnitKind::Warrior, x, y);
-    }
-    game.spawn_unit(HUMAN, UnitKind::Worker, 13, 21);
-    game.create_city(1, 16, 20);
-    game.tile_mut(21, 20).terrain = Terrain::Sea;
-    let unit = game.unit_by_id(mover).unwrap().clone();
-    let mut cache = WorkerRouteZoneCache::new(&game);
-    for y in 0..game.map_wrap.height() {
-        for x in 0..game.map_wrap.width() {
-            for (direction, _) in EIGHT_WAY_DIRS.into_iter().enumerate() {
-                let Some(destination) = game.map_wrap.eight_way_neighbor(x, y, direction) else {
-                    continue;
-                };
-                let from = (x, y);
-                let blocked = game.zone_blocks_step(&unit, from, destination);
-                assert_eq!(
-                    blocked,
-                    game.zone_blocks_worker_route_step(&unit, from, destination, &mut cache),
-                    "worker ZOC mismatch for {from:?} -> {destination:?}"
-                );
-                assert_eq!(
-                    blocked,
-                    game.live_path_zone(unit.owner, destination.0, destination.1)
-                        .blocks_entry_from(game.live_path_zone(unit.owner, x, y)),
-                    "path ZOC mismatch for {from:?} -> {destination:?}"
-                );
-            }
-        }
-    }
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn reference_zoc_allows_one_step_into_enemy_control_from_a_safe_tile() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    prepare_zoc_test_map(&mut game);
-    let start = (10, 20);
-    let destination = game
-        .map_wrap
-        .eight_way_neighbor(start.0, start.1, 2)
-        .unwrap();
-    let enemy = game
-        .map_wrap
-        .eight_way_neighbor(destination.0, destination.1, 2)
-        .unwrap();
-    assert_eq!(
-        game.map_wrap
-            .step_distance(start.0, start.1, enemy.0, enemy.1),
-        2
-    );
-    assert_eq!(
-        game.map_wrap
-            .step_distance(destination.0, destination.1, enemy.0, enemy.1),
-        1
-    );
-    let mover = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-    game.spawn_unit(1, UnitKind::Warrior, enemy.0, enemy.1);
-    let unit = game.unit_by_id(mover).unwrap().clone();
-
-    assert!(!game.zone_blocks_step(&unit, start, destination));
-    assert!(game.apply(Command::MoveByDirection(mover, 2)));
-    assert_eq!(
-        (
-            game.unit_by_id(mover).unwrap().x,
-            game.unit_by_id(mover).unwrap().y
-        ),
-        destination
-    );
-}
-
-#[test]
 fn zoc_legality_does_not_preempt_the_existing_attack_action_path() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     prepare_zoc_test_map(&mut game);
@@ -1711,77 +1585,12 @@ fn zoc_legality_does_not_preempt_the_existing_attack_action_path() {
         .unwrap();
     let attacker = game.spawn_unit(HUMAN, UnitKind::ModernArmor, start.0, start.1);
     game.spawn_unit(1, UnitKind::Cavalry, destination.0, destination.1);
-    let unit = game.unit_by_id(attacker).unwrap().clone();
     game.sign_pact(HUMAN, 1, Pact::War);
 
-    assert!(!game.zone_blocks_step(&unit, start, destination));
     game.set_random_seed(42);
     let random_before_attack = game.random_snapshot();
     assert!(game.apply(Command::MoveByDirection(attacker, 2)));
     assert_ne!(game.random_snapshot(), random_before_attack);
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn reference_zoc_allied_stack_city_nozoc_terrain_and_igzoc_exemptions_apply() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    prepare_zoc_test_map(&mut game);
-    let (start, destination, enemy) = blocked_zoc_positions(&game);
-    let mover = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-    game.spawn_unit(1, UnitKind::Warrior, enemy.0, enemy.1);
-    let allied_stack_mover = game.unit_by_id(mover).unwrap().clone();
-
-    game.spawn_unit(HUMAN, UnitKind::Worker, destination.0, destination.1);
-    assert!(!game.zone_blocks_step(&allied_stack_mover, start, destination));
-
-    game.units.retain(|unit| unit.kind != UnitKind::Worker);
-    game.create_city(HUMAN, start.0, start.1);
-    assert!(!game.zone_blocks_step(&allied_stack_mover, start, destination));
-    game.cities.clear();
-    game.create_city(HUMAN, destination.0, destination.1);
-    assert!(!game.zone_blocks_step(&allied_stack_mover, start, destination));
-
-    game.cities.clear();
-    game.tile_mut(destination.0, destination.1).terrain = Terrain::Sea;
-    assert!(!game.zone_blocks_step(&allied_stack_mover, start, destination));
-    game.tile_mut(destination.0, destination.1).terrain = Terrain::Grassland;
-
-    let explorer_id = game.spawn_unit(HUMAN, UnitKind::Explorer, start.0, start.1);
-    let explorer = game.unit_by_id(explorer_id).unwrap().clone();
-    assert!(!game.zone_blocks_step(&explorer, start, destination));
-
-    let carrier_id = game.spawn_unit(HUMAN, UnitKind::Carrier, start.0, start.1);
-    let carrier = game.unit_by_id(carrier_id).unwrap().clone();
-    assert!(!game.zone_blocks_step(&carrier, start, destination));
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn reference_route_zoc_uses_only_observed_enemy_units() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    prepare_zoc_test_map(&mut game);
-    let (start, destination, enemy) = blocked_zoc_positions(&game);
-    let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-    let enemy_id = game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
-    game.remember_visible_viewer_tiles();
-    game.set_viewer_visible_at(enemy.0, enemy.1, false);
-    let mover = game.unit_by_id(mover_id).unwrap().clone();
-
-    assert!(!game.zone_blocks_route(&mover, start, destination, None));
-    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
-    game.set_viewer_visible_at(enemy.0, enemy.1, true);
-    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
-
-    game.units.retain(|unit| unit.id != enemy_id);
-    game.create_city(1, enemy.0, enemy.1);
-    game.spawn_unit(1, UnitKind::Cavalry, enemy.0, enemy.1);
-    game.remember_visible_viewer_tiles();
-    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
-    game.units
-        .retain(|unit| unit.id != enemy_id && (unit.x, unit.y) != enemy);
-    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
-    game.set_viewer_visible_at(enemy.0, enemy.1, false);
-    assert!(!game.zone_blocks_route(&mover, start, destination, Some(HUMAN)));
 }
 
 #[test]

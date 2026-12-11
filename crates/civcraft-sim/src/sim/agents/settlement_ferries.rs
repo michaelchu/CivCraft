@@ -294,7 +294,7 @@ impl Simulation {
         let mut pickup_land_candidates = vec![Vec::<(i32, i32, usize)>::new(); self.tiles.len()];
         let (blocked_units, _, blocked_land, _) =
             self.settlement_route_blocked_tiles(founder.owner);
-        let mut route_zone_cache = WorkerRouteZoneCache::new(self);
+        let route_zone_cache = WorkerRouteZoneCache::new(self);
         let movement_profile = self.worker_route_movement_profile(founder.kind);
         costs[start] = 0;
         let mut traveler = founder.clone();
@@ -335,12 +335,9 @@ impl Simulation {
                 let land_ready = land_turns + i32::from(pickup != (x, y) && arrival_remaining == 0);
                 pickup_land_candidates[pickup_index].push((land_ready, cost, index));
             }
-            for (nx, ny, step, direction) in self.settler_land_steps(
-                &traveler,
-                &blocked_land,
-                &mut route_zone_cache,
-                &movement_profile,
-            ) {
+            for (nx, ny, step, direction) in
+                self.settler_land_steps(&traveler, &blocked_land, &movement_profile)
+            {
                 let next = self.map_wrap.index(nx, ny);
                 let next_cost = cost + step.min(step_remaining);
                 if next_cost < costs[next] {
@@ -569,13 +566,6 @@ impl Simulation {
                     && self.tile(x, y).terrain.is_water()
                     && !blocked
                     && !blocked_cities[index]
-                    && !self.zone_blocks_worker_route_step_with_profile(
-                        founder,
-                        (x, y),
-                        (nx, ny),
-                        route_zone_cache,
-                        movement_profile,
-                    )
                 {
                     let cost = cost + turn_cost;
                     if cost < land_costs[index] {
@@ -626,7 +616,7 @@ impl Simulation {
             }
             (traveler.x, traveler.y) = (x, y);
             for (nx, ny, step, direction) in
-                self.settler_land_steps(&traveler, blocked_land, route_zone_cache, movement_profile)
+                self.settler_land_steps(&traveler, blocked_land, movement_profile)
             {
                 let next = self.map_wrap.index(nx, ny);
                 let cost = cost + step * sea_speed;

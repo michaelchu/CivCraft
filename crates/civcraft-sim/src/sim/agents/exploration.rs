@@ -210,13 +210,9 @@ impl Simulation {
         may_visit: &mut Option<bool>,
         profile: &crate::sim::movement::StepMovementProfile,
     ) -> Option<i32> {
-        self.explorer_step_cost_with(unit, destination, known_only, may_visit, profile, || {
-            self.zone_blocks_step(unit, (unit.x, unit.y), destination)
-        })
+        self.explorer_step_cost_with(unit, destination, known_only, may_visit, profile)
     }
 
-    /// `zone_blocked` answers the live zone-of-control test for this step; a
-    /// search passes one backed by its own per-tile index.
     fn explorer_step_cost_with(
         &self,
         unit: &Unit,
@@ -224,12 +220,10 @@ impl Simulation {
         known_only: bool,
         may_visit: &mut Option<bool>,
         profile: &crate::sim::movement::StepMovementProfile,
-        zone_blocked: impl FnOnce() -> bool,
     ) -> Option<i32> {
         let (x, y) = destination;
         if (known_only && !self.tile(x, y).known_by[unit.owner])
             || !*may_visit.get_or_insert_with(|| self.explorer_may_visit(unit, x, y))
-            || zone_blocked()
         {
             return None;
         }
@@ -264,10 +258,6 @@ impl Simulation {
             previous: vec![None; self.tiles.len()],
         };
         let movement_profile = self.step_movement_profile(unit.kind);
-        // The search asks about the same tiles from every neighbor; answer
-        // zone-of-control tests from one index of the units on each tile.
-        let route_profile = self.worker_route_movement_profile(unit.kind);
-        let mut zones = crate::sim::movement::WorkerRouteZoneCache::new(self);
         let mut may_visit = vec![None; self.tiles.len()];
         // Nothing changes during a search, so a tile's risk is asked once.
         let mut stack_risk: Vec<Option<i64>> = vec![None; self.tiles.len()];
@@ -348,15 +338,6 @@ impl Simulation {
                     goal.is_none(),
                     &mut may_visit[index],
                     &movement_profile,
-                    || {
-                        self.zone_blocks_worker_route_step_with_profile(
-                            &actor,
-                            (x, y),
-                            (nx, ny),
-                            &mut zones,
-                            &route_profile,
-                        )
-                    },
                 ) else {
                     continue;
                 };

@@ -99,10 +99,6 @@ impl Simulation {
                         .tile(nx, ny)
                         .owner
                         .is_some_and(|owner| self.pact(actor.owner, owner) == Pact::Peace)
-                    || (reverse.is_none()
-                        && known
-                        && (!observed || self.tile(x, y).known_by[actor.owner])
-                        && self.zone_blocks_step(&actor, (x, y), (nx, ny)))
                 {
                     continue;
                 }

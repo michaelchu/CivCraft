@@ -813,9 +813,9 @@ order.
   does not advance into a vacated tile, Armies never retreat, and a unit that
   starts the battle at 1 HP may still retreat. Community and manual sources
   only; the open questions in the spec keep its recommendations.
-- **Zones of control (pending).** The hard Freeciv ZOC block is already gone;
+- **Zones of control (applied 2026-12-11; roll in `resolve_zoc_attacks`, `crates/civcraft-sim/src/sim/mobility/movement/zoc.rs`).** The hard Freeciv ZOC block is already gone;
   what remains is a one-hit-point roll when a unit moves between hostile-
-  controlled tiles (`combat.rs`, previously unrecorded). Owner decisions
+  controlled tiles (previously unrecorded). Owner decisions
   (2026-12-11, spec `2026-12-11-zone-of-control-design.md`): the hit chance is
   the community `A / (A + 16 * D)` (weak evidence; do not tune without asking),
   any adjacent shooter exerts it, units in size 1-6 Walled cities exert it,

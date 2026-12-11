@@ -437,7 +437,7 @@ impl Simulation {
             hostile_military: Some(&hostile_military),
             city_distance_blocked: Some(&city_distance_blocked),
         };
-        let mut route_zone_cache = WorkerRouteZoneCache::new(self);
+        let route_zone_cache = WorkerRouteZoneCache::new(self);
         let movement_profile = self.worker_route_movement_profile(founder.kind);
         let mut costs = vec![i32::MAX; self.tiles.len()];
         let mut previous = vec![None; self.tiles.len()];
@@ -502,12 +502,9 @@ impl Simulation {
             let remaining =
                 crate::sim::movement::remaining_moves_after(cost, founder.moves_left, allowance);
             traveler.moves_left = remaining;
-            for (nx, ny, step, direction) in self.settler_land_steps(
-                &traveler,
-                &blocked_land,
-                &mut route_zone_cache,
-                &movement_profile,
-            ) {
+            for (nx, ny, step, direction) in
+                self.settler_land_steps(&traveler, &blocked_land, &movement_profile)
+            {
                 let next = self.map_wrap.index(nx, ny);
                 let next_cost = cost + step.min(remaining);
                 if next_cost < costs[next] {
@@ -536,7 +533,6 @@ impl Simulation {
         &'a self,
         traveler: &'a Unit,
         blocked_land: &'a [bool],
-        route_zone_cache: &'a mut WorkerRouteZoneCache,
         movement_profile: &'a WorkerRouteMovementProfile,
     ) -> impl Iterator<Item = (i32, i32, i32, (i32, i32))> + 'a {
         // All callers search for a founder. The civilian treaty check only
@@ -548,15 +544,7 @@ impl Simulation {
             let (nx, ny) = self
                 .map_wrap
                 .eight_way_offset(traveler.x, traveler.y, dx, dy)?;
-            if blocked_land[self.map_wrap.index(nx, ny)]
-                || self.zone_blocks_worker_route_step_with_profile(
-                    traveler,
-                    (traveler.x, traveler.y),
-                    (nx, ny),
-                    route_zone_cache,
-                    movement_profile,
-                )
-            {
+            if blocked_land[self.map_wrap.index(nx, ny)] {
                 return None;
             }
             self.movement_cost_with_profile(traveler, nx, ny, &movement_profile.step)

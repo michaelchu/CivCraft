@@ -650,53 +650,6 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn resolve_zoc_attacks(&mut self, mover_id: UnitId, x: i32, y: i32) -> bool {
-        let Some(mover) = self.unit_by_id(mover_id).cloned() else {
-            return false;
-        };
-        if mover.transport.is_some()
-            || mover.kind.is_aircraft()
-            || mover.kind.is_missile()
-            || mover.hp <= 0
-        {
-            return true;
-        }
-        let from = (mover.x, mover.y);
-        let mut shooter = None;
-        for (sx, sy) in self.map_wrap.eight_way_neighbors(from.0, from.1) {
-            if (sx, sy) == (x, y) || self.map_wrap.step_distance(sx, sy, x, y) != 1 {
-                continue;
-            }
-            let in_fortress = matches!(self.tile(sx, sy).base, Some(Base::Fort | Base::Fortress));
-            shooter = self
-                .tile_units_ordered(sx, sy)
-                .find(|unit| {
-                    self.at_war(unit.owner, mover.owner)
-                        && unit.transport.is_none()
-                        && unit.hp > 0
-                        && unit.kind.is_military()
-                        && (in_fortress || Self::unit_projects_zoc(unit.kind))
-                })
-                .cloned();
-            if shooter.is_some() {
-                break;
-            }
-        }
-        let Some(shooter) = shooter else {
-            return true;
-        };
-        let attack = self.attack_power_against(&shooter, from.0, from.1);
-        let defense = self.defense_power_against(&mover, from.0, from.1, shooter.kind);
-        if attack + defense > 0
-            && self.rand_below(attack + defense) < attack
-            && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == mover_id)
-        {
-            unit.hp = (unit.hp - 1).max(1);
-        }
-        self.sync_army_damage(mover_id);
-        true
-    }
-
     fn remove_combat_losses(&mut self, loser: &Unit, winner: &Unit) {
         let losses = self
             .combat_stack_losses(loser, winner)
@@ -1554,53 +1507,5 @@ mod tests {
         assert!(UnitKind::all().all(|kind| {
             crate::sim::action_rules::unit_type_flag(kind, "NeverProtects") == Some(false)
         }));
-    }
-
-    #[test]
-    fn zone_of_control_does_not_roll_combat_or_damage_a_mover() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-        game.spawn_unit(1, UnitKind::Cavalry, 11, 20);
-        let hp_before = game.unit_by_id(mover_id).unwrap().hp;
-        let random_before = game.random_snapshot();
-
-        assert!(game.resolve_zoc_attacks(mover_id, 10, 20));
-
-        assert_eq!(game.unit_by_id(mover_id).unwrap().hp, hp_before);
-        assert_eq!(game.random_snapshot(), random_before);
-    }
-
-    #[test]
-    fn zoc_potshot_deals_at_most_one_hp_damage_when_moving_adjacent_to_enemy_zoc_unit() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.sign_pact(HUMAN, 1, Pact::War);
-        let start = (10, 20);
-        let dest = game
-            .map_wrap
-            .eight_way_neighbor(start.0, start.1, 2)
-            .unwrap();
-        let zoc_pos = game
-            .map_wrap
-            .eight_way_neighbor(start.0, start.1, 1)
-            .unwrap();
-        assert_eq!(
-            game.map_wrap
-                .step_distance(zoc_pos.0, zoc_pos.1, dest.0, dest.1),
-            1
-        );
-
-        let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-        game.units.last_mut().unwrap().hp = 3;
-        game.spawn_unit(1, UnitKind::Cavalry, zoc_pos.0, zoc_pos.1);
-
-        let hit_seed = (1..=256)
-            .find(|&seed| {
-                let mut candidate = game.clone();
-                candidate.set_random_seed(seed);
-                assert!(candidate.resolve_zoc_attacks(mover_id, dest.0, dest.1));
-                candidate.unit_by_id(mover_id).unwrap().hp == 2
-            })
-            .expect("a deterministic seed triggers a 1-HP ZOC potshot");
-        assert!(hit_seed > 0);
     }
 }
