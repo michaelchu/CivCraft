@@ -84,9 +84,11 @@ mod ai_integration_tests {
                 attacker.kind,
             ));
         }
-        assert!(
-            defense[1] > defense[0],
-            "SAM Battery should increase defense against aircraft"
+        // Civ III: the SAM Battery gives no defense bonus; its only effect
+        // is the anti-air shot (AGENTS.md aircraft exception).
+        assert_eq!(
+            defense[1], defense[0],
+            "SAM Battery must not change defense against aircraft"
         );
         for nuclear in [false, true] {
             let mut game = fresh();

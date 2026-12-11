@@ -87,11 +87,12 @@ impl Simulation {
         let value =
             |sim: &Self, building| sim.defensive_building_effect_want(&sim.cities[0], building);
         // City Walls and Coastal Defense rows are +50 (conquests.biq Walls
-        // defence_bonus, Coastal Fortress naval_defence_bonus); SAM rows are
-        // +100. An inland city can never build Coastal Defense.
+        // defence_bonus, Coastal Fortress naval_defence_bonus); the SAM is
+        // valued as one +100 Air row for its anti-air shot. An inland city
+        // can never build Coastal Defense.
         let quiet = value(self, Building::CITY_WALLS) == 1.0
             && value(self, Building::COASTAL_DEFENSE) == 0.0
-            && value(self, Building::SAM_BATTERY) == 6.0;
+            && value(self, Building::SAM_BATTERY) == 3.0;
         // is_capital includes the secondary Capital_City value1 as well as
         // the primary Palace value2; it is not is_primary_capital.
         self.cities[0].buildings.push(Building::FORBIDDEN_PALACE);
@@ -107,19 +108,19 @@ impl Simulation {
         self.create_city(HUMAN, remote.0, remote.1);
         let cities = unit_only
             && value(self, Building::CITY_WALLS) == 41.0
-            && value(self, Building::SAM_BATTERY) == 166.0;
+            && value(self, Building::SAM_BATTERY) == 83.0;
         self.cities.retain(|city| city.owner == 1);
         self.units.clear();
         let coast = offset_native_by_map(10, 24, 1, 0);
         self.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
         self.spawn_unit(HUMAN, UnitKind::Battleship, coast.0, coast.1);
         let ocean = value(self, Building::COASTAL_DEFENSE) == 18.0
-            && value(self, Building::SAM_BATTERY) == 38.0;
+            && value(self, Building::SAM_BATTERY) == 19.0;
         self.spawn_unit(HUMAN, UnitKind::Transport, coast.0, coast.1);
         let rows = ocean
             && value(self, Building::CITY_WALLS) == 4.0
             && value(self, Building::COASTAL_DEFENSE) == 20.0
-            && value(self, Building::SAM_BATTERY) == 50.0;
+            && value(self, Building::SAM_BATTERY) == 25.0;
         self.units.clear();
         self.tile_mut(coast.0, coast.1).terrain = Terrain::Grassland;
         self.players[1].known.clear();

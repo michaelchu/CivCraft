@@ -344,6 +344,21 @@ impl Simulation {
         rows
     }
 
+    /// The SAM Battery has no DefendBonus row (AGENTS.md aircraft
+    /// exception, Civ III); its one effect is the anti-air shot in
+    /// `try_anti_aircraft_defense`, which Freeciv's AI has no effect type
+    /// for. Value it as daieffects.c would value the Defend_Bonus that
+    /// stops as many fixed-wing raids: the battery fires at (and so aborts)
+    /// SAM_BATTERY_FIRE_PERCENT of runs, while a bonus of B percent leaves
+    /// an attacker about 100 / (100 + B) of its odds, so the equivalent B is
+    /// 100 * p / (100 - p), +100 for the 50% fire chance. That is one row,
+    /// for the Air class only: the shot never touches Helicopters or
+    /// missiles. Air units move over land and sea, so it reaches both.
+    pub(super) fn sam_battery_defend_equivalent() -> i32 {
+        use crate::sim::mobility::aviation::SAM_BATTERY_FIRE_PERCENT as FIRE;
+        100 * FIRE / (100 - FIRE)
+    }
+
     pub(in crate::sim) fn defensive_building_effect_want(
         &self,
         city: &City,
@@ -379,6 +394,14 @@ impl Simulation {
         }
         let context = self.defense_effect_context(city);
         let mut value = 0.0_f32;
+        if building == Building::SAM_BATTERY {
+            value += Self::native_defense_effect_value(
+                &context,
+                Self::sam_battery_defend_equivalent(),
+                true,
+                true,
+            );
+        }
         for (amount, land, sea, present) in self.defend_bonus_rows(city, building) {
             let row = Self::native_defense_effect_value(&context, amount, land, sea);
             // A building that removes an effect is worth its negative value.

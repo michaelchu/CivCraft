@@ -293,10 +293,13 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
         value(&game, Building::COASTAL_DEFENSE),
         f64::from(2.0 * coastal)
     );
-    // SAM Battery's two +100 rows (Air, Helicopter) reach classes that
-    // move over land and sea alike.
+    // The SAM Battery has no DefendBonus row; its anti-air shot (fires at
+    // half of all fixed-wing runs) is valued as one +100 Air row, a class
+    // that moves over land and sea alike. Helicopters are not fired upon.
+    assert_eq!(Simulation::sam_battery_defend_equivalent(), 100);
     let sam = Simulation::native_defense_effect_value(&context, 100, true, true);
-    assert_eq!(value(&game, Building::SAM_BATTERY), f64::from(2.0 * sam));
+    assert!(sam > 0.0);
+    assert_eq!(value(&game, Building::SAM_BATTERY), f64::from(sam));
 }
 
 #[test]
@@ -505,14 +508,15 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             base: None,
             expected: &[(UnitKind::Swordsman, 50)],
         },
-        // SAM Battery against Air/Helicopter, SDI against missiles.
+        // SDI against missiles. The SAM Battery gives no DefendBonus (AGENTS.md
+        // aircraft exception, Civ III); only its anti-air shot remains.
         Case {
             size: 3,
             buildings: &[Building::SAM_BATTERY, Building::SDI_DEFENSE],
             base: None,
             expected: &[
-                (UnitKind::Bomber, 100),
-                (UnitKind::Helicopter, 100),
+                (UnitKind::Bomber, 0),
+                (UnitKind::Helicopter, 0),
                 (UnitKind::CruiseMissile, 100),
                 (UnitKind::Swordsman, 0),
             ],

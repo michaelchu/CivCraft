@@ -431,8 +431,18 @@ impl Simulation {
         Self::DEFENSE_BUILDINGS.into_iter().find(|&building| {
             self.building_blocker(city, building).is_none()
                 && attacker.zip(current).is_none_or(|(kind, current)| {
-                    self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
-                        > current
+                    // The SAM Battery raises no DefendBonus (AGENTS.md
+                    // aircraft exception); it helps against the attackers
+                    // its anti-air shot fires at, the fixed-wing aircraft
+                    // of `try_anti_aircraft_defense`.
+                    (building == Building::SAM_BATTERY && kind.is_fixed_wing_aircraft())
+                        || self.defend_bonus_against(
+                            city.owner,
+                            kind,
+                            city.x,
+                            city.y,
+                            Some(building),
+                        ) > current
                 })
         })
     }

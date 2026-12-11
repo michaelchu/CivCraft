@@ -248,8 +248,12 @@ static EFFECTS: &[Effect] = &[
     effect("power_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
     effect("power_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
     effect("research_lab", OutputBonus, 50, None, &[is(Building, "Research Lab", City), is(OutputType, "Science", Local)]),
-    effect("sam_battery", DefendBonus, 100, None, &[is(Building, "SAM Battery", City), is(UnitClass, "Air", Local)]),
-    effect("sam_battery_1", DefendBonus, 100, None, &[is(Building, "SAM Battery", City), is(UnitClass, "Helicopter", Local)]),
+    // No SAM Battery DefendBonus rows (owner decision 2026-12-11, AGENTS.md
+    // aircraft exception): conquests.biq BLDG "SAM Missile Battery" has no
+    // defence_bonus (tests/fixtures/civ3_building_records.json) and the
+    // Civilopedia (BLDG_SAM_Missile_Battery) gives it only an attack on enemy
+    // air units; that shot lives in mobility/aviation.rs. civ2civ3's +100%
+    // vs Air and Helicopter is dropped.
     effect("sdi_defense", NukeProof, 100, None, &[is(Building, "SDI Defense", City), is(DiplRel, "Foreign", Local), not(DiplRel, "Team", Local)]),
     effect("sdi_defense_1", DefendBonus, 100, None, &[is(Building, "SDI Defense", City), is(UnitClass, "Missile", Local)]),
     effect("solar_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Hoover Dam", City)]),

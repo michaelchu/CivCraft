@@ -587,8 +587,10 @@ fn danger_counts_zero_attack_bombard_units() {
 }
 
 /// dai_reevaluate_building: the danger an aircraft poses goes to the first
-/// Defend_Bonus building that helps against it (the SAM Battery, +100%
-/// against Air), not to City Walls, and raises the battery's domestic want.
+/// defense building that helps against it, not to City Walls, and raises the
+/// battery's domestic want. The SAM Battery has no DefendBonus (AGENTS.md
+/// aircraft exception); it helps through its anti-air shot at fixed-wing
+/// aircraft, which the domestic want values as a +100 Air row.
 #[test]
 fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     let (mut game, home) = air_danger_world();
@@ -598,6 +600,26 @@ fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     let city = game.cities[0].clone();
     assert!(game.defense_building_danger_reduced(&city).is_empty());
     assert!(game.danger_defense_building_choice(&city, None).is_none());
+    // The shot fires only at fixed-wing aircraft, never at Helicopters, and
+    // the battery changes no unit's DefendBonus.
+    assert_eq!(
+        game.defense_building_provider(&city, Some(UnitKind::Bomber)),
+        Some(Building::SAM_BATTERY)
+    );
+    assert_ne!(
+        game.defense_building_provider(&city, Some(UnitKind::Helicopter)),
+        Some(Building::SAM_BATTERY)
+    );
+    assert_eq!(
+        game.defend_bonus_against(
+            1,
+            UnitKind::Bomber,
+            home.0,
+            home.1,
+            Some(Building::SAM_BATTERY)
+        ),
+        game.defend_bonus_against(1, UnitKind::Bomber, home.0, home.1, None)
+    );
 
     game.ai.memory.air_raid_turn.insert((1, HUMAN), game.turn);
     let reduced = game.defense_building_danger_reduced(&city);

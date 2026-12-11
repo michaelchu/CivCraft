@@ -224,7 +224,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
     // C2C3's `city_shield` gave way to the Civ III one-shield minimum.
     // Civ III has no technology upkeep, so its two Tech_Upkeep_Free effects are gone.
-    assert_eq!(effects.len(), 348);
+    // The SAM Battery's two civ2civ3 DefendBonus rows are gone (Civ III SAM).
+    assert_eq!(effects.len(), 346);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -305,6 +306,26 @@ fn defense_effects_match_the_conquests_biq() {
             "{name}"
         );
     }
+
+    // conquests.biq BLDG "SAM Missile Battery" has no defence_bonus: the
+    // battery's only effect is its anti-air shot (AGENTS.md aircraft
+    // exception), so no DefendBonus row names it.
+    let sam = biq_building("SAM Missile Battery");
+    assert!(
+        sam.get("defence_bonus")
+            .is_none_or(|bonus| bonus.as_i64() == Some(0))
+    );
+    assert!(
+        RulesetData::campaign_default()
+            .effects
+            .of_kind(EffectKind::DefendBonus)
+            .all(
+                |effect| !effect.requirements.iter().any(|requirement| matches!(
+                    &requirement.name,
+                    super::RequirementValue::String(name) if name == "SAM Battery"
+                ))
+            )
+    );
 }
 
 /// The River extra's defender bonus is conquests.biq RULE
