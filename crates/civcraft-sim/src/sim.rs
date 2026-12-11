@@ -334,6 +334,8 @@ pub struct Simulation {
     play_seconds: u64,
     /// The colonies on resource tiles outside every border. Saved.
     colonies: Vec<urban::colonies::Colony>,
+    /// The barbarians that came out of villages, until all are dead. Saved.
+    camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
     /// remembered border owners (AD-8).
     seat_views: observed_map::SeatViews,
@@ -643,6 +645,7 @@ impl Simulation {
             viewer: HUMAN,
             play_seconds: 0,
             colonies: Vec::new(),
+            camps: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),
             recon_revealed_tiles: Default::default(),

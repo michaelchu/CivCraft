@@ -125,6 +125,7 @@ impl Simulation {
         let _profile = profiler.scope("turn.world.events_and_visibility");
         self.summon_barbarians();
         self.resolve_colonies();
+        self.forget_empty_camps();
         self.deplete_resources();
         self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());
         self.check_volcanoes();

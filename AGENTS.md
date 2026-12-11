@@ -766,6 +766,16 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   no source says when it happens. Replaces the old rule that barbarians
   captured cities with an extra 30% raze chance. Other civilizations still
   capture normally.
+- **Barbarian camps** (Owner, 2026-12-11; `sim/environment/camps.rs`). A camp
+  is the barbarian village already on the map, not a new object. The units
+  that come out of a village of angry barbarians (and the boat, if any) are
+  its camp, saved with the game. When our units kill the last of them in
+  combat, the camp is dispersed: 25 gold and `CAPTURE_BARBARIAN` ("We
+  dispersed a [tribe] encampment and took 25 gold!", a plain turn message, as
+  `script.txt` has no `#advisor` for it). Any civilization that makes the kill
+  is paid; only the viewer is told. Units lost any other way just leave the
+  camp. Civ III's aggressive camps that keep sending raiders and move on after
+  being destroyed are not modelled; villages stay one-shot.
 - **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Each
   turn a strategic resource tile that some city draws on (its trade network,
   colonies included) has a one in N chance of being exhausted, N being the

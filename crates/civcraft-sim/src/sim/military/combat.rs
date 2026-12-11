@@ -698,6 +698,7 @@ impl Simulation {
     }
 
     fn remove_combat_losses(&mut self, loser: &Unit, winner: &Unit) {
+        let camp_before = self.camp_units_alive();
         let losses = self
             .combat_stack_losses(loser, winner)
             .map(|unit| unit.id)
@@ -705,6 +706,7 @@ impl Simulation {
         let before = self.units.len();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::Combat);
         self.nation_scores[winner.owner].units_killed += (before - self.units.len()) as i32;
+        self.disperse_camps(&camp_before, winner.owner);
     }
 
     /// Conquests units with Bombard strength can fire one defensive shot

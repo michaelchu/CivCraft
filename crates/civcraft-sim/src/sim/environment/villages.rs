@@ -3,6 +3,7 @@
 use crate::rules::TechEra;
 use crate::rules::native::{CivTrait, NativeVillageReward};
 use crate::sim::UnitId;
+use crate::sim::environment::camps::Camp;
 use crate::sim::{
     BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Tech, UnitKind, VisualEvent,
     lifecycle, research_observation,
@@ -46,6 +47,8 @@ impl Simulation {
                 }
             })
             .expect("eligible village roll must be below total eligible weight");
+        // The barbarians that came out of the village: its camp, until all die.
+        let mut camp_units: Vec<UnitId> = Vec::new();
         let (message, tag, values): (String, &str, Vec<(&str, String)>) = match reward {
             NativeVillageReward::Gold { amount } => (
                 self.village_gold(owner, *amount),
@@ -76,11 +79,14 @@ impl Simulation {
                 )
             }
             NativeVillageReward::Barbarians => match self.village_barbarians(x, y) {
-                (message, VillageBarbarians::Raiders(raider)) => (
-                    message,
-                    "GOODY_BARBARIANS",
-                    vec![("$UNIT1", raider.name().to_owned())],
-                ),
+                (message, VillageBarbarians::Raiders(raider, ids)) => {
+                    camp_units = ids;
+                    (
+                        message,
+                        "GOODY_BARBARIANS",
+                        vec![("$UNIT1", raider.name().to_owned())],
+                    )
+                }
                 (message, VillageBarbarians::Deserted) => (message, "GOODY_NOTHING", vec![]),
                 // No raider is left to name: Civ III's ambush by the tribe.
                 (message, VillageBarbarians::Ambush) => (message, "BARBARIAN_ATTACK", vec![]),
@@ -124,6 +130,12 @@ impl Simulation {
         // Civ III says which tribe a village belongs to ($BARBARIAN0). Drawn
         // after the reward so the reward's own draws are unchanged.
         let tribe = self.village_tribe();
+        if !camp_units.is_empty() {
+            self.camps.push(Camp {
+                tribe: tribe.clone(),
+                units: camp_units,
+            });
+        }
         if self.is_viewer(owner) {
             self.add_event(message);
             let mut values = values;
@@ -262,6 +274,7 @@ impl Simulation {
         }
 
         let mut first = None;
+        let mut camp_ids: Vec<UnitId> = Vec::new();
         if self.turn
             >= crate::rules::native::settlements()
                 .villages
@@ -310,6 +323,7 @@ impl Simulation {
                 })
                 .collect();
             first = raiders.first().map(|&(_, kind)| kind);
+            camp_ids.extend(raiders.iter().map(|&(id, _)| id));
 
             let boat = if land.len() < 3 && !water.is_empty() {
                 let (nx, ny) = water[self.rand_below(water.len() as i32) as usize];
@@ -318,6 +332,7 @@ impl Simulation {
             } else {
                 None
             };
+            camp_ids.extend(boat.map(|(boat_id, ..)| boat_id));
             let mut loaded = 0;
             let mut stayed = false;
             for (id, _) in raiders {
@@ -359,7 +374,7 @@ impl Simulation {
                     "The village unleashed a horde of barbarians!"
                 };
                 let raider = first.expect("an uprising draws at least three raiders");
-                return (message.into(), VillageBarbarians::Raiders(raider));
+                return (message.into(), VillageBarbarians::Raiders(raider, camp_ids));
             }
         }
         let losses = self
@@ -369,7 +384,9 @@ impl Simulation {
             .map(|unit| unit.id)
             .collect();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::HutBarbarians);
-        let outcome = first.map_or(VillageBarbarians::Ambush, VillageBarbarians::Raiders);
+        let outcome = first.map_or(VillageBarbarians::Ambush, |kind| {
+            VillageBarbarians::Raiders(kind, camp_ids)
+        });
         ("Barbarians killed your expedition.".into(), outcome)
     }
 }
@@ -378,8 +395,8 @@ impl Simulation {
 enum VillageBarbarians {
     /// Nobody was home (a city stands close, or barbarians are off).
     Deserted,
-    /// Raiders of this kind came out.
-    Raiders(UnitKind),
+    /// Raiders of this kind came out, among these units.
+    Raiders(UnitKind, Vec<UnitId>),
     /// The expedition was lost before raiders could be drawn.
     Ambush,
 }

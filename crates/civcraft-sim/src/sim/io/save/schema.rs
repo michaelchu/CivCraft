@@ -91,6 +91,7 @@ struct SavedWorld<'a> {
     viewer: usize,
     play_seconds: u64,
     colonies: Cow<'a, [crate::sim::urban::colonies::Colony]>,
+    camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
     seat_views: Cow<'a, observed_map::SeatViews>,
 }
 
@@ -197,6 +198,7 @@ impl<'a> SavedCampaign<'a> {
                 viewer: game.viewer,
                 play_seconds: game.play_seconds,
                 colonies: Cow::Borrowed(&game.colonies),
+                camps: Cow::Borrowed(&game.camps),
                 seat_views: Cow::Borrowed(&game.seat_views),
             },
         }
@@ -298,6 +300,7 @@ impl<'a> SavedCampaign<'a> {
             viewer: world.viewer,
             play_seconds: world.play_seconds,
             colonies: world.colonies.into_owned(),
+            camps: world.camps.into_owned(),
             seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {
