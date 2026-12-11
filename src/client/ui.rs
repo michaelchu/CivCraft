@@ -251,10 +251,27 @@ pub(super) fn speech_bubble(
             ..Default::default()
         },
     );
-    let lines = sentences.iter().flat_map(|text| wrap(text, 15, 185.0));
-    for (row, line) in lines.enumerate() {
+    // A long remark steps down a size, so that it stays in the bubble.
+    let fits = |size: u16, step: f32| {
+        let lines: Vec<String> = sentences
+            .iter()
+            .flat_map(|text| wrap(text, size, 185.0))
+            .collect();
+        (22.0 + (lines.len() as f32 - 1.0) * step + 6.0 <= height).then_some(lines)
+    };
+    let (size, step, lines) = fits(15, step)
+        .map(|lines| (15_u16, step, lines))
+        .or_else(|| fits(13, 14.0).map(|lines| (13, 14.0, lines)))
+        .unwrap_or_else(|| {
+            let lines = sentences
+                .iter()
+                .flat_map(|text| wrap(text, 12, 185.0))
+                .collect();
+            (12, 13.0, lines)
+        });
+    for (row, line) in lines.iter().enumerate() {
         let y = at.y + 22.0 + row as f32 * step;
-        draw_text(&line, at.x + 11.0, y, 15.0, INK);
+        draw_text(line, at.x + 11.0, y, f32::from(size), INK);
     }
 }
 

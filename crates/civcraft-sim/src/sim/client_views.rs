@@ -31,7 +31,7 @@ pub use culture::{CultureCity, CultureView};
 pub use demographics::{DemographicsView, Statistic};
 pub use diplomacy::{Attitude, DealItem, DealView, TreatySideView};
 #[cfg(feature = "desktop")]
-pub use diplomacy::{DiplomacyMeetingView, DiplomacyRivalView, Nation, TreatyWorker};
+pub use diplomacy::{DiplomacyMeetingView, DiplomacyRivalView, Nation, TradeBarrier, TreatyWorker};
 #[cfg(feature = "desktop")]
 pub use domestic::{Citizen, CityListRow, DomesticView};
 #[cfg(feature = "desktop")]

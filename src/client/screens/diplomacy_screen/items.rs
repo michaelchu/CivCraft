@@ -232,6 +232,8 @@ mod tests {
             them: Default::default(),
             us: Default::default(),
             power: 1,
+            science: 1,
+            trade_barrier: None,
             distrusts_us: false,
             turn: 0,
             era_index: 0,

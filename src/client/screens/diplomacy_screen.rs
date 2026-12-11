@@ -15,8 +15,10 @@ use super::{
     draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, get_time, measure_cached,
     text_in, ui_pointer, vec2,
 };
+use crate::client::reports::notices::advisor_says;
+use crate::client::resources::script_text::{HAPPY, SAD};
 use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
-use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TreatyOffer};
+use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TradeBarrier, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
 use std::collections::HashMap;
@@ -110,6 +112,8 @@ pub(in crate::client) struct DiplomacyState {
     pub(in crate::client) amount: Option<Amount>,
     /// The advisor's view of the draft.
     pub(in crate::client) verdict: Option<DealVerdict>,
+    /// Whose remarks the advisor is on, and which one.
+    pub(in crate::client) remark: Option<(usize, usize)>,
 }
 
 impl DiplomacyState {
@@ -597,6 +601,8 @@ impl Game {
             && let Some(verdict) = self.screens.diplomacy.verdict
         {
             self.draw_verdict(assets, frame, verdict);
+        } else if !theirs && empty {
+            self.draw_rival_advice(assets, frame, owner, view);
         }
     }
 
@@ -867,6 +873,93 @@ impl Game {
         frame.button("Cancel", never, UiAction::DiplomacyAmount(None));
     }
 
+    /// Before anything is on the table, the foreign advisor sizes them up:
+    /// their army against ours, what stops our trade and their science,
+    /// one at a time, in Civ III's words (`DIPLOADVICEMILITARY_*`,
+    /// `DIPLOADVICETRADE_*`, `DIPLOADVICESCIENCE_*`).
+    fn draw_rival_advice(
+        &self,
+        assets: &Assets,
+        frame: &mut Frame,
+        owner: usize,
+        view: &DiplomacyMeetingView,
+    ) {
+        let military = [
+            (
+                "DIPLOADVICEMILITARY_LESSTHANUS",
+                "Our forces outnumber the $CIVNOUN0. That's good...",
+            ),
+            (
+                "DIPLOADVICEMILITARY_EQUALWITHUS",
+                "The $CIVADJ0 military force is about the same size as ours.",
+            ),
+            (
+                "DIPLOADVICEMILITARY_MORETHANUS",
+                "The $CIVADJ0 military forces outnumber us! That's not good...",
+            ),
+        ];
+        let science = [
+            (
+                "DIPLOADVICESCIENCE_LESSTHANUS",
+                "The $CIVADJ0 scientists are not very advanced.",
+            ),
+            (
+                "DIPLOADVICESCIENCE_EQUALWITHUS",
+                "The $CIVADJ0 scientific achievements match our own.",
+            ),
+            (
+                "DIPLOADVICESCIENCE_MORETHANUS",
+                "The $CIVADJ0 people are technologically advanced!",
+            ),
+        ];
+        let script = assets.standings();
+        let values = [
+            ("$CIVNOUN0", view.them.noun.clone()),
+            ("$CIVADJ0", view.them.adjective.clone()),
+        ];
+        let say = |(tag, ours): (&str, &str), mood| {
+            advisor_says(script.popup(tag), tag, ours, &values, "", mood)
+        };
+        let mood = |level: usize| if level == 2 { SAD } else { HAPPY };
+        // What stops our trade, if anything (`DIPLOADVICETRADE_*`).
+        let barrier = view.trade_barrier.map(|barrier| match barrier {
+            TradeBarrier::OurEmbargo => (
+                "DIPLOADVICETRADE_OUREMBARGO",
+                "We have agreed not to trade with the $CIVNOUN0.",
+            ),
+            TradeBarrier::TheirEmbargo => (
+                "DIPLOADVICETRADE_THEIREMBARGO",
+                "The $CIVNOUN0 have a trade embargo against us.",
+            ),
+            TradeBarrier::NoRoad => (
+                "DIPLOADVICETRADE_LAND",
+                "We cannot trade goods with the $CIVNOUN0. We need a road to their capital.",
+            ),
+            TradeBarrier::NoSeaRoute => (
+                "DIPLOADVICETRADE_WATER",
+                "We cannot trade goods with the $CIVNOUN0 without a sea route.",
+            ),
+        });
+        // One remark at a time: their army, what stops our trade, then
+        // their science; a click on the advisor moves to the next.
+        let mut remarks = vec![say(military[view.power.min(2)], mood(view.power))];
+        if let Some(line) = barrier {
+            remarks.push(say(line, SAD));
+        }
+        remarks.push(say(science[view.science.min(2)], mood(view.science)));
+        let step = match self.screens.diplomacy.remark {
+            Some((shown, step)) if shown == owner => step,
+            _ => 0,
+        };
+        let (words, face) = &remarks[step % remarks.len()];
+        let era = self.sim.foreign_view(HUMAN).era;
+        assets.foreign.draw_advice(words, *face, era, frame.origin);
+        frame.actions.push((
+            Rect::new(frame.origin.x + 808.0, frame.origin.y, 207.0, 207.0),
+            UiAction::NextRemark(owner),
+        ));
+    }
+
     /// The foreign advisor's word on the table, top right.
     fn draw_verdict(&self, assets: &Assets, frame: &Frame, verdict: DealVerdict) {
         let (tag, ours) = match verdict {
@@ -974,5 +1067,23 @@ impl Game {
             683.0,
             UiAction::DiplomacyPage(DiplomacyPage::Talk),
         );
+    }
+}
+
+#[cfg(test)]
+mod remark_tests {
+    use super::super::{Game, UiAction};
+
+    #[test]
+    fn a_click_on_the_advisor_moves_to_the_next_remark_for_that_leader_only() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        game.perform_action(UiAction::NextRemark(1));
+        game.perform_action(UiAction::NextRemark(1));
+        assert_eq!(game.screens.diplomacy.remark, Some((1, 2)));
+        // Another leader starts again from the first remark.
+        game.perform_action(UiAction::NextRemark(2));
+        assert_eq!(game.screens.diplomacy.remark, Some((2, 1)));
     }
 }

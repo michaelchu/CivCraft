@@ -118,7 +118,7 @@ impl crate::sim::diplomacy::DiplomacyState {
     }
 
     /// Whether `embargoer` has promised to stop trading with `target`.
-    fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
+    pub(in crate::sim) fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
         self.deals.deals.iter().any(|deal| {
             (deal.parties.0 == embargoer && deal.embargo[0].contains(&target))
                 || (deal.parties.1 == embargoer && deal.embargo[1].contains(&target))

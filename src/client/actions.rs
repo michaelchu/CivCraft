@@ -178,6 +178,8 @@ pub(crate) enum UiAction {
     DiplomacyAmount(Option<diplomacy_screen::Amount>),
     EditTreatyDraft(usize, TreatyOffer),
     ClearTable(usize),
+    /// The foreign advisor's next remark on this leader.
+    NextRemark(usize),
     AskPrice(usize, TreatyOffer),
     CancelDeal(u32),
     ProposeTreaty(usize, TreatyOffer),
@@ -800,6 +802,13 @@ impl Game {
             UiAction::DiplomacyScroll(list, first) => self.screens.diplomacy.scroll[list] = first,
             UiAction::DiplomacyAmount(amount) => self.screens.diplomacy.amount = amount,
             UiAction::EditTreatyDraft(owner, offer) => self.edit_treaty_draft(owner, offer),
+            UiAction::NextRemark(owner) => {
+                let remark = &mut self.screens.diplomacy.remark;
+                *remark = Some(match *remark {
+                    Some((shown, step)) if shown == owner => (owner, step + 1),
+                    _ => (owner, 1),
+                });
+            }
             UiAction::ClearTable(owner) => {
                 self.screens.diplomacy.page = diplomacy_screen::DiplomacyPage::Table;
                 self.set_table(owner, TreatyOffer::default());

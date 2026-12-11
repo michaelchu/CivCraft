@@ -140,6 +140,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "quit-confirm",
     "retire-confirm",
     "noncombatant-refusal",
+    "treaty-next-remark",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -294,6 +295,7 @@ pub(crate) mod scenes {
     pub(crate) const QUIT_CONFIRM: usize = scene("quit-confirm");
     pub(crate) const RETIRE_CONFIRM: usize = scene("retire-confirm");
     pub(crate) const NONCOMBATANT_REFUSAL: usize = scene("noncombatant-refusal");
+    pub(crate) const TREATY_NEXT_REMARK: usize = scene("treaty-next-remark");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -599,6 +601,12 @@ impl Game {
                 self.screens.diplomacy.page = DiplomacyPage::Table;
                 self.set_table(1, TreatyOffer::default());
                 self.screens.diplomacy.open = [Some(5), Some(3)];
+            }
+            scenes::TREATY_NEXT_REMARK => {
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy.page = DiplomacyPage::Table;
+                self.set_table(1, TreatyOffer::default());
+                self.perform_action(UiAction::NextRemark(1));
             }
             scenes::TREATY => {
                 self.screens.overlay = Overlay::Diplomacy;

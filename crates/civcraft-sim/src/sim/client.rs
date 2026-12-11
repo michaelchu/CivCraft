@@ -15,8 +15,8 @@ pub use super::client_views::{
     NationStanding, Race, RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView,
     ScienceStandingView, SelectableUnitView, SpaceshipAssemblyView, SpaceshipPartView,
     StandingsView, Statistic, TechnologyResearchView, TileFeature, TileInfoView, TopBarView,
-    TradeAdvice, TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView,
-    UnitActivity, UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
+    TradeAdvice, TradeBarrier, TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker,
+    UnitActionView, UnitActivity, UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
 };
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};

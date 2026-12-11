@@ -41,9 +41,27 @@ pub struct DiplomacyMeetingView {
     pub us: Nation,
     /// Their army against ours: 0 weaker, 1 a match, 2 stronger.
     pub power: usize,
+    /// Their advances against ours: 0 behind, 1 level, 2 ahead.
+    pub science: usize,
+    /// Why goods cannot pass between us, when they cannot.
+    pub trade_barrier: Option<TradeBarrier>,
     /// A broken deal makes them refuse to rely on our promises.
     pub distrusts_us: bool,
     pub turn: i32,
+}
+
+/// Why luxuries and resources cannot be traded with a rival.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TradeBarrier {
+    /// We have promised them an embargo.
+    OurEmbargo,
+    /// They have promised one against us.
+    TheirEmbargo,
+    /// Our capitals are not joined; a road would do, as they share our
+    /// continent.
+    NoRoad,
+    /// Our capitals are not joined, and only the sea lies between.
+    NoSeaRoute,
 }
 
 /// How a civilization and its leader are named in speech.
@@ -244,6 +262,21 @@ impl Simulation {
             them: self.nation(owner),
             us: self.nation(self.viewer()),
             power: self.relative_power(owner),
+            trade_barrier: self.trade_barrier(owner),
+            science: {
+                let (theirs, ours) = (
+                    self.players[owner].known.len(),
+                    self.players[self.viewer()].known.len(),
+                );
+                // Two advances either way still count as level.
+                if theirs + 2 < ours {
+                    0
+                } else if theirs > ours + 2 {
+                    2
+                } else {
+                    1
+                }
+            },
             distrusts_us: self.promise_distrusted(owner, self.viewer()),
             turn: self.turn,
             era_index: self.research_era(owner).index(),
@@ -262,6 +295,27 @@ impl Simulation {
             noun: rules.map_or_else(|| player.name.clone(), |rules| rules.noun.clone()),
             adjective: rules.map_or_else(|| player.name.clone(), |rules| rules.adjective.clone()),
         }
+    }
+
+    fn trade_barrier(&self, owner: usize) -> Option<TradeBarrier> {
+        if self.diplomacy.embargoes_target(self.viewer(), owner) {
+            return Some(TradeBarrier::OurEmbargo);
+        }
+        if self.diplomacy.embargoes_target(owner, self.viewer()) {
+            return Some(TradeBarrier::TheirEmbargo);
+        }
+        if self.capitals_connected(self.viewer(), owner) {
+            return None;
+        }
+        let (ours, theirs) = (self.capital_of(self.viewer())?, self.capital_of(owner)?);
+        let labels = self.continent_labels();
+        let land =
+            |city: &crate::sim::City| labels.get(self.map_wrap.index(city.x, city.y)).copied();
+        Some(if land(ours) == land(theirs) {
+            TradeBarrier::NoRoad
+        } else {
+            TradeBarrier::NoSeaRoute
+        })
     }
 
     fn relative_power(&self, owner: usize) -> usize {
@@ -375,5 +429,22 @@ impl Simulation {
 
     pub fn city_name_view(&self, city_id: CityId) -> Option<String> {
         self.city(city_id).map(|city| city.name.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TradeBarrier;
+    use crate::sim::{HUMAN, Pact, Simulation};
+
+    #[test]
+    fn capitals_on_one_continent_without_a_road_need_one() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 10);
+        let theirs = game.east_by((10, 10), 8);
+        game.create_city(1, theirs.0, theirs.1);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        assert!(game.capital_of(HUMAN).is_some() && game.capital_of(1).is_some());
+        assert_eq!(game.trade_barrier(1), Some(TradeBarrier::NoRoad));
     }
 }
