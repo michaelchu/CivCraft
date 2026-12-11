@@ -1211,6 +1211,7 @@ impl Simulation {
         let mut missile_expended = false;
         if def_hp <= 0 {
             self.remove_combat_losses(defender, attacker);
+            self.golden_age_from_victory(attacker, defender);
             self.apply_combat_population_loss(attacker, nx, ny);
             if attacker.kind == UnitKind::CruiseMissile {
                 missile_expended = true;
@@ -1271,6 +1272,7 @@ impl Simulation {
             }
         } else if att_hp <= 0 {
             self.remove_combat_losses(attacker, defender);
+            self.golden_age_from_victory(defender, attacker);
             if self.is_viewer(attacker_owner) || self.is_viewer(defender_owner) {
                 self.add_event(format!(
                     "{defender_name} held the tile against {attacker_name}."

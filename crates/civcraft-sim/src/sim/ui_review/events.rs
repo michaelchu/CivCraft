@@ -407,6 +407,16 @@ impl ReviewFixture<'_> {
 }
 
 impl ReviewFixture<'_> {
+    /// Our civilization's Golden Age begins: `SUMMARY_GOLDEN_AGE`.
+    pub fn golden_age_begins(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        sim.players[viewer].had_golden_age = false;
+        sim.start_golden_age(viewer);
+    }
+}
+
+impl ReviewFixture<'_> {
     /// Global warming turns some of our land, and rival paratroopers land
     /// in sight: `GLOBALWARMING` and `MADEAIRDROP` among the turn's messages.
     pub fn warming_and_airdrop(&mut self) {

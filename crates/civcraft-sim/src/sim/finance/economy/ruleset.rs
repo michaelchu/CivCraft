@@ -288,6 +288,7 @@ impl Simulation {
         for building in &self.completed_wonders {
             state.wonders.set(building.0)?;
         }
+        state.golden_age = self.in_golden_age(owner);
         Some(state)
     }
 
@@ -439,6 +440,11 @@ impl Simulation {
             }
             let base = output[index] + constant + increment * terrain.road_percent[index] / 100;
             let base = base + base * bonus / 100 + trait_yields[index];
+            // A Golden Age adds a shield or commerce to each worked tile that
+            // already gives one; the Despotism penalty still applies to it.
+            let golden =
+                i32::from(index > 0 && !is_center && base > 0 && self.in_golden_age(city.owner));
+            let base = base + golden;
             context = context.with_output_type(output_type);
             let effect = |kind| context.effect_i32(kind);
             let mut value = base + effect(EffectKind::OutputAddTile);
@@ -922,6 +928,8 @@ pub(in crate::sim) struct PlayerYieldState {
     techs: IdBits,
     buildings: IdBits,
     wonders: IdBits,
+    /// In its Golden Age, which adds to tile yields.
+    golden_age: bool,
 }
 
 /// The provisional waste terms for `government`'s conquests.biq GOVT

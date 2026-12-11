@@ -789,6 +789,7 @@ impl Simulation {
         }
         if building.data().genus == Genus::GreatWonder {
             self.wonder_completed(city_id, owner, building);
+            self.golden_age_from_wonders(owner);
         }
     }
 }

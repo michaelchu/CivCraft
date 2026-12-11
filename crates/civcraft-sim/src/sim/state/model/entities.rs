@@ -507,6 +507,12 @@ pub struct Player {
     /// look; `None` until first taken in.
     #[serde(default)]
     pub wonders_heard_of: Option<Vec<(crate::sim::CityId, crate::rules::Building)>>,
+    /// The turn its Golden Age ends, while one is under way.
+    #[serde(default)]
+    pub golden_age_ends: Option<i32>,
+    /// Whether it has had its one Golden Age.
+    #[serde(default)]
+    pub had_golden_age: bool,
     pub known: Vec<Tech>,
     pub researching: Tech,
     /// Freeciv's single suspended project in non-multiresearch games.

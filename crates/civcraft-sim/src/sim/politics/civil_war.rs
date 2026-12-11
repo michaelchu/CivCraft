@@ -100,6 +100,8 @@ impl Simulation {
             mobilized: false,
             resources_reached: None,
             treasury_warned: false,
+            golden_age_ends: None,
+            had_golden_age: false,
             small_wonders_open: None,
             destroyed: Some(false),
             wonders_heard_of: None,

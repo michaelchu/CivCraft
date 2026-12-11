@@ -308,7 +308,7 @@ For autonomous AI-to-AI behavior, run `ai-vassal-capitulation` and
 `ai-vassal-independence` for three. These use normal turns with AI nations in
 slots 1 and 2; preserve shared acceptance policy for submission and conqueror
 requests, and consider capitulation before routine peace.
-Colonies and resource tribute are deferred.
+Resource tribute is deferred; colonies are specified under the owner decisions below.
 
 ### Recorded exception: religion (Civ IV-inspired)
 
@@ -562,8 +562,8 @@ one-shield minimum (`city_center_minimum`), which hides a city-size
 Industrious shield on a 0-shield tile. All trait amounts live in
 `TRAIT_ADVANTAGES` (`crates/civcraft-rules/src/rules/native/civilizations.rs`).
 The discount applies through `Simulation::production_cost`, so completion,
-rush prices and the city screen agree. Golden Ages are not
-implemented. Tests pinned to reference output formulas use
+rush prices and the city screen agree. Golden Ages are in
+(`sim/urban/golden_age.rs`, see the owner decisions below). Tests pinned to reference output formulas use
 `use_output_neutral_civilization` (Japan) so trait bonuses stay out of their
 numbers. Covered by `crates/civcraft-sim/src/sim/tests/gameplay/trait_tests.rs`.
 
@@ -743,6 +743,24 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   it can build (else the usual production choice), keeping its shields, and
   the advisor reports it (script.txt WONDERCHANGE). AI cities are left to
   choose again on their own turn. Civ III behaviour.
+- **Golden Ages** (2026-12-11). Once per civilization, 20 turns, each worked
+  tile already giving a shield or commerce gives one more (the Despotism
+  penalty still applies; the city centre gets nothing). Two triggers, from the
+  Civilopedia and the Civ III FAQ: the civ's own unique unit wins a battle
+  against another civilization (never barbarians), or the Great Wonders it
+  has built between them match every one of its traits (a wonder's own trait
+  flags decide which). Both are guaranteed, not chances; the sources do not
+  say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
+  `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
+  viewer.
+- **Colonies.** (Owner, 2026-12-11; not built yet.) A Worker builds a colony
+  on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
+  colony adds nothing to our borders. If a rival takes the tile, the colony is
+  lost (`script.txt` `COLONY_BARBS` and `COLONY_CIV`, Military Advisor
+  popups, say it was overrun by barbarians or by a civilization). While a
+  road no longer joins the colony to one of our cities, we lose the resource
+  it was built on, exactly as for any other cut trade link. This replaces the
+  earlier note that colonies are deferred.
 
 ## Comparison source checkout
 

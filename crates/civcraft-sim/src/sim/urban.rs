@@ -11,6 +11,7 @@ pub(in crate::sim) mod cities;
 pub(in crate::sim) mod citizens;
 pub(in crate::sim) mod city_records;
 pub(in crate::sim) mod culture;
+pub(in crate::sim) mod golden_age;
 pub(in crate::sim) mod governor;
 pub(in crate::sim) mod governor_production;
 pub(in crate::sim) mod migration;
