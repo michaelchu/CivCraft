@@ -329,7 +329,8 @@ impl Game {
                 "loaded_army_selected",
                 self.sim.unit_kind_view(id) == Some(UnitKind::Army),
             )?;
-            return Ok(true);
+            // Checks only: no control changed the page, so there is no
+            // `-next` capture (it would match the first but for animation).
         }
         Ok(false)
     }

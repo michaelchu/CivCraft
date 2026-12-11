@@ -161,6 +161,8 @@ impl Presentation {
                 population_quiet: Default::default(),
                 news_seen: None,
                 city_states: None,
+                #[cfg(any(test, feature = "ui-review"))]
+                fixed_rolls: false,
             },
             unit_audio: Default::default(),
             turn_flow: Default::default(),
@@ -253,6 +255,9 @@ pub(super) struct Ceremonies {
     /// Each city's state when the last turn ended, to tell what has changed since.
     pub(super) city_states:
         Option<std::collections::BTreeMap<CityId, super::city_notices::CityState>>,
+    /// A UI review draws every random pick as 0, so its captures repeat.
+    #[cfg(any(test, feature = "ui-review"))]
+    pub(super) fixed_rolls: bool,
 }
 
 /// Unit sound cues and the fortify animation clocks.

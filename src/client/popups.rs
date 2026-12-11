@@ -18,17 +18,27 @@ fn address(titles: &[&str], roll: u64, name: impl FnOnce() -> String) -> String 
 
 /// A fresh random number. Each `RandomState` gets new keys, so nothing
 /// seeded by the campaign is drawn from.
-pub(in crate::client) fn random_roll() -> u64 {
+fn random_roll() -> u64 {
     use std::hash::BuildHasher;
     std::collections::hash_map::RandomState::new().hash_one(0_u8)
 }
 
 impl Game {
+    /// A random pick for a popup: `random_roll`, except in a UI review, which
+    /// draws 0 so its captures repeat from run to run.
+    pub(in crate::client) fn popup_roll(&self) -> u64 {
+        #[cfg(any(test, feature = "ui-review"))]
+        if self.presentation.ceremonies.fixed_rolls {
+            return 0;
+        }
+        random_roll()
+    }
+
     /// Picks how the popup now opening addresses the ruler: as in Civ III, one
     /// of the government's titles at random each time.
     pub(super) fn roll_ruler_title(&mut self) {
         self.presentation.ceremonies.ruler_title =
-            address(&self.sim.ruler_titles(HUMAN), random_roll(), || {
+            address(&self.sim.ruler_titles(HUMAN), self.popup_roll(), || {
                 self.sim.ruler_name(HUMAN)
             });
     }
@@ -156,6 +166,17 @@ mod tests {
         // Staged without opening, a popup uses the first title.
         game.presentation.ceremonies.ruler_title.clear();
         assert_eq!(game.ruler_title(), "Sir");
+    }
+
+    #[test]
+    fn a_ui_review_popup_always_uses_the_first_title() {
+        let mut game = game();
+        game.presentation.ceremonies.fixed_rolls = true;
+        for _ in 0..20 {
+            game.roll_ruler_title();
+            assert_eq!(game.ruler_title(), "Sir");
+            assert_eq!(game.popup_roll(), 0);
+        }
     }
 
     const FEMALE_MONARCH: [&str; 4] = ["Madame", "Your Grace", "Excellency", "Lady"];
