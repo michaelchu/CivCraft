@@ -44,6 +44,14 @@ impl ReviewFixture<'_> {
             .collect();
     }
 
+    /// Every city was founded before this turn, so it may hurry its build.
+    pub fn settled(&mut self) {
+        let turn = self.0.turn;
+        for city in &mut self.0.cities {
+            city.founded_turn = turn - 1;
+        }
+    }
+
     /// A village gave the player 25 gold, as `enter_village` says it.
     pub fn village_gold(&mut self) {
         let sim = &mut self.0;

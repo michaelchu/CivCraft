@@ -13,6 +13,7 @@ pub(in crate::client) mod advisor_popup;
 pub(in crate::client) mod advisor_prompts;
 pub(in crate::client) mod capture;
 pub(in crate::client) mod celebration;
+pub(in crate::client) mod confirm;
 pub(in crate::client) mod disease;
 pub(in crate::client) mod election;
 pub(in crate::client) mod notices;

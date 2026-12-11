@@ -11,6 +11,10 @@ impl ReviewFixture<'_> {
             .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)
     }
 
+    pub fn worker(&mut self, x: i32, y: i32) -> UnitId {
+        self.0.spawn_unit(HUMAN, UnitKind::Worker, x, y)
+    }
+
     pub fn leader_army(&mut self) -> UnitId {
         let sim = &mut self.0;
         sim.units.clear();

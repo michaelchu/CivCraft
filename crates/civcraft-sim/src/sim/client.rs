@@ -32,6 +32,7 @@ pub use super::raze::CaptureDecision;
 pub use super::route_preview::{GotoPoint, GotoPreview};
 pub use super::save::SaveSummary;
 pub use super::united_nations::{Election, ElectionQuestion};
+pub use super::urban::buildings::HurryRefusal;
 pub use super::verdict::VerdictView;
 pub use super::worklist::WORKLIST_LIMIT;
 

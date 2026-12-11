@@ -271,6 +271,49 @@ impl Simulation {
         }
     }
 
+    /// The civilization at peace with `unit_id`'s owner that moving it onto
+    /// the next tile (`x`, `y`) would attack: one of its units there, or its
+    /// city. Owner decision (AGENTS.md, "Attacking in peace"): the move asks
+    /// first, then declares war. Allies, our vassal group and a peace that
+    /// cannot be ended yet stay out of reach.
+    pub(in crate::sim) fn peace_broken_by_move(
+        &self,
+        unit_id: crate::sim::UnitId,
+        x: i32,
+        y: i32,
+    ) -> Option<usize> {
+        let unit = self.unit_by_id(unit_id)?;
+        let us = unit.owner;
+        if self.map_distance(unit.x, unit.y, x, y) != 1 {
+            return None;
+        }
+        let defended = self
+            .units
+            .iter()
+            .find(|other| (other.x, other.y) == (x, y) && other.owner != us)
+            .map(|other| other.owner);
+        let city = self
+            .city_at(x, y)
+            .filter(|city| city.owner != us)
+            .map(|city| city.owner);
+        let them = defended.or(city)?;
+        if them == crate::sim::BARBARIANS
+            || self.at_war(us, them)
+            || self.allied(us, them)
+            || self.diplomacy.same_vassal_group(us, them)
+            || !self.pact_transition_allowed(us, them)
+        {
+            return None;
+        }
+        // Only a unit that could fight there, or walk into the empty city.
+        let able = if defended.is_some() {
+            self.unit_attack_strength(unit) > 0 && !unit.kind.is_nuclear_weapon()
+        } else {
+            self.class_can_occupy_city(unit.kind)
+        };
+        able.then_some(them)
+    }
+
     pub(in crate::sim) fn cancel_pact(&mut self, owner: usize, other: usize) -> bool {
         self.cancel_pact_inner(owner, other, false)
     }
@@ -443,5 +486,37 @@ mod religion_tests {
         assert!(g.declare_faith(1, Some(1), FaithPolicy::Tolerant));
         assert!(g.pact_clause_value(HUMAN, 1, Pact::Peace) > baseline);
         assert_eq!(g.pact(HUMAN, 1), original_pact);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sim::{HUMAN, Pact, Simulation, UnitKind};
+
+    /// Moving onto a unit or city of a nation at peace with us names that
+    /// nation; the client asks before the move declares war.
+    #[test]
+    fn a_move_onto_a_neighbour_at_peace_names_them() {
+        let mut game = Simulation::empty_grassland_world();
+        let ours = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
+        let next = game.east_by((10, 10), 1);
+        let far = game.east_by((10, 10), 2);
+        game.spawn_unit(1, UnitKind::Warrior, next.0, next.1);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        assert_eq!(game.peace_broken_by_move(ours, next.0, next.1), Some(1));
+        assert_eq!(game.peace_broken_by_move(ours, far.0, far.1), None);
+
+        // A unit that cannot fight breaks no peace.
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 10);
+        assert_eq!(game.peace_broken_by_move(worker, next.0, next.1), None);
+
+        // Their empty city can be walked into.
+        game.units.retain(|unit| unit.owner == HUMAN);
+        game.create_city(1, next.0, next.1);
+        game.units.retain(|unit| unit.owner == HUMAN);
+        assert_eq!(game.peace_broken_by_move(ours, next.0, next.1), Some(1));
+
+        game.sign_pact(HUMAN, 1, Pact::War);
+        assert_eq!(game.peace_broken_by_move(ours, next.0, next.1), None);
     }
 }

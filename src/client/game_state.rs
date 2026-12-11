@@ -152,6 +152,8 @@ impl Presentation {
                 outbreak_choice: 1,
                 city_notices: Default::default(),
                 city_notice_choice: 0,
+                confirm: None,
+                confirm_choice: 0,
                 build_order_cities: Default::default(),
                 prompts: Default::default(),
                 prompt: Default::default(),
@@ -233,6 +235,10 @@ pub(super) struct Ceremonies {
     pub(super) city_notices: std::collections::VecDeque<super::city_notices::CityNotice>,
     /// The round button picked in the open city notice.
     pub(super) city_notice_choice: usize,
+    /// A question before an action, or a line saying why it cannot be taken.
+    pub(super) confirm: Option<crate::client::reports::confirm::Confirmation>,
+    /// The answer picked in the open question.
+    pub(super) confirm_choice: usize,
     /// Cities that finished a unit and are waiting for their build orders to be set.
     pub(super) build_order_cities: std::collections::VecDeque<CityId>,
     /// The advisors' questions about research and production, oldest first.

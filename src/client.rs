@@ -361,7 +361,11 @@ impl Game {
         }
     }
 
-    fn move_selected(&mut self, command: Command, id: UnitId) -> bool {
+    pub(in crate::client) fn move_selected(&mut self, command: Command, id: UnitId) -> bool {
+        // A move that would break a peace asks first.
+        let Some(command) = self.ask_to_attack(command, id) else {
+            return false;
+        };
         let previous = self.sim.unit_position_view(id);
         if !self.sim.apply(command) {
             return false;
@@ -754,6 +758,34 @@ impl Game {
         self.show_new_spaceship_parts();
     }
 
+    /// A question before an action, drawn over the screen it was asked from:
+    /// only its own answers can be clicked.
+    fn draw_confirm_over(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
+        let behind = self
+            .presentation
+            .ceremonies
+            .confirm
+            .as_ref()
+            .map_or(Overlay::None, |question| question.behind());
+        if self.selected_city_index().is_some() && behind == Overlay::None {
+            self.draw_city_manager(assets, &mut Vec::new());
+        } else {
+            self.draw_world_map(assets);
+            self.draw_hud(assets);
+            if behind == Overlay::Diplomacy {
+                draw_rectangle(
+                    0.0,
+                    0.0,
+                    screen_width(),
+                    screen_height(),
+                    Color::from_rgba(4, 9, 12, 178),
+                );
+                self.draw_diplomacy(assets);
+            }
+        }
+        self.draw_confirm(assets)
+    }
+
     /// Draws the current frame and returns the interactive control hit boxes.
     pub(crate) fn draw(&mut self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         clear_background(Color::from_rgba(7, 20, 31, 255));
@@ -783,6 +815,9 @@ impl Game {
                 return self.draw_main_menu(&assets.menu);
             }
             _ => {}
+        }
+        if self.screens.overlay == Overlay::Confirm {
+            return self.draw_confirm_over(assets);
         }
         if self.screens.overlay == Overlay::None && self.selected_city_index().is_some() {
             let mut actions = Vec::new();

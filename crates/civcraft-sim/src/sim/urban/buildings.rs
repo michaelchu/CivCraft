@@ -9,6 +9,28 @@ use crate::sim::{
     UnitKind, trace,
 };
 
+/// Why a city cannot hurry its build, each with its Civ III line
+/// (`script.txt`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HurryRefusal {
+    /// `GOVERNMENT_CANNOT_HURRY`: in anarchy.
+    Revolt,
+    /// `HURRY_UNAVAILABLE`: the government has no way to hurry.
+    Government,
+    /// `HURRY_RESISTANCE`.
+    Resistance,
+    /// `HURRY_CIVIL_DISORDER`.
+    Disorder,
+    /// `HURRY_CANNOT`: a Great Wonder or Capitalization.
+    Cannot,
+    /// `HURRY_NOT_NECESSARY`: the box is already full.
+    NotNecessary,
+    /// `HURRY_NOT_ENOUGH_PEOPLE`: the city would be left empty.
+    NotEnoughPeople,
+    /// `HURRY_NOT_ENOUGH_GOLD`: the gold it would cost.
+    NotEnoughGold(i32),
+}
+
 /// How `government` hurries production: `conquests.biq` GOVT `hurrying`, as
 /// recorded in the native government table.
 fn hurry_method(government: Government) -> HurryMethod {
@@ -91,6 +113,47 @@ impl Simulation {
             },
         }
         Some(missing)
+    }
+
+    /// Why `city` cannot hurry its build, when Civ III has a line for it.
+    /// Hurrying the turn a city is founded, twice in a turn or something the
+    /// city cannot build is refused without one.
+    pub fn hurry_refusal(&self, city: &City) -> Option<HurryRefusal> {
+        let government = self.players[city.owner].government;
+        if hurry_method(government) == HurryMethod::None {
+            return Some(if government == Government::during_revolution() {
+                HurryRefusal::Revolt
+            } else {
+                HurryRefusal::Government
+            });
+        }
+        if city.founded_turn == self.turn
+            || city.bought_production
+            || !self.can_produce(city, city.production)
+        {
+            return None;
+        }
+        if city.resisting() > 0 {
+            return Some(HurryRefusal::Resistance);
+        }
+        if let Production::Building(building) = city.production
+            && matches!(building.data().genus, Genus::Convert | Genus::GreatWonder)
+        {
+            return Some(HurryRefusal::Cannot);
+        }
+        if self.production_cost(city.owner, city.production) <= city.shields {
+            return Some(HurryRefusal::NotNecessary);
+        }
+        if matches!(city.production, Production::Unit(_)) && self.city_forecast(city).disorder {
+            return Some(HurryRefusal::Disorder);
+        }
+        if let Some(cost) = self.rush_cost(city) {
+            return (cost > self.players[city.owner].gold)
+                .then_some(HurryRefusal::NotEnoughGold(cost));
+        }
+        self.pop_rush_cost(city)
+            .is_none()
+            .then_some(HurryRefusal::NotEnoughPeople)
     }
 
     /// Gold hurrying, for governments with `conquests.biq` GOVT `hurrying` =
@@ -1053,6 +1116,37 @@ mod transaction_tests {
         game.process_cities();
         assert!(game.cities[0].has_building(Building::GRANARY));
         assert!(game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
+    }
+
+    /// Each refused hurry names Civ III's reason (`script.txt` `HURRY_*`).
+    #[test]
+    fn a_refused_hurry_says_why() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for (_, _, x, y) in Simulation::city_radius_at(24, 15) {
+            game.tile_mut(x, y).terrain = Terrain::Grassland;
+        }
+        game.players[HUMAN].government = Government::MONARCHY;
+        game.create_city(HUMAN, 24, 15);
+        let refusal = |game: &Simulation| game.hurry_refusal(&game.cities[0]);
+        // The turn a city is founded has no line of its own.
+        assert_eq!(refusal(&game), None);
+        game.turn += 1;
+        game.players[HUMAN].gold = 0;
+        let cost = game.rush_cost(&game.cities[0]).unwrap();
+        assert_eq!(refusal(&game), Some(HurryRefusal::NotEnoughGold(cost)));
+        game.players[HUMAN].gold = cost;
+        assert_eq!(refusal(&game), None);
+
+        let needed = game.production_cost(HUMAN, game.cities[0].production);
+        game.cities[0].shields = needed;
+        assert_eq!(refusal(&game), Some(HurryRefusal::NotNecessary));
+        game.cities[0].shields = 0;
+
+        game.players[HUMAN].government = Government::during_revolution();
+        assert_eq!(refusal(&game), Some(HurryRefusal::Revolt));
+        game.players[HUMAN].government = Government::DESPOTISM;
+        // A size-1 city has no citizen to give.
+        assert_eq!(refusal(&game), Some(HurryRefusal::NotEnoughPeople));
     }
 
     #[test]

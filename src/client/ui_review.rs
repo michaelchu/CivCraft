@@ -126,6 +126,11 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "disorder-report",
     "village-news",
     "village-news-ancient",
+    "hurry-confirm",
+    "declare-war-confirm",
+    "attack-confirm",
+    "upgrade-confirm",
+    "disband-confirm",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -266,6 +271,11 @@ pub(crate) mod scenes {
     pub(crate) const DISORDER_REPORT: usize = scene("disorder-report");
     pub(crate) const VILLAGE_NEWS: usize = scene("village-news");
     pub(crate) const VILLAGE_NEWS_ANCIENT: usize = scene("village-news-ancient");
+    pub(crate) const HURRY_CONFIRM: usize = scene("hurry-confirm");
+    pub(crate) const DECLARE_WAR_CONFIRM: usize = scene("declare-war-confirm");
+    pub(crate) const ATTACK_CONFIRM: usize = scene("attack-confirm");
+    pub(crate) const UPGRADE_CONFIRM: usize = scene("upgrade-confirm");
+    pub(crate) const DISBAND_CONFIRM: usize = scene("disband-confirm");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -421,6 +431,54 @@ impl Game {
             scenes::CITY_UNITS | scenes::CITY_BUILDINGS | scenes::CITY_TILES | scenes::WORKLIST => {
                 self.play.selection.city = Some(city);
                 self.play.city_panel.worklist_page = (scene == scenes::WORKLIST).then_some(0);
+            }
+            scenes::HURRY_CONFIRM => {
+                let mut fixture = self.sim.review_fixture();
+                fixture.ruler("rome", crate::sim::Government::MONARCHY);
+                fixture.settled();
+                // Every advance is known, so the Warrior is obsolete.
+                let worker = crate::sim::Production::Unit(crate::sim::UnitKind::Worker);
+                self.sim.apply(crate::sim::Command::Produce(city, worker));
+                self.play.selection.city = Some(city);
+                self.ask_to_rush(city);
+            }
+            scenes::UPGRADE_CONFIRM | scenes::DISBAND_CONFIRM => {
+                let (x, y) = self
+                    .sim
+                    .city_manager_view(city)
+                    .map_or((0, 0), |view| (view.x, view.y));
+                let upgrading = scene == scenes::UPGRADE_CONFIRM;
+                let unit = if upgrading {
+                    self.sim.review_fixture().warrior(x, y)
+                } else {
+                    self.sim.review_fixture().worker(x, y)
+                };
+                self.set_unit_selection(vec![unit], Some(unit));
+                self.focus_camera_on(x, y);
+                let offer = self
+                    .sim
+                    .unit_action_view(unit)
+                    .and_then(|view| view.upgrade);
+                match offer {
+                    Some((target, price, _)) if upgrading => {
+                        self.perform_action(UiAction::UpgradeUnit(target, price));
+                    }
+                    _ => self.perform_action(UiAction::Disband(None)),
+                }
+            }
+            scenes::ATTACK_CONFIRM => {
+                let (unit, target) = self.sim.review_fixture().peaceful_neighbour();
+                self.set_unit_selection(vec![unit], Some(unit));
+                self.focus_camera_on(target.0, target.1);
+                if let Some(direction) =
+                    (0..8).find(|&step| self.sim.step_target(unit, step) == Some(target))
+                {
+                    self.move_selected(crate::sim::Command::MoveByDirection(unit, direction), unit);
+                }
+            }
+            scenes::DECLARE_WAR_CONFIRM => {
+                self.screens.overlay = Overlay::Diplomacy;
+                self.ask_to_declare_war(1);
             }
             scenes::CITY_SHARED_TILES => {
                 self.sim.review_fixture().shared_city_tiles(city);

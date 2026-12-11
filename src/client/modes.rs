@@ -76,6 +76,8 @@ pub(super) enum Overlay {
     CityNotice,
     /// An advisor's question about research or production.
     AdvisorPrompt,
+    /// An advisor's question before an action, over the screen it came from.
+    Confirm,
     EraSplash,
     WonderSplash,
     Religion,

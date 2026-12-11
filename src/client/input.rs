@@ -244,6 +244,16 @@ impl Game {
             );
             return true;
         }
+        if self.screens.overlay == Overlay::Confirm {
+            let step =
+                i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
+            self.confirm_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+                step,
+            );
+            return true;
+        }
         if self.screens.overlay == Overlay::CityNotice {
             self.city_notice_keys(
                 is_key_pressed(KeyCode::Enter),

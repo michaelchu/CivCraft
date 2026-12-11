@@ -53,6 +53,19 @@ impl ReviewFixture<'_> {
         (id, target)
     }
 
+    /// Our Rifleman beside a rival's Warrior in open country, at peace with
+    /// them; each side has a city far away.
+    pub fn peaceful_neighbour(&mut self) -> (UnitId, (i32, i32)) {
+        let (id, target) = self.animation_setup(false);
+        let sim = &mut *self.0;
+        sim.units.retain(|unit| unit.id != id);
+        let id = sim.spawn_unit(HUMAN, UnitKind::Rifleman, 20, 24);
+        sim.create_city(HUMAN, 4, 8);
+        sim.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
+        sim.sign_pact(HUMAN, 1, Pact::Peace);
+        (id, target)
+    }
+
     /// A mixed Army loses its three wounded members in turn. Both sides retain an
     /// independent city so the battle can be reviewed without a victory overlay.
     pub fn army_combat_setup(&mut self, attacking: bool) -> (UnitId, (i32, i32), UnitId) {

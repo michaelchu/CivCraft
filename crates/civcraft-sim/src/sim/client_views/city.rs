@@ -43,6 +43,8 @@ pub struct CityManagerView {
     pub growth_limited: bool,
     pub rush_cost: Option<i32>,
     pub pop_rush_cost: Option<i32>,
+    /// Why the build cannot be hurried, in Civ III's terms.
+    pub hurry_refusal: Option<crate::sim::urban::buildings::HurryRefusal>,
     pub can_draft: bool,
     pub treasury: i32,
     pub luxuries: Vec<CityLuxury>,
@@ -270,6 +272,7 @@ impl Simulation {
             growth_limited: city.size >= self.city_size_limit(city),
             rush_cost: self.rush_cost(city),
             pop_rush_cost: self.pop_rush_cost(city),
+            hurry_refusal: self.hurry_refusal(city),
             can_draft: self.can_draft(city),
             treasury: self.players[city.owner].gold,
             luxuries,

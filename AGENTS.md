@@ -654,6 +654,20 @@ Further owner decisions (2026-12-10, after waves 1–4):
   (`script.txt` files these lines under console messages): `GOODY_TECH` from
   the Science Advisor, the rest from the Domestic Advisor, at the top right
   like every advisor popup (`NEWS_TAGS` in `src/client/reports/notices.rs`).
+- **War confirmation.** Ending a pact on the diplomacy screen declares war,
+  so the Foreign Advisor first asks `script.txt` `DECLARE_WAR` ("this will
+  cause war with the … people"), starting on "No" (`#active 1`). No source
+  says which of `DECLARE_WAR` and `CONFIRMWAR` Civ III shows there.
+  Implementation: `src/client/reports/confirm.rs`.
+- **Attacking in peace.** As in Civ III (owner, 2026-12-10), moving a unit
+  onto a unit or into a city of a civilization we are at peace with is an
+  attack that declares war. The Military Advisor asks first (`CONFIRMWAR`,
+  starting on "No"); on "yes" the pact is cancelled, with the usual
+  declaration consequences, and the move goes ahead. Only a unit that could
+  fight there (or take the empty city) asks; allies, our vassal group and
+  barbarians are unchanged. Implementation: `peace_broken_by_move` in
+  `crates/civcraft-sim/src/sim/politics/diplomacy/pacts.rs` and
+  `ask_to_attack` in `src/client/reports/confirm.rs`.
 
 Owner decisions after the wave-6 scenario investigation (2026-12-10):
 

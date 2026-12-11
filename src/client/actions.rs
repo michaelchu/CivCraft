@@ -113,6 +113,10 @@ pub(crate) enum UiAction {
     CloseCityNotice,
     /// The round button picked in a city notice that offers a choice.
     CityNoticeChoice(usize),
+    /// Picks an answer in the open question before an action.
+    ConfirmChoice(usize),
+    /// Answers the open question before an action.
+    AnswerConfirm,
     /// The round button picked in an advisor's question.
     PromptChoice(usize),
     /// Open or close the question's pull-down.
@@ -433,22 +437,13 @@ impl Game {
                 });
             }
             UiAction::Disband(city) => {
-                if let Some(id) = self.play.selection.unit
-                    && self.sim.apply(Command::Disband {
-                        unit_id: id,
-                        city_id: city,
-                    })
-                {
-                    self.select_next_unit();
+                if let Some(id) = self.play.selection.unit {
+                    self.ask_to_disband(id, city);
                 }
             }
             UiAction::UpgradeUnit(target, price) => {
                 if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::UpgradeUnit {
-                        unit_id: id,
-                        target,
-                        price,
-                    });
+                    self.ask_to_upgrade(id, target, price);
                 }
             }
             UiAction::FormArmy => {
@@ -716,7 +711,7 @@ impl Game {
                 self.sim.apply(Command::Draft(id));
             }
             UiAction::RushProduction(id) => {
-                self.sim.apply(Command::RushProduction(id));
+                self.ask_to_rush(id);
             }
             UiAction::SellBuilding(id, building) => {
                 self.sim.apply(Command::SellBuilding(id, building));
@@ -827,9 +822,7 @@ impl Game {
             UiAction::ReleaseVassal(other) => {
                 self.sim.apply(Command::ReleaseVassal(other));
             }
-            UiAction::CancelPact(other) => {
-                self.sim.apply(Command::CancelPact(other));
-            }
+            UiAction::CancelPact(other) => self.ask_to_declare_war(other),
             UiAction::AcceptOffer(other, offer) => {
                 let accepted = self.sim.apply(Command::AcceptOffer(other, offer));
                 self.screens.diplomacy.draft = None;
@@ -918,6 +911,8 @@ impl Game {
             UiAction::CityNoticeChoice(index) => {
                 self.presentation.ceremonies.city_notice_choice = index;
             }
+            UiAction::ConfirmChoice(index) => self.presentation.ceremonies.confirm_choice = index,
+            UiAction::AnswerConfirm => self.answer_confirm(),
             UiAction::AnswerOutbreak(zoom) => {
                 let outbreak = self.sim.outbreak();
                 self.sim.apply(Command::DismissOutbreak);

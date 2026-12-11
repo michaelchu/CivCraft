@@ -597,6 +597,29 @@ impl ClientSimulation {
         self.simulation.civilization_noun(owner)
     }
 
+    /// The civilization at peace with us that moving `unit_id` onto the next
+    /// tile (`x`, `y`) would attack, if any.
+    pub fn peace_broken_by_move(&self, unit_id: UnitId, x: i32, y: i32) -> Option<usize> {
+        self.simulation.peace_broken_by_move(unit_id, x, y)
+    }
+
+    /// Where moving `unit_id` one step in `direction` leads.
+    pub fn step_target(&self, unit_id: UnitId, direction: usize) -> Option<(i32, i32)> {
+        let unit = self.simulation.unit_by_id(unit_id)?;
+        let (dx, dy) = *super::EIGHT_WAY_DIRS.get(direction)?;
+        self.simulation
+            .map_wrap
+            .eight_way_offset(unit.x, unit.y, dx, dy)
+    }
+
+    /// `owner`'s adjective, "Roman".
+    pub fn civilization_adjective(&self, owner: usize) -> String {
+        if owner >= self.simulation.players.len() {
+            return String::new();
+        }
+        self.simulation.civilization_adjective(owner)
+    }
+
     pub fn ruler_name(&self, owner: usize) -> String {
         self.simulation.ruler_name(owner)
     }
