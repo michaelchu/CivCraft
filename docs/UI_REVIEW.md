@@ -188,6 +188,24 @@ Repeat at 1600x900 to inspect the wide layout. `--window-size` accepts only
 cargo test --offline
 ```
 
+Popups that Civ III words at random (the ruler's title, the wise men of the
+research prompts) draw a fixed 0 in a review, so captures repeat from run to
+run. Animated leader heads and unit sprites still vary slightly between runs
+(similarity at or above 0.994). A step that only checks state must not ask for
+a `-next` capture: `army-loaded` did, and failed whenever the two animation
+frames matched, so it now captures one page.
+
+**Last full review (2026-12-10, `b7c1831b` plus the fixed-roll change):** all
+114 scenes pass their checks at seed 42, 1376x774. Every difference from the
+previous known-good gallery (`1f793d79`) was traced to a first-parent commit
+and is intended: unit deselection and focus (`ddb51f78`, `e033295f`), smaller
+diplomacy text (`54c8a6aa`), civilization traits on city yields (`4217204a`),
+the advisor popup and Civ III combo boxes (`f7c31f7c`), Preferences layout
+(`5cdff7a5`, `5a2bdd2a`), the Science Advisor's tech lines (`fb320eb9`) and
+script.txt news wording (`4ebb23b3`). The wave 6 refactors (view state off
+`Tile`, typed ids, `ControlMode`) and the removal of technology upkeep changed
+no capture.
+
 ## Optimization and fidelity
 
 - Generate the campaign once, build the staged fixture once, and clone immutable baselines for independent scenarios. Clone tests verify normal command results and the RNG stream after advancing a turn.

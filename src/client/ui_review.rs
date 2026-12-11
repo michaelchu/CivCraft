@@ -364,6 +364,7 @@ impl Game {
         *self = Game::from_client_simulation(baseline.fork_for_review());
         set_review_pointer(Some(vec2(-1.0, -1.0)));
         self.shell.preferences.autosave = false;
+        self.presentation.ceremonies.fixed_rolls = true;
         if scene == scenes::WORLD {
             self.sim.review_fixture().reveal_all_tiles();
             self.play.map_camera.zoom = ZOOMED_OUT;

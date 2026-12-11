@@ -359,7 +359,7 @@ impl Game {
             {
                 // A free advance is news only: no choices, just "OK".
                 self.presentation.ceremonies.prompt = PromptState {
-                    wise_men: crate::client::popups::random_roll() as usize,
+                    wise_men: self.popup_roll() as usize,
                     choices: 0,
                     ..PromptState::default()
                 };
@@ -384,7 +384,7 @@ impl Game {
                 option,
                 open: false,
                 first: option.saturating_sub(PULLDOWN_ROWS / 2),
-                wise_men: crate::client::popups::random_roll() as usize,
+                wise_men: self.popup_roll() as usize,
                 nation: String::new(),
                 choices: if matches!(prompt, Prompt::AdvanceGained { .. }) {
                     1
