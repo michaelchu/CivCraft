@@ -335,10 +335,10 @@ impl Simulation {
         if population_cost <= 0 {
             return 0;
         }
-        let granary_food: i32 = (0..population_cost)
-            .map(|offset| Self::growth_box(city.size - offset))
-            .sum();
-        granary_food * (100 - self.shrink_food_retained(city)) / 100
+        let granary = self.city_has_granary(city);
+        (0..population_cost)
+            .map(|offset| Self::growth_box_with(city.size - offset, granary))
+            .sum()
     }
 
     pub(in crate::sim) fn city_attacker_odds(

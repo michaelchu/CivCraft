@@ -549,15 +549,18 @@ impl Simulation {
             let increase = (new_limit - limit).min(8);
             benefit += increase * 4 / limit;
             if city.size >= limit {
-                let stored = if city.food == Self::growth_box(city.size) {
-                    city.food - Self::growth_box(city.size - 1)
+                let stored = if city.food == self.city_growth_box(city) {
+                    city.food - Self::growth_box_with(city.size - 1, self.city_has_granary(city))
                 } else {
                     0
                 };
                 benefit += (food_surplus + stored) * (FOOD_WEIGHT * increase + 30);
             }
         }
-        let retention = self.growth_food_retained(improved) - self.growth_food_retained(city);
+        // A Granary halves the food box. The AI values it as the 50% of the
+        // box it was worth when it was modelled as carry-over.
+        let retention = 50
+            * (i32::from(self.city_has_granary(improved)) - i32::from(self.city_has_granary(city)));
         if retention > 0 {
             benefit +=
                 8 + retention / 10 * food_surplus.max(0) + retention / 15 * (-food_surplus).max(1);

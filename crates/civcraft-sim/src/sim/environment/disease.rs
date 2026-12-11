@@ -77,10 +77,11 @@ impl Simulation {
             .next()
             .expect("a city at risk has an unhealthy tile");
         let viewer = self.viewer();
+        let granary = self.city_has_granary(&self.cities[city_index]);
         let city = &mut self.cities[city_index];
         city.size -= 1;
         city.remove_citizen_assignments(1, self.map_wrap);
-        city.food = city.food.min(Self::growth_box(city.size));
+        city.food = city.food.min(Self::growth_box_with(city.size, granary));
         if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));

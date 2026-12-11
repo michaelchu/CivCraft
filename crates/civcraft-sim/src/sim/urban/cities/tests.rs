@@ -1,5 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::production::Growth;
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
@@ -172,8 +173,10 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     expected_random.rand_below(100); // Conquest_Tech_Pct = 100.
     let razechance = crate::sim::combat_rules::selected().razechance;
     let city_walls_razed = expected_random.rand_below(100) < razechance;
-    let library_razed = expected_random.rand_below(100) < razechance;
-    let temple_razed = expected_random.rand_below(100) < razechance;
+    // Library and Temple produce culture, so conquest destroys them without a
+    // roll (owner decision 2026-12-11); only City Walls takes the 10% chance.
+    assert!(Building::LIBRARY.data().culture_per_turn > 0);
+    assert!(Building::TEMPLE.data().culture_per_turn > 0);
     let saved_palace_city = old_owner_cities[expected_random.rand_below(2) as usize];
     for _ in 0..3 {
         expected_random.rand_below(100); // Each citizen may resist.
@@ -198,8 +201,8 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
         captured.has_building(Building::CITY_WALLS),
         !city_walls_razed
     );
-    assert_eq!(captured.has_building(Building::LIBRARY), !library_razed);
-    assert_eq!(captured.has_building(Building::TEMPLE), !temple_razed);
+    assert!(!captured.has_building(Building::LIBRARY));
+    assert!(!captured.has_building(Building::TEMPLE));
     assert!(
         game.city_by_id(saved_palace_city)
             .unwrap()
@@ -649,7 +652,7 @@ fn city_events_preserve_other_manual_workers_and_normal_build_completion_does_no
     game.players[HUMAN].known.push(Tech::POTTERY);
     game.cities[0].production = Production::Building(Building::GRANARY);
     game.cities[0].shields = 100;
-    game.cities[0].food = 10;
+    game.cities[0].food = 0;
     game.process_cities();
     assert!(game.cities[0].has_building(Building::GRANARY));
     assert_eq!(game.cities[0].size, 1);
@@ -1243,7 +1246,7 @@ fn civil_war_never_hands_a_leader_to_the_rebels() {
 }
 
 #[test]
-fn conquests_food_box_and_granary_retention() {
+fn conquests_food_box_and_granary_halving() {
     assert_eq!(Simulation::growth_box(1), 20);
     assert_eq!(Simulation::growth_box(6), 20);
     assert_eq!(Simulation::growth_box(7), 40);
@@ -1255,13 +1258,51 @@ fn conquests_food_box_and_granary_retention() {
     game.create_city(HUMAN, 10, 20);
     for size in [2, 6, 8, 14] {
         game.cities[0].size = size;
-        assert_eq!(game.growth_food_retained(&game.cities[0]), 0);
-        assert_eq!(game.shrink_food_retained(&game.cities[0]), 0);
+        assert_eq!(
+            game.city_growth_box(&game.cities[0]),
+            Simulation::growth_box(size)
+        );
     }
+    // conquests.biq BLDG Granary `doublesCityGrowthRate`: half the food to grow.
     game.cities[0].buildings.push(Building::GRANARY);
     for size in [2, 6, 8, 14] {
         game.cities[0].size = size;
-        assert_eq!(game.growth_food_retained(&game.cities[0]), 50);
-        assert_eq!(game.shrink_food_retained(&game.cities[0]), 50);
+        assert!(game.city_has_granary(&game.cities[0]));
+        assert_eq!(
+            game.city_growth_box(&game.cities[0]),
+            Simulation::growth_box(size) / 2
+        );
     }
+}
+
+/// A city with a Granary grows on half the food, and keeps only the overflow
+/// (no Freeciv 50% carry-over).
+#[test]
+fn granary_halves_the_food_needed_to_grow() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 20);
+    let mut plain = game.cities[0].clone();
+    plain.size = 3;
+    plain.food = 0;
+    let mut granary = plain.clone();
+    let half = Simulation::growth_box(3) / 2;
+    // A surplus that fills a Granary box but not a plain one.
+    assert_eq!(
+        plain.resolve_growth(MapWrap::X, half, 12, false, false, false),
+        Growth::Unchanged
+    );
+    assert_eq!(
+        granary.resolve_growth(MapWrap::X, half, 12, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!(granary.size, 4);
+    assert_eq!(granary.food, 0);
+    // Overflow carries over, the stored box does not.
+    let mut overflowing = plain.clone();
+    overflowing.food = 0;
+    assert_eq!(
+        overflowing.resolve_growth(MapWrap::X, half + 3, 12, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!(overflowing.food, 3);
 }

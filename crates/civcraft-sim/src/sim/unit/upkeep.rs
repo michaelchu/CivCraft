@@ -205,51 +205,59 @@ impl Simulation {
         owner: usize,
         paid: &[(UnitId, i32)],
     ) {
-        while self.players[owner].gold < 0 {
-            let candidates: Vec<_> = self
-                .player_units_ordered(owner)
-                .filter(|unit| paid.iter().any(|&(id, _)| id == unit.id))
-                .map(|unit| unit.id)
-                .collect();
-            if candidates.is_empty() {
-                let before = self.players[owner].gold;
-                self.players[owner].gold = 0;
-                self.trace_upkeep_shortfall(owner, "unpaid_unit_upkeep", None, None, before);
-                break;
-            }
-            let count = candidates.len();
-            let mut id = candidates[self.rand_below(count as i32) as usize];
-            // The reference sells upkeep-paying cargo before its transport.
-            while let Some(cargo) = self.units.iter().find(|unit| {
-                unit.transport == Some(id) && paid.iter().any(|&(paid_id, _)| paid_id == unit.id)
-            }) {
-                id = cargo.id;
-            }
-            let cost = paid.iter().find(|&&(paid_id, _)| paid_id == id).unwrap().1;
+        if self.players[owner].gold >= 0 {
+            return;
+        }
+        if self.players[owner].upkeep_loss_turn == Some(self.turn) {
+            // The turn's one forced loss (a sold building or a disbanded unit)
+            // is spent; the rest of the debt is written off.
+            self.write_off_treasury_debt(owner);
+            return;
+        }
+        let candidates: Vec<_> = self
+            .player_units_ordered(owner)
+            .filter(|unit| paid.iter().any(|&(id, _)| id == unit.id))
+            .map(|unit| unit.id)
+            .collect();
+        if candidates.is_empty() {
             let before = self.players[owner].gold;
-            let kind = self.unit_by_id(id).map(|unit| unit.kind.name());
-            if self.resolve_missing_unit_upkeep(id, UnitUpkeepOutput::Gold) {
-                self.players[owner].gold += cost;
-                self.trace_upkeep_shortfall(
-                    owner,
-                    "unit_upkeep_action",
-                    Some(trace::Entity::Unit(id)),
-                    kind,
-                    before,
-                );
-            } else {
-                // Freeciv stops selecting units when the ruleset's gold
-                // protected/actions/wipe policy cannot remove the candidate.
-                self.players[owner].gold = 0;
-                self.trace_upkeep_shortfall(
-                    owner,
-                    "unpaid_unit_upkeep",
-                    Some(trace::Entity::Unit(id)),
-                    kind,
-                    before,
-                );
-                break;
-            }
+            self.players[owner].gold = 0;
+            self.trace_upkeep_shortfall(owner, "unpaid_unit_upkeep", None, None, before);
+            return;
+        }
+        let count = candidates.len();
+        let mut id = candidates[self.rand_below(count as i32) as usize];
+        // The reference sells upkeep-paying cargo before its transport.
+        while let Some(cargo) = self.units.iter().find(|unit| {
+            unit.transport == Some(id) && paid.iter().any(|&(paid_id, _)| paid_id == unit.id)
+        }) {
+            id = cargo.id;
+        }
+        let cost = paid.iter().find(|&&(paid_id, _)| paid_id == id).unwrap().1;
+        let before = self.players[owner].gold;
+        let kind = self.unit_by_id(id).map(|unit| unit.kind.name());
+        if self.resolve_missing_unit_upkeep(id, UnitUpkeepOutput::Gold) {
+            self.claim_upkeep_loss(owner);
+            self.players[owner].gold += cost;
+            self.trace_upkeep_shortfall(
+                owner,
+                "unit_upkeep_action",
+                Some(trace::Entity::Unit(id)),
+                kind,
+                before,
+            );
+            self.write_off_treasury_debt(owner);
+        } else {
+            // Freeciv stops selecting units when the ruleset's gold
+            // protected/actions/wipe policy cannot remove the candidate.
+            self.players[owner].gold = 0;
+            self.trace_upkeep_shortfall(
+                owner,
+                "unpaid_unit_upkeep",
+                Some(trace::Entity::Unit(id)),
+                kind,
+                before,
+            );
         }
     }
 

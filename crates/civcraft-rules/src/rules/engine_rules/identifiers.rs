@@ -444,7 +444,11 @@ pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
     "Barracks",
 ];
 
-pub(super) const GOV_FLAG_NAMES: &[&str] = &["ShieldToGold"];
+pub(super) const GOV_FLAG_NAMES: &[&str] = &[
+    "ShieldToGold",
+    // BIQ GOVT `commerceBonus` (the celebration trade bonus).
+    "CommerceBonus",
+];
 
 pub(super) const TERRAIN_CLASS_NAMES: &[&str] = &["Land", "Oceanic"];
 

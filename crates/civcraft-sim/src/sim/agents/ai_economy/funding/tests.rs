@@ -25,6 +25,8 @@ fn forced_upkeep_losses_are_visible_without_changing_accounting() {
             .any(|event| event.kind == "economy.upkeep_shortfall"
                 && event.payload["action"] == "building_sale")
     );
+    // One forced loss per turn: the unit goes on a later turn.
+    observed.turn += 1;
     let unit = observed.spawn_unit(1, UnitKind::Warrior, 10, 24);
     observed.players[1].gold = -1;
     observed.balance_unit_gold_upkeep(1, &[(unit, 1)]);
@@ -37,6 +39,53 @@ fn forced_upkeep_losses_are_visible_without_changing_accounting() {
             .any(|event| event.kind == "economy.upkeep_shortfall"
                 && event.payload["action"] == "unit_upkeep_action")
     );
+}
+
+/// A nation that cannot pay loses one building or one unit a turn (owner
+/// decision 2026-12-11, community report), and the debt left over is written
+/// off, so the treasury never carries a negative balance into the next turn.
+#[test]
+fn an_upkeep_shortfall_forces_at_most_one_loss_per_turn() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.create_city(1, 10, 24);
+    game.cities[0]
+        .buildings
+        .extend([Building::LIBRARY, Building::TEMPLE, Building::MARKETPLACE]);
+    let count = |game: &Simulation| game.cities[0].buildings.len();
+    let before = count(&game);
+    game.players[1].gold = -500;
+    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
+    game.balance_national_building_upkeep(1);
+    assert_eq!(count(&game), before - 1, "exactly one building is sold");
+    assert_eq!(
+        game.players[1].gold, 0,
+        "the rest of the debt is written off"
+    );
+    let actions: Vec<_> = game
+        .trace
+        .drain()
+        .iter()
+        .filter(|event| event.kind == "economy.upkeep_shortfall")
+        .map(|event| event.payload["action"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(actions, ["building_sale", "treasury_writeoff"]);
+
+    // The same turn, a unit shortfall costs no unit: the debt is written off.
+    let unit = game.spawn_unit(1, UnitKind::Warrior, 10, 24);
+    game.players[1].gold = -3;
+    game.balance_unit_gold_upkeep(1, &[(unit, 1)]);
+    assert!(game.unit_by_id(unit).is_some());
+    assert_eq!(game.players[1].gold, 0);
+    assert_eq!(count(&game), before - 1);
+
+    // The next turn the forced loss is available again.
+    game.turn += 1;
+    game.players[1].gold = -3;
+    game.balance_unit_gold_upkeep(1, &[(unit, 1)]);
+    assert!(game.unit_by_id(unit).is_none());
+    assert_eq!(game.players[1].gold, 0);
 }
 
 #[test]

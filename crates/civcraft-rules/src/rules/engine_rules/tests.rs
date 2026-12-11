@@ -225,7 +225,9 @@ fn campaign_effects_are_loaded_in_table_order() {
     // C2C3's `city_shield` gave way to the Civ III one-shield minimum.
     // Civ III has no technology upkeep, so its two Tech_Upkeep_Free effects are gone.
     // The SAM Battery's two civ2civ3 DefendBonus rows are gone (Civ III SAM).
-    assert_eq!(effects.len(), 346);
+    // The Granary's two Freeciv carry-over rows (GrowthFood, ShrinkFood) are
+    // gone: it halves the food box instead (BLDG doublesCityGrowthRate).
+    assert_eq!(effects.len(), 344);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

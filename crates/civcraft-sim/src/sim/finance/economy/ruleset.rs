@@ -849,25 +849,6 @@ impl Simulation {
         )
     }
 
-    pub(in crate::sim) fn city_growth_retention(&self, city: &City, shrinking: bool) -> i32 {
-        let government = self.players[city.owner].government;
-        self.city_rule_effect(
-            city,
-            if shrinking {
-                EffectKind::ShrinkFood
-            } else {
-                EffectKind::GrowthFood
-            },
-            None,
-            None,
-            None,
-            false,
-            government,
-            None,
-        )
-        .clamp(0, 100)
-    }
-
     /// Civ III city size caps: 6 without an Aqueduct, 12 with one (a city beside
     /// fresh water, a river or lake, never needs it), and 16 with a Hospital or
     /// Shakespeare's Theater (Conquests Civilopedia).

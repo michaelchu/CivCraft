@@ -376,9 +376,10 @@ mod city_output_tests {
         );
         city.was_happy = true;
         city.size = 6;
+        // GOVT commerce_bonus is false for Monarchy: no celebration trade.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            2
+            1
         );
         game.players[1].government = Government::REPUBLIC;
         assert_eq!(

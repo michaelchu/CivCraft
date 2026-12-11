@@ -112,7 +112,7 @@ impl Simulation {
             if surplus[output_slot::SHIELD] >= 0
                 && !forecast.disorder
                 && city.food + surplus[output_slot::FOOD] >= 0
-                && city.food != Self::growth_box(city.size)
+                && city.food != self.city_growth_box(&city)
             {
                 continue;
             }

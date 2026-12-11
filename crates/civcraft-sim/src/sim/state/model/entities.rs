@@ -495,6 +495,10 @@ pub struct Player {
     /// it last recovered.
     #[serde(default)]
     pub treasury_warned: bool,
+    /// The turn this nation last suffered a forced upkeep loss (a sold
+    /// building or a disbanded unit); one per turn at most.
+    #[serde(default)]
+    pub upkeep_loss_turn: Option<i32>,
     /// The small wonders its cities could build at the last look; `None`
     /// until first taken in.
     #[serde(default)]

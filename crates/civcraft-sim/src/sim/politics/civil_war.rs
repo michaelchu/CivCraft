@@ -100,6 +100,7 @@ impl Simulation {
             mobilized: false,
             resources_reached: None,
             treasury_warned: false,
+            upkeep_loss_turn: None,
             small_wonders_open: None,
             destroyed: Some(false),
             wonders_heard_of: None,
