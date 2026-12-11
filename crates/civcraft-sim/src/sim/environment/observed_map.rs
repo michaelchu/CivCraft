@@ -41,10 +41,10 @@ pub struct ObservedCity {
     pub art_era: u8,
     pub disorder: bool,
     pub remembered: bool,
-    /// The AI's advice memo for the city when the snapshot was taken. Nothing
-    /// reads it: the snapshot used to copy it with the `City` record, and the
-    /// save layout still carries it.
-    advice: crate::sim::advisors::CityAdvisorMemo,
+    /// The save slots of the AI's advice memo for the city when the snapshot
+    /// was taken. Nothing reads them: the snapshot used to copy the memo with
+    /// the `City` record, and the save layout still carries it.
+    advice: crate::sim::io::save::city_record::SavedCityAdvice,
 }
 
 /// The saved layout of an [`ObservedCity`].
@@ -63,7 +63,10 @@ struct SavedObservedCity<'a> {
 impl serde::Serialize for ObservedCity {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         SavedObservedCity {
-            city: crate::sim::io::save::city_record::SavedCity::new(&self.city, &self.advice),
+            city: crate::sim::io::save::city_record::SavedCity::new(
+                &self.city,
+                std::borrow::Cow::Borrowed(&self.advice),
+            ),
             art_style: self.art_style,
             art_era: self.art_era,
             disorder: self.disorder,
@@ -787,7 +790,7 @@ impl Simulation {
             art_era,
             disorder,
             remembered: false,
-            advice: self.ai.memory.city_advice.saved(city.id).clone(),
+            advice: self.ai.memory.city_advice.saved(city.id).to_saved(),
         }
     }
 

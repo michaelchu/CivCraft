@@ -4,7 +4,8 @@
 //! evaluation turns, so loading a campaign neither causes a CPU spike nor
 //! changes AI cadence. CivCraft keeps the same memo here, on the AI side,
 //! instead of on the `City` record. The save still writes it in the city
-//! record's slots (see `io/save/schema.rs`), so the save layout is unchanged.
+//! record's slots, through the save-layer twin `SavedCityAdvice` in
+//! `io/save/city_record.rs`, so the save layout is unchanged.
 
 use crate::sim::CityId;
 use crate::sim::{Production, Simulation, Tech};
@@ -13,8 +14,8 @@ use std::collections::BTreeMap;
 /// One city's stable advisor results. The default is a city that has never
 /// been advised: nothing cached and every review due at once.
 ///
-/// The field order is the save layout (see `io/save/city_record.rs`).
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+/// The save writes it as `SavedCityAdvice` (`io/save/city_record.rs`).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::sim) struct CityAdvisorMemo {
     pub(in crate::sim) building_choice: Option<(Production, f64)>,
     pub(in crate::sim) building_next: i32,

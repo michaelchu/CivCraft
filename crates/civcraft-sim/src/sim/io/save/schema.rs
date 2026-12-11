@@ -120,7 +120,7 @@ impl<'a> SavedCampaign<'a> {
                     .map(|city| {
                         super::city_record::SavedCity::new(
                             city,
-                            game.ai.memory.city_advice.saved(city.id),
+                            Cow::Owned(game.ai.memory.city_advice.saved(city.id).to_saved()),
                         )
                     })
                     .collect(),
@@ -209,7 +209,10 @@ impl<'a> SavedCampaign<'a> {
             .into_iter()
             .map(|saved| {
                 let (city, advice) = saved.into_parts();
-                city_advice.restore(city.id, advice);
+                city_advice.restore(
+                    city.id,
+                    crate::sim::advisors::CityAdvisorMemo::from_saved(advice),
+                );
                 city
             })
             .collect();

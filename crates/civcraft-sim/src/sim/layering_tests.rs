@@ -91,11 +91,6 @@ const GLOB_GROUPS: &[&str] = &[];
 const BACK_EDGES: &[(&str, &str, &str)] = &[
     (
         "environment",
-        "advisors",
-        "ObservedCity keeps the AI city memo because the save layout carries it; see the save-format proposal under B5 follow-up 5 in docs/ARCHITECTURE_REVIEW_2026-12-10.md",
-    ),
-    (
-        "environment",
         "culture",
         "border radius comes from city culture; deferred: move city_culture_border_radius below environment",
     ),

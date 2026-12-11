@@ -149,6 +149,8 @@ Locations: [crates/civcraft-sim/src/sim.rs:91-174](../crates/civcraft-sim/src/si
   3. *New save version without the slots.* Bump the save version, remove the seven fields from the observed record and keep a legacy reader for the old layout. Smallest saves and cleanest model, but a version bump, a legacy decode path and a new golden save. Save migration: a versioned reader, kept until old saves are dropped.
   *Recommendation:* option 1 now (it removes the edge without touching the format), and fold option 3 into the next save-version bump that happens for another reason, so the dead slots go without a version bump of their own.
 
+**Status (2026-12-11, wave 13).** Option 1 done: `SavedCityAdvice` in [io/save/city_record.rs](../crates/civcraft-sim/src/sim/io/save/city_record.rs) holds the seven slots, `ObservedCity` stores it, and the conversions to and from `CityAdvisorMemo` live beside it in `io/save` (which sits above `agents` in `ORDER`, so `agents` never names a save type). `CityAdvisorMemo` is no longer serialized at all. The golden save is unchanged, which is the byte-for-byte check the proposal called for, and split-baseline reports match `5cadbdca`. `BACK_EDGES` 4 -> 3, leaving only the documented exceptions `environment -> culture`, `environment -> io::save` and `events -> client_views`. Option 3 (dropping the dead slots) still waits for the next save-version bump.
+
 #### B1
 
 **Consumer facades (`civcraft_sim::client` and `::scenario`) only control which types are visible. Every `pub fn` on `Simulation` gets through them** — severity high → **med** (partially), effort M

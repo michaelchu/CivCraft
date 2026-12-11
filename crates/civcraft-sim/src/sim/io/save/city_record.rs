@@ -1,6 +1,8 @@
 //! The saved layout of one city: the `City` row with the AI's advisor memo in
 //! the slots it held when the memo was a `City` field. Live cities and the
-//! fog-of-war city snapshots (`ObservedCity`) both use it.
+//! fog-of-war city snapshots (`ObservedCity`) both use it. The memo slots are
+//! [`SavedCityAdvice`], a save-layer twin of the AI's `CityAdvisorMemo`
+//! converted here, so `ObservedCity` in `environment` never names the memo.
 //!
 //! Saves are bincode, which writes a struct's fields in order with no framing,
 //! so the nested `advice` struct occupies exactly the bytes of its seven
@@ -8,9 +10,72 @@
 //! field, so adding one to `City` fails to compile until it is placed here.
 
 use crate::sim::CityId;
-use crate::sim::{Building, City, CultureBuildingAge, Production, advisors::CityAdvisorMemo};
+use crate::sim::{Building, City, CultureBuildingAge, Production, Tech, advisors::CityAdvisorMemo};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+
+/// The seven save slots of the AI's per-city advisor memo, in save order.
+/// Bincode writes fields in order with no names, so this must keep the field
+/// order and types of the memo it was split from; the golden save in
+/// `io/save/tests.rs` fails if it drifts. A default value is a city the AI has
+/// never advised.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(in crate::sim) struct SavedCityAdvice {
+    pub(in crate::sim) building_choice: Option<(Production, f64)>,
+    pub(in crate::sim) building_next: i32,
+    pub(in crate::sim) settlement_choice: Option<(Production, f64)>,
+    pub(in crate::sim) settlement_next: i32,
+    pub(in crate::sim) domestic_tech_wants: Option<Vec<(Tech, i32)>>,
+    pub(in crate::sim) domestic_tech_rates: [i32; 3],
+    pub(in crate::sim) domestic_tech_next: i32,
+}
+
+impl CityAdvisorMemo {
+    /// The memo's save slots. Both conversions destructure every field, so a
+    /// field added here fails to compile until the save layout places it.
+    pub(in crate::sim) fn to_saved(&self) -> SavedCityAdvice {
+        let Self {
+            building_choice,
+            building_next,
+            settlement_choice,
+            settlement_next,
+            domestic_tech_wants,
+            domestic_tech_rates,
+            domestic_tech_next,
+        } = self;
+        SavedCityAdvice {
+            building_choice: *building_choice,
+            building_next: *building_next,
+            settlement_choice: *settlement_choice,
+            settlement_next: *settlement_next,
+            domestic_tech_wants: domestic_tech_wants.clone(),
+            domestic_tech_rates: *domestic_tech_rates,
+            domestic_tech_next: *domestic_tech_next,
+        }
+    }
+
+    /// The memo read back from its save slots.
+    pub(in crate::sim) fn from_saved(saved: SavedCityAdvice) -> Self {
+        let SavedCityAdvice {
+            building_choice,
+            building_next,
+            settlement_choice,
+            settlement_next,
+            domestic_tech_wants,
+            domestic_tech_rates,
+            domestic_tech_next,
+        } = saved;
+        Self {
+            building_choice,
+            building_next,
+            settlement_choice,
+            settlement_next,
+            domestic_tech_wants,
+            domestic_tech_rates,
+            domestic_tech_next,
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::sim) struct SavedCity<'a> {
@@ -39,7 +104,7 @@ pub(in crate::sim) struct SavedCity<'a> {
     protected_shields: i32,
     production_before_switch: Option<(Production, i32)>,
     buildings: Cow<'a, [Building]>,
-    advice: Cow<'a, CityAdvisorMemo>,
+    advice: Cow<'a, SavedCityAdvice>,
     drafts: Cow<'a, [i32]>,
     resisters: Cow<'a, [(usize, i32)]>,
     extra_specialists: [i32; 2],
@@ -47,7 +112,7 @@ pub(in crate::sim) struct SavedCity<'a> {
 }
 
 impl<'a> SavedCity<'a> {
-    pub(in crate::sim) fn new(city: &'a City, advice: &'a CityAdvisorMemo) -> Self {
+    pub(in crate::sim) fn new(city: &'a City, advice: Cow<'a, SavedCityAdvice>) -> Self {
         let City {
             id,
             owner,
@@ -105,7 +170,7 @@ impl<'a> SavedCity<'a> {
             protected_shields: *protected_shields,
             production_before_switch: *production_before_switch,
             buildings: Cow::Borrowed(buildings),
-            advice: Cow::Borrowed(advice),
+            advice,
             drafts: Cow::Borrowed(drafts),
             resisters: Cow::Borrowed(resisters),
             extra_specialists: *extra_specialists,
@@ -113,7 +178,7 @@ impl<'a> SavedCity<'a> {
         }
     }
 
-    pub(in crate::sim) fn into_parts(self) -> (City, CityAdvisorMemo) {
+    pub(in crate::sim) fn into_parts(self) -> (City, SavedCityAdvice) {
         let Self {
             id,
             owner,
