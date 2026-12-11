@@ -998,6 +998,28 @@ mod cache_tests {
         assert_eq!(calls.get(), 2);
     }
 
+    /// The facade presents the stored viewer seat and can move it (AD-6).
+    #[test]
+    fn the_client_presents_and_commands_the_stored_viewer() {
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
+        assert_eq!(client.viewer(), super::super::HUMAN);
+        let theirs = client
+            .simulation
+            .units
+            .iter()
+            .find(|unit| unit.owner == 1)
+            .unwrap()
+            .unit_id();
+        assert!(!client.is_human_unit(theirs));
+        assert!(!client.set_viewer(super::super::BARBARIANS));
+        let revision = client.view_revision();
+        assert!(client.set_viewer(1));
+        assert_ne!(client.view_revision(), revision);
+        assert_eq!(client.viewer(), 1);
+        assert!(client.is_human_unit(theirs));
+        assert!(client.unit_action_view(theirs).is_some());
+    }
+
     #[test]
     fn cached_actions_refresh_after_commands_and_fixture_mutations() {
         let mut client = ClientSimulation::new(crate::test_support::seeded_map());
