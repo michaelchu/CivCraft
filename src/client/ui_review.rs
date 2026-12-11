@@ -141,6 +141,11 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "retire-confirm",
     "noncombatant-refusal",
     "treaty-next-remark",
+    "new-government-prompt",
+    "writing-prompt",
+    "luxury-news",
+    "low-treasury-news",
+    "trade-embargo",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -296,6 +301,11 @@ pub(crate) mod scenes {
     pub(crate) const RETIRE_CONFIRM: usize = scene("retire-confirm");
     pub(crate) const NONCOMBATANT_REFUSAL: usize = scene("noncombatant-refusal");
     pub(crate) const TREATY_NEXT_REMARK: usize = scene("treaty-next-remark");
+    pub(crate) const NEW_GOVERNMENT_PROMPT: usize = scene("new-government-prompt");
+    pub(crate) const WRITING_PROMPT: usize = scene("writing-prompt");
+    pub(crate) const LUXURY_NEWS: usize = scene("luxury-news");
+    pub(crate) const LOW_TREASURY_NEWS: usize = scene("low-treasury-news");
+    pub(crate) const TRADE_EMBARGO: usize = scene("trade-embargo");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -617,6 +627,36 @@ impl Game {
             scenes::TRADE_ADVISOR => {
                 self.sim.review_fixture().trade(false);
                 self.screens.overlay = Overlay::Trade;
+            }
+            scenes::TRADE_EMBARGO => {
+                self.sim.review_fixture().embargo_wanted();
+                self.screens.overlay = Overlay::Trade;
+            }
+            scenes::NEW_GOVERNMENT_PROMPT => {
+                // The review player already knows the advance; ask as if
+                // it were new.
+                self.queue_prompt(super::advisor_prompts::Prompt::NewGovernment {
+                    government: crate::sim::Government::MONARCHY,
+                });
+                self.open_advisor_prompt();
+                return;
+            }
+            scenes::WRITING_PROMPT => {
+                self.sim.review_fixture().contacts();
+                self.queue_prompt(super::advisor_prompts::Prompt::Embassies { rival: 1 });
+                self.open_advisor_prompt();
+                return;
+            }
+            scenes::LUXURY_NEWS | scenes::LOW_TREASURY_NEWS => {
+                // News is counted from here, as in a game under way.
+                self.open_advisor_prompt();
+                if scene == scenes::LUXURY_NEWS {
+                    self.sim.review_fixture().new_luxury();
+                } else {
+                    self.sim.review_fixture().low_treasury();
+                }
+                self.open_advisor_prompt();
+                return;
             }
             scenes::TRADE_ADVISOR_LONG => {
                 self.sim.review_fixture().trade(true);

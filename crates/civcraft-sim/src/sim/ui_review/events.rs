@@ -44,6 +44,14 @@ impl ReviewFixture<'_> {
             .collect();
     }
 
+    /// The player learns `tech`, and whatever it opens.
+    pub fn learned(&mut self, tech: crate::rules::Tech) {
+        let known = &mut self.0.players[HUMAN].known;
+        if !known.contains(&tech) {
+            known.push(tech);
+        }
+    }
+
     /// Every city was founded before this turn, so it may hurry its build.
     pub fn settled(&mut self) {
         let turn = self.0.turn;
@@ -177,5 +185,50 @@ impl ReviewFixture<'_> {
         if let Some(city) = sim.cities.iter_mut().find(|city| city.id == city_id) {
             city.production = Production::Building(Building::SS_THRUSTERS);
         }
+    }
+}
+
+impl ReviewFixture<'_> {
+    /// A road reaches Wine beside the capital, after the cities' goods were
+    /// taken in: the Trade Advisor's `HAVE_LUXURY`.
+    pub fn new_luxury(&mut self) {
+        let sim = &mut *self.0;
+        sim.announce_new_resources(HUMAN);
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        let (x, y) = (capital.x, capital.y);
+        // The review capital stands alone on its island: make the next tile
+        // land.
+        if let Some((wine_x, wine_y)) = sim.map_wrap.offset(x, y, 1, 0) {
+            let tile = sim.tile_mut(wine_x, wine_y);
+            tile.terrain = crate::sim::Terrain::Grassland;
+            tile.resource = Some(crate::sim::Resource::Wine);
+            tile.road = true;
+            tile.owner = Some(HUMAN);
+        }
+        sim.announce_new_resources(HUMAN);
+    }
+
+    /// A treasury that a few more turns of costs will empty:
+    /// `SUMMARY_LOW_TREASURY`.
+    pub fn low_treasury(&mut self) {
+        let sim = &mut *self.0;
+        sim.players[HUMAN].rates = [100, 0, 0];
+        // Every improvement in every city of ours, to pay upkeep on.
+        let improvements: Vec<Building> = Building::all()
+            .filter(|building| building.data().genus == crate::rules::Genus::Improvement)
+            .collect();
+        let viewer = sim.viewer();
+        for city in sim.cities.iter_mut().filter(|city| city.owner == viewer) {
+            for &building in &improvements {
+                if !city.buildings.contains(&building) {
+                    city.buildings.push(building);
+                }
+            }
+        }
+        sim.players[HUMAN].gold = 0;
+        sim.warn_of_low_treasury(HUMAN);
     }
 }

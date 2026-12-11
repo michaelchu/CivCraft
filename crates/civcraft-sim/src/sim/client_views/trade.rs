@@ -34,10 +34,42 @@ pub enum TradeAdvice {
     NeedRoute(String),
     AcquireMore,
     TradeMore,
+    /// A civilization at peace with us, by its noun, still trades with the
+    /// one we are at war with, by its name: an embargo might help.
+    Embargo {
+        partner: String,
+        enemy: String,
+    },
 }
 
 fn traded(resource: Resource) -> bool {
     resource.is_luxury() || resource.is_strategic()
+}
+
+impl Simulation {
+    /// A neighbor at peace with `owner` that still trades with one of its
+    /// enemies, and that enemy.
+    fn embargo_wanted(&self, owner: usize) -> Option<(usize, usize)> {
+        let alive =
+            |other: usize| other != owner && other != BARBARIANS && self.player_alive(other);
+        (0..self.players.len())
+            .filter(|&enemy| alive(enemy) && self.at_war(owner, enemy))
+            .find_map(|enemy| {
+                (0..self.players.len())
+                    .find(|&partner| {
+                        alive(partner)
+                            && partner != enemy
+                            && self
+                                .contacted_pact(owner, partner)
+                                .is_some_and(|pact| pact != Pact::War)
+                            && !self.diplomacy.embargoes_target(partner, enemy)
+                            && self
+                                .deals_between(partner, enemy)
+                                .any(|deal| deal.has_payments())
+                    })
+                    .map(|partner| (partner, enemy))
+            })
+    }
 }
 
 impl Simulation {
@@ -124,7 +156,12 @@ impl Simulation {
             });
         }
 
-        let advice = if goods.is_empty() {
+        let advice = if let Some((partner, enemy)) = self.embargo_wanted(owner) {
+            TradeAdvice::Embargo {
+                partner: self.nation(partner).noun,
+                enemy: self.nation(enemy).name,
+            }
+        } else if goods.is_empty() {
             TradeAdvice::NothingToTrade
         } else if let Some(&(resource, _)) = goods.iter().find(|&&(_, copies)| copies == 1) {
             TradeAdvice::OneSource(resource)
@@ -173,6 +210,33 @@ mod tests {
         tile.road = true;
         tile.owner = Some(owner);
         tile.resource = Some(resource);
+    }
+
+    #[test]
+    fn a_neighbor_trading_with_our_enemy_is_worth_an_embargo() {
+        let mut game = game();
+        game.make_diplomatic_contact(HUMAN, 2);
+        game.make_diplomatic_contact(1, 2);
+        game.sign_pact(HUMAN, 2, Pact::Peace);
+        game.sign_pact(1, 2, Pact::Peace);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        assert!(game.at_war(HUMAN, 1));
+        assert!(!matches!(
+            game.trade_view(HUMAN).advice,
+            TradeAdvice::Embargo { .. }
+        ));
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (1, 2),
+            gold_per_turn: [5, 0],
+            ..Default::default()
+        });
+        assert_eq!(
+            game.trade_view(HUMAN).advice,
+            TradeAdvice::Embargo {
+                partner: game.nation(2).noun,
+                enemy: game.nation(1).name,
+            }
+        );
     }
 
     #[test]

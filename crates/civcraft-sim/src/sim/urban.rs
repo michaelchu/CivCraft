@@ -14,6 +14,7 @@ pub(in crate::sim) mod culture;
 pub(in crate::sim) mod governor;
 pub(in crate::sim) mod governor_production;
 pub(in crate::sim) mod migration;
+pub(in crate::sim) mod resource_news;
 pub(in crate::sim) mod settlement;
 pub(in crate::sim) mod spaceship;
 pub(in crate::sim) mod uprisings;

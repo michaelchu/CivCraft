@@ -159,6 +159,8 @@ impl Presentation {
                 prompt: Default::default(),
                 population_asked: Default::default(),
                 population_quiet: Default::default(),
+                governments_open: None,
+                knew_writing: None,
                 news_seen: None,
                 city_states: None,
                 #[cfg(any(test, feature = "ui-review"))]
@@ -249,6 +251,11 @@ pub(super) struct Ceremonies {
     /// cities whose answer was "don't ask me again".
     pub(super) population_asked: std::collections::BTreeSet<(CityId, &'static str)>,
     pub(super) population_quiet: std::collections::BTreeSet<CityId>,
+    /// The governments we could adopt at the last look, so that a new one is
+    /// asked about once; unset until the first look.
+    pub(super) governments_open: Option<Vec<crate::sim::Government>>,
+    /// Whether we knew Writing at the last look; unset until the first.
+    pub(super) knew_writing: Option<bool>,
     /// The newest notice already looked at for an advisor's news popup; unset
     /// until the first look, so older news stays quiet.
     pub(super) news_seen: Option<u64>,

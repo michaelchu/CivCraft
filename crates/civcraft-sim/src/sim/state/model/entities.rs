@@ -487,6 +487,18 @@ pub struct Player {
     pub revolution_turn: Option<i32>,
     #[serde(default)]
     pub mobilized: bool,
+    /// The resources its cities could last draw on; `None` until first
+    /// taken in, so that what an older save already had is not news.
+    #[serde(default)]
+    pub resources_reached: Option<Vec<crate::sim::Resource>>,
+    /// Whether the advisor has warned of the treasury running dry, since
+    /// it last recovered.
+    #[serde(default)]
+    pub treasury_warned: bool,
+    /// The small wonders its cities could build at the last look; `None`
+    /// until first taken in.
+    #[serde(default)]
+    pub small_wonders_open: Option<Vec<crate::rules::Building>>,
     pub known: Vec<Tech>,
     pub researching: Tech,
     /// Freeciv's single suspended project in non-multiresearch games.

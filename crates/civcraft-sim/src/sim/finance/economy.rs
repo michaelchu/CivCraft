@@ -462,12 +462,16 @@ impl Simulation {
             self.ai.advisor_cache.memos().clear_connected_resources();
             self.players[owner].gold += (building.data().cost / 4).max(1);
             if owner == viewer {
-                let message = format!(
-                    "{} sold its {} to cover upkeep.",
-                    city.name,
-                    building.data().name
-                );
+                let (city_name, improvement) = (city.name.clone(), building.data().name);
+                let message = format!("{city_name} sold its {improvement} to cover upkeep.");
                 self.add_event(message);
+                self.in_script_words(
+                    "MAINTSHORT",
+                    &[
+                        ("$IMPROVEMENT0", improvement.to_owned()),
+                        ("$CITY1", city_name),
+                    ],
+                );
             }
             self.trace_upkeep_shortfall(
                 owner,

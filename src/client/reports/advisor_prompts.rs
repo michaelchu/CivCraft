@@ -13,7 +13,7 @@
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
 use crate::rules::{Building, Tech};
-use crate::sim::{CityId, Command, Production};
+use crate::sim::{CityId, Command, Government, Production};
 
 /// A question waiting to be asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +32,10 @@ pub(in crate::client) enum Prompt {
     AdvanceGained { tech: Tech, from: Vec<usize> },
     /// An advisor brings the campaign notice `id`, in Civ III's words.
     News { id: u64 },
+    /// `government` is newly open to us: shall we revolt?
+    NewGovernment { government: Government },
+    /// Writing is learned: shall we send embassies, starting with `rival`?
+    Embassies { rival: usize },
 }
 
 /// One entry of the pull-down.
@@ -119,6 +123,24 @@ const POPULATION_LIMIT: (&str, &str, [&str; 4]) = (
     ],
 );
 
+const NEW_GOVERNMENT_AVAILABLE: (&str, &str, [&str; 3]) = (
+    "NEW_GOVERNMENT_AVAILABLE",
+    "$RULER_TITLE0, our people yearn for a change in government to ^^$LINK0. ^Shall we \
+     encourage a revolution?",
+    [
+        "Tell me more about governments.",
+        "Yes, let the revolt begin!",
+        "No. We are happy with [$GOVERNMENT2].",
+    ],
+);
+
+const WRITING: (&str, &str, [&str; 2]) = (
+    "WRITING",
+    "Now that we can $LINK<write=TECH_Writing>, we can establish $LINK<embassies=GCON_Embassies> \
+     with our neighbors. ^Shall we do so?",
+    ["Yes, let's do it.", "No, not now."],
+);
+
 const TECH_FREE: (&str, &str, [&str; 0]) = (
     "TECH_FREE",
     "$RULER_TITLE0, our $WISEMEN1 have mastered the secret of $LINK0.",
@@ -195,6 +217,8 @@ impl Game {
         }
         let limits = self.sim.take_population_limits();
         self.queue_population_limits(limits);
+        self.queue_new_governments();
+        self.queue_embassies();
         let Some(learned) = researching_before else {
             return;
         };
@@ -212,6 +236,61 @@ impl Game {
                 learned: Some(learned),
             });
         }
+    }
+
+    /// Asks once about each government an advance has opened to us since
+    /// the last look (`NEW_GOVERNMENT_AVAILABLE`).
+    fn queue_new_governments(&mut self) {
+        let Some(view) = self.sim.government_view(HUMAN) else {
+            return;
+        };
+        let open: Vec<Government> = view
+            .options
+            .iter()
+            .filter(|option| option.enabled)
+            .map(|option| option.government)
+            .collect();
+        let before = self
+            .presentation
+            .ceremonies
+            .governments_open
+            .replace(open.clone());
+        let Some(before) = before else {
+            return;
+        };
+        if !view.can_revolt {
+            return;
+        }
+        for government in open {
+            if !before.contains(&government) {
+                self.queue_prompt(Prompt::NewGovernment { government });
+            }
+        }
+    }
+
+    /// Once Writing is learned, the Foreign Advisor offers to send embassies
+    /// to the neighbors who will take one (`WRITING`).
+    fn queue_embassies(&mut self) {
+        let knows = self
+            .sim
+            .technology_research_view(HUMAN, Tech::WRITING)
+            .is_some_and(|view| view.known);
+        let knew = self.presentation.ceremonies.knew_writing.replace(knows);
+        if knew != Some(false) || !knows {
+            return;
+        }
+        if let Some(rival) = self.embassy_wanted() {
+            self.queue_prompt(Prompt::Embassies { rival });
+        }
+    }
+
+    /// The first neighbor who would take our embassy.
+    fn embassy_wanted(&self) -> Option<usize> {
+        self.sim
+            .espionage_rivals_view()
+            .iter()
+            .find(|rival| rival.can_establish_embassy)
+            .map(|rival| rival.owner)
     }
 
     /// Asks once about each city held at its size cap, unless the Preferences
@@ -338,6 +417,41 @@ impl Game {
                 self.screens.overlay = Overlay::AdvisorPrompt;
                 return;
             }
+            if let Prompt::NewGovernment { government } = prompt {
+                let still_open = self.sim.government_view(HUMAN).is_some_and(|view| {
+                    view.can_revolt
+                        && view
+                            .options
+                            .iter()
+                            .any(|option| option.government == government && option.enabled)
+                });
+                if !still_open {
+                    self.presentation.ceremonies.prompts.pop_front();
+                    continue;
+                }
+                // `#active 2`: Civ III starts on "No".
+                self.presentation.ceremonies.prompt = PromptState {
+                    choices: NEW_GOVERNMENT_AVAILABLE.2.len(),
+                    choice: 2,
+                    ..PromptState::default()
+                };
+                self.roll_ruler_title();
+                self.screens.overlay = Overlay::AdvisorPrompt;
+                return;
+            }
+            if let Prompt::Embassies { .. } = prompt {
+                if self.embassy_wanted().is_none() {
+                    self.presentation.ceremonies.prompts.pop_front();
+                    continue;
+                }
+                self.presentation.ceremonies.prompt = PromptState {
+                    choices: WRITING.2.len(),
+                    ..PromptState::default()
+                };
+                self.roll_ruler_title();
+                self.screens.overlay = Overlay::AdvisorPrompt;
+                return;
+            }
             if let Prompt::News { id } = prompt {
                 let known = self
                     .sim
@@ -424,7 +538,9 @@ impl Game {
                 (options, Some(PromptOption::Research(progress.researching)))
             }
             Prompt::Audience { .. } | Prompt::News { .. } => (Vec::new(), None),
-            Prompt::PopulationLimit { .. } => (Vec::new(), None),
+            Prompt::PopulationLimit { .. }
+            | Prompt::NewGovernment { .. }
+            | Prompt::Embassies { .. } => (Vec::new(), None),
             Prompt::Production { city, .. } => {
                 let Some(view) = self.sim.city_manager_view(*city) else {
                     return (Vec::new(), None);
@@ -485,6 +601,33 @@ impl Game {
                 self.screens.diplomacy = self.meeting_with(Some(leader));
             } else {
                 self.sim.apply(Command::RefuseAudience(leader));
+            }
+            return;
+        }
+        if let Prompt::Embassies { .. } = prompt {
+            if state.choice == 0
+                && let Some(rival) = self.embassy_wanted()
+            {
+                self.perform_action(UiAction::OpenEspionageFor(rival));
+            }
+            return;
+        }
+        if let Prompt::NewGovernment { government } = prompt {
+            match state.choice {
+                0 => self.screens.overlay = Overlay::Government,
+                1 => {
+                    self.sim.apply(Command::Revolution);
+                    // The new government waits, picked, for the anarchy's end.
+                    if let Some(view) = self.sim.government_view(HUMAN) {
+                        self.screens.government_choice = view
+                            .options
+                            .iter()
+                            .filter(|option| option.enabled)
+                            .position(|option| option.government == government)
+                            .unwrap_or(0);
+                    }
+                }
+                _ => {}
             }
             return;
         }
@@ -686,6 +829,22 @@ impl Game {
                 "",
                 city_name(city),
             ),
+            Prompt::NewGovernment { government } => (
+                NEW_GOVERNMENT_AVAILABLE.0,
+                NEW_GOVERNMENT_AVAILABLE.1,
+                &NEW_GOVERNMENT_AVAILABLE.2,
+                Advisor::Domestic,
+                government.name(),
+                String::new(),
+            ),
+            Prompt::Embassies { .. } => (
+                WRITING.0,
+                WRITING.1,
+                &WRITING.2,
+                Advisor::Foreign,
+                "",
+                String::new(),
+            ),
             Prompt::News { .. } => return vec![],
             Prompt::AdvanceGained { tech, from } => match from.len() {
                 0 => (
@@ -737,6 +896,10 @@ impl Game {
             ),
             _ => ("", String::new()),
         };
+        let current_government = self
+            .sim
+            .top_bar_view(HUMAN)
+            .map_or("", |view| view.government_name);
         let popup = assets
             .standings()
             .popup(tag)
@@ -754,6 +917,7 @@ impl Game {
             ("$TECH4", learned),
             ("$CIVNOUN_OR_BARBARIAN2", source(0)),
             ("$CIVNOUN_OR_BARBARIAN3", source(1)),
+            ("$GOVERNMENT2", current_government),
         ];
         let rows = rows(words, &values, link);
         let items: Vec<String> = (0..our_items.len())
@@ -776,7 +940,10 @@ impl Game {
             .collect();
         let pulldown = (!matches!(
             prompt,
-            Prompt::PopulationLimit { .. } | Prompt::Audience { .. }
+            Prompt::PopulationLimit { .. }
+                | Prompt::Audience { .. }
+                | Prompt::NewGovernment { .. }
+                | Prompt::Embassies { .. }
         ) && !state.options.is_empty())
         .then(|| Pulldown {
             options: &options,
@@ -810,6 +977,72 @@ mod tests {
 
     fn game() -> Game {
         Game::new(Simulation::new(crate::test_support::seeded_map()))
+    }
+
+    #[test]
+    fn learning_writing_offers_embassies_once_and_yes_opens_espionage() {
+        let mut game = game();
+        assert!(
+            !game
+                .sim
+                .technology_research_view(HUMAN, Tech::WRITING)
+                .is_some_and(|view| view.known),
+            "the test starts before Writing"
+        );
+        game.sim.review_fixture().contacts();
+        game.queue_embassies();
+        game.sim.review_fixture().learned(Tech::WRITING);
+        assert!(
+            game.embassy_wanted().is_some(),
+            "a neighbor would take an embassy"
+        );
+        game.queue_embassies();
+        game.queue_embassies();
+        let asked = game
+            .presentation
+            .ceremonies
+            .prompts
+            .iter()
+            .filter(|prompt| matches!(prompt, Prompt::Embassies { .. }))
+            .count();
+        assert_eq!(asked, 1);
+        game.presentation
+            .ceremonies
+            .prompts
+            .retain(|prompt| matches!(prompt, Prompt::Embassies { .. }));
+        game.open_advisor_prompt();
+        game.answer_prompt();
+        assert_eq!(game.screens.overlay, Overlay::Espionage);
+    }
+
+    #[test]
+    fn a_new_government_is_asked_about_once_and_yes_starts_the_revolt() {
+        let mut game = game();
+        let asked = |game: &Game| {
+            game.presentation
+                .ceremonies
+                .prompts
+                .iter()
+                .filter(|prompt| matches!(prompt, Prompt::NewGovernment { .. }))
+                .count()
+        };
+        // The first look takes in what is already open.
+        game.queue_new_governments();
+        assert_eq!(asked(&game), 0);
+        game.sim.review_fixture().learned(Tech::MONARCHY);
+        game.queue_new_governments();
+        game.queue_new_governments();
+        assert_eq!(asked(&game), 1);
+        game.presentation
+            .ceremonies
+            .prompts
+            .retain(|prompt| matches!(prompt, Prompt::NewGovernment { .. }));
+        game.open_advisor_prompt();
+        assert_eq!(game.presentation.ceremonies.prompt.choice, 2);
+        game.presentation.ceremonies.prompt.choice = 1;
+        game.answer_prompt();
+        let view = game.sim.government_view(HUMAN).expect("the player's view");
+        assert!(view.rates_locked, "the revolt has begun");
     }
 
     #[test]

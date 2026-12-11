@@ -158,3 +158,24 @@ impl ReviewFixture<'_> {
         }
     }
 }
+
+impl ReviewFixture<'_> {
+    /// We are at war with player 1, while player 2, at peace with us, still
+    /// pays it gold: the Trade Advisor's `TRADEADVICEEMBARGO`.
+    pub fn embargo_wanted(&mut self) {
+        let sim = &mut *self.0;
+        for other in [1, 2] {
+            sim.make_diplomatic_contact(HUMAN, other);
+        }
+        sim.make_diplomatic_contact(1, 2);
+        sim.sign_pact(HUMAN, 2, Pact::Peace);
+        sim.sign_pact(1, 2, Pact::Peace);
+        sim.sign_pact(HUMAN, 1, Pact::War);
+        sim.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (1, 2),
+            gold_per_turn: [0, 5],
+            started: sim.turn,
+            ..Default::default()
+        });
+    }
+}

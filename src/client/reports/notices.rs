@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 25] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 31] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -34,6 +34,12 @@ pub(in crate::client) const NEWS_TAGS: [&str; 25] = [
     "OURNUKEFAILED",
     "THEIRNUKEFAILEDBYUS",
     "NOSUPPORT",
+    "MAINTSHORT",
+    "HAVE_RESOURCE",
+    "HAVE_RESOURCE_NO_UNIT",
+    "HAVE_LUXURY",
+    "SUMMARY_LOW_TREASURY",
+    "SUMMARY_NEW_SMALL_WONDER",
     // Refused orders (`move_refusal`, `found_city`).
     "ALREADYMOVED",
     "NONCOMBATANT",
@@ -95,15 +101,23 @@ pub(in crate::client) fn script_words(popup: &Popup, line: &ScriptLine, ruler: &
         .iter()
         .find(|(name, _)| *name == "$LINK0")
         .map_or("", |(_, value)| *value);
+    // Each row's pieces keep their own spacing, so that a linked word runs
+    // into the stop after it; rows are joined by a space.
     rows(&words, &values, link)
         .iter()
-        .flat_map(|row| row.spans.iter())
-        .filter_map(|span| match span {
-            super::advisor_popup::Span::Words(words) | super::advisor_popup::Span::Link(words) => {
-                Some(words.trim())
-            }
-            super::advisor_popup::Span::Pulldown => None,
+        .map(|row| {
+            row.spans
+                .iter()
+                .filter_map(|span| match span {
+                    super::advisor_popup::Span::Words(words)
+                    | super::advisor_popup::Span::Link(words) => Some(words.as_str()),
+                    super::advisor_popup::Span::Pulldown => None,
+                })
+                .collect::<String>()
         })
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -197,6 +211,19 @@ mod tests {
         assert_eq!(
             plurals(words, &five),
             "Our $UNIT0 has been converted into $NUM0 shields."
+        );
+    }
+
+    #[test]
+    fn a_linked_word_runs_into_the_stop_after_it() {
+        let popup = Popup {
+            words: "This will make the citizens there $LINK<happy=GCON_Moods>. Good Work!"
+                .to_owned(),
+            ..Popup::default()
+        };
+        assert_eq!(
+            script_words(&popup, &line("HAVE_LUXURY", &[]), "Sire"),
+            "This will make the citizens there happy. Good Work!"
         );
     }
 

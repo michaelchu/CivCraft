@@ -77,12 +77,20 @@ impl TradeArt {
             ),
             TradeAdvice::AcquireMore => ("TRADEADVICEACQUIREMORE", "We should find more goods."),
             TradeAdvice::TradeMore => ("TRADEADVICERANK", "We should trade more."),
+            TradeAdvice::Embargo { .. } => (
+                "TRADEADVICEEMBARGO",
+                "If we sign a trade embargo with the $CIVNOUN0, it may help us in our war with \
+                 $CIVNAME1.",
+            ),
         };
         let line = self.advice.get(tag);
         let words = line.map_or(ours, |line| line.words.as_str());
         let words = match advice {
             TradeAdvice::OneSource(resource) => words.replace("$RESOURCE0", resource.name()),
             TradeAdvice::NeedRoute(noun) => words.replace("$CIVNOUN0", noun),
+            TradeAdvice::Embargo { partner, enemy } => words
+                .replace("$CIVNOUN0", partner)
+                .replace("$CIVNAME1", enemy),
             _ => words.to_owned(),
         };
         (words, line.map_or(script_text::SAD, |line| line.mood))
