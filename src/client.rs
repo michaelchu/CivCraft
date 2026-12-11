@@ -349,7 +349,6 @@ impl Game {
             // The settler is gone; the next unit in turn takes the focus.
             self.select_next_unit();
             self.play.city_panel.buildings_page = 0;
-            self.play.city_panel.pending_sale = None;
             self.play.city_panel.worklist_page = None;
             self.play.city_panel.queued_first = 0;
             self.play.city_panel.governor_draft = None;
@@ -442,7 +441,6 @@ impl Game {
             self.play.selection.waiting.insert(unit_id);
         }
         self.play.city_panel.buildings_page = 0;
-        self.play.city_panel.pending_sale = None;
         self.play.city_panel.worklist_page = None;
         self.play.city_panel.queued_first = 0;
         self.play.city_panel.governor_draft = None;

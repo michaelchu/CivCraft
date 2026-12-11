@@ -118,6 +118,38 @@ impl Simulation {
         true
     }
 
+    /// Conquests' Abandon City order: the owner gives the city up. It is
+    /// destroyed and leaves ruins; its people are lost and its units stay
+    /// on the tile without a home. A nation's last city cannot be abandoned.
+    pub(in crate::sim) fn abandon_city(&mut self, owner: usize, city_id: CityId) -> bool {
+        if !self.can_abandon_city(owner, city_id) {
+            return false;
+        }
+        let Some(city) = self.city_by_id(city_id) else {
+            return false;
+        };
+        let (x, y, size, name) = (city.x, city.y, city.size, city.name.clone());
+        self.remove_city_because(city_id, lifecycle::CityRemoval::Abandoned, Some(owner));
+        self.conquests.ruins.insert((x, y), ruin_size(size));
+        self.refresh_visibility();
+        if self.is_viewer(owner) {
+            self.add_event(format!("{name} was abandoned."));
+        }
+        true
+    }
+
+    /// Whether `owner` may abandon `city_id`: its own, and not its last.
+    pub(crate) fn can_abandon_city(&self, owner: usize, city_id: CityId) -> bool {
+        self.city_by_id(city_id)
+            .is_some_and(|city| city.owner == owner)
+            && self
+                .cities
+                .iter()
+                .filter(|city| city.owner == owner)
+                .count()
+                > 1
+    }
+
     /// Burns a city its holder has taken: its people are marched off as
     /// Workers, and everyone who knows the razer thinks the worse of them.
     fn raze_city(&mut self, city_id: CityId, razer: usize, former: usize, loot: i32) {
@@ -291,5 +323,23 @@ mod tests {
         assert!(!rival_razes(2, false, 1, Some(20)));
         assert!(!rival_razes(2, false, 2, Some(16)));
         assert!(!rival_razes(2, false, 2, None));
+    }
+
+    #[test]
+    fn an_abandoned_city_leaves_ruins_but_the_last_city_stays() {
+        let mut game = crate::sim::Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 10);
+        let first = game.cities.last().unwrap().id;
+        game.create_city(HUMAN, 20, 20);
+        let second = game.cities.last().unwrap().id;
+        let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
+
+        assert!(!game.abandon_city(1, first));
+        assert!(game.abandon_city(HUMAN, first));
+        assert!(game.city_by_id(first).is_none());
+        assert!(game.conquests.ruins.contains_key(&(10, 10)));
+        assert!(game.unit_by_id(warrior).is_some());
+        assert!(!game.abandon_city(HUMAN, second));
+        assert!(game.city_by_id(second).is_some());
     }
 }

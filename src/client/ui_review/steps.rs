@@ -422,10 +422,16 @@ impl Game {
                 "ask_to_sell_building",
                 |action| matches!(action, UiAction::AskSellBuilding(target) if target == building),
             )?;
-            let mut question = Vec::new();
-            self.draw_city_manager(assets, &mut question);
-            let buttons = &question[..];
-            sequence.click(self, buttons, "sell_from_built_buildings", |action| matches!(action, UiAction::SellBuilding(id, target) if id == city_id && target == building))?;
+            // The Domestic Advisor asks (`IMPROVEMENT_SCRAP`); its first
+            // answer sells.
+            sequence.check(
+                "sale_asks_first",
+                self.screens.overlay == crate::client::Overlay::Confirm,
+            )?;
+            let question = self.draw_confirm(assets);
+            sequence.click(self, &question, "sell_from_built_buildings", |action| {
+                matches!(action, UiAction::AnswerConfirm)
+            })?;
             let after = self.sim.city_manager_view(city_id).unwrap();
             sequence.check(
                 "building_removed_and_sale_paid",

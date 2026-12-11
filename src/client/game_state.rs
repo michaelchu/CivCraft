@@ -1,10 +1,10 @@
 //! Groups of `Game` state that change together.
 
 use super::{
-    AppRequest, Building, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree,
-    StackMenu, StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen,
-    era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
-    presentation, research_tree, research_view, saves, turn_processing, unit_sound, wonder_splash,
+    AppRequest, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree, StackMenu,
+    StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen, era_splash,
+    espionage_view, foreign_list, government_view, hud, input, list_state, presentation,
+    research_tree, research_view, saves, turn_processing, unit_sound, wonder_splash,
 };
 use crate::sim::{CityId, UnitId};
 
@@ -199,8 +199,6 @@ pub(super) struct Selection {
 pub(super) struct CityPanel {
     pub(super) pending_city_view: Option<CityId>,
     pub(super) buildings_page: usize,
-    /// The building the player is being asked about selling.
-    pub(super) pending_sale: Option<Building>,
     pub(super) worklist_page: Option<usize>,
     /// The first queued entry shown in the city screen's queue panel.
     pub(super) queued_first: usize,

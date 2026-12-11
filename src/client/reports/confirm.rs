@@ -2,12 +2,15 @@
 //! and its lines when the action cannot be taken: hurrying production
 //! (`HURRY_GOLD`, `HURRY_PEOPLE` and the `HURRY_*` refusals), declaring war
 //! (`DECLARE_WAR`), attacking a civilization we are at peace with
-//! (`CONFIRMWAR`), upgrading a unit (`UPGRADE`) and disbanding one
-//! (`DISBAND`, `DISBAND_NONCOM`). The action runs only on the first answer.
+//! (`CONFIRMWAR`), upgrading a unit (`UPGRADE`), disbanding one
+//! (`DISBAND`, `DISBAND_NONCOM`), selling a building (`IMPROVEMENT_SCRAP`),
+//! switching production at a loss (`CONFIRMSWITCH`) and abandoning a city
+//! (`CONFIRM_ABANDON_CITY`). The action runs only on the first answer.
 
+use super::Building;
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
 use super::{Assets, Game, Overlay, Rect, UiAction};
-use crate::sim::{CityId, Command, HurryRefusal, UnitId, UnitKind};
+use crate::sim::{CityId, Command, HurryRefusal, Production, UnitId, UnitKind};
 
 /// What the first answer does.
 enum Yes {
@@ -35,6 +38,8 @@ pub(in crate::client) struct Confirmation {
     on_yes: Option<Yes>,
     /// The overlay the question was asked over, opened again after it.
     behind: Overlay,
+    /// Words of the section that do not apply here, left out.
+    cut: &'static [&'static str],
 }
 
 /// What a refused hurry says, and who says it, in Civ III's sections.
@@ -128,6 +133,7 @@ impl Game {
                 ],
                 on_yes: Some(Yes::Apply(Command::RushProduction(city))),
                 behind: Overlay::None,
+                cut: &[],
             }
         } else if let Some(citizens) = view.pop_rush_cost {
             Confirmation {
@@ -141,6 +147,7 @@ impl Game {
                 ],
                 on_yes: Some(Yes::Apply(Command::RushProduction(city))),
                 behind: Overlay::None,
+                cut: &[],
             }
         } else if let Some(refused) = view.hurry_refusal {
             let (tag, ours, values) = refusal(refused, &item);
@@ -152,6 +159,7 @@ impl Game {
                 values,
                 on_yes: None,
                 behind: Overlay::None,
+                cut: &[],
             }
         } else {
             return;
@@ -170,6 +178,7 @@ impl Game {
             values: vec![("$CIVADJ0", self.sim.civilization_adjective(other))],
             on_yes: Some(Yes::Apply(Command::CancelPact(other))),
             behind: Overlay::None,
+            cut: &[],
         };
         // `#active 1`: Civ III starts on "No".
         self.ask(question, 1);
@@ -203,6 +212,7 @@ impl Game {
                 command,
             }),
             behind: Overlay::None,
+            cut: &[],
         };
         // `#active 1`: Civ III starts on "No".
         self.ask(question, 1);
@@ -230,6 +240,7 @@ impl Game {
                 price,
             })),
             behind: Overlay::None,
+            cut: &[],
         };
         self.ask(question, 0);
     }
@@ -257,8 +268,83 @@ impl Game {
                 city_id: city,
             })),
             behind: Overlay::None,
+            cut: &[],
         };
         self.ask(question, 0);
+    }
+
+    /// The Sell button: the Domestic Advisor asks before the building goes.
+    /// Selling returns gold only here, so the section's shields are left out.
+    pub(in crate::client) fn ask_to_sell(&mut self, city: CityId, building: Building) {
+        let Some(price) = self.sim.city_manager_view(city).and_then(|view| {
+            view.buildings
+                .iter()
+                .find(|row| row.building == building)
+                .and_then(|row| row.sale_price)
+        }) else {
+            return;
+        };
+        let question = Confirmation {
+            tag: "IMPROVEMENT_SCRAP",
+            ours: "Are you sure you want to sell this improvement for $NUM0 gold?",
+            ours_items: &["Sell it.", "Keep it."],
+            fallback: Advisor::Domestic,
+            values: vec![("$NUM0", price.to_string())],
+            on_yes: Some(Yes::Apply(Command::SellBuilding(city, building))),
+            behind: Overlay::None,
+            cut: &[" and $NUM1 $<#1:shield:shields>"],
+        };
+        self.ask(question, 0);
+    }
+
+    /// A new build for `city`: the Domestic Advisor warns first when the
+    /// switch would waste shields; otherwise it is made at once.
+    pub(in crate::client) fn ask_to_switch(&mut self, city: CityId, target: Production) {
+        let waste = self.sim.production_switch_waste(city, target);
+        if waste <= 0 {
+            self.sim.apply(Command::Produce(city, target));
+            return;
+        }
+        let question = Confirmation {
+            tag: "CONFIRMSWITCH",
+            ours: "Switching to $IMPROVEMENT_WONDER_OR_UNIT0 will waste $NUM0 $<#0:shield:shields>.",
+            ours_items: &["Switch anyway.", "No, reconsider."],
+            fallback: Advisor::Domestic,
+            values: vec![
+                ("$IMPROVEMENT_WONDER_OR_UNIT0", target.name().to_owned()),
+                ("$NUM0", waste.to_string()),
+            ],
+            on_yes: Some(Yes::Apply(Command::Produce(city, target))),
+            behind: Overlay::None,
+            cut: &[],
+        };
+        self.ask(question, 0);
+    }
+
+    /// Abandon City, from the city's right-click menu: the Domestic Advisor
+    /// asks, starting on "No" (`#active 1`).
+    pub(in crate::client) fn ask_to_abandon(&mut self, city: CityId) {
+        if !self.sim.can_abandon_city(city) {
+            return;
+        }
+        let Some(name) = self
+            .sim
+            .city_manager_view(city)
+            .map(|view| view.name.clone())
+        else {
+            return;
+        };
+        let question = Confirmation {
+            tag: "CONFIRM_ABANDON_CITY",
+            ours: "Are you sure you want to abandon $CITY0?",
+            ours_items: &["Abandon it.", "No."],
+            fallback: Advisor::Domestic,
+            values: vec![("$CITY0", name)],
+            on_yes: Some(Yes::Apply(Command::AbandonCity(city))),
+            behind: Overlay::None,
+            cut: &[],
+        };
+        self.ask(question, 1);
     }
 
     /// The answer picked: runs the action on the first, then goes back.
@@ -321,7 +407,10 @@ impl Game {
             .popup(question.tag)
             .filter(|popup| !popup.words.is_empty());
         let (advisor, mood) = speaker_of(popup, question.fallback);
-        let words = popup.map_or(question.ours, |popup| &popup.words);
+        let words = question.cut.iter().fold(
+            popup.map_or(question.ours, |popup| &popup.words).to_owned(),
+            |words, cut| words.replace(cut, ""),
+        );
         let ruler = self.ruler_title();
         let mut values: Vec<(&str, &str)> = question
             .values
@@ -338,7 +427,7 @@ impl Game {
                 .map(|(name, value)| ((*name).to_owned(), value.clone()))
                 .collect(),
         };
-        let words = super::notices::plurals(words, &line);
+        let words = super::notices::plurals(&words, &line);
         let rows = rows(&words, &values, "");
         let labels: Vec<String> = question
             .ours_items
@@ -521,5 +610,72 @@ mod flow_tests {
         game.perform_action(UiAction::Disband(None));
         game.confirm_keys(true, false, 0);
         assert!(game.sim.unit_kind_view(unit).is_none());
+    }
+
+    #[test]
+    fn selling_asks_first_and_never_names_shields() {
+        let (mut game, city) = game();
+        game.play.selection.city = Some(city);
+        let view = game.sim.city_manager_view(city).unwrap();
+        let (building, price) = view
+            .buildings
+            .iter()
+            .find_map(|row| row.sale_price.map(|price| (row.building, price)))
+            .unwrap();
+        let before = view.treasury;
+
+        game.perform_action(UiAction::AskSellBuilding(building));
+        assert_eq!(game.screens.overlay, Overlay::Confirm);
+        game.confirm_keys(false, true, 0);
+        assert_eq!(treasury(&game, city), before);
+
+        game.perform_action(UiAction::AskSellBuilding(building));
+        game.confirm_keys(true, false, 0);
+        assert_eq!(treasury(&game, city), before + price);
+    }
+
+    #[test]
+    fn switching_category_asks_and_reconsidering_keeps_the_shields() {
+        let (mut game, city) = game();
+        game.sim.review_fixture().shields(city, 20);
+        game.play.selection.city = Some(city);
+        let shields = |game: &Game| game.sim.city_manager_view(city).unwrap().shields;
+        let granary = Production::Building(crate::client::Building::GRANARY);
+
+        game.perform_action(UiAction::Produce(granary));
+        assert_eq!(game.screens.overlay, Overlay::Confirm);
+        let tag = game.presentation.ceremonies.confirm.as_ref().map(|q| q.tag);
+        assert_eq!(tag, Some("CONFIRMSWITCH"));
+        game.confirm_keys(false, true, 0);
+        assert_eq!(shields(&game), 20);
+
+        game.perform_action(UiAction::Produce(granary));
+        game.confirm_keys(true, false, 0);
+        assert_eq!(shields(&game), 10);
+        // Back to a unit this turn costs nothing, so nothing is asked.
+        let worker = Production::Unit(UnitKind::Worker);
+        game.perform_action(UiAction::Produce(worker));
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert_eq!(shields(&game), 20);
+    }
+
+    #[test]
+    fn abandoning_asks_starting_on_no() {
+        let (mut game, capital) = game();
+        // Our last city is never offered.
+        game.perform_action(UiAction::AbandonCity(capital));
+        assert_eq!(game.screens.overlay, Overlay::None);
+
+        let city = game.sim.review_fixture().second_city();
+        game.perform_action(UiAction::AbandonCity(city));
+        assert_eq!(game.screens.overlay, Overlay::Confirm);
+        assert_eq!(game.presentation.ceremonies.confirm_choice, 1);
+        game.confirm_keys(true, false, 0);
+        assert!(game.sim.city_manager_view(city).is_some());
+
+        game.perform_action(UiAction::AbandonCity(city));
+        game.confirm_keys(false, false, -1);
+        game.confirm_keys(true, false, 0);
+        assert!(game.sim.city_manager_view(city).is_none());
     }
 }

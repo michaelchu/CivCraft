@@ -74,6 +74,12 @@ impl Game {
                 "Show city info".to_owned(),
                 UiAction::ShowCityInfo(city_id),
             ));
+            if self.sim.can_abandon_city(city_id) {
+                lines.push(Line::choice(
+                    "Abandon City".to_owned(),
+                    UiAction::AbandonCity(city_id),
+                ));
+            }
         }
         if menu.units.is_empty() {
             return lines;

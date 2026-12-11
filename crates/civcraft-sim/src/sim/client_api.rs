@@ -603,6 +603,21 @@ impl ClientSimulation {
         self.simulation.peace_broken_by_move(unit_id, x, y)
     }
 
+    /// Whether we may abandon `city_id` (ours, and not our last city).
+    pub fn can_abandon_city(&self, city_id: CityId) -> bool {
+        self.simulation.can_abandon_city(super::HUMAN, city_id)
+    }
+
+    /// Shields our city `city_id` would lose by switching to `target` now.
+    pub fn production_switch_waste(&self, city_id: CityId, target: super::Production) -> i32 {
+        self.simulation
+            .city_by_id(city_id)
+            .filter(|city| self.simulation.is_viewer(city.owner) && city.production != target)
+            .map_or(0, |city| {
+                city.shields - super::Simulation::shields_after_switch(city, target)
+            })
+    }
+
     /// Where moving `unit_id` one step in `direction` leads.
     pub fn step_target(&self, unit_id: UnitId, direction: usize) -> Option<(i32, i32)> {
         let unit = self.simulation.unit_by_id(unit_id)?;

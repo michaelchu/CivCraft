@@ -195,7 +195,6 @@ pub(crate) enum UiAction {
     /// Moves one specialist on to the next job.
     CycleSpecialist(CityId, usize),
     AskSellBuilding(Building),
-    CloseSaleQuestion,
     SelectUnit(UnitId),
     FoundCity,
     Road,
@@ -212,7 +211,6 @@ pub(crate) enum UiAction {
     Produce(Production),
     RushProduction(CityId),
     DraftCitizen(CityId),
-    SellBuilding(CityId, Building),
     CityBuildingsPage(usize),
     WorklistPage(Option<usize>),
     QueuedPage(usize),
@@ -226,6 +224,7 @@ pub(crate) enum UiAction {
     SelectUnitStack(Vec<UnitId>),
     SelectSameUnitType(Vec<UnitId>),
     ShowCityInfo(CityId),
+    AbandonCity(CityId),
     ShowTerrainInfo,
     WakeUnit(UnitId),
     FortifyUnits(Vec<UnitId>),
@@ -689,6 +688,10 @@ impl Game {
             UiAction::ShowCityInfo(city_id) => {
                 self.show_city_info(city_id);
             }
+            UiAction::AbandonCity(city_id) => {
+                self.play.stack_menu = None;
+                self.ask_to_abandon(city_id);
+            }
             UiAction::SelectUnitStack(ids) => {
                 self.select_unit_group(ids, None);
             }
@@ -713,12 +716,9 @@ impl Game {
             UiAction::RushProduction(id) => {
                 self.ask_to_rush(id);
             }
-            UiAction::SellBuilding(id, building) => {
-                self.sim.apply(Command::SellBuilding(id, building));
-            }
             UiAction::Produce(kind) => {
                 if let Some(id) = self.play.selection.city {
-                    self.sim.apply(Command::Produce(id, kind));
+                    self.ask_to_switch(id, kind);
                 }
             }
             UiAction::ActionPage(page) => self.play.action_page = page,
@@ -737,9 +737,10 @@ impl Game {
                 self.perform_action(UiAction::Specialist(id, (job + 1) % 5, 1));
             }
             UiAction::AskSellBuilding(building) => {
-                self.play.city_panel.pending_sale = Some(building)
+                if let Some(city) = self.play.selection.city {
+                    self.ask_to_sell(city, building);
+                }
             }
-            UiAction::CloseSaleQuestion => self.play.city_panel.pending_sale = None,
             UiAction::WorklistPage(page) => self.play.city_panel.worklist_page = page,
             UiAction::QueuedPage(first) => self.play.city_panel.queued_first = first,
             UiAction::EditWorklist(id, edit) => {

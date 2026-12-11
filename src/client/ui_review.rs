@@ -131,6 +131,9 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "attack-confirm",
     "upgrade-confirm",
     "disband-confirm",
+    "sell-confirm",
+    "switch-confirm",
+    "abandon-confirm",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -276,6 +279,9 @@ pub(crate) mod scenes {
     pub(crate) const ATTACK_CONFIRM: usize = scene("attack-confirm");
     pub(crate) const UPGRADE_CONFIRM: usize = scene("upgrade-confirm");
     pub(crate) const DISBAND_CONFIRM: usize = scene("disband-confirm");
+    pub(crate) const SELL_CONFIRM: usize = scene("sell-confirm");
+    pub(crate) const SWITCH_CONFIRM: usize = scene("switch-confirm");
+    pub(crate) const ABANDON_CONFIRM: usize = scene("abandon-confirm");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -464,6 +470,31 @@ impl Game {
                         self.perform_action(UiAction::UpgradeUnit(target, price));
                     }
                     _ => self.perform_action(UiAction::Disband(None)),
+                }
+            }
+            scenes::SWITCH_CONFIRM => {
+                self.sim.review_fixture().shields(city, 24);
+                self.play.selection.city = Some(city);
+                let granary = crate::sim::Production::Building(crate::client::Building::GRANARY);
+                self.perform_action(crate::client::UiAction::Produce(granary));
+            }
+            scenes::ABANDON_CONFIRM => {
+                let other = self.sim.review_fixture().second_city();
+                if let Some(view) = self.sim.city_manager_view(other) {
+                    self.focus_camera_on(view.x, view.y);
+                }
+                self.perform_action(crate::client::UiAction::AbandonCity(other));
+            }
+            scenes::SELL_CONFIRM => {
+                self.play.selection.city = Some(city);
+                let building = self.sim.city_manager_view(city).and_then(|view| {
+                    view.buildings
+                        .iter()
+                        .find(|row| row.sale_price.is_some())
+                        .map(|row| row.building)
+                });
+                if let Some(building) = building {
+                    self.perform_action(crate::client::UiAction::AskSellBuilding(building));
                 }
             }
             scenes::ATTACK_CONFIRM => {

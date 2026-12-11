@@ -52,6 +52,30 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// A second city of ours, a few tiles from the capital.
+    pub fn second_city(&mut self) -> crate::sim::CityId {
+        let sim = &mut *self.0;
+        let capital = sim
+            .cities
+            .iter()
+            .find(|city| sim.is_viewer(city.owner))
+            .map(|city| (city.x, city.y));
+        let (x, y) = capital.map_or((10, 10), |(x, y)| super::offset_native_by_map(x, y, 3, 0));
+        sim.create_city(HUMAN, x, y);
+        let city = sim.cities.last_mut().unwrap();
+        city.name = "Antium".into();
+        city.id
+    }
+
+    /// `city` has `shields` in its box, all made this turn.
+    pub fn shields(&mut self, city: crate::sim::CityId, shields: i32) {
+        if let Some(city) = self.0.cities.iter_mut().find(|row| row.id == city) {
+            city.shields = shields;
+            city.protected_shields = 0;
+            city.production_before_switch = None;
+        }
+    }
+
     /// A village gave the player 25 gold, as `enter_village` says it.
     pub fn village_gold(&mut self) {
         let sim = &mut self.0;

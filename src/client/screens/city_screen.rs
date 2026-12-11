@@ -10,11 +10,11 @@ use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
 use super::view_text;
 use super::{
-    Assets, BLACK, Building, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode,
-    Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line,
-    draw_rectangle, draw_rectangle_lines, draw_text, draw_texture_ex, draw_ui_button, fit_text,
-    is_key_down, measure_cached, measure_text, mouse_wheel, research_art, screen_height,
-    screen_width, ui::vertical_scrollbar, ui_pointer, vec2, year_label,
+    Assets, BLACK, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode, Production,
+    Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line, draw_rectangle,
+    draw_rectangle_lines, draw_text, draw_texture_ex, fit_text, is_key_down, measure_cached,
+    measure_text, mouse_wheel, research_art, screen_height, screen_width, ui::vertical_scrollbar,
+    ui_pointer, vec2, year_label,
 };
 use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
@@ -390,9 +390,6 @@ impl Game {
         self.draw_production_button(assets, &city, row, origin, actions);
         if let Some(first) = self.play.city_panel.worklist_page {
             self.draw_production_queue(assets, &city, origin, first, actions);
-        }
-        if let Some(building) = self.play.city_panel.pending_sale {
-            self.draw_sale_question(&city, building, origin, actions);
         }
         if let Some(draft) = self.play.city_panel.governor_draft
             && city.owner == HUMAN
@@ -1100,47 +1097,6 @@ impl Game {
         } else {
             let len = build_choices(&city).len();
             self.play.city_panel.worklist_page = Some(scrolled(first, up, len, QUEUE_ROWS));
-        }
-    }
-
-    fn draw_sale_question(
-        &self,
-        city: &CityManagerView,
-        building: Building,
-        origin: Vec2,
-        actions: &mut Vec<(Rect, UiAction)>,
-    ) {
-        let Some((name, price)) = city
-            .buildings
-            .iter()
-            .find(|item| item.building == building && item.built)
-            .and_then(|item| item.sale_price.map(|price| (item.name, price)))
-        else {
-            return;
-        };
-        let panel = Rect::new(origin.x + 362.0, origin.y + 240.0, 300.0, 110.0);
-        draw_rectangle(
-            panel.x,
-            panel.y,
-            panel.w,
-            panel.h,
-            Color::from_rgba(250, 238, 204, 255),
-        );
-        draw_rectangle_lines(panel.x, panel.y, panel.w, panel.h, 2.0, DARK_INK);
-        actions.clear();
-        centred(
-            &format!("Sell the {name} for {price} gold?"),
-            vec2(panel.center().x, panel.y + 36.0),
-            15,
-            DARK_INK,
-        );
-        for (x, label, action) in [
-            (50.0, "Sell", UiAction::SellBuilding(city.id, building)),
-            (170.0, "Keep", UiAction::CloseSaleQuestion),
-        ] {
-            let button = Rect::new(panel.x + x, panel.y + 62.0, 80.0, 28.0);
-            draw_ui_button(button, label, true, false);
-            actions.push((button, action));
         }
     }
 }

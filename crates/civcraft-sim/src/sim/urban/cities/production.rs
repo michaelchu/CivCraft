@@ -13,6 +13,10 @@ use crate::sim::economy::{
 };
 use crate::sim::{MapWrap, Production};
 
+/// Shields kept when a switch changes build category: Civ III's 50% loss.
+/// No definite source states the share; owner decision, 2026-12-10.
+const SWITCH_PENALTY_KEEP_PERCENT: i32 = 50;
+
 impl Simulation {
     fn resolve_city_shield_upkeep(
         &mut self,
@@ -152,10 +156,52 @@ impl Simulation {
         if !self.can_change_production(&self.cities[index], target) {
             return false;
         }
-        // Civ III: 0% shield penalty when switching between items (supporting prebuilds).
+        let shields = Self::shields_after_switch(&self.cities[index], target);
         let city = &mut self.cities[index];
+        // The turn's first switch remembers what was being built and the
+        // shields it had, so switching back restores them.
+        if city.production_before_switch.is_none() {
+            city.production_before_switch = Some((city.production, city.shields));
+        }
+        city.shields = shields;
         city.production = target;
         true
+    }
+
+    /// Civ III's three build categories: units, improvements, wonders
+    /// (Great and Small). Coinage belongs to none.
+    fn switch_category(production: Production) -> Option<u8> {
+        match production {
+            Production::Unit(_) => Some(0),
+            Production::Building(building) => match building.data().genus {
+                Genus::Improvement => Some(1),
+                Genus::GreatWonder | Genus::SmallWonder => Some(2),
+                _ => None,
+            },
+        }
+    }
+
+    /// The shields left after switching `city` to `target` this turn: half
+    /// of them are lost when the category changes (owner decision, AGENTS.md
+    /// "Switching production"), except shields that came from disbanded
+    /// units or were carried over from the last completed item. Measured
+    /// against what the city was building when the turn began, so switching
+    /// back costs nothing.
+    pub(crate) fn shields_after_switch(city: &City, target: Production) -> i32 {
+        let (original, shields) = city
+            .production_before_switch
+            .unwrap_or((city.production, city.shields));
+        let (Some(from), Some(to)) = (
+            Self::switch_category(original),
+            Self::switch_category(target),
+        ) else {
+            return shields;
+        };
+        if from == to {
+            return shields;
+        }
+        let protected = city.protected_shields.clamp(0, shields);
+        protected + (shields - protected) * SWITCH_PENALTY_KEEP_PERCENT / 100
     }
 
     #[cfg(test)]
@@ -885,18 +931,31 @@ mod upkeep_tests {
     }
 
     #[test]
-    fn production_switching_has_zero_shield_penalty_and_wastes_excess_on_completion() {
+    fn switching_category_halves_shields_and_switching_back_restores_them() {
         let mut game = flat_game();
         game.players[HUMAN].known.push(Tech::POTTERY);
+        game.players[HUMAN].known.push(Tech::CEREMONIAL_BURIAL);
         let city_id = game.cities[0].id;
         game.cities[0].production = Production::Building(Building::GRANARY);
         game.cities[0].shields = 35;
 
-        // Switching between Building -> Unit -> Building loses 0 shields.
-        assert!(game.change_production(city_id, Production::Unit(UnitKind::Warrior)));
+        // Improvement to improvement keeps every shield.
+        assert!(game.change_production(city_id, Production::Building(Building::TEMPLE)));
         assert_eq!(game.cities[0].shields, 35);
+        // Improvement to unit loses half.
+        assert!(game.change_production(city_id, Production::Unit(UnitKind::Warrior)));
+        assert_eq!(game.cities[0].shields, 17);
+        // Back to an improvement in the same turn: nothing lost.
         assert!(game.change_production(city_id, Production::Building(Building::GRANARY)));
         assert_eq!(game.cities[0].shields, 35);
+
+        // Shields carried over from a finished item are never lost.
+        game.cities[0].production_before_switch = None;
+        game.cities[0].protected_shields = 10;
+        assert!(game.change_production(city_id, Production::Unit(UnitKind::Warrior)));
+        assert_eq!(game.cities[0].shields, 10 + 25 / 2);
+        game.cities[0].production_before_switch = None;
+        game.cities[0].protected_shields = 0;
 
         // Completing an item with excess shields wastes the surplus (resets to 0).
         game.cities[0].production = Production::Unit(UnitKind::Warrior);

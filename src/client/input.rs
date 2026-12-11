@@ -650,6 +650,7 @@ impl Game {
                 | UiAction::SelectUnitStack(_)
                 | UiAction::SelectSameUnitType(_)
                 | UiAction::ShowCityInfo(_)
+                | UiAction::AbandonCity(_)
                 | UiAction::ShowTerrainInfo
                 | UiAction::WakeUnit(_)
                 | UiAction::FortifyUnits(_)),

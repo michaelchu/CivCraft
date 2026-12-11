@@ -668,6 +668,24 @@ Further owner decisions (2026-12-10, after waves 1–4):
   barbarians are unchanged. Implementation: `peace_broken_by_move` in
   `crates/civcraft-sim/src/sim/politics/diplomacy/pacts.rs` and
   `ask_to_attack` in `src/client/reports/confirm.rs`.
+- **Switching production.** Changing a city's build to another category
+  (unit, improvement, or wonder: Great and Small) loses half of its shields
+  (owner, 2026-12-10; forum posts disagree on Civ III's penalty and no
+  definite source states it). This replaces the earlier 0% penalty. Within
+  a category nothing is lost, and Coinage belongs to none. Shields carried
+  over from a finished item or added by a disbanded unit are never lost, and
+  the loss is measured against what was being built when the turn began, so
+  switching back the same turn restores everything. Before a switch that
+  loses shields the Domestic Advisor asks (`script.txt` `CONFIRMSWITCH`).
+  Implementation: `shields_after_switch` in
+  `crates/civcraft-sim/src/sim/urban/cities/production.rs`.
+- **Abandon City.** As in Conquests (owner, 2026-12-10), the city's
+  right-click menu offers Abandon City, after `CONFIRM_ABANDON_CITY` (starting
+  on "No"). The city is destroyed and leaves ruins; its people are lost (forum
+  posts say the command gives no Workers) and its units stay on the tile
+  without a home. A nation's last city cannot be abandoned. The AI never
+  abandons. Implementation: `abandon_city` in
+  `crates/civcraft-sim/src/sim/military/raze.rs`.
 
 Owner decisions after the wave-6 scenario investigation (2026-12-10):
 
