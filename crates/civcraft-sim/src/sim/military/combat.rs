@@ -339,10 +339,6 @@ impl Simulation {
             .expect("campaign C2C3 combat-bonus total fits in i32")
     }
 
-    pub(in crate::sim) fn combat_unit_is_native_at(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
-    }
-
     pub(in crate::sim) fn defender_rank(
         &self,
         attacker: &Unit,
@@ -388,12 +384,7 @@ impl Simulation {
             return true;
         }
 
-        let defender_class = MovementRules::campaign_unit_class(defender);
-        self.tile(x, y).base.is_some_and(|base| {
-            MovementRules::campaign()
-                .extra_is_native_to_class(base.extra_rule_name(), defender_class)
-                .expect("campaign C2C3 combat base nativity is supported")
-        })
+        self.base_native_to(defender, x, y)
     }
 
     /// The destination half of `unit_attack_unit_at_tile_result`: the target
@@ -405,7 +396,7 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        self.combat_unit_is_native_at(attacker, x, y)
+        self.pf_movement_native_tile(attacker, x, y)
             || super::super::native_unit_rules::can_attack_non_native_hard_reqs(attacker)
     }
 
@@ -529,12 +520,8 @@ impl Simulation {
         let native_at = |tx, ty| self.pf_movement_native_to_class(*class, tx, ty);
         let tile = self.tile(x, y);
         if self.city_at(x, y).is_some() {
-            return class_rules.build_anywhere
-                || native_at(x, y)
-                || self
-                    .map_wrap
-                    .eight_way_neighbors(x, y)
-                    .any(|(tx, ty)| native_at(tx, ty));
+            return native_at(x, y)
+                || self.city_admits_class(class_rules.build_anywhere, x, y, native_at);
         }
 
         let coast_strict = super::super::native_unit_rules::get(unit.kind).coast_strict;

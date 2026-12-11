@@ -116,53 +116,83 @@ impl Simulation {
         )
     }
 
+    // Unit-on-tile nativity has exactly two entry points, both answered from
+    // the precomputed `MovementCache` table (campaign C2C3 data; invalid data
+    // panics once, when the table is built):
+    //
+    // - movement semantics, `pf_movement_native_to_class` /
+    //   `pf_movement_native_tile`: Civ III Volcano borrows Mountains
+    //   nativity (`MovementRules::movement_tile_native_to_class`). Movement,
+    //   PF scope, existence, combat defense and attack destinations use it.
+    // - action semantics, `pf_native_tile` / `pf_native_tile_data`: Volcano
+    //   has no C2C3 terrain identity, so action and requirement nativity
+    //   (`MovementRules::tile_native_to_class`) keep rejecting it, whatever
+    //   extras the tile carries. Every other terrain answers exactly as the
+    //   movement table does.
+
+    /// Action-semantics nativity of `kind` at `(x, y)`; see the note above.
     pub(in crate::sim) fn pf_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         self.pf_native_tile_data(kind, self.tile(x, y))
     }
 
+    /// Action-semantics nativity of `kind` on `tile`: the movement table with
+    /// Volcano excluded (the Mountains adaptation is movement-only).
     pub(in crate::sim) fn pf_native_tile_data(&self, kind: UnitKind, tile: &Tile) -> bool {
-        let rules = MovementRules::campaign();
-        let class = MovementRules::campaign_unit_class(kind);
-        match rules.tile_native_to_class(
-            tile.terrain,
-            tile.road,
-            tile.railroad,
-            tile.river,
-            tile.base,
-            class,
-        ) {
-            Ok(native) => native,
-            // Volcano has no C2C3 terrain identity. Its Mountains adaptation
-            // applies only to movement cost, not native/action requirements.
-            Err(crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
-            Err(error) => panic!("campaign C2C3 native-tile data is invalid: {error:?}"),
-        }
+        tile.terrain != crate::sim::Terrain::Volcano
+            && self.cached_movement_native_to_class(
+                MovementTile::from(tile),
+                MovementRules::campaign_unit_class(kind),
+            )
     }
 
-    /// Movement scope uses its explicit Volcano→Mountains adapter; generic PF
-    /// action/native requirements continue to use `pf_native_tile` above.
-    #[cfg(test)]
+    /// Movement-semantics nativity of `kind` at `(x, y)`; see the note above.
     pub(in crate::sim) fn pf_movement_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
     }
 
+    /// Movement-semantics nativity of `class` at `(x, y)`; see the note above.
     pub(in crate::sim) fn pf_movement_native_to_class(
         &self,
         class: crate::sim::unit_catalog::UnitClass,
         x: i32,
         y: i32,
     ) -> bool {
-        let tile = self.tile(x, y);
-        self.cached_movement_native_to_class(
-            MovementTile::new(
-                tile.terrain,
-                tile.road,
-                tile.railroad,
-                tile.river,
-                tile.base,
-            ),
-            class,
-        )
+        self.cached_movement_native_to_class(MovementTile::from(self.tile(x, y)), class)
+    }
+
+    /// Whether the base on `(x, y)`, if any, is native to `kind`'s class
+    /// (the base extra's `native_to`). A native base is a port for the
+    /// transport and a reachable target for attackers that cannot otherwise
+    /// target the class.
+    pub(in crate::sim) fn base_native_to(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+        self.tile(x, y).base.is_some_and(|base| {
+            MovementRules::campaign()
+                .extra_is_native_to_class(
+                    base.extra_rule_name(),
+                    MovementRules::campaign_unit_class(kind),
+                )
+                .expect("campaign C2C3 base extra nativity")
+        })
+    }
+
+    /// The city clause of Freeciv `common/movement.c::can_exist_at_tile`
+    /// (and the PF city scope built on it): a city on `(x, y)` admits a class
+    /// that is BuildAnywhere or native on one of the eight adjacent tiles.
+    /// `native_near` is the caller's nativity test for those neighbors.
+    /// Callers check the city tile itself: existence ORs in its own
+    /// nativity, while PF scope records it separately as NATIVE.
+    pub(in crate::sim) fn city_admits_class(
+        &self,
+        build_anywhere: bool,
+        x: i32,
+        y: i32,
+        mut native_near: impl FnMut(i32, i32) -> bool,
+    ) -> bool {
+        build_anywhere
+            || self
+                .map_wrap
+                .eight_way_neighbors(x, y)
+                .any(|(nx, ny)| native_near(nx, ny))
     }
 
     /// Freeciv `is_move_cardinal`: the step crosses a shared tile edge (four of
@@ -205,7 +235,7 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        self.combat_unit_is_native_at(kind, x, y)
+        self.pf_movement_native_tile(kind, x, y)
             || crate::sim::native_unit_rules::can_attack_non_native(kind)
     }
 
@@ -508,6 +538,63 @@ mod tests {
             sim.tile_mut(10, 20).base = None;
             sim.tile_mut(10, 20).road = true;
             assert!(sim.pf_native_tile(UnitKind::Chariot, 10, 20));
+        }
+    }
+
+    /// The cached action-semantics nativity answers exactly what the
+    /// uncached `tile_native_to_class` does, with Volcano (no C2C3 terrain
+    /// identity, `UnsupportedTerrain`) non-native whatever its extras.
+    #[test]
+    fn action_nativity_matches_uncached_rules_and_rejects_volcano() {
+        let rules = MovementRules::campaign();
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        let (x, y) = (10, 20);
+        let bases = [
+            None,
+            Some(Base::Fort),
+            Some(Base::Fortress),
+            Some(Base::Airstrip),
+            Some(Base::Airbase),
+        ];
+        for kind in UnitKind::all() {
+            let class = MovementRules::campaign_unit_class(kind);
+            for terrain in Terrain::ALL {
+                for (road, railroad, river) in [
+                    (false, false, false),
+                    (true, false, false),
+                    (true, true, false),
+                    (false, false, true),
+                    (true, true, true),
+                ] {
+                    for base in bases {
+                        let tile = sim.tile_mut(x, y);
+                        tile.terrain = terrain;
+                        tile.road = road;
+                        tile.railroad = railroad;
+                        tile.river = river;
+                        tile.base = base;
+                        let expected = match rules
+                            .tile_native_to_class(terrain, road, railroad, river, base, class)
+                        {
+                            Ok(native) => native,
+                            Err(
+                                crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(
+                                    unsupported,
+                                ),
+                            ) => {
+                                assert_eq!(unsupported, Terrain::Volcano);
+                                false
+                            }
+                            Err(error) => panic!("{error:?}"),
+                        };
+                        assert_eq!(
+                            sim.pf_native_tile(kind, x, y),
+                            expected,
+                            "{kind:?} {terrain:?} road={road} rail={railroad} river={river} {base:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 
