@@ -753,6 +753,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
   `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
   viewer.
+- **Plague: won't do** (Owner, 2026-12-11). Civ III's plague lines
+  (`SUMMARY_PLAGUE`, `PLAGUE_KILL`, `VERBOSE_PLAGUE`) belong to a Conquests
+  scenario-editor option whose effects no source documents, so the game has
+  no plague. The existing disease outbreak (`SUMMARY_DISEASE`) covers the
+  idea.
 - **Refused talks** (Owner, 2026-12-11; `Simulation::request_talks`). When the
   human asks a computer leader for talks from the Foreign Advisor and the
   leader cannot be reached (no contact or embassy, or a `No_Diplomacy`
