@@ -11,7 +11,9 @@
 //! [`turn`] coordinates phase order. [`save`] serializes persistent state and
 //! rebuilds transient caches after loading. Per-player observations and AI
 //! memories are kept distinct from live map state to prevent hidden information
-//! from leaking into presentation or decisions.
+//! from leaking into presentation or decisions: a `Tile` records only which
+//! players know it (`known_by`); each seat's sight and remembered tiles live in
+//! the observed map's `SeatViews` and `ObservedMap`.
 //!
 //! Preserve deterministic ordering and random-stream boundaries when changing
 //! rules: tests and reference fixtures depend on both, and several derived

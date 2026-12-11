@@ -442,10 +442,11 @@ visibility, `rand_below`, observation). That list plus this one is the future pu
 crate is ever cut. Step 5 widened none of these world-write methods beyond `pub(in crate::sim)`.
 That statement covers only the methods the AI calls, not AI code exposed outward: several
 `agents/` methods are plain `pub` so scenarios can call them, among them read-only queries
-(`strategic_priorities`, `ai_gold_reserve`, `ai_funding_decision`) and one cache-writing method,
-`cached_settlement_choice(&mut self)` in `agents/advisors/advisor_production.rs`, which by the
-`Drive` contract belongs on `drive::Drive` (B2 in
-[`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md)).
+(`strategic_priorities`, `ai_gold_reserve`, `ai_funding_decision`). The one cache-writing
+method that was plain `pub`, `cached_settlement_choice(&mut self)` in
+`agents/advisors/advisor_production.rs`, is now `pub(in crate::sim)` and reached by scenarios
+through `drive::Drive` (B2 in
+[`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md), wave 1).
 
 ## Step 3 surface
 
