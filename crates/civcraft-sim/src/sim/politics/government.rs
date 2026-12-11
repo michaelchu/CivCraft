@@ -3,10 +3,7 @@ use crate::sim::CityId;
 pub mod observation;
 
 use crate::sim::Government;
-use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{BARBARIANS, Building, City, EffectKind, Simulation, Tech};
-
-mod advisor;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct GovernmentAdvisorCache {
@@ -174,7 +171,11 @@ impl Simulation {
         target != self.players[owner].government && self.government_requirements_met(owner, target)
     }
 
-    fn government_requirements_met(&self, owner: usize, target: Government) -> bool {
+    pub(in crate::sim) fn government_requirements_met(
+        &self,
+        owner: usize,
+        target: Government,
+    ) -> bool {
         if target.native_record().is_none() {
             return false;
         }
@@ -400,7 +401,7 @@ impl Simulation {
     }
 }
 
-fn rates_after_government_change(rates: [i32; 3], cap: i32) -> [i32; 3] {
+pub(in crate::sim) fn rates_after_government_change(rates: [i32; 3], cap: i32) -> [i32; 3] {
     let [science, tax, luxury] = rates;
     if [science, tax, luxury].into_iter().all(|rate| rate <= cap) {
         return rates;

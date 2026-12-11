@@ -1,10 +1,9 @@
 //! Implements advisor behavior within the government subsystem.
 
-use super::{
-    BARBARIANS, Building, City, EffectKind, Government, GovernmentAdvisorCache, Simulation,
-    SimulationRequirementContext, Tech, observation, rates_after_government_change,
-};
 use crate::sim::CityId;
+use crate::sim::action_rules::SimulationRequirementContext;
+use crate::sim::government::{GovernmentAdvisorCache, observation, rates_after_government_change};
+use crate::sim::{BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech};
 use crate::sim::{Pact, trace};
 #[cfg(test)]
 use crate::sim::{Resource, Terrain};
@@ -44,7 +43,7 @@ impl GovernmentEvaluationFacts {
     }
 }
 
-impl super::Simulation {
+impl Simulation {
     pub(in crate::sim) fn government_available(
         &self,
         owner: usize,
@@ -53,7 +52,11 @@ impl super::Simulation {
         self.government_requirements_met(owner, government)
     }
 
-    pub(super) fn government_player_bonus(&self, owner: usize, government: Government) -> i32 {
+    pub(in crate::sim) fn government_player_bonus(
+        &self,
+        owner: usize,
+        government: Government,
+    ) -> i32 {
         // advdata.c:adv_gov_player_bonus_want values the selected ruleset's
         // player-wide Fanatics and Inspire_Partisans effects. Resolve them
         // through the shared evaluator so their technology and government
@@ -150,7 +153,7 @@ impl super::Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn government_advisor_city_value(&self, city: &City) -> f64 {
+    pub(in crate::sim) fn government_advisor_city_value(&self, city: &City) -> f64 {
         let mut value = 0.0_f32;
         self.government_advisor_add_city_value(city, &mut value);
         f64::from(value)
@@ -222,7 +225,7 @@ impl super::Simulation {
         scores
     }
 
-    pub(super) fn refresh_government_advisor(&mut self, owner: usize) {
+    pub(in crate::sim) fn refresh_government_advisor(&mut self, owner: usize) {
         if self
             .ai
             .memory
@@ -311,7 +314,7 @@ impl super::Simulation {
                 .any(|city| city.owner == owner && city.anarchy >= tolerance)
     }
 
-    pub(super) fn government_goals(
+    pub(in crate::sim) fn government_goals(
         &self,
         owner: usize,
         scores: &[f64],

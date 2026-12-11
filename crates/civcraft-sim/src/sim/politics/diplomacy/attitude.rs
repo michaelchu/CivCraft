@@ -47,7 +47,7 @@ impl Simulation {
         self.ai.memory.diplomatic_intel = cache;
     }
 
-    pub(super) fn diplomatic_intel(&self, owner: usize, other: usize) -> DiplomaticIntel {
+    pub(in crate::sim) fn diplomatic_intel(&self, owner: usize, other: usize) -> DiplomaticIntel {
         self.ai
             .memory
             .diplomatic_intel
@@ -190,7 +190,7 @@ impl Simulation {
         want - fear
     }
 
-    pub(super) fn advance_ai_love(&mut self) {
+    pub(in crate::sim) fn advance_ai_love(&mut self) {
         // dai_diplomacy_begin_new_phase runs before diplomatic actions.
         // Native love is integer [-1000,1000]; UI trust is ten times love.
         let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();

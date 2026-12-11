@@ -1,14 +1,13 @@
 //! The narrow seam between turn processing and the computer players.
 //!
-//! `turn.rs`, `commands.rs` and city production reach the AI only through the
+//! `turn.rs` and `commands.rs` reach the AI only through the
 //! functions below, so the turn-to-AI calls are one list instead of scattered
 //! `self.run_ai_*` and `self.ai.*` accesses (the step 5 boundary in
 //! `docs/SIM_SPLIT_PLAN.md`). Each function does exactly what the call it
 //! replaced did; the call order stays in `turn.rs`, where it is gameplay behavior.
 
-use super::advisors::AiBuildChoice;
 use crate::sim::UnitId;
-use crate::sim::{BARBARIANS, City, Simulation};
+use crate::sim::{BARBARIANS, Simulation};
 use std::collections::HashSet;
 
 /// Shares danger route maps across this turn's advisor passes and previews.
@@ -63,12 +62,6 @@ pub(in crate::sim) fn record_unit_positions(sim: &mut Simulation) {
         sim.ai.previous_naval_positions.contains_key(hunter)
             && sim.ai.previous_naval_positions.contains_key(target)
     });
-}
-
-/// Production advice for a city during city processing, evaluated in place and
-/// restored afterwards (see `ai_build_choice_mut`).
-pub(in crate::sim) fn build_advice(sim: &mut Simulation, city: &City) -> Option<AiBuildChoice> {
-    sim.ai_build_choice_mut(city)
 }
 
 impl Simulation {

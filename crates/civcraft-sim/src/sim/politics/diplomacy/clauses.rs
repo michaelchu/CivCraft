@@ -264,7 +264,11 @@ impl Simulation {
 
     /// A computer player puts the first of these it would sign on the table:
     /// an embargo of an enemy, Mutual Protection, then Right of Passage.
-    pub(super) fn advance_clause_negotiation(&mut self, owner: usize, other: usize) -> bool {
+    pub(in crate::sim) fn advance_clause_negotiation(
+        &mut self,
+        owner: usize,
+        other: usize,
+    ) -> bool {
         let memory = self
             .ai
             .memory

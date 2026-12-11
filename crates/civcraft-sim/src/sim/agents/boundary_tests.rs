@@ -117,11 +117,8 @@ const MUTATING_METHODS: &[&str] = &[
 
 /// Files outside `agents/` that are AI code, relative to `src/sim`.
 const AI_FILES_OUTSIDE_AGENTS: &[&str] = &[
-    "politics/government/advisor.rs",
     "politics/diplomacy/attitude.rs",
     "politics/diplomacy/needs.rs",
-    "politics/diplomacy/trade_policy.rs",
-    "politics/diplomacy/war_planning.rs",
 ];
 
 /// Deliberate direct writes: (file under `src/sim`, text the flagged statement

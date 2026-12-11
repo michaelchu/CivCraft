@@ -2,7 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{City, Simulation, Unit, UnitKind, UnitState, ferries, lifecycle};
+use crate::sim::{City, Simulation, Unit, UnitKind, UnitState, lifecycle};
 
 /// Unit-record edits that computer players make. The step 5 boundary in
 /// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` from writing `units` directly. Each
@@ -128,15 +128,7 @@ impl Simulation {
             let unit = self.units.last().unwrap().clone();
             self.record_visibility_render_scope(&unit, (x, y), (x, y));
         }
-        if Self::is_ai_ferry(kind) {
-            self.ai.memory.ferries.boats.insert(
-                id,
-                ferries::BoatRecord {
-                    owner,
-                    state: ferries::FerryState::Available,
-                },
-            );
-        }
+        self.register_new_ai_ferry(id, owner, kind);
         self.refresh_diplomatic_contact_at(owner, x, y);
         self.wake_neighbor_sentries(id);
         id

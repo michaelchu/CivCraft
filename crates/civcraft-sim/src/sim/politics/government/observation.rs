@@ -52,7 +52,7 @@ impl Simulation {
             .map(|owner| self.observe_government(owner))
             .collect()
     }
-    pub(super) fn observe_government(&self, owner: usize) -> GovernmentSnapshot {
+    pub(in crate::sim) fn observe_government(&self, owner: usize) -> GovernmentSnapshot {
         let player = &self.players[owner];
         let cache = self.ai.memory.government_cache.get(&owner);
         GovernmentSnapshot {

@@ -25,7 +25,7 @@ impl Simulation {
             .collect()
     }
 
-    pub(super) fn pact_transition_allowed(&self, actor: usize, other: usize) -> bool {
+    pub(in crate::sim) fn pact_transition_allowed(&self, actor: usize, other: usize) -> bool {
         actor != other
             && actor < self.players.len()
             && other < self.players.len()

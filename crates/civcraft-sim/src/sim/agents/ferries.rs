@@ -81,6 +81,26 @@ impl FerryRegistry {
 }
 
 impl Simulation {
+    /// Records a newly created transport as an available AI ferry. Unit
+    /// creation calls this at once, so the boat is in the ferry memory before
+    /// anything else that turn can look for one.
+    pub(in crate::sim) fn register_new_ai_ferry(
+        &mut self,
+        id: UnitId,
+        owner: usize,
+        kind: UnitKind,
+    ) {
+        if Self::is_ai_ferry(kind) {
+            self.ai.memory.ferries.boats.insert(
+                id,
+                BoatRecord {
+                    owner,
+                    state: FerryState::Available,
+                },
+            );
+        }
+    }
+
     pub(in crate::sim) fn is_ai_ferry(kind: UnitKind) -> bool {
         // daiunit.c classifies transports by potential non-suicide cargo.
         // These three types represent the supported big-land, small-land,

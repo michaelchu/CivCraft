@@ -5,19 +5,18 @@ use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::notifications::{NotificationCategory, NotificationPriority};
-use crate::sim::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
+use crate::sim::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, trace};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-mod ai;
 mod spread;
 #[cfg(test)]
 mod tests;
 
-fn rules() -> &'static ReligionCatalog {
+pub(in crate::sim) fn rules() -> &'static ReligionCatalog {
     crate::rules::native::religion()
 }
-fn definition(id: u32) -> Option<&'static FaithDefinition> {
+pub(in crate::sim) fn definition(id: u32) -> Option<&'static FaithDefinition> {
     rules().faiths.iter().find(|f| f.id == id)
 }
 
@@ -67,7 +66,7 @@ pub struct Religion {
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(in crate::sim) struct CityFaith {
-    influence: BTreeMap<ReligionId, i32>,
+    pub(in crate::sim) influence: BTreeMap<ReligionId, i32>,
     dominant: Option<ReligionId>,
     announced: BTreeSet<ReligionId>,
 }
@@ -581,7 +580,7 @@ pub struct FoundingOption {
 
 #[cfg(feature = "desktop")]
 impl Simulation {
-    pub fn religion_research_unlocks(tech: Tech) -> Vec<&'static str> {
+    pub fn religion_research_unlocks(tech: crate::sim::Tech) -> Vec<&'static str> {
         rules()
             .faiths
             .iter()

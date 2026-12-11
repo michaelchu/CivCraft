@@ -1,9 +1,10 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::super::{Pact, Tech};
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::diplomacy::war_planning_game;
 use crate::sim::{Building, Government, Production, Terrain, trace};
+use crate::sim::{Pact, Tech};
 
 /// Mirrors Freeciv behavior.
 #[test]
