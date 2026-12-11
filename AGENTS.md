@@ -773,13 +773,13 @@ order.
   definite source, like the in-game Civilopedia, for the values it states.
   Cite the page when using it. Forum posts, wikis and manuals stay
   non-definite.
-- **Continental wonders (pending).** Where a `BLDG` record has
+- **Continental wonders.** Where a `BLDG` record has
   `gain_on_continent`, the wonder acts as that building in every city the
   owner has on the wonder's continent: Pyramids (Granary), Temple of Artemis
   (Temple), Sun Tzu (Barracks), Hoover Dam (Hydro Plant, needs a river),
   Internet (Research Lab). Remove their Freeciv effect rows and the Freeciv
   free advances of the Internet and Newton's College.
-- **Wonder effects from BIQ flags and the Pedia (pending).** Copernicus and
+- **Wonder effects from BIQ flags and the Pedia.** Copernicus and
   Newton double science in their own city (`doublesResearchOutput`). Remove the
   Freeciv science rows of the Great Library, the veteran row of Magellan's,
   the Apollo map reveal and the United Nations rows. Adam Smith's pays upkeep
@@ -840,15 +840,15 @@ order.
   loss is written off to a treasury of zero (`treasury_writeoff` event), so no
   negative balance carries over. The Granary's "has Granary" test is
   `Simulation::city_has_granary`; a city's food box is `city_growth_box`.
-- **Technologies (pending).** Capturing a city grants no technology. The human
+- **Technologies.** Capturing a city grants no technology. The human
   chooses Philosophy's free advance among the era's available advances; the
-  AI keeps its own choice.
-- **Barbarians (pending).** Village barbarians have no onset turn. Uprisings
+  AI keeps its own choice. The simulation side is done; the client popup is not yet, so a human gets an automatic pick on the next research turn.
+- **Barbarians.** Village barbarians have no onset turn. Uprisings
   and the village outcome table stay Freeciv.
-- **Map size buckets (pending).** The tech rate (`WSIZ` `tech_rate`) and the
+- **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
   cultural victory target follow the world-size record closest to the actual
   tile count instead of the current area bucket.
-- **Future tech cost.** Use `RULE` `future_tech_cost` (400), not 300 (pending).
+- **Future tech cost.** Use `RULE` `future_tech_cost` (400), not 300.
 - **Golden Ages (pending).** Not implemented. Spec:
   `docs/superpowers/specs/2026-12-11-golden-age-design.md`. Duration 20 from
   `RULE` `golden_age_duration` (definite); the rest is community-sourced. Owner
