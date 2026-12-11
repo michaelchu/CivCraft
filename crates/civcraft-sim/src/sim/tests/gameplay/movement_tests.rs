@@ -353,7 +353,8 @@ impl Simulation {
         let boat = self.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Galley, home.0, home.1);
         let river = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(6)
             && self.movement_cost_for(&chariot, dest.0, dest.1) == Some(12)
-            && self.movement_cost_for(&boat, dest.0, dest.1) == Some(6);
+            // Ships never sail rivers (owner decision, Civ III).
+            && self.movement_cost_for(&boat, dest.0, dest.1).is_none();
         self.players[HUMAN].known.push(super::Tech::ENGINEERING);
         for p in [home, dest] {
             self.tile_mut(p.0, p.1).railroad = true;

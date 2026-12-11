@@ -23,7 +23,9 @@ impl Simulation {
     /// Freeciv `can_city_build_unit_direct`'s inland check,
     /// `is_native_near_tile`: a ship has access to `city` when the city tile
     /// or one of its eight neighbors is native to the ship's movement class
-    /// (the cached movement nativity). Non-naval kinds keep the port test.
+    /// (the cached movement nativity). Ships are native only to water (owner
+    /// decision: no class sails rivers), and water terrains are NoCities, so
+    /// this is "the city touches water". Non-naval kinds keep the port test.
     pub(in crate::sim) fn naval_city_access(&self, city: &City, kind: UnitKind) -> bool {
         if !kind.is_naval() {
             return self.is_port(city);

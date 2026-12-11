@@ -104,8 +104,8 @@ fn charge_selection_obeys_role_speed_native_classes_and_defense_delta() {
         UnitKind::Settler
     ));
     assert!(
-        !Simulation::guard_can_follow(UnitKind::AegisCruiser, UnitKind::Galley),
-        "Trireme's River-native extra is not native to Sea"
+        Simulation::guard_can_follow(UnitKind::AegisCruiser, UnitKind::Galley),
+        "no ship class is River-native, so Sea covers Trireme"
     );
     assert!(Simulation::guard_can_follow(
         UnitKind::AegisCruiser,

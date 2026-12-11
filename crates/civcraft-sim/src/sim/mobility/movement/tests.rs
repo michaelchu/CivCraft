@@ -2398,9 +2398,6 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
 
 #[test]
 fn naval_city_access_follows_the_ship_movement_class() {
-    use crate::sim::movement_rules::MovementRules;
-    use crate::sim::unit_catalog::UnitClass;
-
     let (x, y) = (10, 24);
     let neighbor = (x + 1, y);
     let naval: Vec<UnitKind> = UnitKind::all().filter(|kind| kind.is_naval()).collect();
@@ -2428,27 +2425,92 @@ fn naval_city_access_follows_the_ship_movement_class() {
         game.tile_mut(x, y).river = city_river;
         game.create_city(HUMAN, x, y);
         let city = game.cities.last().unwrap().clone();
-        let water = terrain.is_water();
-        let river = city_river || neighbor_river;
+        // Every ship class is native to every water terrain and to nothing
+        // on land, rivers included (owner decision, Civ III): access is the
+        // port test for every naval kind.
         for &kind in &naval {
             let access = game.naval_city_access(&city, kind);
-            match MovementRules::campaign_unit_class(kind) {
-                // Sea-class ships are native to every water terrain and to
-                // nothing on land: the same answer as the port test.
-                UnitClass::Sea => {
-                    assert_eq!(access, water, "{label}: {kind:?}");
-                    assert_eq!(access, game.is_port(&city), "{label}: {kind:?}");
-                }
-                // Trireme-class ships are also native to rivers.
-                UnitClass::Trireme => assert_eq!(access, water || river, "{label}: {kind:?}"),
-                class => panic!("{kind:?} is naval but has class {class:?}"),
-            }
+            assert_eq!(access, terrain.is_water(), "{label}: {kind:?}");
+            assert_eq!(access, game.is_port(&city), "{label}: {kind:?}");
         }
-        // Non-naval kinds keep the port test.
         assert_eq!(
             game.naval_city_access(&city, UnitKind::Warrior),
             game.is_port(&city),
             "{label}"
         );
+    }
+}
+
+/// Owner decision (Civ III): ships never sail rivers, so a river-only inland
+/// city cannot build a Galley or Caravel, while a coastal city can.
+#[test]
+fn river_only_inland_cities_cannot_build_ships() {
+    // The Caravel obsoletes the Galley, so each kind gets only its own tech.
+    for (kind, tech) in [
+        (UnitKind::Galley, Tech::MAP_MAKING),
+        (UnitKind::Caravel, Tech::ASTRONOMY),
+    ] {
+        for coastal in [false, true] {
+            let mut game = Simulation::new(crate::test_support::seeded_map());
+            game.units.clear();
+            game.cities.clear();
+            game.flatten_terrain(Terrain::Grassland);
+            for tile in &mut game.tiles {
+                tile.river = false;
+            }
+            let (x, y) = (10, 24);
+            game.tile_mut(x, y).river = true;
+            for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
+                game.tile_mut(nx, ny).river = true;
+            }
+            if coastal {
+                game.tile_mut(x + 1, y).terrain = Terrain::Coast;
+                game.tile_mut(x + 1, y).river = false;
+            }
+            game.create_city(HUMAN, x, y);
+            let id = game.cities.last().unwrap().id;
+            game.players[HUMAN].known.push(tech);
+            assert_eq!(
+                game.apply(Command::Produce(id, Production::Unit(kind))),
+                coastal,
+                "coastal={coastal}: {kind:?}"
+            );
+        }
+    }
+}
+
+/// Owner decision (Civ III): no ship class is native to a river, so a ship
+/// can neither step nor path onto a river land tile.
+#[test]
+fn ships_cannot_enter_or_path_onto_river_land() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    prepare_zoc_test_map(&mut game);
+    let (sx, sy) = (10, 24);
+    let land = offset_native_by_map(sx, sy, 1, 0);
+    let beyond = offset_native_by_map(sx, sy, 2, 0);
+    game.tile_mut(sx, sy).terrain = Terrain::Coast;
+    for (x, y) in [land, beyond] {
+        game.tile_mut(x, y).river = true;
+    }
+    for kind in UnitKind::all().filter(|kind| kind.is_naval()) {
+        assert!(
+            !game.pf_movement_native_tile(kind, land.0, land.1),
+            "{kind:?}"
+        );
+        let ship = game.spawn_unit(HUMAN, kind, sx, sy);
+        assert!(
+            game.path_to(ship, beyond.0, beyond.1).is_empty(),
+            "{kind:?}"
+        );
+        assert!(
+            !game.apply(Command::move_by_offset(&game, ship, 1, 0)),
+            "{kind:?}"
+        );
+        assert_eq!(
+            game.unit_by_id(ship).map(|unit| (unit.x, unit.y)),
+            Some((sx, sy)),
+            "{kind:?}"
+        );
+        game.units.clear();
     }
 }
