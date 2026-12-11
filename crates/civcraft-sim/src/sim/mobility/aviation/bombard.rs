@@ -246,7 +246,7 @@ impl Simulation {
     /// tiles its nation knows, whichever slot it holds (AD-6).
     fn bombard_target_in_view(&self, owner: usize, x: i32, y: i32) -> bool {
         if self.is_interactive_viewer(owner) {
-            self.human_sees_at(x, y)
+            self.seat_sees_at(owner, x, y)
         } else {
             self.tile(x, y).known_by[owner]
         }

@@ -293,28 +293,28 @@ impl Simulation {
         // a city. Ordinary movement still observes stealth/cargo visibility.
         let observable = match &event {
             VisualEvent::Celebration { .. } => true,
-            VisualEvent::Eruption { x, y } => self.human_sees_at(*x, *y),
+            VisualEvent::Eruption { x, y } => self.viewer_sees_at(*x, *y),
             VisualEvent::Move { unit, to, .. } => {
                 let mut observed = unit.clone();
                 (observed.x, observed.y) = *to;
                 observed.transport = None;
-                self.is_viewer(unit.owner) || self.unit_visible_to_human(&observed)
+                self.is_viewer(unit.owner) || self.unit_visible_to_viewer(&observed)
             }
             VisualEvent::Capture { unit } | VisualEvent::FoundCity { unit } => {
-                self.is_viewer(unit.owner) || self.unit_visible_to_human(unit)
+                self.is_viewer(unit.owner) || self.unit_visible_to_viewer(unit)
             }
             VisualEvent::WorkStarted { unit, .. }
             | VisualEvent::Fortify { unit }
             | VisualEvent::EnterHut { unit } => {
-                self.is_viewer(unit.owner) || self.unit_visible_to_human(unit)
+                self.is_viewer(unit.owner) || self.unit_visible_to_viewer(unit)
             }
             VisualEvent::Combat(combat) => {
                 let attacker = &combat.attacker;
                 let defender = &combat.defender;
                 self.is_viewer(attacker.owner)
                     || self.is_viewer(defender.owner)
-                    || (self.unit_visible_to_human(attacker)
-                        && self.unit_visible_to_human(defender))
+                    || (self.unit_visible_to_viewer(attacker)
+                        && self.unit_visible_to_viewer(defender))
             }
             VisualEvent::Shot(shot) => {
                 let (x, y) = shot.target;
@@ -324,11 +324,11 @@ impl Simulation {
                         .as_ref()
                         .is_some_and(|city| self.is_viewer(city.owner))
                     || self.tile(x, y).owner == Some(self.viewer())
-                    || (self.human_sees_at(x, y) && self.unit_visible_to_human(&shot.attacker))
+                    || (self.viewer_sees_at(x, y) && self.unit_visible_to_viewer(&shot.attacker))
             }
             VisualEvent::AirMission(mission) => {
-                let target_visible = self.human_sees_at(mission.to.0, mission.to.1);
-                let origin_visible = self.human_sees_at(mission.from.0, mission.from.1);
+                let target_visible = self.viewer_sees_at(mission.to.0, mission.to.1);
+                let origin_visible = self.viewer_sees_at(mission.from.0, mission.from.1);
                 let human_involved = self.is_viewer(mission.aircraft.owner)
                     || self
                         .city_at(mission.to.0, mission.to.1)
@@ -578,7 +578,7 @@ mod tests {
         let road_tile = (11, 20);
         for (x, y) in [base, alt_base, target, road_tile] {
             sim.tile_mut(x, y).terrain = Terrain::Grassland;
-            sim.set_human_view_at(x, y, true, true);
+            sim.set_viewer_view_at(x, y, true, true);
         }
         sim.tile_mut(road_tile.0, road_tile.1).road = true;
         sim.create_city(HUMAN, base.0, base.1);
@@ -706,7 +706,7 @@ mod tests {
         sim.units.retain(|u| u.id != mobile_sam);
         let cap_base = (15, 20);
         sim.tile_mut(cap_base.0, cap_base.1).terrain = Terrain::Grassland;
-        sim.set_human_visible_at(cap_base.0, cap_base.1, true);
+        sim.set_viewer_visible_at(cap_base.0, cap_base.1, true);
         sim.create_city(1, cap_base.0, cap_base.1);
         let cap_fighter = sim.spawn_unit(1, UnitKind::JetFighter, cap_base.0, cap_base.1);
         assert!(sim.start_air_superiority(cap_fighter));

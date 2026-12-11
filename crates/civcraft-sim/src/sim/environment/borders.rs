@@ -3,7 +3,7 @@
 use crate::sim::CityId;
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::culture::city_culture_border_radius;
-use crate::sim::{City, EffectKind, HUMAN, MapWrap, Simulation};
+use crate::sim::{City, EffectKind, MapWrap, Simulation};
 
 #[cfg(test)]
 mod tests;
@@ -106,20 +106,33 @@ impl Simulation {
         Some((radius, tiles))
     }
 
+    #[cfg(test)]
     pub(crate) fn displayed_tile_owner(&self, x: i32, y: i32) -> Option<usize> {
-        if self.human_sees_at(x, y) {
+        self.displayed_tile_owner_for(self.viewer(), x, y)
+    }
+
+    /// The border owner `seat` is shown here: live under its current sight,
+    /// else the owner it last saw, and none for a tile it never saw.
+    pub(in crate::sim) fn displayed_tile_owner_for(
+        &self,
+        seat: usize,
+        x: i32,
+        y: i32,
+    ) -> Option<usize> {
+        if self.seat_sees_at(seat, x, y) {
             self.tile(x, y).owner
-        } else if self.human_has_seen_at(x, y) {
-            self.human_last_seen_owner_at(x, y)
+        } else if self.seat_has_seen(seat, self.map_wrap.index(x, y)) {
+            self.seat_last_seen_owner_at(seat, x, y)
         } else {
             None
         }
     }
 
     pub(in crate::sim) fn remember_visible_borders(&mut self) {
+        let viewer = self.viewer();
         for index in 0..self.tiles.len() {
-            if self.human_sees(index) {
-                self.remember_human_owner(index);
+            if self.seat_sees(viewer, index) {
+                self.remember_seat_owner(viewer, index);
             }
         }
     }
@@ -224,6 +237,7 @@ impl Simulation {
         let recipients: Vec<_> = (0..self.players.len())
             .map(|owner| self.diplomacy.vision_recipients(owner))
             .collect();
+        let presented = self.viewer();
         let mut discovered: Option<Vec<Vec<bool>>> = None;
         let player_count = self.players.len();
         let tile_count = self.tiles.len();
@@ -234,17 +248,15 @@ impl Simulation {
             tile.owner = claim.map(|claim| claim.owner);
             if let Some(claim) = claim {
                 // A claim reveals its terrain to the owner and allies.
-                for &viewer in &recipients[claim.owner] {
-                    if !self.tiles[tile_index].known_by[viewer]
-                        || (viewer == HUMAN && !self.human_has_seen(tile_index))
-                    {
+                for &recipient in &recipients[claim.owner] {
+                    if !self.tiles[tile_index].known_by[recipient] {
                         let grid = discovered
                             .get_or_insert_with(|| vec![vec![false; tile_count]; player_count]);
-                        grid[viewer][tile_index] = true;
+                        grid[recipient][tile_index] = true;
                     }
-                    self.mark_known(tile_index, viewer);
-                    if viewer == HUMAN {
-                        self.remember_human_owner(tile_index);
+                    self.mark_known(tile_index, recipient);
+                    if recipient == presented {
+                        self.remember_seat_owner(recipient, tile_index);
                     }
                 }
             }

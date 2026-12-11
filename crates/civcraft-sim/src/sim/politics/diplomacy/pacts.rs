@@ -1,6 +1,6 @@
 //! Treaty and pact state transitions.
 
-use super::{BARBARIANS, DiplomaticMemory, HUMAN, Pact, Relation, Simulation, TreatyOffer};
+use super::{BARBARIANS, DiplomaticMemory, Pact, Relation, Simulation, TreatyOffer};
 use crate::sim::{lifecycle, movement_rules};
 
 impl crate::sim::diplomacy::DiplomacyState {
@@ -157,7 +157,7 @@ impl Simulation {
         if !self.can_negotiate(other) {
             return false;
         }
-        if let Some(reason) = self.pact_refusal(other, HUMAN, proposed) {
+        if let Some(reason) = self.pact_refusal(other, self.viewer(), proposed) {
             self.add_event(format!("{} declined. {reason}", self.players[other].name));
             return false;
         }
@@ -165,7 +165,7 @@ impl Simulation {
             pact: Some(proposed),
             ..TreatyOffer::default()
         };
-        if !self.execute_offer(HUMAN, other, &offer) {
+        if !self.execute_offer(self.viewer(), other, &offer) {
             self.add_event(format!(
                 "{} requires compensation for that treaty.",
                 self.players[other].name
@@ -467,6 +467,7 @@ impl Simulation {
 mod religion_tests {
     use super::super::Tech;
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::{FaithPolicy, fixtures::WorldBuilder};
     #[test]
     fn religion_changes_treaty_valuation_without_changing_existing_pacts() {

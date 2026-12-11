@@ -182,7 +182,7 @@ impl Simulation {
                 can_airlift: self.can_airlift(unit, city),
                 can_join: self.can_join_city(unit, city),
                 can_complete_production: self.can_complete_production(unit, city)
-                    && self.human_sees_at(city.x, city.y),
+                    && self.viewer_sees_at(city.x, city.y),
             })
             .collect();
         let upgrade = self

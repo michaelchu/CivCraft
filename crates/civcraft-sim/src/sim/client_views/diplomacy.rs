@@ -1,7 +1,7 @@
 //! Diplomacy, treaty, and city deal projections.
 
 use super::super::diplomacy::Concessions;
-use super::super::{CityId, HUMAN, Simulation, UnitId, UnitKind};
+use super::super::{CityId, Simulation, UnitId, UnitKind};
 use super::{Pact, Resource, Tech, TreatyOffer};
 
 pub struct DiplomacyRivalView {
@@ -136,13 +136,17 @@ impl Simulation {
             return None;
         }
         let leader = self.players.get(owner)?;
-        let pact = self.pact(HUMAN, owner);
+        let pact = self.pact(self.viewer(), owner);
         let ai_offer = self.treaty_offer(owner);
-        let next_pact = self.next_pact(HUMAN, owner);
+        let next_pact = self.next_pact(self.viewer(), owner);
         let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
-        let connected = self.capitals_connected(HUMAN, owner);
-        let sides = [HUMAN, owner].map(|side| {
-            let other = if self.is_viewer(side) { owner } else { HUMAN };
+        let connected = self.capitals_connected(self.viewer(), owner);
+        let sides = [self.viewer(), owner].map(|side| {
+            let other = if self.is_viewer(side) {
+                owner
+            } else {
+                self.viewer()
+            };
             let spares = self
                 .capital_of(side)
                 .filter(|_| connected)
@@ -205,7 +209,7 @@ impl Simulation {
             ai_offer,
             pact,
             next_pact,
-            allied: self.allied(HUMAN, owner),
+            allied: self.allied(self.viewer(), owner),
             offer,
             sides,
             vassal_offer: self.vassal_offer_view(owner),
@@ -213,18 +217,19 @@ impl Simulation {
             leader_name: leader.leader_name(),
             civ_name: leader.name.clone(),
             attitude: self.attitude_toward_human(owner),
-            can_cancel_pact: pact != Pact::War && !self.diplomacy.same_vassal_group(HUMAN, owner),
-            can_release: self.vassal_master(owner) == Some(HUMAN),
+            can_cancel_pact: pact != Pact::War
+                && !self.diplomacy.same_vassal_group(self.viewer(), owner),
+            can_release: self.vassal_master(owner) == Some(self.viewer()),
             can_protect: {
                 let terms = Concessions::default().set_protection(true);
-                [(HUMAN, owner), (owner, HUMAN)]
+                [(self.viewer(), owner), (owner, self.viewer())]
                     .iter()
                     .all(|&(a, b)| self.relational_terms_valid(a, b, &terms, pact))
             },
             alliance_targets: (0..self.players.len())
                 .filter(|&target| {
                     let terms = Concessions::default().add_alliance(target);
-                    [(HUMAN, owner), (owner, HUMAN)]
+                    [(self.viewer(), owner), (owner, self.viewer())]
                         .iter()
                         .all(|&(a, b)| self.relational_terms_valid(a, b, &terms, pact))
                 })
@@ -237,9 +242,9 @@ impl Simulation {
                 .collect(),
             deals: self.deal_views(owner),
             them: self.nation(owner),
-            us: self.nation(HUMAN),
+            us: self.nation(self.viewer()),
             power: self.relative_power(owner),
-            distrusts_us: self.promise_distrusted(owner, HUMAN),
+            distrusts_us: self.promise_distrusted(owner, self.viewer()),
             turn: self.turn,
             era_index: self.research_era(owner).index(),
         })
@@ -270,7 +275,7 @@ impl Simulation {
                 })
                 .sum()
         };
-        let (theirs, ours) = (army(owner), army(HUMAN));
+        let (theirs, ours) = (army(owner), army(self.viewer()));
         if theirs * 3 < ours * 2 {
             0
         } else if theirs * 2 > ours * 3 {
@@ -285,13 +290,15 @@ impl Simulation {
         let love = self
             .diplomacy
             .relations
-            .get(&Self::relation_key(HUMAN, owner))
-            .map_or(0, |relation| relation.trust[1] / 10);
+            .get(&Self::relation_key(self.viewer(), owner))
+            .map_or(0, |relation| {
+                relation.trust[usize::from(owner > self.viewer())] / 10
+            });
         Attitude::from_love(love)
     }
 
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
-        self.deals_between(HUMAN, owner)
+        self.deals_between(self.viewer(), owner)
             .map(|deal| {
                 let [ours, theirs] = [0, 1].map(|side| {
                     let mut items: Vec<DealItem> = deal.resources[side]
@@ -328,12 +335,15 @@ impl Simulation {
     }
 
     pub fn has_diplomacy_rivals(&self) -> bool {
-        (1..self.players.len())
-            .any(|owner| self.can_negotiate(owner) || self.treaty_offer(owner).is_some())
+        (0..self.players.len()).any(|owner| {
+            !self.is_viewer(owner)
+                && (self.can_negotiate(owner) || self.treaty_offer(owner).is_some())
+        })
     }
 
     pub fn diplomacy_overview_view(&self) -> Vec<DiplomacyRivalView> {
-        (1..self.players.len())
+        (0..self.players.len())
+            .filter(|&owner| !self.is_viewer(owner))
             .filter_map(|owner| {
                 let can_negotiate = self.can_negotiate(owner);
                 let treaty_offer = self.treaty_offer(owner);
@@ -342,7 +352,7 @@ impl Simulation {
                 }
                 Some(DiplomacyRivalView {
                     owner,
-                    has_embassy: self.has_embassy(HUMAN, owner),
+                    has_embassy: self.has_embassy(self.viewer(), owner),
                     vassal_status: self.vassal_status(owner),
                     treaty_offer,
                 })

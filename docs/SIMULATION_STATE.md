@@ -82,6 +82,21 @@ choose which tiles to mark, and the existing callers retain their flush timing.
 Cloning copies pending work independently. Saving omits the batching state and
 preserves remembered knowledge; loading starts with no deferral or pending work.
 
+## Viewer seat and seat views
+
+`Simulation.viewer` is the seat the client presents and commands (AD-6). It is
+saved, a new campaign starts at `HUMAN`, and `viewer()` / `is_viewer` read it.
+`set_viewer` moves it to another campaign seat. `observed_map::SeatViews`
+(`seat_view.rs`) holds each seat's view by tile index: current sight, stealth
+detection and the border owner last seen (AD-8). Only the viewer holds live
+sight. The visibility refresh grants it to the viewer alone, and `set_viewer`
+drops every seat's sight and refreshes. A seat presented for the first time
+takes its remembered border owners from its observed-map snapshots. Remembered
+owners are kept per seat, so they survive a change of viewer. Both fields are
+saved. Load does not recompute sight, and it rejects a viewer that is not a
+campaign civilization or a view keyed by a non-player. "Seen" is not stored:
+it is `known_by[seat]`.
+
 ## Observation colors
 
 `map_palette` provides graphics-independent RGB values for terrain and nations.

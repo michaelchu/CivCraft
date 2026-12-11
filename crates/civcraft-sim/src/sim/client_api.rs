@@ -288,10 +288,24 @@ impl ClientSimulation {
         }
     }
 
+    /// The seat this client presents and commands (AD-6). A new campaign
+    /// presents `HUMAN`; a loaded one presents the seat it was saved with.
+    pub fn viewer(&self) -> usize {
+        self.simulation.viewer()
+    }
+
+    /// Present and command another campaign seat, recomputing live sight for
+    /// it. Returns false, changing nothing, for a seat that is not a campaign
+    /// civilization.
+    pub fn set_viewer(&mut self, seat: usize) -> bool {
+        self.invalidate_views();
+        self.simulation.set_viewer(seat)
+    }
+
     pub fn is_human_unit(&self, id: UnitId) -> bool {
         self.simulation
             .unit(id)
-            .is_some_and(|unit| unit.owner == super::HUMAN)
+            .is_some_and(|unit| self.simulation.is_viewer(unit.owner))
     }
 
     pub fn unit_kind_view(&self, id: UnitId) -> Option<super::UnitKind> {
@@ -866,7 +880,7 @@ mod cache_tests {
         let mut client = ClientSimulation::new(crate::test_support::seeded_map());
         assert_render_tiles_match(&client);
         let hidden = (0..client.simulation.tiles.len())
-            .filter(|&index| !client.simulation.human_has_seen(index))
+            .filter(|&index| !client.simulation.viewer_has_seen(index))
             .count();
         assert!(hidden > 0);
         client.review_fixture().reveal_all_tiles();
@@ -989,10 +1003,10 @@ mod cache_tests {
             tile.road = false;
             tile.railroad = false;
         }
-        simulation.set_human_view_everywhere(true, true);
+        simulation.set_viewer_view_everywhere(true, true);
         let id =
             simulation.spawn_unit(super::super::HUMAN, super::super::UnitKind::Warrior, 10, 24);
-        simulation.remember_visible_human_tiles();
+        simulation.remember_visible_viewer_tiles();
         let mut client = ClientSimulation::from_simulation(simulation);
         let original = client.goto_preview_view(id, 12, 24).unwrap();
         assert!(Rc::ptr_eq(
@@ -1045,6 +1059,28 @@ mod cache_tests {
         assert_eq!(calls.get(), 1);
         assert!(cached_projection(&cache, 2, build).is_none());
         assert_eq!(calls.get(), 2);
+    }
+
+    /// The facade presents the stored viewer seat and can move it (AD-6).
+    #[test]
+    fn the_client_presents_and_commands_the_stored_viewer() {
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
+        assert_eq!(client.viewer(), super::super::HUMAN);
+        let theirs = client
+            .simulation
+            .units
+            .iter()
+            .find(|unit| unit.owner == 1)
+            .unwrap()
+            .unit_id();
+        assert!(!client.is_human_unit(theirs));
+        assert!(!client.set_viewer(super::super::BARBARIANS));
+        let revision = client.view_revision();
+        assert!(client.set_viewer(1));
+        assert_ne!(client.view_revision(), revision);
+        assert_eq!(client.viewer(), 1);
+        assert!(client.is_human_unit(theirs));
+        assert!(client.unit_action_view(theirs).is_some());
     }
 
     #[test]

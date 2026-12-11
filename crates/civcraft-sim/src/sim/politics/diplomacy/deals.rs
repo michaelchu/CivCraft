@@ -1,5 +1,5 @@
 //! Civ III deals that keep flowing: gold and resources per turn.
-use super::{BARBARIANS, Concessions, HUMAN, Pact, Resource, Simulation, Tech, TreatyOffer};
+use super::{BARBARIANS, Concessions, Pact, Resource, Simulation, Tech, TreatyOffer};
 use crate::sim::{Building, City, UnitKind};
 
 /// A deal cannot be cancelled before it has run this long.
@@ -727,10 +727,10 @@ impl Simulation {
                 Some(terms) => {
                     offer.pact.is_none()
                         && offer.terms == [Concessions::default(), Concessions::default()]
-                        && self.plan_vassalage(HUMAN, other, terms).is_ok()
-                        && self.ai_accepts_vassalage(HUMAN, other, terms)
+                        && self.plan_vassalage(self.viewer(), other, terms).is_ok()
+                        && self.ai_accepts_vassalage(self.viewer(), other, terms)
                 }
-                None => self.accepted_gifts(HUMAN, other, offer).is_some(),
+                None => self.accepted_gifts(self.viewer(), other, offer).is_some(),
             }
     }
 
@@ -754,17 +754,17 @@ impl Simulation {
         if offer.vassalage.is_some() || !self.computer_answers_for(other) {
             return None;
         }
-        offer.terms[0].gold = self.players[HUMAN].gold.max(0);
+        offer.terms[0].gold = self.players[self.viewer()].gold.max(0);
         let mut accepted = self.would_accept(other, &offer);
         // Someone who broke a deal can only pay once.
-        if !accepted && !self.promise_distrusted(other, HUMAN) {
-            let income = self.diplomacy.spare_income(HUMAN);
+        if !accepted && !self.promise_distrusted(other, self.viewer()) {
+            let income = self.diplomacy.spare_income(self.viewer());
             if income > offer.terms[0].gold_per_turn && self.capital_of(other).is_some() {
                 offer.terms[0].gold_per_turn = income;
                 accepted = self.would_accept(other, &offer);
             }
-            if self.capitals_connected(HUMAN, other) {
-                for resource in self.wanted_spares(HUMAN, other) {
+            if self.capitals_connected(self.viewer(), other) {
+                for resource in self.wanted_spares(self.viewer(), other) {
                     if accepted {
                         break;
                     }
@@ -773,7 +773,7 @@ impl Simulation {
                 }
             }
         }
-        for tech in self.treaty_trade_technologies(HUMAN, other) {
+        for tech in self.treaty_trade_technologies(self.viewer(), other) {
             if accepted {
                 break;
             }

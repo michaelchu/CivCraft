@@ -55,7 +55,7 @@ impl Simulation {
                     if self.rand_below(100) < WARNING_PERCENT {
                         let turns = WARNING_TURNS + self.rand_below(2);
                         self.volcanoes.smoking.insert((x, y), turns);
-                        if self.human_sees_at(x, y) {
+                        if self.viewer_sees_at(x, y) {
                             self.add_event("A volcano has begun to smoke.".to_owned());
                         }
                     } else {
@@ -106,7 +106,7 @@ impl Simulation {
         if !units.is_empty() {
             self.remove_units_with_cargo_because(units, lifecycle::UnitRemoval::Eruption);
         }
-        if human_struck || self.human_sees_at(x, y) {
+        if human_struck || self.viewer_sees_at(x, y) {
             self.add_event("A volcano has erupted!".to_owned());
         }
         self.publish_visual_event(VisualEvent::Eruption { x, y });

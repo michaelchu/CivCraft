@@ -166,7 +166,7 @@ impl Simulation {
         // Compare the same corridor without an enemy occupying its origin.
         self.units.retain(|unit| unit.id != enemy);
         let friendly_roads = self
-            .search_route(&friendly, city.0, city.1, false, i32::MAX)
+            .search_route(&friendly, city.0, city.1, None, i32::MAX)
             .is_some_and(|(_, cost)| cost / self.unit_move_rate(&friendly) == 0);
         assert!(rough);
         assert!(open);

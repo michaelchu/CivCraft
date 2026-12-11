@@ -106,7 +106,7 @@ impl ReviewFixture<'_> {
             for x in 0..sim.map_wrap.width() {
                 let known = sim.map_wrap.step_distance(x, y, 21, 25) <= 7;
                 sim.tile_mut(x, y).known_by.set(HUMAN, known);
-                sim.set_human_view_at(x, y, known, known && y <= 26);
+                sim.set_viewer_view_at(x, y, known, known && y <= 26);
             }
         }
         ReviewFixture::new(sim).record_knowledge();
@@ -190,7 +190,7 @@ impl ReviewFixture<'_> {
                 tile.hut = false;
                 tile.base = None;
                 tile.owner = None;
-                sim.set_human_view_at(x, y, true, true);
+                sim.set_viewer_view_at(x, y, true, true);
             }
         }
         for (i, (hp, veteran, state, work)) in [

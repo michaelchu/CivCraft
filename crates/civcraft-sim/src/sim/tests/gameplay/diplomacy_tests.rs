@@ -12,13 +12,13 @@ impl Simulation {
         self.units.clear();
         self.tile_mut(x, y).terrain = Terrain::Ocean;
         self.refresh_visibility();
-        self.set_human_seen_at(x, y, false);
+        self.set_viewer_seen_at(x, y, false);
         self.tile_mut(x, y).known_by.set(HUMAN, false);
         self.transfer_treaty_map(1, HUMAN, TreatyMap::Sea);
-        assert!(self.human_has_seen_at(x, y));
-        assert!(!self.human_sees_at(x, y));
+        assert!(self.viewer_has_seen_at(x, y));
+        assert!(!self.viewer_sees_at(x, y));
         assert!(
-            self.observed_route_tile(x, y)
+            self.observed_route_tile(HUMAN, x, y)
                 .is_some_and(|tile| tile.terrain == Terrain::Sea)
         );
     }

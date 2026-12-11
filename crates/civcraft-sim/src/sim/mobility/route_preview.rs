@@ -28,7 +28,8 @@ impl Simulation {
             .units
             .iter()
             .find(|unit| unit.id == unit_id && self.is_viewer(unit.owner))?;
-        let (path, _) = self.search_grid_route(unit, tx, ty, true, i32::MAX)?;
+        let viewer = self.viewer();
+        let (path, _) = self.search_grid_route(unit, tx, ty, Some(viewer), i32::MAX)?;
         let allowance = self.unit_move_rate(unit).max(1);
         let profile = self.step_movement_profile(unit.kind);
         let mut actor = unit.clone();
@@ -49,14 +50,14 @@ impl Simulation {
             let Some((x, y)) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
                 continue;
             };
-            let remembered = self.observed_route_tile(x, y);
+            let remembered = self.observed_route_tile(viewer, x, y);
             // Match search_route's sole non-native destination exception:
             // boarding a visible allied transport on the final tile.
             let cost = self
-                .observed_move_cost_with_profile(&actor, x, y, remembered, &profile)
+                .observed_move_cost_with_profile(viewer, &actor, x, y, remembered, &profile)
                 .or_else(|| {
                     ((x, y) == (tx.rem_euclid(self.map_wrap.width()), ty)
-                        && self.human_sees_at(x, y))
+                        && self.seat_sees_at(viewer, x, y))
                     .then(|| self.terminal_boarding_cost(unit, &actor, x, y, &profile))
                     .flatten()
                 })?;
@@ -92,10 +93,10 @@ mod tests {
             tile.base = None;
             tile.owner = None;
         }
-        sim.set_human_view_everywhere(true, true);
-        sim.clear_human_last_seen_owners();
+        sim.set_viewer_view_everywhere(true, true);
+        sim.clear_viewer_last_seen_owners();
         let id = sim.spawn_unit(HUMAN, kind, 10, 24);
-        sim.remember_visible_human_tiles();
+        sim.remember_visible_viewer_tiles();
         (sim, id)
     }
 
@@ -104,7 +105,7 @@ mod tests {
         let (mut sim, id) = fixture(UnitKind::Warrior);
         let target = offset_native_by_map(10, 24, 3, 0);
         let unit = sim.units[0].clone();
-        let path = sim.plan_route(&unit, target.0, target.1, true);
+        let path = sim.plan_route(&unit, target.0, target.1, Some(sim.viewer()));
         let preview = sim.preview_goto(id, target.0, target.1).unwrap();
         assert_eq!(preview.points.len(), path.len() + 1);
         assert_eq!(
@@ -155,7 +156,7 @@ mod tests {
             tile.railroad = true;
         }
         for index in 0..sim.tiles.len() {
-            sim.set_human_visible(index, false);
+            sim.set_viewer_visible(index, false);
         }
         // The actor's tile is observed in actual games; preserve it here too.
         sim.tile_mut(10, 24).terrain = Terrain::Grassland;
@@ -288,7 +289,7 @@ mod tests {
                 tile.road = true;
                 tile.railroad = true;
             }
-            sim.remember_visible_human_tiles();
+            sim.remember_visible_viewer_tiles();
             sim.remember_render_map(&[vec![true; sim.tiles.len()]]);
             let before = sim.preview_goto(id, target.0, target.1).unwrap();
             for tile in &mut sim.tiles {
@@ -298,11 +299,11 @@ mod tests {
                 tile.railroad = false;
             }
             for index in 0..sim.tiles.len() {
-                sim.set_human_visible(index, false);
+                sim.set_viewer_visible(index, false);
             }
             // The actor remains visible: hidden mutations affect only the
             // upcoming path, not the actor's current movement allowance.
-            sim.set_human_visible_at(10, 24, true);
+            sim.set_viewer_visible_at(10, 24, true);
             let tile = sim.tile_mut(10, 24);
             tile.base = Some(Base::Fortress);
             tile.owner = None;
@@ -345,7 +346,7 @@ mod tests {
                 tile.base = Some(Base::Fortress);
             }
             for index in 0..sim.tiles.len() {
-                sim.set_human_last_seen_owner(index, Some(1));
+                sim.set_seat_last_seen_owner(HUMAN, index, Some(1));
             }
             sim.remembered_route_test();
         }

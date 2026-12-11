@@ -245,7 +245,7 @@ fn civilization_ai_plans_after_begin_phase_restores_movement_points() {
         tile.hut = false;
     }
     for index in 0..game.tiles.len() {
-        game.set_human_visible(index, false);
+        game.set_viewer_visible(index, false);
     }
     game.spawn_unit(HUMAN, UnitKind::Warrior, 0, 0);
     let explorer = game.spawn_unit(1, UnitKind::Explorer, 10, 20);

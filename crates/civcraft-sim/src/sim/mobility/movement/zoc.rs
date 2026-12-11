@@ -12,9 +12,9 @@ impl Simulation {
         owner: usize,
         x: i32,
         y: i32,
-        observed: bool,
+        observer: Option<usize>,
     ) -> bool {
-        self.enemy_zoc_controls_tile(owner, x, y, observed)
+        self.enemy_zoc_controls_tile(owner, x, y, observer)
     }
 
     pub(in crate::sim) fn enemy_zoc_controls_tile(
@@ -22,11 +22,19 @@ impl Simulation {
         owner: usize,
         x: i32,
         y: i32,
-        observed: bool,
+        observer: Option<usize>,
     ) -> bool {
-        if self.ai.advisor_cache.active() {
+        // The memo keeps two layers per owner: live, and the viewer's
+        // observations. Another observer's view is not memoized.
+        let visibility = match observer {
+            None => Some(0),
+            Some(seat) if self.is_viewer(seat) => Some(1),
+            Some(_) => None,
+        };
+        if let Some(visibility) = visibility
+            && self.ai.advisor_cache.active()
+        {
             let index = self.map_wrap.index(x, y);
-            let visibility = usize::from(observed);
             if let Some(controlled) = self
                 .ai
                 .advisor_cache
@@ -39,7 +47,7 @@ impl Simulation {
             }
             self.trace
                 .count_operation("movement.route_zoc_cache_misses", 1);
-            let controlled = self.enemy_zoc_controls_tile_uncached(owner, x, y, observed);
+            let controlled = self.enemy_zoc_controls_tile_uncached(owner, x, y, observer);
             self.ai.advisor_cache.memos().remember_zone_control(
                 owner,
                 visibility,
@@ -49,7 +57,7 @@ impl Simulation {
             );
             return controlled;
         }
-        self.enemy_zoc_controls_tile_uncached(owner, x, y, observed)
+        self.enemy_zoc_controls_tile_uncached(owner, x, y, observer)
     }
 
     fn enemy_zoc_controls_tile_uncached(
@@ -57,13 +65,13 @@ impl Simulation {
         owner: usize,
         x: i32,
         y: i32,
-        observed: bool,
+        observer: Option<usize>,
     ) -> bool {
         std::iter::once((x, y))
             .chain(self.map_wrap.eight_way_neighbors(x, y))
             .any(|(tx, ty)| {
-                let tile = if observed {
-                    self.observed_route_tile(tx, ty)
+                let tile = if let Some(seat) = observer {
+                    self.observed_route_tile(seat, tx, ty)
                 } else {
                     Some(self.live_route_tile(tx, ty))
                 };
@@ -79,12 +87,13 @@ impl Simulation {
                     .city_owner
                     .is_some_and(|city_owner| !self.diplomacy.military_access(owner, city_owner))
                 {
-                    if observed {
+                    if let Some(seat) = observer {
                         // Freeciv exposes an occupied bit for visible enemy
                         // cities and assumes fogged cities are occupied. The
                         // app does not persist that bit, so recover only the
                         // boolean from a live stack when the city is visible.
-                        return !self.human_sees_at(tx, ty) || self.any_unit_at(tx, ty, |_| true);
+                        return !self.seat_sees_at(seat, tx, ty)
+                            || self.any_unit_at(tx, ty, |_| true);
                     }
                     return self.any_unit_at(tx, ty, |_| true);
                 }
@@ -94,7 +103,7 @@ impl Simulation {
                 // extra collection, so those ruleset sources are not yet
                 // representable here.
                 self.any_unit_at(tx, ty, |unit| {
-                    (!observed || self.unit_visible_to_human(unit))
+                    observer.is_none_or(|seat| self.unit_visible_to_seat(seat, unit))
                         && !self.diplomacy.military_access(owner, unit.owner)
                         && unit.transport.is_none()
                         && Self::unit_projects_zoc(unit.kind)
@@ -126,9 +135,9 @@ impl Simulation {
         MovementRules::campaign_unit_movement_data(kind).1.zoc
     }
 
-    fn allied_unit_at(&self, owner: usize, x: i32, y: i32, observed: bool) -> bool {
+    fn allied_unit_at(&self, owner: usize, x: i32, y: i32, observer: Option<usize>) -> bool {
         self.any_unit_at(x, y, |other| {
-            (!observed || self.unit_visible_to_human(other))
+            observer.is_none_or(|seat| self.unit_visible_to_seat(seat, other))
                 && self.diplomacy.military_access(owner, other.owner)
         })
     }
@@ -140,10 +149,10 @@ impl Simulation {
     pub(in crate::sim) fn live_path_zone(&self, owner: usize, x: i32, y: i32) -> PathZone {
         if self.city_at_cached(x, y).is_some()
             || Self::terrain_has_no_zoc(self.tile(x, y).terrain)
-            || !self.enemy_zoc_controls_tile(owner, x, y, false)
+            || !self.enemy_zoc_controls_tile(owner, x, y, None)
         {
             PathZone::Unrestricted
-        } else if self.allied_unit_at(owner, x, y, false) {
+        } else if self.allied_unit_at(owner, x, y, None) {
             PathZone::AlliedStack
         } else {
             PathZone::Hostile
@@ -155,7 +164,7 @@ impl Simulation {
         _unit: &Unit,
         _from: (i32, i32),
         _to: (i32, i32),
-        _observed: bool,
+        _observer: Option<usize>,
     ) -> bool {
         // Civ III Zone of Control does not block movement between enemy-ZOC
         // tiles; instead it triggers a free defensive potshot in `resolve_zoc_attacks`.
@@ -168,7 +177,7 @@ impl Simulation {
         from: (i32, i32),
         to: (i32, i32),
     ) -> bool {
-        self.zone_blocks_step_with_observation(unit, from, to, false)
+        self.zone_blocks_step_with_observation(unit, from, to, None)
     }
 
     #[allow(dead_code)]
@@ -231,8 +240,8 @@ impl Simulation {
         unit: &Unit,
         from: (i32, i32),
         to: (i32, i32),
-        observed: bool,
+        observer: Option<usize>,
     ) -> bool {
-        self.zone_blocks_step_with_observation(unit, from, to, observed)
+        self.zone_blocks_step_with_observation(unit, from, to, observer)
     }
 }

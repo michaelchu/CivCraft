@@ -436,11 +436,11 @@ impl Simulation {
                     && !self.any_unit_at(x, y, |_| true)
                 {
                     let from_controlled = *enemy_zoc[index].get_or_insert_with(|| {
-                        self.enemy_zoc_controls_tile(guard.owner, actor.x, actor.y, false)
+                        self.enemy_zoc_controls_tile(guard.owner, actor.x, actor.y, None)
                     });
                     if from_controlled {
                         let to_controlled = *enemy_zoc[next].get_or_insert_with(|| {
-                            self.enemy_zoc_controls_tile(guard.owner, x, y, false)
+                            self.enemy_zoc_controls_tile(guard.owner, x, y, None)
                         });
                         if to_controlled {
                             continue;
@@ -588,7 +588,7 @@ impl Simulation {
                 .map(|enemy| self.map_wrap.index(enemy.x, enemy.y))
                 .collect();
             let (_, previous, expanded) =
-                self.search_route_graph_map(&actor, &goals, actor.moves_left, false, true);
+                self.search_route_graph_map(&actor, &goals, actor.moves_left, None, true);
             let previous = previous.expect("rampage search requests paths");
             self.trace.count_operation("rampage.searches", 1);
             self.trace

@@ -11,15 +11,14 @@ use crate::rules::engine_rules::{
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::CityId;
 use crate::sim::{
-    BARBARIANS, Base, Building, City, EffectKind, HUMAN, Simulation, Tech, Tile, TreatyMap, Unit,
-    UnitKind,
+    BARBARIANS, Base, Building, City, EffectKind, Simulation, Tech, Tile, TreatyMap, Unit, UnitKind,
 };
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
-mod human_view;
 mod refresh;
-pub(in crate::sim) use human_view::HumanView;
+mod seat_view;
 pub(in crate::sim) use refresh::VisibilityRefresh;
+pub(in crate::sim) use seat_view::SeatViews;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum UnitVisionLayer {
     Main,
@@ -543,7 +542,7 @@ impl Simulation {
     pub(in crate::sim) fn refresh_visibility(&mut self) {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("visibility.refresh.reset");
-        self.clear_human_sight();
+        self.clear_live_sight();
         for owner in 0..self.players.len() {
             if self.reveals_map(owner) {
                 for index in 0..self.tiles.len() {
@@ -578,6 +577,7 @@ impl Simulation {
             .map(|owner| self.diplomacy.vision_recipients(owner))
             .collect();
         let mut render_seen = vec![vec![false; self.tiles.len()]; self.players.len()];
+        let viewer = self.viewer();
         let _profile = profiler.scope("visibility.refresh.revealers");
         for (owner, x, y, radius_sq, stealth_sq) in revealers {
             let radius = radius_sq.max(0).isqrt();
@@ -594,11 +594,12 @@ impl Simulation {
                         render_seen[target][idx] = true;
                     }
                 }
-                // Barbarians never share vision, so this branch also marks
-                // `seen` only alongside the `known_by` write above.
-                if recipients[owner].contains(&HUMAN) {
+                // Only the viewer seat holds live sight. Barbarians never
+                // share vision, so this branch also marks `seen` only
+                // alongside the `known_by` write above.
+                if recipients[owner].contains(&viewer) {
                     let stealth = self.within_vision_distance_sq(distance, stealth_sq);
-                    self.grant_human_sight(idx, stealth);
+                    self.grant_seat_sight(viewer, idx, stealth);
                 }
             }
         }
@@ -669,13 +670,13 @@ impl Simulation {
         self.visibility_refresh.finish_flush();
     }
 
-    pub(in crate::sim) fn human_known_tile(&self, x: i32, y: i32) -> Option<&Tile> {
-        self.known_tile_for(HUMAN, x, y)
+    pub(in crate::sim) fn viewer_known_tile(&self, x: i32, y: i32) -> Option<&Tile> {
+        self.known_tile_for(self.viewer(), x, y)
     }
 
     pub(in crate::sim) fn known_tile_for(&self, observer: usize, x: i32, y: i32) -> Option<&Tile> {
         let index = self.map_wrap.index(x, y);
-        if observer == HUMAN && self.human_sees(index) {
+        if self.seat_sees(observer, index) {
             return Some(&self.tiles[index]);
         }
         self.tiles[index].known_by[observer]
@@ -685,7 +686,13 @@ impl Simulation {
 
     /// Render projections keep the knowledge flag separate from their tile data.
     pub(crate) fn render_tile(&self, x: i32, y: i32) -> &Tile {
-        self.human_known_tile(x, y)
+        self.known_or_live_tile(self.viewer(), x, y)
+    }
+
+    /// The tile as `observer` knows it, or the live tile where it knows
+    /// nothing (callers check knowledge separately).
+    pub(in crate::sim) fn known_or_live_tile(&self, observer: usize, x: i32, y: i32) -> &Tile {
+        self.known_tile_for(observer, x, y)
             .unwrap_or_else(|| self.tile(x, y))
     }
 
@@ -696,7 +703,7 @@ impl Simulation {
         y: i32,
     ) -> Option<usize> {
         let index = self.map_wrap.index(x, y);
-        if observer == HUMAN && self.human_sees(index) {
+        if self.seat_sees(observer, index) {
             let (x, y) = self.map_wrap.position(index);
             return self.city_at(x, y).map(|city| city.owner);
         }
@@ -724,9 +731,9 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(in crate::sim) fn remember_visible_human_tiles(&mut self) {
+    pub(in crate::sim) fn remember_visible_viewer_tiles(&mut self) {
         let visible = (0..self.tiles.len())
-            .map(|index| self.human_sees(index))
+            .map(|index| self.viewer_sees(index))
             .collect();
         self.remember_render_map(&[visible]);
     }
@@ -787,22 +794,23 @@ impl Simulation {
     // Resolve live versus remembered cities once, without cloning city state or
     // computing appearance. Minimap markers only need these borrowed records.
     fn render_city_sources(&self) -> BTreeMap<CityId, (&City, Option<&ObservedCity>)> {
-        let reveal = self.reveals_cities(HUMAN);
+        let viewer = self.viewer();
+        let reveal = self.reveals_cities(viewer);
         let mut cities: BTreeMap<_, _> = self
             .observed_map
             .cities
             .iter()
             .filter(|((owner, _), (_, c))| {
-                *owner == HUMAN
-                    && self.human_has_seen_at(c.city.x, c.city.y)
-                    && !self.human_sees_at(c.city.x, c.city.y)
+                *owner == viewer
+                    && self.viewer_has_seen_at(c.city.x, c.city.y)
+                    && !self.viewer_sees_at(c.city.x, c.city.y)
             })
             .map(|((_, id), (_, c))| (*id, (&c.city, Some(c))))
             .collect();
         for city in &self.cities {
-            if city.owner == HUMAN
-                || self.human_sees_at(city.x, city.y)
-                || (reveal && self.human_has_seen_at(city.x, city.y))
+            if city.owner == viewer
+                || self.viewer_sees_at(city.x, city.y)
+                || (reveal && self.viewer_has_seen_at(city.x, city.y))
             {
                 cities.insert(city.id, (city, None));
             }
@@ -985,9 +993,10 @@ impl Simulation {
             }
         }
         self.remember_render_positions(&remembered, Some(&indices));
+        let viewer = self.viewer();
         for &index in &indices {
-            if remembered[HUMAN][index] {
-                self.remember_human_owner(index);
+            if remembered[viewer][index] {
+                self.remember_seat_owner(viewer, index);
             }
         }
     }
@@ -1058,7 +1067,7 @@ impl Simulation {
             include(index)
                 && tile.known_by[giver]
                 && map.includes(tile, giver)
-                && !(receiver == HUMAN && self.human_sees(index))
+                && !self.seat_sees(receiver, index)
                 && self
                     .observed_map
                     .tiles
@@ -1085,8 +1094,8 @@ impl Simulation {
         let mut transferred = std::collections::BTreeSet::new();
         for (index, entry) in tiles {
             self.mark_known(index, receiver);
-            if receiver == HUMAN {
-                self.set_human_last_seen_owner(index, entry.1.owner);
+            if self.is_viewer(receiver) {
+                self.set_seat_last_seen_owner(receiver, index, entry.1.owner);
             }
             self.observed_map.tiles.insert((receiver, index), entry);
             transferred.insert(index);

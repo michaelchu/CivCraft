@@ -1,7 +1,7 @@
 //! Goto, connect and patrol order execution: issuing player gotos, running
 //! queued unit orders each turn, and following a grid path step by step.
 
-use super::{BTreeMap, EIGHT_WAY_DIRS, HUMAN, MoveResult, Simulation, Unit, UnitOrder, WorkKind};
+use super::{BTreeMap, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitOrder, WorkKind};
 use crate::sim::UnitId;
 
 type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
@@ -18,7 +18,7 @@ impl Simulation {
             return self.rebase_aircraft(id, x, y);
         }
         let unit = &self.units[index];
-        let path = self.plan_route(unit, x, y, true);
+        let path = self.plan_route(unit, x, y, Some(self.viewer()));
         if path.is_empty() && (unit.x, unit.y) != (x, y) {
             return false;
         }
@@ -55,7 +55,9 @@ impl Simulation {
                 if self.can_rebase_to(unit, x, y) {
                     valid.push(id);
                 }
-            } else if (unit.x, unit.y) == (x, y) || !self.plan_route(unit, x, y, true).is_empty() {
+            } else if (unit.x, unit.y) == (x, y)
+                || !self.plan_route(unit, x, y, Some(self.viewer())).is_empty()
+            {
                 valid.push(id);
             }
         }
@@ -90,7 +92,7 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(id) else {
             return false;
         };
-        let path = self.plan_route(unit, x, y, true);
+        let path = self.plan_route(unit, x, y, Some(self.viewer()));
         if path.is_empty() && (unit.x, unit.y) != (x, y) {
             return false;
         }
@@ -139,7 +141,7 @@ impl Simulation {
         {
             return None;
         }
-        let path = self.plan_route(unit, x, y, true);
+        let path = self.plan_route(unit, x, y, Some(self.viewer()));
         (!path.is_empty()).then_some(path)
     }
 
@@ -301,7 +303,7 @@ impl Simulation {
                         }
                         continue;
                     }
-                    let path = self.plan_route(&unit, x, y, true);
+                    let path = self.plan_route(&unit, x, y, Some(self.viewer()));
                     if path.is_empty() {
                         if let Some(index) = self.unit_index_by_id(id) {
                             self.units[index].order = None;
@@ -372,7 +374,7 @@ impl Simulation {
                 let original_position = (self.units[index].x, self.units[index].y);
                 self.units[index].moves_left = shared_moves;
                 if let Some(unit) = self.unit_by_id(id) {
-                    let path = self.plan_route(unit, x, y, true);
+                    let path = self.plan_route(unit, x, y, Some(self.viewer()));
                     if !path.is_empty() {
                         self.follow_grid_path(id, path);
                     }
@@ -414,7 +416,7 @@ impl Simulation {
     ) -> bool {
         let defer_visibility = self
             .unit_by_id(unit_id)
-            .is_some_and(|unit| unit.owner != HUMAN);
+            .is_some_and(|unit| !self.is_viewer(unit.owner));
         let visibility_batch = self.visibility_refresh.begin_batch(defer_visibility);
         let mut moved = false;
         for (dx, dy) in path {

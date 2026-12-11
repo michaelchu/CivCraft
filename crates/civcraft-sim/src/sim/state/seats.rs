@@ -20,15 +20,37 @@
 //! governor, automation that hands control back): the viewer seat while a
 //! person controls it.
 //!
-//! [`HUMAN`] remains the viewer seat constant; the client and scenarios keep
-//! using it as such.
+//! The viewer is a stored, saved seat (`Simulation.viewer`). A new campaign
+//! presents [`HUMAN`](crate::sim::HUMAN), which remains only the default
+//! seat; [`Simulation::set_viewer`] presents another one (hotseat or a
+//! spectator) and recomputes live sight for it.
 
-use crate::sim::{ControlMode, HUMAN, Simulation};
+use crate::sim::{ControlMode, Simulation};
 
 impl Simulation {
-    /// The slot the client presents and commands. Always [`HUMAN`] today.
+    /// The slot the client presents and commands.
     pub(in crate::sim) fn viewer(&self) -> usize {
-        HUMAN
+        self.viewer
+    }
+
+    /// Present and command another campaign seat. Live sight belongs to the
+    /// viewer only, so every seat's current sight is dropped and recomputed
+    /// for `seat`; remembered border owners stay with each seat. A seat that
+    /// has never been the viewer starts from the border owners its nation's
+    /// observed map remembers. Returns false, changing nothing, for a seat
+    /// that is not a campaign civilization.
+    pub(in crate::sim) fn set_viewer(&mut self, seat: usize) -> bool {
+        if seat >= self.civilization_count {
+            return false;
+        }
+        if seat != self.viewer {
+            self.viewer = seat;
+            self.seed_seat_view(seat);
+            self.clear_live_sight();
+            self.refresh_visibility();
+            self.clear_query_caches();
+        }
+        true
     }
 
     /// Whether `owner` is the presented/commanded seat. Use for events,
@@ -98,17 +120,116 @@ mod tests {
         assert!(sim.is_human_controlled(BARBARIANS));
     }
 
-    /// Ratchet: new sim code should pick a named seat predicate instead of
-    /// comparing an owner with `HUMAN`. Lower the ceiling as sites migrate;
-    /// never raise it. The remaining sites are the viewer visibility state
-    /// that belongs to AD-8 (observed_map.rs, borders.rs claim reveal,
-    /// diplomacy/vision.rs, the orders.rs and combat.rs visibility batches,
-    /// the ui_review render-map staging). See the AD-6 note in
-    /// docs/ARCHITECTURE_REVIEW_2026-12-10.md.
-    const HUMAN_COMPARISON_CEILING: usize = 12;
-
+    /// AD-6/AD-8: a campaign presented from a seat other than slot 0 works
+    /// end to end. Sight, rendering, commands and saves follow the stored
+    /// viewer, not `HUMAN`.
     #[test]
-    fn owner_comparisons_with_human_do_not_grow() {
+    fn a_non_zero_viewer_sees_and_commands_its_own_seat() {
+        use crate::sim::{Command, Tech, UnitKind, UnitState, io::save::tests::temporary_save};
+
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        // Hotseat-style hand-over: a person takes seat 1, the computer seat 0.
+        sim.players[0].control = ControlMode::Ai;
+        sim.players[1].control = ControlMode::Human;
+        assert!(!sim.set_viewer(BARBARIANS));
+        assert!(!sim.set_viewer(sim.civilization_count));
+        assert_eq!(sim.viewer(), HUMAN);
+        assert!(sim.set_viewer(1));
+        assert_eq!(sim.viewer(), 1);
+        assert!(sim.is_viewer(1) && !sim.is_viewer(0));
+        assert!(sim.is_interactive_viewer(1) && !sim.is_interactive_viewer(0));
+
+        // Live sight is the new viewer's alone, and implies its knowledge.
+        let tiles = sim.tiles.len();
+        assert!((0..tiles).all(|index| !sim.seat_sees(HUMAN, index)));
+        assert!((0..tiles).any(|index| sim.viewer_sees(index)));
+        assert!((0..tiles).all(|index| !sim.viewer_sees(index) || sim.tiles[index].known_by[1]));
+        assert!((0..tiles).all(|index| sim.viewer_has_seen(index) == sim.tiles[index].known_by[1]));
+        let ours: Vec<_> = sim.units.iter().filter(|unit| unit.owner == 1).collect();
+        assert!(!ours.is_empty());
+        assert!(ours.iter().all(|unit| {
+            sim.viewer_sees_at(unit.x, unit.y) && sim.unit_visible_to_viewer(unit)
+        }));
+        assert!(
+            sim.units
+                .iter()
+                .filter(|unit| unit.owner == HUMAN)
+                .any(|unit| !sim.unit_visible_to_viewer(unit)),
+            "slot 0's start lies outside seat 1's sight"
+        );
+        let unseen = (0..tiles)
+            .find(|&index| !sim.tiles[index].known_by[1])
+            .expect("seat 1 has not explored the whole map");
+        let (ux, uy) = sim.map_wrap.position(unseen);
+        assert_eq!(sim.displayed_tile_owner(ux, uy), None);
+        assert!(sim.viewer_known_tile(ux, uy).is_none());
+
+        // Unit and nation commands act for the viewer's seat only.
+        let (x, y) = (ours[0].x, ours[0].y);
+        let warrior = sim.spawn_unit(1, UnitKind::Warrior, x, y);
+        let foreign = sim
+            .units
+            .iter()
+            .find(|unit| unit.owner == HUMAN)
+            .map(|unit| unit.unit_id())
+            .unwrap();
+        assert!(!sim.apply(Command::Fortify(foreign)));
+        assert!(sim.apply(Command::Fortify(warrior)));
+        assert!(matches!(
+            sim.unit(warrior).unwrap().state,
+            UnitState::Fortifying | UnitState::Fortified
+        ));
+        let goal = Tech::all()
+            .find(|&tech| {
+                tech.data().is_some() && tech.is_researchable_advance() && !sim.has_tech(1, tech)
+            })
+            .unwrap();
+        let slot_zero_goal = sim.players[HUMAN].research_goal;
+        assert!(sim.apply(Command::Research(goal)));
+        assert_eq!(sim.players[1].research_goal, goal);
+        assert_eq!(sim.players[HUMAN].research_goal, slot_zero_goal);
+
+        // The viewer and its view survive a save.
+        let path = temporary_save("non-zero-viewer");
+        sim.save_campaign(&path).unwrap();
+        let mut loaded = Simulation::load_campaign(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(loaded.viewer(), 1);
+        assert!((0..tiles).all(|index| loaded.viewer_sees(index) == sim.viewer_sees(index)));
+
+        // A turn passes with slot 0 played by the computer; sight stays on seat 1.
+        let turn = loaded.turn;
+        assert!(loaded.apply(Command::EndTurn));
+        assert_eq!(loaded.turn, turn + 1);
+        assert_eq!(loaded.viewer(), 1);
+        assert!((0..tiles).all(|index| !loaded.seat_sees(HUMAN, index)));
+        assert!(
+            loaded
+                .units
+                .iter()
+                .filter(|unit| unit.owner == 1)
+                .all(|unit| loaded.viewer_sees_at(unit.x, unit.y))
+        );
+
+        // Handing the seat back restores slot 0's sight and drops seat 1's.
+        assert!(loaded.set_viewer(HUMAN));
+        assert!((0..tiles).all(|index| !loaded.seat_sees(1, index)));
+        assert!(
+            loaded
+                .units
+                .iter()
+                .filter(|unit| unit.owner == HUMAN)
+                .all(|unit| loaded.viewer_sees_at(unit.x, unit.y))
+        );
+    }
+
+    /// Ratchet, now at zero: sim code picks a named seat predicate
+    /// (`is_viewer`, `is_interactive_viewer`, `is_human_controlled`) or the
+    /// stored `viewer()` instead of comparing an owner with `HUMAN`. Every
+    /// site has migrated (AD-6/AD-8, wave 10); only the initial seat
+    /// assignment in `Simulation::new` is exempt.
+    #[test]
+    fn no_owner_is_compared_with_human() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = vec![root.join("sim.rs")];
         let mut dirs = vec![root.join("sim")];
@@ -173,9 +294,9 @@ mod tests {
             }
         }
         assert!(
-            found.len() <= HUMAN_COMPARISON_CEILING,
-            "{} lines compare an owner with HUMAN (ceiling {HUMAN_COMPARISON_CEILING}); \
-             use is_viewer / is_interactive_viewer / is_human_controlled instead:\n{}",
+            found.is_empty(),
+            "{} lines compare an owner with HUMAN; \
+             use is_viewer / is_interactive_viewer / is_human_controlled / viewer() instead:\n{}",
             found.len(),
             found.join("\n")
         );

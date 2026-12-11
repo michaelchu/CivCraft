@@ -35,9 +35,9 @@ pub struct Tile {
     pub oil_platform: bool,
     pub owner: Option<usize>,
     pub border_city: Option<CityId>,
-    /// Which players know this tile. The human's current sight and remembered
-    /// border owners are not tile facts: they live in `HumanView`
-    /// (environment/observed_map/human_view.rs, AD-8).
+    /// Which players know this tile. The viewer's current sight and each
+    /// seat's remembered border owners are not tile facts: they live in
+    /// `SeatViews` (environment/observed_map/seat_view.rs, AD-8).
     pub known_by: crate::sim::KnownBy,
 }
 

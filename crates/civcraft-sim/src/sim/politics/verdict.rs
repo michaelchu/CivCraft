@@ -1,7 +1,7 @@
 //! How a game ended, and who the closing picture shows.
 
+use crate::sim::Simulation;
 use crate::sim::VictoryKind;
-use crate::sim::{HUMAN, Simulation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +51,7 @@ impl Simulation {
 
     pub fn verdict_view(&self) -> Option<VerdictView> {
         let GameResult { kind, winner } = self.game_result?;
-        let won = winner == Some(HUMAN);
+        let won = winner == Some(self.viewer());
         let mut rivals: Vec<VerdictRival> = self
             .campaign_civilizations()
             .filter(|&owner| !self.is_viewer(owner))
@@ -71,7 +71,7 @@ impl Simulation {
         Some(VerdictView {
             kind,
             won,
-            civilization_id: self.players[HUMAN].civilization_id.clone(),
+            civilization_id: self.players[self.viewer()].civilization_id.clone(),
             rivals,
         })
     }
@@ -80,6 +80,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
 
     fn game() -> Simulation {
         Simulation::new(crate::test_support::seeded_map())

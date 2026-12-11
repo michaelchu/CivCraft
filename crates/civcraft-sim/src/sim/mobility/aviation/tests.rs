@@ -6,6 +6,7 @@ use super::bombard::{
 };
 use super::*;
 use crate::rules::engine_rules::ActionId;
+use crate::sim::HUMAN;
 use crate::sim::{
     Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
     offset_native_by_map,
@@ -372,7 +373,7 @@ fn bombard_does_not_damage_a_hidden_or_unreachable_unit_in_a_visible_stack() {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game.tile_mut(x, y).base = None;
         game.tile_mut(x, y).hut = false;
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
     }
     game.sign_pact(HUMAN, 1, Pact::War);
     game.create_city(HUMAN, sx, sy);
@@ -466,7 +467,7 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
     }
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
-    game.set_human_view_everywhere(true, false);
+    game.set_viewer_view_everywhere(true, false);
     remember_all_tiles_for_human(&mut game);
     let in_range = offset_native_by_map(
         source.0,
@@ -548,7 +549,7 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
         tile.known_by.set(HUMAN, true);
         tile.hut = false;
     }
-    game.set_human_view_everywhere(true, false);
+    game.set_viewer_view_everywhere(true, false);
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
     remember_all_tiles_for_human(&mut game);
@@ -569,12 +570,12 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
     game.tile_mut(landing.0, landing.1).river = false;
     game.tile_mut(landing.0, landing.1).base = None;
     game.tile_mut(landing.0, landing.1).terrain = Terrain::Ocean;
-    game.set_human_visible_at(landing.0, landing.1, false);
+    game.set_viewer_visible_at(landing.0, landing.1, false);
     assert_eq!(
         game.render_tile(landing.0, landing.1).terrain,
         Terrain::Grassland
     );
-    assert!(!game.unit_visible_to_human(game.unit_by_id(hidden_enemy).unwrap()));
+    assert!(!game.unit_visible_to_viewer(game.unit_by_id(hidden_enemy).unwrap()));
     assert!(game.paradrop(troop, landing.0, landing.1));
     assert!(game.unit_by_id(troop).is_none());
     assert!(game.events.iter().any(|event| event.contains("was lost")));
@@ -584,10 +585,10 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
         "the actual bad landing updates remembered map knowledge"
     );
     assert!(game.tile(landing.0, landing.1).known_by[HUMAN]);
-    assert!(game.human_has_seen_at(landing.0, landing.1));
-    assert!(!game.human_sees_at(landing.0, landing.1));
-    assert!(!game.human_sees_at(hidden_occupier.0, hidden_occupier.1));
-    assert!(!game.unit_visible_to_human(game.unit_by_id(hidden_enemy).unwrap()));
+    assert!(game.viewer_has_seen_at(landing.0, landing.1));
+    assert!(!game.viewer_sees_at(landing.0, landing.1));
+    assert!(!game.viewer_sees_at(hidden_occupier.0, hidden_occupier.1));
+    assert!(!game.unit_visible_to_viewer(game.unit_by_id(hidden_enemy).unwrap()));
 }
 
 #[test]
@@ -600,7 +601,7 @@ fn paradrop_action_enablers_use_remembered_target_ownership() {
         tile.known_by.set(HUMAN, true);
         tile.hut = false;
     }
-    game.set_human_view_everywhere(true, false);
+    game.set_viewer_view_everywhere(true, false);
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
     remember_all_tiles_for_human(&mut game);
@@ -713,7 +714,7 @@ fn native_anti_aircraft_units_can_shoot_down_fixed_wing_bombers() {
         game.tile_mut(sx, sy).terrain = Terrain::Grassland;
         game.tile_mut(tx, ty).terrain = Terrain::Grassland;
         game.tile_mut(tx, ty).owner = Some(1);
-        game.set_human_visible_at(tx, ty, true);
+        game.set_viewer_visible_at(tx, ty, true);
         game.sign_pact(HUMAN, 1, Pact::War);
         game.create_city(HUMAN, sx, sy);
         let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, sx, sy);
@@ -812,7 +813,7 @@ fn native_lethal_bombard_hits_each_reachable_target_and_removes_killed_units() {
         (target.x, target.y)
     };
     game.tile_mut(tx, ty).owner = Some(1);
-    game.set_human_visible_at(tx, ty, true);
+    game.set_viewer_visible_at(tx, ty, true);
     game.sign_pact(HUMAN, 1, Pact::War);
     for target in targets {
         game.units
@@ -843,7 +844,7 @@ fn empty_terrain_bombard_setup() -> (Simulation, UnitId, (i32, i32)) {
         game.tile_mut(x, y).base = None;
     }
     game.tile_mut(tx, ty).owner = Some(1);
-    game.set_human_visible_at(tx, ty, true);
+    game.set_viewer_visible_at(tx, ty, true);
     game.tile_mut(tx, ty).known_by.set(HUMAN, true);
     game.create_city(HUMAN, sx, sy);
     game.sign_pact(HUMAN, 1, Pact::War);
@@ -998,7 +999,7 @@ fn ai_controlled_slot_zero_bombards_a_known_tile_like_other_ais() {
     let (sx, sy, tx, ty) = (0..game.map_wrap.width())
         .filter_map(|sx| {
             let (tx, ty) = game.map_wrap.offset(sx, 20, 2, 0)?;
-            (!game.human_sees_at(tx, ty)).then_some((sx, 20, tx, ty))
+            (!game.viewer_sees_at(tx, ty)).then_some((sx, 20, tx, ty))
         })
         .next()
         .unwrap();
@@ -1012,7 +1013,7 @@ fn ai_controlled_slot_zero_bombards_a_known_tile_like_other_ais() {
     game.tile_mut(tx, ty).mine = true;
     game.sign_pact(HUMAN, 1, Pact::War);
     let artillery = game.spawn_unit(HUMAN, UnitKind::Artillery, sx, sy);
-    assert!(!game.human_sees_at(tx, ty));
+    assert!(!game.viewer_sees_at(tx, ty));
 
     let actor = game.unit_by_id(artillery).unwrap().clone();
     assert!(game.can_bombard_tile(&actor, tx, ty));
@@ -1033,10 +1034,10 @@ fn city_bombard_setup() -> (Simulation, UnitId, i32, i32) {
         tile.terrain = Terrain::Grassland;
         tile.base = None;
         tile.known_by.set(HUMAN, true);
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
     }
     game.create_city(1, tx, ty);
-    game.set_human_visible_at(tx, ty, true);
+    game.set_viewer_visible_at(tx, ty, true);
     game.tile_mut(tx, ty).known_by.set(HUMAN, true);
     game.cities[0].size = 3;
     game.sign_pact(HUMAN, 1, Pact::War);
@@ -1044,7 +1045,7 @@ fn city_bombard_setup() -> (Simulation, UnitId, i32, i32) {
     game.units.last_mut().unwrap().moves_left = UnitKind::Cannon.stats().moves * MOVE_FRAGMENTS;
     let actor = game.unit_by_id(cannon).unwrap();
     assert!(game.can_begin_bombard(actor));
-    assert!(game.human_sees_at(tx, ty));
+    assert!(game.viewer_sees_at(tx, ty));
     assert!(actor.moves_left >= 1);
     assert!(game.bombard_target_available_for_order(actor, tx, ty));
     assert!(game.can_bombard_tile(actor, tx, ty));
@@ -1284,7 +1285,7 @@ fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
     for (x, y) in [base, near, far] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game.tile_mut(x, y).base = None;
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
         game.tile_mut(x, y).known_by.set(HUMAN, true);
     }
     game.create_city(HUMAN, base.0, base.1);
@@ -1373,7 +1374,7 @@ fn bombard_orders_use_each_campaign_units_full_range() {
             let tile = game.tile_mut(x, 20);
             tile.road = true;
             tile.owner = Some(1);
-            game.set_human_visible_at(x, 20, true);
+            game.set_viewer_visible_at(x, 20, true);
             assert_eq!(
                 game.can_bombard_tile(&gun, x, 20),
                 distance == range,
@@ -1393,7 +1394,7 @@ fn cruise_missile_is_spent_only_on_a_legal_ranged_shot() {
     for x in [14, 15] {
         game.tile_mut(x, 20).road = true;
         game.tile_mut(x, 20).owner = Some(1);
-        game.set_human_visible_at(x, 20, true);
+        game.set_viewer_visible_at(x, 20, true);
     }
     assert!(!game.apply(Command::Bombard(id, 15, 20)));
     assert!(game.bombardable_targets_in_range(id).contains(&(14, 20)));
@@ -1411,13 +1412,13 @@ fn bombard_uses_native_range_and_unit_mapping() {
     let (out_of_range_x, out_of_range_y) = game.map_wrap.offset(x, y, 11, 0).unwrap();
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.tile_mut(tx, ty).terrain = Terrain::Grassland;
-    game.set_human_visible_at(tx, ty, true);
+    game.set_viewer_visible_at(tx, ty, true);
     game.tile_mut(tx, ty).owner = Some(1);
     game.tile_mut(far_x, far_y).terrain = Terrain::Grassland;
-    game.set_human_visible_at(far_x, far_y, true);
+    game.set_viewer_visible_at(far_x, far_y, true);
     game.tile_mut(far_x, far_y).owner = Some(1);
     game.tile_mut(out_of_range_x, out_of_range_y).terrain = Terrain::Grassland;
-    game.set_human_visible_at(out_of_range_x, out_of_range_y, true);
+    game.set_viewer_visible_at(out_of_range_x, out_of_range_y, true);
     game.tile_mut(out_of_range_x, out_of_range_y).owner = Some(1);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.create_city(HUMAN, x, y);
@@ -1473,7 +1474,7 @@ fn native_bombard_can_target_an_empty_enemy_city_and_uses_selected_citizen_class
     let (tx, ty) = game.map_wrap.offset(sx, sy, 1, 0).unwrap();
     for (x, y) in [(sx, sy), (tx, ty)] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
     }
     game.create_city(HUMAN, sx, sy);
     game.create_city(1, tx, ty);
@@ -1614,7 +1615,7 @@ fn native_sea_lethal_bombard_can_sink_a_ship() {
     let (tx, ty) = offset_native_by_map(sx, sy, 1, 0);
     for (x, y) in [(sx, sy), (tx, ty)] {
         game.tile_mut(x, y).terrain = Terrain::Sea;
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
     }
     game.sign_pact(HUMAN, 1, Pact::War);
     let dromon = game.spawn_unit(HUMAN, UnitKind::Dromon, sx, sy);
@@ -1689,7 +1690,7 @@ mod fighter_tests {
         let (tx, ty) = offset_native_by_map(x, y, 2, 0);
         for (tile_x, tile_y) in [(x, y), (tx, ty)] {
             game.tile_mut(tile_x, tile_y).terrain = Terrain::Grassland;
-            game.set_human_visible_at(tile_x, tile_y, true);
+            game.set_viewer_visible_at(tile_x, tile_y, true);
             game.tile_mut(tile_x, tile_y).known_by.fill(true);
         }
         game.create_city(HUMAN, x, y);
@@ -2070,11 +2071,11 @@ mod stealth_tests {
         (target.x, target.y) = distant;
         target.kind = UnitKind::StealthFighter;
         game.refresh_visibility();
-        assert!(game.human_sees_at(distant.0, distant.1));
-        assert!(game.unit_visible_to_human(game.unit_by_id(hidden).unwrap()));
+        assert!(game.viewer_sees_at(distant.0, distant.1));
+        assert!(game.unit_visible_to_viewer(game.unit_by_id(hidden).unwrap()));
         let explorer = game.spawn_unit(HUMAN, UnitKind::Explorer, city.x, city.y);
         assert!(game.apply(Command::move_by_offset(&game, explorer, 1, 0)));
-        assert!(game.unit_visible_to_human(game.unit_by_id(hidden).unwrap()));
+        assert!(game.unit_visible_to_viewer(game.unit_by_id(hidden).unwrap()));
 
         game.players[HUMAN].known.extend([
             Tech::FLIGHT,
@@ -2102,7 +2103,7 @@ mod stealth_tests {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game.tile_mut(tx, ty).terrain = Terrain::Grassland;
         game.tile_mut(tx, ty).owner = Some(1);
-        game.set_human_visible_at(tx, ty, true);
+        game.set_viewer_visible_at(tx, ty, true);
         game.sign_pact(HUMAN, 1, Pact::War);
         game.create_city(HUMAN, x, y);
         let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, x, y);
@@ -2312,7 +2313,7 @@ mod stealth_tests {
         game.tile_mut(landing.0, landing.1)
             .known_by
             .set(HUMAN, true);
-        game.set_human_seen_at(landing.0, landing.1, true);
+        game.set_viewer_seen_at(landing.0, landing.1, true);
         remember_all_tiles_for_human(&mut game);
         game.turn += 30;
         game.diplomacy.relations.remove(&(HUMAN, 1));
@@ -2331,7 +2332,7 @@ mod stealth_tests {
             tile.hut = false;
             tile.known_by.set(HUMAN, true);
         }
-        game.set_human_view_everywhere(true, false);
+        game.set_viewer_view_everywhere(true, false);
         let origin = (10, 20);
         let landing = offset_native_by_map(origin.0, origin.1, 5, 0);
         game.create_city(HUMAN, origin.0, origin.1);
@@ -2356,12 +2357,12 @@ mod stealth_tests {
             game.turn,
         ));
         let hidden_unit = game.spawn_unit(1, UnitKind::Warrior, landing.0, landing.1);
-        game.set_human_visible_at(landing.0, landing.1, false);
+        game.set_viewer_visible_at(landing.0, landing.1, false);
         assert!(
             game.observed_city_owner(HUMAN, landing.0, landing.1)
                 .is_none()
         );
-        assert!(!game.unit_visible_to_human(game.unit_by_id(hidden_unit).unwrap()));
+        assert!(!game.unit_visible_to_viewer(game.unit_by_id(hidden_unit).unwrap()));
 
         assert!(game.paradrop(troop, landing.0, landing.1));
         assert!(game.unit_by_id(troop).is_none());
@@ -2370,8 +2371,8 @@ mod stealth_tests {
                 .iter()
                 .any(|city| { city.city.id == hidden_city_id && city.remembered })
         );
-        assert!(!game.human_sees_at(landing.0, landing.1));
-        assert!(!game.unit_visible_to_human(game.unit_by_id(hidden_unit).unwrap()));
+        assert!(!game.viewer_sees_at(landing.0, landing.1));
+        assert!(!game.unit_visible_to_viewer(game.unit_by_id(hidden_unit).unwrap()));
     }
 }
 
@@ -2472,7 +2473,7 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
         tile.owner = None;
         tile.known_by.set(HUMAN, false);
     }
-    game.set_human_view_everywhere(false, false);
+    game.set_viewer_view_everywhere(false, false);
     let home = (10, 20);
     let target = (15, 20); // distance 5 <= Fighter range 6
     let out_of_range = (17, 20); // distance 7 > Fighter range 6
@@ -2488,7 +2489,7 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
     assert_eq!(scout.moves_left, 0);
     for (tx, ty, _) in game.map_wrap.tiles_within_steps(target.0, target.1, 1) {
         assert!(game.tile(tx, ty).known_by[HUMAN]);
-        assert!(game.human_sees_at(tx, ty));
+        assert!(game.viewer_sees_at(tx, ty));
     }
 
     // Enemy Air Superiority fighter within half-range intercepts Recon and
@@ -2503,7 +2504,7 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
         tile.owner = None;
         tile.known_by.set(HUMAN, false);
     }
-    contested.set_human_view_everywhere(false, false);
+    contested.set_viewer_view_everywhere(false, false);
     contested.sign_pact(HUMAN, 1, Pact::War);
     contested.create_city(HUMAN, home.0, home.1);
     contested.create_city(1, target.0, target.1);
@@ -2546,14 +2547,14 @@ fn native_air_superiority_interception_aborts_bombard_even_if_attacker_survives(
         tile.known_by.fill(true);
     }
     for index in 0..game.tiles.len() {
-        game.set_human_visible(index, true);
+        game.set_viewer_visible(index, true);
     }
     let home = (10, 20);
     let enemy = (14, 20);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.create_city(HUMAN, home.0, home.1);
     game.create_city(1, enemy.0, enemy.1);
-    game.set_human_visible_at(enemy.0, enemy.1, true);
+    game.set_viewer_visible_at(enemy.0, enemy.1, true);
     game.tile_mut(enemy.0, enemy.1).known_by.fill(true);
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, home.0, home.1);
     // Give bomber high HP and interceptor 1 HP so the bomber survives the dogfight.
@@ -2600,14 +2601,14 @@ fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_score
         tile.known_by.fill(true);
     }
     for index in 0..game.tiles.len() {
-        game.set_human_visible(index, true);
+        game.set_viewer_visible(index, true);
     }
     let home = (10, 20);
     let enemy = (14, 20);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.create_city(HUMAN, home.0, home.1);
     game.create_city(1, enemy.0, enemy.1);
-    game.set_human_visible_at(enemy.0, enemy.1, true);
+    game.set_viewer_visible_at(enemy.0, enemy.1, true);
     game.tile_mut(enemy.0, enemy.1).known_by.fill(true);
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, home.0, home.1);
     // Size-1 enemy city with no improvements and no garrison scores 0 for AI bombard.
@@ -2703,7 +2704,7 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
             tile.known_by.fill(true);
         }
         for index in 0..game.tiles.len() {
-            game.set_human_visible(index, true);
+            game.set_viewer_visible(index, true);
         }
         let all_techs: Vec<Tech> = Tech::all().collect();
         for owner in [HUMAN, 1] {
@@ -2748,7 +2749,7 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
     // Treatment: after an enemy Bomber bombs the city, AI strongly selects SAM_BATTERY.
     let mut treatment = build_world();
     let bomber = treatment.spawn_unit(HUMAN, UnitKind::Bomber, 16, 20);
-    treatment.set_human_visible_at(10, 20, true);
+    treatment.set_viewer_visible_at(10, 20, true);
     assert!(treatment.apply(Command::Bombard(bomber, 10, 20)));
     assert!(treatment.observed_enemy_air_threat(1) > 0);
     let city = treatment.city_at(10, 20).unwrap().clone();
@@ -2827,7 +2828,7 @@ fn native_recon_reveals_fogged_enemy_units_for_same_turn_bomber_strike() {
         tile.known_by.fill(true);
     }
     for index in 0..game.tiles.len() {
-        game.set_human_visible(index, false);
+        game.set_viewer_visible(index, false);
     }
     let home = (10, 20);
     let target = (15, 20); // distance 5 (outside city sight, inside Fighter/Bomber range)
@@ -2957,7 +2958,7 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
         game.sign_pact(HUMAN, 1, Pact::War);
         game.create_city(HUMAN, home.0, home.1);
         game.create_city(1, enemy.0, enemy.1);
-        game.set_human_visible_at(enemy.0, enemy.1, true);
+        game.set_viewer_visible_at(enemy.0, enemy.1, true);
         game.tile_mut(enemy.0, enemy.1).known_by.fill(true);
         let attacker = game.spawn_unit(HUMAN, attacker_kind, home.0, home.1);
         let parked = game.spawn_unit(1, UnitKind::Fighter, enemy.0, enemy.1);
@@ -3022,7 +3023,7 @@ fn native_sinking_carrier_in_naval_combat_destroys_embarked_aircraft() {
         t.hut = false;
         t.owner = None;
         t.known_by.fill(true);
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
     }
     game.sign_pact(HUMAN, 1, Pact::War);
     let battleship = game.spawn_unit(HUMAN, UnitKind::Battleship, sea_a.0, sea_a.1);
@@ -3079,7 +3080,7 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
         .unwrap()
         .buildings
         .push(Building::AIRPORT);
-    game.set_human_visible_at(enemy.0, enemy.1, true);
+    game.set_viewer_visible_at(enemy.0, enemy.1, true);
     game.tile_mut(enemy.0, enemy.1).known_by.fill(true);
 
     let bomber = game.spawn_unit(HUMAN, UnitKind::StealthBomber, home.0, home.1);
@@ -3132,7 +3133,7 @@ fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
     let (rx, ry) = game.map_wrap.offset(sx, sy, 0, 2).unwrap();
     for (x, y) in [(sx, sy), (cx, cy), (rx, ry)] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.set_human_visible_at(x, y, true);
+        game.set_viewer_visible_at(x, y, true);
     }
     game.create_city(HUMAN, sx, sy);
     game.create_city(1, cx, cy);

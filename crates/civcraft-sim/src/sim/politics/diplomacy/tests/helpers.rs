@@ -275,7 +275,7 @@ impl Simulation {
             tile.terrain = terrain;
             tile.known_by.set(1, known);
             tile.known_by.set(HUMAN, false);
-            self.set_human_view_at(point.0, point.1, false, false);
+            self.set_viewer_view_at(point.0, point.1, false, false);
         }
         let mut observed = vec![vec![false; self.tiles.len()]; self.players.len()];
         for (x, y) in [land, sea] {
@@ -296,23 +296,23 @@ impl Simulation {
         sea_offer.terms[1] = sea_offer.terms[1].set_map(Some(TreatyMap::Sea));
         self.players[HUMAN].gold = price - 1;
         let refused = !self.execute_offer(HUMAN, 1, &sea_offer)
-            && !self.human_has_seen_at(sea.0, sea.1)
+            && !self.viewer_has_seen_at(sea.0, sea.1)
             && self.players[HUMAN].gold == price - 1;
         self.players[HUMAN].gold = price;
         let paid = self.execute_offer(HUMAN, 1, &sea_offer)
             && self.players[HUMAN].gold == 0
-            && self.human_has_seen_at(sea.0, sea.1)
-            && !self.human_has_seen_at(land.0, land.1);
+            && self.viewer_has_seen_at(sea.0, sea.1)
+            && !self.viewer_has_seen_at(land.0, land.1);
 
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.ally_for_test(HUMAN, 1);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
         let world = self.execute_offer(HUMAN, 1, &world_offer)
-            && self.human_has_seen_at(land.0, land.1)
-            && !self.human_has_seen_at(unexplored.0, unexplored.1)
-            && !self.human_sees_at(sea.0, sea.1)
-            && !self.human_sees_at(land.0, land.1)
+            && self.viewer_has_seen_at(land.0, land.1)
+            && !self.viewer_has_seen_at(unexplored.0, unexplored.1)
+            && !self.viewer_sees_at(sea.0, sea.1)
+            && !self.viewer_sees_at(land.0, land.1)
             && self.diplomacy.vision_recipients(1) == [1];
         assert!(refused);
         assert!(paid);
@@ -338,7 +338,7 @@ impl Simulation {
         let tile = self.tile_mut(point.0, point.1);
         tile.known_by.set(1, true);
         tile.known_by.set(HUMAN, false);
-        self.set_human_seen_at(point.0, point.1, false);
+        self.set_viewer_seen_at(point.0, point.1, false);
         let mut observed = vec![vec![false; self.tiles.len()]; self.players.len()];
         observed[1][self.map_wrap.index(point.0, point.1)] = true;
         self.remember_render_map(&observed);
@@ -361,7 +361,7 @@ impl Simulation {
         let rejected = !self.execute_offer(HUMAN, 1, &offer)
             && self.players[HUMAN].gold == 20_000
             && self.cities[2].owner == 1
-            && !self.human_has_seen_at(point.0, point.1);
+            && !self.viewer_has_seen_at(point.0, point.1);
         self.cities[2]
             .buildings
             .retain(|building| *building != Building::PALACE);
@@ -369,6 +369,6 @@ impl Simulation {
         assert!(self.execute_offer(HUMAN, 1, &offer));
         assert_eq!(self.players[HUMAN].gold, 20_000 - total);
         assert_eq!(self.cities[2].owner, HUMAN);
-        assert!(self.human_has_seen_at(point.0, point.1));
+        assert!(self.viewer_has_seen_at(point.0, point.1));
     }
 }

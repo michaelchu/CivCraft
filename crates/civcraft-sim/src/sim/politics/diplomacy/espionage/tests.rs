@@ -231,7 +231,7 @@ fn stolen_world_map_provides_the_rivals_last_seen_tile() {
         .expect("at least one mission succeeded");
     assert!(outcome.tile(x, y).known_by[HUMAN]);
     assert_eq!(
-        outcome.human_known_tile(x, y).map(|tile| tile.terrain),
+        outcome.viewer_known_tile(x, y).map(|tile| tile.terrain),
         Some(Terrain::Grassland)
     );
 }

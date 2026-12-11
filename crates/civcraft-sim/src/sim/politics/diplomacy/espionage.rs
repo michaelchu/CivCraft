@@ -151,7 +151,7 @@ pub struct EspionageAssets {
 impl Simulation {
     /// Writing opens the espionage panel: embassies and city reports.
     pub(crate) fn espionage_available(&self) -> bool {
-        self.has_tech(HUMAN, Tech::WRITING)
+        self.has_tech(self.viewer(), Tech::WRITING)
     }
 
     /// Spy missions need the Espionage advance and an Intelligence Agency.
@@ -162,7 +162,9 @@ impl Simulation {
     #[cfg(any(test, feature = "desktop"))]
     pub fn has_espionage_rivals(&self) -> bool {
         self.espionage_available()
-            && (1..self.players.len()).any(|owner| owner != BARBARIANS && self.player_alive(owner))
+            && (0..self.players.len()).any(|owner| {
+                !self.is_viewer(owner) && owner != BARBARIANS && self.player_alive(owner)
+            })
     }
 
     #[cfg(any(test, feature = "desktop"))]
@@ -170,16 +172,18 @@ impl Simulation {
         if !self.espionage_available() {
             return Vec::new();
         }
-        (1..self.players.len())
-            .filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
+        let viewer = self.viewer();
+        (0..self.players.len())
+            .filter(|&owner| owner != viewer && owner != BARBARIANS && self.player_alive(owner))
             .map(|owner| {
-                let contacted = self.contacted_pact(HUMAN, owner).is_some();
-                let at_war = self.at_war(HUMAN, owner);
+                let contacted = self.contacted_pact(viewer, owner).is_some();
+                let at_war = self.at_war(viewer, owner);
                 let relation = self
                     .diplomacy
                     .relations
-                    .get(&Self::relation_key(HUMAN, owner));
-                let direction = 0;
+                    .get(&Self::relation_key(viewer, owner));
+                // The viewer's side of the pair (its spy, its plans).
+                let direction = usize::from(viewer > owner);
                 let has_spy = relation.is_some_and(|relation| relation.spy[direction].is_some());
                 let military_plans_active = relation
                     .is_some_and(|relation| relation.military_plans_until[direction] > self.turn);
@@ -203,14 +207,14 @@ impl Simulation {
                     name: self.players[owner].name.clone(),
                     contacted,
                     at_war,
-                    embassy: !at_war && self.has_embassy(HUMAN, owner),
+                    embassy: !at_war && self.has_embassy(viewer, owner),
                     spy: has_spy,
-                    espionage_ready: self.has_tech(HUMAN, Tech::ESPIONAGE)
-                        && self.has_active_intelligence_agency(HUMAN),
-                    can_establish_embassy: contacted && !at_war && !self.has_embassy(HUMAN, owner),
-                    can_plant_spy: self.has_tech(HUMAN, Tech::ESPIONAGE)
-                        && self.has_active_intelligence_agency(HUMAN)
-                        && self.has_embassy(HUMAN, owner)
+                    espionage_ready: self.has_tech(viewer, Tech::ESPIONAGE)
+                        && self.has_active_intelligence_agency(viewer),
+                    can_establish_embassy: contacted && !at_war && !self.has_embassy(viewer, owner),
+                    can_plant_spy: self.has_tech(viewer, Tech::ESPIONAGE)
+                        && self.has_active_intelligence_agency(viewer)
+                        && self.has_embassy(viewer, owner)
                         && !has_spy
                         && !at_war
                         && relation.is_none_or(|relation| {
@@ -232,11 +236,11 @@ impl Simulation {
     #[cfg(any(test, feature = "desktop"))]
     pub fn espionage_assets_view(&self) -> EspionageAssets {
         EspionageAssets {
-            nation: self.players[HUMAN].name.clone(),
-            treasury: self.players[HUMAN].gold,
+            nation: self.players[self.viewer()].name.clone(),
+            treasury: self.players[self.viewer()].gold,
             diplomatic_advance: self.espionage_available(),
-            espionage_advance: self.has_tech(HUMAN, Tech::ESPIONAGE),
-            intelligence_agency: self.has_active_intelligence_agency(HUMAN),
+            espionage_advance: self.has_tech(self.viewer(), Tech::ESPIONAGE),
+            intelligence_agency: self.has_active_intelligence_agency(self.viewer()),
         }
     }
 
@@ -248,7 +252,7 @@ impl Simulation {
         city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> i32 {
-        self.espionage_price(HUMAN, opponent, mission, city_id, risk)
+        self.espionage_price(self.viewer(), opponent, mission, city_id, risk)
     }
 
     /// City missions are priced by their target, the rest by the capital.
@@ -282,12 +286,13 @@ impl Simulation {
         if self.is_viewer(city.owner) {
             return city.has_building(Building::INTELLIGENCE_AGENCY);
         }
+        let viewer = self.viewer();
         let spy = self
             .diplomacy
             .relations
-            .get(&Self::relation_key(HUMAN, city.owner))
-            .is_some_and(|relation| relation.spy[0].is_some());
-        city.has_building(Building::PALACE) && (spy || self.has_embassy(HUMAN, city.owner))
+            .get(&Self::relation_key(viewer, city.owner))
+            .is_some_and(|relation| relation.spy[usize::from(viewer > city.owner)].is_some());
+        city.has_building(Building::PALACE) && (spy || self.has_embassy(viewer, city.owner))
     }
 
     fn has_active_intelligence_agency(&self, owner: usize) -> bool {
@@ -454,7 +459,7 @@ impl Simulation {
         city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> bool {
-        self.perform_espionage_for(HUMAN, opponent, mission, city_id, risk)
+        self.perform_espionage_for(self.viewer(), opponent, mission, city_id, risk)
     }
 
     fn perform_espionage_for(

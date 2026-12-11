@@ -88,7 +88,8 @@ struct SavedWorld<'a> {
     native_random: Option<GameRng>,
     cargo_order: BTreeMap<UnitId, Vec<UnitId>>,
     observed_map: Cow<'a, observed_map::ObservedMap>,
-    human_view: Cow<'a, observed_map::HumanView>,
+    viewer: usize,
+    seat_views: Cow<'a, observed_map::SeatViews>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -191,7 +192,8 @@ impl<'a> SavedCampaign<'a> {
                 native_random: game.random.native.clone(),
                 cargo_order,
                 observed_map: Cow::Borrowed(&game.observed_map),
-                human_view: Cow::Borrowed(&game.human_view),
+                viewer: game.viewer,
+                seat_views: Cow::Borrowed(&game.seat_views),
             },
         }
     }
@@ -286,7 +288,8 @@ impl<'a> SavedCampaign<'a> {
                 list_order
             },
             observed_map: world.observed_map.into_owned(),
-            human_view: world.human_view.into_owned(),
+            viewer: world.viewer,
+            seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {
                     purchase_reserve: ai.ai_purchase_reserve.into_owned(),

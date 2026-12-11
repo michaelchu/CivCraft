@@ -171,7 +171,7 @@ impl Simulation {
         let city_map_tiles =
             self.map_city_radius(city)
                 .map(|(dx, dy, x, y)| {
-                    let tile = self.human_known_tile(x, y);
+                    let tile = self.viewer_known_tile(x, y);
                     let is_city = (dx, dy) == (0, 0);
                     let worked = city.worked_tiles.contains(&(x, y));
                     let worked_elsewhere = tile.is_some()

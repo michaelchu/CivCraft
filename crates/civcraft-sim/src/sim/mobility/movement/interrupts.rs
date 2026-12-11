@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{HUMAN, Simulation, UnitOrder};
+use super::{Simulation, UnitOrder};
 use crate::sim::{BARBARIANS, UnitId};
 
 /// How near a combat unit must be, in tiles, to stop our unit.
@@ -78,10 +78,10 @@ impl Simulation {
                 !self.is_viewer(other.owner)
                     && other.kind.stats().attack > 0
                     && self.map_distance(ours.x, ours.y, other.x, other.y) <= NEAR
-                    && self.human_sees_at(other.x, other.y)
+                    && self.viewer_sees_at(other.x, other.y)
             })
             .filter(|other| {
-                let enemy = other.owner == BARBARIANS || self.at_war(HUMAN, other.owner);
+                let enemy = other.owner == BARBARIANS || self.at_war(self.viewer(), other.owner);
                 if enemy {
                     preferences.cancel_for_enemy
                 } else {
@@ -97,6 +97,7 @@ impl Simulation {
 mod tests {
     use super::super::{Terrain, UnitKind};
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::HumanBuildPreferences;
 
     const AT: (i32, i32) = (20, 20);
@@ -122,7 +123,7 @@ mod tests {
         assert!(!game.interrupt_human_unit(ours), "nothing near yet");
         game.spawn_unit(BARBARIANS, UnitKind::Warrior, AT.0 + 1, AT.1);
         game.refresh_visibility();
-        assert!(game.human_sees_at(AT.0 + 1, AT.1));
+        assert!(game.viewer_sees_at(AT.0 + 1, AT.1));
         assert!(game.interrupt_human_unit(ours));
         assert!(!game.goto_orders.has(ours));
         game.goto_orders.set(ours, (AT.0 + 6, AT.1));

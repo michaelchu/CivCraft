@@ -606,7 +606,7 @@ mod tests {
         let tile = game.tile_mut(target.0, target.1);
         tile.owner = Some(1);
         tile.known_by.set(HUMAN, true);
-        game.set_human_view_at(target.0, target.1, true, false);
+        game.set_viewer_view_at(target.0, target.1, true, false);
         let mut remembered = vec![vec![false; game.tiles.len()]; game.players.len()];
         remembered[HUMAN][target_index] = true;
         game.remember_render_map(&remembered);
@@ -619,7 +619,7 @@ mod tests {
             "Hidden City".to_owned(),
             game.turn,
         ));
-        game.set_human_visible_at(target.0, target.1, false);
+        game.set_viewer_visible_at(target.0, target.1, false);
         assert!(
             game.observed_city_owner(HUMAN, target.0, target.1)
                 .is_none()

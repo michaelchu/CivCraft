@@ -5,8 +5,8 @@
 
 use crate::sim::UnitId;
 use crate::sim::{
-    BARBARIANS, Building, HUMAN, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
-    Production, Simulation, Tech, UnitKind,
+    BARBARIANS, Building, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS, Production,
+    Simulation, Tech, UnitKind,
 };
 use bincode::Options;
 use std::{
@@ -36,7 +36,7 @@ pub struct SaveSummary {
 
 impl Simulation {
     pub fn save_summary(&self) -> SaveSummary {
-        let player = &self.players[HUMAN];
+        let player = &self.players[self.viewer()];
         SaveSummary {
             difficulty: self.game_rules.difficulty.name(),
             leader: player.leader_name(),
@@ -371,7 +371,8 @@ impl Simulation {
                 .tiles
                 .iter()
                 .any(|tile| tile.owner.is_some_and(|owner| owner >= players))
-            || !self.human_view.is_valid(self.tiles.len(), players)
+            || self.viewer >= self.civilization_count
+            || !self.seat_views.is_valid(self.tiles.len(), players)
             || self.units.iter().any(|unit| {
                 unit.owner >= players
                     || unit.nationality >= players

@@ -179,7 +179,7 @@ mod tests {
             tile.terrain = Terrain::Grassland;
         }
         for index in 0..sim.tiles.len() {
-            sim.set_human_visible(index, true);
+            sim.set_viewer_visible(index, true);
         }
         let settler = sim.spawn_unit(HUMAN, UnitKind::Settler, 12, 24);
         let worker = sim.spawn_unit(HUMAN, UnitKind::Worker, 14, 24);
@@ -296,9 +296,9 @@ mod tests {
         assert!(!offered(&game), "units are never offered");
 
         game.cities[0].production = Production::Building(Building::PYRAMIDS);
-        game.set_human_visible_at(20, 24, false);
+        game.set_viewer_visible_at(20, 24, false);
         assert!(!offered(&game), "a city hidden by fog is not offered");
-        game.set_human_visible_at(20, 24, true);
+        game.set_viewer_visible_at(20, 24, true);
 
         assert!(game.apply(Command::CompleteProduction {
             unit_id: leader,
@@ -376,7 +376,7 @@ mod tests {
             let tile = sim.tile_mut(x, y);
             tile.terrain = Terrain::Plains;
             tile.owner = Some(HUMAN);
-            sim.set_human_view_at(x, y, true, true);
+            sim.set_viewer_view_at(x, y, true, true);
         }
         for city in &mut sim.cities {
             city.worked_tiles.retain(|pos| !shared.contains(pos));
@@ -414,7 +414,7 @@ mod tests {
             .map(|(_, _, x, y)| (x, y))
             .collect();
         for (index, &(x, y)) in positions.iter().enumerate() {
-            sim.set_human_view_at(x, y, index != 3, index != 3);
+            sim.set_viewer_view_at(x, y, index != 3, index != 3);
             let tile = sim.tile_mut(x, y);
             tile.terrain = if index == 0 {
                 Terrain::Coast
@@ -519,7 +519,7 @@ mod tests {
         tile.terrain = Terrain::Grassland;
         tile.resource = None;
         tile.river = false;
-        sim.set_human_view_at(x, y, false, false);
+        sim.set_viewer_view_at(x, y, false, false);
         let city_tile = |sim: &Simulation| {
             sim.city_manager_view(id)
                 .unwrap()
@@ -530,18 +530,18 @@ mod tests {
         };
         assert!(!city_tile(&sim).seen);
         assert!(!sim.render_tile_view(x, y).seen);
-        sim.set_human_view_at(x, y, true, true);
-        sim.remember_visible_human_tiles();
+        sim.set_viewer_view_at(x, y, true, true);
+        sim.remember_visible_viewer_tiles();
         let discovered = city_tile(&sim);
         assert!(discovered.seen);
         assert!(sim.render_tile_view(x, y).visible);
-        sim.set_human_visible_at(x, y, false);
+        sim.set_viewer_visible_at(x, y, false);
         sim.tile_mut(x, y).terrain = Terrain::Mountains;
         assert_eq!(sim.render_tile_view(x, y).terrain, Terrain::Grassland);
         let remembered = city_tile(&sim);
         assert!(remembered.seen);
         assert_eq!(remembered.yields, discovered.yields);
-        sim.set_human_visible_at(x, y, true);
+        sim.set_viewer_visible_at(x, y, true);
         assert_eq!(sim.render_tile_view(x, y).terrain, Terrain::Mountains);
         assert_ne!(city_tile(&sim).yields, discovered.yields);
     }
@@ -554,7 +554,7 @@ mod tests {
         tile.terrain = Terrain::Plains;
         tile.resource = Some(Resource::Iron);
         tile.road = true;
-        sim.set_human_view_at(20, 20, true, true);
+        sim.set_viewer_view_at(20, 20, true, true);
 
         let hidden = sim.render_tile_view(20, 20);
         assert_eq!(hidden.resource, None);

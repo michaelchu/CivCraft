@@ -1,9 +1,7 @@
 //! What a conqueror does with a city: keep it, or raze it and leave ruins.
 
 use crate::rules::Genus;
-use crate::sim::{
-    BARBARIANS, Building, CityId, HUMAN, Simulation, UnitKind, lifecycle, notifications,
-};
+use crate::sim::{BARBARIANS, Building, CityId, Simulation, UnitKind, lifecycle, notifications};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -51,7 +49,7 @@ impl Simulation {
             .waiting
             .iter()
             .copied()
-            .find(|waiting| self.city_is_held_by(waiting.city_id, HUMAN))
+            .find(|waiting| self.city_is_held_by(waiting.city_id, self.viewer()))
     }
 
     pub fn captured_city_view(&self, city_id: CityId) -> Option<(String, Option<String>)> {
@@ -112,7 +110,12 @@ impl Simulation {
             .waiting
             .retain(|waiting| waiting.city_id != decision.city_id);
         if raze {
-            self.raze_city(decision.city_id, HUMAN, decision.former, decision.loot);
+            self.raze_city(
+                decision.city_id,
+                self.viewer(),
+                decision.former,
+                decision.loot,
+            );
             self.check_game_over();
         }
         true
@@ -209,6 +212,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::{Command, Pact};
 
     /// A size-`size` rival city just captured by us.

@@ -1,6 +1,6 @@
 //! Campaign status, government, research, and dialog projections.
 
-use super::super::{HUMAN, Simulation, Unit, UnitId, unit_rules};
+use super::super::{Simulation, Unit, UnitId, unit_rules};
 use super::{Building, Government, Production, Tech, TechEra, UnitKind};
 
 /// Research progress and goal for a single player.
@@ -129,12 +129,12 @@ impl Simulation {
 
     pub fn initial_client_focus_view(&self) -> (Option<UnitId>, Option<(i32, i32)>) {
         let focus = self
-            .units_owned_by(HUMAN)
+            .units_owned_by(self.viewer())
             .find(|unit| unit.kind == UnitKind::Settler)
-            .or_else(|| self.units_owned_by(HUMAN).next());
+            .or_else(|| self.units_owned_by(self.viewer()).next());
         let selected_unit = focus.map(Unit::unit_id);
         let position = focus.map(|unit| (unit.x, unit.y)).or_else(|| {
-            self.cities_owned_by(HUMAN)
+            self.cities_owned_by(self.viewer())
                 .next()
                 .map(|city| (city.x, city.y))
         });
@@ -342,6 +342,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::diplomacy::war_planning_game;
 
     #[test]

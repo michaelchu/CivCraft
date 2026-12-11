@@ -56,7 +56,7 @@ impl Simulation {
             tile.terrain = Terrain::Grassland;
             tile.known_by.set(HUMAN, true);
             tile.hut = false;
-            self.set_human_seen_at(x, y, true);
+            self.set_viewer_seen_at(x, y, true);
         }
         let oil = offset_native_by_map(home.0, home.1, 1, 0);
         let rubber = offset_native_by_map(home.0, home.1, -1, 0);
@@ -105,7 +105,7 @@ impl Simulation {
             tile.known_by.set(HUMAN, true);
         }
         for index in 0..self.tiles.len() {
-            self.set_human_visible(index, true);
+            self.set_viewer_visible(index, true);
         }
         let home = (10, 24);
         let enemy_base = offset_native_by_map(home.0, home.1, 4, 0);
@@ -117,7 +117,7 @@ impl Simulation {
         self.refresh_visibility();
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
-        self.set_human_visible_at(home.0, home.1, true);
+        self.set_viewer_visible_at(home.0, home.1, true);
         self.apply(Command::Bombard(enemy_bomber, home.0, home.1));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened

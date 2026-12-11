@@ -2,7 +2,7 @@
 pub use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
 use crate::sim::CityId;
-#[cfg(any(test, feature = "desktop"))]
+#[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::notifications::{NotificationCategory, NotificationPriority};
 use crate::sim::{BARBARIANS, City, MAX_CIVILIZATIONS, Simulation, Tech, trace};
@@ -466,8 +466,8 @@ impl Simulation {
     }
 
     pub fn religion_management_view(&self) -> ReligionManagementView {
-        let n = self.national_faith(HUMAN);
-        let eligible = self.eligible_faiths(HUMAN);
+        let n = self.national_faith(self.viewer());
+        let eligible = self.eligible_faiths(self.viewer());
         ReligionManagementView {
             cities: self
                 .cities
@@ -494,11 +494,11 @@ impl Simulation {
                     eligible: self
                         .cities
                         .iter()
-                        .any(|c| self.can_found_religion(HUMAN, c.id, f.id)),
+                        .any(|c| self.can_found_religion(self.viewer(), c.id, f.id)),
                 })
                 .collect(),
             current: n,
-            cooldown: self.religion_cooldown(HUMAN),
+            cooldown: self.religion_cooldown(self.viewer()),
         }
     }
     pub fn public_faith_summary(&self, owner: usize) -> String {
@@ -512,7 +512,7 @@ impl Simulation {
         format!(
             "{name} · {} · religion attitude {:+}",
             n.policy.name(),
-            self.religion_attitude(owner, HUMAN)
+            self.religion_attitude(owner, self.viewer())
         )
     }
 }
