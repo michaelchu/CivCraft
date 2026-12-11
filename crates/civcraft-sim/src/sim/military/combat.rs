@@ -5,6 +5,7 @@ use super::super::{
     BARBARIANS, Base, Building, POWER_FACTOR, apply_percent_bonus, combat_win_chance,
     military_observation, percent_of,
 };
+use super::retreat::{Retreat, RetreatSide};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
@@ -36,6 +37,8 @@ struct CombatRounds {
     att_hp: i32,
     def_hp: i32,
     rounds: i32,
+    /// A fast unit that fled the fight with 1 hit point instead of dying.
+    retreat: Option<Retreat>,
 }
 
 /// Facts about the fight's start that only the combat trace reads.
@@ -838,6 +841,7 @@ impl Simulation {
             att_hp,
             def_hp,
             rounds,
+            retreat,
         } = self.fight_combat_rounds(&attacker, &defender, nx, ny, &powers);
         self.apply_combat_damage(
             &attacker,
@@ -846,7 +850,16 @@ impl Simulation {
             (attacker_moves_used, defender_moves_used),
             facing,
         );
-        let leader = self.settle_combat_promotions(&attacker, &defender, &powers, (att_hp, def_hp));
+        if let Some(retreat) = retreat {
+            self.apply_retreat(defender.id, retreat);
+        }
+        let leader = self.settle_combat_promotions(
+            &attacker,
+            &defender,
+            &powers,
+            (att_hp, def_hp),
+            retreat.is_some(),
+        );
         let (attacker_occupied_tile, missile_expended) = self.settle_combat_losses(
             &attacker,
             &defender,
@@ -984,6 +997,7 @@ impl Simulation {
         let mut visual_hp =
             (self.visual_events.enabled && !army_battle).then(|| vec![(attacker.hp, defender.hp)]);
         let mut rounds = 0;
+        let mut retreat = None;
         while att_hp > 0 && def_hp > 0 {
             let exchange = army_exchanges.as_ref().map(|_| {
                 let (attacker_member, a) = self.combat_visual_actor(attacker, true, att_hp);
@@ -1017,7 +1031,19 @@ impl Simulation {
                 } else {
                     (attack_power, defense_power)
                 };
-            if self.rand_below(round_attack + round_defense) >= round_defense {
+            let attacker_wins_round =
+                self.rand_below(round_attack + round_defense) >= round_defense;
+            // A fast unit that would lose its last hit point may retreat
+            // instead (Civ III retreat; see `military::retreat`).
+            if let Some(found) = if attacker_wins_round && def_hp == 1 {
+                self.roll_retreat(RetreatSide::Defender, attacker, defender, att_hp, (nx, ny))
+            } else if !attacker_wins_round && att_hp == 1 {
+                self.roll_retreat(RetreatSide::Attacker, attacker, defender, def_hp, (nx, ny))
+            } else {
+                None
+            } {
+                retreat = Some(found);
+            } else if attacker_wins_round {
                 def_hp = if defender.kind == UnitKind::Army {
                     self.damage_army_member(defender, 1, false)
                 } else {
@@ -1059,6 +1085,9 @@ impl Simulation {
             if let Some(hp) = &mut visual_hp {
                 hp.push((att_hp.max(0), def_hp.max(0)));
             }
+            if retreat.is_some() {
+                break;
+            }
         }
         if let Some(exchanges) = army_exchanges {
             if exchanges.is_empty() {
@@ -1090,6 +1119,7 @@ impl Simulation {
             att_hp,
             def_hp,
             rounds,
+            retreat,
         }
     }
 
@@ -1140,6 +1170,7 @@ impl Simulation {
         defender: &Unit,
         powers: &CombatPowers,
         (att_hp, def_hp): (i32, i32),
+        retreated: bool,
     ) -> CombatLeaderRoll {
         let attacker_id = attacker.id;
         let defender_id = defender.id;
@@ -1162,7 +1193,7 @@ impl Simulation {
         self.promote_combat_veterans(
             experienced_attacker,
             experienced_defender,
-            attack_power <= 0 || defense_power <= 0,
+            attack_power <= 0 || defense_power <= 0 || retreated,
         );
         // Only a real kill can create a Great Leader, never a powerless attack.
         let powerless_combat = attack_power <= 0 || defense_power <= 0;

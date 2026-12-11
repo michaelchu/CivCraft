@@ -311,6 +311,11 @@ impl UnitKind {
         self.conquests_rule().can_occupy_city()
     }
 
+    /// See `UnitRule::is_fast`: the units that may retreat.
+    pub(in crate::sim) fn is_fast(self) -> bool {
+        self.conquests_rule().is_fast()
+    }
+
     pub(crate) fn can_carry(self, kind: Self) -> bool {
         crate::sim::native_unit_rules::can_carry(self, kind)
     }
