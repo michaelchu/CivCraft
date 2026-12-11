@@ -826,16 +826,20 @@ order.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
-- **Granary (pending).** The Granary halves the food needed to grow (`BLDG`
+- **Granary.** The Granary halves the food needed to grow (`BLDG`
   `doublesCityGrowthRate`; Pedia mirror), replacing the Freeciv 50% food
   carry-over. The 20/40/60 food box table has no source and stays provisional;
   more research is pending.
-- **City capture (pending).** Culture-producing buildings are always destroyed
+- **City capture.** Culture-producing buildings are always destroyed
   when a city is captured; other buildings keep the 10% chance. Community
   description with no numbers.
-- **Upkeep shortfall (pending).** A treasury that cannot pay forces at most one
+- **Upkeep shortfall.** A treasury that cannot pay forces at most one
   loss per turn (a sold building or a disbanded unit), chosen at random.
-  Community report, single source.
+  Community report, single source. The limit is per nation per turn across
+  buildings and units (`Player::upkeep_loss_turn`); any debt left after that
+  loss is written off to a treasury of zero (`treasury_writeoff` event), so no
+  negative balance carries over. The Granary's "has Granary" test is
+  `Simulation::city_has_granary`; a city's food box is `city_growth_box`.
 - **Technologies (pending).** Capturing a city grants no technology. The human
   chooses Philosophy's free advance among the era's available advances; the
   AI keeps its own choice.

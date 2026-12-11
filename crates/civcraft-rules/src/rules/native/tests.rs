@@ -523,6 +523,13 @@ fn governments_follow_the_civ3_biq_records() {
             "{name} unit cost"
         );
         assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
+        // GOVT `commerce_bonus` feeds the celebration trade bonus through the
+        // `CommerceBonus` government flag (only Republic and Democracy).
+        assert_eq!(
+            government.flags.iter().any(|flag| flag == "CommerceBonus"),
+            record["commerce_bonus"].as_bool().unwrap(),
+            "{name} commerce bonus"
+        );
         let titles: Vec<&str> = record["male_ruler_titles"]
             .as_array()
             .unwrap()

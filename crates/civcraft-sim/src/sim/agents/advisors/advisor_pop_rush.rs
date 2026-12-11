@@ -226,7 +226,7 @@ impl Simulation {
         // by the city manager, and resentful for the sacrifice.
         let mut after = city.clone();
         after.size -= citizens;
-        after.food = after.food.min(Self::growth_box(after.size));
+        after.food = after.food.min(self.city_growth_box(&after));
         after.remove_citizen_assignments(citizens, self.map_wrap);
         after
             .pop_rushes

@@ -184,10 +184,11 @@ impl Simulation {
             return;
         };
         if loss > 0 {
+            let granary = self.city_has_granary(&self.cities[index]);
             self.cities[index].size -= loss;
             self.cities[index].food = self.cities[index]
                 .food
-                .min(Self::growth_box(self.cities[index].size));
+                .min(Self::growth_box_with(self.cities[index].size, granary));
             self.cities[index].remove_citizen_assignments(loss, self.map_wrap);
             self.remove_citizen_nationalities(index, loss);
             self.rebuild_city_ownership_for_city_event(city_id);

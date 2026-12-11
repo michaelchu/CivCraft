@@ -430,58 +430,89 @@ impl Simulation {
         self.balance_building_upkeep_for_cities(owner, None);
     }
 
+    /// Claim the one forced upkeep loss a nation can suffer in a turn (a sold
+    /// building or a disbanded unit). Community report, owner decision
+    /// 2026-12-11. Returns false when this turn's loss has already happened.
+    pub(in crate::sim) fn claim_upkeep_loss(&mut self, owner: usize) -> bool {
+        if self.players[owner].upkeep_loss_turn == Some(self.turn) {
+            return false;
+        }
+        self.players[owner].upkeep_loss_turn = Some(self.turn);
+        true
+    }
+
+    /// What is still owed after the turn's one forced loss is written off:
+    /// the treasury returns to zero, the same settlement a nation with nothing
+    /// left to lose already gets. No debt carries into the next turn.
+    pub(in crate::sim) fn write_off_treasury_debt(&mut self, owner: usize) {
+        let before = self.players[owner].gold;
+        if before >= 0 {
+            return;
+        }
+        self.players[owner].gold = 0;
+        self.trace_upkeep_shortfall(owner, "treasury_writeoff", None, None, before);
+    }
+
     fn balance_building_upkeep_for_cities(&mut self, owner: usize, city_id: Option<CityId>) {
-        while self.players[owner].gold < 0 {
-            let this = &*self;
-            let candidates: Vec<_> = this
-                .cities
-                .iter()
-                .enumerate()
-                .filter(|(_, city)| city.owner == owner && city_id.is_none_or(|id| city.id == id))
-                .flat_map(|(index, city)| {
-                    let free = this.free_building_upkeep(city);
-                    city.buildings
-                        .iter()
-                        .copied()
-                        .filter(move |building| {
-                            building.data().genus == crate::rules::Genus::Improvement
-                                && this.building_upkeep_of(city, *building, free) > 0
-                        })
-                        .map(move |building| (index, building))
-                })
-                .collect();
-            if candidates.is_empty() {
-                break;
-            }
-            let (index, building) = candidates[self.rand_below(candidates.len() as i32) as usize];
-            let before = self.players[owner].gold;
-            let viewer = self.viewer();
-            let city = &mut self.cities[index];
-            let affected_city = city.id;
-            city.buildings.retain(|&built| built != building);
-            city.forget_culture_building(building);
-            self.ai.advisor_cache.memos().clear_connected_resources();
-            self.players[owner].gold += (building.data().cost / 4).max(1);
-            if owner == viewer {
-                let (city_name, improvement) = (city.name.clone(), building.data().name);
-                let message = format!("{city_name} sold its {improvement} to cover upkeep.");
-                self.add_event(message);
-                self.in_script_words(
-                    "MAINTSHORT",
-                    &[
-                        ("$IMPROVEMENT0", improvement.to_owned()),
-                        ("$CITY1", city_name),
-                    ],
-                );
-            }
-            self.trace_upkeep_shortfall(
-                owner,
-                "building_sale",
-                Some(trace::Entity::City(affected_city)),
-                Some(building.data().name),
-                before,
+        if self.players[owner].gold >= 0 {
+            return;
+        }
+        if self.players[owner].upkeep_loss_turn == Some(self.turn) {
+            // This turn's loss is spent.
+            self.write_off_treasury_debt(owner);
+            return;
+        }
+        let this = &*self;
+        let candidates: Vec<_> = this
+            .cities
+            .iter()
+            .enumerate()
+            .filter(|(_, city)| city.owner == owner && city_id.is_none_or(|id| city.id == id))
+            .flat_map(|(index, city)| {
+                let free = this.free_building_upkeep(city);
+                city.buildings
+                    .iter()
+                    .copied()
+                    .filter(move |building| {
+                        building.data().genus == crate::rules::Genus::Improvement
+                            && this.building_upkeep_of(city, *building, free) > 0
+                    })
+                    .map(move |building| (index, building))
+            })
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        self.claim_upkeep_loss(owner);
+        let (index, building) = candidates[self.rand_below(candidates.len() as i32) as usize];
+        let before = self.players[owner].gold;
+        let viewer = self.viewer();
+        let city = &mut self.cities[index];
+        let affected_city = city.id;
+        city.buildings.retain(|&built| built != building);
+        city.forget_culture_building(building);
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        self.players[owner].gold += (building.data().cost / 4).max(1);
+        if owner == viewer {
+            let (city_name, improvement) = (city.name.clone(), building.data().name);
+            let message = format!("{city_name} sold its {improvement} to cover upkeep.");
+            self.add_event(message);
+            self.in_script_words(
+                "MAINTSHORT",
+                &[
+                    ("$IMPROVEMENT0", improvement.to_owned()),
+                    ("$CITY1", city_name),
+                ],
             );
         }
+        self.trace_upkeep_shortfall(
+            owner,
+            "building_sale",
+            Some(trace::Entity::City(affected_city)),
+            Some(building.data().name),
+            before,
+        );
+        self.write_off_treasury_debt(owner);
     }
 
     fn free_building_upkeep(&self, city: &City) -> i32 {
@@ -513,14 +544,6 @@ impl Simulation {
 
     pub(crate) fn city_size_limit(&self, city: &City) -> i32 {
         self.city_size_limit_from_ruleset(city)
-    }
-
-    pub(in crate::sim) fn growth_food_retained(&self, city: &City) -> i32 {
-        self.city_growth_retention(city, false)
-    }
-
-    pub(in crate::sim) fn shrink_food_retained(&self, city: &City) -> i32 {
-        self.city_growth_retention(city, true)
     }
 }
 

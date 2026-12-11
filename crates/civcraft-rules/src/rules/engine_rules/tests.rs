@@ -226,7 +226,9 @@ fn campaign_effects_are_loaded_in_table_order() {
     // Civ III has no technology upkeep, so its two Tech_Upkeep_Free effects are gone.
     // The SAM Battery's two civ2civ3 DefendBonus rows are gone (Civ III SAM).
     // The evidence-pass wonder and building rows (2026-12-11) removed 14 Freeciv rows.
-    assert_eq!(effects.len(), 332);
+    // The Granary's two Freeciv carry-over rows (GrowthFood, ShrinkFood) are
+    // gone: it halves the food box instead (BLDG doublesCityGrowthRate).
+    assert_eq!(effects.len(), 328);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -490,10 +492,8 @@ fn continental_wonders_follow_gain_on_continent() {
             .map(|effect| effect.rule_name.clone())
             .collect::<Vec<_>>()
     };
-    assert_eq!(
-        on_continent("Pyramids"),
-        ["pyramids_granary_grow", "pyramids_granary_shrink"]
-    );
+    // The Pyramids' Granary is read by `Simulation::city_has_granary`, not an effect row.
+    assert!(on_continent("Pyramids").is_empty());
     assert_eq!(
         on_continent("Temple of Artemis"),
         ["temple_of_artemis", "oracle_artemis"]

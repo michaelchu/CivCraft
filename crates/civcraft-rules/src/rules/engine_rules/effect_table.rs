@@ -10,15 +10,15 @@ use super::EffectKind::{
     BuildingSaboteurResistant, CapitalCity, CasusBelliCaught, CasusBelliSuccess, CityBuildSlots,
     CityImage, CityUnhappySize, CivilWarChance, CivilWarCityBonus, ConquestTechPct, DefendBonus,
     EmpireSizeBase, EmpireSizeStep, EnableNuke, EnableSpace, FortifyDefenseBonus, GainAiLove,
-    GiveImmTech, GovCenter, GrowthFood, HealthPct, HpRegen, HpRegen2, InciteCostPct,
-    InspirePartisans, IrrigationPct, MakeContent, MakeContentMil, MartialLawByUnit, MartialLawMax,
-    MaxRates, MaxTradeRoutes, MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq,
-    NukeProof, OutputAddTile, OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate,
+    GiveImmTech, GovCenter, HealthPct, HpRegen, HpRegen2, InciteCostPct, InspirePartisans,
+    IrrigationPct, MakeContent, MakeContentMil, MartialLawByUnit, MartialLawMax, MaxRates,
+    MaxTradeRoutes, MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq, NukeProof,
+    OutputAddTile, OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate,
     OutputPenaltyTile, OutputPerTile, OutputTilePunishPct, RetirePct, RevolutionUnhappiness,
-    Shield2GoldPct, ShrinkFood, SlowDownTimeline, SpecialistOutput, SpyResistant, TechCostPct,
-    TechLeakage, TileWorkable, TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct,
-    UnitNoLosePop, UnitShieldValuePct, UnitUpkeepFreePerCity, UnitVisionRadiusSq, UpgradePricePct,
-    UpgradeUnit, UpkeepFree, UpkeepPct, VeteranCombat, VisibleWalls,
+    Shield2GoldPct, SlowDownTimeline, SpecialistOutput, SpyResistant, TechCostPct, TechLeakage,
+    TileWorkable, TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct, UnitNoLosePop,
+    UnitShieldValuePct, UnitUpkeepFreePerCity, UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit,
+    UpkeepFree, UpkeepPct, VeteranCombat, VisibleWalls,
 };
 use super::RequirementKind::{
     Action, Activity, Age, Ai, Building, BuildingFlag, BuildingGenus, CityStatus, CityTile,
@@ -178,7 +178,7 @@ static EFFECTS: &[Effect] = &[
     effect("gov_tile_penalty_despotism", OutputPenaltyTile, 2, None, &[is(Gov, "Despotism", Player).quietly(), not(OutputType, "Gold", Local).quietly(), not(OutputType, "Luxury", Local).quietly(), not(OutputType, "Science", Local).quietly()]),
     effect("gov_tile_bonus_republic", OutputIncTile, 1, None, &[is(Gov, "Republic", Player).quietly(), is(OutputType, "Trade", Local)]),
     effect("gov_tile_bonus_democracy", OutputIncTile, 1, None, &[is(Gov, "Democracy", Player).quietly(), is(OutputType, "Trade", Local)]),
-    effect("gov_tile_bonus_celebrate", OutputIncTileCelebrate, 1, None, &[is(OutputType, "Trade", Local).quietly(), not(Gov, "Anarchy", Player), not(Gov, "Communism", Player), not(Gov, "Despotism", Player)]),
+    effect("gov_tile_bonus_celebrate", OutputIncTileCelebrate, 1, None, &[is(OutputType, "Trade", Local).quietly(), is(GovFlag, "CommerceBonus", Player)]),
     effect("revolution_republic", RevolutionUnhappiness, 2, None, &[is(Gov, "Republic", Player)]),
     effect("revolution_democracy", RevolutionUnhappiness, 2, None, &[is(Gov, "Democracy", Player)]),
     effect("partisan_communism", InspirePartisans, 1, None, &[is(Gov, "Communism", Player), is(Tech, "Communism", Player), is(Tech, "Gunpowder", Player), is(Tech, "Nationalism", World), not(NationGroup, "Barbarian", Player)]),
@@ -217,8 +217,6 @@ static EFFECTS: &[Effect] = &[
     effect("colosseum", MakeContent, 2, None, &[is(Building, "Colosseum", City)]),
     effect("incite_cost_not_empty", InciteCostPct, 100, None, &[not(MaxUnitsOnTile, "0", Tile)]),
     effect("factory", OutputBonus, 25, None, &[is(Building, "Factory", City), is(OutputType, "Shield", Local)]),
-    effect("granary_grow", GrowthFood, 50, None, &[is(Building, "Granary", City)]),
-    effect("granary_shrink", ShrinkFood, 50, None, &[is(Building, "Granary", City)]),
     effect("harbor_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Sea", Local)]),
     effect("harbor_trireme_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Trireme", Local)]),
     // Conquests Civilopedia (BLDG_Harbor): coastal, sea and ocean squares
@@ -317,11 +315,9 @@ static EFFECTS: &[Effect] = &[
     // Continental wonders (conquests.biq BLDG `gainOnContinent`,
     // tests/fixtures/civ3_building_records.json; owner decision 2026-12-11): the wonder
     // acts as the named building in each of its owner's cities on its continent, never
-    // on top of a real one. Pyramids: Granary (rows mirror `granary_*`); Temple of
+    // on top of a real one. Pyramids: Granary (`Simulation::city_has_granary`); Temple of
     // Artemis: Temple; Internet: Research Lab; Hoover Dam: Hydro Plant (above); Sun
     // Tzu's: Barracks (veteran builds and healing, `Simulation::active_barracks`).
-    effect("pyramids_granary_grow", GrowthFood, 50, None, &[is(Building, "Pyramids", Continent), not(Building, "Granary", City)]),
-    effect("pyramids_granary_shrink", ShrinkFood, 50, None, &[is(Building, "Pyramids", Continent), not(Building, "Granary", City)]),
     effect("temple_of_artemis", MakeContent, 1, None, &[is(Building, "Temple of Artemis", Continent), not(Building, "Temple", City)]),
     // Civilopedia BLDG_Oracle: doubles the content made by Temples (real or Artemis').
     effect("oracle", MakeContent, 1, None, &[is(Building, "Oracle", Player), is(Building, "Temple", City)]),

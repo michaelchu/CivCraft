@@ -222,14 +222,10 @@ impl Simulation {
             return false;
         };
         let population = unit.kind.stats().pop_cost;
-        let retained = self.growth_food_retained(&self.cities[index]);
         let city = &mut self.cities[index];
         city.size += population;
         city.add_citizen_nationality(unit.nationality, population);
         *city.entertainers_mut() += population;
-        city.food = city
-            .food
-            .max(percent_of(Self::growth_box(city.size), retained));
         let name = city.name.clone();
         let kind = unit.kind;
         let owner = unit.owner;
@@ -346,10 +342,11 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
+        let granary = self.city_has_granary(&self.cities[city_index]);
         let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         city.size -= 1;
-        city.food = city.food.min(Self::growth_box(city.size));
+        city.food = city.food.min(Self::growth_box_with(city.size, granary));
         city.remove_citizen_assignments(1, self.map_wrap);
         self.remove_citizen_nationalities(city_index, 1);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
@@ -610,6 +607,9 @@ impl Simulation {
 
         // transfer_city() razes ordinary improvements after removing small
         // wonders. Great wonders survive; C2C3 supplies razechance = 10.
+        // Culture-producing buildings (`culture_per_turn > 0`) are always
+        // destroyed: owner decision 2026-12-11 (community description, no
+        // numbers; AGENTS.md "Civ III evidence pass decisions").
         let raze_chance = (crate::sim::combat_rules::selected().razechance
             + i32::from(unit.owner == BARBARIANS) * 30)
             .clamp(0, 100);
@@ -619,6 +619,7 @@ impl Simulation {
         for building in buildings {
             if building.data().genus == Genus::GreatWonder
                 || (building.data().genus != Genus::SmallWonder
+                    && building.data().culture_per_turn <= 0
                     && self.rand_below(100) >= raze_chance)
             {
                 kept_buildings.push(building);
@@ -1098,7 +1099,8 @@ impl Simulation {
 
     /// Freeciv `city_granary_size`: the native granary table entry for
     /// `size`, scaled by `foodbox_percent`. The table's Town/City/Metropolis
-    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`.
+    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`. This is
+    /// the base box; a city's own box is [`Self::city_growth_box`].
     pub fn growth_box(size: i32) -> i32 {
         if size <= 0 {
             return 0;
@@ -1106,6 +1108,39 @@ impl Simulation {
         let settings = crate::sim::economy::ruleset::CityEconomySettings::campaign();
         let base = crate::rules::native::economy().city.granary_food(size);
         percent_of(base, settings.foodbox_percent).max(1)
+    }
+
+    /// The food box of a size, halved by a Granary: conquests.biq BLDG
+    /// Granary flag `doublesCityGrowthRate` (Civilopedia mirror: the Granary
+    /// halves the food needed to grow). Replaces Freeciv's 50% carry-over.
+    pub fn growth_box_with(size: i32, granary: bool) -> i32 {
+        let base = Self::growth_box(size);
+        if granary && base > 0 {
+            (base / 2).max(1)
+        } else {
+            base
+        }
+    }
+
+    /// Whether `city` has a working Granary. This is the one place that says
+    /// so; a granted Granary (a wonder acting as one on its continent) belongs
+    /// here too.
+    pub(crate) fn city_has_granary(&self, city: &City) -> bool {
+        let own = city.has_building(Building::GRANARY)
+            && crate::sim::unit::action_rules::selected_building_is_obsolete(
+                self,
+                city,
+                Building::GRANARY,
+                None,
+            ) != Some(true);
+        // conquests.biq BLDG Pyramids `gain_on_continent` = Granary: the wonder
+        // acts as a Granary in each of its owner's cities on its continent.
+        own || self.has_active_wonder_on_continent(city.owner, Building::PYRAMIDS, city.x, city.y)
+    }
+
+    /// The food `city` needs to grow from its current size.
+    pub fn city_growth_box(&self, city: &City) -> i32 {
+        Self::growth_box_with(city.size, self.city_has_granary(city))
     }
 }
 

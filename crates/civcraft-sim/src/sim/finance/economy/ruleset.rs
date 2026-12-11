@@ -849,25 +849,6 @@ impl Simulation {
         )
     }
 
-    pub(in crate::sim) fn city_growth_retention(&self, city: &City, shrinking: bool) -> i32 {
-        let government = self.players[city.owner].government;
-        self.city_rule_effect(
-            city,
-            if shrinking {
-                EffectKind::ShrinkFood
-            } else {
-                EffectKind::GrowthFood
-            },
-            None,
-            None,
-            None,
-            false,
-            government,
-            None,
-        )
-        .clamp(0, 100)
-    }
-
     /// Civ III city size caps: 6 without an Aqueduct, 12 with one (a city beside
     /// fresh water, a river or lake, never needs it), and 16 with a Hospital or
     /// Shakespeare's Theater (Conquests Civilopedia).
@@ -1174,16 +1155,14 @@ mod wonder_rule_tests {
     #[test]
     fn pyramids_internet_and_newton_follow_the_biq() {
         let mut game = world();
-        let granary =
-            |game: &Simulation, city| game.city_growth_retention(&game.cities[city], false);
-        let base = granary(&game, 1);
+        let granary = |game: &Simulation, city| game.city_has_granary(&game.cities[city]);
+        assert!(!granary(&game, 1));
         game.cities[1].buildings.push(Building::GRANARY);
-        let with_granary = granary(&game, 1);
-        assert!(with_granary > base);
+        assert!(granary(&game, 1));
         game.cities[1].buildings.clear();
         game.cities[0].buildings.push(Building::PYRAMIDS);
-        assert_eq!(granary(&game, 1), with_granary, "Granary on the continent");
-        assert_eq!(granary(&game, 2), base, "not overseas");
+        assert!(granary(&game, 1), "Granary on the continent");
+        assert!(!granary(&game, 2), "not overseas");
 
         let science =
             |game: &Simulation, city| effect(game, city, EffectKind::OutputBonus, Some("Science"));

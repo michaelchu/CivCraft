@@ -242,7 +242,7 @@ impl Simulation {
             .map(|city| {
                 let forecast = self.city_forecast(city);
                 let food_surplus = forecast.food_surplus(city.size, forecast.support.food);
-                let growth_threshold = Self::growth_box(city.size);
+                let growth_threshold = self.city_growth_box(city);
                 let food_to_growth = (growth_threshold - city.food).max(0);
                 let size_limit = self.city_size_limit(city);
                 let population_cost = match city.production {
