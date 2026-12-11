@@ -343,6 +343,17 @@ impl Simulation {
                     "THEIRNUKEFAILEDBYUS",
                     &[("$CIVADJ0", self.civilization_adjective(weapon.owner))],
                 );
+            } else if self.viewer_knows(weapon.owner) && self.viewer_knows(defending_city_owner) {
+                self.in_script_words(
+                    "THEIRNUKEFAILEDBYOTHERS",
+                    &[
+                        ("$CIVADJ0", self.civilization_adjective(weapon.owner)),
+                        (
+                            "$CIVADJ1",
+                            self.civilization_adjective(defending_city_owner),
+                        ),
+                    ],
+                );
             }
             if self
                 .trace

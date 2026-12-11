@@ -152,6 +152,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "civ-destroyed-news",
     "lost-luxury-news",
     "resisters-news",
+    "warming-news",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -318,6 +319,7 @@ pub(crate) mod scenes {
     pub(crate) const CIV_DESTROYED_NEWS: usize = scene("civ-destroyed-news");
     pub(crate) const LOST_LUXURY_NEWS: usize = scene("lost-luxury-news");
     pub(crate) const RESISTERS_NEWS: usize = scene("resisters-news");
+    pub(crate) const WARMING_NEWS: usize = scene("warming-news");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -675,7 +677,8 @@ impl Game {
             | scenes::WONDER_CHANGE_NEWS
             | scenes::CIV_DESTROYED_NEWS
             | scenes::LOST_LUXURY_NEWS
-            | scenes::RESISTERS_NEWS => {
+            | scenes::RESISTERS_NEWS
+            | scenes::WARMING_NEWS => {
                 // News is counted from here, as in a game under way.
                 self.open_advisor_prompt();
                 self.presentation.ceremonies.prompts.clear();
@@ -685,6 +688,7 @@ impl Game {
                     scenes::CIV_DESTROYED_NEWS => self.sim.review_fixture().civ_destroyed(),
                     scenes::LOST_LUXURY_NEWS => self.sim.review_fixture().lost_luxury(),
                     scenes::RESISTERS_NEWS => self.sim.review_fixture().resisters(),
+                    scenes::WARMING_NEWS => self.sim.review_fixture().warming_and_airdrop(),
                     _ => self.sim.review_fixture().rival_wonder(),
                 }
                 self.open_advisor_prompt();

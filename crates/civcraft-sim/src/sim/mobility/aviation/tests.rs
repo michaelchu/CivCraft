@@ -579,6 +579,7 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
     assert!(game.paradrop(troop, landing.0, landing.1));
     assert!(game.unit_by_id(troop).is_none());
     assert!(game.events.iter().any(|event| event.contains("was lost")));
+    assert!(game.script_tags_since(0).contains(&"AIRDROPFAILED"));
     assert_eq!(
         game.render_tile(landing.0, landing.1).terrain,
         Terrain::Ocean,
@@ -3317,4 +3318,19 @@ fn bombard_destroys_town_walls_before_anything_else() {
         }
     }
     assert!(walls_fell, "some bombard should breach the walls");
+}
+
+/// Rival paratroopers are news only where we can see them land.
+#[test]
+fn rival_paratroopers_landing_in_sight_are_news() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.set_viewer_view_everywhere(true, true);
+    let last = game.last_notification_id();
+    game.report_airdrop(1, 10, 20);
+    game.report_airdrop(HUMAN, 10, 20);
+    assert_eq!(game.script_tags_since(last), ["MADEAIRDROP"]);
+    game.set_viewer_visible_at(10, 20, false);
+    let last = game.last_notification_id();
+    game.report_airdrop(1, 10, 20);
+    assert!(game.script_tags_since(last).is_empty());
 }
