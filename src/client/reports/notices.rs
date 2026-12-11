@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 45] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 46] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -33,6 +33,7 @@ pub(in crate::client) const NEWS_TAGS: [&str; 45] = [
     "MUTUALPROTECTIONOURWAR",
     "OURNUKEFAILED",
     "THEIRNUKEFAILEDBYUS",
+    "THEIRNUKEFAILEDBYOTHERS",
     "NOSUPPORT",
     "MAINTSHORT",
     "HAVE_RESOURCE",
@@ -54,7 +55,7 @@ pub(in crate::client) const NEWS_TAGS: [&str; 45] = [
     // Resources, borders, barbarians and resistance at home.
     "LOSTGOOD",
     "CULTUREBORDEROVER",
-    "BARBARIAN_ATTACK",
+    "SUMMARY_BARBARIAN_EXPLOSION_CITY",
     "RESISTERS",
     // Refused orders (`move_refusal`, `found_city`).
     "ALREADYMOVED",
@@ -199,6 +200,14 @@ pub(in crate::client) fn notice_words<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whether an advisor speaks a line follows its `#advisor` flag in
+    /// script.txt: a barbarian uprising does, a village ambush does not.
+    #[test]
+    fn popups_follow_the_advisor_flag_of_the_barbarian_lines() {
+        assert!(NEWS_TAGS.contains(&"SUMMARY_BARBARIAN_EXPLOSION_CITY"));
+        assert!(!NEWS_TAGS.contains(&"BARBARIAN_ATTACK"));
+    }
 
     #[test]
     fn an_advisor_without_the_section_says_ours_with_values() {

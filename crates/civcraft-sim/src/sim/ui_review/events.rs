@@ -318,6 +318,75 @@ impl ReviewFixture<'_> {
         sim.announce_new_resources(HUMAN);
     }
 
+    /// One rival's nuke is shot down by another rival's SDI Defense, both
+    /// known to us: `THEIRNUKEFAILEDBYOTHERS`.
+    pub fn rival_nuke_shot_down(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let mut rivals = sim
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .filter(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
+            .collect::<Vec<_>>();
+        rivals.sort_unstable();
+        rivals.dedup();
+        let (Some(&attacker), Some(&defender)) = (rivals.first(), rivals.get(1)) else {
+            return;
+        };
+        if attacker == defender {
+            return;
+        }
+        for other in [attacker, defender] {
+            let relation = sim
+                .diplomacy
+                .relations
+                .entry(crate::sim::Simulation::relation_key(viewer, other))
+                .or_default();
+            relation.first_contact = Some(sim.turn - 15);
+        }
+        let Some(target) = sim.cities.iter().find(|city| city.owner == defender) else {
+            return;
+        };
+        let (x, y) = (target.x, target.y);
+        let index = sim.city_index_at(x, y).unwrap();
+        sim.cities[index].buildings.push(Building::SDI_DEFENSE);
+        let weapon = crate::sim::Unit::new(
+            crate::sim::UnitId::new(9_999),
+            attacker,
+            crate::sim::UnitKind::TacticalNuke,
+            x,
+            y,
+        );
+        // Roll until the defence holds, as the review is about that outcome.
+        sim.random.native = None;
+        for roll in 0..64_u64 {
+            let mut trial = sim.clone();
+            trial.random.legacy = roll;
+            trial.nuclear_strike(
+                &weapon,
+                crate::rules::engine_rules::ActionId::ExplodeNuclear,
+                x,
+                y,
+            );
+            if trial.notifications.last().is_some_and(|notice| {
+                notice
+                    .script
+                    .as_ref()
+                    .is_some_and(|line| line.tag == "THEIRNUKEFAILEDBYOTHERS")
+            }) {
+                sim.random.legacy = roll;
+                break;
+            }
+        }
+        sim.nuclear_strike(
+            &weapon,
+            crate::rules::engine_rules::ActionId::ExplodeNuclear,
+            x,
+            y,
+        );
+    }
+
     /// We take a large rival city whose people resist: `RESISTERS`.
     pub fn resisters(&mut self) {
         let sim = &mut *self.0;

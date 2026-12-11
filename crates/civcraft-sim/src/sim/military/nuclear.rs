@@ -838,4 +838,42 @@ mod tests {
         assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
         assert!(game.events.iter().all(|event| !event.contains("SDI")));
     }
+
+    /// One rival's missile stopped by another rival's SDI is news to a viewer
+    /// who knows both of them.
+    #[test]
+    fn a_rival_missile_shot_down_by_another_rival_is_news_when_we_know_both() {
+        let mut game = nuclear_game();
+        let (x, y) = (10, 20);
+        game.create_city(2, x, y);
+        let city = game.city_index_at(x, y).unwrap();
+        game.cities[city].buildings.push(Building::SDI_DEFENSE);
+        for other in [1, 2] {
+            game.diplomacy
+                .relations
+                .entry(Simulation::relation_key(HUMAN, other))
+                .or_default()
+                .first_contact = Some(1);
+        }
+        let weapon = Unit::new(UnitId::new(99), 1, UnitKind::TacticalNuke, x, y);
+        game.random.native = None;
+        for roll in 0..40 {
+            let mut trial = game.clone();
+            trial.random.legacy = roll;
+            trial.nuclear_strike(&weapon, ActionId::ExplodeNuclear, x, y);
+            if trial
+                .events
+                .iter()
+                .any(|event| event.contains("SDI Defense intercepted"))
+            {
+                let last = trial.notifications.last().unwrap();
+                assert_eq!(
+                    last.script.as_ref().map(|line| line.tag.as_str()),
+                    Some("THEIRNUKEFAILEDBYOTHERS")
+                );
+                return;
+            }
+        }
+        panic!("no roll was intercepted");
+    }
 }
