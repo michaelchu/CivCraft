@@ -162,7 +162,9 @@ impl Simulation {
     #[cfg(any(test, feature = "desktop"))]
     pub fn has_espionage_rivals(&self) -> bool {
         self.espionage_available()
-            && (1..self.players.len()).any(|owner| owner != BARBARIANS && self.player_alive(owner))
+            && (0..self.players.len()).any(|owner| {
+                !self.is_viewer(owner) && owner != BARBARIANS && self.player_alive(owner)
+            })
     }
 
     #[cfg(any(test, feature = "desktop"))]
@@ -170,16 +172,18 @@ impl Simulation {
         if !self.espionage_available() {
             return Vec::new();
         }
-        (1..self.players.len())
-            .filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
+        let viewer = self.viewer();
+        (0..self.players.len())
+            .filter(|&owner| owner != viewer && owner != BARBARIANS && self.player_alive(owner))
             .map(|owner| {
-                let contacted = self.contacted_pact(self.viewer(), owner).is_some();
-                let at_war = self.at_war(self.viewer(), owner);
+                let contacted = self.contacted_pact(viewer, owner).is_some();
+                let at_war = self.at_war(viewer, owner);
                 let relation = self
                     .diplomacy
                     .relations
-                    .get(&Self::relation_key(self.viewer(), owner));
-                let direction = 0;
+                    .get(&Self::relation_key(viewer, owner));
+                // The viewer's side of the pair (its spy, its plans).
+                let direction = usize::from(viewer > owner);
                 let has_spy = relation.is_some_and(|relation| relation.spy[direction].is_some());
                 let military_plans_active = relation
                     .is_some_and(|relation| relation.military_plans_until[direction] > self.turn);
@@ -203,16 +207,14 @@ impl Simulation {
                     name: self.players[owner].name.clone(),
                     contacted,
                     at_war,
-                    embassy: !at_war && self.has_embassy(self.viewer(), owner),
+                    embassy: !at_war && self.has_embassy(viewer, owner),
                     spy: has_spy,
-                    espionage_ready: self.has_tech(self.viewer(), Tech::ESPIONAGE)
-                        && self.has_active_intelligence_agency(self.viewer()),
-                    can_establish_embassy: contacted
-                        && !at_war
-                        && !self.has_embassy(self.viewer(), owner),
-                    can_plant_spy: self.has_tech(self.viewer(), Tech::ESPIONAGE)
-                        && self.has_active_intelligence_agency(self.viewer())
-                        && self.has_embassy(self.viewer(), owner)
+                    espionage_ready: self.has_tech(viewer, Tech::ESPIONAGE)
+                        && self.has_active_intelligence_agency(viewer),
+                    can_establish_embassy: contacted && !at_war && !self.has_embassy(viewer, owner),
+                    can_plant_spy: self.has_tech(viewer, Tech::ESPIONAGE)
+                        && self.has_active_intelligence_agency(viewer)
+                        && self.has_embassy(viewer, owner)
                         && !has_spy
                         && !at_war
                         && relation.is_none_or(|relation| {
@@ -284,12 +286,13 @@ impl Simulation {
         if self.is_viewer(city.owner) {
             return city.has_building(Building::INTELLIGENCE_AGENCY);
         }
+        let viewer = self.viewer();
         let spy = self
             .diplomacy
             .relations
-            .get(&Self::relation_key(self.viewer(), city.owner))
-            .is_some_and(|relation| relation.spy[0].is_some());
-        city.has_building(Building::PALACE) && (spy || self.has_embassy(self.viewer(), city.owner))
+            .get(&Self::relation_key(viewer, city.owner))
+            .is_some_and(|relation| relation.spy[usize::from(viewer > city.owner)].is_some());
+        city.has_building(Building::PALACE) && (spy || self.has_embassy(viewer, city.owner))
     }
 
     fn has_active_intelligence_agency(&self, owner: usize) -> bool {

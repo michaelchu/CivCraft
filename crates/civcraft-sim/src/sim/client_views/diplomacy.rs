@@ -291,7 +291,9 @@ impl Simulation {
             .diplomacy
             .relations
             .get(&Self::relation_key(self.viewer(), owner))
-            .map_or(0, |relation| relation.trust[1] / 10);
+            .map_or(0, |relation| {
+                relation.trust[usize::from(owner > self.viewer())] / 10
+            });
         Attitude::from_love(love)
     }
 
@@ -333,12 +335,15 @@ impl Simulation {
     }
 
     pub fn has_diplomacy_rivals(&self) -> bool {
-        (1..self.players.len())
-            .any(|owner| self.can_negotiate(owner) || self.treaty_offer(owner).is_some())
+        (0..self.players.len()).any(|owner| {
+            !self.is_viewer(owner)
+                && (self.can_negotiate(owner) || self.treaty_offer(owner).is_some())
+        })
     }
 
     pub fn diplomacy_overview_view(&self) -> Vec<DiplomacyRivalView> {
-        (1..self.players.len())
+        (0..self.players.len())
+            .filter(|&owner| !self.is_viewer(owner))
             .filter_map(|owner| {
                 let can_negotiate = self.can_negotiate(owner);
                 let treaty_offer = self.treaty_offer(owner);
