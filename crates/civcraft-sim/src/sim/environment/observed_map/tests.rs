@@ -14,11 +14,7 @@ fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
     sim.flatten_terrain(Terrain::Grassland);
     sim.tile_mut(destination.0, destination.1).terrain = Terrain::Ocean;
     sim.create_city(HUMAN, origin.0, origin.1);
-    sim.cities
-        .last_mut()
-        .unwrap()
-        .buildings
-        .push(Building::APOLLO_PROGRAM);
+    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealMap);
     let unit = sim.spawn_unit(HUMAN, UnitKind::Warrior, origin.0, origin.1);
     sim.refresh_visibility();
 
@@ -51,11 +47,7 @@ fn sea_map_uses_live_ocean_for_eligibility_and_the_sellers_last_snapshot_for_con
     sim.tile_mut(10, 24).terrain = Terrain::Grassland;
     sim.tile_mut(x, y).terrain = Terrain::Grassland;
     sim.create_city(1, 10, 24);
-    sim.cities
-        .last_mut()
-        .unwrap()
-        .buildings
-        .push(Building::APOLLO_PROGRAM);
+    super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
     sim.refresh_visibility();
     assert!(sim.viewer_known_tile(x, y).is_none());
     assert_eq!(
@@ -523,7 +515,7 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     assert!(game.pf_main_sight(HUMAN, 17, 21));
     assert!(!game.pf_main_sight(HUMAN, 18, 20));
 
-    game.cities[city].buildings.push(Building::APOLLO_PROGRAM);
+    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealMap);
     assert!(game.reveals_map(HUMAN));
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
@@ -532,11 +524,12 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     // Refresh only rebuilds current visibility. A former global reveal stays
     // in the player's map memory after its source wonder is lost.
     game.cities[city].buildings.clear();
+    super::test_reveals::clear();
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
     assert!((0..game.tiles.len()).all(|index| game.viewer_has_seen(index)));
 
-    game.cities[city].buildings.push(Building::INTERNET);
+    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealCities);
     assert!(game.reveals_cities(HUMAN));
     game.units.clear();
     game.cities.clear();
@@ -547,7 +540,7 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
         game.set_viewer_seen(index, false);
     }
     game.create_city(HUMAN, 5, 5);
-    game.cities[0].buildings.push(Building::INTERNET);
+    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealCities);
     game.create_city(1, 30, 30);
     game.refresh_visibility();
     let distant_city_tile = game.map_wrap.index(30, 30);
@@ -661,7 +654,7 @@ fn empty_observation_game() -> Simulation {
 fn ai_targeting_has_its_apollo_observation() {
     let mut game = empty_observation_game();
     game.create_city(1, 10, 24);
-    game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
+    super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
     game.refresh_visibility();
     assert!(!game.has_main_sight_at(1, 40, 32));
     assert!(game.tile(40, 32).known_by[1]);

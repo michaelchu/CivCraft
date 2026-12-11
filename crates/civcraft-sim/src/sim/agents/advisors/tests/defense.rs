@@ -233,22 +233,15 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
         Production::Building(Building::CITY_WALLS)
     );
     assert!(choice.want > 0.0);
-    // Past size 6 Walls add nothing (Civilopedia BLDG_Walls; effect_table
-    // `city_walls_0`), so the military advisor no longer offers them
-    // against the same Warrior, although the NULL-type provider would.
+    // Walls have no size limit (BLDG Walls defence_bonus 50; effect_table
+    // `city_walls_0`), so they still answer the same Warrior in a city.
     game.cities[0].size = 7;
     let city = &game.cities[0];
     assert_eq!(
         game.defense_building_provider(city, None),
         Some(Building::CITY_WALLS)
     );
-    assert!(game.defense_building_danger_reduced(city).is_empty());
-    assert_ne!(
-        game.native_city_defense_choice(city)
-            .0
-            .map(|choice| choice.production),
-        Some(Production::Building(Building::CITY_WALLS))
-    );
+    assert!(!game.defense_building_danger_reduced(city).is_empty());
 }
 
 #[test]
@@ -269,10 +262,10 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
     let walls = Simulation::native_defense_effect_value(&context, 50, true, false);
     assert_eq!(walls, 41.0);
     assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
-    // A Town becoming a City loses the Walls bonus (Civilopedia BLDG_Walls).
+    // Walls keep their bonus when the town grows into a City.
     game.cities[0].size = 7;
-    assert_eq!(value(&game, Building::CITY_WALLS), 0.0);
-    // The Great Wall already acts as Walls in every town on its continent
+    assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
+    // The Great Wall already acts as Walls in every city on its continent
     // (`great_wall`, which Walls switch off), so Walls add nothing there.
     game.cities[0].size = 3;
     game.create_city(1, 10, 30);
@@ -306,8 +299,7 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
 /// BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0; Civilopedia
 /// BLDG_Civil_Defense, "any size settlement") against Ground attackers only
 /// (owner decision 2026-12-11) and with no size requirement, so
-/// daieffects.c counts it for land attackers in a city of any size, where
-/// Walls are worth nothing past size 6.
+/// daieffects.c counts it for land attackers in a city of any size.
 #[test]
 fn civil_defense_want_follows_its_ground_row_at_every_city_size() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -336,13 +328,8 @@ fn civil_defense_want_follows_its_ground_row_at_every_city_size() {
         let civil = Simulation::native_defense_effect_value(&context, 50, true, false);
         assert!(civil > 0.0);
         assert_eq!(value(&game, Building::CIVIL_DEFENSE), f64::from(civil));
-        let walls = value(&game, Building::CITY_WALLS);
-        if size >= 7 {
-            assert_eq!(walls, 0.0);
-        } else {
-            // Same amount and reach as Walls in a town.
-            assert_eq!(walls, f64::from(civil));
-        }
+        // Same amount and reach as Walls, at every size.
+        assert_eq!(value(&game, Building::CITY_WALLS), f64::from(civil));
     }
     // A coastal city gains no sea reach from it: ships are not Ground.
     let coast = offset_native_by_map(10, 24, 1, 0);
@@ -359,7 +346,7 @@ fn civil_defense_want_follows_its_ground_row_at_every_city_size() {
 /// dai_find_source_building keeps the greatest-value Defend_Bonus source,
 /// a tie staying with the earlier row (`city_walls_0`, `civil_defense`,
 /// `coastal_defense`). Civil Defense's row reaches Ground attackers only,
-/// so it answers land attackers once Walls stop helping (past size 6);
+/// so it answers land attackers as Walls do;
 /// ships go to Coastal Defense and fixed-wing aircraft to the SAM Battery's
 /// shot, and nothing here answers helicopters.
 #[test]
@@ -401,12 +388,19 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
         provider(&game, UnitKind::Bomber),
         Some(Building::SAM_BATTERY)
     );
-    // Past size 6 Walls add nothing; Civil Defense still adds +50.
+    // Past size 6 Walls still add +50 and, a tie, come first; with Walls
+    // standing, Civil Defense still adds its own +50.
     game.cities[0].size = 7;
+    assert_eq!(
+        provider(&game, UnitKind::Warrior),
+        Some(Building::CITY_WALLS)
+    );
+    game.cities[0].buildings.push(Building::CITY_WALLS);
     assert_eq!(
         provider(&game, UnitKind::Warrior),
         Some(Building::CIVIL_DEFENSE)
     );
+    game.cities[0].buildings.pop();
     let (x, y) = (game.cities[0].x, game.cities[0].y);
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, Some(Building::CIVIL_DEFENSE))
@@ -430,14 +424,18 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
         provider(&game, UnitKind::Ironclad),
         Some(Building::COASTAL_DEFENSE)
     );
-    assert_eq!(provider(&game, UnitKind::Warrior), None);
+    // Walls (+50 at every size) are still unbuilt and still help.
+    assert_eq!(
+        provider(&game, UnitKind::Warrior),
+        Some(Building::CITY_WALLS)
+    );
     // Without Barracks (Civilopedia BLDG_Civil_Defense) it is not offered.
-    game.cities[0].buildings.clear();
+    game.cities[0].buildings = vec![Building::CITY_WALLS];
     assert_eq!(provider(&game, UnitKind::Warrior), None);
 }
 
 #[test]
-fn danger_path_offers_civil_defense_in_a_city_past_wall_size() {
+fn danger_path_offers_civil_defense_beside_standing_walls() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].size = 7;
@@ -447,7 +445,8 @@ fn danger_path_offers_civil_defense_in_a_city_past_wall_size() {
     game.players[1]
         .known
         .extend([Tech::MASONRY, Tech::ELECTRONICS]);
-    game.cities[0].buildings = vec![Building::BARRACKS];
+    // Walls (+50 at every size) already stand, so only Civil Defense adds more.
+    game.cities[0].buildings = vec![Building::BARRACKS, Building::CITY_WALLS];
     game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     for _ in 0..11 {
         game.spawn_unit(1, UnitKind::Worker, 10, 24);
@@ -466,12 +465,6 @@ fn danger_path_offers_civil_defense_in_a_city_past_wall_size() {
         Production::Building(Building::CIVIL_DEFENSE)
     );
     assert!(choice.want > 0.0);
-    // In a town the same Warrior's danger goes to the earlier Walls row.
-    game.cities[0].size = 3;
-    let city = game.cities[0].clone();
-    let reduced = game.defense_building_danger_reduced(&city);
-    assert_eq!(reduced.len(), 1, "{reduced:?}");
-    assert_eq!(reduced[0].0, Building::CITY_WALLS);
 }
 
 #[test]
@@ -491,13 +484,13 @@ fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
         game.defense_building_provider(&city, Some(UnitKind::Ironclad)),
         None
     );
-    // effect_table `city_walls_0`: Walls give no DefendBonus past size 6,
-    // where the city-size bonus takes over.
+    // effect_table `city_walls_0`: Walls add +50% at every size (BLDG Walls
+    // defence_bonus 50), on top of the city-size bonus.
     game.cities[0].size = 7;
     let city = game.cities[0].clone();
     assert_eq!(
         game.defense_building_provider(&city, Some(UnitKind::Warrior)),
-        None
+        Some(Building::CITY_WALLS)
     );
     // A NULL attacker still skips class requirements (native FIXME).
     assert_eq!(
@@ -622,7 +615,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
                 (UnitKind::Bomber, 0),
             ],
         },
-        // Walls +50 against land units in a town only.
+        // Walls +50 against land units (BLDG Walls defence_bonus 50).
         Case {
             size: 3,
             buildings: &[Building::CITY_WALLS],
@@ -640,13 +633,13 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             base: None,
             expected: &[(UnitKind::Swordsman, 100)],
         },
-        // City: RULE cityDefenceBonus 50; Walls no longer count.
+        // City: RULE cityDefenceBonus 50, plus Walls' 50 against land units.
         Case {
             size: 8,
             buildings: &[Building::CITY_WALLS],
             base: None,
             expected: &[
-                (UnitKind::Swordsman, 50),
+                (UnitKind::Swordsman, 100),
                 (UnitKind::Frigate, 50),
                 (UnitKind::Bomber, 0),
             ],
@@ -669,7 +662,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
                 (UnitKind::Galley, 50),
             ],
         },
-        // The Great Wall acts as Walls in its continent's towns, never twice.
+        // The Great Wall acts as Walls in its continent's cities, never twice.
         Case {
             size: 3,
             buildings: &[Building::GREAT_WALL],

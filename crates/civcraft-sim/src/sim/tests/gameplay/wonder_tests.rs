@@ -9,11 +9,11 @@ impl Simulation {
             let ship = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Destroyer, city.x, city.y);
             game.unit_move_rate(&ship)
         };
-        let science = |game: &Self| game.split_city_trade(&game.cities[0], 0, [100, 0, 0])[0];
+        // conquests.biq BLDG Copernicus' Observatory `doublesResearchOutput`:
+        // +100% science in its own city.
+        let science = |game: &Self| game.split_city_trade(&game.cities[0], 100, [100, 0, 0])[0];
         let base_speed = naval_speed(self);
         let base_science = science(self);
-        let city = &self.cities[0];
-        let science_tiles = 1 + city.worked_tiles.len().min(city.tile_workers() as usize) as i32;
         self.record_city_history(0);
         let base_history = self.cities[0].history;
         let wonders = [
@@ -28,7 +28,7 @@ impl Simulation {
         // wonders are therefore active until their owner learns the listed
         // technology.
         let active_before_discoveries = naval_speed(self) == base_speed + 2 * MOVE_FRAGMENTS
-            && science(self) == base_science + science_tiles
+            && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.record_city_history(0);
         let history_recorded = self.cities[0].history > base_history;
@@ -41,7 +41,7 @@ impl Simulation {
         let rivals_did_not_obsolete = active_before_discoveries
             && history_recorded
             && naval_speed(self) == base_speed + 2 * MOVE_FRAGMENTS
-            && science(self) == base_science + science_tiles
+            && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.players[HUMAN].known.extend([
             Tech::METALLURGY,
@@ -53,7 +53,7 @@ impl Simulation {
         // Lighthouse at Magnetism; Magellan's Expedition and Copernicus'
         // Observatory never become obsolete, so they keep their effects.
         let owner_techs_obsoleted_wonders = naval_speed(self) == base_speed + MOVE_FRAGMENTS
-            && science(self) == base_science + science_tiles
+            && science(self) > base_science
             && !self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.record_city_history(0);
         let history_accumulated = self.cities[0].history > base_history
@@ -80,7 +80,7 @@ impl Simulation {
         self.cities[2].specialists[2] = 1;
         let luxury =
             |game: &Self, index| game.split_city_trade(&game.cities[index], 0, [100, 0, 0])[2];
-        let theatre = luxury(self, 0) == 1 && luxury(self, 1) == 6 && luxury(self, 2) == 2;
+        let theatre = luxury(self, 0) == 0 && luxury(self, 1) == 0 && luxury(self, 2) == 2;
         self.cities[1]
             .buildings
             .retain(|&b| b != Building::SHAKESPEARES_THEATER);

@@ -83,23 +83,22 @@ fn projected_wonder_counts_other_cities_and_restores_scratch_state() {
         tile.river = true;
     }
     game.create_city(1, 10, 24);
-    game.players[1].known = game.research_path(1, Tech(41) /* Literacy */);
+    game.players[1].known = game.research_path(1, Tech::MONARCHY);
     game.players[1].rates = [80, 20, 0];
     game.cities[0].buildings.push(Building::LIBRARY);
     let city = game.cities[0].clone();
     let before = game.encode_campaign().unwrap();
-    let single = game.projected_wonder_want(&city, Building::GREAT_LIBRARY);
+    let single = game.projected_wonder_want(&city, Building::HANGING_GARDENS);
     assert_eq!(game.encode_campaign().unwrap(), before);
     game.create_city(1, 20, 24);
     game.cities[1].size = 5;
     game.cities[1].buildings.push(Building::LIBRARY);
     game.reconcile_city_workers();
-    let empire = game.projected_wonder_want(&city, Building::GREAT_LIBRARY);
+    let empire = game.projected_wonder_want(&city, Building::HANGING_GARDENS);
     assert!(empire > single);
-    // Empire-wide surviving science boost is still projected when the
-    // building city itself has no extra workers or specialist output.
-    assert!(!game.completed_wonders.contains(&Building::GREAT_LIBRARY));
-    assert!(!game.cities[0].has_building(Building::GREAT_LIBRARY));
+    // The Hanging Gardens' empire-wide content is projected over other cities.
+    assert!(!game.completed_wonders.contains(&Building::HANGING_GARDENS));
+    assert!(!game.cities[0].has_building(Building::HANGING_GARDENS));
 }
 
 #[test]

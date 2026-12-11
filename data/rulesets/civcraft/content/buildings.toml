@@ -10,6 +10,9 @@
 # `source_cost`), checked by matched_buildings_follow_the_civ3_biq_records. Community
 # pages list Great Wall 200, Great Lighthouse 400 and Shakespeare's Theater 400
 # (fixture x10: 300, 300, 450); the fixture is the definite source and wins.
+# trade_installation is the conquests.biq BLDG flag `tradeInstallation`
+# (tests/fixtures/civ3_building_records.json); Smith's Trading Company pays the
+# upkeep of every improvement that has it. Omitted means false.
 schema_version = 1
 source = "Civilization III: Conquests"
 
@@ -18,6 +21,7 @@ name = "Airport"
 genus = "Improvement"
 cost = 160
 upkeep = 2
+trade_installation = true
 pollution = 1
 traits = ["commercial", "militaristic"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Flight" }]
@@ -37,6 +41,7 @@ name = "Bank"
 genus = "Improvement"
 cost = 160
 upkeep = 1
+trade_installation = true
 traits = ["commercial"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Banking" }, { kind = "Improvement", present = true, target = "building_marketplace" }]
 id = "building_bank"
@@ -110,6 +115,7 @@ name = "Harbor"
 genus = "Improvement"
 cost = 60
 upkeep = 1
+trade_installation = true
 traits = ["commercial", "militaristic", "seafaring"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Map_Making" }, { kind = "Sea", present = true }]
 # Harbors connect the water trade network in CivCraft.
@@ -140,6 +146,7 @@ name = "Marketplace"
 genus = "Improvement"
 cost = 100
 upkeep = 1
+trade_installation = true
 traits = ["commercial"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Currency" }]
 id = "building_marketplace"
@@ -262,6 +269,7 @@ name = "Stock Exchange"
 genus = "Improvement"
 cost = 200
 upkeep = 3
+trade_installation = true
 traits = ["commercial"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_The_Corporation" }, { kind = "Improvement", present = true, target = "building_bank" }]
 id = "building_stock_exchange"
@@ -843,6 +851,7 @@ name = "Commercial Dock"
 genus = "Improvement"
 cost = 160
 upkeep = 2
+trade_installation = true
 pollution = 1
 traits = ["commercial", "seafaring"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Mass_Production" }, { kind = "Improvement", present = true, target = "building_harbor" }, { kind = "Sea", present = true }]
