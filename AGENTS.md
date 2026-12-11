@@ -842,7 +842,7 @@ order.
   `Simulation::city_has_granary`; a city's food box is `city_growth_box`.
 - **Technologies.** Capturing a city grants no technology. The human
   chooses Philosophy's free advance among the era's available advances; the
-  AI keeps its own choice. The simulation side is done; the client popup is not yet, so a human gets an automatic pick on the next research turn.
+  AI keeps its own choice. The human is asked through an advisor popup (`Prompt::FreeAdvance`; wording is provisional, no `script.txt` tag is known); if unanswered, the next research turn picks automatically.
 - **Barbarians.** Village barbarians have no onset turn. Uprisings
   and the village outcome table stay Freeciv.
 - **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
