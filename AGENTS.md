@@ -744,6 +744,18 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   the advisor reports it (script.txt WONDERCHANGE). AI cities are left to
   choose again on their own turn. Civ III behaviour.
 
+### Recorded exception: AI difficulty stays at Freeciv Normal
+
+The owner decided on 2026-12-11 that Civ III's difficulty levels
+(`conquests.biq` DIFF) and Freeciv's AI skill levels do not map cleanly onto
+each other, so no mapping is attempted. The AI keeps Freeciv's "Normal" profile
+(the hard-coded flags in `ai_economy.rs` and `hunter.rs`), and the difficulty
+settings in the UI remain no-ops for AI behaviour. The `ai_cheat_*` and
+`ai_restricted_*` effects stay unreachable. The existing uses of the game's DIFF
+record for corruption and maximum anarchy turns are unchanged. The AI's logic is
+out of scope for Civ III porting until a definite source supports a replacement;
+reopen this exception only on the owner's request.
+
 ## Comparison source checkout
 
 The Freeciv source submodule at `reference/freeciv` tracks the public upstream
