@@ -302,6 +302,184 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
     assert_eq!(value(&game, Building::SAM_BATTERY), f64::from(sam));
 }
 
+/// Civil Defense: one +50 DefendBonus row (`civil_defense`; conquests.biq
+/// BLDG "Civil Defense" defence_bonus 50; Civilopedia BLDG_Civil_Defense,
+/// "any size settlement") with no unit-class or size requirement, so
+/// daieffects.c counts it for land- and sea-capable attackers in a city of
+/// any size, where Walls are worth nothing past size 6.
+#[test]
+fn civil_defense_want_follows_its_untyped_row_at_every_city_size() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.cities[0].buildings.clear();
+    game.create_city(HUMAN, 22, 40);
+    game.sign_pact(1, HUMAN, Pact::War);
+    let value = |game: &Simulation, building| {
+        game.defensive_building_effect_want(&game.cities[0], building)
+    };
+    let rows: Vec<_> = crate::rules::engine_rules::RulesetData::campaign_default()
+        .effects
+        .of_kind(crate::sim::EffectKind::DefendBonus)
+        .filter(|effect| effect.rule_name == "civil_defense")
+        .map(|effect| (effect.value, effect.requirements.len()))
+        .collect();
+    assert_eq!(rows, [(50, 1)], "one +50 row naming only the building");
+    for size in [3, 7, 13] {
+        game.cities[0].size = size;
+        let context = game.defense_effect_context(&game.cities[0]);
+        assert!(context.continent_threat);
+        let civil = Simulation::native_defense_effect_value(&context, 50, true, true);
+        assert!(civil > 0.0);
+        assert_eq!(value(&game, Building::CIVIL_DEFENSE), f64::from(civil));
+        let walls = value(&game, Building::CITY_WALLS);
+        if size >= 7 {
+            assert_eq!(walls, 0.0);
+        } else {
+            // Same amount, but Walls reach only land attackers.
+            assert_eq!(
+                walls,
+                f64::from(Simulation::native_defense_effect_value(
+                    &context, 50, true, false
+                ))
+            );
+        }
+    }
+    // A coastal city facing an ocean threat also counts the sea reach.
+    let coast = offset_native_by_map(10, 24, 1, 0);
+    game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
+    let context = game.defense_effect_context(&game.cities[0]);
+    assert_eq!(
+        value(&game, Building::CIVIL_DEFENSE),
+        f64::from(Simulation::native_defense_effect_value(
+            &context, 50, true, true
+        ))
+    );
+}
+
+/// dai_find_source_building keeps the greatest-value Defend_Bonus source,
+/// a tie staying with the earlier row (`city_walls_0`, `civil_defense`,
+/// `coastal_defense`). Civil Defense's row names no class, so it answers
+/// any attacker Walls or Coastal Defense do not already answer first, and
+/// the SAM Battery's shot (+100) outranks it against fixed-wing aircraft.
+#[test]
+fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.players[1].known = Tech::all().collect();
+    game.cities[0].buildings = vec![Building::BARRACKS];
+    game.cities[0].size = 3;
+    // The SAM Battery needs connected Aluminum.
+    let source = offset_native_by_map(10, 24, -1, 0);
+    game.tile_mut(source.0, source.1).terrain = Terrain::Hills;
+    game.tile_mut(source.0, source.1).resource = Some(crate::sim::Resource::Aluminum);
+    game.tile_mut(source.0, source.1).road = true;
+    let iron = offset_native_by_map(10, 24, 0, 1);
+    game.tile_mut(iron.0, iron.1).terrain = Terrain::Hills;
+    game.tile_mut(iron.0, iron.1).resource = Some(crate::sim::Resource::Iron);
+    game.tile_mut(iron.0, iron.1).road = true;
+    let saltpeter = offset_native_by_map(10, 24, 0, -1);
+    game.tile_mut(saltpeter.0, saltpeter.1).terrain = Terrain::Hills;
+    game.tile_mut(saltpeter.0, saltpeter.1).resource = Some(crate::sim::Resource::Saltpeter);
+    game.tile_mut(saltpeter.0, saltpeter.1).road = true;
+    assert_eq!(
+        game.building_blocker(&game.cities[0], Building::SAM_BATTERY),
+        None
+    );
+    let provider =
+        |game: &Simulation, kind| game.defense_building_provider(&game.cities[0], Some(kind));
+    // A town: Walls come first against land, Civil Defense against ships
+    // (no coast, so no Coastal Defense), helicopters and missiles; the SAM
+    // against bombers.
+    assert_eq!(
+        provider(&game, UnitKind::Warrior),
+        Some(Building::CITY_WALLS)
+    );
+    assert_eq!(
+        provider(&game, UnitKind::Ironclad),
+        Some(Building::CIVIL_DEFENSE)
+    );
+    assert_eq!(
+        provider(&game, UnitKind::Helicopter),
+        Some(Building::CIVIL_DEFENSE)
+    );
+    assert_eq!(
+        provider(&game, UnitKind::Bomber),
+        Some(Building::SAM_BATTERY)
+    );
+    // Past size 6 Walls add nothing; Civil Defense still adds +50.
+    game.cities[0].size = 7;
+    assert_eq!(
+        provider(&game, UnitKind::Warrior),
+        Some(Building::CIVIL_DEFENSE)
+    );
+    let (x, y) = (game.cities[0].x, game.cities[0].y);
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, Some(Building::CIVIL_DEFENSE))
+            - game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        50
+    );
+    // A coastal city: Coastal Defense ties Civil Defense at +50 against
+    // ships, and the earlier row wins the tie.
+    let coast = offset_native_by_map(10, 24, 1, 0);
+    game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
+    assert_eq!(
+        game.building_blocker(&game.cities[0], Building::COASTAL_DEFENSE),
+        None
+    );
+    assert_eq!(
+        provider(&game, UnitKind::Ironclad),
+        Some(Building::CIVIL_DEFENSE)
+    );
+    // Once built, Civil Defense leaves ships to Coastal Defense.
+    game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
+    assert_eq!(
+        provider(&game, UnitKind::Ironclad),
+        Some(Building::COASTAL_DEFENSE)
+    );
+    assert_eq!(provider(&game, UnitKind::Warrior), None);
+    // Without Barracks (Civilopedia BLDG_Civil_Defense) it is not offered.
+    game.cities[0].buildings.clear();
+    assert_eq!(provider(&game, UnitKind::Warrior), None);
+}
+
+#[test]
+fn danger_path_offers_civil_defense_in_a_city_past_wall_size() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.cities[0].size = 7;
+    game.cities[0].specialists = [0; 3];
+    // Electronics alone: with every advance the city could field defenders
+    // a Warrior cannot hurt, and assess_danger would see no vulnerability.
+    game.players[1]
+        .known
+        .extend([Tech::MASONRY, Tech::ELECTRONICS]);
+    game.cities[0].buildings = vec![Building::BARRACKS];
+    game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+    for _ in 0..11 {
+        game.spawn_unit(1, UnitKind::Worker, 10, 24);
+    }
+    let threat = offset_native_by_map(10, 24, 1, 0);
+    game.sign_pact(1, HUMAN, Pact::War);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, threat.0, threat.1);
+    let city = game.cities[0].clone();
+    let reduced = game.defense_building_danger_reduced(&city);
+    assert_eq!(reduced.len(), 1, "{reduced:?}");
+    assert_eq!(reduced[0].0, Building::CIVIL_DEFENSE);
+    assert!(reduced[0].1 > 0);
+    let choice = game.native_city_defense_choice(&city).0.unwrap();
+    assert_eq!(
+        choice.production,
+        Production::Building(Building::CIVIL_DEFENSE)
+    );
+    assert!(choice.want > 0.0);
+    // In a town the same Warrior's danger goes to the earlier Walls row.
+    game.cities[0].size = 3;
+    let city = game.cities[0].clone();
+    let reduced = game.defense_building_danger_reduced(&city);
+    assert_eq!(reduced.len(), 1, "{reduced:?}");
+    assert_eq!(reduced[0].0, Building::CITY_WALLS);
+}
+
 #[test]
 fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
