@@ -680,9 +680,14 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   severe danger, at want 750 + 20 × threat (above the domestic maximum, below
   the 1000 emergency level). Custom AI policy with no Civ III or Freeciv
   numbers; tune only with the owner.
-- **AI danger counts aircraft.** The AI's danger assessment counts aircraft as
-  Freeciv's `assess_danger` does, with Civ III bombard and range values in
-  place of Freeciv attack and moves. No Civ III source; Freeciv behaviour.
+- **AI danger counts aircraft.** The AI's danger assessment counts aircraft and
+  bombard-only units as Freeciv's `assess_danger` does, with Civ III bombard
+  strength and operational range in place of Freeciv attack and moves, and air
+  danger raises the SAM Battery's build want. An aircraft counts only while the
+  city's owner can see it or its nation raided or intercepted that owner in the
+  last 12 turns (counter-air answers observable threats only). Bombers cannot
+  take a city, so this alone never makes counter-air urgent; the counter-air
+  rule above stays. No Civ III source; Freeciv behaviour.
 - **Staged scenario maps.** `WorldBuilder::ocean_campaign` maps play without
   barbarians (a game-setup option, not a rule), because uprisings on the open
   staged land capture staged cities. A scenario that wants barbarians turns
