@@ -144,6 +144,11 @@ impl WorldBuilder<'_> {
         game
     }
 
+    /// Set the game's barbarian activity (a game-setup option, not a rule).
+    pub fn barbarians(&mut self, level: crate::rules::game_rules::Barbarians) {
+        self.game.game_rules.barbarians = level;
+    }
+
     pub fn start_at(&mut self, turn: i32, year: i32) {
         self.start_turn(turn);
         self.game.year = year;
