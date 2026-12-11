@@ -202,7 +202,11 @@ static EFFECTS: &[Effect] = &[
     effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), not(MinSize, "7", City), is(UnitClassFlag, "Ground", Local)]),
     effect("city_walls_1", UnitNoLosePop, 1, None, &[is(Building, "City Walls", City)]),
     effect("city_walls_visible", VisibleWalls, 1, None, &[is(Building, "City Walls", City)]),
-    effect("civil_defense", DefendBonus, 50, None, &[is(Building, "Civil Defense", City)]),
+    // conquests.biq BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0
+    // (tests/fixtures/civ3_building_records.json): like City Walls, the land
+    // field, so Ground attackers only, at any city size (owner decision
+    // 2026-12-11, AGENTS.md; civ2civ3 applies it to every attacker).
+    effect("civil_defense", DefendBonus, 50, None, &[is(Building, "Civil Defense", City), is(UnitClassFlag, "Ground", Local)]),
     effect("commercial_dock", OutputIncTile, 1, None, &[is(Building, "Commercial Dock", City), is(OutputType, "Trade", Local), is(TerrainClass, "Oceanic", Tile)]),
     // conquests.biq BLDG "Coastal Fortress" navalDefenceBonus 50 (tests/fixtures/civ3_building_records.json).
     effect("coastal_defense", DefendBonus, 50, None, &[is(Building, "Coastal Defense", City), is(UnitClass, "Sea", Local)]),

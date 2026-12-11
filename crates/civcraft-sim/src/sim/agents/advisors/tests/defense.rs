@@ -303,12 +303,13 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
 }
 
 /// Civil Defense: one +50 DefendBonus row (`civil_defense`; conquests.biq
-/// BLDG "Civil Defense" defence_bonus 50; Civilopedia BLDG_Civil_Defense,
-/// "any size settlement") with no unit-class or size requirement, so
-/// daieffects.c counts it for land- and sea-capable attackers in a city of
-/// any size, where Walls are worth nothing past size 6.
+/// BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0; Civilopedia
+/// BLDG_Civil_Defense, "any size settlement") against Ground attackers only
+/// (owner decision 2026-12-11) and with no size requirement, so
+/// daieffects.c counts it for land attackers in a city of any size, where
+/// Walls are worth nothing past size 6.
 #[test]
-fn civil_defense_want_follows_its_untyped_row_at_every_city_size() {
+fn civil_defense_want_follows_its_ground_row_at_every_city_size() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
@@ -323,44 +324,44 @@ fn civil_defense_want_follows_its_untyped_row_at_every_city_size() {
         .filter(|effect| effect.rule_name == "civil_defense")
         .map(|effect| (effect.value, effect.requirements.len()))
         .collect();
-    assert_eq!(rows, [(50, 1)], "one +50 row naming only the building");
+    assert_eq!(
+        rows,
+        [(50, 2)],
+        "one +50 row: the building and Ground attackers"
+    );
     for size in [3, 7, 13] {
         game.cities[0].size = size;
         let context = game.defense_effect_context(&game.cities[0]);
         assert!(context.continent_threat);
-        let civil = Simulation::native_defense_effect_value(&context, 50, true, true);
+        let civil = Simulation::native_defense_effect_value(&context, 50, true, false);
         assert!(civil > 0.0);
         assert_eq!(value(&game, Building::CIVIL_DEFENSE), f64::from(civil));
         let walls = value(&game, Building::CITY_WALLS);
         if size >= 7 {
             assert_eq!(walls, 0.0);
         } else {
-            // Same amount, but Walls reach only land attackers.
-            assert_eq!(
-                walls,
-                f64::from(Simulation::native_defense_effect_value(
-                    &context, 50, true, false
-                ))
-            );
+            // Same amount and reach as Walls in a town.
+            assert_eq!(walls, f64::from(civil));
         }
     }
-    // A coastal city facing an ocean threat also counts the sea reach.
+    // A coastal city gains no sea reach from it: ships are not Ground.
     let coast = offset_native_by_map(10, 24, 1, 0);
     game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
     let context = game.defense_effect_context(&game.cities[0]);
     assert_eq!(
         value(&game, Building::CIVIL_DEFENSE),
         f64::from(Simulation::native_defense_effect_value(
-            &context, 50, true, true
+            &context, 50, true, false
         ))
     );
 }
 
 /// dai_find_source_building keeps the greatest-value Defend_Bonus source,
 /// a tie staying with the earlier row (`city_walls_0`, `civil_defense`,
-/// `coastal_defense`). Civil Defense's row names no class, so it answers
-/// any attacker Walls or Coastal Defense do not already answer first, and
-/// the SAM Battery's shot (+100) outranks it against fixed-wing aircraft.
+/// `coastal_defense`). Civil Defense's row reaches Ground attackers only,
+/// so it answers land attackers once Walls stop helping (past size 6);
+/// ships go to Coastal Defense and fixed-wing aircraft to the SAM Battery's
+/// shot, and nothing here answers helicopters.
 #[test]
 fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -387,21 +388,15 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     );
     let provider =
         |game: &Simulation, kind| game.defense_building_provider(&game.cities[0], Some(kind));
-    // A town: Walls come first against land, Civil Defense against ships
-    // (no coast, so no Coastal Defense), helicopters and missiles; the SAM
+    // A town: Walls come first against land; nothing here helps against
+    // ships (no coast, so no Coastal Defense) or helicopters; the SAM
     // against bombers.
     assert_eq!(
         provider(&game, UnitKind::Warrior),
         Some(Building::CITY_WALLS)
     );
-    assert_eq!(
-        provider(&game, UnitKind::Ironclad),
-        Some(Building::CIVIL_DEFENSE)
-    );
-    assert_eq!(
-        provider(&game, UnitKind::Helicopter),
-        Some(Building::CIVIL_DEFENSE)
-    );
+    assert_eq!(provider(&game, UnitKind::Ironclad), None);
+    assert_eq!(provider(&game, UnitKind::Helicopter), None);
     assert_eq!(
         provider(&game, UnitKind::Bomber),
         Some(Building::SAM_BATTERY)
@@ -418,8 +413,8 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
             - game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
         50
     );
-    // A coastal city: Coastal Defense ties Civil Defense at +50 against
-    // ships, and the earlier row wins the tie.
+    // A coastal city: ships go to Coastal Defense, whether or not Civil
+    // Defense stands.
     let coast = offset_native_by_map(10, 24, 1, 0);
     game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
     assert_eq!(
@@ -428,9 +423,8 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     );
     assert_eq!(
         provider(&game, UnitKind::Ironclad),
-        Some(Building::CIVIL_DEFENSE)
+        Some(Building::COASTAL_DEFENSE)
     );
-    // Once built, Civil Defense leaves ships to Coastal Defense.
     game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
     assert_eq!(
         provider(&game, UnitKind::Ironclad),
@@ -518,11 +512,13 @@ fn defender_choice_counts_any_certain_city_defense_effect_as_walls() {
     game.create_city(1, 10, 24);
     game.cities[0].size = 3;
     assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
-    // effect_table `civil_defense` has no unit requirement, so Freeciv's
-    // city_got_defense_effect(pcity, NULL) counts it although the private
-    // base list this replaced (Fortress or Airbase) did not.
+    // Freeciv's city_got_defense_effect(pcity, NULL) counts only rows with
+    // no unit requirement. Civil Defense, like City Walls, needs a Ground
+    // attacker (owner decision 2026-12-11), so neither counts here.
     game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
-    assert!(game.advisor_city_has_defense_effect(&game.cities[0]));
+    assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
+    game.cities[0].buildings.push(Building::CITY_WALLS);
+    assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
 }
 
 #[test]
