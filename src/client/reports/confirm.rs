@@ -492,7 +492,10 @@ impl Game {
                 }
             }
             Some(Yes::Move { unit, command }) => {
-                self.move_selected_at_peace(command, unit);
+                // The job is given up first: a unit at work does not move.
+                if self.sim.apply(Command::StopWork(unit)) {
+                    self.move_selected_at_peace(command, unit);
+                }
             }
             Some(Yes::Disband(command)) => {
                 if self.sim.apply(command) {
@@ -884,6 +887,22 @@ mod flow_tests {
             game.sim.unit_work_view(idle).map(|work| work.0),
             Some(WorkKind::Mine)
         );
+    }
+
+    #[test]
+    fn a_busy_worker_moved_asks_and_yes_gives_up_the_job_and_moves() {
+        let (mut game, _) = game();
+        let worker = game.sim.review_fixture().busy_worker(30, 30);
+        game.set_unit_selection(vec![worker], Some(worker));
+        let (x, y) = game.sim.step_target(worker, 0).unwrap();
+        // The tile ahead is land too.
+        game.sim.review_fixture().busy_worker(x, y);
+
+        assert!(!game.move_selected(Command::MoveByDirection(worker, 0), worker));
+        assert_eq!(tag(&game), Some("CONFIRMCANCELTERRAFORM"));
+        game.confirm_keys(true, false, 0);
+        assert_eq!(game.sim.unit_position_view(worker), Some((x, y)));
+        assert!(game.sim.unit_work_view(worker).is_none());
     }
 
     #[test]

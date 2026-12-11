@@ -208,7 +208,11 @@ impl Simulation {
             AnswerCapture(raze) => self.answer_capture(raze),
             DismissOutbreak => self.dismiss_outbreak(),
             MoveByDirection(id, direction) => {
-                self.try_move_unit(id, direction) != MoveResult::Blocked
+                let moved = self.try_move_unit(id, direction) != MoveResult::Blocked;
+                if !moved {
+                    self.explain_refused_move(id, direction);
+                }
+                moved
             }
             CaptureUnits(id, x, y) => self.try_capture_units_by_id(id, x, y),
             Bombard(id, x, y) => {

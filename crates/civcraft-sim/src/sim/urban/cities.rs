@@ -109,6 +109,17 @@ impl Simulation {
         if let Some(reason) = self.founding_blocker(&unit) {
             if self.is_viewer(unit.owner) {
                 self.add_event(reason);
+                // Civ III's words, for the two it has.
+                let too_near = !self.cities.iter().all(|city| {
+                    self.map_distance(unit.x, unit.y, city.x, city.y)
+                        >= crate::sim::economy::ruleset::CityEconomySettings::campaign()
+                            .city_min_distance
+                });
+                if unit.moves_left <= 0 {
+                    self.in_script_words("ALREADYMOVED", &[]);
+                } else if too_near && reason.starts_with("A city must") {
+                    self.in_script_words("SETTLEMENTTOONEAR", &[]);
+                }
             }
             return false;
         }

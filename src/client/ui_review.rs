@@ -139,6 +139,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "governor-confirm",
     "quit-confirm",
     "retire-confirm",
+    "noncombatant-refusal",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -292,6 +293,7 @@ pub(crate) mod scenes {
     pub(crate) const GOVERNOR_CONFIRM: usize = scene("governor-confirm");
     pub(crate) const QUIT_CONFIRM: usize = scene("quit-confirm");
     pub(crate) const RETIRE_CONFIRM: usize = scene("retire-confirm");
+    pub(crate) const NONCOMBATANT_REFUSAL: usize = scene("noncombatant-refusal");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -539,8 +541,14 @@ impl Game {
                     self.perform_action(crate::client::UiAction::AskSellBuilding(building));
                 }
             }
-            scenes::ATTACK_CONFIRM => {
-                let (unit, target) = self.sim.review_fixture().peaceful_neighbour();
+            scenes::ATTACK_CONFIRM | scenes::NONCOMBATANT_REFUSAL => {
+                let (unit, target) = if scene == scenes::ATTACK_CONFIRM {
+                    self.sim.review_fixture().peaceful_neighbour()
+                } else {
+                    self.sim.review_fixture().worker_beside_an_enemy()
+                };
+                // News is counted from here, as in a game under way.
+                self.open_advisor_prompt();
                 self.set_unit_selection(vec![unit], Some(unit));
                 self.focus_camera_on(target.0, target.1);
                 if let Some(direction) =

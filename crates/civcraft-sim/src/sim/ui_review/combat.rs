@@ -66,6 +66,16 @@ impl ReviewFixture<'_> {
         (id, target)
     }
 
+    /// The same, at war, with a Worker in our Rifleman's place.
+    pub fn worker_beside_an_enemy(&mut self) -> (UnitId, (i32, i32)) {
+        let (id, target) = self.peaceful_neighbour();
+        let sim = &mut *self.0;
+        sim.units.retain(|unit| unit.id != id);
+        let id = sim.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
+        sim.sign_pact(HUMAN, 1, Pact::War);
+        (id, target)
+    }
+
     /// A mixed Army loses its three wounded members in turn. Both sides retain an
     /// independent city so the battle can be reviewed without a victory overlay.
     pub fn army_combat_setup(&mut self, attacking: bool) -> (UnitId, (i32, i32), UnitId) {
