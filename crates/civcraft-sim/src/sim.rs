@@ -329,6 +329,9 @@ pub struct Simulation {
     observed_map: observed_map::ObservedMap,
     /// The seat the client presents and commands (AD-6). Saved.
     viewer: usize,
+    /// Seconds spent playing this game, counted by the client (it is the one
+    /// with a clock) and shown when the game ends. Saved; no rule reads it.
+    play_seconds: u64,
     /// Each seat's current sight (only the viewer's is live) and
     /// remembered border owners (AD-8).
     seat_views: observed_map::SeatViews,
@@ -632,6 +635,7 @@ impl Simulation {
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
             viewer: HUMAN,
+            play_seconds: 0,
             seat_views: Default::default(),
             city_records: Default::default(),
             recon_revealed_tiles: Default::default(),

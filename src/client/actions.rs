@@ -109,6 +109,8 @@ pub(crate) enum UiAction {
     /// Close the disease report, going to the city when true.
     AnswerOutbreak(bool),
     CloseCelebration,
+    /// Close the popup that ends a game, going on to its picture.
+    CloseEndGame,
     CloseCityNotice,
     /// The round button picked in a city notice that offers a choice.
     CityNoticeChoice(usize),
@@ -303,6 +305,7 @@ impl Game {
                 | UiAction::PickScrollSpeed(_)
                 | UiAction::ElectionChoice(_)
                 | UiAction::CloseElection
+                | UiAction::CloseEndGame
                 | UiAction::CloseVerdict
                 | UiAction::CloseRanking
                 | UiAction::SavesPick(_)
@@ -947,6 +950,10 @@ impl Game {
                 self.presentation.ceremonies.election_seen =
                     self.sim.last_election().map(|election| election.turn);
                 self.screens.overlay.close(Overlay::Election);
+            }
+            UiAction::CloseEndGame => {
+                self.screens.overlay.close(Overlay::EndGame);
+                self.presentation.ceremonies.end_game_seen = true;
             }
             UiAction::CloseVerdict => {
                 self.screens.overlay.close(Overlay::Verdict);

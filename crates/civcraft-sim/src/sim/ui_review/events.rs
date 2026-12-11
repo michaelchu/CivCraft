@@ -134,6 +134,8 @@ impl ReviewFixture<'_> {
             sim.cities.retain(|city| city.owner != last);
         }
         let winner = if won { HUMAN } else { 1 };
+        // The game took 42 hours, 56 minutes and 23 seconds of play.
+        sim.play_seconds = 42 * 3600 + 56 * 60 + 23;
         sim.finish_game(kind, Some(winner), "The game is over.".to_owned());
     }
 

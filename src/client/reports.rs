@@ -16,4 +16,5 @@ pub(in crate::client) mod celebration;
 pub(in crate::client) mod confirm;
 pub(in crate::client) mod disease;
 pub(in crate::client) mod election;
+pub(in crate::client) mod end_game;
 pub(in crate::client) mod notices;

@@ -22,6 +22,8 @@ pub struct VerdictView {
     pub civilization_id: Option<String>,
     /// For a winner the wiped out come first; for a loser the victor does.
     pub rivals: Vec<VerdictRival>,
+    /// Seconds spent playing the game, as the client counted them.
+    pub play_seconds: u64,
 }
 
 impl Simulation {
@@ -73,6 +75,7 @@ impl Simulation {
             won,
             civilization_id: self.players[self.viewer()].civilization_id.clone(),
             rivals,
+            play_seconds: self.play_seconds,
         })
     }
 }

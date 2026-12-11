@@ -226,6 +226,13 @@ impl Game {
             );
             return true;
         }
+        if self.screens.overlay == Overlay::EndGame {
+            self.end_game_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+            );
+            return true;
+        }
         if self.screens.overlay == Overlay::Celebration {
             self.celebration_keys(
                 is_key_pressed(KeyCode::Enter),

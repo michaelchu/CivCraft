@@ -155,6 +155,8 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "warming-news",
     "nuke-caption",
     "rival-nuke-news",
+    "end-game-win",
+    "end-game-loss",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -324,6 +326,8 @@ pub(crate) mod scenes {
     pub(crate) const WARMING_NEWS: usize = scene("warming-news");
     pub(crate) const NUKE_CAPTION: usize = scene("nuke-caption");
     pub(crate) const RIVAL_NUKE_NEWS: usize = scene("rival-nuke-news");
+    pub(crate) const END_GAME_WIN: usize = scene("end-game-win");
+    pub(crate) const END_GAME_LOSS: usize = scene("end-game-loss");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -763,6 +767,13 @@ impl Game {
                     .review_fixture()
                     .verdict(kind, scene != scenes::DEFEAT);
                 self.screens.overlay = Overlay::Verdict;
+            }
+            scenes::END_GAME_WIN | scenes::END_GAME_LOSS => {
+                self.sim.review_fixture().verdict(
+                    crate::sim::VictoryKind::Conquest,
+                    scene == scenes::END_GAME_WIN,
+                );
+                self.screens.overlay = Overlay::EndGame;
             }
             scenes::RANKING | scenes::RANKING_LOW => {
                 self.sim.review_fixture().finished(scene == scenes::RANKING);

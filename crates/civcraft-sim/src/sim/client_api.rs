@@ -242,6 +242,14 @@ impl ClientSimulation {
         }
     }
 
+    /// Adds `seconds` of play to the game's clock, which stops when the game
+    /// is over. The client counts them: the simulation has no clock.
+    pub fn add_play_seconds(&mut self, seconds: u64) {
+        if self.simulation.game_over.is_none() {
+            self.simulation.play_seconds += seconds;
+        }
+    }
+
     pub fn set_human_build_preferences(&mut self, preferences: super::HumanBuildPreferences) {
         self.simulation.human_build_preferences = preferences;
     }
