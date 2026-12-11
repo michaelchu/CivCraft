@@ -242,7 +242,20 @@ impl Simulation {
         true
     }
 
-    fn change_climate(&mut self, warming: bool, mut strength: i32) {
+    /// Global warming changed a tile of our own land: `GLOBALWARMING`.
+    pub(in crate::sim) fn report_warmed_tile(&mut self, from: Terrain, to: Terrain) {
+        let (from, to) = (from.name(), to.name());
+        self.add_event(format!("Global Warming has turned {from} into {to}!"));
+        self.in_script_words(
+            "GLOBALWARMING",
+            &[("$TERRAIN0", from.to_owned()), ("$TERRAIN1", to.to_owned())],
+        );
+    }
+
+    pub(in crate::sim) fn change_climate(&mut self, warming: bool, mut strength: i32) {
+        let viewer = self.viewer();
+        // Our own land that warming changed, as Civ III tells of it.
+        let mut ours = Vec::new();
         let mut used = vec![false; self.tiles.len()];
         for _ in 0..self.tiles.len() {
             if strength == 0 {
@@ -263,7 +276,11 @@ impl Simulation {
                 self.climate_target(x, y, false)
             };
             if let Some(target) = target {
-                if self.tiles[index].terrain != target {
+                let before = self.tiles[index].terrain;
+                if before != target {
+                    if warming && self.tiles[index].owner == Some(viewer) {
+                        ours.push((before, target));
+                    }
                     self.alter_terrain(x, y, target);
                 }
                 strength -= 1;
@@ -274,6 +291,11 @@ impl Simulation {
         } else {
             "Nuclear winter has occurred."
         });
+        // GLOBALWARMING_FOREST_JUNGLE is not used: its words carry a stray
+        // quotation mark, and a forest's change reads as well this way.
+        for (from, to) in ours {
+            self.report_warmed_tile(from, to);
+        }
     }
 }
 
@@ -394,6 +416,28 @@ mod tests {
         // 30% land requirement. A six-slot Freeciv denominator would reject
         // the same neighborhood (only one of its six slots is non-ocean).
         assert!(game.climate_change_allowed(x, y, Terrain::Grassland));
+    }
+
+    #[test]
+    fn global_warming_names_each_change_to_our_own_land() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let viewer = game.viewer();
+        for tile in &mut game.tiles {
+            tile.terrain = Terrain::Plains;
+            tile.owner = Some(viewer);
+        }
+        let last = game.last_notification_id();
+        game.change_climate(true, 3);
+        assert_eq!(
+            game.script_tags_since(last),
+            ["GLOBALWARMING", "GLOBALWARMING", "GLOBALWARMING"]
+        );
+        for tile in &mut game.tiles {
+            tile.owner = None;
+        }
+        let last = game.last_notification_id();
+        game.change_climate(true, 3);
+        assert!(game.script_tags_since(last).is_empty());
     }
 
     #[test]

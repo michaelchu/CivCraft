@@ -294,6 +294,16 @@ impl Simulation {
         }
     }
 
+    /// Rival paratroopers landing where we can see them: `MADEAIRDROP`.
+    pub(in crate::sim) fn report_airdrop(&mut self, owner: usize, x: i32, y: i32) {
+        if self.is_viewer(owner) || !self.viewer_sees_at(x, y) {
+            return;
+        }
+        let adjective = self.civilization_adjective(owner);
+        self.add_event(format!("{adjective} Paratroopers have landed!"));
+        self.in_script_words("MADEAIRDROP", &[("$CIVADJ0", adjective)]);
+    }
+
     pub(in crate::sim) fn paradrop(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
@@ -327,6 +337,7 @@ impl Simulation {
                     unit.kind.name(),
                     self.tile(x, y).terrain.name()
                 ));
+                self.in_script_words("AIRDROPFAILED", &[]);
             }
             self.remove_units_with_cargo(vec![id]);
             self.refresh_visibility();
@@ -378,6 +389,7 @@ impl Simulation {
             self.action_caught_casus_belli(&unit, action, victim, (x, y));
             if self.is_viewer(unit.owner) {
                 self.add_event("Paratroopers were lost landing on enemy units.");
+                self.in_script_words("AIRDROPFAILED", &[]);
             }
             self.remove_units_with_cargo(vec![id]);
             self.refresh_visibility();
@@ -409,6 +421,7 @@ impl Simulation {
         }
         self.action_success_casus_belli(&unit, action, actual_owner, (x, y));
         self.refresh_visibility();
+        self.report_airdrop(unit.owner, x, y);
         self.check_game_over_by(&[unit.owner]);
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {

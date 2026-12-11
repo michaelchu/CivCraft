@@ -334,3 +334,32 @@ impl ReviewFixture<'_> {
         sim.start_resistance(index);
     }
 }
+
+impl ReviewFixture<'_> {
+    /// Global warming turns some of our land, and rival paratroopers land
+    /// in sight: `GLOBALWARMING` and `MADEAIRDROP` among the turn's messages.
+    pub fn warming_and_airdrop(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        let (x, y) = (capital.x, capital.y);
+        // Warming strikes at random: here it takes a plain beside the capital.
+        if let Some((px, py)) = sim.map_wrap.offset(x, y, 1, 0) {
+            let tile = sim.tile_mut(px, py);
+            tile.owner = Some(viewer);
+            sim.alter_terrain(px, py, crate::sim::Terrain::Desert);
+            sim.add_event("Global warming has occurred.");
+            sim.report_warmed_tile(crate::sim::Terrain::Plains, crate::sim::Terrain::Desert);
+        }
+        if let Some(rival) = sim
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .find(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
+        {
+            sim.report_airdrop(rival, x, y);
+        }
+    }
+}
