@@ -154,12 +154,37 @@ impl Simulation {
             i32::try_from(history.saturating_add(gain).max(0)).unwrap_or(i32::MAX);
         let city = &self.cities[city_index];
         let after = self.city_culture_score(city);
-        if city_culture_border_radius(before) != city_culture_border_radius(after) {
+        let (was, now) = (
+            city_culture_border_radius(before),
+            city_culture_border_radius(after),
+        );
+        if was != now {
+            self.announce_border_change(city_index, now > was);
             BorderRefresh::Expansion
         } else if self.culture_change_decides_contest(city, before, after) {
             BorderRefresh::Contest
         } else {
             BorderRefresh::None
+        }
+    }
+
+    /// Tells the viewer that one of its cities' borders grew with its culture
+    /// (`CULTUREBORDERVERBOSE`, among the turn's messages) or shrank
+    /// (`CULTUREBORDEROVER`, the Cultural Advisor's word).
+    fn announce_border_change(&mut self, city_index: usize, grew: bool) {
+        let city = &self.cities[city_index];
+        if !self.is_viewer(city.owner) {
+            return;
+        }
+        let name = city.name.clone();
+        if grew {
+            self.add_event(format!(
+                "The borders of {name} expand because of its high culture!"
+            ));
+            self.in_script_words("CULTUREBORDERVERBOSE", &[("$CITY1", name)]);
+        } else {
+            self.add_event("Our borders have shrunk due to declining culture.".to_owned());
+            self.in_script_words("CULTUREBORDEROVER", &[]);
         }
     }
 
@@ -317,6 +342,26 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::rules::Building;
+
+    #[test]
+    fn only_our_borders_growing_or_shrinking_is_news() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        let ours = game.create_city(crate::sim::HUMAN, 10, 20);
+        let theirs = game.create_city(1, 20, 20);
+        let (ours, theirs) = (
+            game.city_index_by_id(ours).unwrap(),
+            game.city_index_by_id(theirs).unwrap(),
+        );
+        let last = game.last_notification_id();
+        game.announce_border_change(theirs, true);
+        game.announce_border_change(ours, true);
+        game.announce_border_change(ours, false);
+        assert_eq!(
+            game.script_tags_since(last),
+            ["CULTUREBORDERVERBOSE", "CULTUREBORDEROVER"]
+        );
+    }
 
     #[test]
     fn city_history_uses_selected_building_effects_and_city_culture_score() {

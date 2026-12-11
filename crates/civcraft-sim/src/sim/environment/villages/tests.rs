@@ -214,10 +214,13 @@ fn hostile_village_uses_the_reference_onset_boundary() {
     }
 
     game.goto_orders.set(id, (x, y));
+    let last = game.notifications.last().map_or(0, |notice| notice.id);
     assert_eq!(game.try_move_unit_by_offset(id, 0, -1), MoveResult::Moved);
     assert!(game.units.iter().all(|unit| unit.id != id));
     assert!(!game.goto_orders.has(id));
     assert!(game.units.iter().all(|unit| unit.owner != BARBARIANS));
+    // With no raider to name, Civ III's word is the tribe's ambush.
+    assert_eq!(game.script_tags_since(last), ["BARBARIAN_ATTACK"]);
 }
 
 #[test]

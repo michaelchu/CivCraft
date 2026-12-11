@@ -294,3 +294,43 @@ impl ReviewFixture<'_> {
         sim.announce_destroyed_civs(&[viewer, victim]);
     }
 }
+
+impl ReviewFixture<'_> {
+    /// The Wine road into the capital is cut, after it was taken in:
+    /// `LOSTGOOD`.
+    pub fn lost_luxury(&mut self) {
+        let first = self.0.last_notification_id();
+        self.new_luxury();
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        if let Some((wine_x, wine_y)) = sim.map_wrap.offset(capital.x, capital.y, 1, 0) {
+            let tile = sim.tile_mut(wine_x, wine_y);
+            tile.road = false;
+            tile.owner = None;
+        }
+        // Only the loss is news here, not the road that first brought it.
+        let reached = sim.last_notification_id();
+        sim.notifications
+            .retain(|notice| notice.id <= first || notice.id > reached);
+        sim.announce_new_resources(HUMAN);
+    }
+
+    /// We take a large rival city whose people resist: `RESISTERS`.
+    pub fn resisters(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(index) = sim
+            .cities
+            .iter()
+            .position(|city| city.owner != viewer && city.owner != crate::sim::BARBARIANS)
+        else {
+            return;
+        };
+        sim.cities[index].size = 12;
+        sim.cities[index].transfer_citizens(viewer);
+        sim.start_resistance(index);
+    }
+}

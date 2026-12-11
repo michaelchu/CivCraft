@@ -196,7 +196,9 @@ fn culture_gain_that_cannot_reorder_a_contest_needs_no_rebuild() {
     assert_eq!(alone.record_city_history(0), BorderRefresh::None);
     // A tier change is an expansion.
     alone.cities[0].history = 999;
+    let last = alone.last_notification_id();
     assert_eq!(alone.record_city_history(0), BorderRefresh::Expansion);
+    assert_eq!(alone.script_tags_since(last), ["CULTUREBORDERVERBOSE"]);
 
     // A rival border overlaps, but its culture is nowhere near the gain.
     let mut far = flat_game(Terrain::Grassland);

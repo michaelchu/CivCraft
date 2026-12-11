@@ -192,11 +192,14 @@ impl Simulation {
             }
         }
         if self.is_viewer(victim) && (!sea || seen) {
-            self.add_event(if sea {
-                format!("Sea raiders spotted near {city_name}!")
+            if sea {
+                self.add_event(format!("Sea raiders spotted near {city_name}!"));
             } else {
-                format!("Native unrest near {city_name}!")
-            });
+                self.add_event(format!(
+                    "We have heard reports of a massive barbarian uprising near {city_name}!"
+                ));
+                self.in_script_words("SUMMARY_BARBARIAN_EXPLOSION_CITY", &[("$CITY0", city_name)]);
+            }
         }
     }
 }

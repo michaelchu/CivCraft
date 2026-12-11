@@ -1,5 +1,6 @@
 //! The Trade Advisor's word when a road first brings a resource or a luxury
-//! into our cities (`HAVE_RESOURCE`, `HAVE_RESOURCE_NO_UNIT`, `HAVE_LUXURY`),
+//! into our cities (`HAVE_RESOURCE`, `HAVE_RESOURCE_NO_UNIT`, `HAVE_LUXURY`)
+//! and when one is lost (`LOSTGOOD`),
 //! and the Domestic Advisor's when a small wonder can first be built
 //! (`SUMMARY_NEW_SMALL_WONDER`).
 
@@ -34,6 +35,13 @@ impl Simulation {
         let Some(before) = before else {
             return;
         };
+        for &resource in &before {
+            if !reached.iter().any(|&(now, _)| now == resource) {
+                let name = resource.name();
+                self.add_event(format!("We lost our supply of {name}!"));
+                self.in_script_words("LOSTGOOD", &[("$RESOURCES0", name.to_owned())]);
+            }
+        }
         for (resource, index) in reached {
             if !before.contains(&resource) {
                 self.announce_resource(resource, index);
@@ -173,5 +181,26 @@ mod tests {
         game.announce_new_resources(HUMAN);
         game.announce_new_resources(HUMAN);
         assert_eq!(tags(&game)[before..], ["HAVE_LUXURY".to_owned()]);
+    }
+
+    #[test]
+    fn a_resource_cut_off_is_news_once() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.create_city(HUMAN, 10, 20);
+        let (x, y) = (game.cities[0].x, game.cities[0].y);
+        let (wine_x, wine_y) = game.map_wrap.offset(x, y, 1, 0).unwrap();
+        let wine = game.tile_mut(wine_x, wine_y);
+        wine.terrain = Terrain::Hills;
+        wine.resource = Some(Resource::Wine);
+        wine.owner = Some(HUMAN);
+        wine.road = true;
+        game.announce_new_resources(HUMAN);
+        let before = tags(&game).len();
+        game.tile_mut(wine_x, wine_y).owner = None;
+        game.tile_mut(wine_x, wine_y).road = false;
+        game.announce_new_resources(HUMAN);
+        game.announce_new_resources(HUMAN);
+        assert_eq!(tags(&game)[before..], ["LOSTGOOD".to_owned()]);
     }
 }

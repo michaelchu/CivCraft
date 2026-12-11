@@ -58,6 +58,21 @@ impl Simulation {
         city.remove_specialists(excess.max(0));
         let workers = city.tile_workers() as usize;
         city.worked_tiles.truncate(workers);
+        let (resisting, name) = (city.resisting(), city.name.clone());
+        if resisting > 0 && self.is_viewer(owner) {
+            let noun = if resisting == 1 {
+                "resister"
+            } else {
+                "resisters"
+            };
+            self.add_event(format!(
+                "{name} has {resisting} {noun}. We should garrison it with strong units to quell the resistance."
+            ));
+            self.in_script_words(
+                "RESISTERS",
+                &[("$NUM0", resisting.to_string()), ("$CITY1", name)],
+            );
+        }
     }
 
     /// A turn of resistance: peace ends it, and each military unit in the city
@@ -120,6 +135,14 @@ impl Simulation {
             Some(id),
             None,
         );
+        if left == 0 {
+            self.in_script_words("RESISTANCEENDS", &[("$CITY0", name)]);
+        } else {
+            self.in_script_words(
+                "RESISTANCEQUELLED",
+                &[("$NUM0", (before - left).to_string())],
+            );
+        }
     }
 }
 
@@ -176,6 +199,9 @@ mod tests {
                 .iter()
                 .any(|notice| notice.text.contains("resistance"))
         );
+        let tags = game.script_tags_since(0);
+        assert_eq!(tags.iter().filter(|tag| **tag == "RESISTERS").count(), 1);
+        assert_eq!(tags.last(), Some(&"RESISTANCEENDS"));
     }
 
     #[test]

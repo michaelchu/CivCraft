@@ -82,8 +82,8 @@ impl Simulation {
                     vec![("$UNIT1", raider.name().to_owned())],
                 ),
                 (message, VillageBarbarians::Deserted) => (message, "GOODY_NOTHING", vec![]),
-                // Civ III's line names the raider; there is none to name.
-                (message, VillageBarbarians::Ambush) => (message, "", vec![]),
+                // No raider is left to name: Civ III's ambush by the tribe.
+                (message, VillageBarbarians::Ambush) => (message, "BARBARIAN_ATTACK", vec![]),
             },
             NativeVillageReward::Settlement if self.can_found_at(x, y) => {
                 let city_id = self.create_city(owner, x, y);
